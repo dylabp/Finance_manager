@@ -11,7 +11,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.17.0"
+APP_VERSION = "1.17.1"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -65,6 +65,7 @@ DEFAULT_SETTINGS = {
     "checkin_sleep_goal_hrs": "7.5",
     "analyst_density": "compact",
     "chart_type_running_mileage": "bar",
+    "running_weekly_weeks": "12",
     "chart_type_running_pace": "line",
     "chart_type_wellness_minutes": "bar",
     "chart_type_subs_forecast": "bar",

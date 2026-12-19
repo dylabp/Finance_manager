@@ -411,7 +411,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/running":
-                    payload = compute_running(conn)
+                    raw_w = qs.get("weeks", "")
+                    if not raw_w:
+                        row = conn.execute("SELECT value FROM settings WHERE key='running_weekly_weeks'").fetchone()
+                        raw_w = row["value"] if row else "12"
+                    try:
+                        wk = max(1, min(52, int(raw_w)))
+                    except (TypeError, ValueError):
+                        wk = 12
+                    payload = compute_running(conn, weekly_weeks=wk)
                     payload["garmin"] = get_garmin_status(conn)
                     self._send_json(payload)
                     return

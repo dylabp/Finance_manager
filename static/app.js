@@ -75,7 +75,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.17.0"],
+    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.17.1"],
   };
 
   async function api(url, opts = {}) {
@@ -447,7 +447,9 @@
         content.innerHTML = V.renderModuleModeStrip("wellness", data, state) + V.renderWellness(data, state);
         requestAnimationFrame(() => drawWellnessCharts(data));
       } else if (state.view === "running") {
-        const data = await api("/api/running");
+        const wks = Math.max(1, Math.min(52, Number(state.runWeeklyWeeks || state.meta.settings.running_weekly_weeks || 12)));
+        const data = await api(`/api/running?weeks=${wks}`);
+        state.runWeeklyWeeks = data.weekly_weeks || wks;
         state.lastData.running = data;
         content.innerHTML = V.renderModuleModeStrip("running", data, state) + V.renderRunning(data, state);
         requestAnimationFrame(() => {
@@ -2361,6 +2363,7 @@
         height: 210,
         valueFormat: "miles",
         chartType: runChartType,
+        tooltipEl: document.getElementById("run-weekly-tip"),
         labels: data.weekly_bars.map((x) => x.label),
         series: [{ name: "Miles", values: data.weekly_bars.map((x) => x.value), color: "#ff5000" }],
       });
@@ -5089,6 +5092,7 @@
     "[data-dg-bag-filter]",
     "[data-run-tab]",
     "[data-run-filter]",
+    "[data-run-weeks]",
     "[data-well-tab]",
     "[data-well-metric]",
     "[data-sub-tab]",
@@ -5488,6 +5492,15 @@
     // Running Log actions
     const runTabBtn = e.target.closest("[data-run-tab]");
     if (runTabBtn) { state.runTab = runTabBtn.dataset.runTab; renderCurrentView(); return; }
+    const runWksBtn = e.target.closest("[data-run-weeks]");
+    if (runWksBtn) {
+      const wks = Math.max(1, Math.min(52, Number(runWksBtn.dataset.runWeeks) || 12));
+      state.runWeeklyWeeks = wks;
+      state.meta.settings.running_weekly_weeks = String(wks);
+      api("/api/settings", { method: "POST", body: JSON.stringify({ running_weekly_weeks: String(wks) }) }).catch(() => {});
+      renderCurrentView();
+      return;
+    }
     const runFiltBtn = e.target.closest("[data-run-filter]");
     if (runFiltBtn) { state.runTypeFilter = runFiltBtn.dataset.runFilter; renderCurrentView(); return; }
     const viewDgBtn = e.target.closest("[data-view-dg-round]");

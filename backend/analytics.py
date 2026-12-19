@@ -2589,7 +2589,8 @@ def _fmt_pace(pace_sec: float | None) -> str:
     return f"{p // 60}:{p % 60:02d}/mi"
 
 
-def compute_running(conn: sqlite3.Connection) -> dict[str, Any]:
+def compute_running(conn: sqlite3.Connection, weekly_weeks: int = 12) -> dict[str, Any]:
+    weekly_weeks = max(1, min(52, int(weekly_weeks or 12)))
     today = dt.date.today()
     this_monday = _monday_of(today)
     month_start = dt.date(today.year, today.month, 1)
@@ -2762,13 +2763,14 @@ def compute_running(conn: sqlite3.Connection) -> dict[str, Any]:
         streak_weeks += 1
         cursor_wk -= dt.timedelta(days=7)
 
-    # Last 12 weeks bars
+    # Last N weeks bars (clamped 1..52, i.e., up to 1 year max)
     weekly_bars = []
-    for i in range(11, -1, -1):
+    for i in range(weekly_weeks - 1, -1, -1):
         ws = this_monday - dt.timedelta(days=7 * i)
         wk_k = ws.isoformat()
         weekly_bars.append({
-            "label": ws.strftime("%b %d"),
+            "label": ws.strftime("%b %d") if weekly_weeks <= 26 else ws.strftime("%m/%d"),
+            "full_label": ws.strftime("%b %d, %Y"),
             "value": round(weekly_miles_map.get(wk_k, 0.0), 1),
             "runs": weekly_runs_map.get(wk_k, 0),
         })
@@ -2874,14 +2876,15 @@ def compute_running(conn: sqlite3.Connection) -> dict[str, Any]:
             "pred_marathon": proj(26.2188),
         }
 
-    # Avg volume delta (last 4w vs prior 4w)
-    last_4w = sum(x["value"] for x in weekly_bars[-4:])
-    prev_4w = sum(x["value"] for x in weekly_bars[-8:-4])
+    # Avg volume delta (last 4w vs prior 4w, independent of chart window)
+    last_4w = sum(weekly_miles_map.get((this_monday - dt.timedelta(days=7 * i)).isoformat(), 0.0) for i in range(4))
+    prev_4w = sum(weekly_miles_map.get((this_monday - dt.timedelta(days=7 * i)).isoformat(), 0.0) for i in range(4, 8))
     vol_delta_pct = round(((last_4w - prev_4w) / prev_4w) * 100.0, 1) if prev_4w > 0 else 0.0
 
     return {
         "runs": runs,
         "shoes": shoes,
+        "weekly_weeks": weekly_weeks,
         "weekly_bars": weekly_bars,
         "monthly_bars": monthly_bars,
         "pace_trend": pace_trend,

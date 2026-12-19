@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "1.17.1",
+        "date": "2026-12-19",
+        "title": "Adjustable Running Weekly Mileage Range (Up to 1 Year)",
+        "highlights": [
+            "Added 4W | 8W | 12W | 26W | 1Y range selector pills on the Running Log Weekly Mileage chart (clamped to 52 weeks / 1 year max on the backend).",
+            "Your selected weekly mileage range persists across restarts via running_weekly_weeks in settings.",
+            "Added hover tooltip on Weekly Mileage bars and decoupled the 4-week volume delta calculation from the selected chart window so Analyst metrics stay accurate even on 4W view.",
+        ],
+    },
+    {
         "version": "1.17.0",
         "date": "2026-12-19",
         "title": "Universal Chart Pan & Zoom, Full-Width GPS Telemetry & Strava/Garmin Detail Views",
