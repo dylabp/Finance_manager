@@ -1894,7 +1894,7 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Backups</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.16.0")} • Schema v${esc(diag.schema_version || 12)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.17.0")} • Schema v${esc(diag.schema_version || 12)}</span>
         </div>
       </div>
 
@@ -2413,7 +2413,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.16.0")} (schema v${esc(diag.schema_version || 12)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.17.0")} (schema v${esc(diag.schema_version || 12)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -4051,6 +4051,7 @@ window.PulseViews = (function () {
                           <div class="card-subtitle">${esc(rd.date)} • ${rd.holes_count} holes (Par ${rd.course_par})${rd.weather ? ` • ${esc(rd.weather)}` : ""}${rd.wind ? ` • Wind: ${esc(rd.wind)}` : ""}</div>
                         </div>
                         <div style="display:flex;gap:10px;align-items:center">
+                          <button type="button" class="btn btn-ghost btn-sm" data-view-dg-round="${rd.id}">Details</button>
                           <button type="button" class="link-btn" data-edit-dg-round="${rd.id}">Edit</button>
                           <button type="button" class="link-btn danger" data-del-dg-round="${rd.id}">Del</button>
                         </div>
@@ -4230,7 +4231,7 @@ window.PulseViews = (function () {
               <tbody>
                 ${data.workouts
                   .map(
-                    (w) => `<tr>
+                    (w) => `<tr style="cursor:pointer" data-view-workout="${w.id}">
                       <td class="muted num">${esc(w.date)}</td>
                       <td><strong>${esc(w.title)}</strong>${w.exercises ? `<div class="list-sub">${esc(w.exercises)}</div>` : ""}</td>
                       <td><span class="badge badge-neutral">${esc(w.workout_type.replace(/_/g, " "))}</span></td>
@@ -4239,7 +4240,7 @@ window.PulseViews = (function () {
                       <td class="right num muted">${w.calories || "—"}</td>
                       <td class="right num muted">${w.distance_mi ? `${w.distance_mi} mi` : "—"}</td>
                       <td class="right num">${w.mood_after ? `${w.mood_after}/5` : "—"}</td>
-                      <td class="right"><button class="link-btn danger" data-del-workout="${w.id}">×</button></td>
+                      <td class="right" onclick="event.stopPropagation()"><button type="button" class="link-btn" data-view-workout="${w.id}" style="margin-right:6px">View</button><button class="link-btn danger" data-del-workout="${w.id}">×</button></td>
                     </tr>`
                   )
                   .join("")}
@@ -4678,15 +4679,29 @@ window.PulseViews = (function () {
               <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Avg Pace</div><div class="kpi-value num" style="font-size:19px;color:#ff5000">${_fmtPaceJs(prev.pace_sec_per_mi)}</div></div>
               <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Elev / HR / Cad</div><div class="kpi-value num" style="font-size:16px">${Math.round(prev.elevation_gain_ft || 0)} ft${prev.avg_hr ? ` • ${prev.avg_hr} bpm` : ""}</div></div>
             </div>
-            <div class="grid g-2 mb-16">
-              <div class="card" style="padding:12px">
-                <div style="font-size:12px;font-weight:600;margin-bottom:6px" class="muted">Offline GPS Route Preview</div>
-                <div class="chart-box" style="height:220px"><canvas id="chart-run-import-map"></canvas></div>
+            <div class="telemetry-panel">
+              <div class="telemetry-hdr">
+                <div>
+                  <div class="telemetry-title">Offline GPS Route Map</div>
+                  <div class="telemetry-sub">Scroll to zoom • Drag to pan • Double-click to reset</div>
+                </div>
+                <div class="chart-type-pills" id="import-map-color-pills">
+                  <button type="button" class="chart-type-btn active" data-imp-map-mode="route">Route</button>
+                  <button type="button" class="chart-type-btn" data-imp-map-mode="pace">Pace</button>
+                  <button type="button" class="chart-type-btn" data-imp-map-mode="elev">Elev</button>
+                  <button type="button" class="chart-type-btn" data-imp-map-mode="hr">HR</button>
+                </div>
               </div>
-              <div class="card" style="padding:12px">
-                <div style="font-size:12px;font-weight:600;margin-bottom:6px" class="muted">Elevation Profile (ft)</div>
-                <div class="chart-box" style="height:220px"><canvas id="chart-run-import-elev"></canvas></div>
+              <div class="chart-box" style="height:320px"><canvas id="chart-run-import-map"></canvas></div>
+            </div>
+            <div class="telemetry-panel">
+              <div class="telemetry-hdr">
+                <div>
+                  <div class="telemetry-title">Elevation Profile (ft)</div>
+                  <div class="telemetry-sub">Synced with GPS route • Scroll to zoom • Drag to pan</div>
+                </div>
               </div>
+              <div class="chart-box" style="height:220px"><canvas id="chart-run-import-elev"></canvas></div>
             </div>
             <form id="gps-commit-form">
               <div class="form-grid">

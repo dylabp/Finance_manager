@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "1.17.0",
+        "date": "2026-12-19",
+        "title": "Universal Chart Pan & Zoom, Full-Width GPS Telemetry & Strava/Garmin Detail Views",
+        "highlights": [
+            "Added universal mouse-wheel zoom, click-drag pan, double-click reset, and + / − / ↺ toolbar controls to every interactive Line, Area, and Bar chart across the entire hub (Running, Wellness, Disc Golf, Finance, Metrics, Spark, Paystubs, School, Investments, Subscriptions & Credit).",
+            "Stacked the offline GPS Route Map (340px / 320px tall) and Elevation Profile (220px tall) one under the other at 100% full width in both the Run Detail view and the GPS Import Preview.",
+            "Upgraded the GPS Route Map with up to 14× zoom & pan, mile markers, Route / Pace / Elevation / HR color-coding pills, synchronized hover cursor dot, and zoom-range segment highlighting.",
+            "Added Strava/Garmin-style Basic | Advanced detail views for individual runs (1040px wide modal): 12 pro metrics (Est. GAP, Best Split, Pace CV%, Cardiac Efficiency, Stride Length, Grade Range, Moving Eff., Negative Split, Elev Loss, Cal/mi), synchronized full-width Pace Stream (inverted faster=up + dashed avg line), Heart Rate Stream (Z1–Z5 color bands), Grade % uphill/downhill profile, HR Zone time distribution, and enhanced Per-Mile Splits analysis table.",
+            "Added Basic | Advanced detail modals for individual Disc Golf rounds (multi-player zoomable cumulative +/- trajectory chart, scoring distribution bars, Front/Back 9, Bogey-Free streak, Bounce-Back %, Par 3 vs Par 4+ avg, Hardest/Best holes) and Wellness workouts (Cal/min burn rate, Cal/mi, avg pace, 30-day same-type comparison chart).",
+        ],
+    },
+    {
         "version": "1.16.0",
         "date": "2026-12-19",
         "title": "Custom Categories, Graph Styles, Unit Fixes, Disc Golf Par Checkbox & Full Mode Coverage",

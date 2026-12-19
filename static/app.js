@@ -75,7 +75,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.16.0"],
+    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.17.0"],
   };
 
   async function api(url, opts = {}) {
@@ -2012,12 +2012,61 @@
     return `${Math.floor(p / 60)}:${String(p % 60).padStart(2, "0")}/mi`;
   }
 
+  function _lerpColor(c1, c2, t) {
+    const f = Math.max(0, Math.min(1, t));
+    const r = Math.round(c1[0] + (c2[0] - c1[0]) * f);
+    const g = Math.round(c1[1] + (c2[1] - c1[1]) * f);
+    const b = Math.round(c1[2] + (c2[2] - c1[2]) * f);
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function _metricColor(mode, val, minV, maxV) {
+    if (val == null || Number.isNaN(val)) return "#ff5000";
+    const t = Math.max(0, Math.min(1, (val - minV) / Math.max(1e-5, maxV - minV)));
+    if (mode === "pace") {
+      // Lower sec/mi = faster = green -> amber -> red
+      return t < 0.5 ? _lerpColor([0, 200, 5], [245, 185, 66], t * 2) : _lerpColor([245, 185, 66], [239, 68, 68], (t - 0.5) * 2);
+    }
+    if (mode === "elev") {
+      return t < 0.5 ? _lerpColor([59, 130, 246], [167, 139, 250], t * 2) : _lerpColor([167, 139, 250], [255, 80, 0], (t - 0.5) * 2);
+    }
+    if (mode === "hr") {
+      return t < 0.5 ? _lerpColor([56, 189, 248], [245, 185, 66], t * 2) : _lerpColor([245, 185, 66], [239, 68, 68], (t - 0.5) * 2);
+    }
+    return "#ff5000";
+  }
+
+  function _calcTrackGrades(pts) {
+    const out = pts.map(() => 0);
+    for (let i = 1; i < pts.length; i++) {
+      const e0 = pts[i - 1][2], e1 = pts[i][2];
+      const d0 = pts[i - 1][3], d1 = pts[i][3];
+      if (e0 != null && e1 != null && d0 != null && d1 != null) {
+        const ddFt = (d1 - d0) * 5280;
+        if (ddFt > 15) {
+          out[i] = Math.max(-25, Math.min(25, ((e1 - e0) / ddFt) * 100));
+        } else {
+          out[i] = out[i - 1];
+        }
+      }
+    }
+    // Light 3-point moving average to remove GPS elevation jitter
+    return out.map((g, i) => {
+      const lo = Math.max(0, i - 1), hi = Math.min(out.length - 1, i + 1);
+      let s = 0, c = 0;
+      for (let j = lo; j <= hi; j++) { s += out[j]; c++; }
+      return Number((s / c).toFixed(1));
+    });
+  }
+
+  const _mapViewState = new WeakMap();
+
   function drawRouteMap(canvas, track, opts = {}) {
     if (!canvas) return;
-    const pts = (track || []).filter((p) => Array.isArray(p) && p[0] != null && p[1] != null);
+    const rawPts = (track || []).filter((p) => Array.isArray(p) && p[0] != null && p[1] != null);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const width = Math.max(220, canvas.parentElement ? canvas.parentElement.clientWidth : 480);
-    const height = opts.height || 220;
+    const width = Math.max(240, canvas.parentElement ? canvas.parentElement.clientWidth : 640);
+    const height = opts.height || 340;
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
     canvas.style.width = width + "px";
@@ -2026,20 +2075,10 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const isLight = document.documentElement.getAttribute("data-theme") === "light";
-    ctx.fillStyle = isLight ? "#f4f6f8" : "#11161a";
-    ctx.fillRect(0, 0, width, height);
-
-    // Subtle offline map grid
-    ctx.strokeStyle = isLight ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.05)";
-    ctx.lineWidth = 1;
-    for (let x = 28; x < width; x += 28) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
-    }
-    for (let y = 28; y < height; y += 28) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
-    }
-
-    if (pts.length < 2) {
+    if (rawPts.length < 2) {
+      if (C && C.attachZoomToolbar) C.attachZoomToolbar(canvas, false);
+      ctx.fillStyle = isLight ? "#f4f6f8" : "#11161a";
+      ctx.fillRect(0, 0, width, height);
       ctx.fillStyle = isLight ? "#656f78" : "#8b949e";
       ctx.font = "12.5px Inter, sans-serif";
       ctx.textAlign = "center";
@@ -2047,126 +2086,271 @@
       return;
     }
 
-    const lats = pts.map((p) => p[0]);
-    const lons = pts.map((p) => p[1]);
+    let vState = _mapViewState.get(canvas);
+    if (!vState || vState.count !== rawPts.length) {
+      vState = { count: rawPts.length, zoom: 1, panX: 0, panY: 0, hoverIdx: -1 };
+      _mapViewState.set(canvas, vState);
+    }
+    if (opts.hoverIdx !== undefined) vState.hoverIdx = opts.hoverIdx;
+
+    const colorMode = opts.colorMode || "route";
+    const highlightRange = opts.highlightRange || null;
+    const lats = rawPts.map((p) => p[0]);
+    const lons = rawPts.map((p) => p[1]);
     const minLat = Math.min(...lats), maxLat = Math.max(...lats);
     const minLon = Math.min(...lons), maxLon = Math.max(...lons);
     const midLat = (minLat + maxLat) / 2;
     const cosLat = Math.cos((midLat * Math.PI) / 180) || 1;
     const spanLon = Math.max(1e-5, (maxLon - minLon) * cosLat);
     const spanLat = Math.max(1e-5, maxLat - minLat);
+    const pad = 28;
+    const baseScale = Math.min((width - pad * 2) / spanLon, (height - pad * 2) / spanLat);
 
-    const pad = 22;
-    const scale = Math.min((width - pad * 2) / spanLon, (height - pad * 2) / spanLat);
-    const offX = (width - spanLon * scale) / 2;
-    const offY = (height - spanLat * scale) / 2;
-    const toXY = (lat, lon) => [
-      offX + (lon - minLon) * cosLat * scale,
-      offY + (maxLat - lat) * scale,
-    ];
+    // Precompute metric range for coloring
+    let mVals = [];
+    if (colorMode === "pace") mVals = rawPts.map((p) => p[5]).filter((v) => v != null && v > 120 && v < 1500);
+    else if (colorMode === "elev") mVals = rawPts.map((p) => p[2]).filter((v) => v != null);
+    else if (colorMode === "hr") mVals = rawPts.map((p) => p[4]).filter((v) => v != null && v > 40);
+    const mMin = mVals.length ? Math.min(...mVals) : 0;
+    const mMax = mVals.length ? Math.max(...mVals) : 1;
 
-    // Soft glow under Strava orange line
-    ctx.save();
-    ctx.beginPath();
-    pts.forEach((p, idx) => {
-      const [x, y] = toXY(p[0], p[1]);
-      if (idx === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.strokeStyle = "rgba(255, 80, 0, 0.22)";
-    ctx.lineWidth = 8;
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
-    ctx.stroke();
+    // Precompute mile markers
+    const mileMarks = [];
+    let nextM = 1;
+    for (let i = 0; i < rawPts.length; i++) {
+      const d = Number(rawPts[i][3] || 0);
+      if (d >= nextM) {
+        mileMarks.push({ mile: nextM, idx: i });
+        nextM++;
+      }
+    }
 
-    ctx.strokeStyle = "#ff5000";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.restore();
+    function toXY(lat, lon) {
+      const scale = baseScale * vState.zoom;
+      const cx = (minLon + maxLon) / 2;
+      const cy = (minLat + maxLat) / 2;
+      return [
+        width / 2 + (lon - cx) * cosLat * scale + vState.panX,
+        height / 2 + (cy - lat) * scale + vState.panY,
+      ];
+    }
 
-    // Start (green) & Finish (red/white ring) markers
-    const [sx, sy] = toXY(pts[0][0], pts[0][1]);
-    const [ex, ey] = toXY(pts[pts.length - 1][0], pts[pts.length - 1][1]);
-    ctx.beginPath(); ctx.arc(ex, ey, 5.5, 0, Math.PI * 2); ctx.fillStyle = "#ff5000"; ctx.fill();
-    ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke();
-    ctx.beginPath(); ctx.arc(sx, sy, 5.5, 0, Math.PI * 2); ctx.fillStyle = "#00c805"; ctx.fill();
-    ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke();
+    function paint() {
+      ctx.fillStyle = isLight ? "#f4f6f8" : "#11161a";
+      ctx.fillRect(0, 0, width, height);
 
-    ctx.fillStyle = isLight ? "#4b5563" : "#9ca3af";
-    ctx.font = "10.5px Inter, sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText("Offline GPS Route", 10, height - 8);
-    ctx.textAlign = "right";
-    ctx.fillText("● Start  ● Finish", width - 10, height - 8);
+      // Subtle offline grid scaled slightly with zoom
+      const gStep = Math.max(18, Math.min(64, 32 * (vState.zoom % 2 === 0 ? 1 : 1)));
+      ctx.strokeStyle = isLight ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.045)";
+      ctx.lineWidth = 1;
+      for (let x = ((vState.panX % gStep) + gStep) % gStep; x < width; x += gStep) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+      }
+      for (let y = ((vState.panY % gStep) + gStep) % gStep; y < height; y += gStep) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+      }
+
+      const xy = rawPts.map((p) => toXY(p[0], p[1]));
+
+      // Soft outer glow
+      ctx.save();
+      ctx.beginPath();
+      xy.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.strokeStyle = isLight ? "rgba(255,80,0,0.12)" : "rgba(255,80,0,0.16)";
+      ctx.lineWidth = Math.min(14, 7 + vState.zoom * 0.7);
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.stroke();
+      ctx.restore();
+
+      // Segments (with optional color-by-metric + zoom-range highlight dimming)
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      const hasRange = Array.isArray(highlightRange) && (highlightRange[0] > 0 || highlightRange[1] < rawPts.length - 1);
+      for (let i = 1; i < xy.length; i++) {
+        const inRange = !hasRange || (i >= highlightRange[0] && i <= highlightRange[1]);
+        const p = rawPts[i];
+        const metricVal = colorMode === "pace" ? p[5] : colorMode === "elev" ? p[2] : colorMode === "hr" ? p[4] : null;
+        const col = colorMode === "route" || !mVals.length ? "#ff5000" : _metricColor(colorMode, metricVal, mMin, mMax);
+        ctx.save();
+        ctx.globalAlpha = inRange ? 1 : 0.22;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = inRange ? 3.2 : 2;
+        ctx.beginPath();
+        ctx.moveTo(xy[i - 1][0], xy[i - 1][1]);
+        ctx.lineTo(xy[i][0], xy[i][1]);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Mile markers
+      mileMarks.forEach((mm) => {
+        const [mx, my] = xy[mm.idx];
+        if (mx < -10 || mx > width + 10 || my < -10 || my > height + 10) return;
+        ctx.beginPath();
+        ctx.arc(mx, my, 8, 0, Math.PI * 2);
+        ctx.fillStyle = isLight ? "#1f2937" : "#0b0e11";
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "#fff";
+        ctx.stroke();
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 9px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(mm.mile), mx, my + 0.5);
+      });
+      ctx.textBaseline = "alphabetic";
+
+      // Start (green) & Finish (orange/white)
+      const [sx, sy] = xy[0];
+      const [ex, ey] = xy[xy.length - 1];
+      ctx.beginPath(); ctx.arc(ex, ey, 6, 0, Math.PI * 2); ctx.fillStyle = "#ff5000"; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke();
+      ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fillStyle = "#00c805"; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke();
+
+      // Synchronized hover dot
+      if (vState.hoverIdx >= 0 && vState.hoverIdx < xy.length) {
+        const [hx, hy] = xy[vState.hoverIdx];
+        ctx.beginPath();
+        ctx.arc(hx, hy, 11, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(56, 189, 248, 0.28)";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(hx, hy, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#fff";
+        ctx.stroke();
+      }
+
+      // Legend & coords footer
+      ctx.fillStyle = isLight ? "#4b5563" : "#9ca3af";
+      ctx.font = "10.5px Inter, sans-serif";
+      ctx.textAlign = "left";
+      const modeLbl = colorMode === "route" ? "Route" : colorMode === "pace" ? `Pace (${fmtPaceShort(mMin)}→${fmtPaceShort(mMax)})` : colorMode === "elev" ? `Elev (${Math.round(mMin)}→${Math.round(mMax)} ft)` : mVals.length ? `HR (${Math.round(mMin)}→${Math.round(mMax)} bpm)` : "Route";
+      ctx.fillText(`Offline GPS • ${modeLbl}`, 10, height - 9);
+      ctx.textAlign = "right";
+      ctx.fillText("🟢 Start  🟠 Finish  •  Mile Markers", width - 10, height - 9);
+    }
+
+    function syncBar() {
+      if (!C || !C.attachZoomToolbar) return;
+      const badge = vState.zoom > 1.02 || Math.abs(vState.panX) > 2 || Math.abs(vState.panY) > 2 ? `${vState.zoom.toFixed(1)}×` : "";
+      C.attachZoomToolbar(
+        canvas,
+        true,
+        () => { vState.zoom = Math.min(14, vState.zoom * 1.45); syncBar(); paint(); },
+        () => { vState.zoom = Math.max(1, vState.zoom / 1.45); if (vState.zoom === 1) { vState.panX = 0; vState.panY = 0; } syncBar(); paint(); },
+        () => { vState.zoom = 1; vState.panX = 0; vState.panY = 0; syncBar(); paint(); },
+        badge
+      );
+    }
+
+    canvas._paintRoute = (hiIdx, hiRange) => {
+      if (hiIdx !== undefined) vState.hoverIdx = hiIdx;
+      if (hiRange !== undefined) opts.highlightRange = hiRange;
+      paint();
+    };
+    syncBar();
+    paint();
+
+    let drag = null;
+    canvas.style.cursor = "grab";
+    canvas.onmousedown = (e) => {
+      drag = { x: e.clientX, y: e.clientY, px: vState.panX, py: vState.panY, moved: false };
+      canvas.style.cursor = "grabbing";
+    };
+    canvas.onmousemove = (e) => {
+      if (drag) {
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+        vState.panX = drag.px + dx;
+        vState.panY = drag.py + dy;
+        syncBar();
+        paint();
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      let best = -1, bestD = 26 * 26;
+      for (let i = 0; i < rawPts.length; i++) {
+        const [px, py] = toXY(rawPts[i][0], rawPts[i][1]);
+        const d2 = (px - mx) * (px - mx) + (py - my) * (py - my);
+        if (d2 < bestD) { bestD = d2; best = i; }
+      }
+      if (best !== vState.hoverIdx) {
+        vState.hoverIdx = best;
+        paint();
+        if (opts.onHoverIndex) opts.onHoverIndex(best);
+      }
+    };
+    canvas.onmouseup = () => { drag = null; canvas.style.cursor = "grab"; };
+    canvas.onmouseleave = () => {
+      drag = null;
+      canvas.style.cursor = "grab";
+      if (vState.hoverIdx !== -1) {
+        vState.hoverIdx = -1;
+        paint();
+        if (opts.onHoverIndex) opts.onHoverIndex(-1);
+      }
+    };
+    canvas.onwheel = (e) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left - width / 2;
+      const my = e.clientY - rect.top - height / 2;
+      const prevZ = vState.zoom;
+      const nextZ = Math.max(1, Math.min(14, prevZ * (e.deltaY < 0 ? 1.28 : 0.78)));
+      const ratio = nextZ / prevZ;
+      vState.panX = mx - (mx - vState.panX) * ratio;
+      vState.panY = my - (my - vState.panY) * ratio;
+      vState.zoom = nextZ;
+      if (nextZ === 1) { vState.panX = 0; vState.panY = 0; }
+      syncBar();
+      paint();
+    };
+    canvas.ondblclick = () => {
+      vState.zoom = 1; vState.panX = 0; vState.panY = 0;
+      syncBar();
+      paint();
+    };
   }
 
   function drawElevProfile(canvas, track, opts = {}) {
     if (!canvas) return;
     const pts = (track || []).filter((p) => Array.isArray(p) && p[2] != null);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const width = Math.max(220, canvas.parentElement ? canvas.parentElement.clientWidth : 480);
-    const height = opts.height || 220;
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
-    canvas.style.width = width + "px";
-    canvas.style.height = height + "px";
-    const ctx = canvas.getContext("2d");
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const isLight = document.documentElement.getAttribute("data-theme") === "light";
-    ctx.clearRect(0, 0, width, height);
-    if (pts.length < 2) {
-      ctx.fillStyle = isLight ? "#656f78" : "#8b949e";
-      ctx.font = "12.5px Inter, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("No elevation data recorded", width / 2, height / 2);
-      return;
-    }
-
-    const eles = pts.map((p) => Number(p[2]));
-    const dists = pts.map((p, i) => Number(p[3] != null ? p[3] : i));
-    const minE = Math.min(...eles), maxE = Math.max(...eles);
-    const eSpan = Math.max(10, maxE - minE);
-    const maxD = Math.max(0.01, dists[dists.length - 1]);
-    const pad = { top: 20, bottom: 26, left: 44, right: 12 };
-    const pw = width - pad.left - pad.right;
-    const ph = height - pad.top - pad.bottom;
-
-    const xOf = (d) => pad.left + (d / maxD) * pw;
-    const yOf = (e) => pad.top + (1 - (e - minE) / eSpan) * ph;
-
-    // Area fill
-    const grad = ctx.createLinearGradient(0, pad.top, 0, height - pad.bottom);
-    grad.addColorStop(0, "rgba(255, 80, 0, 0.30)");
-    grad.addColorStop(1, "rgba(255, 80, 0, 0.02)");
-    ctx.beginPath();
-    ctx.moveTo(xOf(dists[0]), height - pad.bottom);
-    pts.forEach((p, i) => ctx.lineTo(xOf(dists[i]), yOf(eles[i])));
-    ctx.lineTo(xOf(dists[dists.length - 1]), height - pad.bottom);
-    ctx.closePath();
-    ctx.fillStyle = grad;
-    ctx.fill();
-
-    // Stroke
-    ctx.beginPath();
-    pts.forEach((p, i) => {
-      if (i === 0) ctx.moveTo(xOf(dists[i]), yOf(eles[i]));
-      else ctx.lineTo(xOf(dists[i]), yOf(eles[i]));
+    const grades = _calcTrackGrades(pts);
+    const stream = pts.map((p, i) => ({
+      label: `${Number(p[3] != null ? p[3] : i).toFixed(2)} mi`,
+      value: Number(p[2]),
+      dist: Number(p[3] != null ? p[3] : i),
+      grade: grades[i],
+      hr: p[4],
+      pace: p[5],
+    }));
+    C.drawRobinhoodLine(canvas, {
+      height: opts.height || 220,
+      points: stream,
+      color: "#ff5000",
+      valueFormat: "integer",
+      unit: " ft",
+      showYAxis: true,
+      chartType: "area",
+      enableZoom: true,
+      externalHoverIdx: opts.externalHoverIdx,
+      tooltipEl: opts.tooltipEl,
+      onHoverIndex: opts.onHoverIndex,
+      onZoomChange: opts.onZoomChange,
+      tooltipExtra: (pt) => {
+        const parts = [`Grade ${pt.grade > 0 ? "+" : ""}${pt.grade}%`];
+        if (pt.pace) parts.push(fmtPaceShort(pt.pace));
+        if (pt.hr) parts.push(`${pt.hr} bpm`);
+        return parts.join(" • ");
+      },
     });
-    ctx.strokeStyle = "#ff5000";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Axis labels
-    ctx.fillStyle = isLight ? "#656f78" : "#8b949e";
-    ctx.font = "11px Inter, sans-serif";
-    ctx.textAlign = "right";
-    ctx.fillText(`${Math.round(maxE)} ft`, pad.left - 6, pad.top + 4);
-    ctx.fillText(`${Math.round(minE)} ft`, pad.left - 6, height - pad.bottom);
-    ctx.textAlign = "left";
-    ctx.fillText("0 mi", pad.left, height - 8);
-    ctx.textAlign = "right";
-    ctx.fillText(`${maxD.toFixed(2)} mi`, width - pad.right, height - 8);
   }
 
   function drawRunningCharts(data) {
@@ -2193,19 +2377,45 @@
     }
     const paceEl = document.getElementById("chart-run-pace");
     if (paceEl && data.pace_trend) {
+      const avgP = data.pace_trend.length ? data.pace_trend.reduce((s, x) => s + Number(x.value || 0), 0) / data.pace_trend.length : undefined;
       C.drawRobinhoodLine(paceEl, {
         height: 210,
         points: data.pace_trend,
         color: "#00c805",
         valueFormat: "pace",
         invertTrend: true,
+        invertAxis: true,
         showYAxis: true,
+        refValue: avgP,
+        refColor: "#f5b942",
+        refLabel: avgP ? `Avg ${fmtPaceShort(avgP)}` : "",
         chartType: state.meta.settings.chart_type_running_pace || "line",
       });
     }
     if (state.runTab === "import" && state.runImportPreview) {
-      drawRouteMap(document.getElementById("chart-run-import-map"), state.runImportPreview.track, { height: 215 });
-      drawElevProfile(document.getElementById("chart-run-import-elev"), state.runImportPreview.track, { height: 215 });
+      const mapEl = document.getElementById("chart-run-import-map");
+      const elevEl = document.getElementById("chart-run-import-elev");
+      const track = state.runImportPreview.track || [];
+      let impMode = state.importMapMode || "route";
+      const renderImp = (range = null, hiIdx = -1) => {
+        if (mapEl) drawRouteMap(mapEl, track, { height: 320, colorMode: impMode, highlightRange: range, hoverIdx: hiIdx, onHoverIndex: (idx) => { if (elevEl) drawElevProfile(elevEl, track, { height: 220, externalHoverIdx: idx, onHoverIndex: (i) => { if (mapEl && mapEl._paintRoute) mapEl._paintRoute(i); }, onZoomChange: (s, e) => { if (mapEl && mapEl._paintRoute) mapEl._paintRoute(undefined, [s, e]); } }); } });
+      };
+      renderImp();
+      if (elevEl) {
+        drawElevProfile(elevEl, track, {
+          height: 220,
+          onHoverIndex: (idx) => { if (mapEl && mapEl._paintRoute) mapEl._paintRoute(idx); },
+          onZoomChange: (s, e) => { if (mapEl && mapEl._paintRoute) mapEl._paintRoute(undefined, [s, e]); },
+        });
+      }
+      document.querySelectorAll("[data-imp-map-mode]").forEach((btn) => {
+        btn.onclick = () => {
+          impMode = btn.dataset.impMapMode;
+          state.importMapMode = impMode;
+          document.querySelectorAll("[data-imp-map-mode]").forEach((b) => b.classList.toggle("active", b.dataset.impMapMode === impMode));
+          renderImp();
+        };
+      });
     }
   }
 
@@ -2811,91 +3021,605 @@
 
   function openRunDetailModal(run) {
     if (!run) return;
+    let detailMode = state.mode === "basic" ? "basic" : "advanced";
+    let mapMode = "route";
+    const track = Array.isArray(run.track) ? run.track : [];
     const splits = run.splits || [];
+    const avgPace = run.pace_sec_per_mi || (run.distance_mi > 0 ? run.duration_sec / run.distance_mi : 0);
     const paces = splits.map((s) => Number(s.pace_sec || 0)).filter((x) => x > 0);
-    const minP = paces.length ? Math.min(...paces) : 480;
-    const maxP = paces.length ? Math.max(...paces) : 600;
+    const minP = paces.length ? Math.min(...paces) : (avgPace || 480);
+    const maxP = paces.length ? Math.max(...paces) : (avgPace || 600);
     const pSpan = Math.max(15, maxP - minP);
 
-    const html = `
-      <div>
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px">
-          <div class="muted" style="font-size:12.5px">${V.esc(run.date)}${run.start_time ? ` at ${V.esc(run.start_time)}` : ""}${run.location ? ` • ${V.esc(run.location)}` : ""}${run.weather ? ` • ${V.esc(run.weather)}` : ""}</div>
-          <div style="display:flex;gap:8px">
-            <button class="btn btn-ghost btn-sm" id="btn-detail-edit-run">Edit</button>
-            <button class="btn btn-ghost btn-sm danger" id="btn-detail-del-run">Delete</button>
-          </div>
-        </div>
-        <div class="grid g-4 mb-16" style="gap:10px">
-          <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Distance</div><div class="kpi-value num" style="font-size:19px">${run.distance_mi.toFixed(2)} mi</div></div>
-          <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Moving Time</div><div class="kpi-value num" style="font-size:19px">${V.esc(run.duration_str)}</div><div class="kpi-meta" style="font-size:10.5px">Elapsed ${V.esc(run.elapsed_str || run.duration_str)}</div></div>
-          <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Avg Pace</div><div class="kpi-value num" style="font-size:19px;color:#ff5000">${V.esc(run.pace_str)}</div></div>
-          <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Elevation Gain</div><div class="kpi-value num" style="font-size:19px">${Math.round(run.elevation_gain_ft || 0)} ft</div></div>
-        </div>
-        <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;margin-bottom:14px;padding:10px 12px;border:1px solid var(--border);border-radius:10px">
-          <span><strong>Type:</strong> ${V.esc((run.run_type || "easy").toUpperCase())}</span>
-          <span><strong>Surface:</strong> ${V.esc(run.surface || "road")}</span>
-          ${run.avg_hr ? `<span><strong>HR:</strong> ${run.avg_hr}${run.max_hr ? ` / ${run.max_hr}` : ""} bpm</span>` : ""}
-          ${run.avg_cadence ? `<span><strong>Cadence:</strong> ${run.avg_cadence} spm</span>` : ""}
-          ${run.calories ? `<span><strong>Calories:</strong> ${run.calories}</span>` : ""}
-          ${run.effort_rpe ? `<span><strong>RPE:</strong> ${run.effort_rpe}/10</span>` : ""}
-          ${run.shoe_name ? `<span><strong>Shoe:</strong> ${V.esc(run.shoe_name)}</span>` : ""}
-        </div>
-        ${
-          run.has_gps
-            ? `<div class="grid g-2 mb-16" style="gap:12px">
-                <div>
-                  <div class="muted" style="font-size:11.5px;font-weight:600;margin-bottom:4px">GPS Route Map</div>
-                  <div class="chart-box" style="height:210px"><canvas id="detail-run-map"></canvas></div>
-                </div>
-                <div>
-                  <div class="muted" style="font-size:11.5px;font-weight:600;margin-bottom:4px">Elevation Profile</div>
-                  <div class="chart-box" style="height:210px"><canvas id="detail-run-elev"></canvas></div>
-                </div>
-              </div>`
-            : ""
-        }
-        ${
-          splits.length
-            ? `<div style="margin-bottom:12px">
-                <div style="font-size:12.5px;font-weight:600;margin-bottom:8px">Per-Mile Splits</div>
-                <div style="display:flex;flex-direction:column;gap:6px">
-                  ${splits
-                    .map((sp) => {
-                      const pctFast = 35 + ((maxP - Number(sp.pace_sec || maxP)) / pSpan) * 65;
-                      return `<div style="display:grid;grid-template-columns:46px 64px 1fr 56px 56px;align-items:center;gap:8px;font-size:12px">
-                        <span class="muted num">Mi ${sp.mile}</span>
-                        <span class="num" style="font-weight:600;color:#ff5000">${fmtPaceShort(sp.pace_sec)}</span>
-                        <div style="height:10px;background:var(--bg-elevated, rgba(255,255,255,0.06));border-radius:6px;overflow:hidden">
-                          <div style="height:100%;width:${Math.max(15, Math.min(100, pctFast)).toFixed(0)}%;background:#ff5000;border-radius:6px"></div>
-                        </div>
-                        <span class="right num muted">${sp.elev_ft > 0 ? "+" : ""}${Math.round(sp.elev_ft || 0)} ft</span>
-                        <span class="right num muted">${sp.avg_hr ? `${sp.avg_hr}♡` : "—"}</span>
-                      </div>`;
-                    })
-                    .join("")}
-                </div>
-              </div>`
-            : ""
-        }
-        ${run.notes ? `<div style="padding:10px 12px;border-radius:8px;background:var(--bg-elevated, rgba(255,255,255,0.04));font-size:12.5px"><strong>Notes:</strong> ${V.esc(run.notes)}</div>` : ""}
-      </div>
-    `;
-    openModal(run.title, html);
-    if (run.has_gps) {
-      requestAnimationFrame(() => {
-        drawRouteMap(document.getElementById("detail-run-map"), run.track, { height: 210 });
-        drawElevProfile(document.getElementById("detail-run-elev"), run.track, { height: 210 });
-      });
+    // Precompute Strava/Garmin pro telemetry from track & splits
+    const grades = _calcTrackGrades(track);
+    const eles = track.map((p) => p[2]).filter((v) => v != null).map(Number);
+    let elevLossFt = 0;
+    for (let i = 1; i < track.length; i++) {
+      if (track[i - 1][2] != null && track[i][2] != null) {
+        const de = Number(track[i][2]) - Number(track[i - 1][2]);
+        if (de < -2.6) elevLossFt += Math.abs(de);
+      }
     }
-    document.getElementById("btn-detail-edit-run").onclick = () => openRunModal(run);
-    document.getElementById("btn-detail-del-run").onclick = async () => {
-      if (!confirm("Delete this run?")) return;
-      await api(`/api/running/runs/${run.id}`, { method: "DELETE" });
-      closeModal();
-      toast("Run deleted");
-      renderCurrentView();
+    const maxGrade = grades.length ? Math.max(...grades) : 0;
+    const minGrade = grades.length ? Math.min(...grades) : 0;
+    const hrPts = track.map((p) => p[4]).filter((v) => v != null && v > 40).map(Number);
+    const maxHrEst = Math.max(run.max_hr || 0, hrPts.length ? Math.max(...hrPts) : 0, 185);
+    const effHr = run.avg_hr || (hrPts.length ? Math.round(hrPts.reduce((a, b) => a + b, 0) / hrPts.length) : 0);
+    const stoppedSec = Math.max(0, (run.elapsed_sec || run.duration_sec || 0) - (run.duration_sec || 0));
+    const moveEffPct = (run.elapsed_sec || 0) > 0 ? Math.round(((run.duration_sec || 0) / run.elapsed_sec) * 100) : 100;
+    const elevPerMi = run.distance_mi > 0 ? Math.round((run.elevation_gain_ft || 0) / run.distance_mi) : 0;
+    const calPerMi = run.distance_mi > 0 && run.calories ? Math.round(run.calories / run.distance_mi) : 0;
+    const strideM = (run.avg_cadence && avgPace > 0) ? (1609.344 / ((avgPace / 60) * run.avg_cadence)) : 0;
+    const cardiacEff = (effHr > 0 && run.duration_sec > 0 && run.distance_mi > 0)
+      ? ((run.distance_mi * 1609.344) / ((run.duration_sec / 60) * effHr))
+      : 0;
+    // Grade-Adjusted Pace (Minetti-simplified proxy using elev gain/loss per mile)
+    const netSlopeFactor = run.distance_mi > 0 ? (((run.elevation_gain_ft || 0) * 0.00055) - (elevLossFt * 0.00025)) / run.distance_mi : 0;
+    const gapPace = avgPace > 0 ? avgPace / Math.max(0.82, Math.min(1.35, 1 + netSlopeFactor)) : 0;
+
+    // Split variance & negative split
+    let splitCv = 0, negSplitDelta = null;
+    if (paces.length >= 2) {
+      const mean = paces.reduce((a, b) => a + b, 0) / paces.length;
+      const sd = Math.sqrt(paces.reduce((a, b) => a + (b - mean) ** 2, 0) / paces.length);
+      splitCv = mean > 0 ? (sd / mean) * 100 : 0;
+      const mid = Math.floor(paces.length / 2);
+      const h1 = paces.slice(0, mid).reduce((a, b) => a + b, 0) / Math.max(1, mid);
+      const h2 = paces.slice(mid).reduce((a, b) => a + b, 0) / Math.max(1, paces.length - mid);
+      negSplitDelta = h2 - h1; // negative = faster 2nd half!
+    }
+
+    // HR Zone distribution (Z1-Z5 relative to estimated max HR)
+    const zBounds = [
+      { name: "Z1 Recovery", min: 0, max: Math.round(maxHrEst * 0.60), color: "#94a3b8", bg: "rgba(148,163,184,0.09)" },
+      { name: "Z2 Aerobic", min: Math.round(maxHrEst * 0.60), max: Math.round(maxHrEst * 0.70), color: "#3b82f6", bg: "rgba(59,130,246,0.10)" },
+      { name: "Z3 Tempo", min: Math.round(maxHrEst * 0.70), max: Math.round(maxHrEst * 0.80), color: "#00c805", bg: "rgba(0,200,5,0.10)" },
+      { name: "Z4 Threshold", min: Math.round(maxHrEst * 0.80), max: Math.round(maxHrEst * 0.90), color: "#f5b942", bg: "rgba(245,185,66,0.10)" },
+      { name: "Z5 VO₂ Max", min: Math.round(maxHrEst * 0.90), max: 250, color: "#ef4444", bg: "rgba(239,68,68,0.10)" },
+    ];
+    const zCounts = [0, 0, 0, 0, 0];
+    hrPts.forEach((h) => {
+      const zi = zBounds.findIndex((z, i) => i === 4 ? true : h < z.max);
+      zCounts[Math.max(0, zi)]++;
+    });
+    const zLabelFor = (h) => {
+      if (!h) return "—";
+      const i = zBounds.findIndex((z, idx) => idx === 4 ? true : h < z.max);
+      return `Z${i + 1}`;
     };
+
+    const hasPaceStream = track.some((p) => p[5] != null && p[5] > 120 && p[5] < 1500);
+    const hasHrStream = hrPts.length >= 3;
+    const hasElevStream = eles.length >= 2;
+
+    const renderView = () => {
+      const isAdv = detailMode === "advanced";
+      let cumSec = 0;
+      const html = `
+        <div>
+          <div class="detail-mode-tabs">
+            <div class="subtabs">
+              <button type="button" class="subtab-btn ${!isAdv ? "active" : ""}" id="run-det-basic">Basic</button>
+              <button type="button" class="subtab-btn ${isAdv ? "active" : ""}" id="run-det-adv">Advanced (Strava / Garmin)</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="muted" style="font-size:12px">${V.esc(run.date)}${run.start_time ? ` at ${V.esc(run.start_time)}` : ""}${run.location ? ` • ${V.esc(run.location)}` : ""}${run.weather ? ` • ${V.esc(run.weather)}` : ""}</span>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-detail-edit-run">Edit</button>
+              <button type="button" class="btn btn-ghost btn-sm danger" id="btn-detail-del-run">Delete</button>
+            </div>
+          </div>
+
+          <div class="grid g-4 mb-16" style="gap:10px">
+            <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Distance</div><div class="kpi-value num" style="font-size:20px">${run.distance_mi.toFixed(2)} mi</div><div class="kpi-meta">${V.esc((run.run_type || "easy").toUpperCase())} • ${V.esc(run.surface || "road")}</div></div>
+            <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Moving Time</div><div class="kpi-value num" style="font-size:20px">${V.esc(run.duration_str)}</div><div class="kpi-meta">Elapsed ${V.esc(run.elapsed_str || run.duration_str)}${stoppedSec > 5 ? ` (${fmtDurShort(stoppedSec)} paused)` : ""}</div></div>
+            <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Avg Pace</div><div class="kpi-value num" style="font-size:20px;color:#ff5000">${V.esc(run.pace_str)}</div><div class="kpi-meta">${gapPace ? `Est. GAP ${fmtPaceShort(gapPace)}` : (run.shoe_name ? V.esc(run.shoe_name) : "—")}</div></div>
+            <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Elevation Gain</div><div class="kpi-value num" style="font-size:20px">${Math.round(run.elevation_gain_ft || 0)} ft</div><div class="kpi-meta">${elevLossFt ? `Loss ${Math.round(elevLossFt)} ft • ` : ""}${elevPerMi} ft/mi</div></div>
+          </div>
+
+          ${
+            isAdv
+              ? `<div class="analyst-stat-grid mb-16">
+                  <div class="analyst-stat"><div class="k">Best Split</div><div class="v pos">${paces.length ? fmtPaceShort(minP) : "—"}</div></div>
+                  <div class="analyst-stat"><div class="k">Pace CV%</div><div class="v">${splitCv ? `${splitCv.toFixed(1)}%` : "—"}</div></div>
+                  <div class="analyst-stat"><div class="k">Avg / Max HR</div><div class="v">${effHr ? `${effHr} / ${run.max_hr || maxHrEst} bpm` : "—"}</div></div>
+                  <div class="analyst-stat"><div class="k">Cardiac Eff.</div><div class="v">${cardiacEff ? `${cardiacEff.toFixed(2)} m/bt` : "—"}</div></div>
+                  <div class="analyst-stat"><div class="k">Avg Cadence</div><div class="v">${run.avg_cadence ? `${run.avg_cadence} spm` : "—"}</div></div>
+                  <div class="analyst-stat"><div class="k">Est. Stride</div><div class="v">${strideM ? `${strideM.toFixed(2)} m` : "—"}</div></div>
+                  <div class="analyst-stat"><div class="k">Calories / Mi</div><div class="v">${run.calories ? `${run.calories} (${calPerMi}/mi)` : "—"}</div></div>
+                  <div class="analyst-stat"><div class="k">Grade Range</div><div class="v">${minGrade.toFixed(1)}% / +${maxGrade.toFixed(1)}%</div></div>
+                  <div class="analyst-stat"><div class="k">Moving Eff.</div><div class="v">${moveEffPct}%</div></div>
+                  <div class="analyst-stat"><div class="k">Split Trend</div><div class="v ${negSplitDelta !== null && negSplitDelta <= 0 ? "pos" : ""}">${negSplitDelta === null ? "—" : `${negSplitDelta <= 0 ? "Neg" : "Pos"} ${negSplitDelta > 0 ? "+" : ""}${Math.round(negSplitDelta)}s/mi`}</div></div>
+                  <div class="analyst-stat"><div class="k">Effort RPE</div><div class="v">${run.effort_rpe ? `${run.effort_rpe}/10` : "—"}</div></div>
+                  <div class="analyst-stat"><div class="k">Shoe</div><div class="v" style="font-size:12px">${V.esc(run.shoe_name || "—")}</div></div>
+                </div>`
+              : `<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;margin-bottom:14px;padding:10px 12px;border:1px solid var(--border);border-radius:10px">
+                  ${run.avg_hr ? `<span><strong>HR:</strong> ${run.avg_hr}${run.max_hr ? ` / ${run.max_hr}` : ""} bpm</span>` : ""}
+                  ${run.avg_cadence ? `<span><strong>Cadence:</strong> ${run.avg_cadence} spm</span>` : ""}
+                  ${run.calories ? `<span><strong>Calories:</strong> ${run.calories}</span>` : ""}
+                  ${run.effort_rpe ? `<span><strong>RPE:</strong> ${run.effort_rpe}/10</span>` : ""}
+                  ${run.shoe_name ? `<span><strong>Shoe:</strong> ${V.esc(run.shoe_name)}</span>` : ""}
+                  <span><strong>Source:</strong> ${V.esc((run.source || "manual").toUpperCase())}</span>
+                </div>`
+          }
+
+          ${
+            run.has_gps
+              ? `<div class="telemetry-live-bar" id="detail-live-readout">Hover or zoom the GPS map or any telemetry chart below to inspect distance, elevation, grade %, pace &amp; HR in sync.</div>
+                 <div class="telemetry-panel">
+                   <div class="telemetry-hdr">
+                     <div>
+                       <div class="telemetry-title">GPS Route Map (Full Width)</div>
+                       <div class="telemetry-sub">Scroll to zoom (up to 14×) • Drag to pan • Double-click to reset • Zooming any chart highlights that segment here</div>
+                     </div>
+                     <div class="chart-type-pills" id="detail-map-color-pills">
+                       <button type="button" class="chart-type-btn ${mapMode === "route" ? "active" : ""}" data-det-map-mode="route">Route</button>
+                       <button type="button" class="chart-type-btn ${mapMode === "pace" ? "active" : ""}" data-det-map-mode="pace">Pace</button>
+                       <button type="button" class="chart-type-btn ${mapMode === "elev" ? "active" : ""}" data-det-map-mode="elev">Elev</button>
+                       <button type="button" class="chart-type-btn ${mapMode === "hr" ? "active" : ""}" data-det-map-mode="hr">HR</button>
+                     </div>
+                   </div>
+                   <div class="chart-box" style="height:340px"><canvas id="detail-run-map"></canvas></div>
+                 </div>`
+              : ""
+          }
+
+          ${
+            hasElevStream
+              ? `<div class="telemetry-panel">
+                  <div class="telemetry-hdr">
+                    <div>
+                      <div class="telemetry-title">Elevation Profile (Full Width)</div>
+                      <div class="telemetry-sub">Min ${Math.round(Math.min(...eles))} ft • Max ${Math.round(Math.max(...eles))} ft • Scroll to zoom • Drag to pan</div>
+                    </div>
+                  </div>
+                  <div class="chart-box" style="height:220px"><canvas id="detail-run-elev"></canvas><div class="chart-tooltip" id="detail-elev-tip"></div></div>
+                </div>`
+              : ""
+          }
+
+          ${
+            isAdv && hasPaceStream
+              ? `<div class="telemetry-panel">
+                  <div class="telemetry-hdr">
+                    <div>
+                      <div class="telemetry-title">Pace Stream (min/mi — Faster = Higher)</div>
+                      <div class="telemetry-sub">Dashed yellow line shows average pace (${fmtPaceShort(avgPace)}) • Zoom &amp; pan to inspect surges</div>
+                    </div>
+                  </div>
+                  <div class="chart-box" style="height:200px"><canvas id="detail-run-pace"></canvas><div class="chart-tooltip" id="detail-pace-tip"></div></div>
+                </div>`
+              : ""
+          }
+
+          ${
+            isAdv && hasHrStream
+              ? `<div class="telemetry-panel">
+                  <div class="telemetry-hdr">
+                    <div>
+                      <div class="telemetry-title">Heart Rate Stream &amp; Zones (bpm)</div>
+                      <div class="telemetry-sub">Color-banded Z1–Z5 based on ${maxHrEst} bpm max HR</div>
+                    </div>
+                  </div>
+                  <div class="chart-box" style="height:200px"><canvas id="detail-run-hr"></canvas><div class="chart-tooltip" id="detail-hr-tip"></div></div>
+                </div>`
+              : ""
+          }
+
+          ${
+            isAdv && hasElevStream
+              ? `<div class="telemetry-panel">
+                  <div class="telemetry-hdr">
+                    <div>
+                      <div class="telemetry-title">Grade % Profile (Uphill vs. Downhill)</div>
+                      <div class="telemetry-sub">Orange = uphill climb • Green = downhill descent</div>
+                    </div>
+                  </div>
+                  <div class="chart-box" style="height:170px"><canvas id="detail-run-grade"></canvas><div class="chart-tooltip" id="detail-grade-tip"></div></div>
+                </div>`
+              : ""
+          }
+
+          ${
+            isAdv && hasHrStream
+              ? `<div class="telemetry-panel">
+                  <div class="telemetry-title" style="margin-bottom:10px">Heart Rate Zone Distribution</div>
+                  ${zBounds.map((z, i) => {
+                    const share = hrPts.length ? (zCounts[i] / hrPts.length) * 100 : 0;
+                    return `<div class="hr-zone-row">
+                      <span style="color:${z.color};font-weight:700">${z.name}</span>
+                      <div class="hr-zone-track"><div class="hr-zone-fill" style="width:${share.toFixed(1)}%;background:${z.color}"></div></div>
+                      <span class="right num muted">${share.toFixed(1)}%</span>
+                      <span class="right num muted">${zCounts[i]} pts</span>
+                    </div>`;
+                  }).join("")}
+                </div>`
+              : ""
+          }
+
+          ${
+            splits.length
+              ? `<div class="telemetry-panel">
+                  <div class="telemetry-title" style="margin-bottom:10px">Per-Mile Splits Analysis</div>
+                  ${isAdv
+                    ? `<div class="table-wrap"><table>
+                        <thead><tr><th>Mile</th><th class="right">Pace</th><th>Speed Bar</th><th class="right">Δ vs Avg</th><th class="right">Cum Time</th><th class="right">Elev Δ</th><th class="right">Avg HR</th><th class="right">Zone</th></tr></thead>
+                        <tbody>${splits.map((sp) => {
+                          const dMi = Number(sp.distance_mi || 1);
+                          cumSec += Number(sp.pace_sec || 0) * dMi;
+                          const diff = avgPace > 0 ? Math.round(Number(sp.pace_sec || 0) - avgPace) : 0;
+                          const pctFast = 25 + ((maxP - Number(sp.pace_sec || maxP)) / pSpan) * 75;
+                          return `<tr>
+                            <td class="num"><strong>${sp.mile}</strong>${dMi < 0.99 ? ` <span class="muted">(${dMi.toFixed(2)})</span>` : ""}</td>
+                            <td class="right num" style="color:#ff5000;font-weight:700">${fmtPaceShort(sp.pace_sec)}</td>
+                            <td style="min-width:120px"><div style="height:10px;background:rgba(255,255,255,0.06);border-radius:6px;overflow:hidden"><div style="height:100%;width:${Math.max(12, Math.min(100, pctFast)).toFixed(0)}%;background:#ff5000;border-radius:6px"></div></div></td>
+                            <td class="right num ${diff <= 0 ? "pos" : "neg"}">${diff > 0 ? "+" : ""}${diff}s</td>
+                            <td class="right num muted">${fmtDurShort(cumSec)}</td>
+                            <td class="right num muted">${sp.elev_ft > 0 ? "+" : ""}${Math.round(sp.elev_ft || 0)} ft</td>
+                            <td class="right num muted">${sp.avg_hr ? `${sp.avg_hr} bpm` : "—"}</td>
+                            <td class="right"><span class="badge badge-neutral">${zLabelFor(sp.avg_hr)}</span></td>
+                          </tr>`;
+                        }).join("")}</tbody>
+                      </table></div>`
+                    : `<div style="display:flex;flex-direction:column;gap:6px">
+                        ${splits.map((sp) => {
+                          const pctFast = 35 + ((maxP - Number(sp.pace_sec || maxP)) / pSpan) * 65;
+                          return `<div style="display:grid;grid-template-columns:46px 64px 1fr 56px 56px;align-items:center;gap:8px;font-size:12px">
+                            <span class="muted num">Mi ${sp.mile}</span>
+                            <span class="num" style="font-weight:600;color:#ff5000">${fmtPaceShort(sp.pace_sec)}</span>
+                            <div style="height:10px;background:rgba(255,255,255,0.06);border-radius:6px;overflow:hidden"><div style="height:100%;width:${Math.max(15, Math.min(100, pctFast)).toFixed(0)}%;background:#ff5000;border-radius:6px"></div></div>
+                            <span class="right num muted">${sp.elev_ft > 0 ? "+" : ""}${Math.round(sp.elev_ft || 0)} ft</span>
+                            <span class="right num muted">${sp.avg_hr ? `${sp.avg_hr}♡` : "—"}</span>
+                          </div>`;
+                        }).join("")}
+                      </div>`
+                  }
+                </div>`
+              : ""
+          }
+          ${run.notes ? `<div style="padding:10px 12px;border-radius:8px;background:var(--surface-2);font-size:12.5px"><strong>Notes:</strong> ${V.esc(run.notes)}</div>` : ""}
+        </div>`;
+
+      openModal(run.title, html, true, { skipAutoMode: true });
+
+      document.getElementById("run-det-basic").onclick = () => { if (detailMode !== "basic") { detailMode = "basic"; renderView(); } };
+      document.getElementById("run-det-adv").onclick = () => { if (detailMode !== "advanced") { detailMode = "advanced"; renderView(); } };
+      document.getElementById("btn-detail-edit-run").onclick = () => openRunModal(run);
+      document.getElementById("btn-detail-del-run").onclick = async () => {
+        if (!confirm("Delete this run?")) return;
+        await api(`/api/running/runs/${run.id}`, { method: "DELETE" });
+        closeModal();
+        toast("Run deleted");
+        renderCurrentView();
+      };
+
+      const readout = document.getElementById("detail-live-readout");
+      const updateReadout = (idx) => {
+        if (!readout) return;
+        if (idx < 0 || idx >= track.length) {
+          readout.textContent = "Hover or zoom the GPS map or any telemetry chart below to inspect distance, elevation, grade %, pace & HR in sync.";
+          return;
+        }
+        const p = track[idx];
+        const parts = [`Dist: ${Number(p[3] || 0).toFixed(2)} mi`];
+        if (p[2] != null) parts.push(`Elev: ${Math.round(p[2])} ft`);
+        parts.push(`Grade: ${grades[idx] > 0 ? "+" : ""}${grades[idx]}%`);
+        if (p[5] != null && p[5] < 1500) parts.push(`Pace: ${fmtPaceShort(p[5])}`);
+        if (p[4] != null) parts.push(`HR: ${p[4]} bpm (${zLabelFor(p[4])})`);
+        readout.textContent = parts.join("   |   ");
+      };
+
+      requestAnimationFrame(() => {
+        const mapEl = document.getElementById("detail-run-map");
+        const elevEl = document.getElementById("detail-run-elev");
+        const paceEl = document.getElementById("detail-run-pace");
+        const hrEl = document.getElementById("detail-run-hr");
+        const gradeEl = document.getElementById("detail-run-grade");
+
+        const onAnyHover = (idx) => {
+          updateReadout(idx);
+          if (mapEl && mapEl._paintRoute) mapEl._paintRoute(idx);
+        };
+        const onAnyZoom = (s, e) => {
+          if (mapEl && mapEl._paintRoute) mapEl._paintRoute(undefined, [s, e]);
+        };
+
+        if (mapEl) {
+          const drawMap = () => drawRouteMap(mapEl, track, { height: 340, colorMode: mapMode, onHoverIndex: (idx) => updateReadout(idx) });
+          drawMap();
+          document.querySelectorAll("[data-det-map-mode]").forEach((btn) => {
+            btn.onclick = () => {
+              mapMode = btn.dataset.detMapMode;
+              document.querySelectorAll("[data-det-map-mode]").forEach((b) => b.classList.toggle("active", b.dataset.detMapMode === mapMode));
+              drawMap();
+            };
+          });
+        }
+        if (elevEl) {
+          drawElevProfile(elevEl, track, { height: 220, tooltipEl: document.getElementById("detail-elev-tip"), onHoverIndex: onAnyHover, onZoomChange: onAnyZoom });
+        }
+        if (paceEl && isAdv && hasPaceStream) {
+          const pacePts = track.map((p, i) => ({
+            label: `${Number(p[3] || 0).toFixed(2)} mi`,
+            value: p[5] && p[5] > 120 && p[5] < 1500 ? Number(p[5]) : (avgPace || 540),
+          }));
+          C.drawRobinhoodLine(paceEl, {
+            height: 200,
+            points: pacePts,
+            color: "#00c805",
+            valueFormat: "pace",
+            invertAxis: true,
+            invertTrend: true,
+            showYAxis: true,
+            chartType: "line",
+            refValue: avgPace || undefined,
+            refColor: "#f5b942",
+            refLabel: avgPace ? `Avg ${fmtPaceShort(avgPace)}` : "",
+            tooltipEl: document.getElementById("detail-pace-tip"),
+            onHoverIndex: onAnyHover,
+            onZoomChange: onAnyZoom,
+          });
+        }
+        if (hrEl && isAdv && hasHrStream) {
+          const hrStream = track.map((p) => ({
+            label: `${Number(p[3] || 0).toFixed(2)} mi`,
+            value: p[4] ? Number(p[4]) : effHr,
+          }));
+          C.drawRobinhoodLine(hrEl, {
+            height: 200,
+            points: hrStream,
+            color: "#ef4444",
+            valueFormat: "integer",
+            unit: " bpm",
+            showYAxis: true,
+            chartType: "line",
+            bands: zBounds.map((z) => ({ min: z.min, max: z.max, color: z.bg })),
+            tooltipEl: document.getElementById("detail-hr-tip"),
+            onHoverIndex: onAnyHover,
+            onZoomChange: onAnyZoom,
+          });
+        }
+        if (gradeEl && isAdv && hasElevStream) {
+          const gStep = Math.max(1, Math.floor(track.length / 48));
+          const gLabels = [], gVals = [], gCols = [];
+          for (let i = 0; i < track.length; i += gStep) {
+            gLabels.push(`${Number(track[i][3] || 0).toFixed(1)} mi`);
+            const gv = grades[i];
+            gVals.push(Math.abs(gv));
+            gCols.push(gv >= 0 ? "#ff5000" : "#00c805");
+          }
+          C.drawBarChart(gradeEl, {
+            height: 170,
+            labels: gLabels,
+            series: [{ name: "Grade", values: gVals, color: "#ff5000", colors: gCols }],
+            valueFormat: "percent",
+            chartType: "bar",
+            tooltipEl: document.getElementById("detail-grade-tip"),
+            onHoverIndex: (li) => onAnyHover(li >= 0 ? Math.min(track.length - 1, li * gStep) : -1),
+          });
+        }
+      });
+    };
+
+    renderView();
+  }
+
+  function openDiscRoundDetailModal(rd) {
+    if (!rd) return;
+    let dMode = state.mode === "basic" ? "basic" : "advanced";
+    const parTxt = (v) => (v === 0 ? "E" : v > 0 ? `+${v}` : `${v}`);
+    const parList = (rd.hole_pars || "").split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => n > 0);
+    const hasHoles = (rd.scores || []).some((sc) => (sc.hole_scores || "").trim().length > 0);
+    const hCount = Math.max(rd.holes_count || 0, ...rd.scores.map((sc) => (sc.hole_scores || "").split(",").filter((x) => x.trim()).length), 1);
+    const parOf = (i) => (i < parList.length ? parList[i] : 3);
+    const colors = ["#00c805", "#3b82f6", "#a78bfa", "#f5b942", "#ff5000", "#14b8a6"];
+
+    const renderView = () => {
+      const isAdv = dMode === "advanced";
+      const me = (rd.scores || []).find((s) => s.is_me) || rd.scores[0];
+      const meHoles = me ? (me.hole_scores || "").split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => !Number.isNaN(n) && n > 0) : [];
+
+      let bounceBackPct = "—", bogeyFreeStreak = 0, front9 = "—", back9 = "—", par3Avg = "—", par4Avg = "—", hardest = "—", easiest = "—";
+      const dist = { ace: 0, eagle: 0, birdie: 0, par: 0, bogey: 0, dbl: 0 };
+      if (meHoles.length) {
+        let curBf = 0, bbOpp = 0, bbHit = 0;
+        const p3 = [], p4 = [], hDiffs = [];
+        meHoles.forEach((v, i) => {
+          const p = parOf(i);
+          const d = v - p;
+          hDiffs.push({ hole: i + 1, diff: d, par: p, val: v });
+          if (v === 1) dist.ace++;
+          else if (d <= -2) dist.eagle++;
+          else if (d === -1) dist.birdie++;
+          else if (d === 0) dist.par++;
+          else if (d === 1) dist.bogey++;
+          else dist.dbl++;
+          if (d <= 0) { curBf++; bogeyFreeStreak = Math.max(bogeyFreeStreak, curBf); } else curBf = 0;
+          if (i > 0 && meHoles[i - 1] > parOf(i - 1)) { bbOpp++; if (d <= 0) bbHit++; }
+          if (p === 3) p3.push(v); else p4.push(v);
+        });
+        if (bbOpp) bounceBackPct = `${Math.round((bbHit / bbOpp) * 100)}%`;
+        front9 = meHoles.slice(0, 9).reduce((a, b) => a + b, 0);
+        if (meHoles.length >= 18) back9 = meHoles.slice(9, 18).reduce((a, b) => a + b, 0);
+        if (p3.length) par3Avg = (p3.reduce((a, b) => a + b, 0) / p3.length).toFixed(2);
+        if (p4.length) par4Avg = (p4.reduce((a, b) => a + b, 0) / p4.length).toFixed(2);
+        const sortedH = [...hDiffs].sort((a, b) => b.diff - a.diff);
+        hardest = `H${sortedH[0].hole} (${sortedH[0].val}/${sortedH[0].par})`;
+        easiest = `H${sortedH[sortedH.length - 1].hole} (${sortedH[sortedH.length - 1].val}/${sortedH[sortedH.length - 1].par})`;
+      }
+
+      const html = `
+        <div>
+          <div class="detail-mode-tabs">
+            <div class="subtabs">
+              <button type="button" class="subtab-btn ${!isAdv ? "active" : ""}" id="dg-det-basic">Basic</button>
+              <button type="button" class="subtab-btn ${isAdv ? "active" : ""}" id="dg-det-adv">Advanced Analytics</button>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <span class="muted" style="font-size:12px">${V.esc(rd.date)} • ${rd.holes_count} holes (Par ${rd.course_par})${rd.weather ? ` • ${V.esc(rd.weather)}` : ""}${rd.wind ? ` • Wind: ${V.esc(rd.wind)}` : ""}</span>
+              <button type="button" class="btn btn-ghost btn-sm" id="dg-det-edit">Edit</button>
+            </div>
+          </div>
+
+          <div class="table-wrap mb-16">
+            <table>
+              <thead><tr><th>Player</th><th class="right">Score</th><th class="right">+/-</th><th class="right">Ace</th><th class="right">Bird</th><th class="right">Par</th><th class="right">Bog</th><th class="right">OB</th></tr></thead>
+              <tbody>
+                ${(rd.scores || []).map((sc, i) => `<tr>
+                  <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${colors[i % colors.length]};margin-right:6px"></span><strong>${V.esc(sc.player_name)}</strong> ${sc.is_me ? `<span class="badge badge-green">You</span>` : ""}</td>
+                  <td class="right num"><strong>${sc.total_score}</strong></td>
+                  <td class="right num ${sc.to_par <= 0 ? "pos" : "neg"}"><strong>${parTxt(sc.to_par)}</strong></td>
+                  <td class="right num">${sc.aces || 0}</td>
+                  <td class="right num">${sc.birdies || 0}</td>
+                  <td class="right num muted">${sc.pars || 0}</td>
+                  <td class="right num muted">${sc.bogeys || 0}</td>
+                  <td class="right num muted">${sc.ob_strokes || 0}</td>
+                </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+
+          ${isAdv && hasHoles ? `
+            <div class="analyst-stat-grid mb-16">
+              <div class="analyst-stat"><div class="k">Front / Back 9</div><div class="v">${front9} / ${back9}</div></div>
+              <div class="analyst-stat"><div class="k">Bogey-Free Streak</div><div class="v pos">${bogeyFreeStreak} holes</div></div>
+              <div class="analyst-stat"><div class="k">Bounce-Back %</div><div class="v">${bounceBackPct}</div></div>
+              <div class="analyst-stat"><div class="k">Par 3 / Par 4+ Avg</div><div class="v">${par3Avg} / ${par4Avg}</div></div>
+              <div class="analyst-stat"><div class="k">Hardest Hole</div><div class="v neg">${hardest}</div></div>
+              <div class="analyst-stat"><div class="k">Best Hole</div><div class="v pos">${easiest}</div></div>
+            </div>
+            <div class="telemetry-panel">
+              <div class="telemetry-hdr">
+                <div>
+                  <div class="telemetry-title">Cumulative +/- to Par (Hole by Hole)</div>
+                  <div class="telemetry-sub">Zoom &amp; pan to inspect stretches • Lower line = better</div>
+                </div>
+              </div>
+              <div class="chart-box" style="height:230px"><canvas id="dg-det-traj"></canvas></div>
+            </div>
+            <div class="telemetry-panel">
+              <div class="telemetry-title" style="margin-bottom:10px">Scoring Distribution (${V.esc(me ? me.player_name : "You")})</div>
+              ${[
+                ["Ace", dist.ace, "#a78bfa"],
+                ["Eagle-", dist.eagle, "#00e676"],
+                ["Birdie", dist.birdie, "#00c805"],
+                ["Par", dist.par, "#94a3b8"],
+                ["Bogey", dist.bogey, "#f5b942"],
+                ["Double+", dist.dbl, "#ef4444"],
+              ].map(([lbl, cnt, col]) => {
+                const pct = meHoles.length ? (cnt / meHoles.length) * 100 : 0;
+                return `<div class="hr-zone-row">
+                  <span style="color:${col};font-weight:700">${lbl}</span>
+                  <div class="hr-zone-track"><div class="hr-zone-fill" style="width:${pct.toFixed(1)}%;background:${col}"></div></div>
+                  <span class="right num muted">${pct.toFixed(0)}%</span>
+                  <span class="right num muted">${cnt}</span>
+                </div>`;
+              }).join("")}
+            </div>
+          ` : (isAdv && !hasHoles ? `<div class="card muted" style="font-size:12.5px">Switch this round to <strong>By Hole (Scorecard)</strong> in Edit to unlock hole-by-hole trajectories, bounce-back rates &amp; scoring distributions!</div>` : "")}
+          ${rd.notes ? `<div style="padding:10px 12px;border-radius:8px;background:var(--surface-2);font-size:12.5px;margin-top:12px"><strong>Notes:</strong> ${V.esc(rd.notes)}</div>` : ""}
+        </div>`;
+
+      openModal(`${rd.course_name} • ${rd.layout}`, html, true, { skipAutoMode: true });
+      document.getElementById("dg-det-basic").onclick = () => { if (dMode !== "basic") { dMode = "basic"; renderView(); } };
+      document.getElementById("dg-det-adv").onclick = () => { if (dMode !== "advanced") { dMode = "advanced"; renderView(); } };
+      document.getElementById("dg-det-edit").onclick = () => openDiscRoundModal(rd);
+
+      if (isAdv && hasHoles) {
+        requestAnimationFrame(() => {
+          const el = document.getElementById("dg-det-traj");
+          if (!el) return;
+          const pts = Array.from({ length: hCount }, (_, i) => ({ label: `H${i + 1}`, value: 0 }));
+          const multiSeries = (rd.scores || []).map((sc, pIdx) => {
+            const vals = (sc.hole_scores || "").split(",").map((x) => parseInt(x.trim(), 10));
+            let cum = 0;
+            const seriesVals = Array.from({ length: hCount }, (_, hi) => {
+              const v = vals[hi];
+              if (!Number.isNaN(v) && v > 0) cum += v - parOf(hi);
+              return cum;
+            });
+            return { name: sc.player_name, values: seriesVals, color: colors[pIdx % colors.length] };
+          });
+          C.drawRobinhoodLine(el, {
+            height: 230,
+            points: pts,
+            multiSeries,
+            showYAxis: true,
+            valueFormat: "integer",
+            smooth: false,
+            enableZoom: true,
+          });
+        });
+      }
+    };
+    renderView();
+  }
+
+  function openWorkoutDetailModal(w, allWorkouts = []) {
+    if (!w) return;
+    let wMode = state.mode === "basic" ? "basic" : "advanced";
+    const sameType = allWorkouts.filter((x) => x.workout_type === w.workout_type && x.id !== w.id);
+    const avgDur = sameType.length ? sameType.reduce((a, b) => a + Number(b.duration_mins || 0), 0) / sameType.length : Number(w.duration_mins || 0);
+    const avgCal = sameType.length ? sameType.reduce((a, b) => a + Number(b.calories || 0), 0) / sameType.length : Number(w.calories || 0);
+    const calPerMin = w.duration_mins > 0 && w.calories ? (w.calories / w.duration_mins).toFixed(1) : "—";
+    const calPerMi = w.distance_mi > 0 && w.calories ? Math.round(w.calories / w.distance_mi) : "—";
+    const paceStr = w.distance_mi > 0 && w.duration_mins > 0 ? fmtPaceShort((w.duration_mins * 60) / w.distance_mi) : "—";
+
+    const renderView = () => {
+      const isAdv = wMode === "advanced";
+      const html = `
+        <div>
+          <div class="detail-mode-tabs">
+            <div class="subtabs">
+              <button type="button" class="subtab-btn ${!isAdv ? "active" : ""}" id="wk-det-basic">Basic</button>
+              <button type="button" class="subtab-btn ${isAdv ? "active" : ""}" id="wk-det-adv">Advanced</button>
+            </div>
+            <span class="muted" style="font-size:12px">${V.esc(w.date)} • ${V.esc((w.workout_type || "").replace(/_/g, " "))} • ${V.esc(w.intensity || "")}</span>
+          </div>
+          <div class="grid g-4 mb-16" style="gap:10px">
+            <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Duration</div><div class="kpi-value num">${w.duration_mins} min</div></div>
+            <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Calories</div><div class="kpi-value num">${w.calories || "—"}</div></div>
+            <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Distance</div><div class="kpi-value num">${w.distance_mi ? `${w.distance_mi} mi` : "—"}</div></div>
+            <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Mood After</div><div class="kpi-value num">${w.mood_after ? `${w.mood_after}/5` : "—"}</div></div>
+          </div>
+          ${isAdv ? `
+            <div class="analyst-stat-grid mb-16">
+              <div class="analyst-stat"><div class="k">Burn Rate</div><div class="v">${calPerMin === "—" ? "—" : `${calPerMin} cal/min`}</div></div>
+              <div class="analyst-stat"><div class="k">Energy / Mile</div><div class="v">${calPerMi === "—" ? "—" : `${calPerMi} cal/mi`}</div></div>
+              <div class="analyst-stat"><div class="k">Avg Pace</div><div class="v">${paceStr}</div></div>
+              <div class="analyst-stat"><div class="k">vs Type Avg Dur</div><div class="v ${w.duration_mins >= avgDur ? "pos" : ""}">${w.duration_mins >= avgDur ? "+" : ""}${Math.round(w.duration_mins - avgDur)} min</div></div>
+            </div>
+            <div class="telemetry-panel">
+              <div class="telemetry-title" style="margin-bottom:8px">This Workout vs. Average ${V.esc((w.workout_type || "").replace(/_/g, " "))}</div>
+              <div class="chart-box" style="height:190px"><canvas id="wk-det-cmp"></canvas></div>
+            </div>
+          ` : ""}
+          ${w.exercises ? `<div class="telemetry-panel"><div class="telemetry-title" style="margin-bottom:6px">Exercises / Details</div><div style="font-size:13px;white-space:pre-wrap">${V.esc(w.exercises)}</div></div>` : ""}
+          ${w.notes ? `<div style="padding:10px 12px;border-radius:8px;background:var(--surface-2);font-size:12.5px"><strong>Notes:</strong> ${V.esc(w.notes)}</div>` : ""}
+        </div>`;
+
+      openModal(w.title, html, isAdv, { skipAutoMode: true });
+      document.getElementById("wk-det-basic").onclick = () => { if (wMode !== "basic") { wMode = "basic"; renderView(); } };
+      document.getElementById("wk-det-adv").onclick = () => { if (wMode !== "advanced") { wMode = "advanced"; renderView(); } };
+
+      if (isAdv) {
+        requestAnimationFrame(() => {
+          const el = document.getElementById("wk-det-cmp");
+          if (!el) return;
+          C.drawBarChart(el, {
+            height: 190,
+            labels: ["Duration (min)", "Calories (÷10)"],
+            series: [
+              { name: "This Workout", values: [Number(w.duration_mins || 0), Math.round(Number(w.calories || 0) / 10)], color: "#00c805" },
+              { name: "Type Average", values: [Math.round(avgDur), Math.round(avgCal / 10)], color: "#3b82f6" },
+            ],
+            valueFormat: "integer",
+            chartType: "bar",
+          });
+        });
+      }
+    };
+    renderView();
   }
 
   function openShoeModal(existing = null) {
@@ -4376,6 +5100,8 @@
     "[data-range]",
     "[data-edit-disc]",
     "[data-edit-dg-round]",
+    "[data-view-dg-round]",
+    "[data-view-workout]",
     "[data-edit-run]",
     "[data-view-run]",
     "[data-edit-shoe]",
@@ -4764,6 +5490,21 @@
     if (runTabBtn) { state.runTab = runTabBtn.dataset.runTab; renderCurrentView(); return; }
     const runFiltBtn = e.target.closest("[data-run-filter]");
     if (runFiltBtn) { state.runTypeFilter = runFiltBtn.dataset.runFilter; renderCurrentView(); return; }
+    const viewDgBtn = e.target.closest("[data-view-dg-round]");
+    if (viewDgBtn) {
+      const rid = Number(viewDgBtn.dataset.viewDgRound);
+      const rd = ((state.lastData.disc_golf && state.lastData.disc_golf.rounds) || []).find((x) => x.id === rid);
+      if (rd) openDiscRoundDetailModal(rd);
+      return;
+    }
+    const viewWkBtn = e.target.closest("[data-view-workout]");
+    if (viewWkBtn) {
+      const wid = Number(viewWkBtn.dataset.viewWorkout);
+      const allW = (state.lastData.wellness && state.lastData.wellness.workouts) || [];
+      const wk = allW.find((x) => x.id === wid);
+      if (wk) openWorkoutDetailModal(wk, allW);
+      return;
+    }
     const viewRunBtn = e.target.closest("[data-view-run]");
     if (viewRunBtn) {
       const rid = Number(viewRunBtn.dataset.viewRun);
