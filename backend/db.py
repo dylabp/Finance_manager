@@ -11,7 +11,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.12.0"
+APP_VERSION = "1.13.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -54,6 +54,7 @@ DEFAULT_SETTINGS = {
     "auto_log_spark_tx": "true",
     "auto_log_paystub_tx": "true",
     "auto_fetch_stock_prices": "true",
+    "auto_process_subscriptions": "true",
     "garmin_email": "",
     "garmin_auto_sync": "false",
     "garmin_sync_wellness": "true",
@@ -716,6 +717,54 @@ def init_db(seed_demo_if_new: bool = True) -> None:
 
             CREATE INDEX IF NOT EXISTS idx_runs_date ON runs(date);
 
+            CREATE TABLE IF NOT EXISTS subscriptions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                vendor TEXT DEFAULT '',
+                category TEXT NOT NULL DEFAULT 'Phone & Subscriptions',
+                sub_type TEXT NOT NULL DEFAULT 'subscription',
+                amount REAL NOT NULL DEFAULT 0,
+                is_variable INTEGER NOT NULL DEFAULT 0,
+                split_count INTEGER NOT NULL DEFAULT 1,
+                charge_mode TEXT NOT NULL DEFAULT 'full',
+                frequency TEXT NOT NULL DEFAULT 'monthly',
+                custom_days INTEGER NOT NULL DEFAULT 30,
+                next_due_date TEXT NOT NULL,
+                last_charged_date TEXT,
+                trial_end_date TEXT,
+                intro_amount REAL,
+                reminder_days INTEGER NOT NULL DEFAULT 3,
+                account_id INTEGER,
+                tx_type TEXT NOT NULL DEFAULT 'expense',
+                auto_deduct INTEGER NOT NULL DEFAULT 1,
+                status TEXT NOT NULL DEFAULT 'active',
+                cancel_url TEXT DEFAULT '',
+                color_hex TEXT DEFAULT '#ec4899',
+                notes TEXT DEFAULT '',
+                is_demo INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE SET NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS subscription_charges (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                subscription_id INTEGER NOT NULL,
+                transaction_id INTEGER,
+                account_id INTEGER,
+                charge_date TEXT NOT NULL,
+                amount REAL NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'posted',
+                source TEXT NOT NULL DEFAULT 'auto',
+                notes TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE(subscription_id, charge_date),
+                FOREIGN KEY (subscription_id) REFERENCES subscriptions(id) ON DELETE CASCADE,
+                FOREIGN KEY (transaction_id) REFERENCES transactions(id) ON DELETE SET NULL,
+                FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE SET NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_sub_next_due ON subscriptions(next_due_date);
+
             CREATE TABLE IF NOT EXISTS import_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 filename TEXT NOT NULL,
@@ -815,6 +864,8 @@ def snapshot_account_balance(conn: sqlite3.Connection, account_id: int, balance:
 def clear_all_data(reset_demo_flag: bool = True) -> None:
     with get_conn() as conn:
         for tbl in (
+            "subscription_charges",
+            "subscriptions",
             "runs",
             "running_shoes",
             "wellness_daily",
@@ -884,6 +935,8 @@ BACKUP_TABLES = [
     "wellness_daily",
     "running_shoes",
     "runs",
+    "subscriptions",
+    "subscription_charges",
     "transactions",
     "spark_entries",
     "paystubs",
@@ -933,7 +986,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 9,
+        "schema_version": 10,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -956,7 +1009,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "Dylan's super awesome amazing tracker",
-            "schema_version": 9,
+            "schema_version": 10,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }
@@ -1737,6 +1790,46 @@ def seed_demo_data() -> None:
                     shid, rpe, wth, surf, loc, json.dumps(splits), json.dumps(track),
                 ),
             )
+
+        # Demo Subscriptions, Auto-Renewals & Recurring Bills
+        chk_row = conn.execute("SELECT id FROM accounts WHERE type = 'checking' LIMIT 1").fetchone()
+        cc_row = conn.execute("SELECT id FROM accounts WHERE type = 'credit_card' LIMIT 1").fetchone()
+        chk_id = chk_row[0] if chk_row else None
+        cc_id = cc_row[0] if cc_row else chk_id
+
+        demo_subs = [
+            ("Spotify Duo", "Spotify", "Phone & Subscriptions", "subscription", 16.99, 0, 2, "full", "monthly", 4, None, None, cc_id, 1, "active", "#00c805", "Split 50/50 with roommate"),
+            ("Google One 2TB", "Google", "Phone & Subscriptions", "auto_renewal", 99.99, 0, 1, "full", "annual", 42, None, None, cc_id, 1, "active", "#3b82f6", "Cloud backup + Photos"),
+            ("Apartment Rent", "Oakridge Apts", "Rent & Housing", "bill", 1050.00, 0, 1, "full", "monthly", 12, None, None, chk_id, 1, "active", "#ff5000", "Due on the 1st via ACH"),
+            ("Fiber Internet", "Xfinity", "Utilities & Internet", "bill", 65.00, 0, 2, "share", "monthly", 6, None, None, chk_id, 1, "active", "#14b8a6", "1 Gbps plan — paying half"),
+            ("Phone Plan", "Mint Mobile", "Phone & Subscriptions", "bill", 30.00, 0, 1, "full", "monthly", 9, None, None, cc_id, 1, "active", "#84cc16", "Unlimited talk/text/data"),
+            ("Car Insurance", "Progressive", "Auto & Maintenance", "bill", 142.50, 0, 1, "full", "monthly", 19, None, None, chk_id, 1, "active", "#f5b942", "Full coverage policy"),
+            ("Planet Fitness", "Planet Fitness", "Health & Medical", "membership", 15.00, 0, 1, "full", "monthly", 21, None, None, chk_id, 1, "active", "#a78bfa", "Classic membership"),
+            ("Electric & Gas", "City Power", "Utilities & Internet", "bill", 88.00, 1, 1, "full", "monthly", 15, None, None, chk_id, 0, "active", "#f59e0b", "Variable bill — review & pay manually"),
+            ("Adobe Creative Cloud", "Adobe", "Phone & Subscriptions", "subscription", 19.99, 0, 1, "full", "monthly", 10, (today + dt.timedelta(days=10)).isoformat(), 0.0, cc_id, 1, "trial", "#ec4899", "Student trial — cancel before renewal if unused"),
+            ("Nintendo Switch Online", "Nintendo", "Entertainment", "auto_renewal", 19.99, 0, 1, "full", "annual", 112, None, None, cc_id, 1, "active", "#ef4444", "Annual auto-renewal"),
+            ("Max Streaming", "Warner Bros", "Entertainment", "subscription", 16.99, 0, 1, "full", "monthly", 25, None, None, cc_id, 0, "paused", "#64748b", "Paused until next season drops"),
+        ]
+        for (name, vendor, cat, stype, amt, is_var, split_n, cmode, freq, ndays, tend, intro, acc_id, auto_d, status, col, notes) in demo_subs:
+            ndate = (today + dt.timedelta(days=ndays)).isoformat()
+            last_c = (today - dt.timedelta(days=max(1, 30 - ndays))).isoformat() if status == "active" and freq == "monthly" else None
+            scur = conn.execute(
+                """INSERT INTO subscriptions (
+                    name, vendor, category, sub_type, amount, is_variable, split_count, charge_mode,
+                    frequency, custom_days, next_due_date, last_charged_date, trial_end_date, intro_amount,
+                    reminder_days, account_id, tx_type, auto_deduct, status, color_hex, notes, is_demo
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 30, ?, ?, ?, ?, 3, ?, 'expense', ?, ?, ?, ?, 1)""",
+                (name, vendor, cat, stype, amt, is_var, split_n, cmode, freq, ndate, last_c, tend, intro, acc_id, auto_d, status, col, notes),
+            )
+            sid = scur.lastrowid
+            if last_c:
+                posted_amt = round(amt / split_n, 2) if cmode == "share" else amt
+                conn.execute(
+                    """INSERT OR IGNORE INTO subscription_charges (
+                        subscription_id, account_id, charge_date, amount, status, source, notes
+                    ) VALUES (?, ?, ?, ?, 'posted', 'auto', 'Demo prior billing cycle')""",
+                    (sid, acc_id, last_c, posted_amt),
+                )
 
         conn.execute(
             "INSERT INTO settings (key, value) VALUES ('is_demo_active', 'true') "

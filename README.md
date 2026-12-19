@@ -1,6 +1,6 @@
 # Dylan's super awesome amazing tracker
 
-A modern, local-first, **Robinhood-inspired** personal finance web app built for **CachyOS Linux** with **zero external dependencies** (pure Python stdlib + SQLite + HTML/CSS/Canvas).
+A modern, local-first **Personal Life Hub** (finance, work, school, vehicles, upkeep, notes, disc golf, wellness, and offline Strava-style running log) built for **CachyOS Linux** & **Windows** with **zero external dependencies** (pure Python stdlib + SQLite + HTML/CSS/Canvas + zero-npm system Electron wrapper).
 
 ## Quick Start
 

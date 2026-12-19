@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "1.13.0",
+        "date": "2026-12-19",
+        "title": "Subscriptions & Auto-Bills, Life Hub Theme & Universal Basic/Advanced Modals",
+        "highlights": [
+            "Added Finance → Subscriptions & Bills (backend/subscriptions.py) supporting subscriptions, recurring bills, auto-renewals, memberships, free/intro trials, variable bills, split/share costs, custom frequencies, pause/resume, cancel URLs, and color tags.",
+            "Auto-pay items automatically pull from their linked checking, savings, or credit card account on startup & hourly (creating real linked transactions, updating account balances & snapshots, and advancing next due dates with idempotent duplicate protection).",
+            "Added 12-month projected cash outflow bar chart, category/type breakdowns, charge history log, Process Due Now button, and manual Pay / Charge Now modal for variable bills.",
+            "Integrated Subscriptions & Bills into Life Hub Overview, Calendar Summary (pink dots), Backup Schema v10 (37 tables), and Sections toggle.",
+            "Re-themed app as a Personal Life Hub (greeting banner, live module pills, quick-add actions, Hub topbar gradient, Life & Assets group).",
+            "Added universal Basic | Advanced mode toggle bar inside every add/edit modal form (preserving typed values on switch, hiding optional extra fields in Basic mode).",
+        ],
+    },
+    {
         "version": "1.12.0",
         "date": "2026-12-18",
         "title": "Direct Garmin Connect Sync (Windows/Linux, Auto-Daily + Manual)",

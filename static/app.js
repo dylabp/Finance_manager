@@ -35,6 +35,8 @@
     runTypeFilter: "",
     runAddMode: "basic",
     runImportPreview: null,
+    subTab: "list",
+    subFilter: "all",
     garminMfaPending: null,
     openTrees: { disc_golf: false, wellness: false, running: false },
     txFilters: { search: "", account_id: "", category: "", type: "", date_from: "", date_to: "" },
@@ -46,10 +48,11 @@
   };
 
   const TITLES = {
-    complete_overview: ["Complete Overview", () => "Everything enabled across finance, work, school & life"],
+    complete_overview: ["Life Hub", () => "Personal hub — finance, work, school, health & hobbies in one place"],
     overview: ["Finance Dashboard", () => (state.mode === "basic" ? "Weekly pay, spending & bills at a glance" : "Total net worth & wealth snapshot")],
-    metrics: ["Metrics & Trends", () => "Robinhood-style analytics of earning, spending & cash flow"],
+    metrics: ["Metrics & Trends", () => "Interactive analytics of earning, spending & cash flow"],
     transactions: ["Transactions", () => "Individual ledger & CSV / OFX / JSON file importer"],
+    subscriptions: ["Subscriptions & Bills", () => "Auto-renewals, recurring bills & automatic account pulls"],
     accounts: ["Accounts & Debts", () => "Checking, savings, deposits, credit cards, Pay in 4s & loans"],
     goals: ["Goals", () => "Custom savings goals, fun items & target pace calculator"],
     school: ["School & Semesters", () => "Past & future terms, itemized costs, scholarships & linked student loans"],
@@ -67,7 +70,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.12.0"],
+    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.13.0"],
   };
 
   async function api(url, opts = {}) {
@@ -94,10 +97,64 @@
     setTimeout(() => el.remove(), 3400);
   }
 
-  function openModal(title, html, wide = false) {
+  function openModal(title, html, wide = false, opts = {}) {
     document.getElementById("modal-title").textContent = title;
-    document.getElementById("modal-body").innerHTML = html;
+    const bodyEl = document.getElementById("modal-body");
+    bodyEl.innerHTML = html;
     document.getElementById("modal").classList.toggle("wide", wide);
+
+    // Universal Basic / Advanced toggle for every add/edit modal form (unless modal supplies its own)
+    if (!opts.skipAutoMode && !bodyEl.querySelector("#run-mode-basic")) {
+      const form = bodyEl.querySelector("form");
+      if (form) {
+        const allFields = Array.from(form.querySelectorAll(".form-field, .form-row"));
+        let advFields = allFields.filter((el) => el.classList.contains("adv-only"));
+        // Smart fallback: if modal didn't explicitly tag .adv-only, hide optional fields beyond first 4 essentials
+        if (!advFields.length && allFields.length >= 6) {
+          let kept = 0;
+          allFields.forEach((el) => {
+            const hasRequired = Boolean(el.querySelector("[required]"));
+            const isAction = el.classList.contains("modal-actions");
+            if (isAction) return;
+            if (hasRequired || kept < 4) {
+              kept++;
+            } else {
+              el.classList.add("adv-only");
+              advFields.push(el);
+            }
+          });
+        }
+        if (advFields.length > 0) {
+          let mode = state.mode === "advanced" ? "advanced" : "basic";
+          const bar = document.createElement("div");
+          bar.className = "modal-mode-bar";
+          bar.innerHTML = `
+            <div class="subtabs">
+              <button type="button" class="subtab-btn" data-modal-mode="basic">Basic</button>
+              <button type="button" class="subtab-btn" data-modal-mode="advanced">Advanced</button>
+            </div>
+            <span class="modal-mode-hint"></span>
+          `;
+          form.parentNode.insertBefore(bar, form);
+          const applyMode = (m) => {
+            mode = m;
+            form.classList.toggle("modal-mode-basic", m === "basic");
+            bar.querySelectorAll("[data-modal-mode]").forEach((btn) => {
+              btn.classList.toggle("active", btn.dataset.modalMode === m);
+            });
+            bar.querySelector(".modal-mode-hint").textContent =
+              m === "basic"
+                ? `${advFields.length} extra field${advFields.length === 1 ? "" : "s"} hidden`
+                : "Showing all fields";
+          };
+          bar.querySelectorAll("[data-modal-mode]").forEach((btn) => {
+            btn.onclick = () => applyMode(btn.dataset.modalMode);
+          });
+          applyMode(mode);
+        }
+      }
+    }
+
     document.getElementById("modal-backdrop").classList.remove("hidden");
   }
 
@@ -331,6 +388,14 @@
         requestAnimationFrame(() => {
           drawRunningCharts(data);
           wireGpsImportUI();
+        });
+      } else if (state.view === "subscriptions") {
+        const data = await api("/api/subscriptions");
+        state.lastData.subscriptions = data;
+        content.innerHTML = V.renderSubscriptions(data, state);
+        requestAnimationFrame(() => {
+          drawSubscriptionCharts(data);
+          wireSubscriptionUI();
         });
       } else if (state.view === "changelog") {
         const data = await api("/api/changelog");
@@ -2197,6 +2262,196 @@
     }
   }
 
+  function drawSubscriptionCharts(data) {
+    const el = document.getElementById("chart-sub-proj");
+    if (el && data.monthly_projection) {
+      C.drawBarChart(el, {
+        height: 225,
+        labels: data.monthly_projection.map((x) => x.label),
+        series: [{ name: "Projected ($)", values: data.monthly_projection.map((x) => x.value), color: "#ec4899" }],
+      });
+    }
+  }
+
+  function wireSubscriptionUI() {
+    const procBtn = document.getElementById("btn-process-due-subs");
+    if (procBtn) {
+      procBtn.onclick = async () => {
+        procBtn.disabled = true;
+        procBtn.textContent = "↻ Processing...";
+        try {
+          const res = await api("/api/subscriptions/process-due", { method: "POST", body: "{}" });
+          toast(
+            res.charged_count > 0
+              ? `Auto-paid ${res.charged_count} due item(s) (${V.money(res.total_amount)})`
+              : "All caught up — no auto-pay items due today!"
+          );
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+          procBtn.disabled = false;
+          procBtn.textContent = "↻ Process Due Now";
+        }
+      };
+    }
+    const autoGlobal = document.getElementById("sub-auto-global");
+    if (autoGlobal) {
+      autoGlobal.onchange = async () => {
+        await api("/api/settings", { method: "POST", body: JSON.stringify({ auto_process_subscriptions: autoGlobal.checked ? "true" : "false" }) });
+        state.meta.settings.auto_process_subscriptions = autoGlobal.checked ? "true" : "false";
+        toast(autoGlobal.checked ? "Auto-pay processing enabled" : "Auto-pay processing paused");
+      };
+    }
+  }
+
+  function openSubscriptionModal(existing = null) {
+    const s = existing || {
+      sub_type: "subscription",
+      category: "Phone & Subscriptions",
+      frequency: "monthly",
+      custom_days: 30,
+      next_due_date: todayISO(),
+      auto_deduct: 1,
+      status: "active",
+      split_count: 1,
+      charge_mode: "full",
+      reminder_days: 3,
+      color_hex: "#ec4899",
+      tx_type: "expense",
+    };
+    const accounts = state.accounts || [];
+    const cats = state.meta.categories || ["Phone & Subscriptions", "Rent & Housing", "Utilities & Internet", "Entertainment", "Auto & Maintenance", "Health & Medical", "Other"];
+    const html = `<form id="sub-form" class="form-grid">
+      <div class="form-field"><label>Name</label><input name="name" value="${V.esc(s.name || "")}" placeholder="e.g. Spotify, Rent, Car Insurance" required /></div>
+      <div class="form-field"><label>Amount ($)</label><input type="number" step="0.01" min="0" name="amount" value="${s.amount ?? ""}" placeholder="15.99" required /></div>
+      <div class="form-field"><label>Frequency</label>
+        <select name="frequency" id="sub-freq-sel">
+          ${[
+            ["weekly", "Weekly"],
+            ["biweekly", "Biweekly"],
+            ["monthly", "Monthly"],
+            ["quarterly", "Quarterly (3 mo)"],
+            ["semiannual", "Every 6 months"],
+            ["annual", "Yearly"],
+            ["custom_days", "Custom (days)"],
+          ]
+            .map(([k, lbl]) => `<option value="${k}" ${s.frequency === k ? "selected" : ""}>${lbl}</option>`)
+            .join("")}
+        </select>
+      </div>
+      <div class="form-field"><label>Next Due Date</label><input type="date" name="next_due_date" value="${V.esc(s.next_due_date || todayISO())}" required /></div>
+      <div class="form-field"><label>Pull From Account</label>
+        <select name="account_id">
+          <option value="">— Select account —</option>
+          ${accounts.map((a) => `<option value="${a.id}" ${String(s.account_id || "") === String(a.id) ? "selected" : ""}>${V.esc(a.name)} (${V.esc(a.type.replace(/_/g, " "))})</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field" style="display:flex;align-items:center;padding-top:18px">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0">
+          <input type="checkbox" name="auto_deduct" ${s.auto_deduct ? "checked" : ""} style="width:16px;height:16px;accent-color:var(--green)" />
+          <span><strong>Auto-pull</strong> when due</span>
+        </label>
+      </div>
+
+      <!-- Advanced Fields -->
+      <div class="form-field adv-only"><label>Type</label>
+        <select name="sub_type">
+          <option value="subscription" ${s.sub_type === "subscription" ? "selected" : ""}>Subscription</option>
+          <option value="bill" ${s.sub_type === "bill" ? "selected" : ""}>Recurring Bill</option>
+          <option value="auto_renewal" ${s.sub_type === "auto_renewal" ? "selected" : ""}>Auto-Renewal</option>
+          <option value="membership" ${s.sub_type === "membership" ? "selected" : ""}>Membership</option>
+        </select>
+      </div>
+      <div class="form-field adv-only"><label>Category</label>
+        <select name="category">
+          ${cats.map((c) => `<option value="${V.esc(c)}" ${s.category === c ? "selected" : ""}>${V.esc(c)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field adv-only"><label>Vendor / Merchant</label><input name="vendor" value="${V.esc(s.vendor || "")}" placeholder="Optional merchant label" /></div>
+      <div class="form-field adv-only"><label>Status</label>
+        <select name="status">
+          <option value="active" ${s.status === "active" ? "selected" : ""}>Active</option>
+          <option value="trial" ${s.status === "trial" ? "selected" : ""}>Free / Intro Trial</option>
+          <option value="paused" ${s.status === "paused" ? "selected" : ""}>Paused</option>
+          <option value="cancelled" ${s.status === "cancelled" ? "selected" : ""}>Cancelled</option>
+        </select>
+      </div>
+      <div class="form-field adv-only"><label>Custom Interval (days)</label><input type="number" min="1" name="custom_days" value="${s.custom_days || 30}" /></div>
+      <div class="form-field adv-only"><label>Reminder Days Before</label><input type="number" min="0" name="reminder_days" value="${s.reminder_days ?? 3}" /></div>
+      <div class="form-field adv-only"><label>Split Between (# people)</label><input type="number" min="1" name="split_count" value="${s.split_count || 1}" /></div>
+      <div class="form-field adv-only"><label>Charge Mode</label>
+        <select name="charge_mode">
+          <option value="full" ${s.charge_mode !== "share" ? "selected" : ""}>Full amount (you get reimbursed)</option>
+          <option value="share" ${s.charge_mode === "share" ? "selected" : ""}>Only your split share</option>
+        </select>
+      </div>
+      <div class="form-field adv-only"><label>Trial End Date (optional)</label><input type="date" name="trial_end_date" value="${V.esc(s.trial_end_date || "")}" /></div>
+      <div class="form-field adv-only"><label>Intro / Trial Price ($)</label><input type="number" step="0.01" min="0" name="intro_amount" value="${s.intro_amount ?? ""}" placeholder="0.00" /></div>
+      <div class="form-field adv-only"><label>Color Tag</label><input type="color" name="color_hex" value="${V.esc(s.color_hex || "#ec4899")}" style="height:38px;padding:2px" /></div>
+      <div class="form-field adv-only" style="display:flex;align-items:center;padding-top:18px">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0">
+          <input type="checkbox" name="is_variable" ${s.is_variable ? "checked" : ""} style="width:16px;height:16px" />
+          <span>Variable bill (amount changes)</span>
+        </label>
+      </div>
+      <div class="form-field full adv-only"><label>Cancel / Manage URL (optional)</label><input name="cancel_url" value="${V.esc(s.cancel_url || "")}" placeholder="https://..." /></div>
+      <div class="form-field full adv-only"><label>Notes</label><textarea name="notes" rows="2" placeholder="Account login hint, renewal reminder, split details...">${V.esc(s.notes || "")}</textarea></div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">${existing ? "Save Changes" : "Add Sub / Bill"}</button>
+      </div>
+    </form>`;
+    openModal(existing ? `Edit ${s.name}` : "Add Subscription / Bill", html);
+    document.getElementById("sub-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const payload = formToObj(e.target);
+      try {
+        if (existing) {
+          await api(`/api/subscriptions/${existing.id}`, { method: "PUT", body: JSON.stringify(payload) });
+          toast("Subscription updated!");
+        } else {
+          await api("/api/subscriptions", { method: "POST", body: JSON.stringify(payload) });
+          toast("Subscription / bill added!");
+        }
+        closeModal();
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openChargeSubModal(sub) {
+    if (!sub) return;
+    const html = `<form id="charge-sub-form" class="form-grid">
+      <div class="form-field"><label>Amount ($)</label><input type="number" step="0.01" min="0" name="amount" value="${sub.effective_charge}" required /></div>
+      <div class="form-field"><label>Charge Date</label><input type="date" name="charge_date" value="${todayISO()}" required /></div>
+      <div class="form-field full adv-only"><label>Notes (optional)</label><input name="notes" placeholder="e.g. Variable utility reading, manual payment" /></div>
+      <div class="form-field full adv-only">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+          <input type="checkbox" name="advance_due" checked style="width:16px;height:16px;accent-color:var(--green)" />
+          <span>Advance next due date (${V.esc(sub.frequency_label)})</span>
+        </label>
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Post Charge &amp; Update Account</button>
+      </div>
+    </form>`;
+    openModal(`Pay / Charge: ${sub.name}`, html);
+    document.getElementById("charge-sub-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api(`/api/subscriptions/${sub.id}/charge`, { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast(`Posted ${V.money(res.amount)} for ${res.name}`);
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
   function openRunModal(existing = null) {
     const shoes = ((state.lastData.running && state.lastData.running.shoes) || []).filter((s) => s.status === "active" || (existing && s.id === existing.shoe_id));
     let mode = existing && (existing.source === "manual_advanced" || existing.elevation_gain_ft > 0 || existing.avg_hr) ? "advanced" : (state.runAddMode || "basic");
@@ -3487,6 +3742,7 @@
     if (act) {
       const a = act.dataset.action;
       if (a === "add-tx") openTransactionModal();
+      else if (a === "add-sub") openSubscriptionModal();
       else if (a === "add-account") openAccountModal();
       else if (a === "add-spark") openSparkModal();
       else if (a === "add-paystub") openPaystubModal();
@@ -3636,6 +3892,38 @@
     if (wellTab) { state.wellnessTab = wellTab.dataset.wellTab; renderCurrentView(); return; }
     const wellMet = e.target.closest("[data-well-metric]");
     if (wellMet) { state.wellnessMetric = wellMet.dataset.wellMetric; renderCurrentView(); return; }
+
+    // Subscriptions & Bills actions
+    const subTabBtn = e.target.closest("[data-sub-tab]");
+    if (subTabBtn) { state.subTab = subTabBtn.dataset.subTab; renderCurrentView(); return; }
+    const subFiltBtn = e.target.closest("[data-sub-filter]");
+    if (subFiltBtn) { state.subFilter = subFiltBtn.dataset.subFilter; renderCurrentView(); return; }
+    const editSubBtn = e.target.closest("[data-edit-sub]");
+    if (editSubBtn) {
+      const sid = Number(editSubBtn.dataset.editSub);
+      const sb = ((state.lastData.subscriptions && state.lastData.subscriptions.subscriptions) || []).find((x) => x.id === sid);
+      if (sb) openSubscriptionModal(sb);
+      return;
+    }
+    const chargeSubBtn = e.target.closest("[data-charge-sub]");
+    if (chargeSubBtn) {
+      const sid = Number(chargeSubBtn.dataset.chargeSub);
+      const sb = ((state.lastData.subscriptions && state.lastData.subscriptions.subscriptions) || []).find((x) => x.id === sid);
+      if (sb) openChargeSubModal(sb);
+      return;
+    }
+    const toggleSubBtn = e.target.closest("[data-toggle-sub]");
+    if (toggleSubBtn) {
+      const sid = Number(toggleSubBtn.dataset.toggleSub);
+      const sb = ((state.lastData.subscriptions && state.lastData.subscriptions.subscriptions) || []).find((x) => x.id === sid);
+      if (sb) {
+        const nextStatus = sb.status === "paused" ? "active" : "paused";
+        await api(`/api/subscriptions/${sid}`, { method: "PUT", body: JSON.stringify({ ...sb, status: nextStatus }) });
+        toast(nextStatus === "paused" ? "Subscription paused" : "Subscription resumed");
+        renderCurrentView();
+      }
+      return;
+    }
 
     // Running Log actions
     const runTabBtn = e.target.closest("[data-run-tab]");
@@ -3894,6 +4182,7 @@
     // Delete buttons
     const delMap = [
       ["data-del-tx", "delTx", "/api/transactions/", "Transaction"],
+      ["data-del-sub", "delSub", "/api/subscriptions/", "Subscription / bill"],
       ["data-del-acc", "delAcc", "/api/accounts/", "Account"],
       ["data-del-goal", "delGoal", "/api/goals/", "Goal"],
       ["data-del-sem", "delSem", "/api/school/semesters/", "Semester"],
@@ -3949,6 +4238,7 @@
     else if (state.view === "disc_golf") (state.dgTab === "bag" ? openDiscModal() : openDiscRoundModal());
     else if (state.view === "wellness") openWorkoutModal();
     else if (state.view === "running") (state.runTab === "shoes" ? openShoeModal() : openRunModal());
+    else if (state.view === "subscriptions") openSubscriptionModal();
     else if (state.view === "notes") document.querySelector("[data-action='add-note']")?.click();
     else if (state.view === "investments") openHoldingModal();
     else openTransactionModal();
@@ -3971,6 +4261,7 @@
     if (state.view === "school" && state.lastData.school) drawSchoolCharts(state.lastData.school);
     if (state.view === "investments" && state.lastData.investments) drawInvestmentCharts(state.lastData.investments);
     if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
+    if (state.view === "subscriptions" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
   };
   document.getElementById("btn-clear-demo").onclick = async () => {
     if (!confirm("Clear sample data and start tracking your real finances?")) return;
@@ -4000,6 +4291,7 @@
       if (state.view === "school" && state.lastData.school) drawSchoolCharts(state.lastData.school);
       if (state.view === "investments" && state.lastData.investments) drawInvestmentCharts(state.lastData.investments);
       if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
+      if (state.view === "subscriptions" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
     }, 120);
   });
 

@@ -30,6 +30,7 @@ from .analytics import (
     compute_schedule,
     compute_school,
     compute_spark_analytics,
+    compute_subscriptions,
     compute_tax_summary,
     compute_vehicles,
     compute_wellness,
@@ -59,6 +60,7 @@ from .garmin import connect_garmin, disconnect_garmin, get_garmin_status, sync_g
 from .gps import parse_gps_file
 from .importer import commit_import, preview_import
 from .prices import record_price_snapshot, refresh_daily_prices, sync_investment_account_balances
+from .subscriptions import charge_subscription_now, process_due_subscriptions
 from .updater import apply_update_zip_base64
 
 STATIC_DIR = PROJECT_ROOT / "static"
@@ -522,6 +524,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(get_garmin_status(conn))
                     return
 
+                if path == "/api/subscriptions":
+                    self._send_json(compute_subscriptions(conn))
+                    return
+
                 if path == "/api/changelog":
                     self._send_json({"app_version": APP_VERSION, "entries": CHANGELOG})
                     return
@@ -965,6 +971,68 @@ class PulseHandler(BaseHTTPRequestHandler):
                     res = sync_garmin(conn, force=True, lookback_days=_to_int(body.get("lookback_days")))
                     res["garmin"] = get_garmin_status(conn)
                     self._send_json(res, 200 if res.get("ok") else 400)
+                    return
+
+                if path == "/api/subscriptions/process-due":
+                    res = process_due_subscriptions(conn, force=True)
+                    self._send_json(res)
+                    return
+
+                m_ch = re.fullmatch(r"/api/subscriptions/(\d+)/charge", path)
+                if m_ch:
+                    sid = int(m_ch.group(1))
+                    cust_amt = _to_float(body.get("amount")) if body.get("amount") not in (None, "") else None
+                    try:
+                        res = charge_subscription_now(
+                            conn,
+                            sid,
+                            custom_amount=cust_amt,
+                            charge_date=body.get("charge_date") or None,
+                            advance_due=bool(body.get("advance_due", True)),
+                            note=(body.get("notes") or "").strip(),
+                        )
+                        self._send_json(res, 201)
+                    except ValueError as ve:
+                        self._send_error(str(ve), 400)
+                    return
+
+                if path == "/api/subscriptions":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Subscription / bill name is required")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO subscriptions (
+                            name, vendor, category, sub_type, amount, is_variable, split_count, charge_mode,
+                            frequency, custom_days, next_due_date, trial_end_date, intro_amount, reminder_days,
+                            account_id, tx_type, auto_deduct, status, cancel_url, color_hex, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            name,
+                            (body.get("vendor") or "").strip(),
+                            (body.get("category") or "Phone & Subscriptions").strip(),
+                            body.get("sub_type") or "subscription",
+                            round(_to_float(body.get("amount"), 0.0), 2),
+                            1 if body.get("is_variable") in (True, 1, "1", "true", "on") else 0,
+                            max(1, _to_int(body.get("split_count"), 1) or 1),
+                            body.get("charge_mode") or "full",
+                            body.get("frequency") or "monthly",
+                            max(1, _to_int(body.get("custom_days"), 30) or 30),
+                            (body.get("next_due_date") or dt.date.today().isoformat())[:10],
+                            (body.get("trial_end_date") or "").strip() or None,
+                            _to_float(body.get("intro_amount")) if body.get("intro_amount") not in (None, "") else None,
+                            max(0, _to_int(body.get("reminder_days"), 3) or 3),
+                            _to_int(body.get("account_id")),
+                            body.get("tx_type") or "expense",
+                            1 if body.get("auto_deduct", True) in (True, 1, "1", "true", "on") else 0,
+                            body.get("status") or "active",
+                            (body.get("cancel_url") or "").strip(),
+                            body.get("color_hex") or "#ec4899",
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
                     return
 
                 if path == "/api/running/shoes":
@@ -1899,6 +1967,45 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                m = re.fullmatch(r"/api/subscriptions/(\d+)", path)
+                if m:
+                    sid = int(m.group(1))
+                    conn.execute(
+                        """UPDATE subscriptions SET
+                            name=?, vendor=?, category=?, sub_type=?, amount=?, is_variable=?, split_count=?,
+                            charge_mode=?, frequency=?, custom_days=?, next_due_date=?, trial_end_date=?,
+                            intro_amount=?, reminder_days=?, account_id=?, tx_type=?, auto_deduct=?,
+                            status=?, cancel_url=?, color_hex=?, notes=?
+                        WHERE id=?""",
+                        (
+                            (body.get("name") or "").strip(),
+                            (body.get("vendor") or "").strip(),
+                            (body.get("category") or "Phone & Subscriptions").strip(),
+                            body.get("sub_type") or "subscription",
+                            round(_to_float(body.get("amount"), 0.0), 2),
+                            1 if body.get("is_variable") in (True, 1, "1", "true", "on") else 0,
+                            max(1, _to_int(body.get("split_count"), 1) or 1),
+                            body.get("charge_mode") or "full",
+                            body.get("frequency") or "monthly",
+                            max(1, _to_int(body.get("custom_days"), 30) or 30),
+                            (body.get("next_due_date") or dt.date.today().isoformat())[:10],
+                            (body.get("trial_end_date") or "").strip() or None,
+                            _to_float(body.get("intro_amount")) if body.get("intro_amount") not in (None, "") else None,
+                            max(0, _to_int(body.get("reminder_days"), 3) or 3),
+                            _to_int(body.get("account_id")),
+                            body.get("tx_type") or "expense",
+                            1 if body.get("auto_deduct", True) in (True, 1, "1", "true", "on") else 0,
+                            body.get("status") or "active",
+                            (body.get("cancel_url") or "").strip(),
+                            body.get("color_hex") or "#ec4899",
+                            (body.get("notes") or "").strip(),
+                            sid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m = re.fullmatch(r"/api/running/shoes/(\d+)", path)
                 if m:
                     sid = int(m.group(1))
@@ -2404,6 +2511,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/wellness/daily/(\d+)", "wellness_daily"),
                     (r"/api/running/runs/(\d+)", "runs"),
                     (r"/api/running/shoes/(\d+)", "running_shoes"),
+                    (r"/api/subscriptions/(\d+)", "subscriptions"),
                     (r"/api/holdings/(\d+)", "holdings"),
                     (r"/api/ira-contributions/(\d+)", "ira_contributions"),
                     (r"/api/rules/(\d+)", "category_rules"),

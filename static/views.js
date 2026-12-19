@@ -1824,6 +1824,7 @@ window.PulseViews = (function () {
    * ===================================================== */
   const OPTIONAL_SECTIONS = [
     ["metrics", "Metrics & Trends", "Finance", "Multi-chart analytics, savings rate & spending breakdowns"],
+    ["subscriptions", "Subscriptions & Bills", "Finance", "Auto-renewals, recurring bills & automatic account pulls"],
     ["investments", "IRAs & Stocks", "Finance", "Holdings, daily price history, 1D gains/losses & IRA limits"],
     ["goals", "Goals", "Finance", "Custom savings goals, fun items & target pace calculator"],
     ["spark", "Walmart Spark", "Income", "Weekly delivery pay, tips, mileage & IRS deduction tracker"],
@@ -2983,6 +2984,7 @@ window.PulseViews = (function () {
     ["shift", "Shifts", "#3b82f6"],
     ["payday", "Paydays", "#00c805"],
     ["bill", "Bills / BNPL", "#ff5000"],
+    ["subscription", "Subs & Auto-Pay", "#ec4899"],
     ["assignment", "Assignments", "#a78bfa"],
     ["appointment", "Appointments", "#14b8a6"],
     ["upkeep", "Upkeep", "#f5b942"],
@@ -3092,7 +3094,37 @@ window.PulseViews = (function () {
     const tot = f.totals;
     const isPos = nw.delta >= 0;
 
+    const hr = new Date().getHours();
+    const greet = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
+    const activeModules = [
+      ["Finance", "overview", "#00c805"],
+      data.subscriptions ? ["Subs & Bills", "subscriptions", "#ec4899"] : null,
+      data.work_schedule ? ["Work", "work_schedule", "#3b82f6"] : null,
+      data.school ? ["School", "school", "#a78bfa"] : null,
+      data.vehicles ? ["Vehicles", "vehicles", "#f5b942"] : null,
+      data.wellness ? ["Wellness", "wellness", "#14b8a6"] : null,
+      data.running ? ["Running", "running", "#ff5000"] : null,
+      data.disc_golf ? ["Disc Golf", "disc_golf", "#84cc16"] : null,
+    ].filter(Boolean);
+
     return `
+      <div class="hub-banner">
+        <div style="min-width:0">
+          <div class="hub-greeting">${greet} — welcome to your hub</div>
+          <div class="hub-sub">${esc(data.today)} • ${activeModules.length} active modules across finance, work, school, health &amp; hobbies</div>
+          <div class="hub-pills">
+            ${activeModules.map(([lbl, nav, col]) => `<button class="hub-pill" data-nav="${nav}"><span class="hub-dot" style="background:${col}"></span>${esc(lbl)}</button>`).join("")}
+          </div>
+        </div>
+        <div class="hub-quick-actions">
+          <button class="btn btn-ghost btn-sm" data-action="add-tx">+ Transaction</button>
+          ${data.subscriptions ? `<button class="btn btn-ghost btn-sm" data-action="add-sub">+ Sub / Bill</button>` : ""}
+          ${data.assignments ? `<button class="btn btn-ghost btn-sm" data-action="add-assignment">+ Assignment</button>` : ""}
+          ${data.running ? `<button class="btn btn-ghost btn-sm" data-action="add-run">+ Run</button>` : ""}
+          ${data.notes ? `<button class="btn btn-ghost btn-sm" data-action="add-note">+ Note</button>` : ""}
+        </div>
+      </div>
+
       <div class="grid g-4 mb-16">
         <div class="kpi-card" style="cursor:pointer" data-nav="overview">
           <div class="kpi-label"><span>Net Worth</span><span class="badge ${isPos ? "badge-green" : "badge-red"}">${pct(nw.delta_pct, true)}</span></div>
@@ -3394,6 +3426,35 @@ window.PulseViews = (function () {
                     </div>`
                   )
                   .join("")}
+              </div>`
+            : ""
+        }
+
+        ${
+          data.subscriptions
+            ? `<div class="card">
+                <div class="card-header">
+                  <div class="card-title">↻ Subscriptions &amp; Auto-Bills</div>
+                  <button class="link-btn" data-nav="subscriptions">Manage →</button>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:8px">
+                  <span class="muted">Monthly: <strong class="neg num">${money(data.subscriptions.summary.monthly_burn)}</strong></span>
+                  <span class="muted">Next 7d: <strong>${money(data.subscriptions.summary.due_7d_total)}</strong> (${data.subscriptions.summary.due_7d_count})</span>
+                </div>
+                ${(data.subscriptions.upcoming || [])
+                  .map(
+                    (sb) => `<div class="list-row">
+                      <div>
+                        <div class="list-title"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${esc(sb.color_hex || "#ec4899")};margin-right:6px"></span>${esc(sb.name)}</div>
+                        <div class="list-sub">${esc(sb.account_name)} • ${sb.auto_deduct ? "Auto-pay" : "Manual"}</div>
+                      </div>
+                      <div style="text-align:right">
+                        <strong class="num">${money(sb.effective_charge)}</strong>
+                        <div class="muted" style="font-size:11px">${sb.days_until < 0 ? `${Math.abs(sb.days_until)}d late` : sb.days_until === 0 ? "Today" : `in ${sb.days_until}d`}</div>
+                      </div>
+                    </div>`
+                  )
+                  .join("") || `<div class="muted" style="font-size:12.5px">No bills or renewals due in the next 14 days!</div>`}
               </div>`
             : ""
         }
@@ -4329,7 +4390,242 @@ window.PulseViews = (function () {
   }
 
   /* =====================================================
-   * 19. CHANGELOG (All Previous Updates)
+   * 19. SUBSCRIPTIONS, AUTO-RENEWALS & RECURRING BILLS
+   * ===================================================== */
+  function renderSubscriptions(data, state) {
+    const s = data.summary || {};
+    const tab = state.subTab || "list";
+    const filt = state.subFilter || "all";
+    const subs = data.subscriptions || [];
+    const charges = data.charges || [];
+
+    const filtered = subs.filter((x) => {
+      if (filt === "active") return x.status === "active";
+      if (filt === "trial") return x.status === "trial";
+      if (filt === "paused") return x.status === "paused" || x.status === "cancelled";
+      if (filt === "auto") return x.auto_deduct && (x.status === "active" || x.status === "trial");
+      if (filt === "manual") return !x.auto_deduct && (x.status === "active" || x.status === "trial");
+      return true;
+    });
+
+    const typeColors = {
+      subscription: "#ec4899",
+      bill: "#ff5000",
+      auto_renewal: "#3b82f6",
+      membership: "#a78bfa",
+    };
+
+    return `
+      <div class="card mb-16">
+        <div class="card-header" style="margin-bottom:0;flex-wrap:wrap;gap:10px">
+          <div class="subtabs">
+            <button class="subtab-btn ${tab === "list" ? "active" : ""}" data-sub-tab="list">Recurring List (${s.total_count || 0})</button>
+            <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-sub-tab="metrics">Metrics &amp; Forecast</button>
+            <button class="subtab-btn ${tab === "history" ? "active" : ""}" data-sub-tab="history">Charge History (${charges.length})</button>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer" title="Automatically deduct due auto-pay items on startup and hourly">
+              <input type="checkbox" id="sub-auto-global" ${data.auto_process_enabled ? "checked" : ""} style="width:15px;height:15px;accent-color:var(--green)" />
+              <span>Auto-Pay Active</span>
+            </label>
+            <button class="btn btn-ghost btn-sm" id="btn-process-due-subs">↻ Process Due Now</button>
+            <button class="btn btn-primary btn-sm" data-action="add-sub">+ Add Sub / Bill</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Monthly Commitment</span><span class="badge badge-pink">${s.active_count + s.trial_count} active</span></div>
+          <div class="kpi-value neg num">${money(s.monthly_burn)}</div>
+          <div class="kpi-meta">${s.auto_pay_count} on auto-pay • ${s.trial_count} trial(s)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Annualized Total</div>
+          <div class="kpi-value num">${money(s.annual_burn)}</div>
+          <div class="kpi-meta">Paid YTD: ${money(s.auto_paid_ytd)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Due Next 7 Days</div>
+          <div class="kpi-value ${s.due_7d_count > 0 ? "neg" : "pos"} num">${money(s.due_7d_total)}</div>
+          <div class="kpi-meta">${s.due_7d_count} item(s) • 30d: ${money(s.due_30d_total)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Paused / Savings</div>
+          <div class="kpi-value pos num">${money(s.paused_savings_mo)}<span style="font-size:13px;color:var(--text-muted)">/mo</span></div>
+          <div class="kpi-meta">${s.paused_count} paused item(s)</div>
+        </div>
+      </div>
+
+      ${
+        tab === "list"
+          ? `
+        <div class="card">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">Subscriptions, Auto-Renewals &amp; Bills</div>
+              <div class="card-subtitle">Auto-pay items automatically create transactions &amp; update the linked account balance when due</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${[
+                ["all", "All"],
+                ["active", "Active"],
+                ["trial", "Trials"],
+                ["auto", "Auto-Pay"],
+                ["manual", "Manual"],
+                ["paused", "Paused"],
+              ]
+                .map(([k, lbl]) => `<button class="chip-btn ${filt === k ? "active" : ""}" data-sub-filter="${k}">${lbl}</button>`)
+                .join("")}
+            </div>
+          </div>
+          ${
+            filtered.length
+              ? `<div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Type</th>
+                        <th>Account</th>
+                        <th>Cadence</th>
+                        <th>Next Due</th>
+                        <th class="right">Amount</th>
+                        <th class="right">Est. / Mo</th>
+                        <th>Status</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${filtered
+                        .map((sb) => {
+                          const tc = typeColors[sb.sub_type] || "#ec4899";
+                          const dueBadge =
+                            sb.status === "paused" || sb.status === "cancelled"
+                              ? `<span class="muted">—</span>`
+                              : sb.days_until < 0
+                              ? `<span class="badge badge-red">${Math.abs(sb.days_until)}d overdue</span>`
+                              : sb.days_until === 0
+                              ? `<span class="badge badge-red">Due today</span>`
+                              : sb.days_until <= 7
+                              ? `<span class="badge badge-amber">in ${sb.days_until}d</span>`
+                              : `<span class="muted num">${esc(sb.next_due_date)}</span>`;
+                          const stBadge =
+                            sb.status === "trial"
+                              ? `<span class="badge badge-amber">Trial${sb.trial_end_date ? ` → ${esc(sb.trial_end_date.slice(5))}` : ""}</span>`
+                              : sb.status === "paused"
+                              ? `<span class="badge badge-neutral">Paused</span>`
+                              : sb.status === "cancelled"
+                              ? `<span class="badge badge-neutral">Cancelled</span>`
+                              : sb.auto_deduct
+                              ? `<span class="badge badge-green">Auto-Pay</span>`
+                              : `<span class="badge badge-blue">Manual</span>`;
+                          return `<tr>
+                            <td>
+                              <div style="display:flex;align-items:center;gap:8px;font-weight:600">
+                                <span style="width:9px;height:9px;border-radius:50%;background:${esc(sb.color_hex || tc)};flex-shrink:0"></span>
+                                <span>${esc(sb.name)}</span>
+                              </div>
+                              <div class="muted" style="font-size:11.5px">${esc(sb.category)}${sb.vendor && sb.vendor !== sb.name ? ` • ${esc(sb.vendor)}` : ""}${sb.is_variable ? " • Variable" : ""}${sb.split_count > 1 ? ` • Split ÷${sb.split_count}` : ""}</div>
+                            </td>
+                            <td><span class="badge" style="background:${tc}22;color:${tc}">${esc((sb.sub_type || "sub").replace(/_/g, " "))}</span></td>
+                            <td style="font-size:12.5px">${esc(sb.account_name)}</td>
+                            <td class="muted" style="font-size:12.5px">${esc(sb.frequency_label)}</td>
+                            <td>${dueBadge}</td>
+                            <td class="right num"><strong>${money(sb.effective_charge)}</strong>${sb.charge_mode === "share" && sb.split_count > 1 ? `<div class="muted" style="font-size:10.5px">of ${money(sb.amount)}</div>` : ""}</td>
+                            <td class="right num muted">${money(sb.monthly_cost)}</td>
+                            <td>${stBadge}</td>
+                            <td class="right" style="white-space:nowrap">
+                              ${sb.status === "active" || sb.status === "trial" ? `<button class="btn btn-ghost btn-sm" data-charge-sub="${sb.id}" title="Charge & log transaction now" style="margin-right:4px">Pay</button>` : ""}
+                              <button class="link-btn" data-toggle-sub="${sb.id}" style="margin-right:6px">${sb.status === "paused" ? "Resume" : "Pause"}</button>
+                              <button class="link-btn" data-edit-sub="${sb.id}" style="margin-right:6px">Edit</button>
+                              <button class="link-btn danger" data-del-sub="${sb.id}">×</button>
+                            </td>
+                          </tr>`;
+                        })
+                        .join("")}
+                    </tbody>
+                  </table>
+                </div>`
+              : `<div class="empty-state">No recurring items match this filter. Click <strong>+ Add Sub / Bill</strong> to track one!</div>`
+          }
+        </div>
+        `
+          : tab === "metrics"
+          ? `
+        <div class="card mb-16">
+          <div class="card-header">
+            <div><div class="card-title">12-Month Projected Recurring Outflow</div><div class="card-subtitle">Includes annual, quarterly, monthly &amp; weekly renewals landing in each month</div></div>
+          </div>
+          <div class="chart-box" style="height:240px"><canvas id="chart-sub-proj"></canvas></div>
+        </div>
+        <div class="grid g-2">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Monthly Cost by Category</div></div>
+            ${(data.category_breakdown || [])
+              .map(
+                (c, idx) => `<div style="margin-bottom:10px">
+                  <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px">
+                    <strong>${esc(c.label)}</strong>
+                    <span class="num">${money(c.value)}/mo (${c.pct}%)</span>
+                  </div>
+                  <div class="progress-bar"><div class="progress-fill" style="width:${c.pct}%;background:${["#ec4899","#ff5000","#3b82f6","#00c805","#a78bfa","#f5b942","#14b8a6"][idx % 7]}"></div></div>
+                </div>`
+              )
+              .join("") || `<div class="muted">No active subscriptions yet.</div>`}
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">Breakdown by Type</div></div>
+            ${(data.type_breakdown || [])
+              .map((t) => {
+                const col = typeColors[t.key] || "#ec4899";
+                return `<div style="margin-bottom:12px">
+                  <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px">
+                    <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${col};margin-right:6px"></span><strong>${esc(t.label)}</strong></span>
+                    <span class="num">${money(t.value)}/mo (${money(t.value * 12)}/yr)</span>
+                  </div>
+                  <div class="progress-bar"><div class="progress-fill" style="width:${t.pct}%;background:${col}"></div></div>
+                </div>`;
+              })
+              .join("") || `<div class="muted">No active subscriptions yet.</div>`}
+          </div>
+        </div>
+        `
+          : `
+        <div class="card">
+          <div class="card-header">
+            <div><div class="card-title">Auto-Pay &amp; Manual Charge History</div><div class="card-subtitle">Every posted recurring charge automatically links into your Transactions ledger &amp; account balance</div></div>
+          </div>
+          ${
+            charges.length
+              ? `<div class="table-wrap">
+                  <table>
+                    <thead><tr><th>Date</th><th>Subscription / Bill</th><th>Account</th><th>Source</th><th class="right">Amount</th></tr></thead>
+                    <tbody>
+                      ${charges
+                        .map(
+                          (c) => `<tr>
+                            <td class="muted num">${esc(c.charge_date)}</td>
+                            <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${esc(c.color_hex || "#ec4899")};margin-right:6px"></span><strong>${esc(c.sub_name || "Deleted item")}</strong><div class="muted" style="font-size:11px">${esc(c.category || "")}${c.transaction_id ? ` • Tx #${c.transaction_id}` : ""}</div></td>
+                            <td>${esc(c.account_name || "—")}</td>
+                            <td><span class="badge ${c.source === "auto" ? "badge-green" : "badge-blue"}">${c.source === "auto" ? "Auto-Pay" : "Manual"}</span></td>
+                            <td class="right num neg"><strong>-${money(c.amount)}</strong></td>
+                          </tr>`
+                        )
+                        .join("")}
+                    </tbody>
+                  </table>
+                </div>`
+              : `<div class="empty-state">No charges posted yet. Due auto-pay items run automatically, or hit <strong>Pay</strong> on any row!</div>`
+          }
+        </div>
+        `
+      }
+    `;
+  }
+
+  /* =====================================================
+   * 20. CHANGELOG (All Previous Updates)
    * ===================================================== */
   function renderChangelog(data) {
     const entries = data.entries || [];
@@ -4385,6 +4681,7 @@ window.PulseViews = (function () {
     renderDiscGolf,
     renderWellness,
     renderRunning,
+    renderSubscriptions,
     renderChangelog,
     money,
     pct,

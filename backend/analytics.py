@@ -9,6 +9,7 @@ from collections import defaultdict
 from typing import Any
 
 from .db import ACCOUNT_TYPES, account_group, get_settings, is_liability_type
+from .subscriptions import advance_due_date, frequency_label, monthly_equivalent
 
 # 2026 Federal Income Tax Brackets (upper bound, rate)
 FEDERAL_BRACKETS_2026: dict[str, list[tuple[float, float]]] = {
@@ -2111,6 +2112,27 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
         sub = f"{dm:.2f} mi • {pace_s // 60}:{pace_s % 60:02d}/mi" if pace_s else f"{dm:.2f} mi"
         _add(r["date"], "running", f"Run: {r['title']}", "#ff5000", sub, "running")
 
+    # 13. Subscriptions, Auto-Renewals & Recurring Bills (projected inside viewed month)
+    if "subscriptions" not in disabled:
+        month_start_d = dt.date(yr, mo, 1)
+        month_end_d = dt.date(yr, mo, last_day)
+        for sb in conn.execute(
+            "SELECT name, amount, split_count, charge_mode, frequency, custom_days, next_due_date, auto_deduct, status, color_hex FROM subscriptions WHERE status IN ('active', 'trial')"
+        ).fetchall():
+            nd = _parse_date(sb["next_due_date"])
+            freq = sb["frequency"] or "monthly"
+            cdays = int(sb["custom_days"] or 30)
+            eff_amt = float(sb["amount"] or 0) / max(1, int(sb["split_count"] or 1)) if sb["charge_mode"] == "share" else float(sb["amount"] or 0)
+            # Walk forward up to 36 steps from next_due_date (or if far ahead, check directly)
+            cursor_d = nd
+            steps = 0
+            while cursor_d <= month_end_d and steps < 36:
+                if cursor_d >= month_start_d:
+                    tag = "Auto-Pay" if sb["auto_deduct"] else "Manual"
+                    _add(cursor_d.isoformat(), "subscription", f"{sb['name']}", sb["color_hex"] or "#ec4899", f"${eff_amt:,.2f} • {tag}", "subscriptions", eff_amt)
+                cursor_d = advance_due_date(cursor_d, freq, cdays)
+                steps += 1
+
     events.sort(key=lambda e: (e["date"], e["kind"], e["title"]))
 
     by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -2164,6 +2186,7 @@ def compute_complete_overview(conn: sqlite3.Connection, range_key: str = "3M") -
         "disc_golf": None,
         "wellness": None,
         "running": None,
+        "subscriptions": None,
     }
 
     if "school" not in disabled:
@@ -2253,6 +2276,13 @@ def compute_complete_overview(conn: sqlite3.Connection, range_key: str = "3M") -
     if "running" not in disabled:
         rn = compute_running(conn)
         out["running"] = {"summary": rn["summary"], "recent_runs": rn["runs"][:3]}
+
+    if "subscriptions" not in disabled:
+        sb = compute_subscriptions(conn)
+        out["subscriptions"] = {
+            "summary": sb["summary"],
+            "upcoming": sb["upcoming_14d"][:4],
+        }
 
     return out
 
@@ -2791,5 +2821,162 @@ def compute_running(conn: sqlite3.Connection) -> dict[str, Any]:
             "weekly_streak": streak_weeks,
             "active_shoes": sum(1 for s in shoes if s["status"] == "active"),
             "gps_runs": sum(1 for r in runs if r["has_gps"]),
+        },
+    }
+
+
+def compute_subscriptions(conn: sqlite3.Connection) -> dict[str, Any]:
+    today = dt.date.today()
+    yr_start = f"{today.year}-01-01"
+    settings = get_settings(conn)
+
+    accounts = [dict(r) for r in conn.execute("SELECT id, name, type, balance FROM accounts WHERE is_active = 1").fetchall()]
+    acc_map = {a["id"]: a for a in accounts}
+
+    subs = [dict(r) for r in conn.execute("SELECT * FROM subscriptions ORDER BY status IN ('active','trial') DESC, next_due_date ASC, id ASC").fetchall()]
+    charges_raw = [
+        dict(r)
+        for r in conn.execute(
+            """SELECT c.*, s.name AS sub_name, s.color_hex, s.category, a.name AS account_name
+            FROM subscription_charges c
+            LEFT JOIN subscriptions s ON c.subscription_id = s.id
+            LEFT JOIN accounts a ON c.account_id = a.id
+            ORDER BY c.charge_date DESC, c.id DESC
+            LIMIT 60"""
+        ).fetchall()
+    ]
+
+    paid_ytd_by_sub: dict[int, float] = defaultdict(float)
+    cnt_by_sub: dict[int, int] = defaultdict(int)
+    auto_paid_ytd = 0.0
+    for ch in conn.execute("SELECT subscription_id, charge_date, amount FROM subscription_charges").fetchall():
+        cnt_by_sub[ch["subscription_id"]] += 1
+        if str(ch["charge_date"]) >= yr_start:
+            amt_c = _safe_float(ch["amount"])
+            paid_ytd_by_sub[ch["subscription_id"]] += amt_c
+            auto_paid_ytd += amt_c
+
+    monthly_burn = 0.0
+    paused_savings_mo = 0.0
+    due_7d_total = 0.0
+    due_7d_count = 0
+    due_30d_total = 0.0
+    active_count = 0
+    auto_pay_count = 0
+    trial_count = 0
+    paused_count = 0
+
+    cat_mo: dict[str, float] = defaultdict(float)
+    type_mo: dict[str, float] = defaultdict(float)
+    upcoming_14d: list[dict[str, Any]] = []
+
+    for s in subs:
+        amt = round(_safe_float(s.get("amount")), 2)
+        split_n = max(1, int(s.get("split_count") or 1))
+        your_amt = round(amt / split_n, 2)
+        charge_amt = your_amt if s.get("charge_mode") == "share" else amt
+        freq = s.get("frequency") or "monthly"
+        cdays = int(s.get("custom_days") or 30)
+        mo_cost = round(monthly_equivalent(charge_amt, freq, cdays), 2)
+        yr_cost = round(mo_cost * 12.0, 2)
+        nd = _parse_date(s.get("next_due_date"))
+        days_until = (nd - today).days
+
+        acc = acc_map.get(s.get("account_id"))
+        s.update({
+            "amount": amt,
+            "your_amount": your_amt,
+            "effective_charge": charge_amt,
+            "monthly_cost": mo_cost,
+            "annual_cost": yr_cost,
+            "frequency_label": frequency_label(freq, cdays),
+            "account_name": acc["name"] if acc else "Unassigned",
+            "account_type": acc["type"] if acc else "",
+            "days_until": days_until,
+            "is_overdue": s["status"] in ("active", "trial") and days_until < 0,
+            "is_due_soon": s["status"] in ("active", "trial") and 0 <= days_until <= int(s.get("reminder_days") or 3),
+            "charge_count": cnt_by_sub.get(s["id"], 0),
+            "total_paid_ytd": round(paid_ytd_by_sub.get(s["id"], 0.0), 2),
+        })
+
+        if s["status"] == "active":
+            active_count += 1
+            monthly_burn += mo_cost
+            cat_mo[s["category"] or "Other"] += mo_cost
+            type_mo[s["sub_type"] or "subscription"] += mo_cost
+            if s["auto_deduct"]:
+                auto_pay_count += 1
+        elif s["status"] == "trial":
+            trial_count += 1
+            monthly_burn += mo_cost
+            cat_mo[s["category"] or "Other"] += mo_cost
+            type_mo[s["sub_type"] or "subscription"] += mo_cost
+            if s["auto_deduct"]:
+                auto_pay_count += 1
+        elif s["status"] == "paused":
+            paused_count += 1
+            paused_savings_mo += mo_cost
+
+        if s["status"] in ("active", "trial"):
+            if days_until <= 7:
+                due_7d_total += charge_amt
+                due_7d_count += 1
+            if days_until <= 30:
+                due_30d_total += charge_amt
+            if days_until <= 14:
+                upcoming_14d.append(s)
+
+    upcoming_14d.sort(key=lambda x: (x["days_until"], -x["effective_charge"]))
+
+    # 12-month projected cash outflow bars
+    proj_months = []
+    for i in range(12):
+        ms = _add_months(dt.date(today.year, today.month, 1), i)
+        me = _add_months(ms, 1) - dt.timedelta(days=1)
+        mo_sum = 0.0
+        for s in subs:
+            if s["status"] not in ("active", "trial"):
+                continue
+            cur_d = _parse_date(s["next_due_date"])
+            freq = s.get("frequency") or "monthly"
+            cdays = int(s.get("custom_days") or 30)
+            steps = 0
+            while cur_d <= me and steps < 60:
+                if cur_d >= ms:
+                    mo_sum += s["effective_charge"]
+                cur_d = advance_due_date(cur_d, freq, cdays)
+                steps += 1
+        proj_months.append({"label": ms.strftime("%b '%y"), "value": round(mo_sum, 2)})
+
+    cat_breakdown = [
+        {"label": k, "value": round(v, 2), "pct": round(v / max(0.01, monthly_burn) * 100.0, 1) if monthly_burn > 0 else 0.0}
+        for k, v in sorted(cat_mo.items(), key=lambda kv: -kv[1])
+    ]
+    type_breakdown = [
+        {"label": k.replace("_", " ").title(), "key": k, "value": round(v, 2), "pct": round(v / max(0.01, monthly_burn) * 100.0, 1) if monthly_burn > 0 else 0.0}
+        for k, v in sorted(type_mo.items(), key=lambda kv: -kv[1])
+    ]
+
+    return {
+        "subscriptions": subs,
+        "charges": charges_raw,
+        "upcoming_14d": upcoming_14d,
+        "category_breakdown": cat_breakdown,
+        "type_breakdown": type_breakdown,
+        "monthly_projection": proj_months,
+        "auto_process_enabled": settings.get("auto_process_subscriptions", "true") == "true",
+        "summary": {
+            "total_count": len(subs),
+            "active_count": active_count,
+            "auto_pay_count": auto_pay_count,
+            "trial_count": trial_count,
+            "paused_count": paused_count,
+            "monthly_burn": round(monthly_burn, 2),
+            "annual_burn": round(monthly_burn * 12.0, 2),
+            "due_7d_total": round(due_7d_total, 2),
+            "due_7d_count": due_7d_count,
+            "due_30d_total": round(due_30d_total, 2),
+            "auto_paid_ytd": round(auto_paid_ytd, 2),
+            "paused_savings_mo": round(paused_savings_mo, 2),
         },
     }

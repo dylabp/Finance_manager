@@ -1193,3 +1193,117 @@ input:focus, select:focus, textarea:focus {
   .rh-value { font-size: 30px; }
   .bracket-row { grid-template-columns: 44px 110px 1fr 74px; font-size: 12px; }
 }
+
+/* =====================================================
+ * Hub Command Center Theme & Universal Modal Modes
+ * ===================================================== */
+:root {
+  --accent-hub: #38bdf8;
+  --pink: #ec4899;
+  --pink-soft: rgba(236, 72, 153, 0.14);
+}
+
+.topbar {
+  background: linear-gradient(90deg, rgba(0, 200, 5, 0.04) 0%, rgba(56, 189, 248, 0.035) 55%, rgba(167, 139, 250, 0.04) 100%), var(--bg);
+}
+
+.hub-banner {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  padding: 20px 22px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  background:
+    radial-gradient(circle at 8% 15%, rgba(0, 200, 5, 0.13), transparent 44%),
+    radial-gradient(circle at 92% 85%, rgba(56, 189, 248, 0.12), transparent 44%),
+    radial-gradient(circle at 55% 0%, rgba(167, 139, 250, 0.09), transparent 42%),
+    var(--surface);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.hub-greeting {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  margin-bottom: 4px;
+}
+
+.hub-sub {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.hub-quick-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hub-pills {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.hub-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.hub-pill:hover {
+  border-color: var(--green);
+  color: var(--text);
+  transform: translateY(-1px);
+}
+
+.hub-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+/* Universal Basic / Advanced toggle bar inside add/edit modals */
+.modal-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.modal-mode-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+form.modal-mode-basic .adv-only,
+.modal-mode-basic .adv-only {
+  display: none !important;
+}
+
+.badge-pink {
+  background: var(--pink-soft);
+  color: var(--pink);
+}
+
+.kpi-card:hover {
+  border-color: rgba(56, 189, 248, 0.35);
+}

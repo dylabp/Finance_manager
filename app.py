@@ -243,6 +243,26 @@ def main() -> None:
 
     threading.Thread(target=_bg_garmin_sync, daemon=True).start()
 
+    # Automatically pull due auto-pay subscriptions/bills on startup & once per hour
+    def _bg_subscriptions_sync() -> None:
+        import time
+
+        time.sleep(1.0)
+        while True:
+            try:
+                from backend.db import get_conn
+                from backend.subscriptions import process_due_subscriptions
+
+                with get_conn() as conn:
+                    res = process_due_subscriptions(conn, force=False)
+                    if res.get("charged_count"):
+                        _log(f"Auto-paid {res['charged_count']} due subscription(s) totaling ${res['total_amount']:.2f}")
+            except Exception as exc:
+                _log(f"Background subscription auto-pay error: {exc}")
+            time.sleep(3600)
+
+    threading.Thread(target=_bg_subscriptions_sync, daemon=True).start()
+
     try:
         server.serve_forever()
     except KeyboardInterrupt:

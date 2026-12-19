@@ -19,7 +19,7 @@ cat >"$OUT_FILE" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Dylan's super awesome amazing tracker
-Comment=Personal Finance, Walmart Spark, Paystub & Tax Tracker
+Comment=Personal Life Hub — Finance, Work, School, Health & Hobbies
 Path=$APP_DIR
 Exec=$APP_DIR/run.sh
 Icon=$ICON_PATH

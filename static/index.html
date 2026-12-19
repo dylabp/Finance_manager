@@ -19,15 +19,15 @@
         </div>
         <div>
           <div class="brand-name">Dylan's super awesome amazing tracker</div>
-          <div class="brand-sub">Finance, Life &amp; Everything</div>
+          <div class="brand-sub">Personal Life Hub</div>
         </div>
       </div>
 
       <nav class="nav-list" id="nav-list">
-        <div class="nav-section">Overview</div>
+        <div class="nav-section">Hub</div>
         <button class="nav-item active" data-view="complete_overview">
           <span class="nav-icon">✦</span>
-          <span>Complete Overview</span>
+          <span>Life Hub Overview</span>
         </button>
         <button class="nav-item" data-view="overview">
           <span class="nav-icon">◈</span>
@@ -43,6 +43,10 @@
           <span class="nav-icon">⇄</span>
           <span>Transactions</span>
           <span class="nav-pill" id="nav-tx-pill">Import</span>
+        </button>
+        <button class="nav-item" data-view="subscriptions" data-section-key="subscriptions">
+          <span class="nav-icon">↻</span>
+          <span>Subscriptions &amp; Bills</span>
         </button>
         <button class="nav-item" data-view="accounts">
           <span class="nav-icon">▤</span>
@@ -85,7 +89,7 @@
           <span>Assignments</span>
         </button>
 
-        <div class="nav-section" data-nav-group="misc">Misc</div>
+        <div class="nav-section" data-nav-group="misc">Life &amp; Assets</div>
         <button class="nav-item" data-view="vehicles" data-section-key="vehicles">
           <span class="nav-icon">🚗</span>
           <span>Vehicles</span>
@@ -165,13 +169,13 @@
         <div class="topbar-left">
           <button class="icon-btn mobile-menu-btn" id="mobile-menu-btn" title="Menu">☰</button>
           <div>
-            <h1 class="page-title" id="page-title">Dashboard</h1>
-            <div class="page-subtitle" id="page-subtitle">Your weekly money snapshot</div>
+            <h1 class="page-title" id="page-title">Life Hub</h1>
+            <div class="page-subtitle" id="page-subtitle">Everything in one place — finance, work, school, health &amp; hobbies</div>
           </div>
         </div>
 
         <div class="topbar-right">
-          <div class="mode-toggle" id="mode-toggle" title="Switch between Basic weekly view and Advanced transaction ledger">
+          <div class="mode-toggle" id="mode-toggle" title="Default mode for views & add/edit prompts (Basic or Advanced)">
             <button class="mode-btn active" data-mode="basic">Basic</button>
             <button class="mode-btn" data-mode="advanced">Advanced</button>
           </div>
@@ -182,7 +186,7 @@
       </header>
 
       <main class="content" id="content">
-        <div class="loading-state">Loading your finances...</div>
+        <div class="loading-state">Loading your hub...</div>
       </main>
     </div>
   </div>
