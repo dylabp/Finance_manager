@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "1.16.0",
+        "date": "2026-12-19",
+        "title": "Custom Categories, Graph Styles, Unit Fixes, Disc Golf Par Checkbox & Full Mode Coverage",
+        "highlights": [
+            "Fixed dollar signs ($) appearing on non-money charts: Wellness Active Minutes now shows 'min', Running mileage shows 'mi', Pace shows 'm:ss/mi', Disc Golf & Credit show plain scores, and Wellness metrics show exact units (lb, h, oz, steps).",
+            "Upgraded static/charts.js so every chart supports Bar, Line, and Area styles plus configurable gridlines, smooth curves, and data points — configurable in Settings → Graphs & Display and via inline chart-type pills.",
+            "Added Rocket-Money-style Settings → Categories tab backed by a new SQLite categories table (schema v12, 40 tables) with icons, colors, groups, Fixed vs. Discretionary flags, weekly budgets, live tx counts/30d totals, rule counts, and 1-click Apply All Rules retroactively.",
+            "Clearly separated Finance & Wealth vs. School, Life & Hobbies in both the sidebar and Life Hub Overview while keeping everything in one unified hub.",
+            "Disc Golf By-Hole scoring now defaults all holes to Par 3 with a 'Customize hole pars (Par 4/5/etc.)' checkbox to edit individual holes.",
+            "Added rich Advanced & Data Analyst telemetry strips across Running Log (Riegel race predictions, ACWR 7d/28d, pace CV%, elev/mi, negative-split %, cardiac efficiency, surface averages), Wellness, Disc Golf, Subscriptions, Credit, Vehicles, School, Assignments, Spark, Paystubs, Taxes, Investments & Goals.",
+        ],
+    },
+    {
         "version": "1.15.0",
         "date": "2026-12-19",
         "title": "Disc Golf Hole-by-Hole Scorecard & Round Editing",

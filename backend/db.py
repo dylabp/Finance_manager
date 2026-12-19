@@ -11,7 +11,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.15.0"
+APP_VERSION = "1.16.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -64,6 +64,16 @@ DEFAULT_SETTINGS = {
     "checkin_steps_goal": "8000",
     "checkin_sleep_goal_hrs": "7.5",
     "analyst_density": "compact",
+    "chart_type_running_mileage": "bar",
+    "chart_type_running_pace": "line",
+    "chart_type_wellness_minutes": "bar",
+    "chart_type_subs_forecast": "bar",
+    "chart_type_cashflow": "bar",
+    "chart_type_disc_golf": "line",
+    "chart_type_credit": "line",
+    "chart_show_grid": "true",
+    "chart_smooth_lines": "true",
+    "chart_show_points": "false",
     "garmin_email": "",
     "garmin_auto_sync": "false",
     "garmin_sync_wellness": "true",
@@ -820,6 +830,19 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 account_id INTEGER,
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
             );
+
+            CREATE TABLE IF NOT EXISTS categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                icon TEXT DEFAULT '🏷',
+                color_hex TEXT DEFAULT '#3b82f6',
+                cat_group TEXT NOT NULL DEFAULT 'spending',
+                is_fixed INTEGER NOT NULL DEFAULT 0,
+                weekly_budget REAL,
+                notes TEXT DEFAULT '',
+                is_system INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
             """
         )
 
@@ -856,6 +879,44 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             conn.executemany(
                 "INSERT INTO category_rules (pattern, category, tx_type, is_tax_deductible, priority) VALUES (?, ?, ?, ?, ?)",
                 DEFAULT_RULES,
+            )
+
+        # Seed default Rocket-Money-style categories cleanly if empty / missing
+        cat_meta = {
+            "Groceries": ("🛒", "#00c805", "spending", 0),
+            "Dining & Fast Food": ("🍔", "#ff5000", "spending", 0),
+            "Gas & Fuel": ("⛽", "#f5b942", "spending", 0),
+            "Auto & Maintenance": ("🚗", "#f59e0b", "bills", 1),
+            "Rent & Housing": ("🏠", "#ef4444", "bills", 1),
+            "Utilities & Internet": ("💡", "#14b8a6", "bills", 1),
+            "Phone & Subscriptions": ("📱", "#ec4899", "bills", 1),
+            "Shopping & Retail": ("🛍", "#a78bfa", "spending", 0),
+            "Pay in 4 Installment": ("◔", "#f97316", "debt", 1),
+            "Credit Card Payment": ("💳", "#3b82f6", "debt", 1),
+            "Loan Payment": ("🏦", "#6366f1", "debt", 1),
+            "Student Loan": ("🎓", "#60a5fa", "debt", 1),
+            "Car Payment": ("🚙", "#eab308", "debt", 1),
+            "Entertainment": ("🎬", "#c084fc", "spending", 0),
+            "Health & Medical": ("♥", "#10b981", "bills", 1),
+            "Education": ("📚", "#38bdf8", "bills", 1),
+            "Spark Expense": ("⚡", "#f59e0b", "spending", 0),
+            "Taxes & Fees": ("§", "#94a3b8", "bills", 1),
+            "Transfer": ("⇄", "#64748b", "transfer", 0),
+            "Savings": ("◎", "#22c55e", "savings", 0),
+            "Investment": ("↗", "#00c805", "savings", 0),
+            "McDonald's Paycheck": ("💵", "#00c805", "income", 0),
+            "Walmart Spark": ("⚡", "#22c55e", "income", 0),
+            "Deposit": ("↓", "#10b981", "income", 0),
+            "Refund": ("↩", "#14b8a6", "income", 0),
+            "Other Income": ("＋", "#84cc16", "income", 0),
+            "Other": ("🏷", "#656f78", "other", 0),
+        }
+        for cname in DEFAULT_CATEGORIES:
+            ico, col, grp, is_fix = cat_meta.get(cname, ("🏷", "#656f78", "spending", 0))
+            conn.execute(
+                """INSERT OR IGNORE INTO categories (name, icon, color_hex, cat_group, is_fixed, is_system)
+                VALUES (?, ?, ?, ?, ?, 1)""",
+                (cname, ico, col, grp, is_fix),
             )
 
         conn.commit()
@@ -997,6 +1058,7 @@ BACKUP_TABLES = [
     "holding_price_history",
     "ira_contributions",
     "category_rules",
+    "categories",
     "budgets",
     "balance_snapshots",
     "import_logs",
@@ -1039,7 +1101,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 11,
+        "schema_version": 12,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1062,7 +1124,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "Dylan's super awesome amazing tracker",
-            "schema_version": 11,
+            "schema_version": 12,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }

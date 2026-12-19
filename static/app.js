@@ -75,7 +75,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.15.0"],
+    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.16.0"],
   };
 
   async function api(url, opts = {}) {
@@ -269,6 +269,8 @@
     document.documentElement.setAttribute("data-theme", state.meta.settings.theme || "dark");
     document.documentElement.setAttribute("data-mode", state.mode || "basic");
     document.body.classList.toggle("analyst-compact", state.mode === "analyst" && (state.meta.settings.analyst_density || "compact") !== "comfortable");
+    if (C && C.setGlobalPrefs) C.setGlobalPrefs(state.meta.settings);
+    if (V && V.setChartPrefs) V.setChartPrefs(state.meta.settings);
     const demoBadge = document.getElementById("demo-badge");
     demoBadge.classList.toggle("hidden", state.meta.settings.is_demo_active !== "true");
   }
@@ -332,18 +334,18 @@
         const [data, accRes] = await Promise.all([api("/api/goals"), api("/api/accounts")]);
         state.accounts = accRes.accounts;
         state.lastData.goals = data;
-        content.innerHTML = V.renderGoals(data);
+        content.innerHTML = V.renderModuleModeStrip("goals", data, state) + V.renderGoals(data);
       } else if (state.view === "school") {
         const [data, accRes] = await Promise.all([api("/api/school"), api("/api/accounts")]);
         state.accounts = accRes.accounts;
         state.lastData.school = data;
-        content.innerHTML = V.renderSchool(data, state);
+        content.innerHTML = V.renderModuleModeStrip("school", data, state) + V.renderSchool(data, state);
         requestAnimationFrame(() => drawSchoolCharts(data));
       } else if (state.view === "spark") {
         const yr = state.meta.settings.tax_year || new Date().getFullYear();
         const data = await api(`/api/spark?year=${yr}`);
         state.lastData.spark = data;
-        content.innerHTML = V.renderSpark(data);
+        content.innerHTML = V.renderModuleModeStrip("spark", data, state) + V.renderSpark(data);
         requestAnimationFrame(() => drawSparkCharts(data));
       } else if (state.view === "paystubs") {
         const yr = state.meta.settings.tax_year || new Date().getFullYear();
@@ -352,44 +354,48 @@
         state.accounts = accRes.accounts;
         state.jobs = data.jobs || [];
         state.lastData.paystubs = data;
-        content.innerHTML = V.renderPaystubs(data);
+        content.innerHTML = V.renderModuleModeStrip("paystubs", data, state) + V.renderPaystubs(data);
         requestAnimationFrame(() => drawPaystubCharts(data));
       } else if (state.view === "taxes") {
         const yr = state.meta.settings.tax_year || new Date().getFullYear();
         const data = await api(`/api/taxes?year=${yr}`);
         state.lastData.taxes = data;
-        content.innerHTML = V.renderTaxes(data);
+        content.innerHTML = V.renderModuleModeStrip("taxes", data, state) + V.renderTaxes(data);
       } else if (state.view === "investments") {
         const yr = state.meta.settings.tax_year || new Date().getFullYear();
         const data = await api(`/api/investments?year=${yr}`);
         state.lastData.investments = data;
-        content.innerHTML = V.renderInvestments(data);
+        content.innerHTML = V.renderModuleModeStrip("investments", data, state) + V.renderInvestments(data);
         requestAnimationFrame(() => drawInvestmentCharts(data));
       } else if (state.view === "settings") {
         // Render instantly from cache if available while refreshing fresh data
         const cached = state.lastData.settingsBundle;
         if (cached) {
-          content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state);
+          content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
           bindSettingsEvents();
         }
-        const [settings, rulesRes, budgetsRes, logsRes, diagRes] = await Promise.all([
+        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes] = await Promise.all([
           api("/api/settings"),
           api("/api/rules"),
           api("/api/budgets"),
           api("/api/import/logs"),
           api("/api/system/diagnostics"),
+          api("/api/categories"),
         ]);
+        const categoryObjs = (catsRes && catsRes.categories) || [];
         state.meta.settings = settings;
+        state.meta.categories = categoryObjs.map((c) => c.name);
         state.lastData.settingsBundle = {
           settings,
           rules: rulesRes.rules || [],
           budgets: budgetsRes.budgets || [],
           logs: logsRes.logs || [],
           diag: diagRes || {},
+          categoryObjs,
         };
         updateChrome();
         if (state.view === "settings") {
-          content.innerHTML = V.renderSettings(settings, rulesRes.rules || [], budgetsRes.budgets || [], state.meta.categories, logsRes.logs || [], diagRes || {}, state);
+          content.innerHTML = V.renderSettings(settings, rulesRes.rules || [], budgetsRes.budgets || [], state.meta.categories, logsRes.logs || [], diagRes || {}, state, categoryObjs);
           bindSettingsEvents();
         }
       } else if (state.view === "notes") {
@@ -406,24 +412,24 @@
         const [data, accRes] = await Promise.all([api("/api/vehicles"), api("/api/accounts")]);
         state.accounts = accRes.accounts;
         state.lastData.vehicles = data;
-        content.innerHTML = V.renderVehicles(data, state);
+        content.innerHTML = V.renderModuleModeStrip("vehicles", data, state) + V.renderVehicles(data, state);
         bindVehicleEvents();
       } else if (state.view === "schedule") {
         const data = await api("/api/schedule");
         state.lastData.schedule = data;
-        content.innerHTML = V.renderSchedule(data, state);
+        content.innerHTML = V.renderModuleModeStrip("schedule", data, state) + V.renderSchedule(data, state);
       } else if (state.view === "assignments") {
         const p = new URLSearchParams();
         Object.entries(state.assignFilters).forEach(([k, v]) => { if (v) p.set(k, v); });
         const data = await api(`/api/assignments?${p.toString()}`);
         state.lastData.assignments = data;
-        content.innerHTML = V.renderAssignments(data, state);
+        content.innerHTML = V.renderModuleModeStrip("assignments", data, state) + V.renderAssignments(data, state);
         bindAssignmentEvents();
       } else if (state.view === "work_schedule") {
         const data = await api("/api/shifts");
         state.jobs = data.jobs || [];
         state.lastData.work_schedule = data;
-        content.innerHTML = V.renderWorkSchedule(data);
+        content.innerHTML = V.renderModuleModeStrip("work_schedule", data, state) + V.renderWorkSchedule(data);
       } else if (state.view === "calendar") {
         const data = await api(`/api/calendar?year=${state.calYear}&month=${state.calMonth}`);
         state.calYear = data.year;
@@ -433,17 +439,17 @@
       } else if (state.view === "disc_golf") {
         const data = await api("/api/disc-golf");
         state.lastData.disc_golf = data;
-        content.innerHTML = V.renderDiscGolf(data, state);
+        content.innerHTML = V.renderModuleModeStrip("disc_golf", data, state) + V.renderDiscGolf(data, state);
         requestAnimationFrame(() => drawDiscGolfCharts(data));
       } else if (state.view === "wellness") {
         const data = await api("/api/wellness");
         state.lastData.wellness = data;
-        content.innerHTML = V.renderWellness(data, state);
+        content.innerHTML = V.renderModuleModeStrip("wellness", data, state) + V.renderWellness(data, state);
         requestAnimationFrame(() => drawWellnessCharts(data));
       } else if (state.view === "running") {
         const data = await api("/api/running");
         state.lastData.running = data;
-        content.innerHTML = V.renderRunning(data, state);
+        content.innerHTML = V.renderModuleModeStrip("running", data, state) + V.renderRunning(data, state);
         requestAnimationFrame(() => {
           drawRunningCharts(data);
           wireGpsImportUI();
@@ -451,7 +457,7 @@
       } else if (state.view === "subscriptions") {
         const data = await api("/api/subscriptions");
         state.lastData.subscriptions = data;
-        content.innerHTML = V.renderSubscriptions(data, state);
+        content.innerHTML = V.renderModuleModeStrip("subscriptions", data, state) + V.renderSubscriptions(data, state);
         requestAnimationFrame(() => {
           drawSubscriptionCharts(data);
           wireSubscriptionUI();
@@ -459,7 +465,7 @@
       } else if (state.view === "credit") {
         const data = await api("/api/credit");
         state.lastData.credit = data;
-        content.innerHTML = V.renderCredit(data, state);
+        content.innerHTML = V.renderModuleModeStrip("credit", data, state) + V.renderCredit(data, state);
         requestAnimationFrame(() => drawCreditCharts(data));
       } else if (state.view === "my_day") {
         const data = await api("/api/my-day");
@@ -569,6 +575,8 @@
 
     C.drawBarChart(document.getElementById("metrics-cashflow-bars"), {
       height: 220,
+      valueFormat: "money",
+      chartType: state.meta.settings.chart_type_cashflow || "bar",
       labels: m.cashflow_series.map((x) => x.label),
       series: [
         { name: "Income", values: m.cashflow_series.map((x) => x.income), color: "#00c805" },
@@ -1926,6 +1934,9 @@
       height: 210,
       points: data.trend,
       color: "#a78bfa",
+      valueFormat: "integer",
+      showYAxis: true,
+      chartType: state.meta.settings.chart_type_disc_golf || "line",
       onHover: (pt) => {
         if (!valEl || !deltaEl) return;
         if (!pt) {
@@ -1946,11 +1957,14 @@
     if (el) {
       const valEl = document.getElementById("well-hero-val");
       const deltaEl = document.getElementById("well-hero-delta");
-      const unit = metric === "weight" ? " lb" : metric === "sleep" ? " hr" : metric === "water" ? " oz" : "";
+      const unit = metric === "weight" ? " lb" : metric === "sleep" ? "h" : metric === "water" ? " oz" : "";
       C.drawRobinhoodLine(el, {
         height: 205,
         points: pts,
         color: metric === "weight" ? "#3b82f6" : metric === "sleep" ? "#a78bfa" : "#00c805",
+        valueFormat: metric === "weight" || metric === "sleep" ? "number" : "integer",
+        unit,
+        showYAxis: true,
         onHover: (pt) => {
           if (!valEl || !deltaEl) return;
           if (pt) {
@@ -1964,6 +1978,8 @@
     if (barsEl && data.weekly_bars) {
       C.drawBarChart(barsEl, {
         height: 195,
+        valueFormat: "minutes",
+        chartType: state.meta.settings.chart_type_wellness_minutes || "bar",
         labels: data.weekly_bars.map((x) => x.label),
         series: [{ name: "Minutes", values: data.weekly_bars.map((x) => x.value), color: "#00c805" }],
         tooltipEl: document.getElementById("well-bars-tip"),
@@ -2154,10 +2170,13 @@
   }
 
   function drawRunningCharts(data) {
+    const runChartType = state.meta.settings.chart_type_running_mileage || "bar";
     const wkEl = document.getElementById("chart-run-weekly");
     if (wkEl && data.weekly_bars) {
       C.drawBarChart(wkEl, {
         height: 210,
+        valueFormat: "miles",
+        chartType: runChartType,
         labels: data.weekly_bars.map((x) => x.label),
         series: [{ name: "Miles", values: data.weekly_bars.map((x) => x.value), color: "#ff5000" }],
       });
@@ -2166,6 +2185,8 @@
     if (moEl && data.monthly_bars) {
       C.drawBarChart(moEl, {
         height: 190,
+        valueFormat: "miles",
+        chartType: runChartType,
         labels: data.monthly_bars.map((x) => x.label),
         series: [{ name: "Miles", values: data.monthly_bars.map((x) => x.value), color: "#3b82f6" }],
       });
@@ -2176,6 +2197,10 @@
         height: 210,
         points: data.pace_trend,
         color: "#00c805",
+        valueFormat: "pace",
+        invertTrend: true,
+        showYAxis: true,
+        chartType: state.meta.settings.chart_type_running_pace || "line",
       });
     }
     if (state.runTab === "import" && state.runImportPreview) {
@@ -2344,7 +2369,14 @@
     const key = state.creditBureau || "average";
     const pts = data.trends[key] || [];
     const colMap = { average: "#38bdf8", experian: "#00c805", equifax: "#ff5000", transunion: "#a78bfa" };
-    C.drawRobinhoodLine(el, { height: 220, points: pts, color: colMap[key] || "#38bdf8" });
+    C.drawRobinhoodLine(el, {
+      height: 220,
+      points: pts,
+      color: colMap[key] || "#38bdf8",
+      valueFormat: "score",
+      showYAxis: true,
+      chartType: state.meta.settings.chart_type_credit || "line",
+    });
   }
 
   function openCreditModal(existing = null) {
@@ -2458,6 +2490,8 @@
     if (el && data.monthly_projection) {
       C.drawBarChart(el, {
         height: 225,
+        valueFormat: "money",
+        chartType: state.meta.settings.chart_type_subs_forecast || "bar",
         labels: data.monthly_projection.map((x) => x.label),
         series: [{ name: "Projected ($)", values: data.monthly_projection.map((x) => x.value), color: "#ec4899" }],
       });
@@ -2971,6 +3005,7 @@
     let holePars = existing && existing.hole_pars
       ? parseInts(existing.hole_pars, holesCount, 3)
       : Array.from({ length: holesCount }, () => 3);
+    let customPars = Boolean(existingHasHoles && holePars.some((p) => p !== 3));
 
     const playersState = existing && (existing.scores || []).length
       ? existing.scores.map((sc) => ({
@@ -3050,10 +3085,14 @@
           });
         }
       } else {
-        form.querySelectorAll(".dg-par-inp").forEach((inp) => {
-          const i = Number(inp.dataset.holeIdx);
-          holePars[i] = Math.max(1, parseInt(inp.value, 10) || 3);
-        });
+        if (customPars) {
+          form.querySelectorAll(".dg-par-inp").forEach((inp) => {
+            const i = Number(inp.dataset.holeIdx);
+            holePars[i] = Math.max(1, parseInt(inp.value, 10) || 3);
+          });
+        } else {
+          holePars = Array.from({ length: holesCount }, () => 3);
+        }
         form.querySelectorAll(".dg-sc-player-row").forEach((row) => {
           const pIdx = Number(row.dataset.pIdx);
           const p = playersState[pIdx];
@@ -3083,12 +3122,20 @@
     };
 
     const renderRoundModal = () => {
-      const totalPar = holePars.reduce((a, b) => a + b, 0);
+      const effectivePars = customPars ? holePars : Array.from({ length: holesCount }, () => 3);
+      const totalPar = effectivePars.reduce((a, b) => a + b, 0);
       const holeNums = Array.from({ length: holesCount }, (_, i) => i + 1);
       const scoringBody = scoreMode === "quick"
         ? `<div class="muted" style="font-size:11.5px;margin-bottom:6px">Columns: Player • Total • Me • Aces • Birdies • Pars • Bogeys • OB</div>
            <div id="dg-players-list" style="display:grid;gap:8px"></div>`
-        : `<div class="dg-sc-wrap">
+        : `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+             <label class="checkbox-row" style="font-size:12px">
+               <input type="checkbox" id="dg-custom-pars" ${customPars ? "checked" : ""} />
+               Customize hole pars (Par 4/5/etc.)
+             </label>
+             <span class="muted" style="font-size:11.5px">${customPars ? "Edit any Par box below" : "All holes set to Par 3"}</span>
+           </div>
+           <div class="dg-sc-wrap">
              <table class="dg-sc-table">
                <thead>
                  <tr>
@@ -3102,7 +3149,13 @@
                  </tr>
                  <tr>
                    <th class="dg-sc-name muted">Par</th>
-                   ${holeNums.map((_, i) => `<th><input type="number" min="2" max="6" class="dg-sc-input dg-par-inp" data-hole-idx="${i}" value="${holePars[i]}" /></th>`).join("")}
+                   ${holeNums
+                     .map((_, i) =>
+                       customPars
+                         ? `<th><input type="number" min="2" max="6" class="dg-sc-input dg-par-inp" data-hole-idx="${i}" value="${effectivePars[i]}" /></th>`
+                         : `<th class="muted num" style="font-weight:600">3</th>`
+                     )
+                     .join("")}
                    <th class="muted">—</th>
                    <th class="num" id="dg-total-par">${totalPar}</th>
                    <th></th>
@@ -3120,8 +3173,8 @@
                        </div>
                      </td>
                      ${holeNums.map((_, hIdx) => {
-                       const v = p.hole_scores[hIdx] ?? holePars[hIdx] ?? 3;
-                       return `<td><input type="number" min="1" max="15" class="dg-sc-input dg-hole-inp ${holeColorCls(v, holePars[hIdx])}" data-p-idx="${pIdx}" data-hole-idx="${hIdx}" value="${v}" /></td>`;
+                       const v = p.hole_scores[hIdx] ?? effectivePars[hIdx] ?? 3;
+                       return `<td><input type="number" min="1" max="15" class="dg-sc-input dg-hole-inp ${holeColorCls(v, effectivePars[hIdx])}" data-p-idx="${pIdx}" data-hole-idx="${hIdx}" value="${v}" /></td>`;
                      }).join("")}
                      <td><input type="number" min="0" class="dg-sc-input p-ob" value="${p.ob_strokes || 0}" style="width:38px!important" /></td>
                      <td class="num"><strong class="p-live-tot">—</strong></td>
@@ -3200,10 +3253,23 @@
           renderRoundModal();
         };
       }
+      const customParCb = document.getElementById("dg-custom-pars");
+      if (customParCb) {
+        customParCb.onchange = () => {
+          captureCurrent();
+          customPars = customParCb.checked;
+          if (!customPars) {
+            holePars = Array.from({ length: holesCount }, () => 3);
+            formMeta.course_par = holesCount * 3;
+          }
+          renderRoundModal();
+        };
+      }
 
       const updateLiveTotals = () => {
         if (scoreMode !== "holes") return;
-        const tPar = holePars.reduce((a, b) => a + b, 0);
+        const activePars = customPars ? holePars : Array.from({ length: holesCount }, () => 3);
+        const tPar = activePars.reduce((a, b) => a + b, 0);
         const parEl = document.getElementById("dg-total-par");
         if (parEl) parEl.textContent = String(tPar);
         const cParInp = document.getElementById("dg-course-par");
@@ -3212,7 +3278,7 @@
           let tot = 0, aces = 0, bird = 0, parC = 0, bog = 0;
           row.querySelectorAll(".dg-hole-inp").forEach((hi) => {
             const hIdx = Number(hi.dataset.holeIdx);
-            const hp = holePars[hIdx] || 3;
+            const hp = activePars[hIdx] || 3;
             const v = Math.max(1, parseInt(hi.value, 10) || hp);
             tot += v;
             if (v === 1) aces++;
@@ -3288,13 +3354,14 @@
       form.onsubmit = async (e) => {
         e.preventDefault();
         captureCurrent();
+        const submitPars = customPars ? holePars : Array.from({ length: holesCount }, () => 3);
         const payload = {
           course_name: formMeta.course_name.trim(),
           layout: formMeta.layout.trim() || "Main 18",
           date: formMeta.date,
           holes_count: holesCount,
-          course_par: scoreMode === "holes" ? holePars.reduce((a, b) => a + b, 0) : formMeta.course_par,
-          hole_pars: scoreMode === "holes" ? holePars.join(",") : "",
+          course_par: scoreMode === "holes" ? submitPars.reduce((a, b) => a + b, 0) : formMeta.course_par,
+          hole_pars: scoreMode === "holes" ? submitPars.join(",") : "",
           weather: formMeta.weather.trim(),
           wind: formMeta.wind.trim(),
           notes: formMeta.notes.trim(),
@@ -3988,6 +4055,67 @@
     }, 500);
   }
 
+  function openCategoryModal(existing = null) {
+    const c = existing || { icon: "🏷", color_hex: "#3b82f6", cat_group: "spending", is_fixed: 0, weekly_budget: "", notes: "" };
+    const html = `<form id="category-modal-form" class="form-grid">
+      <div class="form-field full">
+        <label>Category Name</label>
+        <input name="name" value="${V.esc(c.name || "")}" placeholder="e.g. Coffee Runs, Pet Care, Gaming" required />
+      </div>
+      <div class="form-field">
+        <label>Icon (emoji)</label>
+        <input name="icon" value="${V.esc(c.icon || "🏷")}" maxlength="8" />
+      </div>
+      <div class="form-field">
+        <label>Color</label>
+        <input type="color" name="color_hex" value="${V.esc(c.color_hex || "#3b82f6")}" style="height:38px;padding:2px" />
+      </div>
+      <div class="form-field">
+        <label>Group</label>
+        <select name="cat_group">
+          ${[
+            ["spending", "Spending"],
+            ["bills", "Bills & Fixed"],
+            ["income", "Income"],
+            ["transfers", "Transfers & Debt"],
+            ["investing", "Investing"],
+            ["life", "Life & Misc"],
+          ].map(([k, lbl]) => `<option value="${k}" ${c.cat_group === k ? "selected" : ""}>${lbl}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Weekly Budget ($, optional)</label>
+        <input type="number" step="5" min="0" name="weekly_budget" value="${c.weekly_budget ?? ""}" placeholder="50" />
+      </div>
+      <div class="form-field full">
+        <label class="checkbox-row"><input type="checkbox" name="is_fixed" ${c.is_fixed ? "checked" : ""} /> Fixed recurring expense (rent, bills, loan minimums)</label>
+      </div>
+      <div class="form-field full">
+        <label>Notes (optional)</label>
+        <input name="notes" value="${V.esc(c.notes || "")}" placeholder="What belongs in this category..." />
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">${existing ? "Save Category" : "Create Category"}</button>
+      </div>
+    </form>`;
+    openModal(existing ? `Edit Category: ${existing.name}` : "Add Custom Category", html, false, { skipAutoMode: true });
+    document.getElementById("category-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const body = formToObj(e.target);
+        if (existing) await api(`/api/categories/${existing.id}`, { method: "PUT", body: JSON.stringify(body) });
+        else await api("/api/categories", { method: "POST", body: JSON.stringify(body) });
+        closeModal();
+        await loadMeta();
+        toast(existing ? "Category updated!" : "Category created!");
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
   function bindSettingsEvents() {
     // Direct click binding on Settings tabs (instant switch + guaranteed fallback)
     document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
@@ -4000,13 +4128,30 @@
         const cached = state.lastData.settingsBundle;
         if (cached) {
           const content = document.getElementById("content");
-          content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state);
+          content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
           bindSettingsEvents();
         } else {
           renderCurrentView();
         }
       };
     });
+
+    const applyRulesBtn = document.getElementById("btn-apply-all-rules");
+    if (applyRulesBtn) {
+      applyRulesBtn.onclick = async () => {
+        applyRulesBtn.disabled = true;
+        applyRulesBtn.textContent = "↻ Applying...";
+        try {
+          const res = await api("/api/rules/apply-all", { method: "POST", body: "{}" });
+          toast(`Applied rules: updated ${res.updated_count} of ${res.scanned_count} transaction(s)!`);
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+          applyRulesBtn.disabled = false;
+          applyRulesBtn.textContent = "↻ Apply All Rules Retroactively";
+        }
+      };
+    }
 
     const secForm = document.getElementById("sections-toggle-form");
     if (secForm) {
@@ -4256,6 +4401,10 @@
     "[data-cal-nav]",
     "[data-cal-day]",
     "[data-cal-kind]",
+    "[data-chart-setting]",
+    "[data-edit-cat]",
+    "[data-del-cat]",
+    "[data-rule-for-cat]",
   ].join(", ");
 
   function bindDirectContentButtons() {
@@ -4330,13 +4479,63 @@
       return;
     }
 
+    const chartPill = e.target.closest("[data-chart-setting]");
+    if (chartPill) {
+      e.preventDefault();
+      const sKey = chartPill.dataset.chartSetting;
+      const sVal = chartPill.dataset.chartVal;
+      if (sKey && sVal) {
+        state.meta.settings[sKey] = sVal;
+        if (V && V.setChartPrefs) V.setChartPrefs(state.meta.settings);
+        const group = chartPill.closest(".chart-type-pills");
+        if (group) group.querySelectorAll(".chart-type-btn").forEach((b) => b.classList.toggle("active", b.dataset.chartVal === sVal));
+        api("/api/settings", { method: "POST", body: JSON.stringify({ [sKey]: sVal }) }).catch((err) => toast(err.message, true));
+        if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
+        else if (state.view === "wellness" && state.lastData.wellness) drawWellnessCharts(state.lastData.wellness);
+        else if (state.view === "disc_golf" && state.lastData.disc_golf) drawDiscGolfCharts(state.lastData.disc_golf);
+        else if (state.view === "subscriptions" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
+        else if (state.view === "metrics" && state.lastData.metrics) drawMetricsCharts(state.lastData.metrics);
+        else if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
+      }
+      return;
+    }
+
+    const editCatBtn = e.target.closest("[data-edit-cat]");
+    if (editCatBtn) {
+      const cat = ((state.lastData.settingsBundle && state.lastData.settingsBundle.categoryObjs) || []).find((x) => String(x.id) === editCatBtn.dataset.editCat);
+      if (cat) openCategoryModal(cat);
+      return;
+    }
+
+    const delCatBtn = e.target.closest("[data-del-cat]");
+    if (delCatBtn) {
+      if (!confirm("Delete this category? Existing transactions will keep their text label.")) return;
+      await api("/api/categories/" + delCatBtn.dataset.delCat, { method: "DELETE" });
+      await loadMeta();
+      toast("Category deleted");
+      renderCurrentView();
+      return;
+    }
+
+    const ruleForCat = e.target.closest("[data-rule-for-cat]");
+    if (ruleForCat) {
+      const sel = document.querySelector('#rule-add-form select[name="category"]');
+      const pat = document.querySelector('#rule-add-form input[name="pattern"]');
+      if (sel) sel.value = ruleForCat.dataset.ruleForCat;
+      if (pat) {
+        pat.scrollIntoView({ behavior: "smooth", block: "center" });
+        pat.focus();
+      }
+      return;
+    }
+
     const setTabBtn = e.target && e.target.closest ? e.target.closest("[data-settings-tab]") : null;
     if (setTabBtn) {
       e.preventDefault();
       state.settingsTab = setTabBtn.dataset.settingsTab;
       const cached = state.lastData.settingsBundle;
       if (state.view === "settings" && cached) {
-        document.getElementById("content").innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state);
+        document.getElementById("content").innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
         bindSettingsEvents();
       } else {
         renderCurrentView();
@@ -4362,6 +4561,7 @@
       else if (a === "add-assignment") openAssignmentModal();
       else if (a === "add-shift") openShiftModal();
       else if (a === "add-disc") openDiscModal();
+      else if (a === "add-category") openCategoryModal();
       else if (a === "add-dg-round") openDiscRoundModal();
       else if (a === "add-workout") openWorkoutModal();
       else if (a === "add-daily-wellness") openDailyWellnessModal();
@@ -4903,6 +5103,8 @@
     if (state.view === "school" && state.lastData.school) drawSchoolCharts(state.lastData.school);
     if (state.view === "investments" && state.lastData.investments) drawInvestmentCharts(state.lastData.investments);
     if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
+    if (state.view === "wellness" && state.lastData.wellness) drawWellnessCharts(state.lastData.wellness);
+    if (state.view === "disc_golf" && state.lastData.disc_golf) drawDiscGolfCharts(state.lastData.disc_golf);
     if (state.view === "subscriptions" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
     if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
   };
@@ -4934,6 +5136,8 @@
       if (state.view === "school" && state.lastData.school) drawSchoolCharts(state.lastData.school);
       if (state.view === "investments" && state.lastData.investments) drawInvestmentCharts(state.lastData.investments);
       if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
+      if (state.view === "wellness" && state.lastData.wellness) drawWellnessCharts(state.lastData.wellness);
+      if (state.view === "disc_golf" && state.lastData.disc_golf) drawDiscGolfCharts(state.lastData.disc_golf);
       if (state.view === "subscriptions" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
       if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
     }, 120);

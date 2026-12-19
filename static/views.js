@@ -46,6 +46,23 @@ window.PulseViews = (function () {
 
   const TIMEFRAMES = ["1W", "1M", "3M", "6M", "YTD", "1Y", "ALL"];
 
+  let _chartPrefs = {};
+  function setChartPrefs(settings) {
+    _chartPrefs = settings || {};
+  }
+
+  function chartTypePills(settingKey, fallback = "bar") {
+    const cur = _chartPrefs[settingKey] || fallback;
+    return `<div class="chart-type-pills" role="group" aria-label="Chart type">
+      ${[["bar", "Bar"], ["line", "Line"], ["area", "Area"]]
+        .map(
+          ([val, lbl]) =>
+            `<button type="button" class="chart-type-btn ${cur === val ? "active" : ""}" data-chart-setting="${esc(settingKey)}" data-chart-val="${val}">${lbl}</button>`
+        )
+        .join("")}
+    </div>`;
+  }
+
   function timeframeTabs(active, cls = "") {
     return `<div class="tf-tabs">
       ${TIMEFRAMES.map(
@@ -638,9 +655,12 @@ window.PulseViews = (function () {
               <div class="card-title">Earnings vs. Spending Trend</div>
               <div class="card-subtitle">Grouped ${esc(m.granularity)} comparison</div>
             </div>
-            <div style="font-size:12px;display:flex;gap:10px">
-              <span style="color:var(--green)">● Income</span>
-              <span style="color:var(--red)">● Spending</span>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <div style="font-size:12px;display:flex;gap:10px">
+                <span style="color:var(--green)">● Income</span>
+                <span style="color:var(--red)">● Spending</span>
+              </div>
+              ${chartTypePills("chart_type_cashflow", "bar")}
             </div>
           </div>
           <div class="chart-box">
@@ -1845,11 +1865,20 @@ window.PulseViews = (function () {
     ["calendar", "Calendar Summary", "Footer", "Bottom sidebar button aggregating every date into one calendar"],
   ];
 
-  function renderSettings(settings, rules, budgets, categories, importLogs, diagnostics, state) {
+  function renderSettings(settings, rules, budgets, categories, importLogs, diagnostics, state, categoryObjs = []) {
     const tab = (state && state.settingsTab) || "general";
     const diag = diagnostics || {};
     const tableCounts = diag.table_counts || {};
     const disabledSet = new Set((settings.disabled_sections || "").split(",").map((x) => x.trim()).filter(Boolean));
+    const catList = Array.isArray(categoryObjs) ? categoryObjs : [];
+    const grpMeta = {
+      spending: ["Spending", "badge-neutral"],
+      bills: ["Bills & Fixed", "badge-amber"],
+      income: ["Income", "badge-green"],
+      transfers: ["Transfers & Debt", "badge-blue"],
+      investing: ["Investing", "badge-purple"],
+      life: ["Life & Misc", "badge-neutral"],
+    };
 
     return `
       <div class="card mb-16">
@@ -1857,18 +1886,144 @@ window.PulseViews = (function () {
           <div class="subtabs">
             <button type="button" class="subtab-btn ${tab === "general" ? "active" : ""}" data-settings-tab="general">General &amp; Hub</button>
             <button type="button" class="subtab-btn ${tab === "sections" ? "active" : ""}" data-settings-tab="sections">Sections</button>
+            <button type="button" class="subtab-btn ${tab === "categories" ? "active" : ""}" data-settings-tab="categories">Categories</button>
+            <button type="button" class="subtab-btn ${tab === "graphs" ? "active" : ""}" data-settings-tab="graphs">Graphs</button>
             <button type="button" class="subtab-btn ${tab === "finance" ? "active" : ""}" data-settings-tab="finance">Finance, Subs &amp; Credit</button>
             <button type="button" class="subtab-btn ${tab === "income" ? "active" : ""}" data-settings-tab="income">Taxes &amp; Work</button>
             <button type="button" class="subtab-btn ${tab === "integrations" ? "active" : ""}" data-settings-tab="integrations">Integrations</button>
             <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Backups</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.15.0")} • Schema v${esc(diag.schema_version || 11)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.16.0")} • Schema v${esc(diag.schema_version || 12)}</span>
         </div>
       </div>
 
       ${
-        tab === "sections"
+        tab === "categories"
+          ? `
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">Custom Categories &amp; Spending Groups (Rocket Money-style)</div>
+              <div class="card-subtitle">Create your own categories, mark Fixed vs. Discretionary, set weekly budgets &amp; attach keyword rules directly</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-apply-all-rules">↻ Apply All Rules Retroactively</button>
+              <button type="button" class="btn btn-primary btn-sm" data-action="add-category">+ Add Category</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Category</th>
+                  <th>Group</th>
+                  <th>Type</th>
+                  <th class="right">Weekly Budget</th>
+                  <th class="right">Tx Count</th>
+                  <th class="right">30d Total</th>
+                  <th class="right">Rules</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${catList
+                  .map((c) => {
+                    const [gLbl, gCls] = grpMeta[c.cat_group] || [c.cat_group || "spending", "badge-neutral"];
+                    return `<tr>
+                      <td>
+                        <div style="display:flex;align-items:center;gap:8px">
+                          <span style="width:10px;height:10px;border-radius:50%;background:${esc(c.color_hex || "#3b82f6")};flex-shrink:0"></span>
+                          <span>${esc(c.icon || "🏷")}</span>
+                          <strong>${esc(c.name)}</strong>
+                          ${c.is_system ? `<span class="badge badge-neutral" style="font-size:9.5px">Default</span>` : `<span class="badge badge-blue" style="font-size:9.5px">Custom</span>`}
+                        </div>
+                        ${c.notes ? `<div class="muted" style="font-size:11px;margin-top:2px">${esc(c.notes)}</div>` : ""}
+                      </td>
+                      <td><span class="badge ${gCls}">${esc(gLbl)}</span></td>
+                      <td>${c.is_fixed ? `<span class="badge badge-amber">Fixed</span>` : `<span class="badge badge-neutral">Discretionary</span>`}</td>
+                      <td class="right num">${c.weekly_budget ? `${money(c.weekly_budget)}/wk` : "—"}</td>
+                      <td class="right num">${c.tx_count || 0}</td>
+                      <td class="right num">${c.spend_30d ? money(c.spend_30d) : "—"}</td>
+                      <td class="right num">${c.rule_count || 0}</td>
+                      <td class="right" style="white-space:nowrap">
+                        <button type="button" class="btn btn-ghost btn-sm" data-rule-for-cat="${esc(c.name)}" style="margin-right:4px">+ Rule</button>
+                        <button type="button" class="link-btn" data-edit-cat="${c.id}" style="margin-right:6px">Edit</button>
+                        <button type="button" class="link-btn danger" data-del-cat="${c.id}">×</button>
+                      </td>
+                    </tr>`;
+                  })
+                  .join("") || `<tr><td colspan="8" class="muted" style="text-align:center;padding:24px">No categories yet. Click <strong>+ Add Category</strong> to create one.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">Quick Rule Assignment (${rules.length} active)</div>
+              <div class="card-subtitle">Assign a keyword match to any category — applies to imports and retroactively when you click Apply All Rules</div>
+            </div>
+            <button type="button" class="link-btn" data-settings-tab="rules">Manage Full Rules &amp; Backups →</button>
+          </div>
+          <form id="rule-add-form" class="filter-bar">
+            <input name="pattern" placeholder="Keyword (e.g. spotify, maverik, costco)" required />
+            <select name="category">${categories.map((c) => `<option>${esc(c)}</option>`).join("")}</select>
+            <select name="tx_type">
+              <option value="">Auto type from +/-</option>
+              <option value="expense">expense</option>
+              <option value="income">income</option>
+              <option value="payment">payment</option>
+              <option value="investment">investment</option>
+            </select>
+            <label class="checkbox-row"><input type="checkbox" name="is_tax_deductible" /> Tax deductible</label>
+            <button type="submit" class="btn btn-primary btn-sm">+ Add Rule</button>
+          </form>
+        </div>
+        `
+          : tab === "graphs"
+          ? `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Graphs &amp; Display Preferences</div>
+              <div class="card-subtitle">Choose Bar, Line, or Area style for every chart — you can also flip any chart live using its inline pills!</div>
+            </div>
+          </div>
+          <form id="settings-form" class="form-grid">
+            ${[
+              ["chart_type_running_mileage", "Running Mileage (Weekly & Monthly)", "bar"],
+              ["chart_type_running_pace", "Running Pace Trend", "line"],
+              ["chart_type_wellness_minutes", "Wellness Weekly Active Minutes", "bar"],
+              ["chart_type_disc_golf", "Disc Golf Round Score Trend", "line"],
+              ["chart_type_subs_forecast", "Subscriptions 12-Month Forecast", "bar"],
+              ["chart_type_cashflow", "Finance Earnings vs. Spending", "bar"],
+              ["chart_type_credit", "Credit Score Trend", "line"],
+            ]
+              .map(([key, label, def]) => {
+                const val = settings[key] || def;
+                return `<div class="form-field">
+                  <label>${esc(label)}</label>
+                  <select name="${key}">
+                    <option value="bar" ${val === "bar" ? "selected" : ""}>Bar Chart</option>
+                    <option value="line" ${val === "line" ? "selected" : ""}>Line Chart</option>
+                    <option value="area" ${val === "area" ? "selected" : ""}>Area Chart</option>
+                  </select>
+                </div>`;
+              })
+              .join("")}
+            <div class="form-field full" style="display:flex;flex-direction:row;flex-wrap:wrap;gap:18px;padding-top:6px">
+              <label class="checkbox-row"><input type="checkbox" name="chart_show_grid" ${settings.chart_show_grid !== "false" ? "checked" : ""} /> Show dashed horizontal gridlines</label>
+              <label class="checkbox-row"><input type="checkbox" name="chart_smooth_lines" ${settings.chart_smooth_lines !== "false" ? "checked" : ""} /> Smooth Bezier curves on line/area charts</label>
+              <label class="checkbox-row"><input type="checkbox" name="chart_show_points" ${settings.chart_show_points === "true" ? "checked" : ""} /> Always show data dots on line/area charts</label>
+            </div>
+            <div class="form-field full" style="align-items:flex-end">
+              <button type="submit" class="btn btn-primary">Save Graph Preferences</button>
+            </div>
+          </form>
+        </div>
+        `
+          : tab === "sections"
           ? `
         <div class="card">
           <div class="card-header" style="flex-wrap:wrap">
@@ -2178,7 +2333,7 @@ window.PulseViews = (function () {
             <input type="file" id="restore-backup-input" accept=".json" class="hidden" />
             <a class="btn btn-ghost btn-sm" href="/api/export/transactions.csv">⇩ Export Transactions CSV</a>
           </div>
-          <div class="muted mt-12" style="font-size:12px">Your <code>.json</code> backup saves <strong>all ${Object.keys(tableCounts).length || 39} tables</strong> (settings, accounts, subscriptions, credit scores, daily check-ins, jobs, goals, school, assignments, shifts, notes, vehicles, upkeep, appointments, disc golf, wellness, running, Spark logs, paystubs, stock history, transactions, rules &amp; budgets).</div>
+          <div class="muted mt-12" style="font-size:12px">Your <code>.json</code> backup saves <strong>all ${Object.keys(tableCounts).length || 40} tables</strong> (settings, categories, accounts, subscriptions, credit scores, daily check-ins, jobs, goals, school, assignments, shifts, notes, vehicles, upkeep, appointments, disc golf, wellness, running, Spark logs, paystubs, stock history, transactions, rules &amp; budgets).</div>
           <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle)">
             <button class="btn btn-ghost btn-sm" id="btn-load-demo">↻ Load Sample Data</button>
             <button class="btn btn-danger btn-sm" id="btn-wipe-data">✕ Clear All Data &amp; Start Fresh</button>
@@ -2186,11 +2341,12 @@ window.PulseViews = (function () {
         </div>
 
         <div class="card mb-16">
-          <div class="card-header">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
               <div class="card-title">Auto-Categorization Rules (for File Imports)</div>
               <div class="card-subtitle">When an imported transaction contains a keyword, the tracker auto-assigns the category &amp; tax flag</div>
             </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-apply-all-rules">↻ Apply All Rules Retroactively</button>
           </div>
           <form id="rule-add-form" class="filter-bar">
             <input name="pattern" placeholder="Keyword (e.g. maverik, costco)" required />
@@ -2257,7 +2413,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.15.0")} (schema v${esc(diag.schema_version || 11)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.16.0")} (schema v${esc(diag.schema_version || 12)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -3238,6 +3394,14 @@ window.PulseViews = (function () {
         </div>
       </div>
 
+      <div class="hub-zone-header finance">
+        <span>💰 Finance &amp; Wealth Hub</span>
+        <span style="display:flex;gap:8px">
+          <button type="button" class="link-btn" data-nav="overview">Dashboard →</button>
+          <button type="button" class="link-btn" data-nav="accounts">Accounts →</button>
+        </span>
+      </div>
+
       <div class="grid g-4 mb-16">
         <div class="kpi-card" style="cursor:pointer" data-nav="overview">
           <div class="kpi-label"><span>Net Worth</span><span class="badge ${isPos ? "badge-green" : "badge-red"}">${pct(nw.delta_pct, true)}</span></div>
@@ -3245,42 +3409,20 @@ window.PulseViews = (function () {
           <div class="kpi-meta">Cash ${money(tot.cash)} • Debt ${money(tot.debt)}</div>
         </div>
         <div class="kpi-card" style="cursor:pointer" data-nav="overview">
-          <div class="kpi-label"><span>This Week Net</span><span class="badge badge-neutral">Basic</span></div>
+          <div class="kpi-label"><span>This Week Net</span><span class="badge badge-neutral">Weekly</span></div>
           <div class="kpi-value ${cw.net >= 0 ? "pos" : "neg"} num">${money(cw.net, true)}</div>
           <div class="kpi-meta">Pay ${money(cw.income)} • Spend ${money(cw.spending)}</div>
         </div>
-        ${
-          data.assignments
-            ? `<div class="kpi-card" style="cursor:pointer" data-nav="assignments">
-                <div class="kpi-label"><span>Assignments Due</span><span class="badge ${data.assignments.summary.overdue > 0 ? "badge-red" : "badge-blue"}">${data.assignments.summary.completion_pct}% done</span></div>
-                <div class="kpi-value ${data.assignments.summary.overdue > 0 ? "neg" : ""} num">${data.assignments.summary.due_this_week + data.assignments.summary.overdue}</div>
-                <div class="kpi-meta">${data.assignments.summary.overdue} overdue • ${data.assignments.summary.due_this_week} next 7d</div>
-              </div>`
-            : `<div class="kpi-card" style="cursor:pointer" data-nav="accounts">
-                <div class="kpi-label"><span>Credit &amp; BNPL</span></div>
-                <div class="kpi-value neg num">${money(tot.credit_cards + tot.pay_in_4)}</div>
-                <div class="kpi-meta">Util ${tot.credit_utilization}% • Pay in 4: ${money(tot.pay_in_4)}</div>
-              </div>`
-        }
-        ${
-          data.work_schedule
-            ? `<div class="kpi-card" style="cursor:pointer" data-nav="work_schedule">
-                <div class="kpi-label"><span>Shifts This Week</span><span class="badge badge-green">${data.work_schedule.summary.this_week_hours}h</span></div>
-                <div class="kpi-value pos num">${money(data.work_schedule.summary.this_week_gross)}</div>
-                <div class="kpi-meta">Next 14d: ~${money(data.work_schedule.summary.next_14d_gross)}</div>
-              </div>`
-            : data.goals
-            ? `<div class="kpi-card" style="cursor:pointer" data-nav="goals">
-                <div class="kpi-label"><span>Goals Progress</span><span class="badge badge-purple">${data.goals.summary.overall_pct}%</span></div>
-                <div class="kpi-value pos num">${money(data.goals.summary.total_saved)}</div>
-                <div class="kpi-meta">of ${money(data.goals.summary.total_target)} saved</div>
-              </div>`
-            : `<div class="kpi-card" style="cursor:pointer" data-nav="accounts">
-                <div class="kpi-label"><span>Safe to Spend</span></div>
-                <div class="kpi-value num">${money(cw.safe_to_spend)}</div>
-                <div class="kpi-meta">This week's remaining target</div>
-              </div>`
-        }
+        <div class="kpi-card" style="cursor:pointer" data-nav="accounts">
+          <div class="kpi-label"><span>Credit &amp; BNPL</span></div>
+          <div class="kpi-value neg num">${money(tot.credit_cards + tot.pay_in_4)}</div>
+          <div class="kpi-meta">Util ${tot.credit_utilization}% • Pay in 4: ${money(tot.pay_in_4)}</div>
+        </div>
+        <div class="kpi-card" style="cursor:pointer" data-nav="accounts">
+          <div class="kpi-label"><span>Safe to Spend</span></div>
+          <div class="kpi-value num">${money(cw.safe_to_spend)}</div>
+          <div class="kpi-meta">This week's remaining target</div>
+        </div>
       </div>
 
       <div class="grid g-main-side mb-16">
@@ -3329,7 +3471,134 @@ window.PulseViews = (function () {
         </div>
       </div>
 
+      ${
+        data.credit || data.subscriptions || data.goals
+          ? `<div class="grid g-2 mb-16">
+              ${
+                data.credit
+                  ? `<div class="card">
+                      <div class="card-header">
+                        <div class="card-title">★ Credit Monitoring</div>
+                        <button class="link-btn" data-nav="credit">Details →</button>
+                      </div>
+                      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">
+                        <div class="score-big" style="color:${esc(data.credit.summary.band_color)}">${data.credit.summary.avg_score ?? "—"}</div>
+                        <span class="badge badge-neutral">${esc(data.credit.summary.band)} • Util ${data.credit.summary.live_util_pct}%</span>
+                      </div>
+                      <div style="display:flex;justify-content:space-between;font-size:12px" class="muted">
+                        <span>EXP: <strong>${data.credit.bureaus.experian.score ?? "—"}</strong></span>
+                        <span>EQ: <strong>${data.credit.bureaus.equifax.score ?? "—"}</strong></span>
+                        <span>TU: <strong>${data.credit.bureaus.transunion.score ?? "—"}</strong></span>
+                      </div>
+                    </div>`
+                  : ""
+              }
+              ${
+                data.subscriptions
+                  ? `<div class="card">
+                      <div class="card-header">
+                        <div class="card-title">↻ Subscriptions &amp; Auto-Bills</div>
+                        <button class="link-btn" data-nav="subscriptions">Manage →</button>
+                      </div>
+                      <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:8px">
+                        <span class="muted">Monthly: <strong class="neg num">${money(data.subscriptions.summary.monthly_burn)}</strong></span>
+                        <span class="muted">Next 7d: <strong>${money(data.subscriptions.summary.due_7d_total)}</strong> (${data.subscriptions.summary.due_7d_count})</span>
+                      </div>
+                      ${(data.subscriptions.upcoming || [])
+                        .map(
+                          (sb) => `<div class="list-row">
+                            <div>
+                              <div class="list-title"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${esc(sb.color_hex || "#ec4899")};margin-right:6px"></span>${esc(sb.name)}</div>
+                              <div class="list-sub">${esc(sb.account_name)} • ${sb.auto_deduct ? "Auto-pay" : "Manual"}</div>
+                            </div>
+                            <div style="text-align:right">
+                              <strong class="num">${money(sb.effective_charge)}</strong>
+                              <div class="muted" style="font-size:11px">${sb.days_until < 0 ? `${Math.abs(sb.days_until)}d late` : sb.days_until === 0 ? "Today" : `in ${sb.days_until}d`}</div>
+                            </div>
+                          </div>`
+                        )
+                        .join("") || `<div class="muted" style="font-size:12.5px">No bills or renewals due in the next 14 days!</div>`}
+                    </div>`
+                  : ""
+              }
+              ${
+                data.goals
+                  ? `<div class="card">
+                      <div class="card-header">
+                        <div class="card-title">◎ Active Goals (${data.goals.summary.active_goals})</div>
+                        <button class="link-btn" data-nav="goals">Goals →</button>
+                      </div>
+                      ${data.goals.goals
+                        .slice(0, 4)
+                        .map(
+                          (g) => `<div style="margin-bottom:11px">
+                            <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px">
+                              <span>${esc(g.icon)} <strong>${esc(g.name)}</strong></span>
+                              <span class="num">${money(g.current_amount)} <span class="muted">/ ${money(g.target_amount)}</span></span>
+                            </div>
+                            <div class="progress-track" style="height:6px"><div class="progress-fill" style="width:${g.progress_pct}%;background:${esc(g.color || "#00c805")}"></div></div>
+                          </div>`
+                        )
+                        .join("")}
+                    </div>`
+                  : ""
+              }
+            </div>`
+          : ""
+      }
+
+      ${
+        data.daily_checkin || data.my_day || data.assignments || data.work_schedule || data.school || data.vehicles || data.schedule || data.notes || data.disc_golf || data.wellness || data.running
+          ? `<div class="hub-zone-header life">
+              <span>🧭 School, Life &amp; Hobbies Hub</span>
+              <span style="display:flex;gap:8px">
+                <button type="button" class="link-btn" data-nav="my_day">My Day →</button>
+                <button type="button" class="link-btn" data-nav="calendar">Calendar →</button>
+              </span>
+            </div>`
+          : ""
+      }
+
+      ${
+        data.assignments || data.work_schedule
+          ? `<div class="grid g-2 mb-16">
+              ${
+                data.assignments
+                  ? `<div class="kpi-card" style="cursor:pointer" data-nav="assignments">
+                      <div class="kpi-label"><span>Assignments Due</span><span class="badge ${data.assignments.summary.overdue > 0 ? "badge-red" : "badge-blue"}">${data.assignments.summary.completion_pct}% done</span></div>
+                      <div class="kpi-value ${data.assignments.summary.overdue > 0 ? "neg" : ""} num">${data.assignments.summary.due_this_week + data.assignments.summary.overdue}</div>
+                      <div class="kpi-meta">${data.assignments.summary.overdue} overdue • ${data.assignments.summary.due_this_week} next 7d</div>
+                    </div>`
+                  : ""
+              }
+              ${
+                data.work_schedule
+                  ? `<div class="kpi-card" style="cursor:pointer" data-nav="work_schedule">
+                      <div class="kpi-label"><span>Shifts This Week</span><span class="badge badge-green">${data.work_schedule.summary.this_week_hours}h</span></div>
+                      <div class="kpi-value pos num">${money(data.work_schedule.summary.this_week_gross)}</div>
+                      <div class="kpi-meta">Next 14d: ~${money(data.work_schedule.summary.next_14d_gross)}</div>
+                    </div>`
+                  : ""
+              }
+            </div>`
+          : ""
+      }
+
       <div class="grid g-2">
+        ${
+          data.daily_checkin || data.my_day
+            ? `<div class="card">
+                <div class="card-header">
+                  <div class="card-title">☀ Today &amp; Check-In</div>
+                  <button class="link-btn" data-nav="my_day">My Day →</button>
+                </div>
+                ${data.my_day ? `<div class="list-row"><span class="muted">Items left today</span><strong class="num ${data.my_day.summary.overdue_count > 0 ? "neg" : ""}">${data.my_day.summary.items_left}${data.my_day.summary.overdue_count ? ` (${data.my_day.summary.overdue_count} overdue)` : ""}</strong></div>` : ""}
+                ${data.daily_checkin ? `<div class="list-row"><span class="muted">Check-In streak</span><strong class="pos num">${data.daily_checkin.streak_days}d (${data.daily_checkin.completion_pct}% today)</strong></div>` : ""}
+                <div style="margin-top:10px"><button class="btn btn-primary btn-sm" data-nav="daily_checkin" style="width:100%;justify-content:center">✓ Open Daily Check-In</button></div>
+              </div>`
+            : ""
+        }
+
         ${
           data.assignments
             ? `<div class="card">
@@ -3406,29 +3675,6 @@ window.PulseViews = (function () {
                     (s) => `<div class="list-row">
                       <div><div class="list-title">${esc(s.name)}</div><div class="list-sub">${s.credits} cr • ${esc(s.status)}</div></div>
                       <div class="list-right num"><div style="font-weight:700">${money(s.total_cost)}</div><div class="list-sub ${s.remaining_gap > 0 ? "neg" : "pos"}">${s.remaining_gap > 0 ? `Gap ${money(s.remaining_gap)}` : "Covered"}</div></div>
-                    </div>`
-                  )
-                  .join("")}
-              </div>`
-            : ""
-        }
-
-        ${
-          data.goals
-            ? `<div class="card">
-                <div class="card-header">
-                  <div class="card-title">◎ Active Goals (${data.goals.summary.active_goals})</div>
-                  <button class="link-btn" data-nav="goals">Goals →</button>
-                </div>
-                ${data.goals.goals
-                  .slice(0, 4)
-                  .map(
-                    (g) => `<div style="margin-bottom:11px">
-                      <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px">
-                        <span>${esc(g.icon)} <strong>${esc(g.name)}</strong></span>
-                        <span class="num">${money(g.current_amount)} <span class="muted">/ ${money(g.target_amount)}</span></span>
-                      </div>
-                      <div class="progress-track" style="height:6px"><div class="progress-fill" style="width:${g.progress_pct}%;background:${esc(g.color || "#00c805")}"></div></div>
                     </div>`
                   )
                   .join("")}
@@ -3544,69 +3790,6 @@ window.PulseViews = (function () {
         }
 
         ${
-          data.credit
-            ? `<div class="card">
-                <div class="card-header">
-                  <div class="card-title">★ Credit Monitoring</div>
-                  <button class="link-btn" data-nav="credit">Details →</button>
-                </div>
-                <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">
-                  <div class="score-big" style="color:${esc(data.credit.summary.band_color)}">${data.credit.summary.avg_score ?? "—"}</div>
-                  <span class="badge badge-neutral">${esc(data.credit.summary.band)} • Util ${data.credit.summary.live_util_pct}%</span>
-                </div>
-                <div style="display:flex;justify-content:space-between;font-size:12px" class="muted">
-                  <span>EXP: <strong>${data.credit.bureaus.experian.score ?? "—"}</strong></span>
-                  <span>EQ: <strong>${data.credit.bureaus.equifax.score ?? "—"}</strong></span>
-                  <span>TU: <strong>${data.credit.bureaus.transunion.score ?? "—"}</strong></span>
-                </div>
-              </div>`
-            : ""
-        }
-
-        ${
-          data.daily_checkin || data.my_day
-            ? `<div class="card">
-                <div class="card-header">
-                  <div class="card-title">☀ Today &amp; Check-In</div>
-                  <button class="link-btn" data-nav="my_day">My Day →</button>
-                </div>
-                ${data.my_day ? `<div class="list-row"><span class="muted">Items left today</span><strong class="num ${data.my_day.summary.overdue_count > 0 ? "neg" : ""}">${data.my_day.summary.items_left}${data.my_day.summary.overdue_count ? ` (${data.my_day.summary.overdue_count} overdue)` : ""}</strong></div>` : ""}
-                ${data.daily_checkin ? `<div class="list-row"><span class="muted">Check-In streak</span><strong class="pos num">${data.daily_checkin.streak_days}d (${data.daily_checkin.completion_pct}% today)</strong></div>` : ""}
-                <div style="margin-top:10px"><button class="btn btn-primary btn-sm" data-nav="daily_checkin" style="width:100%;justify-content:center">✓ Open Daily Check-In</button></div>
-              </div>`
-            : ""
-        }
-
-        ${
-          data.subscriptions
-            ? `<div class="card">
-                <div class="card-header">
-                  <div class="card-title">↻ Subscriptions &amp; Auto-Bills</div>
-                  <button class="link-btn" data-nav="subscriptions">Manage →</button>
-                </div>
-                <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:8px">
-                  <span class="muted">Monthly: <strong class="neg num">${money(data.subscriptions.summary.monthly_burn)}</strong></span>
-                  <span class="muted">Next 7d: <strong>${money(data.subscriptions.summary.due_7d_total)}</strong> (${data.subscriptions.summary.due_7d_count})</span>
-                </div>
-                ${(data.subscriptions.upcoming || [])
-                  .map(
-                    (sb) => `<div class="list-row">
-                      <div>
-                        <div class="list-title"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${esc(sb.color_hex || "#ec4899")};margin-right:6px"></span>${esc(sb.name)}</div>
-                        <div class="list-sub">${esc(sb.account_name)} • ${sb.auto_deduct ? "Auto-pay" : "Manual"}</div>
-                      </div>
-                      <div style="text-align:right">
-                        <strong class="num">${money(sb.effective_charge)}</strong>
-                        <div class="muted" style="font-size:11px">${sb.days_until < 0 ? `${Math.abs(sb.days_until)}d late` : sb.days_until === 0 ? "Today" : `in ${sb.days_until}d`}</div>
-                      </div>
-                    </div>`
-                  )
-                  .join("") || `<div class="muted" style="font-size:12.5px">No bills or renewals due in the next 14 days!</div>`}
-              </div>`
-            : ""
-        }
-
-        ${
           data.running
             ? `<div class="card">
                 <div class="card-header">
@@ -3686,11 +3869,16 @@ window.PulseViews = (function () {
           ? `
         <div class="grid g-main-side mb-16">
           <div class="card-hero">
-            <div class="rh-eyebrow">Score Trend (Lower = Better)</div>
-            <div class="rh-value" id="dg-hero-val">${s.avg_score || "—"} avg</div>
-            <div class="rh-delta" id="dg-hero-delta">
-              <span class="${s.avg_to_par <= 0 ? "pos" : "neg"}">${parTxt(s.avg_to_par)} avg to par</span>
-              <span class="rh-delta-label">Hover to inspect each round</span>
+            <div class="card-header" style="margin-bottom:4px;flex-wrap:wrap;gap:8px">
+              <div>
+                <div class="rh-eyebrow">Score Trend (Lower = Better)</div>
+                <div class="rh-value" id="dg-hero-val">${s.avg_score || "—"} avg</div>
+                <div class="rh-delta" id="dg-hero-delta">
+                  <span class="${s.avg_to_par <= 0 ? "pos" : "neg"}">${parTxt(s.avg_to_par)} avg to par</span>
+                  <span class="rh-delta-label">Hover to inspect each round</span>
+                </div>
+              </div>
+              ${chartTypePills("chart_type_disc_golf", "line")}
             </div>
             <div class="chart-box"><canvas id="dg-score-chart"></canvas></div>
           </div>
@@ -4005,7 +4193,10 @@ window.PulseViews = (function () {
 
         <div class="grid g-2">
           <div class="card">
-            <div class="card-header"><div class="card-title">Weekly Active Minutes (Last 8 Weeks)</div></div>
+            <div class="card-header" style="flex-wrap:wrap;gap:8px">
+              <div class="card-title">Weekly Active Minutes (Last 8 Weeks)</div>
+              ${chartTypePills("chart_type_wellness_minutes", "bar")}
+            </div>
             <div class="chart-box">
               <canvas id="well-bars-chart"></canvas>
               <div class="chart-tooltip" id="well-bars-tip"></div>
@@ -4204,14 +4395,16 @@ window.PulseViews = (function () {
 
         <div class="grid g-2 mb-16">
           <div class="card">
-            <div class="card-header">
+            <div class="card-header" style="flex-wrap:wrap;gap:8px">
               <div><div class="card-title">Weekly Mileage (Last 12 Weeks)</div><div class="card-subtitle">Total miles per Monday–Sunday week</div></div>
+              ${chartTypePills("chart_type_running_mileage", "bar")}
             </div>
             <div class="chart-box" style="height:220px"><canvas id="chart-run-weekly"></canvas></div>
           </div>
           <div class="card">
-            <div class="card-header">
+            <div class="card-header" style="flex-wrap:wrap;gap:8px">
               <div><div class="card-title">Pace Trend (Last 20 Runs ≥ 1 mi)</div><div class="card-subtitle">Lower line = faster pace (min/mi)</div></div>
+              ${chartTypePills("chart_type_running_pace", "line")}
             </div>
             <div class="chart-box" style="height:220px"><canvas id="chart-run-pace"></canvas></div>
           </div>
@@ -4765,8 +4958,9 @@ window.PulseViews = (function () {
           : tab === "metrics"
           ? `
         <div class="card mb-16">
-          <div class="card-header">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
             <div><div class="card-title">12-Month Projected Recurring Outflow</div><div class="card-subtitle">Includes annual, quarterly, monthly &amp; weekly renewals landing in each month</div></div>
+            ${chartTypePills("chart_type_subs_forecast", "bar")}
           </div>
           <div class="chart-box" style="height:240px"><canvas id="chart-sub-proj"></canvas></div>
         </div>
@@ -4880,10 +5074,13 @@ window.PulseViews = (function () {
         <div class="card">
           <div class="card-header" style="flex-wrap:wrap;gap:8px">
             <div class="card-title">Score Trend Over Time</div>
-            <div class="subtabs">
-              ${[["average", "Avg"], ["experian", "Experian"], ["equifax", "Equifax"], ["transunion", "TransUnion"]]
-                .map(([k, lbl]) => `<button class="subtab-btn ${bureauSel === k ? "active" : ""}" data-credit-bureau="${k}">${lbl}</button>`)
-                .join("")}
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <div class="subtabs">
+                ${[["average", "Avg"], ["experian", "Experian"], ["equifax", "Equifax"], ["transunion", "TransUnion"]]
+                  .map(([k, lbl]) => `<button class="subtab-btn ${bureauSel === k ? "active" : ""}" data-credit-bureau="${k}">${lbl}</button>`)
+                  .join("")}
+              </div>
+              ${chartTypePills("chart_type_credit", "line")}
             </div>
           </div>
           <div class="chart-box" style="height:230px"><canvas id="chart-credit-trend"></canvas></div>
@@ -5264,7 +5461,302 @@ window.PulseViews = (function () {
     `;
   }
 
+  /* =====================================================
+   * MODULE MODE STRIP (Advanced & Data Analyst across EVERY view)
+   * ===================================================== */
+  function renderModuleModeStrip(view, data, state) {
+    const mode = (state && state.mode) || "basic";
+    if (!data || mode === "basic") return "";
+    const isAnalyst = mode === "analyst";
+    const stat = (k, v, cls = "") => `<div class="analyst-stat"><div class="k">${esc(k)}</div><div class="v ${cls}">${esc(v)}</div></div>`;
+    const wrap = (title, stats, extra = "") => `
+      <div class="mode-strip ${isAnalyst ? "analyst" : "advanced"}">
+        <div class="mode-strip-title">
+          <span>${isAnalyst ? "📊 Data Analyst Telemetry" : "⚙ Advanced Mode Metrics"} • ${esc(title)}</span>
+          <span class="badge ${isAnalyst ? "badge-blue" : "badge-neutral"}">${isAnalyst ? "Analyst" : "Advanced"}</span>
+        </div>
+        <div class="analyst-stat-grid">${stats.join("")}</div>
+        ${extra}
+      </div>`;
+
+    if (view === "running") {
+      const s = data.summary || {};
+      const a = data.analyst || {};
+      const runs = data.runs || [];
+      const hrRuns = runs.filter((r) => r.avg_hr);
+      const avgCad = s.avg_cadence || Math.round(runs.filter((r) => r.cadence_spm).reduce((t, r) => t + r.cadence_spm, 0) / Math.max(1, runs.filter((r) => r.cadence_spm).length));
+      const calMi = s.total_miles > 0 ? Math.round((runs.reduce((t, r) => t + Number(r.calories || 0), 0)) / s.total_miles) : 0;
+      const elevPerRun = s.total_runs > 0 ? Math.round((s.total_elevation_ft || 0) / s.total_runs) : 0;
+      const surf = data.surface_breakdown || [];
+      const shoeProj = (data.shoes || []).filter((sh) => sh.status === "active").map((sh) => `${esc(sh.name)}: ${sh.miles_left} mi left (${Math.round(sh.wear_pct)}% used)`).join(" • ");
+      if (!isAnalyst) {
+        const surfHtml = surf.length
+          ? `<div class="table-wrap mt-12"><table><thead><tr><th>Surface</th><th class="right">Runs</th><th class="right">Miles</th><th class="right">Avg Pace</th><th class="right">Elev (ft)</th></tr></thead><tbody>${surf.map((sf) => `<tr><td><strong>${esc(sf.surface)}</strong></td><td class="right num">${sf.runs}</td><td class="right num">${sf.miles} mi</td><td class="right num">${esc(sf.avg_pace_str)}</td><td class="right num">${Math.round(sf.elev_ft)}</td></tr>`).join("")}</tbody></table></div>`
+          : "";
+        return wrap(
+          "Running Log",
+          [
+            stat("Avg Heart Rate", s.avg_hr ? `${s.avg_hr} bpm (${hrRuns.length} runs)` : "—"),
+            stat("Avg Cadence", avgCad ? `${avgCad} spm` : "—"),
+            stat("Elev / Run", `${elevPerRun} ft`),
+            stat("Est. Cal / Mi", calMi ? `${calMi} cal/mi` : "—"),
+            stat("GPS Tracks", `${s.gps_runs || 0} / ${s.total_runs || 0}`),
+          ],
+          `${surfHtml}${shoeProj ? `<div class="muted mt-12" style="font-size:11.5px"><strong>Shoe wear:</strong> ${shoeProj}</div>` : ""}`
+        );
+      }
+      const rg = data.riegel;
+      const riegelHtml = rg
+        ? `<div class="mt-12" style="padding-top:10px;border-top:1px solid var(--border-subtle);display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:12px">
+            <span class="muted"><strong>Riegel Race Predictions</strong> (from ${esc(rg.source)}):</span>
+            <span>5K: <strong class="num pos">${esc(rg.pred_5k)}</strong></span>
+            <span>10K: <strong class="num">${esc(rg.pred_10k)}</strong></span>
+            <span>Half: <strong class="num">${esc(rg.pred_half)}</strong></span>
+            <span>Marathon: <strong class="num">${esc(rg.pred_marathon)}</strong></span>
+          </div>`
+        : "";
+      const acwrVal = a.acwr || 0;
+      const acwrCls = acwrVal > 1.5 ? "neg" : acwrVal >= 0.8 && acwrVal <= 1.3 ? "pos" : "";
+      return wrap(
+        "Running Log",
+        [
+          stat("ACWR (7d/28d)", acwrVal ? `${acwrVal}x` : "—", acwrCls),
+          stat("7d / Chronic Wk", `${a.miles_7d || 0} / ${a.chronic_weekly_mi || 0} mi`),
+          stat("Pace CV%", `${a.pace_cv_pct || 0}%`),
+          stat("Elev / Mile", `${a.elev_per_mi || 0} ft/mi`),
+          stat("Negative Splits", `${a.negative_split_pct || 0}%`),
+          stat("Cardiac Eff.", a.cardiac_eff_m_per_beat ? `${a.cardiac_eff_m_per_beat} m/bt` : "—"),
+          stat("4-Wk Volume Δ", `${a.volume_4w_delta_pct > 0 ? "+" : ""}${a.volume_4w_delta_pct || 0}%`, (a.volume_4w_delta_pct || 0) >= 0 ? "pos" : "neg"),
+          stat("Avg Cal / Mi", calMi ? `${calMi}` : "—"),
+        ],
+        riegelHtml
+      );
+    }
+
+    if (view === "wellness") {
+      const s = data.summary || {};
+      const wkFreq = (s.minutes_30d ? (data.workouts || []).filter((w) => w.date >= new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)).length / 4.28 : 0).toFixed(1);
+      const minPerDay = ((s.minutes_30d || 0) / 30).toFixed(1);
+      if (!isAnalyst) {
+        return wrap("Wellness", [
+          stat("Avg Energy", s.avg_energy ? `${s.avg_energy}/5` : "—"),
+          stat("Avg Mood", s.avg_mood ? `${s.avg_mood}/5` : "—"),
+          stat("30d Distance", `${s.distance_30d || 0} mi`),
+          stat("30d Calories", `${(s.calories_30d || 0).toLocaleString()} cal`),
+        ]);
+      }
+      const sleepGoal = Number(_chartPrefs.checkin_sleep_goal_hrs || 7.5);
+      const waterGoal = Number(_chartPrefs.checkin_water_goal_oz || 80);
+      const stepGoal = Number(_chartPrefs.checkin_steps_goal || 8000);
+      return wrap("Wellness", [
+        stat("Active Min / Day", `${minPerDay}m`),
+        stat("Workouts / Wk", `${wkFreq}`),
+        stat("Weight Δ", `${s.weight_delta > 0 ? "+" : ""}${s.weight_delta || 0} lb`, (s.weight_delta || 0) <= 0 ? "pos" : ""),
+        stat("Sleep vs Goal", `${Math.round(((s.avg_sleep || 0) / Math.max(1, sleepGoal)) * 100)}%`),
+        stat("Water vs Goal", `${Math.round(((s.avg_water_oz || 0) / Math.max(1, waterGoal)) * 100)}%`),
+        stat("Steps vs Goal", `${Math.round(((s.avg_steps || 0) / Math.max(1, stepGoal)) * 100)}%`),
+      ]);
+    }
+
+    if (view === "disc_golf") {
+      const s = data.summary || {};
+      const bag = data.bag_analytics || {};
+      const rds = Math.max(1, s.rounds_played || 0);
+      const me = (data.leaderboard || []).find((p) => p.is_me);
+      const winRate = me && me.rounds ? `${Math.round((me.wins / me.rounds) * 100)}%` : "—";
+      const speeds = (bag.speed_buckets || []).filter((b) => b.value > 0).length;
+      if (!isAnalyst) {
+        return wrap("Disc Golf", [
+          stat("Birdies / Round", (s.total_birdies / rds).toFixed(2)),
+          stat("Aces Total", `${s.total_aces || 0}`),
+          stat("OBs / Round", (s.total_obs / rds).toFixed(2)),
+          stat("Bag Est. Value", money(bag.total_bag_value || 0)),
+        ]);
+      }
+      const scores = (data.trend || []).map((t) => t.to_par);
+      const spread = scores.length >= 2 ? `${Math.min(...scores)} to ${Math.max(...scores)}` : "—";
+      const stableCount = (bag.stability || []).reduce((acc, x) => acc + (x.value || 0), 0) || 1;
+      const underPct = Math.round((((bag.stability || []).find((x) => x.label.startsWith("Under")) || {}).value || 0) / stableCount * 100);
+      return wrap("Disc Golf", [
+        stat("Win Rate vs Field", winRate),
+        stat("Score Spread (+/-)", spread),
+        stat("Speed Buckets Filled", `${speeds} / ${(bag.speed_buckets || []).length}`),
+        stat("Understable Share", `${underPct}%`),
+        stat("Avg Disc Weight", `${bag.avg_weight_g || 0}g`),
+        stat("Courses Played", `${s.unique_courses || 0}`),
+      ]);
+    }
+
+    if (view === "subscriptions") {
+      const s = data.summary || {};
+      const annualAuto = s.active_count ? money(s.monthly_burn * 12) : "$0.00";
+      return wrap("Subscriptions & Bills", isAnalyst ? [
+        stat("Daily Burn Rate", money((s.monthly_burn || 0) / 30)),
+        stat("Annualized Run Rate", annualAuto),
+        stat("Auto-Pay Share", `${Math.round(((s.auto_pay_count || 0) / Math.max(1, (s.active_count || 0) + (s.trial_count || 0))) * 100)}%`),
+        stat("Paused Annual Savings", money((s.paused_savings_mo || 0) * 12), "pos"),
+        stat("Paid YTD", money(s.auto_paid_ytd || 0)),
+      ] : [
+        stat("Auto-Pay Items", `${s.auto_pay_count || 0}`),
+        stat("Trials Active", `${s.trial_count || 0}`),
+        stat("Due 30 Days", money(s.due_30d_total || 0)),
+        stat("Paused Savings/mo", money(s.paused_savings_mo || 0), "pos"),
+      ]);
+    }
+
+    if (view === "credit") {
+      const s = data.summary || {};
+      return wrap("Credit Monitoring", isAnalyst ? [
+        stat("Available Credit", money(s.available_credit || 0), "pos"),
+        stat("Utilization", `${s.live_util_pct || 0}%`, (s.live_util_pct || 0) <= 10 ? "pos" : (s.live_util_pct || 0) > 30 ? "neg" : ""),
+        stat("Bureau Spread", `${s.spread || 0} pts`),
+        stat("Points to Goal", s.points_to_target !== null && s.points_to_target !== undefined ? `${s.points_to_target}` : "—"),
+        stat("Days Since Check", s.days_since_update !== null && s.days_since_update !== undefined ? `${s.days_since_update}d` : "—"),
+      ] : [
+        stat("Credit Limit Total", money(s.total_cc_limit || 0)),
+        stat("Card Balance", money(s.total_cc_balance || 0)),
+        stat("Check-In Interval", `${s.checkin_interval_days || 30}d`),
+        stat("Logged Entries", `${s.total_entries || 0}`),
+      ]);
+    }
+
+    if (view === "vehicles") {
+      const s = data.summary || {};
+      return wrap("Garage & Maintenance", [
+        stat("Total Vehicles", `${s.vehicle_count || 0}`),
+        stat("Logged Spend", money(s.total_spent || 0)),
+        stat("Overdue Items", `${s.overdue_count || 0}`, (s.overdue_count || 0) > 0 ? "neg" : "pos"),
+        stat("Due Soon", `${s.due_soon_count || 0}`, (s.due_soon_count || 0) > 0 ? "neg" : ""),
+      ]);
+    }
+
+    if (view === "school") {
+      const s = data.summary || {};
+      return wrap("School & Semesters", isAnalyst ? [
+        stat("Free Aid %", `${s.free_aid_pct || 0}%`, "pos"),
+        stat("Unsynced Future Loans", money(s.unsynced_future_loans || 0)),
+        stat("Avg Loan APR", `${s.avg_loan_apr || 0}%`),
+        stat("Est. 10yr Payment", `${money(s.est_10yr_monthly_payment || 0)}/mo`),
+        stat("Cost / Credit", s.total_credits ? money((s.total_degree_cost || 0) / s.total_credits) : "—"),
+      ] : [
+        stat("Total Credits", `${s.total_credits || 0}`),
+        stat("Degree Cost", money(s.total_degree_cost || 0)),
+        stat("Out of Pocket", money(s.total_out_of_pocket || 0)),
+        stat("Proj. Grad Debt", money(s.projected_graduation_debt || 0), "neg"),
+      ]);
+    }
+
+    if (view === "assignments") {
+      const s = data.summary || {};
+      return wrap("Assignments", [
+        stat("Completion Rate", `${s.completion_pct || 0}%`, "pos"),
+        stat("Overdue", `${s.overdue || 0}`, (s.overdue || 0) > 0 ? "neg" : "pos"),
+        stat("Due Today", `${s.due_today || 0}`),
+        stat("Next 7 Days", `${s.due_this_week || 0}`),
+      ]);
+    }
+
+    if (view === "work_schedule") {
+      const s = data.summary || {};
+      return wrap("Work Schedule", isAnalyst ? [
+        stat("This Wk Est. Net", money(s.this_week_net_est || 0), "pos"),
+        stat("Next 14d Hours", `${s.next_14d_hours || 0}h`),
+        stat("Next 14d Est. Net", money(s.next_14d_net_est || 0)),
+        stat("This Mo Gross", money(s.this_month_gross || 0)),
+        stat("Eff. Hourly Gross", s.this_month_hours ? `${money((s.this_month_gross || 0) / s.this_month_hours)}/hr` : "—"),
+      ] : [
+        stat("This Wk Hours", `${s.this_week_hours || 0}h`),
+        stat("This Wk Gross", money(s.this_week_gross || 0)),
+        stat("Scheduled Shifts", `${s.scheduled_count || 0}`),
+        stat("Completed Shifts", `${s.completed_count || 0}`),
+      ]);
+    }
+
+    if (view === "spark") {
+      const s = data.summary || {};
+      return wrap("Walmart Spark", isAnalyst ? [
+        stat("Net Hourly (after gas)", `${money(s.avg_net_hourly || 0)}/hr`, "pos"),
+        stat("Tip Share", `${s.tip_pct || 0}%`),
+        stat("IRS Deduction", money(s.mileage_deduction || 0)),
+        stat("Actual Expenses", money(s.actual_expenses || 0)),
+        stat("Optimal Method", s.better_deduction_method || "mileage"),
+      ] : [
+        stat("Gross / Mile", money(s.avg_per_mile || 0)),
+        stat("Trips Logged", `${s.trips_count || 0}`),
+        stat("Gas Expense", money(s.gas_expense || 0)),
+        stat("Est. SE Tax", money(s.estimated_se_tax || 0), "neg"),
+      ]);
+    }
+
+    if (view === "paystubs") {
+      const s = data.summary || {};
+      return wrap("Jobs & Paystubs", isAnalyst ? [
+        stat("Eff. Tax Rate", `${s.effective_tax_rate || 0}%`),
+        stat("Proj. Annual Gross", money(s.projected_annual_gross || 0)),
+        stat("Proj. Annual Net", money(s.projected_annual_net || 0), "pos"),
+        stat("YTD Overtime Hrs", `${s.ytd_overtime_hours || 0}h`),
+        stat("Avg Hourly Net", `${money(s.avg_hourly_net || 0)}/hr`),
+      ] : [
+        stat("YTD Hours", `${s.ytd_hours || 0}h`),
+        stat("YTD Taxes", money(s.ytd_total_taxes || 0), "neg"),
+        stat("Avg Biweekly Gross", money(s.avg_biweekly_gross || 0)),
+        stat("YTD Bonus", money(s.ytd_bonus || 0)),
+      ]);
+    }
+
+    if (view === "taxes") {
+      const t = data.totals || {};
+      const fed = data.federal || {};
+      return wrap("Taxes", [
+        stat("Filing Status", data.filing_status || "single"),
+        stat("State Rate", `${data.state_tax_rate_pct || 0}%`),
+        stat("Eff. Fed Rate", `${fed.effective_rate_pct !== undefined ? fed.effective_rate_pct : (t.effective_rate_pct || 0)}%`),
+        stat("Total Tax Burden", money(t.total_tax_liability || t.total_tax || 0), "neg"),
+      ]);
+    }
+
+    if (view === "investments") {
+      const s = data.summary || {};
+      return wrap("IRAs & Stocks", isAnalyst ? [
+        stat("Unrealized Gain", `${money(s.unrealized_gain || 0, true)} (${pct(s.unrealized_gain_pct || 0, true)})`, (s.unrealized_gain || 0) >= 0 ? "pos" : "neg"),
+        stat("Cost Basis", money(s.total_cost_basis || 0)),
+        stat("Cash Uninvested", money(s.cash_uninvested || 0)),
+        stat("Est. Annual Divs", money(s.estimated_annual_dividends || 0)),
+        stat("Yield", `${s.dividend_yield_pct || 0}%`),
+      ] : [
+        stat("1D Change", money(s.day_change || 0, true), (s.day_change || 0) >= 0 ? "pos" : "neg"),
+        stat("Invested Value", money(s.invested_market_value || 0)),
+        stat("Cash Balance", money(s.cash_uninvested || 0)),
+        stat("Annual Divs", money(s.estimated_annual_dividends || 0)),
+      ]);
+    }
+
+    if (view === "goals") {
+      const s = data.summary || {};
+      return wrap("Goals", [
+        stat("Overall Progress", `${s.overall_pct || 0}%`, "pos"),
+        stat("Remaining Target", money(Math.max(0, (s.total_target || 0) - (s.total_saved || 0)))),
+        stat("Active Goals", `${s.active_goals || 0}`),
+        stat("Completed", `${s.completed_goals || 0}`, "pos"),
+      ]);
+    }
+
+    if (view === "schedule") {
+      const s = data.summary || {};
+      return wrap("Schedule & Upkeep", [
+        stat("Upkeep Items", `${s.upkeep_count || 0}`),
+        stat("Overdue Chores", `${s.overdue_upkeep || 0}`, (s.overdue_upkeep || 0) > 0 ? "neg" : "pos"),
+        stat("Due Soon", `${s.due_soon_upkeep || 0}`),
+        stat("Appts Next 7d", `${s.appointments_next_7d || 0}`),
+      ]);
+    }
+
+    return "";
+  }
+
   return {
+    setChartPrefs,
+    renderModuleModeStrip,
     renderCompleteOverview,
     renderOverview,
     renderTransactions,

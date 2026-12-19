@@ -181,14 +181,47 @@ class PulseHandler(BaseHTTPRequestHandler):
         try:
             with get_conn() as conn:
                 if path == "/api/meta":
+                    cat_rows = [dict(r) for r in conn.execute("SELECT * FROM categories ORDER BY cat_group ASC, name ASC").fetchall()]
+                    cat_names = [r["name"] for r in cat_rows] or list(DEFAULT_CATEGORIES)
                     self._send_json(
                         {
                             "app_version": APP_VERSION,
                             "account_types": ACCOUNT_TYPES,
-                            "categories": DEFAULT_CATEGORIES,
+                            "categories": cat_names,
+                            "category_objects": cat_rows,
                             "settings": get_settings(conn),
                         }
                     )
+                    return
+
+                if path == "/api/categories":
+                    d30 = (dt.date.today() - dt.timedelta(days=30)).isoformat()
+                    cats = [dict(r) for r in conn.execute("SELECT * FROM categories ORDER BY cat_group ASC, name ASC").fetchall()]
+                    tx_stats = {
+                        r["category"]: {"count": r["cnt"], "spend_30d": round(float(r["s30"] or 0), 2)}
+                        for r in conn.execute(
+                            """SELECT category, COUNT(*) AS cnt,
+                            SUM(CASE WHEN date >= ? THEN amount ELSE 0 END) AS s30
+                            FROM transactions GROUP BY category""",
+                            (d30,),
+                        ).fetchall()
+                    }
+                    rule_counts = {
+                        r["category"]: r["cnt"]
+                        for r in conn.execute("SELECT category, COUNT(*) AS cnt FROM category_rules GROUP BY category").fetchall()
+                    }
+                    bud_map = {
+                        r["category"]: float(r["weekly_limit"] or 0)
+                        for r in conn.execute("SELECT category, weekly_limit FROM budgets").fetchall()
+                    }
+                    for c in cats:
+                        ts = tx_stats.get(c["name"], {"count": 0, "spend_30d": 0.0})
+                        c["tx_count"] = ts["count"]
+                        c["spend_30d"] = ts["spend_30d"]
+                        c["rule_count"] = rule_counts.get(c["name"], 0)
+                        if c["name"] in bud_map:
+                            c["weekly_budget"] = bud_map[c["name"]]
+                    self._send_json({"categories": cats})
                     return
 
                 if path == "/api/dashboard":
@@ -485,6 +518,60 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/system/update-from-zip":
                     res = apply_update_zip_base64(body.get("zip_base64") or "")
                     self._send_json(res, 200)
+                    return
+
+                if path == "/api/categories":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Category name is required")
+                        return
+                    try:
+                        cur = conn.execute(
+                            """INSERT INTO categories (name, icon, color_hex, cat_group, is_fixed, weekly_budget, notes, is_system)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, 0)""",
+                            (
+                                name,
+                                (body.get("icon") or "🏷").strip()[:8],
+                                body.get("color_hex") or "#3b82f6",
+                                (body.get("cat_group") or "spending").lower(),
+                                1 if body.get("is_fixed") in (True, 1, "1", "true", "on") else 0,
+                                _to_float(body.get("weekly_budget")) if body.get("weekly_budget") not in (None, "") else None,
+                                (body.get("notes") or "").strip(),
+                            ),
+                        )
+                        if body.get("weekly_budget") not in (None, "") and _to_float(body.get("weekly_budget")) > 0:
+                            conn.execute(
+                                "INSERT INTO budgets (category, weekly_limit) VALUES (?, ?) ON CONFLICT(category) DO UPDATE SET weekly_limit=excluded.weekly_limit",
+                                (name, round(_to_float(body.get("weekly_budget")), 2)),
+                            )
+                        conn.commit()
+                        self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    except Exception as exc:
+                        self._send_error(f"Could not add category (name must be unique): {exc}", 400)
+                    return
+
+                if path == "/api/rules/apply-all":
+                    rules_rows = [dict(r) for r in conn.execute("SELECT * FROM category_rules ORDER BY priority DESC, id ASC").fetchall()]
+                    tx_rows = [dict(r) for r in conn.execute("SELECT id, merchant, description, category, type, is_tax_deductible FROM transactions").fetchall()]
+                    updated = 0
+                    for tx in tx_rows:
+                        hay = f"{tx.get('merchant') or ''} {tx.get('description') or ''}".lower()
+                        for r in rules_rows:
+                            pat = (r.get("pattern") or "").strip().lower()
+                            if not pat or pat not in hay:
+                                continue
+                            new_cat = r["category"]
+                            new_type = r["tx_type"] or tx["type"]
+                            new_ded = 1 if r["is_tax_deductible"] else tx["is_tax_deductible"]
+                            if new_cat != tx["category"] or new_type != tx["type"] or new_ded != tx["is_tax_deductible"]:
+                                conn.execute(
+                                    "UPDATE transactions SET category=?, type=?, is_tax_deductible=? WHERE id=?",
+                                    (new_cat, new_type, new_ded, tx["id"]),
+                                )
+                                updated += 1
+                            break
+                    conn.commit()
+                    self._send_json({"ok": True, "scanned_count": len(tx_rows), "updated_count": updated})
                     return
 
                 if path == "/api/system/client-error":
@@ -2121,6 +2208,42 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                m = re.fullmatch(r"/api/categories/(\d+)", path)
+                if m:
+                    cid = int(m.group(1))
+                    old = conn.execute("SELECT name FROM categories WHERE id=?", (cid,)).fetchone()
+                    new_name = (body.get("name") or "").strip()
+                    if not old or not new_name:
+                        self._send_error("Category not found or name empty", 400)
+                        return
+                    conn.execute(
+                        """UPDATE categories SET name=?, icon=?, color_hex=?, cat_group=?, is_fixed=?, weekly_budget=?, notes=?
+                        WHERE id=?""",
+                        (
+                            new_name,
+                            (body.get("icon") or "🏷").strip()[:8],
+                            body.get("color_hex") or "#3b82f6",
+                            (body.get("cat_group") or "spending").lower(),
+                            1 if body.get("is_fixed") in (True, 1, "1", "true", "on") else 0,
+                            _to_float(body.get("weekly_budget")) if body.get("weekly_budget") not in (None, "") else None,
+                            (body.get("notes") or "").strip(),
+                            cid,
+                        ),
+                    )
+                    if old["name"] != new_name:
+                        conn.execute("UPDATE transactions SET category=? WHERE category=?", (new_name, old["name"]))
+                        conn.execute("UPDATE category_rules SET category=? WHERE category=?", (new_name, old["name"]))
+                        conn.execute("UPDATE subscriptions SET category=? WHERE category=?", (new_name, old["name"]))
+                        conn.execute("UPDATE budgets SET category=? WHERE category=?", (new_name, old["name"]))
+                    if body.get("weekly_budget") not in (None, "") and _to_float(body.get("weekly_budget")) > 0:
+                        conn.execute(
+                            "INSERT INTO budgets (category, weekly_limit) VALUES (?, ?) ON CONFLICT(category) DO UPDATE SET weekly_limit=excluded.weekly_limit",
+                            (new_name, round(_to_float(body.get("weekly_budget")), 2)),
+                        )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m = re.fullmatch(r"/api/disc-golf/rounds/(\d+)", path)
                 if m:
                     rid = int(m.group(1))
@@ -2645,6 +2768,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/running/shoes/(\d+)", "running_shoes"),
                     (r"/api/subscriptions/(\d+)", "subscriptions"),
                     (r"/api/credit/(\d+)", "credit_scores"),
+                    (r"/api/categories/(\d+)", "categories"),
                     (r"/api/holdings/(\d+)", "holdings"),
                     (r"/api/ira-contributions/(\d+)", "ira_contributions"),
                     (r"/api/rules/(\d+)", "category_rules"),

@@ -2806,6 +2806,79 @@ def compute_running(conn: sqlite3.Connection) -> dict[str, Any]:
 
     avg_pace = (total_dur / total_miles) if total_miles > 0 else 0.0
 
+    # Advanced & Data Analyst running telemetry (Riegel predictions, ACWR, pace CV, negative splits, surface averages)
+    d7 = today - dt.timedelta(days=7)
+    d28 = today - dt.timedelta(days=28)
+    mi_7d = sum(r["distance_mi"] for r in runs if _parse_date(r["date"]) >= d7)
+    mi_28d = sum(r["distance_mi"] for r in runs if _parse_date(r["date"]) >= d28)
+    chronic_wk = mi_28d / 4.0 if mi_28d > 0 else 0.0
+    acwr = round(mi_7d / chronic_wk, 2) if chronic_wk > 0 else 0.0
+
+    run_paces = [r["pace_sec_per_mi"] for r in runs if r["distance_mi"] >= 1.0 and r["pace_sec_per_mi"] > 0]
+    pace_cv = round((statistics.stdev(run_paces) / statistics.mean(run_paces)) * 100.0, 1) if len(run_paces) >= 2 and statistics.mean(run_paces) > 0 else 0.0
+    elev_per_mi = round(total_elev / max(0.01, total_miles), 1) if total_miles > 0 else 0.0
+
+    # Negative-split percentage (runs with >=2 full splits where 2nd half avg pace <= 1st half avg pace)
+    neg_cnt = elig_cnt = 0
+    for r in runs:
+        sp = [s for s in (r.get("splits") or []) if _safe_float(s.get("distance_mi")) >= 0.8 and _safe_float(s.get("pace_sec")) > 0]
+        if len(sp) >= 2:
+            elig_cnt += 1
+            mid = len(sp) // 2
+            first_h = sum(float(x["pace_sec"]) for x in sp[:mid]) / max(1, mid)
+            sec_h = sum(float(x["pace_sec"]) for x in sp[mid:]) / max(1, len(sp) - mid)
+            if sec_h <= first_h:
+                neg_cnt += 1
+    neg_split_pct = round(neg_cnt / elig_cnt * 100.0, 1) if elig_cnt else 0.0
+
+    # Cardiac efficiency (meters per heartbeat proxy across runs with HR)
+    hr_runs = [r for r in runs if r.get("avg_hr") and r["duration_sec"] > 0 and r["distance_mi"] > 0]
+    cardiac_eff = 0.0
+    if hr_runs:
+        total_beats = sum((r["duration_sec"] / 60.0) * float(r["avg_hr"]) for r in hr_runs)
+        total_m = sum(r["distance_mi"] * 1609.344 for r in hr_runs)
+        cardiac_eff = round(total_m / max(1.0, total_beats), 2)
+
+    # Surface averages
+    surf_map: dict[str, dict[str, Any]] = {}
+    for r in runs:
+        sf = (r.get("surface") or "road").lower()
+        sm = surf_map.setdefault(sf, {"surface": sf, "runs": 0, "miles": 0.0, "dur": 0, "elev": 0.0})
+        sm["runs"] += 1
+        sm["miles"] += r["distance_mi"]
+        sm["dur"] += r["duration_sec"]
+        sm["elev"] += r["elevation_gain_ft"]
+    surface_breakdown = [
+        {
+            "surface": sm["surface"].title(),
+            "runs": sm["runs"],
+            "miles": round(sm["miles"], 1),
+            "avg_pace_str": _fmt_pace(sm["dur"] / sm["miles"]) if sm["miles"] > 0 else "—",
+            "elev_ft": round(sm["elev"], 0),
+        }
+        for sm in sorted(surf_map.values(), key=lambda x: -x["miles"])
+    ]
+
+    # Riegel race predictions from fastest valid effort (5K preferred, else 1mi or longest)
+    riegel = None
+    ref = best_5k or best_10k or best_1mi
+    if ref and ref.get("value"):
+        d_ref = 3.10686 if ref is best_5k else (6.21371 if ref is best_10k else 1.0)
+        t_ref = float(ref["value"])
+        proj = lambda target_d: _fmt_duration(t_ref * ((target_d / d_ref) ** 1.06))
+        riegel = {
+            "source": f"{'5K' if ref is best_5k else ('10K' if ref is best_10k else '1 mi')} ({ref['label']})",
+            "pred_5k": proj(3.10686),
+            "pred_10k": proj(6.21371),
+            "pred_half": proj(13.1094),
+            "pred_marathon": proj(26.2188),
+        }
+
+    # Avg volume delta (last 4w vs prior 4w)
+    last_4w = sum(x["value"] for x in weekly_bars[-4:])
+    prev_4w = sum(x["value"] for x in weekly_bars[-8:-4])
+    vol_delta_pct = round(((last_4w - prev_4w) / prev_4w) * 100.0, 1) if prev_4w > 0 else 0.0
+
     return {
         "runs": runs,
         "shoes": shoes,
@@ -2813,6 +2886,20 @@ def compute_running(conn: sqlite3.Connection) -> dict[str, Any]:
         "monthly_bars": monthly_bars,
         "pace_trend": pace_trend,
         "type_breakdown": type_breakdown,
+        "surface_breakdown": surface_breakdown,
+        "riegel": riegel,
+        "analyst": {
+            "miles_7d": round(mi_7d, 1),
+            "miles_28d": round(mi_28d, 1),
+            "chronic_weekly_mi": round(chronic_wk, 1),
+            "acwr": acwr,
+            "pace_cv_pct": pace_cv,
+            "elev_per_mi": elev_per_mi,
+            "negative_split_pct": neg_split_pct,
+            "cardiac_eff_m_per_beat": cardiac_eff,
+            "volume_4w_delta_pct": vol_delta_pct,
+            "avg_calories_per_mi": round(total_cals / max(0.01, total_miles), 0) if total_miles > 0 else 0,
+        },
         "prs": {
             "fastest_1mi": best_1mi,
             "fastest_5k": best_5k,
