@@ -487,6 +487,21 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(res, 200)
                     return
 
+                if path == "/api/system/client-error":
+                    msg = str(body.get("message") or "").strip()[:1000]
+                    stack = str(body.get("stack") or "").strip()[:2000]
+                    ctx = str(body.get("context") or "client").strip()[:80]
+                    try:
+                        DATA_DIR.mkdir(parents=True, exist_ok=True)
+                        with (DATA_DIR / "pulse-finance.log").open("a", encoding="utf-8") as lf:
+                            lf.write(f"[CLIENT {dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] ({ctx}) {msg}\n")
+                            if stack:
+                                lf.write(stack + "\n")
+                    except Exception:
+                        pass
+                    self._send_json({"ok": True})
+                    return
+
                 if path == "/api/system/restart":
                     import os, subprocess, sys, threading
                     host, port = self.server.server_address[:2]

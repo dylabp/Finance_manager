@@ -94,6 +94,33 @@
     return json;
   }
 
+  function reportClientError(context, err) {
+    const msg = err && err.message ? err.message : String(err || "Unknown error");
+    const stack = err && err.stack ? String(err.stack) : "";
+    try {
+      console.error(`[${context}]`, err);
+    } catch (_) {}
+    try {
+      fetch("/api/system/client-error", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ context, message: msg, stack }),
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
+  window.addEventListener("error", (ev) => {
+    reportClientError("window.error", ev.error || ev.message);
+    try { toast(`UI error: ${ev.message}`, true); } catch (_) {}
+  });
+  window.addEventListener("unhandledrejection", (ev) => {
+    reportClientError("unhandledrejection", ev.reason);
+    try {
+      const m = ev.reason && ev.reason.message ? ev.reason.message : String(ev.reason);
+      if (m && !m.includes("Failed to fetch")) toast(`UI error: ${m}`, true);
+    } catch (_) {}
+  });
+
   function toast(msg, isErr = false) {
     const el = document.createElement("div");
     el.className = `toast ${isErr ? "error" : ""}`;
@@ -120,7 +147,8 @@
           allFields.forEach((el) => {
             const hasRequired = Boolean(el.querySelector("[required]"));
             const isAction = el.classList.contains("modal-actions");
-            if (isAction) return;
+            const isDynamic = el.classList.contains("keep-basic") || Boolean(el.querySelector("#dg-players-list, button"));
+            if (isAction || isDynamic) return;
             if (hasRequired || kept < 4) {
               kept++;
             } else {
@@ -2940,7 +2968,7 @@
       </div>
       <div class="form-field"><label>Weather</label><input name="weather" placeholder="Sunny 68°F" /></div>
       <div class="form-field"><label>Wind</label><input name="wind" placeholder="Calm / 10 mph" /></div>
-      <div class="form-field full">
+      <div class="form-field full keep-basic">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
           <label>Players &amp; Scores</label>
           <button type="button" class="link-btn" id="btn-add-dg-player">+ Add Player</button>
@@ -3863,7 +3891,16 @@
   }
 
   /* ---------- Global Delegated Events ---------- */
-  document.addEventListener("click", async (e) => {
+  document.addEventListener("click", async (rawEvent) => {
+    const rawTarget = rawEvent && rawEvent.target;
+    const targetEl = rawTarget && typeof rawTarget.closest === "function" ? rawTarget : (rawTarget && rawTarget.parentElement) || null;
+    if (!targetEl) return;
+    const e = {
+      target: targetEl,
+      preventDefault: () => rawEvent.preventDefault && rawEvent.preventDefault(),
+      stopPropagation: () => rawEvent.stopPropagation && rawEvent.stopPropagation(),
+    };
+    try {
     // Collapsible sidebar tree toggle
     const treeToggle = e.target.closest("[data-tree-toggle]");
     if (treeToggle) {
@@ -4436,6 +4473,10 @@
         renderCurrentView();
         return;
       }
+    }
+    } catch (err) {
+      reportClientError("click", err);
+      toast(`Button error: ${err && err.message ? err.message : err}`, true);
     }
   });
 
