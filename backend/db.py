@@ -11,7 +11,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.13.0"
+APP_VERSION = "1.14.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -55,6 +55,15 @@ DEFAULT_SETTINGS = {
     "auto_log_paystub_tx": "true",
     "auto_fetch_stock_prices": "true",
     "auto_process_subscriptions": "true",
+    "default_start_view": "complete_overview",
+    "credit_target_score": "750",
+    "credit_util_target_pct": "10",
+    "credit_checkin_days": "30",
+    "checkin_reminder_time": "20:00",
+    "checkin_water_goal_oz": "80",
+    "checkin_steps_goal": "8000",
+    "checkin_sleep_goal_hrs": "7.5",
+    "analyst_density": "compact",
     "garmin_email": "",
     "garmin_auto_sync": "false",
     "garmin_sync_wellness": "true",
@@ -765,6 +774,42 @@ def init_db(seed_demo_if_new: bool = True) -> None:
 
             CREATE INDEX IF NOT EXISTS idx_sub_next_due ON subscriptions(next_due_date);
 
+            CREATE TABLE IF NOT EXISTS credit_scores (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                bureau TEXT NOT NULL DEFAULT 'experian',
+                score INTEGER NOT NULL,
+                model TEXT NOT NULL DEFAULT 'FICO 8',
+                source TEXT DEFAULT '',
+                utilization_pct REAL,
+                total_balance REAL,
+                total_limit REAL,
+                hard_inquiries INTEGER,
+                open_accounts INTEGER,
+                oldest_age_months INTEGER,
+                payment_history_pct REAL,
+                derogatory_marks INTEGER,
+                notes TEXT DEFAULT '',
+                is_demo INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_credit_date ON credit_scores(date);
+
+            CREATE TABLE IF NOT EXISTS daily_checkins (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL UNIQUE,
+                reflection TEXT DEFAULT '',
+                mood_label TEXT DEFAULT '',
+                highlight TEXT DEFAULT '',
+                tx_reviewed INTEGER NOT NULL DEFAULT 0,
+                bills_reviewed INTEGER NOT NULL DEFAULT 0,
+                assignments_reviewed INTEGER NOT NULL DEFAULT 0,
+                completed_at TEXT,
+                is_demo INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
             CREATE TABLE IF NOT EXISTS import_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 filename TEXT NOT NULL,
@@ -864,6 +909,8 @@ def snapshot_account_balance(conn: sqlite3.Connection, account_id: int, balance:
 def clear_all_data(reset_demo_flag: bool = True) -> None:
     with get_conn() as conn:
         for tbl in (
+            "daily_checkins",
+            "credit_scores",
             "subscription_charges",
             "subscriptions",
             "runs",
@@ -937,6 +984,8 @@ BACKUP_TABLES = [
     "runs",
     "subscriptions",
     "subscription_charges",
+    "credit_scores",
+    "daily_checkins",
     "transactions",
     "spark_entries",
     "paystubs",
@@ -986,7 +1035,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 10,
+        "schema_version": 11,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1009,7 +1058,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "Dylan's super awesome amazing tracker",
-            "schema_version": 10,
+            "schema_version": 11,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }
@@ -1830,6 +1879,49 @@ def seed_demo_data() -> None:
                     ) VALUES (?, ?, ?, ?, 'posted', 'auto', 'Demo prior billing cycle')""",
                     (sid, acc_id, last_c, posted_amt),
                 )
+
+        # Demo Credit Score History (3 bureaus over last 6 months)
+        demo_credit = [
+            (155, "experian", 682, "FICO 8", "Experian Free", 28.0, 2, 5, 34, 100.0, 0),
+            (155, "equifax", 674, "VantageScore 3.0", "Credit Karma", 28.0, 2, 5, 34, 100.0, 0),
+            (155, "transunion", 679, "VantageScore 3.0", "Credit Karma", 28.0, 2, 5, 34, 100.0, 0),
+            (120, "experian", 691, "FICO 8", "Experian Free", 23.5, 2, 5, 35, 100.0, 0),
+            (120, "equifax", 686, "VantageScore 3.0", "Credit Karma", 23.5, 2, 5, 35, 100.0, 0),
+            (120, "transunion", 689, "VantageScore 3.0", "Credit Karma", 23.5, 2, 5, 35, 100.0, 0),
+            (85, "experian", 703, "FICO 8", "Experian Free", 18.2, 2, 5, 36, 100.0, 0),
+            (85, "equifax", 697, "VantageScore 3.0", "Credit Karma", 18.2, 2, 5, 36, 100.0, 0),
+            (85, "transunion", 700, "VantageScore 3.0", "Credit Karma", 18.2, 2, 5, 36, 100.0, 0),
+            (45, "experian", 714, "FICO 8", "Experian Free", 14.1, 1, 5, 37, 100.0, 0),
+            (45, "equifax", 709, "VantageScore 3.0", "Credit Karma", 14.1, 1, 5, 37, 100.0, 0),
+            (45, "transunion", 711, "VantageScore 3.0", "Credit Karma", 14.1, 1, 5, 37, 100.0, 0),
+            (12, "experian", 726, "FICO 8", "Experian Free", 11.4, 1, 5, 38, 100.0, 0),
+            (12, "equifax", 718, "VantageScore 3.0", "Credit Karma", 11.4, 1, 5, 38, 100.0, 0),
+            (12, "transunion", 722, "VantageScore 3.0", "Credit Karma", 11.4, 1, 5, 38, 100.0, 0),
+        ]
+        for (d_ago, bureau, score, model, src, util_p, inq, open_acc, age_mo, pay_h, derog) in demo_credit:
+            conn.execute(
+                """INSERT INTO credit_scores (
+                    date, bureau, score, model, source, utilization_pct, hard_inquiries,
+                    open_accounts, oldest_age_months, payment_history_pct, derogatory_marks, is_demo
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""",
+                ((today - dt.timedelta(days=d_ago)).isoformat(), bureau, score, model, src, util_p, inq, open_acc, age_mo, pay_h, derog),
+            )
+
+        # Demo Daily Check-Ins (last 5 days streak)
+        for d_ago, refl, hlight in [
+            (4, "Solid shift and stayed under spending target.", "Finished lab early"),
+            (3, "Got an easy 3-miler in after work.", "Hit water goal"),
+            (2, "Good sleep, kept up with Spark orders.", "Zero impulse spends"),
+            (1, "Ran a fast 5K PR this morning!", "New 5K PR"),
+        ]:
+            ds = (today - dt.timedelta(days=d_ago)).isoformat()
+            conn.execute(
+                """INSERT OR IGNORE INTO daily_checkins (
+                    date, reflection, mood_label, highlight, tx_reviewed, bills_reviewed, assignments_reviewed,
+                    completed_at, is_demo
+                ) VALUES (?, ?, 'good', ?, 1, 1, 1, ?, 1)""",
+                (ds, refl, hlight, f"{ds} 21:15"),
+            )
 
         conn.execute(
             "INSERT INTO settings (key, value) VALUES ('is_demo_active', 'true') "

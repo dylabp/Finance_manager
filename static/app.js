@@ -37,6 +37,8 @@
     runImportPreview: null,
     subTab: "list",
     subFilter: "all",
+    creditBureau: "average",
+    checkinDate: "",
     garminMfaPending: null,
     openTrees: { disc_golf: false, wellness: false, running: false },
     txFilters: { search: "", account_id: "", category: "", type: "", date_from: "", date_to: "" },
@@ -49,10 +51,13 @@
 
   const TITLES = {
     complete_overview: ["Life Hub", () => "Personal hub — finance, work, school, health & hobbies in one place"],
-    overview: ["Finance Dashboard", () => (state.mode === "basic" ? "Weekly pay, spending & bills at a glance" : "Total net worth & wealth snapshot")],
+    my_day: ["My Day at a Glance", () => "Everything due, scheduled & overdue today in one calm view"],
+    daily_checkin: ["Daily Check-In", () => "Quick end-of-day log for spending, wellness, activity & reflection"],
+    overview: ["Finance Dashboard", () => (state.mode === "basic" ? "Weekly pay, spending & bills at a glance" : state.mode === "analyst" ? "Full balance sheet, velocity & deep analyst metrics" : "Total net worth & wealth snapshot")],
     metrics: ["Metrics & Trends", () => "Interactive analytics of earning, spending & cash flow"],
     transactions: ["Transactions", () => "Individual ledger & CSV / OFX / JSON file importer"],
     subscriptions: ["Subscriptions & Bills", () => "Auto-renewals, recurring bills & automatic account pulls"],
+    credit: ["Credit Monitoring", () => "Manual Equifax, Experian & TransUnion tracking + utilization targets"],
     accounts: ["Accounts & Debts", () => "Checking, savings, deposits, credit cards, Pay in 4s & loans"],
     goals: ["Goals", () => "Custom savings goals, fun items & target pace calculator"],
     school: ["School & Semesters", () => "Past & future terms, itemized costs, scholarships & linked student loans"],
@@ -70,7 +75,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.13.0"],
+    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.14.0"],
   };
 
   async function api(url, opts = {}) {
@@ -125,7 +130,7 @@
           });
         }
         if (advFields.length > 0) {
-          let mode = state.mode === "advanced" ? "advanced" : "basic";
+          let mode = state.mode === "basic" ? "basic" : "advanced";
           const bar = document.createElement("div");
           bar.className = "modal-mode-bar";
           bar.innerHTML = `
@@ -234,6 +239,8 @@
     document.getElementById("page-subtitle").textContent = tDef[1]();
     document.getElementById("nav-job-label").textContent = "Jobs & Paystubs";
     document.documentElement.setAttribute("data-theme", state.meta.settings.theme || "dark");
+    document.documentElement.setAttribute("data-mode", state.mode || "basic");
+    document.body.classList.toggle("analyst-compact", state.mode === "analyst" && (state.meta.settings.analyst_density || "compact") !== "comfortable");
     const demoBadge = document.getElementById("demo-badge");
     demoBadge.classList.toggle("hidden", state.meta.settings.is_demo_active !== "true");
   }
@@ -251,20 +258,29 @@
     const content = document.getElementById("content");
     try {
       if (state.view === "complete_overview") {
-        const data = await api(`/api/complete-overview?range=${encodeURIComponent(state.range)}`);
+        const [data, analyst] = await Promise.all([
+          api(`/api/complete-overview?range=${encodeURIComponent(state.range)}`),
+          state.mode === "analyst" ? api(`/api/analyst?range=${encodeURIComponent(state.range)}`) : Promise.resolve(null),
+        ]);
         state.lastData.complete_overview = data;
-        content.innerHTML = V.renderCompleteOverview(data);
+        content.innerHTML = (analyst ? V.renderAnalystPanel(analyst) : "") + V.renderCompleteOverview(data);
         requestAnimationFrame(() => drawCompleteOverviewCharts(data));
       } else if (state.view === "overview") {
-        const data = await api(`/api/dashboard?range=${encodeURIComponent(state.range)}`);
+        const [data, analyst] = await Promise.all([
+          api(`/api/dashboard?range=${encodeURIComponent(state.range)}`),
+          state.mode === "analyst" ? api(`/api/analyst?range=${encodeURIComponent(state.range)}`) : Promise.resolve(null),
+        ]);
         state.lastData.overview = data;
         state.accounts = data.accounts;
-        content.innerHTML = V.renderOverview(data, state);
+        content.innerHTML = (analyst ? V.renderAnalystPanel(analyst) : "") + V.renderOverview(data, state);
         requestAnimationFrame(() => drawOverviewCharts(data));
       } else if (state.view === "metrics") {
-        const data = await api(`/api/metrics?range=${encodeURIComponent(state.range)}`);
+        const [data, analyst] = await Promise.all([
+          api(`/api/metrics?range=${encodeURIComponent(state.range)}`),
+          state.mode === "analyst" ? api(`/api/analyst?range=${encodeURIComponent(state.range)}`) : Promise.resolve(null),
+        ]);
         state.lastData.metrics = data;
-        content.innerHTML = V.renderMetrics(data);
+        content.innerHTML = (analyst ? V.renderAnalystPanel(analyst) : "") + V.renderMetrics(data);
         requestAnimationFrame(() => drawMetricsCharts(data));
       } else if (state.view === "transactions") {
         const params = new URLSearchParams();
@@ -397,6 +413,21 @@
           drawSubscriptionCharts(data);
           wireSubscriptionUI();
         });
+      } else if (state.view === "credit") {
+        const data = await api("/api/credit");
+        state.lastData.credit = data;
+        content.innerHTML = V.renderCredit(data, state);
+        requestAnimationFrame(() => drawCreditCharts(data));
+      } else if (state.view === "my_day") {
+        const data = await api("/api/my-day");
+        state.lastData.my_day = data;
+        content.innerHTML = V.renderMyDay(data);
+      } else if (state.view === "daily_checkin") {
+        const qs = state.checkinDate ? `?date=${encodeURIComponent(state.checkinDate)}` : "";
+        const data = await api(`/api/daily-checkin${qs}`);
+        state.lastData.daily_checkin = data;
+        content.innerHTML = V.renderDailyCheckin(data, state);
+        requestAnimationFrame(() => wireDailyCheckinUI(data));
       } else if (state.view === "changelog") {
         const data = await api("/api/changelog");
         content.innerHTML = V.renderChangelog(data);
@@ -2262,6 +2293,121 @@
     }
   }
 
+  function drawCreditCharts(data) {
+    const el = document.getElementById("chart-credit-trend");
+    if (!el || !data.trends) return;
+    const key = state.creditBureau || "average";
+    const pts = data.trends[key] || [];
+    const colMap = { average: "#38bdf8", experian: "#00c805", equifax: "#ff5000", transunion: "#a78bfa" };
+    C.drawRobinhoodLine(el, { height: 220, points: pts, color: colMap[key] || "#38bdf8" });
+  }
+
+  function openCreditModal(existing = null) {
+    const c = existing || { date: todayISO(), bureau: "experian", model: "FICO 8", source: "" };
+    const html = `<form id="credit-form" class="form-grid">
+      <div class="form-field"><label>Date</label><input type="date" name="date" value="${V.esc(c.date || todayISO())}" required /></div>
+      <div class="form-field"><label>Bureau</label>
+        <select name="bureau">
+          <option value="experian" ${c.bureau === "experian" ? "selected" : ""}>Experian</option>
+          <option value="equifax" ${c.bureau === "equifax" ? "selected" : ""}>Equifax</option>
+          <option value="transunion" ${c.bureau === "transunion" ? "selected" : ""}>TransUnion</option>
+          <option value="other" ${c.bureau === "other" ? "selected" : ""}>Other</option>
+        </select>
+      </div>
+      <div class="form-field"><label>Score (300–850)</label><input type="number" min="300" max="850" name="score" value="${c.score ?? ""}" placeholder="725" required /></div>
+      <div class="form-field"><label>Source / App</label><input name="source" value="${V.esc(c.source || "")}" placeholder="Experian, Credit Karma, Discover..." /></div>
+      <div class="form-field adv-only"><label>Scoring Model</label>
+        <select name="model">
+          ${["FICO 8", "FICO 9", "VantageScore 3.0", "VantageScore 4.0", "Other"].map((m) => `<option value="${m}" ${c.model === m ? "selected" : ""}>${m}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field adv-only"><label>Reported Utilization (%)</label><input type="number" step="0.1" name="utilization_pct" value="${c.utilization_pct ?? ""}" /></div>
+      <div class="form-field adv-only"><label>Hard Inquiries</label><input type="number" min="0" name="hard_inquiries" value="${c.hard_inquiries ?? ""}" /></div>
+      <div class="form-field adv-only"><label>Open Accounts</label><input type="number" min="0" name="open_accounts" value="${c.open_accounts ?? ""}" /></div>
+      <div class="form-field adv-only"><label>Oldest Account Age (months)</label><input type="number" min="0" name="oldest_age_months" value="${c.oldest_age_months ?? ""}" /></div>
+      <div class="form-field adv-only"><label>Payment History (%)</label><input type="number" step="0.1" min="0" max="100" name="payment_history_pct" value="${c.payment_history_pct ?? ""}" /></div>
+      <div class="form-field adv-only"><label>Derogatory Marks</label><input type="number" min="0" name="derogatory_marks" value="${c.derogatory_marks ?? ""}" /></div>
+      <div class="form-field full adv-only"><label>Notes</label><textarea name="notes" rows="2" placeholder="Paid down card, new inquiry dropped off...">${V.esc(c.notes || "")}</textarea></div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">${existing ? "Save Score" : "Log Score"}</button>
+      </div>
+    </form>`;
+    openModal(existing ? "Edit Credit Score" : "Log Credit Score", html);
+    document.getElementById("credit-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        if (existing) {
+          await api(`/api/credit/${existing.id}`, { method: "PUT", body: JSON.stringify(formToObj(e.target)) });
+          toast("Credit score updated!");
+        } else {
+          await api("/api/credit", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+          toast("Credit score logged!");
+        }
+        closeModal();
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function wireDailyCheckinUI(data) {
+    const dp = document.getElementById("checkin-date-picker");
+    if (dp) {
+      dp.onchange = () => {
+        state.checkinDate = dp.value;
+        renderCurrentView();
+      };
+    }
+    const txForm = document.getElementById("checkin-tx-form");
+    if (txForm) {
+      txForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = formToObj(e.target);
+        try {
+          await api("/api/transactions", {
+            method: "POST",
+            body: JSON.stringify({
+              date: data.date,
+              merchant: fd.merchant,
+              description: fd.merchant,
+              amount: Number(fd.amount),
+              type: fd.type,
+              category: fd.category,
+              account_id: fd.account_id || null,
+              status: "cleared",
+            }),
+          });
+          toast("Transaction logged!");
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+    const ciForm = document.getElementById("checkin-save-form");
+    if (ciForm) {
+      let markDone = false;
+      ciForm.querySelectorAll("button[type='submit']").forEach((b) => {
+        b.onclick = () => { markDone = b.dataset.complete === "1"; };
+      });
+      ciForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = formToObj(e.target);
+        fd.date = data.date;
+        fd.mark_complete = markDone;
+        try {
+          await api("/api/daily-checkin", { method: "POST", body: JSON.stringify(fd) });
+          toast(markDone ? "Daily Check-In completed! Streak updated 🔥" : "Check-in progress saved");
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+  }
+
   function drawSubscriptionCharts(data) {
     const el = document.getElementById("chart-sub-proj");
     if (el && data.monthly_projection) {
@@ -3500,8 +3646,8 @@
       document.querySelectorAll("[data-section-preset]").forEach((btn) => {
         btn.onclick = () => {
           const preset = btn.dataset.sectionPreset;
-          const financeOnlyOff = new Set(["school", "assignments", "vehicles", "schedule", "notes", "spark", "work_schedule"]);
-          const studentOff = new Set(["vehicles", "schedule", "notes", "spark"]);
+          const financeOnlyOff = new Set(["school", "assignments", "vehicles", "schedule", "notes", "spark", "work_schedule", "disc_golf", "wellness", "running", "daily_checkin"]);
+          const studentOff = new Set(["vehicles", "schedule", "notes", "spark", "disc_golf"]);
           secForm.querySelectorAll(".section-enable-cb").forEach((cb) => {
             if (preset === "all") cb.checked = true;
             else if (preset === "finance_only") cb.checked = !financeOnlyOff.has(cb.value);
@@ -3517,6 +3663,7 @@
         e.preventDefault();
         try {
           state.meta.settings = await api("/api/settings", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+          if (state.meta.settings.mode) state.mode = state.meta.settings.mode;
           updateChrome();
           toast("Settings saved!");
         } catch (err) {
@@ -3531,6 +3678,7 @@
         e.preventDefault();
         try {
           state.meta.settings = await api("/api/settings", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+          if (state.meta.settings.mode) state.mode = state.meta.settings.mode;
           updateChrome();
           toast("Advanced settings applied!");
         } catch (err) {
@@ -3743,6 +3891,7 @@
       const a = act.dataset.action;
       if (a === "add-tx") openTransactionModal();
       else if (a === "add-sub") openSubscriptionModal();
+      else if (a === "add-credit") openCreditModal();
       else if (a === "add-account") openAccountModal();
       else if (a === "add-spark") openSparkModal();
       else if (a === "add-paystub") openPaystubModal();
@@ -3892,6 +4041,27 @@
     if (wellTab) { state.wellnessTab = wellTab.dataset.wellTab; renderCurrentView(); return; }
     const wellMet = e.target.closest("[data-well-metric]");
     if (wellMet) { state.wellnessMetric = wellMet.dataset.wellMetric; renderCurrentView(); return; }
+
+    // Credit Monitoring actions
+    const crBur = e.target.closest("[data-credit-bureau]");
+    if (crBur) { state.creditBureau = crBur.dataset.creditBureau; renderCurrentView(); return; }
+    const editCr = e.target.closest("[data-edit-credit]");
+    if (editCr) {
+      const cid = Number(editCr.dataset.editCredit);
+      const item = ((state.lastData.credit && state.lastData.credit.scores) || []).find((x) => x.id === cid);
+      if (item) openCreditModal(item);
+      return;
+    }
+    const quickPaySub = e.target.closest("[data-quick-pay-sub]");
+    if (quickPaySub) {
+      const sid = Number(quickPaySub.dataset.quickPaySub);
+      const res = await api(`/api/subscriptions/${sid}/charge`, { method: "POST", body: JSON.stringify({ advance_due: true }) }).catch((err) => { toast(err.message, true); return null; });
+      if (res && res.ok) {
+        toast(`Paid ${V.money(res.amount)} for ${res.name}`);
+        renderCurrentView();
+      }
+      return;
+    }
 
     // Subscriptions & Bills actions
     const subTabBtn = e.target.closest("[data-sub-tab]");
@@ -4183,6 +4353,7 @@
     const delMap = [
       ["data-del-tx", "delTx", "/api/transactions/", "Transaction"],
       ["data-del-sub", "delSub", "/api/subscriptions/", "Subscription / bill"],
+      ["data-del-credit", "delCredit", "/api/credit/", "Credit score"],
       ["data-del-acc", "delAcc", "/api/accounts/", "Account"],
       ["data-del-goal", "delGoal", "/api/goals/", "Goal"],
       ["data-del-sem", "delSem", "/api/school/semesters/", "Semester"],
@@ -4239,6 +4410,7 @@
     else if (state.view === "wellness") openWorkoutModal();
     else if (state.view === "running") (state.runTab === "shoes" ? openShoeModal() : openRunModal());
     else if (state.view === "subscriptions") openSubscriptionModal();
+    else if (state.view === "credit") openCreditModal();
     else if (state.view === "notes") document.querySelector("[data-action='add-note']")?.click();
     else if (state.view === "investments") openHoldingModal();
     else openTransactionModal();
@@ -4262,6 +4434,7 @@
     if (state.view === "investments" && state.lastData.investments) drawInvestmentCharts(state.lastData.investments);
     if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
     if (state.view === "subscriptions" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
+    if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
   };
   document.getElementById("btn-clear-demo").onclick = async () => {
     if (!confirm("Clear sample data and start tracking your real finances?")) return;
@@ -4292,12 +4465,16 @@
       if (state.view === "investments" && state.lastData.investments) drawInvestmentCharts(state.lastData.investments);
       if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
       if (state.view === "subscriptions" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
+      if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
     }, 120);
   });
 
   // Boot
   (async function init() {
     await loadMeta();
+    const startView = (state.meta.settings && state.meta.settings.default_start_view) || "complete_overview";
+    const disabledSet = new Set(((state.meta.settings && state.meta.settings.disabled_sections) || "").split(",").map((x) => x.trim()).filter(Boolean));
+    if (startView && !disabledSet.has(startView)) state.view = startView;
     await renderCurrentView();
   })();
 })();

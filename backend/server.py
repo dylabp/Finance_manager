@@ -16,14 +16,18 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .analytics import (
+    compute_analyst_report,
     compute_assignments,
     compute_calendar,
     compute_complete_overview,
+    compute_credit,
+    compute_daily_checkin,
     compute_dashboard,
     compute_disc_golf,
     compute_goals,
     compute_investments,
     compute_metrics,
+    compute_my_day,
     compute_notes,
     compute_paystub_analytics,
     compute_running,
@@ -344,147 +348,6 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_schedule(conn))
                     return
 
-                if path == "/api/disc-golf/discs":
-                    name = (body.get("name") or "").strip()
-                    if not name:
-                        self._send_error("Disc name/mold is required")
-                        return
-                    cur = conn.execute(
-                        """INSERT INTO disc_golf_discs (
-                            name, brand, plastic, category, weight_g, speed, glide, turn, fade,
-                            color_hex, color_name, status, aces, price, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
-                        (
-                            name,
-                            (body.get("brand") or "").strip(),
-                            (body.get("plastic") or "").strip(),
-                            body.get("category") or "midrange",
-                            _to_int(body.get("weight_g")),
-                            _to_float(body.get("speed"), 5),
-                            _to_float(body.get("glide"), 4),
-                            _to_float(body.get("turn"), 0),
-                            _to_float(body.get("fade"), 1),
-                            body.get("color_hex") or "#3b82f6",
-                            (body.get("color_name") or "").strip(),
-                            body.get("status") or "in_bag",
-                            _to_int(body.get("aces"), 0) or 0,
-                            _to_float(body.get("price")) if body.get("price") not in (None, "") else None,
-                            (body.get("notes") or "").strip(),
-                        ),
-                    )
-                    conn.commit()
-                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
-                    return
-
-                if path == "/api/disc-golf/rounds":
-                    course = (body.get("course_name") or "").strip()
-                    if not course:
-                        self._send_error("Course name is required")
-                        return
-                    players = body.get("scores") or []
-                    if not players:
-                        self._send_error("Add at least one player score")
-                        return
-                    cur = conn.execute(
-                        """INSERT INTO disc_golf_rounds (
-                            date, course_name, layout, holes_count, course_par, weather, wind, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)""",
-                        (
-                            body.get("date") or dt.date.today().isoformat(),
-                            course,
-                            (body.get("layout") or "Main 18").strip(),
-                            _to_int(body.get("holes_count"), 18) or 18,
-                            _to_int(body.get("course_par"), 54) or 54,
-                            (body.get("weather") or "").strip(),
-                            (body.get("wind") or "").strip(),
-                            (body.get("notes") or "").strip(),
-                        ),
-                    )
-                    rid = cur.lastrowid
-                    for sc in players:
-                        pname = (sc.get("player_name") or "").strip()
-                        if not pname:
-                            continue
-                        conn.execute(
-                            """INSERT INTO disc_golf_scores (
-                                round_id, player_name, is_me, total_score, hole_scores, aces, birdies, pars, bogeys, ob_strokes, notes, is_demo
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
-                            (
-                                rid,
-                                pname,
-                                1 if sc.get("is_me") else 0,
-                                _to_int(sc.get("total_score"), 54) or 54,
-                                (sc.get("hole_scores") or "").strip(),
-                                _to_int(sc.get("aces"), 0) or 0,
-                                _to_int(sc.get("birdies"), 0) or 0,
-                                _to_int(sc.get("pars"), 0) or 0,
-                                _to_int(sc.get("bogeys"), 0) or 0,
-                                _to_int(sc.get("ob_strokes"), 0) or 0,
-                                (sc.get("notes") or "").strip(),
-                            ),
-                        )
-                    conn.commit()
-                    self._send_json({"id": rid, "ok": True}, 201)
-                    return
-
-                if path == "/api/wellness/workouts":
-                    title = (body.get("title") or "").strip()
-                    if not title:
-                        self._send_error("Workout title is required")
-                        return
-                    cur = conn.execute(
-                        """INSERT INTO wellness_workouts (
-                            date, workout_type, title, duration_mins, intensity, calories,
-                            distance_mi, exercises, mood_after, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
-                        (
-                            body.get("date") or dt.date.today().isoformat(),
-                            body.get("workout_type") or "strength",
-                            title,
-                            _to_int(body.get("duration_mins"), 30) or 30,
-                            body.get("intensity") or "moderate",
-                            _to_int(body.get("calories")),
-                            _to_float(body.get("distance_mi")) if body.get("distance_mi") not in (None, "") else None,
-                            (body.get("exercises") or "").strip(),
-                            _to_int(body.get("mood_after")),
-                            (body.get("notes") or "").strip(),
-                        ),
-                    )
-                    conn.commit()
-                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
-                    return
-
-                if path == "/api/wellness/daily":
-                    d = (body.get("date") or dt.date.today().isoformat())[:10]
-                    conn.execute(
-                        """INSERT INTO wellness_daily (
-                            date, weight_lbs, sleep_hours, water_oz, steps, energy, mood, soreness, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-                        ON CONFLICT(date) DO UPDATE SET
-                            weight_lbs=COALESCE(excluded.weight_lbs, wellness_daily.weight_lbs),
-                            sleep_hours=COALESCE(excluded.sleep_hours, wellness_daily.sleep_hours),
-                            water_oz=COALESCE(excluded.water_oz, wellness_daily.water_oz),
-                            steps=COALESCE(excluded.steps, wellness_daily.steps),
-                            energy=COALESCE(excluded.energy, wellness_daily.energy),
-                            mood=COALESCE(excluded.mood, wellness_daily.mood),
-                            soreness=COALESCE(excluded.soreness, wellness_daily.soreness),
-                            notes=excluded.notes""",
-                        (
-                            d,
-                            _to_float(body.get("weight_lbs")) if body.get("weight_lbs") not in (None, "") else None,
-                            _to_float(body.get("sleep_hours")) if body.get("sleep_hours") not in (None, "") else None,
-                            _to_int(body.get("water_oz")),
-                            _to_int(body.get("steps")),
-                            _to_int(body.get("energy")),
-                            _to_int(body.get("mood")),
-                            _to_int(body.get("soreness")),
-                            (body.get("notes") or "").strip(),
-                        ),
-                    )
-                    conn.commit()
-                    self._send_json({"ok": True, "date": d}, 201)
-                    return
-
                 if path == "/api/assignments":
                     self._send_json(
                         compute_assignments(
@@ -526,6 +389,22 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/subscriptions":
                     self._send_json(compute_subscriptions(conn))
+                    return
+
+                if path == "/api/credit":
+                    self._send_json(compute_credit(conn))
+                    return
+
+                if path == "/api/my-day":
+                    self._send_json(compute_my_day(conn, target_date=qs.get("date")))
+                    return
+
+                if path == "/api/daily-checkin":
+                    self._send_json(compute_daily_checkin(conn, target_date=qs.get("date")))
+                    return
+
+                if path == "/api/analyst":
+                    self._send_json(compute_analyst_report(conn, range_key=qs.get("range", "3M")))
                     return
 
                 if path == "/api/changelog":
@@ -971,6 +850,95 @@ class PulseHandler(BaseHTTPRequestHandler):
                     res = sync_garmin(conn, force=True, lookback_days=_to_int(body.get("lookback_days")))
                     res["garmin"] = get_garmin_status(conn)
                     self._send_json(res, 200 if res.get("ok") else 400)
+                    return
+
+                if path == "/api/credit":
+                    score = _to_int(body.get("score"))
+                    if score is None or not (300 <= score <= 850):
+                        self._send_error("Credit score must be between 300 and 850")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO credit_scores (
+                            date, bureau, score, model, source, utilization_pct, total_balance, total_limit,
+                            hard_inquiries, open_accounts, oldest_age_months, payment_history_pct,
+                            derogatory_marks, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            (body.get("date") or dt.date.today().isoformat())[:10],
+                            (body.get("bureau") or "experian").lower(),
+                            score,
+                            (body.get("model") or "FICO 8").strip(),
+                            (body.get("source") or "").strip(),
+                            _to_float(body.get("utilization_pct")) if body.get("utilization_pct") not in (None, "") else None,
+                            _to_float(body.get("total_balance")) if body.get("total_balance") not in (None, "") else None,
+                            _to_float(body.get("total_limit")) if body.get("total_limit") not in (None, "") else None,
+                            _to_int(body.get("hard_inquiries")),
+                            _to_int(body.get("open_accounts")),
+                            _to_int(body.get("oldest_age_months")),
+                            _to_float(body.get("payment_history_pct")) if body.get("payment_history_pct") not in (None, "") else None,
+                            _to_int(body.get("derogatory_marks")),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/daily-checkin":
+                    d = (body.get("date") or dt.date.today().isoformat())[:10]
+                    completed_at = dt.datetime.now().strftime("%Y-%m-%d %H:%M") if body.get("mark_complete") else None
+                    conn.execute(
+                        """INSERT INTO daily_checkins (
+                            date, reflection, mood_label, highlight, tx_reviewed, bills_reviewed,
+                            assignments_reviewed, completed_at, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
+                        ON CONFLICT(date) DO UPDATE SET
+                            reflection=excluded.reflection,
+                            mood_label=excluded.mood_label,
+                            highlight=excluded.highlight,
+                            tx_reviewed=MAX(daily_checkins.tx_reviewed, excluded.tx_reviewed),
+                            bills_reviewed=MAX(daily_checkins.bills_reviewed, excluded.bills_reviewed),
+                            assignments_reviewed=MAX(daily_checkins.assignments_reviewed, excluded.assignments_reviewed),
+                            completed_at=COALESCE(excluded.completed_at, daily_checkins.completed_at)""",
+                        (
+                            d,
+                            (body.get("reflection") or "").strip(),
+                            (body.get("mood_label") or "").strip(),
+                            (body.get("highlight") or "").strip(),
+                            1 if body.get("tx_reviewed") in (True, 1, "1", "true", "on") else 0,
+                            1 if body.get("bills_reviewed") in (True, 1, "1", "true", "on") else 0,
+                            1 if body.get("assignments_reviewed") in (True, 1, "1", "true", "on") else 0,
+                            completed_at,
+                        ),
+                    )
+                    # Optional inline wellness upsert
+                    if any(body.get(k) not in (None, "") for k in ("weight_lbs", "sleep_hours", "water_oz", "steps", "energy", "mood", "soreness")):
+                        conn.execute(
+                            """INSERT INTO wellness_daily (
+                                date, weight_lbs, sleep_hours, water_oz, steps, energy, mood, soreness, notes, is_demo
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                            ON CONFLICT(date) DO UPDATE SET
+                                weight_lbs=COALESCE(excluded.weight_lbs, wellness_daily.weight_lbs),
+                                sleep_hours=COALESCE(excluded.sleep_hours, wellness_daily.sleep_hours),
+                                water_oz=COALESCE(excluded.water_oz, wellness_daily.water_oz),
+                                steps=COALESCE(excluded.steps, wellness_daily.steps),
+                                energy=COALESCE(excluded.energy, wellness_daily.energy),
+                                mood=COALESCE(excluded.mood, wellness_daily.mood),
+                                soreness=COALESCE(excluded.soreness, wellness_daily.soreness)""",
+                            (
+                                d,
+                                _to_float(body.get("weight_lbs")) if body.get("weight_lbs") not in (None, "") else None,
+                                _to_float(body.get("sleep_hours")) if body.get("sleep_hours") not in (None, "") else None,
+                                _to_int(body.get("water_oz")),
+                                _to_int(body.get("steps")),
+                                _to_int(body.get("energy")),
+                                _to_int(body.get("mood")),
+                                _to_int(body.get("soreness")),
+                                (body.get("wellness_notes") or "").strip(),
+                            ),
+                        )
+                    conn.commit()
+                    self._send_json({"ok": True, "date": d, "checkin": compute_daily_checkin(conn, d)}, 200)
                     return
 
                 if path == "/api/subscriptions/process-due":
@@ -1967,6 +1935,41 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                m = re.fullmatch(r"/api/credit/(\d+)", path)
+                if m:
+                    cid = int(m.group(1))
+                    score = _to_int(body.get("score"))
+                    if score is None or not (300 <= score <= 850):
+                        self._send_error("Credit score must be between 300 and 850")
+                        return
+                    conn.execute(
+                        """UPDATE credit_scores SET
+                            date=?, bureau=?, score=?, model=?, source=?, utilization_pct=?,
+                            total_balance=?, total_limit=?, hard_inquiries=?, open_accounts=?,
+                            oldest_age_months=?, payment_history_pct=?, derogatory_marks=?, notes=?
+                        WHERE id=?""",
+                        (
+                            (body.get("date") or dt.date.today().isoformat())[:10],
+                            (body.get("bureau") or "experian").lower(),
+                            score,
+                            (body.get("model") or "FICO 8").strip(),
+                            (body.get("source") or "").strip(),
+                            _to_float(body.get("utilization_pct")) if body.get("utilization_pct") not in (None, "") else None,
+                            _to_float(body.get("total_balance")) if body.get("total_balance") not in (None, "") else None,
+                            _to_float(body.get("total_limit")) if body.get("total_limit") not in (None, "") else None,
+                            _to_int(body.get("hard_inquiries")),
+                            _to_int(body.get("open_accounts")),
+                            _to_int(body.get("oldest_age_months")),
+                            _to_float(body.get("payment_history_pct")) if body.get("payment_history_pct") not in (None, "") else None,
+                            _to_int(body.get("derogatory_marks")),
+                            (body.get("notes") or "").strip(),
+                            cid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m = re.fullmatch(r"/api/subscriptions/(\d+)", path)
                 if m:
                     sid = int(m.group(1))
@@ -2512,6 +2515,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/running/runs/(\d+)", "runs"),
                     (r"/api/running/shoes/(\d+)", "running_shoes"),
                     (r"/api/subscriptions/(\d+)", "subscriptions"),
+                    (r"/api/credit/(\d+)", "credit_scores"),
                     (r"/api/holdings/(\d+)", "holdings"),
                     (r"/api/ira-contributions/(\d+)", "ira_contributions"),
                     (r"/api/rules/(\d+)", "category_rules"),

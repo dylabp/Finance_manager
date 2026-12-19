@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import math
 import sqlite3
+import statistics
 from collections import defaultdict
 from typing import Any
 
@@ -2133,6 +2135,11 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
                 cursor_d = advance_due_date(cursor_d, freq, cdays)
                 steps += 1
 
+    # 14. Credit Score Check-ins
+    if "credit" not in disabled:
+        for r in conn.execute("SELECT date, bureau, score FROM credit_scores WHERE date BETWEEN ? AND ?", (start_s, end_s)).fetchall():
+            _add(r["date"], "credit", f"Credit ({r['bureau'].title()}): {r['score']}", "#38bdf8", "Score snapshot", "credit")
+
     events.sort(key=lambda e: (e["date"], e["kind"], e["title"]))
 
     by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -2187,6 +2194,9 @@ def compute_complete_overview(conn: sqlite3.Connection, range_key: str = "3M") -
         "wellness": None,
         "running": None,
         "subscriptions": None,
+        "credit": None,
+        "my_day": None,
+        "daily_checkin": None,
     }
 
     if "school" not in disabled:
@@ -2283,6 +2293,18 @@ def compute_complete_overview(conn: sqlite3.Connection, range_key: str = "3M") -
             "summary": sb["summary"],
             "upcoming": sb["upcoming_14d"][:4],
         }
+
+    if "credit" not in disabled:
+        cr = compute_credit(conn)
+        out["credit"] = {"summary": cr["summary"], "bureaus": cr["bureaus"]}
+
+    if "my_day" not in disabled:
+        md = compute_my_day(conn)
+        out["my_day"] = {"summary": md["summary"]}
+
+    if "daily_checkin" not in disabled:
+        dc = compute_daily_checkin(conn)
+        out["daily_checkin"] = {"streak_days": dc["streak_days"], "completion_pct": dc["completion_pct"], "completed_today": dc["completed_today"]}
 
     return out
 
@@ -2978,5 +3000,538 @@ def compute_subscriptions(conn: sqlite3.Connection) -> dict[str, Any]:
             "due_30d_total": round(due_30d_total, 2),
             "auto_paid_ytd": round(auto_paid_ytd, 2),
             "paused_savings_mo": round(paused_savings_mo, 2),
+        },
+    }
+
+
+def _score_band(score: int | None) -> tuple[str, str]:
+    if not score:
+        return "Unrated", "#656f78"
+    if score >= 800:
+        return "Exceptional", "#00c805"
+    if score >= 740:
+        return "Very Good", "#22c55e"
+    if score >= 670:
+        return "Good", "#38bdf8"
+    if score >= 580:
+        return "Fair", "#f5b942"
+    return "Poor", "#ff5000"
+
+
+def compute_credit(conn: sqlite3.Connection) -> dict[str, Any]:
+    today = dt.date.today()
+    settings = get_settings(conn)
+    target_score = int(_safe_float(settings.get("credit_target_score"), 750))
+    util_target = _safe_float(settings.get("credit_util_target_pct"), 10.0)
+    checkin_days = max(1, int(_safe_float(settings.get("credit_checkin_days"), 30)))
+
+    rows = [dict(r) for r in conn.execute("SELECT * FROM credit_scores ORDER BY date DESC, id DESC").fetchall()]
+    by_bureau: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in rows:
+        by_bureau[(r.get("bureau") or "other").lower()].append(r)
+
+    bureaus = {}
+    latest_scores = []
+    for bkey in ("experian", "equifax", "transunion"):
+        b_rows = by_bureau.get(bkey, [])
+        if b_rows:
+            latest = b_rows[0]
+            prev = b_rows[1] if len(b_rows) >= 2 else None
+            delta = (int(latest["score"]) - int(prev["score"])) if prev else 0
+            band, color = _score_band(int(latest["score"]))
+            bureaus[bkey] = {
+                "bureau": bkey,
+                "label": bkey.title(),
+                "score": int(latest["score"]),
+                "delta": delta,
+                "model": latest.get("model") or "FICO 8",
+                "source": latest.get("source") or "",
+                "date": latest["date"],
+                "band": band,
+                "color": color,
+                "count": len(b_rows),
+            }
+            latest_scores.append(int(latest["score"]))
+        else:
+            bureaus[bkey] = {
+                "bureau": bkey, "label": bkey.title(), "score": None, "delta": 0,
+                "model": "", "source": "", "date": None, "band": "Not logged", "color": "#656f78", "count": 0,
+            }
+
+    avg_score = round(sum(latest_scores) / len(latest_scores)) if latest_scores else None
+    spread = (max(latest_scores) - min(latest_scores)) if len(latest_scores) >= 2 else 0
+    avg_band, avg_color = _score_band(avg_score)
+    latest_date = rows[0]["date"] if rows else None
+    days_since = (today - _parse_date(latest_date)).days if latest_date else None
+
+    # Trends sorted oldest -> newest
+    trends: dict[str, list[dict[str, Any]]] = {"experian": [], "equifax": [], "transunion": [], "average": []}
+    date_avg: dict[str, list[int]] = defaultdict(list)
+    for r in reversed(rows):
+        bk = (r.get("bureau") or "other").lower()
+        pt = {"date": r["date"], "label": _parse_date(r["date"]).strftime("%b %d"), "value": int(r["score"]), "model": r.get("model") or ""}
+        if bk in trends:
+            trends[bk].append(pt)
+        date_avg[r["date"]].append(int(r["score"]))
+    for ds in sorted(date_avg.keys()):
+        vals = date_avg[ds]
+        trends["average"].append({"date": ds, "label": _parse_date(ds).strftime("%b %d"), "value": round(sum(vals) / len(vals), 1)})
+
+    # Live credit card utilization from accounts table
+    cards = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT id, name, balance, credit_limit, apr, due_day, monthly_payment FROM accounts WHERE type = 'credit_card' AND is_active = 1 ORDER BY balance DESC"
+        ).fetchall()
+    ]
+    total_cc_bal = sum(_safe_float(c["balance"]) for c in cards)
+    total_cc_lim = sum(_safe_float(c["credit_limit"]) for c in cards)
+    live_util = round((total_cc_bal / total_cc_lim) * 100.0, 1) if total_cc_lim > 0 else 0.0
+    for c in cards:
+        bal = _safe_float(c["balance"])
+        lim = _safe_float(c["credit_limit"])
+        c["util_pct"] = round((bal / lim) * 100.0, 1) if lim > 0 else 0.0
+        c["to_30_pct"] = round(max(0.0, bal - lim * 0.30), 2) if lim > 0 else 0.0
+        c["to_10_pct"] = round(max(0.0, bal - lim * 0.10), 2) if lim > 0 else 0.0
+
+    # Latest factor snapshot (most recent entry carrying factors)
+    latest_factors = next(
+        (r for r in rows if any(r.get(k) is not None for k in ("hard_inquiries", "open_accounts", "oldest_age_months", "payment_history_pct", "derogatory_marks"))),
+        None,
+    )
+
+    return {
+        "scores": rows,
+        "bureaus": bureaus,
+        "trends": trends,
+        "cards": cards,
+        "latest_factors": latest_factors,
+        "paydown_targets": {
+            "to_30": round(max(0.0, total_cc_bal - total_cc_lim * 0.30), 2) if total_cc_lim > 0 else 0.0,
+            "to_10": round(max(0.0, total_cc_bal - total_cc_lim * 0.10), 2) if total_cc_lim > 0 else 0.0,
+            "to_1": round(max(0.0, total_cc_bal - total_cc_lim * 0.01), 2) if total_cc_lim > 0 else 0.0,
+            "target_util_pct": util_target,
+            "to_custom": round(max(0.0, total_cc_bal - total_cc_lim * (util_target / 100.0)), 2) if total_cc_lim > 0 else 0.0,
+        },
+        "summary": {
+            "avg_score": avg_score,
+            "band": avg_band,
+            "band_color": avg_color,
+            "spread": spread,
+            "target_score": target_score,
+            "points_to_target": max(0, target_score - avg_score) if avg_score is not None else None,
+            "live_util_pct": live_util,
+            "total_cc_balance": round(total_cc_bal, 2),
+            "total_cc_limit": round(total_cc_lim, 2),
+            "available_credit": round(max(0.0, total_cc_lim - total_cc_bal), 2),
+            "latest_date": latest_date,
+            "days_since_update": days_since,
+            "checkin_interval_days": checkin_days,
+            "is_stale": (days_since is not None and days_since >= checkin_days) or latest_date is None,
+            "total_entries": len(rows),
+        },
+    }
+
+
+def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> dict[str, Any]:
+    today = _parse_date(target_date) if target_date else dt.date.today()
+    today_s = today.isoformat()
+    tomorrow = today + dt.timedelta(days=1)
+    tomorrow_s = tomorrow.isoformat()
+    plus3_s = (today + dt.timedelta(days=3)).isoformat()
+    settings = get_settings(conn)
+    disabled = {x.strip() for x in (settings.get("disabled_sections") or "").split(",") if x.strip()}
+
+    # Work shifts
+    shifts_today, shifts_tomorrow = [], []
+    if "work_schedule" not in disabled:
+        for s in compute_work_schedule(conn)["shifts"]:
+            if s["status"] == "called_off":
+                continue
+            if s["date"] == today_s:
+                shifts_today.append(s)
+            elif s["date"] == tomorrow_s:
+                shifts_tomorrow.append(s)
+
+    # Bills / Debt due today or overdue + Subscriptions due today/overdue
+    bills_due = []
+    if "subscriptions" not in disabled:
+        for sb in compute_subscriptions(conn)["subscriptions"]:
+            if sb["status"] in ("active", "trial") and sb["days_until"] <= 0:
+                bills_due.append({
+                    "kind": "subscription",
+                    "id": sb["id"],
+                    "title": sb["name"],
+                    "amount": sb["effective_charge"],
+                    "account": sb["account_name"],
+                    "auto_deduct": bool(sb["auto_deduct"]),
+                    "days_until": sb["days_until"],
+                    "overdue": sb["days_until"] < 0,
+                    "due_date": sb["next_due_date"],
+                })
+    for a in conn.execute("SELECT id, name, type, balance, monthly_payment, due_day, next_due_date FROM accounts WHERE is_active = 1").fetchall():
+        bal = _safe_float(a["balance"])
+        if bal <= 0:
+            continue
+        if a["type"] == "pay_in_4" and a["next_due_date"] and a["next_due_date"] <= today_s:
+            du = (_parse_date(a["next_due_date"]) - today).days
+            bills_due.append({"kind": "account", "id": a["id"], "title": f"Pay in 4: {a['name']}", "amount": _safe_float(a["monthly_payment"]), "account": a["name"], "auto_deduct": False, "days_until": du, "overdue": du < 0, "due_date": a["next_due_date"]})
+        elif a["type"] in ("credit_card", "car_loan", "student_loan", "loan") and a["due_day"] and int(a["due_day"]) == today.day:
+            bills_due.append({"kind": "account", "id": a["id"], "title": f"Payment due: {a['name']}", "amount": _safe_float(a["monthly_payment"]), "account": a["name"], "auto_deduct": False, "days_until": 0, "overdue": False, "due_date": today_s})
+
+    # Assignments due today or overdue (and tomorrow preview)
+    assign_due, assign_tomorrow = [], []
+    if "assignments" not in disabled:
+        for a in compute_assignments(conn, sort_by="due_date", status_filter="active")["assignments"]:
+            d = a.get("due_date") or ""
+            if d and d <= today_s:
+                assign_due.append(a)
+            elif d == tomorrow_s:
+                assign_tomorrow.append(a)
+
+    # Appointments today or next 3d
+    appts = []
+    if "schedule" not in disabled:
+        for ap in compute_schedule(conn)["upcoming_appointments"]:
+            if today_s <= ap["date"] <= plus3_s:
+                appts.append(ap)
+
+    # Upkeep due/overdue
+    upkeep_due = []
+    if "schedule" not in disabled:
+        for u in compute_schedule(conn)["upkeep"]:
+            if u["status"] == "overdue" or u["days_left"] <= 0:
+                upkeep_due.append(u)
+
+    # Vehicle maintenance overdue
+    veh_alerts = []
+    if "vehicles" not in disabled:
+        for v in compute_vehicles(conn)["vehicles"]:
+            for m in v["maintenance"]:
+                if m["status"] == "overdue":
+                    veh_alerts.append({"vehicle_name": v["name"], **m})
+
+    # Today's transactions
+    tx_today = [
+        dict(r)
+        for r in conn.execute(
+            """SELECT t.*, a.name AS account_name FROM transactions t
+            LEFT JOIN accounts a ON t.account_id = a.id
+            WHERE t.date = ? ORDER BY t.id DESC""",
+            (today_s,),
+        ).fetchall()
+    ]
+    tx_in = sum(_safe_float(t["amount"]) for t in tx_today if t["type"] in INCOME_TYPES)
+    tx_out = sum(_safe_float(t["amount"]) for t in tx_today if t["type"] in SPENDING_TYPES)
+
+    # Today's workouts, runs, wellness
+    workouts_today = [dict(r) for r in conn.execute("SELECT * FROM wellness_workouts WHERE date = ? ORDER BY id DESC", (today_s,)).fetchall()] if "wellness" not in disabled else []
+    runs_today = [dict(r) for r in conn.execute("SELECT id, title, distance_mi, duration_sec, pace_sec_per_mi, run_type FROM runs WHERE date = ? ORDER BY id DESC", (today_s,)).fetchall()] if "running" not in disabled else []
+    for rn in runs_today:
+        rn["pace_str"] = _fmt_pace(rn.get("pace_sec_per_mi"))
+        rn["duration_str"] = _fmt_duration(rn.get("duration_sec"))
+    well_row = conn.execute("SELECT * FROM wellness_daily WHERE date = ?", (today_s,)).fetchone()
+    well_today = dict(well_row) if well_row else None
+
+    overdue_cnt = (
+        sum(1 for b in bills_due if b["overdue"])
+        + sum(1 for a in assign_due if a.get("is_overdue"))
+        + sum(1 for u in upkeep_due if u["status"] == "overdue")
+        + len(veh_alerts)
+    )
+    items_left = (
+        sum(1 for s in shifts_today if s["status"] == "scheduled")
+        + len(bills_due)
+        + len(assign_due)
+        + sum(1 for ap in appts if ap["date"] == today_s)
+        + len(upkeep_due)
+        + len(veh_alerts)
+    )
+
+    return {
+        "date": today_s,
+        "day_label": today.strftime("%A, %B %d, %Y"),
+        "tomorrow_label": tomorrow.strftime("%A, %b %d"),
+        "shifts_today": shifts_today,
+        "shifts_tomorrow": shifts_tomorrow,
+        "bills_due": bills_due,
+        "assignments_due": assign_due,
+        "assignments_tomorrow": assign_tomorrow,
+        "appointments": appts,
+        "upkeep_due": upkeep_due,
+        "vehicle_alerts": veh_alerts,
+        "transactions_today": tx_today,
+        "workouts_today": workouts_today,
+        "runs_today": runs_today,
+        "wellness_today": well_today,
+        "summary": {
+            "items_left": items_left,
+            "overdue_count": overdue_cnt,
+            "today_spending": round(tx_out, 2),
+            "today_income": round(tx_in, 2),
+            "today_net": round(tx_in - tx_out, 2),
+            "tx_count": len(tx_today),
+            "activity_count": len(workouts_today) + len(runs_today),
+        },
+    }
+
+
+def compute_daily_checkin(conn: sqlite3.Connection, target_date: str | None = None) -> dict[str, Any]:
+    today = dt.date.today()
+    d_obj = _parse_date(target_date) if target_date else today
+    ds = d_obj.isoformat()
+    settings = get_settings(conn)
+
+    day_data = compute_my_day(conn, ds)
+    ci_row = conn.execute("SELECT * FROM daily_checkins WHERE date = ?", (ds,)).fetchone()
+    checkin = dict(ci_row) if ci_row else None
+
+    # Calculate consecutive check-in streak ending today or yesterday
+    done_dates = {r[0] for r in conn.execute("SELECT date FROM daily_checkins WHERE completed_at IS NOT NULL OR reflection != ''").fetchall()}
+    streak = 0
+    cursor = today if today.isoformat() in done_dates else (today - dt.timedelta(days=1))
+    while cursor.isoformat() in done_dates:
+        streak += 1
+        cursor -= dt.timedelta(days=1)
+
+    well = day_data["wellness_today"]
+    checks = {
+        "wellness": bool(well and any(well.get(k) for k in ("sleep_hours", "water_oz", "steps", "energy", "mood", "weight_lbs"))),
+        "transactions": bool(day_data["transactions_today"] or (checkin and checkin.get("tx_reviewed"))),
+        "activity": bool(day_data["workouts_today"] or day_data["runs_today"]),
+        "bills": bool((not day_data["bills_due"]) or (checkin and checkin.get("bills_reviewed"))),
+        "assignments": bool((not day_data["assignments_due"]) or (checkin and checkin.get("assignments_reviewed"))),
+        "reflection": bool(checkin and ((checkin.get("reflection") or "").strip() or (checkin.get("highlight") or "").strip())),
+    }
+    comp_pct = round(sum(1 for v in checks.values() if v) / len(checks) * 100.0)
+    history = [dict(r) for r in conn.execute("SELECT * FROM daily_checkins ORDER BY date DESC LIMIT 14").fetchall()]
+
+    # Spark / Shifts quick reference
+    plus3_s = (d_obj + dt.timedelta(days=3)).isoformat()
+    upcoming_subs = [
+        sb for sb in compute_subscriptions(conn)["subscriptions"]
+        if sb["status"] in ("active", "trial") and sb["next_due_date"] <= plus3_s
+    ][:6]
+
+    return {
+        "date": ds,
+        "day_label": d_obj.strftime("%A, %B %d, %Y"),
+        "is_today": ds == today.isoformat(),
+        "checkin": checkin,
+        "wellness": well,
+        "goals": {
+            "water_oz": int(_safe_float(settings.get("checkin_water_goal_oz"), 80)),
+            "steps": int(_safe_float(settings.get("checkin_steps_goal"), 8000)),
+            "sleep_hrs": _safe_float(settings.get("checkin_sleep_goal_hrs"), 7.5),
+            "reminder_time": settings.get("checkin_reminder_time", "20:00"),
+        },
+        "checks": checks,
+        "completion_pct": comp_pct,
+        "completed_today": bool(checkin and checkin.get("completed_at")),
+        "streak_days": streak,
+        "history": history,
+        "my_day": day_data,
+        "upcoming_subs": upcoming_subs,
+    }
+
+
+def compute_analyst_report(conn: sqlite3.Connection, range_key: str = "3M") -> dict[str, Any]:
+    """Deep Data Analyst metrics across finances, debt payoff, cash velocity, volatility & cross-domain hub KPIs."""
+    today = dt.date.today()
+    start_d = _range_start_date(range_key, today)
+    start_s = start_d.isoformat()
+    days_span = max(1, (today - max(start_d, dt.date(today.year - 2, 1, 1))).days + 1)
+
+    txs = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT * FROM transactions WHERE date >= ? AND date <= ? ORDER BY date ASC, id ASC",
+            (start_s, today.isoformat()),
+        ).fetchall()
+    ]
+    spend_txs = [t for t in txs if t["type"] in SPENDING_TYPES and _safe_float(t["amount"]) > 0]
+    inc_txs = [t for t in txs if t["type"] in INCOME_TYPES and _safe_float(t["amount"]) > 0]
+
+    spend_vals = sorted(_safe_float(t["amount"]) for t in spend_txs)
+    total_spend = sum(spend_vals)
+    total_inc = sum(_safe_float(t["amount"]) for t in inc_txs)
+
+    def _pct(vals: list[float], p: float) -> float:
+        if not vals:
+            return 0.0
+        idx = (len(vals) - 1) * (p / 100.0)
+        lo = int(math.floor(idx))
+        hi = min(len(vals) - 1, lo + 1)
+        return vals[lo] + (vals[hi] - vals[lo]) * (idx - lo)
+
+    mean_tx = statistics.mean(spend_vals) if spend_vals else 0.0
+    med_tx = statistics.median(spend_vals) if spend_vals else 0.0
+    std_tx = statistics.stdev(spend_vals) if len(spend_vals) >= 2 else 0.0
+    p75 = _pct(spend_vals, 75)
+    p90 = _pct(spend_vals, 90)
+    p95 = _pct(spend_vals, 95)
+    iqr = p75 - _pct(spend_vals, 25)
+
+    # Zero-spend days
+    spend_days = {t["date"] for t in spend_txs}
+    zero_spend_days = max(0, days_span - len(spend_days))
+    zero_spend_pct = round(zero_spend_days / days_span * 100.0, 1)
+
+    # Weekday spending pattern (Mon=0..Sun=6)
+    wd_names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    wd_tot = [0.0] * 7
+    wd_cnt = [0] * 7
+    for t in spend_txs:
+        wd = _parse_date(t["date"]).weekday()
+        wd_tot[wd] += _safe_float(t["amount"])
+        wd_cnt[wd] += 1
+    weekday_pattern = [
+        {"day": wd_names[i], "total": round(wd_tot[i], 2), "count": wd_cnt[i], "avg": round(wd_tot[i] / max(1, wd_cnt[i]), 2) if wd_cnt[i] else 0.0}
+        for i in range(7)
+    ]
+
+    # Merchant concentration (HHI & top-5 share)
+    merch_map: dict[str, float] = defaultdict(float)
+    for t in spend_txs:
+        m = (t.get("merchant") or t.get("description") or "Unknown").strip()
+        merch_map[m] += _safe_float(t["amount"])
+    merch_sorted = sorted(merch_map.items(), key=lambda kv: -kv[1])
+    hhi = 0.0
+    if total_spend > 0:
+        for _, v in merch_sorted:
+            sh = (v / total_spend) * 100.0
+            hhi += sh * sh
+    top5_share = round(sum(v for _, v in merch_sorted[:5]) / total_spend * 100.0, 1) if total_spend > 0 else 0.0
+
+    # Outliers (> mean + 2 * stddev)
+    outlier_thresh = mean_tx + 2.0 * std_tx if std_tx > 0 else float("inf")
+    outliers = [
+        {"date": t["date"], "merchant": t.get("merchant") or t.get("description") or "", "category": t.get("category") or "", "amount": round(_safe_float(t["amount"]), 2), "z_score": round((_safe_float(t["amount"]) - mean_tx) / std_tx, 2) if std_tx > 0 else 0.0}
+        for t in spend_txs
+        if _safe_float(t["amount"]) > outlier_thresh
+    ]
+    outliers.sort(key=lambda x: -x["amount"])
+
+    # Rolling 6-month velocity & income volatility (CV%)
+    monthly_vel = []
+    mo_incomes = []
+    for i in range(5, -1, -1):
+        ms = _add_months(dt.date(today.year, today.month, 1), -i)
+        me = _add_months(ms, 1) - dt.timedelta(days=1)
+        m_inc = sum(_safe_float(r["amount"]) for r in conn.execute("SELECT type, amount FROM transactions WHERE date BETWEEN ? AND ?", (ms.isoformat(), me.isoformat())).fetchall() if r["type"] in INCOME_TYPES)
+        m_spd = sum(_safe_float(r["amount"]) for r in conn.execute("SELECT type, amount FROM transactions WHERE date BETWEEN ? AND ?", (ms.isoformat(), me.isoformat())).fetchall() if r["type"] in SPENDING_TYPES)
+        m_net = m_inc - m_spd
+        sr = round((m_net / m_inc) * 100.0, 1) if m_inc > 0 else 0.0
+        mo_incomes.append(m_inc)
+        monthly_vel.append({"label": ms.strftime("%b '%y"), "income": round(m_inc, 2), "spend": round(m_spd, 2), "net": round(m_net, 2), "savings_rate": sr})
+
+    nonzero_inc = [x for x in mo_incomes if x > 0]
+    inc_cv = round((statistics.stdev(nonzero_inc) / statistics.mean(nonzero_inc)) * 100.0, 1) if len(nonzero_inc) >= 2 and statistics.mean(nonzero_inc) > 0 else 0.0
+
+    # Balance sheet ratios & debt matrix
+    accts = fetch_accounts_summary(conn)
+    tot = accts["totals"]
+    cash = _safe_float(tot["cash"])
+    inv = _safe_float(tot["investments"])
+    debt = _safe_float(tot["debt"])
+    assets = cash + inv
+    daily_burn = total_spend / days_span
+    monthly_burn_est = daily_burn * 30.4375
+    runway_months = round(cash / monthly_burn_est, 1) if monthly_burn_est > 0 else 0.0
+    debt_to_assets = round((debt / assets) * 100.0, 1) if assets > 0 else 0.0
+    savings_rate = round(((total_inc - total_spend) / total_inc) * 100.0, 1) if total_inc > 0 else 0.0
+
+    liab_rows = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT id, name, type, balance, apr, monthly_payment FROM accounts WHERE is_active = 1 AND balance > 0 AND type IN ('credit_card', 'pay_in_4', 'student_loan', 'car_loan', 'loan')"
+        ).fetchall()
+    ]
+    w_apr_num = sum(_safe_float(d["balance"]) * _safe_float(d["apr"]) for d in liab_rows)
+    w_apr = round(w_apr_num / debt, 2) if debt > 0 else 0.0
+    monthly_interest_est = round(sum(_safe_float(d["balance"]) * (_safe_float(d["apr"]) / 100.0 / 12.0) for d in liab_rows), 2)
+    total_min_payments = round(sum(_safe_float(d["monthly_payment"]) for d in liab_rows), 2)
+
+    avalanche = sorted(
+        [{"name": d["name"], "type": d["type"], "balance": round(_safe_float(d["balance"]), 2), "apr": round(_safe_float(d["apr"]), 2), "min_payment": round(_safe_float(d["monthly_payment"]), 2), "est_interest_mo": round(_safe_float(d["balance"]) * (_safe_float(d["apr"]) / 100.0 / 12.0), 2)} for d in liab_rows],
+        key=lambda x: (-x["apr"], x["balance"]),
+    )
+    snowball = sorted(list(avalanche), key=lambda x: (x["balance"], -x["apr"]))
+
+    # Cross-domain Hub metrics
+    subs_data = compute_subscriptions(conn)
+    sub_mo = _safe_float(subs_data["summary"]["monthly_burn"])
+    avg_mo_inc = statistics.mean(nonzero_inc) if nonzero_inc else 0.0
+    sub_drag_pct = round((sub_mo / avg_mo_inc) * 100.0, 1) if avg_mo_inc > 0 else 0.0
+
+    rn = compute_running(conn)
+    run_paces = [r["pace_sec_per_mi"] for r in rn["runs"] if r["distance_mi"] >= 1.0 and r["pace_sec_per_mi"] > 0]
+    pace_cv = round((statistics.stdev(run_paces) / statistics.mean(run_paces)) * 100.0, 1) if len(run_paces) >= 2 and statistics.mean(run_paces) > 0 else 0.0
+    elev_per_mi = round(rn["summary"]["total_elevation_ft"] / max(0.01, rn["summary"]["total_miles"]), 1) if rn["summary"]["total_miles"] > 0 else 0.0
+
+    wl = compute_wellness(conn)
+    cr = compute_credit(conn)
+    asg = compute_assignments(conn)
+    ci = compute_daily_checkin(conn)
+
+    return {
+        "range": range_key,
+        "days_span": days_span,
+        "tx_stats": {
+            "spend_count": len(spend_txs),
+            "income_count": len(inc_txs),
+            "total_spend": round(total_spend, 2),
+            "total_income": round(total_inc, 2),
+            "net_cashflow": round(total_inc - total_spend, 2),
+            "mean_tx": round(mean_tx, 2),
+            "median_tx": round(med_tx, 2),
+            "stddev_tx": round(std_tx, 2),
+            "iqr_tx": round(iqr, 2),
+            "p75_tx": round(p75, 2),
+            "p90_tx": round(p90, 2),
+            "p95_tx": round(p95, 2),
+            "max_tx": round(max(spend_vals), 2) if spend_vals else 0.0,
+            "zero_spend_days": zero_spend_days,
+            "zero_spend_pct": zero_spend_pct,
+            "daily_burn": round(daily_burn, 2),
+            "monthly_burn_est": round(monthly_burn_est, 2),
+            "savings_rate_pct": savings_rate,
+            "income_cv_pct": inc_cv,
+            "merchant_hhi": round(hhi, 0),
+            "top5_merchant_share_pct": top5_share,
+            "subscription_drag_pct": sub_drag_pct,
+        },
+        "ratios": {
+            "runway_months": runway_months,
+            "debt_to_assets_pct": debt_to_assets,
+            "weighted_apr": w_apr,
+            "monthly_interest_est": monthly_interest_est,
+            "total_min_payments": total_min_payments,
+            "net_worth": round(assets - debt, 2),
+            "liquid_cash": round(cash, 2),
+            "investments": round(inv, 2),
+            "total_debt": round(debt, 2),
+            "credit_util_pct": cr["summary"]["live_util_pct"],
+            "credit_avg_score": cr["summary"]["avg_score"],
+        },
+        "weekday_pattern": weekday_pattern,
+        "monthly_velocity": monthly_vel,
+        "outliers": outliers[:10],
+        "top_merchants": [{"merchant": m, "total": round(v, 2), "share_pct": round(v / max(0.01, total_spend) * 100.0, 1)} for m, v in merch_sorted[:10]],
+        "debt_avalanche": avalanche,
+        "debt_snowball": snowball,
+        "hub_metrics": {
+            "sub_monthly_burn": sub_mo,
+            "sub_daily_cost": round(sub_mo / 30.4375, 2),
+            "run_pace_cv_pct": pace_cv,
+            "run_elev_per_mi": elev_per_mi,
+            "run_weekly_streak": rn["summary"]["weekly_streak"],
+            "wellness_streak_days": wl["summary"]["streak_days"],
+            "wellness_avg_sleep": wl["summary"]["avg_sleep"],
+            "wellness_avg_mood": wl["summary"]["avg_mood"],
+            "wellness_avg_steps": wl["summary"]["avg_steps"],
+            "assignment_completion_pct": asg["summary"]["completion_pct"],
+            "assignment_overdue": asg["summary"]["overdue"],
+            "checkin_streak_days": ci["streak_days"],
         },
     }

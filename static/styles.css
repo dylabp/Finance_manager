@@ -1307,3 +1307,132 @@ form.modal-mode-basic .adv-only,
 .kpi-card:hover {
   border-color: rgba(56, 189, 248, 0.35);
 }
+
+/* =====================================================
+ * Data Analyst Mode, Credit, My Day & Daily Check-In
+ * ===================================================== */
+.mode-btn[data-mode="analyst"].active {
+  background: rgba(56, 189, 248, 0.2);
+  color: #38bdf8;
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.45);
+}
+
+html[data-mode="analyst"] .topbar {
+  border-bottom-color: rgba(56, 189, 248, 0.25);
+}
+
+html[data-mode="analyst"] .analyst-compact .card {
+  padding: 14px 16px;
+}
+
+.analyst-banner {
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background:
+    linear-gradient(120deg, rgba(56, 189, 248, 0.09), rgba(167, 139, 250, 0.06) 55%, rgba(0, 200, 5, 0.05)),
+    var(--surface);
+  border-radius: 14px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+}
+
+.analyst-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px;
+}
+
+.analyst-stat {
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.analyst-stat .k {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.analyst-stat .v {
+  font-size: 17px;
+  font-weight: 700;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.analyst-stat .s {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-top: 1px;
+}
+
+.checkin-checklist {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.checkin-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.checkin-step.done {
+  border-color: rgba(0, 200, 5, 0.45);
+  background: var(--green-soft);
+  color: var(--text);
+}
+
+.checkin-step .dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  background: var(--border);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.checkin-step.done .dot {
+  background: var(--green);
+  color: #000;
+}
+
+.bureau-card {
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.score-big {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Slightly cleaner nav spacing */
+.nav-section {
+  margin-top: 12px;
+  padding: 6px 10px 4px;
+}
+.nav-section:first-child {
+  margin-top: 2px;
+}
+.nav-item, .nav-tree-toggle {
+  padding: 8px 10px;
+  font-size: 13px;
+}

@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "1.14.0",
+        "date": "2026-12-19",
+        "title": "Data Analyst Mode, Credit Monitoring, My Day, Daily Check-In & Settings Revamp",
+        "highlights": [
+            "Added 3-way top-bar mode toggle: Basic | Advanced | Data Analyst — exposing mean/median/IQR/P75/P90/P95/StdDev, zero-spend %, cash runway, savings rate, income CV%, merchant HHI, statistical outliers, weekday spending bars, 6-month velocity, debt avalanche/snowball matrix, subscription drag %, and cross-hub correlations.",
+            "Added Finance → Credit Monitoring for manual Equifax, Experian & TransUnion score tracking with multi-bureau trend chart, score bands/deltas/spread, target goal, factor snapshots, staleness reminders, and live credit card utilization paydown targets (30%/10%/1%).",
+            "Added Hub → My Day at a Glance (everything due/overdue/scheduled today + tomorrow preview with inline Pay & checkbox actions).",
+            "Added Hub → Daily Check-In (fast end-of-day page combining quick transactions, wellness/habits with goals, workout/run/Spark actions, due bills/assignments, reflection, streak counter & completion checklist).",
+            "Revamped Settings & Rules into 7 focused tabs (General & Hub, Sections, Finance/Subs/Credit, Taxes & Work, Integrations, Rules & Backups, Advanced & Server), added default startup page & daily goals, and fixed stale preset/version strings.",
+            "Fixed 5 stale dead write blocks accidentally left inside do_GET in backend/server.py (backup schema v11, 39 tables).",
+        ],
+    },
+    {
         "version": "1.13.0",
         "date": "2026-12-19",
         "title": "Subscriptions & Auto-Bills, Life Hub Theme & Universal Basic/Advanced Modals",

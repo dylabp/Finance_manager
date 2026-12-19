@@ -1823,8 +1823,11 @@ window.PulseViews = (function () {
    * 9. SETTINGS, RULES, BACKUPS & ADVANCED SERVER
    * ===================================================== */
   const OPTIONAL_SECTIONS = [
+    ["my_day", "My Day at a Glance", "Hub", "Calm daily sheet showing everything due, scheduled & overdue today"],
+    ["daily_checkin", "Daily Check-In", "Hub", "Fast end-of-day log for transactions, wellness, habits & reflection"],
     ["metrics", "Metrics & Trends", "Finance", "Multi-chart analytics, savings rate & spending breakdowns"],
     ["subscriptions", "Subscriptions & Bills", "Finance", "Auto-renewals, recurring bills & automatic account pulls"],
+    ["credit", "Credit Monitoring", "Finance", "Manual Equifax / Experian / TransUnion tracking & utilization targets"],
     ["investments", "IRAs & Stocks", "Finance", "Holdings, daily price history, 1D gains/losses & IRA limits"],
     ["goals", "Goals", "Finance", "Custom savings goals, fun items & target pace calculator"],
     ["spark", "Walmart Spark", "Income", "Weekly delivery pay, tips, mileage & IRS deduction tracker"],
@@ -1833,9 +1836,9 @@ window.PulseViews = (function () {
     ["taxes", "Taxes", "Income", "In-depth 2026 federal, SE & state tax estimate"],
     ["school", "School & Semesters", "School", "Past/future semesters, costs, scholarships & linked loans"],
     ["assignments", "Assignments", "School", "Homework, exams, priority sorting & per-class checkboxes"],
-    ["vehicles", "Vehicles & Maintenance", "Misc", "Multi-car garage, odometer, repeating maintenance & records"],
-    ["schedule", "Schedule & Upkeep", "Misc", "Long-term chores/renewals & one-time appointments"],
-    ["notes", "Notes", "Misc", "Folders, tags, account-linked notes & reminders"],
+    ["vehicles", "Vehicles & Maintenance", "Life & Assets", "Multi-car garage, odometer, repeating maintenance & records"],
+    ["schedule", "Schedule & Upkeep", "Life & Assets", "Long-term chores/renewals & one-time appointments"],
+    ["notes", "Notes", "Life & Assets", "Folders, tags, account-linked notes & reminders"],
     ["disc_golf", "Disc Golf", "Hobbies", "My Bag, flight numbers, multi-player rounds & metrics"],
     ["wellness", "Wellness", "Health", "Workouts, streaks, weight, sleep, water, steps & mood trends"],
     ["running", "Running Log", "Hobbies", "Offline Strava-style runs, GPS import (GPX/TCX), splits, PRs & shoes"],
@@ -1852,13 +1855,15 @@ window.PulseViews = (function () {
       <div class="card mb-16">
         <div class="card-header" style="margin-bottom:0;flex-wrap:wrap">
           <div class="subtabs">
-            <button class="subtab-btn ${tab === "general" ? "active" : ""}" data-settings-tab="general">General &amp; Goals</button>
-            <button class="subtab-btn ${tab === "sections" ? "active" : ""}" data-settings-tab="sections">Sections / Modules</button>
-            <button class="subtab-btn ${tab === "income" ? "active" : ""}" data-settings-tab="income">Income, Taxes &amp; Stocks</button>
+            <button class="subtab-btn ${tab === "general" ? "active" : ""}" data-settings-tab="general">General &amp; Hub</button>
+            <button class="subtab-btn ${tab === "sections" ? "active" : ""}" data-settings-tab="sections">Sections</button>
+            <button class="subtab-btn ${tab === "finance" ? "active" : ""}" data-settings-tab="finance">Finance, Subs &amp; Credit</button>
+            <button class="subtab-btn ${tab === "income" ? "active" : ""}" data-settings-tab="income">Taxes &amp; Work</button>
+            <button class="subtab-btn ${tab === "integrations" ? "active" : ""}" data-settings-tab="integrations">Integrations</button>
             <button class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Backups</button>
             <button class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.8.0")} • Schema v${esc(diag.schema_version || 7)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.14.0")} • Schema v${esc(diag.schema_version || 11)}</span>
         </div>
       </div>
 
@@ -1917,9 +1922,42 @@ window.PulseViews = (function () {
               <div class="form-field">
                 <label>Default App Mode</label>
                 <select name="mode">
-                  <option value="basic" ${settings.mode === "basic" ? "selected" : ""}>Basic (Weekly view)</option>
-                  <option value="advanced" ${settings.mode === "advanced" ? "selected" : ""}>Advanced (Full ledger)</option>
+                  <option value="basic" ${settings.mode === "basic" ? "selected" : ""}>Basic (Clean &amp; fast)</option>
+                  <option value="advanced" ${settings.mode === "advanced" ? "selected" : ""}>Advanced (Full ledger &amp; fields)</option>
+                  <option value="analyst" ${settings.mode === "analyst" ? "selected" : ""}>Data Analyst (Every metric &amp; stat)</option>
                 </select>
+              </div>
+              <div class="form-field">
+                <label>Default Startup Page</label>
+                <select name="default_start_view">
+                  <option value="complete_overview" ${settings.default_start_view === "complete_overview" ? "selected" : ""}>Life Hub Overview</option>
+                  <option value="my_day" ${settings.default_start_view === "my_day" ? "selected" : ""}>My Day at a Glance</option>
+                  <option value="daily_checkin" ${settings.default_start_view === "daily_checkin" ? "selected" : ""}>Daily Check-In</option>
+                  <option value="overview" ${settings.default_start_view === "overview" ? "selected" : ""}>Finance Dashboard</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label>Data Analyst Layout Density</label>
+                <select name="analyst_density">
+                  <option value="compact" ${settings.analyst_density !== "comfortable" ? "selected" : ""}>Compact (High density)</option>
+                  <option value="comfortable" ${settings.analyst_density === "comfortable" ? "selected" : ""}>Comfortable</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label>Daily Check-In Reminder Time</label>
+                <input type="time" name="checkin_reminder_time" value="${esc(settings.checkin_reminder_time || "20:00")}" />
+              </div>
+              <div class="form-field">
+                <label>Daily Water Goal (oz)</label>
+                <input type="number" step="4" name="checkin_water_goal_oz" value="${esc(settings.checkin_water_goal_oz || "80")}" />
+              </div>
+              <div class="form-field">
+                <label>Daily Steps Goal</label>
+                <input type="number" step="500" name="checkin_steps_goal" value="${esc(settings.checkin_steps_goal || "8000")}" />
+              </div>
+              <div class="form-field">
+                <label>Daily Sleep Goal (hrs)</label>
+                <input type="number" step="0.5" name="checkin_sleep_goal_hrs" value="${esc(settings.checkin_sleep_goal_hrs || "7.5")}" />
               </div>
               <div class="form-field">
                 <label>Theme</label>
@@ -1980,6 +2018,80 @@ window.PulseViews = (function () {
                     .join("")
                 : `<div class="muted" style="font-size:12.5px">No category budgets set yet.</div>`
             }
+          </div>
+        </div>
+        `
+          : tab === "finance"
+          ? `
+        <div class="grid g-2">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Subscriptions, Credit &amp; Alert Preferences</div></div>
+            <form id="settings-form" class="form-grid">
+              <div class="form-field full">
+                <label class="checkbox-row"><input type="checkbox" name="auto_process_subscriptions" ${settings.auto_process_subscriptions !== "false" ? "checked" : ""} /> Automatically pull due auto-pay subscriptions &amp; bills (startup + hourly)</label>
+              </div>
+              <div class="form-field">
+                <label>Target Credit Score</label>
+                <input type="number" min="300" max="850" name="credit_target_score" value="${esc(settings.credit_target_score || "750")}" />
+              </div>
+              <div class="form-field">
+                <label>Target Utilization (%)</label>
+                <input type="number" step="1" min="1" max="100" name="credit_util_target_pct" value="${esc(settings.credit_util_target_pct || "10")}" />
+              </div>
+              <div class="form-field">
+                <label>Credit Score Check-In Reminder (days)</label>
+                <input type="number" min="7" max="180" name="credit_checkin_days" value="${esc(settings.credit_checkin_days || "30")}" />
+              </div>
+              <div class="form-field">
+                <label>Weekly Spending Budget (\$)</label>
+                <input type="number" step="10" name="weekly_spending_budget" value="${esc(settings.weekly_spending_budget || "500")}" />
+              </div>
+              <div class="form-field full" style="align-items:flex-end">
+                <button type="submit" class="btn btn-primary">Save Finance &amp; Credit Settings</button>
+              </div>
+            </form>
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">Quick Navigation</div></div>
+            <div class="list-row"><div><div class="list-title">Subscriptions &amp; Bills</div><div class="list-sub">Manage auto-pay items, splits &amp; charge history</div></div><button class="btn btn-ghost btn-sm" data-nav="subscriptions">Open →</button></div>
+            <div class="list-row"><div><div class="list-title">Credit Monitoring</div><div class="list-sub">Log Equifax / Experian / TransUnion scores &amp; paydown targets</div></div><button class="btn btn-ghost btn-sm" data-nav="credit">Open →</button></div>
+            <div class="list-row"><div><div class="list-title">Accounts &amp; Debts</div><div class="list-sub">Credit limits, APRs, due days &amp; loan balances</div></div><button class="btn btn-ghost btn-sm" data-nav="accounts">Open →</button></div>
+          </div>
+        </div>
+        `
+          : tab === "integrations"
+          ? `
+        <div class="grid g-2">
+          <div class="card">
+            <div class="card-header"><div class="card-title">⌚ Garmin Connect Direct Sync</div><button class="btn btn-ghost btn-sm" data-nav="running" data-subtab="import">Configure →</button></div>
+            <form id="settings-form" class="form-grid">
+              <div class="form-field full">
+                <label class="checkbox-row"><input type="checkbox" name="garmin_auto_sync" ${settings.garmin_auto_sync === "true" ? "checked" : ""} /> Auto-sync Garmin Connect once per day</label>
+              </div>
+              <div class="form-field full">
+                <label class="checkbox-row"><input type="checkbox" name="garmin_sync_wellness" ${settings.garmin_sync_wellness !== "false" ? "checked" : ""} /> Also sync daily steps &amp; sleep to Wellness</label>
+              </div>
+              <div class="form-field">
+                <label>Lookback Window (days)</label>
+                <input type="number" min="1" max="365" name="garmin_lookback_days" value="${esc(settings.garmin_lookback_days || "14")}" />
+              </div>
+              <div class="form-field">
+                <label>Last Sync Status</label>
+                <input value="${esc(settings.garmin_last_status || "Never synced")}" disabled />
+              </div>
+              <div class="form-field full">
+                <div class="muted" style="font-size:12px">Passwords are never stored — OAuth session tokens stay locally in <code>data/garmin_tokens/</code>. Windows installer: <code>setup-garmin.bat</code>.</div>
+              </div>
+              <div class="form-field full" style="align-items:flex-end">
+                <button type="submit" class="btn btn-primary">Save Integration Settings</button>
+              </div>
+            </form>
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">↗ Stock Prices &amp; Desktop Shell</div></div>
+            <div class="list-row"><div><div class="list-title">Daily Stock / Crypto Auto-Fetch</div><div class="list-sub">Zero API key via Yahoo Finance (${settings.auto_fetch_stock_prices !== "false" ? "ON" : "OFF"})</div></div><button class="btn btn-ghost btn-sm" data-nav="investments">Open →</button></div>
+            <div class="list-row"><div><div class="list-title">Standalone Electron App</div><div class="list-sub">Runs natively with no browser tabs via <code>run.sh</code> or Chromium <code>--app=</code> fallback</div></div><span class="badge badge-green">Ready</span></div>
+            <div class="list-row"><div><div class="list-title">Local Database</div><div class="list-sub"><code>${esc(diag.db_path || "data/pulse_finance.db")}</code></div></div><span class="badge badge-neutral">${esc(diag.db_size_kb || 0)} KB</span></div>
           </div>
         </div>
         `
@@ -2066,7 +2178,7 @@ window.PulseViews = (function () {
             <input type="file" id="restore-backup-input" accept=".json" class="hidden" />
             <a class="btn btn-ghost btn-sm" href="/api/export/transactions.csv">⇩ Export Transactions CSV</a>
           </div>
-          <div class="muted mt-12" style="font-size:12px">Your <code>.json</code> backup saves <strong>all 26 tables</strong> (settings, accounts, jobs, goals, school, notes, vehicles, upkeep, appointments, Spark logs, paystubs, stock price history, transactions, rules &amp; budgets).</div>
+          <div class="muted mt-12" style="font-size:12px">Your <code>.json</code> backup saves <strong>all ${Object.keys(tableCounts).length || 39} tables</strong> (settings, accounts, subscriptions, credit scores, daily check-ins, jobs, goals, school, assignments, shifts, notes, vehicles, upkeep, appointments, disc golf, wellness, running, Spark logs, paystubs, stock history, transactions, rules &amp; budgets).</div>
           <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle)">
             <button class="btn btn-ghost btn-sm" id="btn-load-demo">↻ Load Sample Data</button>
             <button class="btn btn-danger btn-sm" id="btn-wipe-data">✕ Clear All Data &amp; Start Fresh</button>
@@ -2145,7 +2257,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.6.0")} (schema v${esc(diag.schema_version || 6)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.14.0")} (schema v${esc(diag.schema_version || 11)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -2994,6 +3106,7 @@ window.PulseViews = (function () {
     ["disc_golf", "Disc Golf", "#a78bfa"],
     ["wellness", "Wellness", "#14b8a6"],
     ["running", "Running", "#ff5000"],
+    ["credit", "Credit Scores", "#38bdf8"],
   ];
 
   function renderCalendar(data, state) {
@@ -3117,11 +3230,11 @@ window.PulseViews = (function () {
           </div>
         </div>
         <div class="hub-quick-actions">
+          <button class="btn btn-primary btn-sm" data-nav="daily_checkin">✓ Daily Check-In</button>
+          <button class="btn btn-ghost btn-sm" data-nav="my_day">☀ My Day</button>
           <button class="btn btn-ghost btn-sm" data-action="add-tx">+ Transaction</button>
           ${data.subscriptions ? `<button class="btn btn-ghost btn-sm" data-action="add-sub">+ Sub / Bill</button>` : ""}
           ${data.assignments ? `<button class="btn btn-ghost btn-sm" data-action="add-assignment">+ Assignment</button>` : ""}
-          ${data.running ? `<button class="btn btn-ghost btn-sm" data-action="add-run">+ Run</button>` : ""}
-          ${data.notes ? `<button class="btn btn-ghost btn-sm" data-action="add-note">+ Note</button>` : ""}
         </div>
       </div>
 
@@ -3426,6 +3539,40 @@ window.PulseViews = (function () {
                     </div>`
                   )
                   .join("")}
+              </div>`
+            : ""
+        }
+
+        ${
+          data.credit
+            ? `<div class="card">
+                <div class="card-header">
+                  <div class="card-title">★ Credit Monitoring</div>
+                  <button class="link-btn" data-nav="credit">Details →</button>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">
+                  <div class="score-big" style="color:${esc(data.credit.summary.band_color)}">${data.credit.summary.avg_score ?? "—"}</div>
+                  <span class="badge badge-neutral">${esc(data.credit.summary.band)} • Util ${data.credit.summary.live_util_pct}%</span>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:12px" class="muted">
+                  <span>EXP: <strong>${data.credit.bureaus.experian.score ?? "—"}</strong></span>
+                  <span>EQ: <strong>${data.credit.bureaus.equifax.score ?? "—"}</strong></span>
+                  <span>TU: <strong>${data.credit.bureaus.transunion.score ?? "—"}</strong></span>
+                </div>
+              </div>`
+            : ""
+        }
+
+        ${
+          data.daily_checkin || data.my_day
+            ? `<div class="card">
+                <div class="card-header">
+                  <div class="card-title">☀ Today &amp; Check-In</div>
+                  <button class="link-btn" data-nav="my_day">My Day →</button>
+                </div>
+                ${data.my_day ? `<div class="list-row"><span class="muted">Items left today</span><strong class="num ${data.my_day.summary.overdue_count > 0 ? "neg" : ""}">${data.my_day.summary.items_left}${data.my_day.summary.overdue_count ? ` (${data.my_day.summary.overdue_count} overdue)` : ""}</strong></div>` : ""}
+                ${data.daily_checkin ? `<div class="list-row"><span class="muted">Check-In streak</span><strong class="pos num">${data.daily_checkin.streak_days}d (${data.daily_checkin.completion_pct}% today)</strong></div>` : ""}
+                <div style="margin-top:10px"><button class="btn btn-primary btn-sm" data-nav="daily_checkin" style="width:100%;justify-content:center">✓ Open Daily Check-In</button></div>
               </div>`
             : ""
         }
@@ -4625,7 +4772,401 @@ window.PulseViews = (function () {
   }
 
   /* =====================================================
-   * 20. CHANGELOG (All Previous Updates)
+   * 20. CREDIT MONITORING (Manual Bureau Tracking & Util)
+   * ===================================================== */
+  function renderCredit(data, state) {
+    const s = data.summary || {};
+    const b = data.bureaus || {};
+    const pt = data.paydown_targets || {};
+    const cards = data.cards || [];
+    const scores = data.scores || [];
+    const lf = data.latest_factors;
+    const bureauSel = state.creditBureau || "average";
+
+    return `
+      <div class="card mb-16">
+        <div class="card-header" style="margin-bottom:0;flex-wrap:wrap;gap:10px">
+          <div>
+            <div class="card-title">Credit Score Monitoring (Manual)</div>
+            <div class="card-subtitle">Track Experian, Equifax &amp; TransUnion scores over time + live utilization pulled from your credit card accounts</div>
+          </div>
+          <button class="btn btn-primary btn-sm" data-action="add-credit">+ Log Score</button>
+        </div>
+      </div>
+
+      ${s.is_stale ? `<div class="card mb-16" style="border-color:rgba(245,185,66,0.45);background:var(--amber-soft);padding:12px 16px;font-size:12.5px"><strong>⏰ Check-in reminder:</strong> ${s.latest_date ? `Last bureau score was logged ${s.days_since_update} days ago (target: every ${s.checkin_interval_days} days).` : "Log your first credit score from Experian, Credit Karma, Discover, or your bank app!"}</div>` : ""}
+
+      <div class="grid g-4 mb-16">
+        <div class="bureau-card">
+          <div class="kpi-label"><span>Average Score</span><span class="badge" style="background:${esc(s.band_color)}22;color:${esc(s.band_color)}">${esc(s.band)}</span></div>
+          <div class="score-big" style="color:${esc(s.band_color)};margin:6px 0">${s.avg_score ?? "—"}</div>
+          <div class="muted" style="font-size:12px">${s.points_to_target !== null ? `${s.points_to_target} pts to ${s.target_score} goal` : `Goal: ${s.target_score}`} • Spread: ${s.spread} pts</div>
+        </div>
+        ${["experian", "equifax", "transunion"].map((k) => {
+          const br = b[k] || {};
+          return `<div class="bureau-card">
+            <div class="kpi-label"><span>${esc(br.label || k)}</span>${br.score ? `<span class="badge ${br.delta > 0 ? "badge-green" : br.delta < 0 ? "badge-red" : "badge-neutral"}">${br.delta > 0 ? "+" : ""}${br.delta}</span>` : ""}</div>
+            <div class="score-big" style="color:${esc(br.color || "#656f78")};margin:6px 0">${br.score ?? "—"}</div>
+            <div class="muted" style="font-size:11.5px">${br.score ? `${esc(br.model)} • ${esc(br.date)}` : "Not yet logged"}</div>
+          </div>`;
+        }).join("")}
+      </div>
+
+      <div class="grid g-2 mb-16">
+        <div class="card">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div class="card-title">Score Trend Over Time</div>
+            <div class="subtabs">
+              ${[["average", "Avg"], ["experian", "Experian"], ["equifax", "Equifax"], ["transunion", "TransUnion"]]
+                .map(([k, lbl]) => `<button class="subtab-btn ${bureauSel === k ? "active" : ""}" data-credit-bureau="${k}">${lbl}</button>`)
+                .join("")}
+            </div>
+          </div>
+          <div class="chart-box" style="height:230px"><canvas id="chart-credit-trend"></canvas></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div><div class="card-title">Live Utilization &amp; Paydown Simulator</div><div class="card-subtitle">Synced automatically from your active Credit Card accounts</div></div>
+            <span class="badge ${s.live_util_pct <= 10 ? "badge-green" : s.live_util_pct <= 30 ? "badge-amber" : "badge-red"}">${s.live_util_pct}% used</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px">
+            <span>Balance: <strong class="num">${money(s.total_cc_balance)}</strong></span>
+            <span>Limit: <strong class="num">${money(s.total_cc_limit)}</strong></span>
+          </div>
+          <div class="progress-bar" style="height:10px;margin-bottom:14px"><div class="progress-fill" style="width:${Math.min(100, s.live_util_pct)}%;background:${s.live_util_pct <= 10 ? "var(--green)" : s.live_util_pct <= 30 ? "#f5b942" : "var(--red)"}"></div></div>
+          <div class="grid g-3" style="gap:8px;margin-bottom:14px">
+            <div class="analyst-stat"><div class="k">To hit 30%</div><div class="v">${pt.to_30 > 0 ? money(pt.to_30) : "✓ Done"}</div></div>
+            <div class="analyst-stat"><div class="k">To hit 10%</div><div class="v">${pt.to_10 > 0 ? money(pt.to_10) : "✓ Done"}</div></div>
+            <div class="analyst-stat"><div class="k">To hit 1%</div><div class="v">${pt.to_1 > 0 ? money(pt.to_1) : "✓ Done"}</div></div>
+          </div>
+          ${cards.map((c) => `<div class="list-row"><div><div class="list-title">${esc(c.name)}</div><div class="list-sub">${money(c.balance)} / ${money(c.credit_limit)} • APR ${c.apr || 0}%</div></div><strong class="num ${c.util_pct <= 10 ? "pos" : c.util_pct > 30 ? "neg" : ""}">${c.util_pct}%</strong></div>`).join("") || `<div class="muted" style="font-size:12.5px">Add credit cards in Accounts &amp; Debts to see live utilization.</div>`}
+        </div>
+      </div>
+
+      ${lf ? `<div class="card mb-16">
+        <div class="card-header"><div class="card-title">Latest Credit Factors (${esc(lf.date)})</div></div>
+        <div class="analyst-stat-grid">
+          <div class="analyst-stat"><div class="k">Payment History</div><div class="v pos">${lf.payment_history_pct !== null ? `${lf.payment_history_pct}%` : "—"}</div></div>
+          <div class="analyst-stat"><div class="k">Hard Inquiries</div><div class="v">${lf.hard_inquiries ?? "—"}</div></div>
+          <div class="analyst-stat"><div class="k">Open Accounts</div><div class="v">${lf.open_accounts ?? "—"}</div></div>
+          <div class="analyst-stat"><div class="k">Oldest Account</div><div class="v">${lf.oldest_age_months ? `${Math.floor(lf.oldest_age_months / 12)}y ${lf.oldest_age_months % 12}m` : "—"}</div></div>
+          <div class="analyst-stat"><div class="k">Derogatory Marks</div><div class="v ${(lf.derogatory_marks || 0) > 0 ? "neg" : "pos"}">${lf.derogatory_marks ?? 0}</div></div>
+        </div>
+      </div>` : ""}
+
+      <div class="card">
+        <div class="card-header"><div class="card-title">Score History (${scores.length})</div></div>
+        ${scores.length ? `<div class="table-wrap"><table>
+          <thead><tr><th>Date</th><th>Bureau</th><th class="right">Score</th><th>Model</th><th>Source</th><th class="right">Util %</th><th>Notes</th><th></th></tr></thead>
+          <tbody>
+            ${scores.map((r) => {
+              const bcol = r.score >= 740 ? "var(--green)" : r.score >= 670 ? "#38bdf8" : r.score >= 580 ? "#f5b942" : "var(--red)";
+              return `<tr>
+                <td class="muted num">${esc(r.date)}</td>
+                <td><strong style="text-transform:capitalize">${esc(r.bureau)}</strong></td>
+                <td class="right num"><strong style="color:${bcol};font-size:15px">${r.score}</strong></td>
+                <td class="muted">${esc(r.model)}</td>
+                <td class="muted">${esc(r.source || "—")}</td>
+                <td class="right num muted">${r.utilization_pct !== null ? `${r.utilization_pct}%` : "—"}</td>
+                <td class="muted" style="font-size:12px">${esc(r.notes || "")}</td>
+                <td class="right" style="white-space:nowrap">
+                  <button class="link-btn" data-edit-credit="${r.id}" style="margin-right:6px">Edit</button>
+                  <button class="link-btn danger" data-del-credit="${r.id}">×</button>
+                </td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table></div>` : `<div class="empty-state">No credit scores logged yet. Click <strong>+ Log Score</strong> to start tracking!</div>`}
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 21. MY DAY AT A GLANCE (Calm Daily Sheet)
+   * ===================================================== */
+  function renderMyDay(data) {
+    const s = data.summary || {};
+    return `
+      <div class="hub-banner" style="margin-bottom:16px">
+        <div>
+          <div class="hub-greeting">☀ ${esc(data.day_label)}</div>
+          <div class="hub-sub">${s.items_left} item(s) due or scheduled today${s.overdue_count ? ` • <strong class="neg">${s.overdue_count} overdue</strong>` : " • Nothing overdue 🎉"}</div>
+        </div>
+        <div class="hub-quick-actions">
+          <button class="btn btn-primary btn-sm" data-nav="daily_checkin">✓ Start Daily Check-In</button>
+          <button class="btn btn-ghost btn-sm" data-action="add-tx">+ Transaction</button>
+          <button class="btn btn-ghost btn-sm" data-nav="calendar">📅 Calendar</button>
+        </div>
+      </div>
+
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card"><div class="kpi-label">Items Left Today</div><div class="kpi-value num ${s.overdue_count > 0 ? "neg" : ""}">${s.items_left}</div><div class="kpi-meta">${s.overdue_count} overdue</div></div>
+        <div class="kpi-card"><div class="kpi-label">Today's Spending</div><div class="kpi-value neg num">${money(s.today_spending)}</div><div class="kpi-meta">${s.tx_count} transaction(s) logged</div></div>
+        <div class="kpi-card"><div class="kpi-label">Today's Income</div><div class="kpi-value pos num">${money(s.today_income)}</div><div class="kpi-meta">Net: ${money(s.today_net, true)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Activity Logged</div><div class="kpi-value num">${s.activity_count}</div><div class="kpi-meta">${data.wellness_today ? "Wellness checked in ✓" : "No wellness log yet"}</div></div>
+      </div>
+
+      <div class="grid g-2 mb-16">
+        <div class="card">
+          <div class="card-header"><div class="card-title">↻ Bills, Subscriptions &amp; Debt Due</div><button class="link-btn" data-nav="subscriptions">All →</button></div>
+          ${data.bills_due.length ? data.bills_due.map((b) => `<div class="list-row">
+            <div><div class="list-title">${esc(b.title)}</div><div class="list-sub">${esc(b.account)} • ${b.auto_deduct ? "Auto-Pay" : "Manual"}${b.overdue ? ` • <span class="neg">${Math.abs(b.days_until)}d overdue</span>` : " • Due today"}</div></div>
+            <div style="display:flex;align-items:center;gap:8px"><strong class="num neg">${money(b.amount)}</strong>${b.kind === "subscription" ? `<button class="btn btn-ghost btn-sm" data-quick-pay-sub="${b.id}">Pay</button>` : `<button class="btn btn-ghost btn-sm" data-nav="accounts">Open</button>`}</div>
+          </div>`).join("") : `<div class="muted" style="font-size:13px">No bills or subscriptions due today!</div>`}
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">◴ Work Shifts Today</div><button class="link-btn" data-nav="work_schedule">Schedule →</button></div>
+          ${data.shifts_today.length ? data.shifts_today.map((sh) => `<div class="list-row">
+            <div class="list-left"><span style="width:9px;height:9px;border-radius:50%;background:${esc(sh.job_color)}"></span><div><div class="list-title">${esc(sh.job_name)}</div><div class="list-sub">${esc(sh.start_time)}–${esc(sh.end_time)} (${sh.hours}h) • ${esc(sh.status)}</div></div></div>
+            <strong class="num pos">${money(sh.est_gross)}</strong>
+          </div>`).join("") : `<div class="muted" style="font-size:13px">No work shifts scheduled today.</div>`}
+          ${data.shifts_tomorrow.length ? `<div class="muted" style="font-size:11.5px;margin-top:10px;padding-top:8px;border-top:1px solid var(--border-subtle)">Tomorrow (${esc(data.tomorrow_label)}): ${data.shifts_tomorrow.map((s) => `${esc(s.job_name)} ${esc(s.start_time)}–${esc(s.end_time)}`).join(", ")}</div>` : ""}
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">☑ Assignments Due</div><button class="link-btn" data-nav="assignments">All →</button></div>
+          ${data.assignments_due.length ? data.assignments_due.map((a) => `<div class="list-row">
+            <div class="list-left"><input type="checkbox" data-toggle-assign="${a.id}" style="width:16px;height:16px;accent-color:var(--green);cursor:pointer" /><div><div class="list-title">${esc(a.title)}</div><div class="list-sub">${esc(a.course_code)} • ${esc(a.priority)} priority</div></div></div>
+            <span class="badge ${a.is_overdue ? "badge-red" : "badge-amber"}">${a.is_overdue ? `${Math.abs(a.days_left)}d late` : "Today"}</span>
+          </div>`).join("") : `<div class="muted" style="font-size:13px">No assignments due today!</div>`}
+          ${data.assignments_tomorrow.length ? `<div class="muted" style="font-size:11.5px;margin-top:10px;padding-top:8px;border-top:1px solid var(--border-subtle)">Tomorrow: ${data.assignments_tomorrow.map((a) => esc(a.title)).join(", ")}</div>` : ""}
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">◷ Appointments, Upkeep &amp; Auto</div><button class="link-btn" data-nav="schedule">Schedule →</button></div>
+          ${[
+            ...data.appointments.map((ap) => `<div class="list-row"><div><div class="list-title">📅 ${esc(ap.title)}</div><div class="list-sub">${esc(ap.date)} ${esc(ap.time || "")} ${esc(ap.location || "")}</div></div><span class="badge badge-blue">${ap.days_until === 0 ? "Today" : `in ${ap.days_until}d`}</span></div>`),
+            ...data.upkeep_due.map((u) => `<div class="list-row"><div><div class="list-title">🧹 ${esc(u.title)}</div><div class="list-sub">${esc(u.interval_label)}</div></div><span class="badge badge-red">${u.days_left < 0 ? `${Math.abs(u.days_left)}d late` : "Today"}</span></div>`),
+            ...data.vehicle_alerts.map((v) => `<div class="list-row"><div><div class="list-title">🚗 ${esc(v.vehicle_name)}: ${esc(v.name)}</div><div class="list-sub">Vehicle maintenance overdue</div></div><span class="badge badge-red">Overdue</span></div>`),
+          ].join("") || `<div class="muted" style="font-size:13px">All caught up on appointments, upkeep &amp; vehicles!</div>`}
+        </div>
+      </div>
+
+      <div class="grid g-2">
+        <div class="card">
+          <div class="card-header"><div class="card-title">⇄ Today's Transactions (${data.transactions_today.length})</div><button class="btn btn-ghost btn-sm" data-action="add-tx">+ Add</button></div>
+          ${data.transactions_today.length ? data.transactions_today.map((t) => `<div class="list-row"><div><div class="list-title">${esc(t.merchant || t.description)}</div><div class="list-sub">${esc(t.category)} • ${esc(t.account_name || "No account")}</div></div><strong class="num ${t.type === "income" || t.type === "deposit" || t.type === "refund" ? "pos" : "neg"}">${t.type === "income" || t.type === "deposit" || t.type === "refund" ? "+" : "-"}${money(t.amount)}</strong></div>`).join("") : `<div class="muted" style="font-size:13px">No transactions logged yet today.</div>`}
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">♥ Today's Movement &amp; Wellness</div><button class="btn btn-ghost btn-sm" data-action="add-workout">+ Workout</button></div>
+          ${[
+            ...data.runs_today.map((r) => `<div class="list-row"><div><div class="list-title">🏃 ${esc(r.title)}</div><div class="list-sub">${esc(r.pace_str)} • ${esc(r.duration_str)}</div></div><strong class="num">${r.distance_mi.toFixed(2)} mi</strong></div>`),
+            ...data.workouts_today.map((w) => `<div class="list-row"><div><div class="list-title">💪 ${esc(w.title)}</div><div class="list-sub">${esc(w.workout_type)} • ${esc(w.intensity)}</div></div><strong class="num">${w.duration_mins}m</strong></div>`),
+          ].join("") || `<div class="muted" style="font-size:13px">No workouts or runs logged yet today.</div>`}
+        </div>
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 22. DAILY CHECK-IN (Fast End-of-Day Logging Hub)
+   * ===================================================== */
+  function renderDailyCheckin(data, state) {
+    const c = data.checkin || {};
+    const w = data.wellness || {};
+    const g = data.goals || {};
+    const ch = data.checks || {};
+    const md = data.my_day || {};
+    const accounts = state.accounts || [];
+    const cats = (state.meta && state.meta.categories) || ["Groceries", "Dining & Fast Food", "Gas & Fuel", "Shopping & Retail", "Other"];
+
+    return `
+      <div class="card mb-16">
+        <div class="card-header" style="margin-bottom:10px;flex-wrap:wrap;gap:10px">
+          <div>
+            <div class="card-title">✓ Daily Check-In — ${esc(data.day_label)}</div>
+            <div class="card-subtitle">Just got home? Wrap up spending, wellness, workouts, bills &amp; reflection in one fast stop</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <input type="date" id="checkin-date-picker" value="${esc(data.date)}" class="input" style="width:auto" />
+            <span class="badge badge-green">🔥 ${data.streak_days}d streak</span>
+            <span class="badge ${data.completion_pct === 100 ? "badge-green" : "badge-blue"}">${data.completion_pct}% complete</span>
+          </div>
+        </div>
+        <div class="progress-bar" style="height:8px;margin-bottom:12px"><div class="progress-fill" style="width:${data.completion_pct}%;background:var(--green)"></div></div>
+        <div class="checkin-checklist">
+          ${[
+            ["wellness", "Wellness & Habits"],
+            ["transactions", "Transactions"],
+            ["activity", "Workout / Run"],
+            ["bills", "Due Bills"],
+            ["assignments", "Assignments"],
+            ["reflection", "Reflection"],
+          ].map(([k, lbl]) => `<div class="checkin-step ${ch[k] ? "done" : ""}"><span class="dot">${ch[k] ? "✓" : "•"}</span><span>${lbl}</span></div>`).join("")}
+        </div>
+      </div>
+
+      <div class="grid g-2 mb-16">
+        <!-- Quick Transaction Logger -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">1. Quick Transaction Log (${md.transactions_today.length} today)</div>
+            <span class="muted num" style="font-size:12px">Net: ${money(md.summary.today_net, true)}</span>
+          </div>
+          <form id="checkin-tx-form" class="form-grid" style="margin-bottom:12px">
+            <div class="form-field"><label>What / Merchant</label><input name="merchant" placeholder="e.g. Chipotle, Shell Gas" required /></div>
+            <div class="form-field"><label>Amount (\$)</label><input type="number" step="0.01" min="0.01" name="amount" placeholder="12.50" required /></div>
+            <div class="form-field"><label>Type</label>
+              <select name="type"><option value="expense">Expense</option><option value="income">Income</option><option value="payment">Payment</option><option value="deposit">Deposit</option></select>
+            </div>
+            <div class="form-field"><label>Category</label>
+              <select name="category">${cats.map((ct) => `<option value="${esc(ct)}">${esc(ct)}</option>`).join("")}</select>
+            </div>
+            <div class="form-field"><label>Account</label>
+              <select name="account_id"><option value="">— Optional —</option>${accounts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select>
+            </div>
+            <div class="form-field" style="display:flex;align-items:flex-end">
+              <button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">+ Log Transaction</button>
+            </div>
+          </form>
+          ${md.transactions_today.slice(0, 5).map((t) => `<div class="list-row"><div><div class="list-title">${esc(t.merchant || t.description)}</div><div class="list-sub">${esc(t.category)} • ${esc(t.account_name || "—")}</div></div><strong class="num ${t.type === "income" || t.type === "deposit" ? "pos" : "neg"}">${t.type === "income" || t.type === "deposit" ? "+" : "-"}${money(t.amount)}</strong></div>`).join("")}
+        </div>
+
+        <!-- Quick Actions: Workout / Run / Bills / Assignments -->
+        <div class="card">
+          <div class="card-header"><div class="card-title">2. Activity, Bills &amp; Tasks</div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+            <button class="btn btn-ghost btn-sm" data-action="add-workout">+ Log Workout</button>
+            <button class="btn btn-ghost btn-sm" data-action="add-run">+ Log Run</button>
+            <button class="btn btn-ghost btn-sm" data-action="add-spark">+ Spark Entry</button>
+            <button class="btn btn-ghost btn-sm" data-action="add-note">+ Quick Note</button>
+          </div>
+          ${md.bills_due.length ? `<div style="margin-bottom:10px"><div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">DUE BILLS / SUBS</div>${md.bills_due.map((b) => `<div class="list-row"><span>${esc(b.title)} <strong class="num neg">${money(b.amount)}</strong></span>${b.kind === "subscription" ? `<button class="btn btn-ghost btn-sm" data-quick-pay-sub="${b.id}">Pay</button>` : `<button class="btn btn-ghost btn-sm" data-nav="accounts">Pay</button>`}</div>`).join("")}</div>` : `<div class="muted" style="font-size:12.5px;margin-bottom:10px">✓ No bills or subscriptions due today.</div>`}
+          ${md.assignments_due.length ? `<div><div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">DUE ASSIGNMENTS</div>${md.assignments_due.map((a) => `<div class="list-row"><div class="list-left"><input type="checkbox" data-toggle-assign="${a.id}" style="width:16px;height:16px;accent-color:var(--green);cursor:pointer" /><span>${esc(a.title)}</span></div><span class="badge badge-red">${a.is_overdue ? "Late" : "Today"}</span></div>`).join("")}</div>` : `<div class="muted" style="font-size:12.5px">✓ No assignments due today.</div>`}
+        </div>
+      </div>
+
+      <!-- Unified Wellness + Reflection Form -->
+      <div class="card mb-16">
+        <div class="card-header">
+          <div><div class="card-title">3. Wellness, Habits &amp; Evening Reflection</div><div class="card-subtitle">Goals: ${g.water_oz} oz water • ${Number(g.steps).toLocaleString()} steps • ${g.sleep_hrs}h sleep</div></div>
+        </div>
+        <form id="checkin-save-form" class="form-grid">
+          <div class="form-field"><label>Sleep (hrs)</label><input type="number" step="0.25" name="sleep_hours" value="${w.sleep_hours ?? ""}" placeholder="${g.sleep_hrs}" /></div>
+          <div class="form-field"><label>Water (oz)</label><input type="number" name="water_oz" value="${w.water_oz ?? ""}" placeholder="${g.water_oz}" /></div>
+          <div class="form-field"><label>Steps</label><input type="number" name="steps" value="${w.steps ?? ""}" placeholder="${g.steps}" /></div>
+          <div class="form-field"><label>Weight (lbs, optional)</label><input type="number" step="0.1" name="weight_lbs" value="${w.weight_lbs ?? ""}" /></div>
+          <div class="form-field"><label>Energy (1–5)</label><input type="number" min="1" max="5" name="energy" value="${w.energy ?? ""}" /></div>
+          <div class="form-field"><label>Mood (1–5)</label><input type="number" min="1" max="5" name="mood" value="${w.mood ?? ""}" /></div>
+          <div class="form-field"><label>Soreness (1–5)</label><input type="number" min="1" max="5" name="soreness" value="${w.soreness ?? ""}" /></div>
+          <div class="form-field"><label>Overall Day Vibe</label>
+            <select name="mood_label">
+              ${["", "great", "good", "okay", "stressed", "tired"].map((v) => `<option value="${v}" ${c.mood_label === v ? "selected" : ""}>${v ? v[0].toUpperCase() + v.slice(1) : "— Pick —"}</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-field full"><label>Highlight / Win of the Day</label><input name="highlight" value="${esc(c.highlight || "")}" placeholder="What went well today?" /></div>
+          <div class="form-field full"><label>Quick Reflection / Notes</label><textarea name="reflection" rows="2" placeholder="Anything to remember for tomorrow?">${esc(c.reflection || "")}</textarea></div>
+          <div class="form-field full" style="display:flex;gap:18px;flex-wrap:wrap">
+            <label class="checkbox-row"><input type="checkbox" name="tx_reviewed" ${c.tx_reviewed ? "checked" : ""} /> Reviewed today's spending</label>
+            <label class="checkbox-row"><input type="checkbox" name="bills_reviewed" ${c.bills_reviewed ? "checked" : ""} /> Checked due bills</label>
+            <label class="checkbox-row"><input type="checkbox" name="assignments_reviewed" ${c.assignments_reviewed ? "checked" : ""} /> Checked school/tasks</label>
+          </div>
+          <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+            <button type="submit" class="btn btn-ghost">Save Progress</button>
+            <button type="submit" data-complete="1" class="btn btn-primary">✓ Complete Check-In</button>
+          </div>
+        </form>
+      </div>
+
+      ${(data.history || []).length ? `<div class="card">
+        <div class="card-header"><div class="card-title">Recent Check-Ins (Last 14)</div></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Date</th><th>Vibe</th><th>Highlight</th><th>Reflection</th><th>Status</th></tr></thead>
+          <tbody>
+            ${data.history.map((h) => `<tr>
+              <td class="muted num">${esc(h.date)}</td>
+              <td style="text-transform:capitalize">${esc(h.mood_label || "—")}</td>
+              <td><strong>${esc(h.highlight || "—")}</strong></td>
+              <td class="muted" style="font-size:12px">${esc((h.reflection || "").slice(0, 80))}</td>
+              <td>${h.completed_at ? `<span class="badge badge-green">Done</span>` : `<span class="badge badge-neutral">Draft</span>`}</td>
+            </tr>`).join("")}
+          </tbody>
+        </table></div>
+      </div>` : ""}
+    `;
+  }
+
+  /* =====================================================
+   * 23. DATA ANALYST DEEP-DIVE PANEL
+   * ===================================================== */
+  function renderAnalystPanel(report) {
+    if (!report) return "";
+    const ts = report.tx_stats || {};
+    const rt = report.ratios || {};
+    const hm = report.hub_metrics || {};
+    const wp = report.weekday_pattern || [];
+    const maxWd = Math.max(1, ...wp.map((x) => x.total || 0));
+
+    return `
+      <div class="analyst-banner">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+          <div>
+            <div style="font-size:14.5px;font-weight:800;color:#38bdf8">📊 Data Analyst Mode — ${esc(report.range)} Deep Telemetry (${report.days_span}d window)</div>
+            <div class="muted" style="font-size:12px">Distribution statistics, volatility, liquidity ratios, merchant concentration (HHI), debt payoff matrix &amp; cross-hub correlations</div>
+          </div>
+          <span class="badge" style="background:rgba(56,189,248,0.18);color:#38bdf8">n = ${ts.spend_count} spend / ${ts.income_count} income</span>
+        </div>
+
+        <div class="analyst-stat-grid mb-16">
+          <div class="analyst-stat"><div class="k">Mean / Median Tx</div><div class="v">${money(ts.mean_tx)}</div><div class="s">Med ${money(ts.median_tx)} • IQR ${money(ts.iqr_tx)}</div></div>
+          <div class="analyst-stat"><div class="k">P75 / P90 / P95</div><div class="v">${money(ts.p90_tx)}</div><div class="s">P75 ${money(ts.p75_tx)} • P95 ${money(ts.p95_tx)}</div></div>
+          <div class="analyst-stat"><div class="k">Spend StdDev / Max</div><div class="v">${money(ts.stddev_tx)}</div><div class="s">Max tx ${money(ts.max_tx)}</div></div>
+          <div class="analyst-stat"><div class="k">Zero-Spend Days</div><div class="v pos">${ts.zero_spend_pct}%</div><div class="s">${ts.zero_spend_days} of ${report.days_span} days</div></div>
+          <div class="analyst-stat"><div class="k">Cash Runway</div><div class="v ${rt.runway_months >= 3 ? "pos" : "neg"}">${rt.runway_months} mo</div><div class="s">Burn ${money(ts.monthly_burn_est)}/mo</div></div>
+          <div class="analyst-stat"><div class="k">Savings Rate</div><div class="v ${ts.savings_rate_pct >= 15 ? "pos" : ts.savings_rate_pct < 0 ? "neg" : ""}">${ts.savings_rate_pct}%</div><div class="s">Income CV ${ts.income_cv_pct}%</div></div>
+          <div class="analyst-stat"><div class="k">Merchant HHI</div><div class="v">${ts.merchant_hhi}</div><div class="s">Top 5 share ${ts.top5_merchant_share_pct}%</div></div>
+          <div class="analyst-stat"><div class="k">Debt-to-Assets</div><div class="v">${rt.debt_to_assets_pct}%</div><div class="s">W-APR ${rt.weighted_apr}% • ${money(rt.monthly_interest_est)}/mo int</div></div>
+          <div class="analyst-stat"><div class="k">Sub Drag % Inc</div><div class="v">${ts.subscription_drag_pct}%</div><div class="s">${money(hm.sub_daily_cost)}/day recurring</div></div>
+          <div class="analyst-stat"><div class="k">Run Pace CV</div><div class="v">${hm.run_pace_cv_pct}%</div><div class="s">${hm.run_elev_per_mi} ft/mi • ${hm.run_weekly_streak}w streak</div></div>
+          <div class="analyst-stat"><div class="k">Sleep / Mood / Steps</div><div class="v">${hm.wellness_avg_sleep}h</div><div class="s">Mood ${hm.wellness_avg_mood}/5 • ${Number(hm.wellness_avg_steps).toLocaleString()}</div></div>
+          <div class="analyst-stat"><div class="k">Credit &amp; Util</div><div class="v">${rt.credit_avg_score ?? "—"}</div><div class="s">Util ${rt.credit_util_pct}% • Check-in ${hm.checkin_streak_days}d</div></div>
+        </div>
+
+        <div class="grid g-2" style="gap:12px">
+          <div class="card" style="padding:12px">
+            <div style="font-size:12.5px;font-weight:700;margin-bottom:8px">Weekday Spending Profile</div>
+            ${wp.map((d) => `<div style="display:grid;grid-template-columns:36px 1fr 78px 54px;align-items:center;gap:8px;font-size:11.5px;margin-bottom:5px">
+              <span class="muted">${d.day}</span>
+              <div style="height:8px;background:var(--surface-2);border-radius:5px;overflow:hidden"><div style="height:100%;width:${((d.total / maxWd) * 100).toFixed(0)}%;background:#38bdf8;border-radius:5px"></div></div>
+              <span class="right num">${money(d.total)}</span>
+              <span class="right num muted">${d.count} tx</span>
+            </div>`).join("")}
+          </div>
+
+          <div class="card" style="padding:12px">
+            <div style="font-size:12.5px;font-weight:700;margin-bottom:8px">Debt Avalanche Priority (Highest APR First)</div>
+            ${(report.debt_avalanche || []).length ? `<div class="table-wrap"><table>
+              <thead><tr><th>Account</th><th class="right">Balance</th><th class="right">APR</th><th class="right">Est Int/mo</th></tr></thead>
+              <tbody>${report.debt_avalanche.slice(0, 6).map((d) => `<tr><td>${esc(d.name)}</td><td class="right num">${money(d.balance)}</td><td class="right num ${d.apr >= 15 ? "neg" : ""}">${d.apr}%</td><td class="right num muted">${money(d.est_interest_mo)}</td></tr>`).join("")}</tbody>
+            </table></div>` : `<div class="muted" style="font-size:12px">No active debt balances!</div>`}
+          </div>
+        </div>
+
+        <div class="grid g-2" style="gap:12px;margin-top:12px">
+          <div class="card" style="padding:12px">
+            <div style="font-size:12.5px;font-weight:700;margin-bottom:8px">6-Month Cashflow Velocity</div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Month</th><th class="right">Income</th><th class="right">Spend</th><th class="right">Net</th><th class="right">Save %</th></tr></thead>
+              <tbody>${(report.monthly_velocity || []).map((m) => `<tr><td class="muted">${esc(m.label)}</td><td class="right num pos">${money(m.income)}</td><td class="right num neg">${money(m.spend)}</td><td class="right num ${m.net >= 0 ? "pos" : "neg"}">${money(m.net, true)}</td><td class="right num">${m.savings_rate}%</td></tr>`).join("")}</tbody>
+            </table></div>
+          </div>
+
+          <div class="card" style="padding:12px">
+            <div style="font-size:12.5px;font-weight:700;margin-bottom:8px">Statistical Outliers (z &gt; 2.0)</div>
+            ${(report.outliers || []).length ? `<div class="table-wrap"><table>
+              <thead><tr><th>Date</th><th>Merchant</th><th class="right">Amount</th><th class="right">z</th></tr></thead>
+              <tbody>${report.outliers.slice(0, 6).map((o) => `<tr><td class="muted num">${esc(o.date)}</td><td>${esc(o.merchant)}</td><td class="right num neg">${money(o.amount)}</td><td class="right num">${o.z_score}σ</td></tr>`).join("")}</tbody>
+            </table></div>` : `<div class="muted" style="font-size:12px">No spending outliers detected in this window.</div>`}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 24. CHANGELOG (All Previous Updates)
    * ===================================================== */
   function renderChangelog(data) {
     const entries = data.entries || [];
@@ -4682,6 +5223,10 @@ window.PulseViews = (function () {
     renderWellness,
     renderRunning,
     renderSubscriptions,
+    renderCredit,
+    renderMyDay,
+    renderDailyCheckin,
+    renderAnalystPanel,
     renderChangelog,
     money,
     pct,

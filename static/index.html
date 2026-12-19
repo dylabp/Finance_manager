@@ -29,6 +29,14 @@
           <span class="nav-icon">✦</span>
           <span>Life Hub Overview</span>
         </button>
+        <button class="nav-item" data-view="my_day" data-section-key="my_day">
+          <span class="nav-icon">☀</span>
+          <span>My Day</span>
+        </button>
+        <button class="nav-item" data-view="daily_checkin" data-section-key="daily_checkin">
+          <span class="nav-icon">✓</span>
+          <span>Daily Check-In</span>
+        </button>
         <button class="nav-item" data-view="overview">
           <span class="nav-icon">◈</span>
           <span>Finance Dashboard</span>
@@ -51,6 +59,10 @@
         <button class="nav-item" data-view="accounts">
           <span class="nav-icon">▤</span>
           <span>Accounts &amp; Debts</span>
+        </button>
+        <button class="nav-item" data-view="credit" data-section-key="credit">
+          <span class="nav-icon">★</span>
+          <span>Credit Monitoring</span>
         </button>
         <button class="nav-item" data-view="investments" data-section-key="investments">
           <span class="nav-icon">↗</span>
@@ -175,9 +187,10 @@
         </div>
 
         <div class="topbar-right">
-          <div class="mode-toggle" id="mode-toggle" title="Default mode for views & add/edit prompts (Basic or Advanced)">
+          <div class="mode-toggle" id="mode-toggle" title="Switch view & prompt depth: Basic, Advanced, or Data Analyst">
             <button class="mode-btn active" data-mode="basic">Basic</button>
             <button class="mode-btn" data-mode="advanced">Advanced</button>
+            <button class="mode-btn" data-mode="analyst">Analyst</button>
           </div>
           <button class="icon-btn" id="btn-theme" title="Toggle dark/light theme">◐</button>
           <button class="btn btn-ghost" id="btn-quick-import">⇪ Import</button>
