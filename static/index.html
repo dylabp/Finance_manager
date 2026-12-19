@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dylan's super awesome amazing tracker</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <path d="M3 18 L9 12 L14 16 L22 6 L25 8" stroke="#00C805" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="22" cy="6" r="2.6" fill="#00C805"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">Dylan's super awesome amazing tracker</div>
+          <div class="brand-sub">Finance, Life &amp; Everything</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="nav-list">
+        <div class="nav-section">Overview</div>
+        <button class="nav-item active" data-view="complete_overview">
+          <span class="nav-icon">✦</span>
+          <span>Complete Overview</span>
+        </button>
+        <button class="nav-item" data-view="overview">
+          <span class="nav-icon">◈</span>
+          <span>Finance Dashboard</span>
+        </button>
+
+        <div class="nav-section" data-nav-group="finance">Finance</div>
+        <button class="nav-item" data-view="metrics" data-section-key="metrics">
+          <span class="nav-icon">∿</span>
+          <span>Metrics &amp; Trends</span>
+        </button>
+        <button class="nav-item" data-view="transactions">
+          <span class="nav-icon">⇄</span>
+          <span>Transactions</span>
+          <span class="nav-pill" id="nav-tx-pill">Import</span>
+        </button>
+        <button class="nav-item" data-view="accounts">
+          <span class="nav-icon">▤</span>
+          <span>Accounts &amp; Debts</span>
+        </button>
+        <button class="nav-item" data-view="investments" data-section-key="investments">
+          <span class="nav-icon">↗</span>
+          <span>IRAs &amp; Stocks</span>
+        </button>
+        <button class="nav-item" data-view="goals" data-section-key="goals">
+          <span class="nav-icon">◎</span>
+          <span>Goals</span>
+        </button>
+
+        <div class="nav-section" data-nav-group="income">Income &amp; Taxes</div>
+        <button class="nav-item" data-view="spark" data-section-key="spark">
+          <span class="nav-icon">⚡</span>
+          <span>Walmart Spark</span>
+        </button>
+        <button class="nav-item" data-view="paystubs" data-section-key="paystubs">
+          <span class="nav-icon">◫</span>
+          <span id="nav-job-label">Jobs &amp; Paystubs</span>
+        </button>
+        <button class="nav-item" data-view="work_schedule" data-section-key="work_schedule">
+          <span class="nav-icon">◴</span>
+          <span>Work Schedule</span>
+        </button>
+        <button class="nav-item" data-view="taxes" data-section-key="taxes">
+          <span class="nav-icon">§</span>
+          <span>Taxes</span>
+        </button>
+
+        <div class="nav-section" data-nav-group="school">School</div>
+        <button class="nav-item" data-view="school" data-section-key="school">
+          <span class="nav-icon">🎓</span>
+          <span>School &amp; Semesters</span>
+        </button>
+        <button class="nav-item" data-view="assignments" data-section-key="assignments">
+          <span class="nav-icon">☑</span>
+          <span>Assignments</span>
+        </button>
+
+        <div class="nav-section" data-nav-group="misc">Misc</div>
+        <button class="nav-item" data-view="vehicles" data-section-key="vehicles">
+          <span class="nav-icon">🚗</span>
+          <span>Vehicles</span>
+        </button>
+        <button class="nav-item" data-view="schedule" data-section-key="schedule">
+          <span class="nav-icon">◷</span>
+          <span>Schedule &amp; Upkeep</span>
+        </button>
+        <button class="nav-item" data-view="notes" data-section-key="notes">
+          <span class="nav-icon">✎</span>
+          <span>Notes</span>
+        </button>
+
+        <div class="nav-section" data-nav-group="hobbies">Hobbies &amp; Health</div>
+        <div data-section-key="disc_golf">
+          <button class="nav-tree-toggle" data-tree-toggle="disc_golf">
+            <span class="nav-icon">◎</span>
+            <span>Disc Golf</span>
+            <span class="nav-tree-caret">▸</span>
+          </button>
+          <div class="nav-tree-children" data-tree-children="disc_golf">
+            <button class="nav-tree-child" data-view="disc_golf" data-subtab="metrics">Overview &amp; Metrics</button>
+            <button class="nav-tree-child" data-view="disc_golf" data-subtab="rounds">Rounds &amp; Scores</button>
+            <button class="nav-tree-child" data-view="disc_golf" data-subtab="bag">My Bag</button>
+          </div>
+        </div>
+        <div data-section-key="wellness">
+          <button class="nav-tree-toggle" data-tree-toggle="wellness">
+            <span class="nav-icon">♥</span>
+            <span>Wellness</span>
+            <span class="nav-tree-caret">▸</span>
+          </button>
+          <div class="nav-tree-children" data-tree-children="wellness">
+            <button class="nav-tree-child" data-view="wellness" data-subtab="metrics">Overview &amp; Metrics</button>
+            <button class="nav-tree-child" data-view="wellness" data-subtab="workouts">Workouts &amp; Logs</button>
+          </div>
+        </div>
+        <div data-section-key="running">
+          <button class="nav-tree-toggle" data-tree-toggle="running">
+            <span class="nav-icon">🏃</span>
+            <span>Running Log</span>
+            <span class="nav-tree-caret">▸</span>
+          </button>
+          <div class="nav-tree-children" data-tree-children="running">
+            <button class="nav-tree-child" data-view="running" data-subtab="metrics">Overview &amp; Metrics</button>
+            <button class="nav-tree-child" data-view="running" data-subtab="activities">Activities</button>
+            <button class="nav-tree-child" data-view="running" data-subtab="import">Import GPS (GPX/TCX)</button>
+            <button class="nav-tree-child" data-view="running" data-subtab="shoes">My Shoes</button>
+          </div>
+        </div>
+
+        <div class="nav-section">System</div>
+        <button class="nav-item" data-view="settings">
+          <span class="nav-icon">⚙</span>
+          <span>Settings &amp; Rules</span>
+        </button>
+        <button class="nav-item" data-view="changelog">
+          <span class="nav-icon">≡</span>
+          <span>Changelog</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="btn btn-primary btn-sm" data-view="calendar" data-section-key="calendar" id="btn-sidebar-calendar" style="width:100%;justify-content:center">📅 Calendar Summary</button>
+        <a class="btn btn-ghost btn-sm" href="/api/export/backup.json" style="width:100%" title="Download full portable JSON backup to save to cloud">⇩ Export Backup (.json)</a>
+        <div class="demo-chip hidden" id="demo-badge">
+          <span>● Sample data active</span>
+          <button class="link-btn danger" id="btn-clear-demo">Start fresh</button>
+        </div>
+        <div class="privacy-note">Local-only SQLite • Linux / Windows</div>
+      </div>
+    </aside>
+
+    <!-- Main area -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-menu-btn" id="mobile-menu-btn" title="Menu">☰</button>
+          <div>
+            <h1 class="page-title" id="page-title">Dashboard</h1>
+            <div class="page-subtitle" id="page-subtitle">Your weekly money snapshot</div>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="mode-toggle" id="mode-toggle" title="Switch between Basic weekly view and Advanced transaction ledger">
+            <button class="mode-btn active" data-mode="basic">Basic</button>
+            <button class="mode-btn" data-mode="advanced">Advanced</button>
+          </div>
+          <button class="icon-btn" id="btn-theme" title="Toggle dark/light theme">◐</button>
+          <button class="btn btn-ghost" id="btn-quick-import">⇪ Import</button>
+          <button class="btn btn-primary" id="btn-quick-add">+ Add Entry</button>
+        </div>
+      </header>
+
+      <main class="content" id="content">
+        <div class="loading-state">Loading your finances...</div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-backdrop hidden" id="modal-backdrop">
+    <div class="modal" id="modal">
+      <div class="modal-header">
+        <h3 id="modal-title">Modal</h3>
+        <button class="icon-btn" id="modal-close" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toasts -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="/charts.js"></script>
+  <script src="/views.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

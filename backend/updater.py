@@ -1,0 +1,102 @@
+"""Safe drop-in ZIP updater for Dylan's super awesome amazing tracker.
+
+Strictly protects the user's private data/ directory, SQLite databases, and logs,
+and blocks path traversal or arbitrary file writes outside the project directory.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import os
+import stat
+import zipfile
+from pathlib import Path
+from typing import Any
+
+from .db import PROJECT_ROOT
+
+PROTECTED_PARTS = {"data", "__pycache__", ".git"}
+PROTECTED_SUFFIXES = {".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3", ".log"}
+EXEC_NAMES = {"run.sh", "install-shortcut.sh", "app.py", "pulse-finance.desktop", "package_clean.py"}
+
+
+def apply_update_zip_bytes(zip_bytes: bytes) -> dict[str, Any]:
+    if not zip_bytes or len(zip_bytes) < 22:
+        raise ValueError("Empty or invalid ZIP file.")
+    if len(zip_bytes) > 25 * 1024 * 1024:
+        raise ValueError("ZIP file is too large (max 25 MB).")
+
+    with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+        infos = [i for i in zf.infolist() if not i.is_dir()]
+        if not infos:
+            raise ValueError("ZIP archive contains no files.")
+
+        # Detect optional single top-level wrapper folder (e.g. "pulse-finance/")
+        first_parts = {Path(i.filename.replace("\\", "/")).parts[0] for i in infos if Path(i.filename.replace("\\", "/")).parts}
+        strip_prefix = None
+        if len(first_parts) == 1:
+            only = next(iter(first_parts))
+            if all(len(Path(i.filename.replace("\\", "/")).parts) >= 2 for i in infos):
+                strip_prefix = only
+
+        staged: list[tuple[Path, str, bytes]] = []
+        skipped_protected: list[str] = []
+        rel_names: set[str] = set()
+
+        for info in infos:
+            raw_name = info.filename.replace("\\", "/")
+            p = Path(raw_name)
+            if p.is_absolute() or ".." in p.parts:
+                raise ValueError(f"Unsafe path in ZIP archive: {raw_name}")
+            parts = p.parts[1:] if (strip_prefix and p.parts and p.parts[0] == strip_prefix) else p.parts
+            if not parts:
+                continue
+
+            # Hard-protect user data, databases, and logs
+            if any(part in PROTECTED_PARTS for part in parts) or p.suffix.lower() in PROTECTED_SUFFIXES:
+                skipped_protected.append("/".join(parts))
+                continue
+
+            rel_str = "/".join(parts)
+            target = (PROJECT_ROOT / rel_str).resolve()
+            if not str(target).startswith(str(PROJECT_ROOT.resolve())):
+                raise ValueError(f"Refusing to write outside app directory: {rel_str}")
+
+            staged.append((target, rel_str, zf.read(info)))
+            rel_names.add(rel_str)
+
+        # Sanity check: make sure this is actually a valid update archive!
+        if "app.py" not in rel_names or not any(r.startswith("backend/") for r in rel_names) or not any(r.startswith("static/") for r in rel_names):
+            raise ValueError("This ZIP does not look like a Dylan's super awesome amazing tracker update (missing app.py, backend/, or static/).")
+
+        updated_files: list[str] = []
+        for target, rel_str, data in staged:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp_target = target.with_suffix(target.suffix + ".tmp_update")
+            tmp_target.write_bytes(data)
+            if target.name in EXEC_NAMES:
+                try:
+                    os.chmod(tmp_target, tmp_target.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+                except Exception:
+                    pass
+            os.replace(tmp_target, target)
+            updated_files.append(rel_str)
+
+    return {
+        "ok": True,
+        "updated_count": len(updated_files),
+        "updated_files": sorted(updated_files),
+        "skipped_protected": skipped_protected,
+    }
+
+
+def apply_update_zip_base64(b64_content: str) -> dict[str, Any]:
+    s = (b64_content or "").strip()
+    if "," in s and s.startswith("data:"):
+        s = s.split(",", 1)[1]
+    try:
+        raw = base64.b64decode(s)
+    except Exception as exc:
+        raise ValueError(f"Could not decode ZIP upload: {exc}")
+    return apply_update_zip_bytes(raw)

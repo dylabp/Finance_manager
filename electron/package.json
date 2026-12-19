@@ -1,0 +1,8 @@
+{
+  "name": "dylans-tracker",
+  "productName": "Dylan's super awesome amazing tracker",
+  "version": "1.11.0",
+  "description": "Standalone offline desktop wrapper for Dylan's super awesome amazing tracker",
+  "main": "main.js",
+  "private": true
+}

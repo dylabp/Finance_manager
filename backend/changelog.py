@@ -1,0 +1,156 @@
+"""Release changelog covering every Dylan's super awesome amazing tracker update."""
+
+CHANGELOG = [
+    {
+        "version": "1.12.0",
+        "date": "2026-12-18",
+        "title": "Direct Garmin Connect Sync (Windows/Linux, Auto-Daily + Manual)",
+        "highlights": [
+            "Added optional garminconnect integration (backend/garmin.py) keeping the core app 100% zero-dependency when not installed.",
+            "Pulls recent runs directly from Garmin Connect (downloads full GPX for route maps, elevation profiles, HR, cadence & per-mile splits, with treadmill/indoor metadata fallback) and optionally syncs daily steps & sleep into Wellness.",
+            "Supports togglable once-per-day automatic background sync (hourly check while open) plus one-click Sync Garmin Now button.",
+            "Handles Garmin 2FA/MFA verification and stores only local OAuth session tokens in data/garmin_tokens/ (never saves passwords to SQLite or backups).",
+            "Added setup-garmin.bat (Windows 1-click installer) and setup-garmin.sh (Linux/macOS helper).",
+        ],
+    },
+    {
+        "version": "1.11.0",
+        "date": "2026-12-18",
+        "title": "Standalone Desktop App (Electron + App-Mode Fallback)",
+        "highlights": [
+            "Added zero-npm Electron desktop wrapper (electron/main.js, package.json, icon.svg, icon.png) that uses your system Electron directly (e.g. /usr/lib/electron44/electron on CachyOS).",
+            "Single-instance window lock, auto-start & clean shutdown of the local Python backend on close, dark splash background, external link handling, and Ctrl+R / F5 / F12 shortcuts.",
+            "Updated run.sh and app.py with automatic fallback: Electron → tabless Chrome/Brave/Edge --app= window → default browser tab (use --browser for a normal tab).",
+            "Updated Restart Server to replace the Python process in-place via os.execv on Linux/macOS so Electron stays linked to the backend PID.",
+            "Updated install-shortcut.sh to attach the custom generated app icon.",
+        ],
+    },
+    {
+        "version": "1.10.0",
+        "date": "2026-12-18",
+        "title": "Offline Strava-Style Running Log + GPX/TCX Garmin Import",
+        "highlights": [
+            "Added Running Log tree under Hobbies & Health with Overview & Metrics, Activities, Import GPS (GPX/TCX), and My Shoes.",
+            "Built zero-dependency GPX & Garmin TCX parser extracting Haversine distance, moving/elapsed time, auto-pause, elevation gain, HR, cadence, calories, per-mile splits, and downsampled route tracks (with duplicate detection).",
+            "Added offline Strava-style Activity Detail modal with orange GPS route map canvas, elevation profile chart, and visual per-mile pace splits.",
+            "Added Personal Records (1mi, 5K, 10K, Longest Run, Most Elev, Fastest Avg Pace), 12-week mileage bars, pace trend line, run type donut, weekly streak, and running shoe wear tracker.",
+            "Added Basic + Advanced manual run logging modes (backup schema v9).",
+        ],
+    },
+    {
+        "version": "1.9.1",
+        "date": "2026-12-18",
+        "title": "Rebrand to Dylan's super awesome amazing tracker",
+        "highlights": [
+            "Renamed the app everywhere user-facing (title, sidebar, desktop shortcut, Windows/Linux launchers, changelog, backups, and docs) to Dylan's super awesome amazing tracker.",
+            "Kept internal database/file names compatible so existing data and backups keep working seamlessly.",
+        ],
+    },
+    {
+        "version": "1.9.0",
+        "date": "2026-12-18",
+        "title": "Collapsible Tree Sidebar, Changelog, Disc Golf & Wellness",
+        "highlights": [
+            "Added collapsible downward tree sub-tabs in the sidebar for Disc Golf and Wellness (and System / Hobbies).",
+            "Added Changelog tab under System documenting every single update from v1.0.0 to v1.9.0.",
+            "Added in-depth Disc Golf section with Overview & Metrics (score-to-par trend, course breakdown, player leaderboard), multi-player Rounds & Scores, and My Bag (flight numbers, stability breakdown, speed bars, category donut).",
+            "Added Wellness section with workout tracking, daily check-ins (weight, sleep, water, steps, energy, mood, soreness), streak counter, weekly active-minutes bars, and trend charts.",
+            "Added disc_golf and wellness toggles to Sections / Modules, Complete Overview, and Calendar Summary (backup schema v8).",
+        ],
+    },
+    {
+        "version": "1.8.0",
+        "date": "2026-12-18",
+        "title": "Complete Overview Hub, Sidebar Revamp & Disable Sections",
+        "highlights": [
+            "Renamed Dashboard to Finance Dashboard and grouped all finance items at the top and School/Misc/System at the bottom.",
+            "Added Complete Overview as the new home hub showing everything enabled across finance, work, school, and life.",
+            "Added Settings → Sections / Modules menu with 1-click presets (Enable All, Finance Only, Finance + School) so friends can hide unused tabs with zero data loss or broken loans.",
+        ],
+    },
+    {
+        "version": "1.7.0",
+        "date": "2026-12-18",
+        "title": "Assignments, Work Schedule & Master Calendar Summary",
+        "highlights": [
+            "Added Assignments tracker linked to School classes with 6 sort modes, filters, Group by Class view, per-class progress bars, and one-click checkboxes.",
+            "Added Work Schedule tab supporting single shifts, repeating weekly schedules (days × weeks), live hours/gross/net pay preview, and whole-series deletion.",
+            "Added Calendar Summary button above Export Backup aggregating shifts, paydays, bills/Pay-in-4s, assignments, appointments, upkeep, school, vehicles, and goals.",
+        ],
+    },
+    {
+        "version": "1.6.5",
+        "date": "2026-12-18",
+        "title": "Smart Statement Import Account Auto-Matching",
+        "highlights": [
+            "Importer now auto-detects the target account using OFX/QFX <ACCTID> & <ORG> tags, filename last-4/institution clues, and Discover/Chase CSV fingerprints.",
+            "Highlights matched accounts with an Auto-matched badge explaining why, or prompts you in amber if unsure.",
+        ],
+    },
+    {
+        "version": "1.6.0",
+        "date": "2026-12-18",
+        "title": "Full Tabbed Settings, One-Click Restart & Safe ZIP Updater",
+        "highlights": [
+            "Moved System → Settings & Rules to the bottom of the sidebar with 4 organized tabs (later 5 with Sections).",
+            "Added Age 50+ IRA catch-up toggle, auto-log Spark/paystub toggles, vehicle/upkeep due-soon thresholds, and import logs table.",
+            "Added Advanced & Server tab with diagnostics, table counts, log viewer, Reset Default Settings, one-click Restart Server, and Safe Drop-In ZIP Updater that protects data/, *.db, and *.log.",
+        ],
+    },
+    {
+        "version": "1.5.0",
+        "date": "2026-12-18",
+        "title": "Schedule & Upkeep (Long-Term Reminders + Appointments)",
+        "highlights": [
+            "Combined long-term recurring upkeep (deep cleaning, renewals, tech backups) and one-time appointments into one Misc → Schedule & Upkeep tab.",
+            "Added Overdue / Due Soon / On Track badges, countdown pills, and one-click Done rollover (backup schema v6).",
+        ],
+    },
+    {
+        "version": "1.4.0",
+        "date": "2026-12-18",
+        "title": "Auto Daily Stock/Crypto Prices & Weekly Check-In",
+        "highlights": [
+            "Added free Yahoo Finance daily quote fetcher (stocks, ETFs & crypto) running once per day in the background plus manual Refresh Live Prices button.",
+            "Added + Log Prices / Shares modal for fast offline/weekly check-ins, Robinhood-style Portfolio Value History chart, and 1D gain/loss column (backup schema v5).",
+        ],
+    },
+    {
+        "version": "1.3.0",
+        "date": "2026-12-18",
+        "title": "Notes Tab & Multi-Vehicle Garage (AutoZone-Style)",
+        "highlights": [
+            "Added Misc → Notes with folders, pinning, tags, search, and account linking.",
+            "Added Misc → Vehicles supporting multiple cars, specs, linked car loans, odometer history, repeating maintenance schedules (miles/months/both) with Check Off, and AutoZone-style service & parts records (backup schema v4).",
+        ],
+    },
+    {
+        "version": "1.2.0",
+        "date": "2026-12-18",
+        "title": "School & Semesters Linked to Student/Private Loans",
+        "highlights": [
+            "Added School section for past, current, and future semesters with itemized costs, paid/unpaid toggles, scholarships/grants, courses & GPA tracking.",
+            "Added one-click Sync to Loan rolling disbursements into linked loan accounts, projected graduation debt, and est. 10-year monthly payment (backup schema v3).",
+        ],
+    },
+    {
+        "version": "1.1.0",
+        "date": "2026-12-18",
+        "title": "Portable Launchers, Cloud JSON Backups, Multi-Job, Payments & Goals",
+        "highlights": [
+            "Added portable Full Backup Export/Restore (.json), Windows run.bat launcher, clean shareable zip packager, and portable %k .desktop + install-shortcut.sh.",
+            "Upgraded Jobs & Paystubs to multi-job management with pay rates, OT multipliers, and live net pay preview.",
+            "Added Pay buttons on all credit cards, Pay in 4s, car loans, and student loans.",
+            "Added custom Goals tab with emoji icons, target dates, and weekly savings pace calculator.",
+        ],
+    },
+    {
+        "version": "1.0.0",
+        "date": "2026-12-18",
+        "title": "Initial Pulse Finance Launch",
+        "highlights": [
+            "Built zero-dependency Python stdlib + SQLite + Robinhood-inspired dark UI for CachyOS Linux.",
+            "Included Basic (weekly) & Advanced (ledger + CSV/OFX/JSON import) modes, Metrics & Trends, Accounts & Debts, Walmart Spark 2026 split-mileage tracker, McDonald's biweekly paystubs, 2026 In-Depth Taxes, and IRAs & Stocks.",
+        ],
+    },
+]

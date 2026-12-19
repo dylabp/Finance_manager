@@ -1,0 +1,4011 @@
+/* Dylan's super awesome amazing tracker SPA Controller */
+
+(function () {
+  const V = window.PulseViews;
+  const C = window.PulseCharts;
+
+  const state = {
+    view: "complete_overview",
+    mode: "basic",
+    range: "3M",
+    txTab: "ledger",
+    selectedJobId: "",
+    selectedSemesterId: "",
+    notesFolder: "",
+    notesAccount: "",
+    notesSearch: "",
+    activeNoteId: "",
+    selectedVehicleId: "",
+    vehicleTab: "maintenance",
+    vehicleRecSearch: "",
+    vehicleRecCat: "",
+    scheduleTab: "upkeep",
+    settingsTab: "general",
+    assignFilters: { sort: "due_date", status: "active", course: "", priority: "", search: "" },
+    assignGroupByClass: false,
+    calYear: new Date().getFullYear(),
+    calMonth: new Date().getMonth() + 1,
+    calSelectedDay: "",
+    calFilterKinds: null,
+    dgTab: "metrics",
+    dgBagFilter: "in_bag",
+    wellnessTab: "metrics",
+    wellnessMetric: "weight",
+    runTab: "metrics",
+    runTypeFilter: "",
+    runAddMode: "basic",
+    runImportPreview: null,
+    garminMfaPending: null,
+    openTrees: { disc_golf: false, wellness: false, running: false },
+    txFilters: { search: "", account_id: "", category: "", type: "", date_from: "", date_to: "" },
+    meta: { account_types: {}, categories: [], settings: {} },
+    accounts: [],
+    jobs: [],
+    importPreview: null,
+    lastData: {},
+  };
+
+  const TITLES = {
+    complete_overview: ["Complete Overview", () => "Everything enabled across finance, work, school & life"],
+    overview: ["Finance Dashboard", () => (state.mode === "basic" ? "Weekly pay, spending & bills at a glance" : "Total net worth & wealth snapshot")],
+    metrics: ["Metrics & Trends", () => "Robinhood-style analytics of earning, spending & cash flow"],
+    transactions: ["Transactions", () => "Individual ledger & CSV / OFX / JSON file importer"],
+    accounts: ["Accounts & Debts", () => "Checking, savings, deposits, credit cards, Pay in 4s & loans"],
+    goals: ["Goals", () => "Custom savings goals, fun items & target pace calculator"],
+    school: ["School & Semesters", () => "Past & future terms, itemized costs, scholarships & linked student loans"],
+    assignments: ["Assignments", () => "Track homework, exams & projects by class, priority & due date"],
+    investments: ["IRAs & Stocks", () => "Retirement limits, stock positions & portfolio allocation"],
+    spark: ["Walmart Spark", () => "Weekly gross pay, tips, mileage & tax deduction tracker"],
+    paystubs: ["Jobs & Paystubs", () => "Manage multiple jobs, hourly/salary pay rates & W-2 paystubs"],
+    work_schedule: ["Work Schedule", () => "Assign shifts, build repeating schedules & preview estimated pay"],
+    taxes: ["Taxes", () => "In-depth 2026 federal, self-employment & state tax estimate"],
+    settings: ["Settings & Rules", () => "Cloud JSON backup, goals, budgets, tax profile & auto-rules"],
+    notes: ["Notes", () => "Simple notes with folders, tags & linked accounts"],
+    vehicles: ["Vehicles & Maintenance", () => "Multi-vehicle garage, repeating maintenance & AutoZone-style service records"],
+    schedule: ["Schedule & Upkeep", () => "Recurring deep-cleaning & renewals plus upcoming appointments"],
+    calendar: ["Calendar Summary", () => "Master monthly view of shifts, paydays, bills, school, upkeep & goals"],
+    disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
+    wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
+    running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
+    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.12.0"],
+  };
+
+  async function api(url, opts = {}) {
+    const res = await fetch(url, {
+      headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+      ...opts,
+    });
+    const text = await res.text();
+    let json = {};
+    try {
+      json = text ? JSON.parse(text) : {};
+    } catch {
+      json = { error: text };
+    }
+    if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+    return json;
+  }
+
+  function toast(msg, isErr = false) {
+    const el = document.createElement("div");
+    el.className = `toast ${isErr ? "error" : ""}`;
+    el.textContent = msg;
+    document.getElementById("toast-container").appendChild(el);
+    setTimeout(() => el.remove(), 3400);
+  }
+
+  function openModal(title, html, wide = false) {
+    document.getElementById("modal-title").textContent = title;
+    document.getElementById("modal-body").innerHTML = html;
+    document.getElementById("modal").classList.toggle("wide", wide);
+    document.getElementById("modal-backdrop").classList.remove("hidden");
+  }
+
+  function closeModal() {
+    document.getElementById("modal-backdrop").classList.add("hidden");
+  }
+
+  function todayISO() {
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  function mondayISO() {
+    const d = new Date();
+    const day = d.getDay();
+    const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+    d.setDate(diff);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function formToObj(form) {
+    const fd = new FormData(form);
+    const out = {};
+    for (const [k, v] of fd.entries()) out[k] = v;
+    form.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+      out[cb.name] = cb.checked;
+    });
+    return out;
+  }
+
+  function getDisabledSections() {
+    const raw = state.meta.settings.disabled_sections || "";
+    return new Set(raw.split(",").map((x) => x.trim()).filter(Boolean));
+  }
+
+  function updateChrome() {
+    const disabled = getDisabledSections();
+    // Redirect gracefully if current view was disabled
+    if (disabled.has(state.view)) {
+      state.view = "complete_overview";
+    }
+    // Hide/show section-gated nav buttons & footer calendar button
+    document.querySelectorAll("[data-section-key]").forEach((el) => {
+      el.classList.toggle("hidden", disabled.has(el.dataset.sectionKey));
+    });
+    // Hide section group headers whose following buttons are all hidden
+    document.querySelectorAll("[data-nav-group]").forEach((hdr) => {
+      let next = hdr.nextElementSibling;
+      let anyVisible = false;
+      while (next && !next.classList.contains("nav-section")) {
+        if (!next.classList.contains("hidden")) anyVisible = true;
+        next = next.nextElementSibling;
+      }
+      hdr.classList.toggle("hidden", !anyVisible);
+    });
+
+    document.querySelectorAll(".nav-item").forEach((b) => {
+      b.classList.toggle("active", b.dataset.view === state.view);
+    });
+    // Sync collapsible tree open states & active child highlight
+    Object.entries(state.openTrees || {}).forEach(([k, isOpen]) => {
+      document.querySelector(`[data-tree-toggle="${k}"]`)?.classList.toggle("open", !!isOpen);
+      document.querySelector(`[data-tree-children="${k}"]`)?.classList.toggle("open", !!isOpen);
+    });
+    document.querySelectorAll(".nav-tree-child").forEach((c) => {
+      const subMatch =
+        (c.dataset.view === "disc_golf" && state.view === "disc_golf" && c.dataset.subtab === state.dgTab) ||
+        (c.dataset.view === "wellness" && state.view === "wellness" && c.dataset.subtab === state.wellnessTab) ||
+        (c.dataset.view === "running" && state.view === "running" && c.dataset.subtab === state.runTab);
+      c.classList.toggle("active", subMatch);
+    });
+    document.querySelectorAll(".mode-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.mode === state.mode);
+    });
+    const tDef = TITLES[state.view] || ["Dylan's super awesome amazing tracker", () => ""];
+    const title = typeof tDef[0] === "function" ? tDef[0]() : tDef[0];
+    document.getElementById("page-title").textContent = title;
+    document.getElementById("page-subtitle").textContent = tDef[1]();
+    document.getElementById("nav-job-label").textContent = "Jobs & Paystubs";
+    document.documentElement.setAttribute("data-theme", state.meta.settings.theme || "dark");
+    const demoBadge = document.getElementById("demo-badge");
+    demoBadge.classList.toggle("hidden", state.meta.settings.is_demo_active !== "true");
+  }
+
+  async function loadMeta() {
+    state.meta = await api("/api/meta");
+    state.mode = state.meta.settings.mode || "basic";
+    const accRes = await api("/api/accounts");
+    state.accounts = accRes.accounts;
+    updateChrome();
+  }
+
+  async function renderCurrentView() {
+    updateChrome();
+    const content = document.getElementById("content");
+    try {
+      if (state.view === "complete_overview") {
+        const data = await api(`/api/complete-overview?range=${encodeURIComponent(state.range)}`);
+        state.lastData.complete_overview = data;
+        content.innerHTML = V.renderCompleteOverview(data);
+        requestAnimationFrame(() => drawCompleteOverviewCharts(data));
+      } else if (state.view === "overview") {
+        const data = await api(`/api/dashboard?range=${encodeURIComponent(state.range)}`);
+        state.lastData.overview = data;
+        state.accounts = data.accounts;
+        content.innerHTML = V.renderOverview(data, state);
+        requestAnimationFrame(() => drawOverviewCharts(data));
+      } else if (state.view === "metrics") {
+        const data = await api(`/api/metrics?range=${encodeURIComponent(state.range)}`);
+        state.lastData.metrics = data;
+        content.innerHTML = V.renderMetrics(data);
+        requestAnimationFrame(() => drawMetricsCharts(data));
+      } else if (state.view === "transactions") {
+        const params = new URLSearchParams();
+        Object.entries(state.txFilters).forEach(([k, v]) => {
+          if (v) params.set(k, v);
+        });
+        const [txData, accData] = await Promise.all([
+          api(`/api/transactions?${params.toString()}`),
+          api("/api/accounts"),
+        ]);
+        state.accounts = accData.accounts;
+        state.lastData.transactions = txData.transactions;
+        content.innerHTML = V.renderTransactions(txData, state.accounts, state.meta.categories, state);
+        bindTransactionViewEvents();
+      } else if (state.view === "accounts") {
+        const data = await api("/api/accounts");
+        state.accounts = data.accounts;
+        state.lastData.accounts = data;
+        content.innerHTML = V.renderAccounts(data);
+      } else if (state.view === "goals") {
+        const [data, accRes] = await Promise.all([api("/api/goals"), api("/api/accounts")]);
+        state.accounts = accRes.accounts;
+        state.lastData.goals = data;
+        content.innerHTML = V.renderGoals(data);
+      } else if (state.view === "school") {
+        const [data, accRes] = await Promise.all([api("/api/school"), api("/api/accounts")]);
+        state.accounts = accRes.accounts;
+        state.lastData.school = data;
+        content.innerHTML = V.renderSchool(data, state);
+        requestAnimationFrame(() => drawSchoolCharts(data));
+      } else if (state.view === "spark") {
+        const yr = state.meta.settings.tax_year || new Date().getFullYear();
+        const data = await api(`/api/spark?year=${yr}`);
+        state.lastData.spark = data;
+        content.innerHTML = V.renderSpark(data);
+        requestAnimationFrame(() => drawSparkCharts(data));
+      } else if (state.view === "paystubs") {
+        const yr = state.meta.settings.tax_year || new Date().getFullYear();
+        const jParam = state.selectedJobId ? `&job_id=${state.selectedJobId}` : "";
+        const [data, accRes] = await Promise.all([api(`/api/paystubs?year=${yr}${jParam}`), api("/api/accounts")]);
+        state.accounts = accRes.accounts;
+        state.jobs = data.jobs || [];
+        state.lastData.paystubs = data;
+        content.innerHTML = V.renderPaystubs(data);
+        requestAnimationFrame(() => drawPaystubCharts(data));
+      } else if (state.view === "taxes") {
+        const yr = state.meta.settings.tax_year || new Date().getFullYear();
+        const data = await api(`/api/taxes?year=${yr}`);
+        state.lastData.taxes = data;
+        content.innerHTML = V.renderTaxes(data);
+      } else if (state.view === "investments") {
+        const yr = state.meta.settings.tax_year || new Date().getFullYear();
+        const data = await api(`/api/investments?year=${yr}`);
+        state.lastData.investments = data;
+        content.innerHTML = V.renderInvestments(data);
+        requestAnimationFrame(() => drawInvestmentCharts(data));
+      } else if (state.view === "settings") {
+        const [settings, rulesRes, budgetsRes, logsRes, diagRes] = await Promise.all([
+          api("/api/settings"),
+          api("/api/rules"),
+          api("/api/budgets"),
+          api("/api/import/logs"),
+          api("/api/system/diagnostics"),
+        ]);
+        state.meta.settings = settings;
+        updateChrome();
+        content.innerHTML = V.renderSettings(settings, rulesRes.rules, budgetsRes.budgets, state.meta.categories, logsRes.logs, diagRes, state);
+        bindSettingsEvents();
+      } else if (state.view === "notes") {
+        const params = new URLSearchParams();
+        if (state.notesFolder) params.set("folder_id", state.notesFolder);
+        if (state.notesAccount) params.set("account_id", state.notesAccount);
+        if (state.notesSearch) params.set("search", state.notesSearch);
+        const [data, accRes] = await Promise.all([api(`/api/notes?${params.toString()}`), api("/api/accounts")]);
+        state.accounts = accRes.accounts;
+        state.lastData.notes = data;
+        content.innerHTML = V.renderNotes(data, state.accounts, state);
+        bindNotesEvents();
+      } else if (state.view === "vehicles") {
+        const [data, accRes] = await Promise.all([api("/api/vehicles"), api("/api/accounts")]);
+        state.accounts = accRes.accounts;
+        state.lastData.vehicles = data;
+        content.innerHTML = V.renderVehicles(data, state);
+        bindVehicleEvents();
+      } else if (state.view === "schedule") {
+        const data = await api("/api/schedule");
+        state.lastData.schedule = data;
+        content.innerHTML = V.renderSchedule(data, state);
+      } else if (state.view === "assignments") {
+        const p = new URLSearchParams();
+        Object.entries(state.assignFilters).forEach(([k, v]) => { if (v) p.set(k, v); });
+        const data = await api(`/api/assignments?${p.toString()}`);
+        state.lastData.assignments = data;
+        content.innerHTML = V.renderAssignments(data, state);
+        bindAssignmentEvents();
+      } else if (state.view === "work_schedule") {
+        const data = await api("/api/shifts");
+        state.jobs = data.jobs || [];
+        state.lastData.work_schedule = data;
+        content.innerHTML = V.renderWorkSchedule(data);
+      } else if (state.view === "calendar") {
+        const data = await api(`/api/calendar?year=${state.calYear}&month=${state.calMonth}`);
+        state.calYear = data.year;
+        state.calMonth = data.month;
+        state.lastData.calendar = data;
+        content.innerHTML = V.renderCalendar(data, state);
+      } else if (state.view === "disc_golf") {
+        const data = await api("/api/disc-golf");
+        state.lastData.disc_golf = data;
+        content.innerHTML = V.renderDiscGolf(data, state);
+        requestAnimationFrame(() => drawDiscGolfCharts(data));
+      } else if (state.view === "wellness") {
+        const data = await api("/api/wellness");
+        state.lastData.wellness = data;
+        content.innerHTML = V.renderWellness(data, state);
+        requestAnimationFrame(() => drawWellnessCharts(data));
+      } else if (state.view === "running") {
+        const data = await api("/api/running");
+        state.lastData.running = data;
+        content.innerHTML = V.renderRunning(data, state);
+        requestAnimationFrame(() => {
+          drawRunningCharts(data);
+          wireGpsImportUI();
+        });
+      } else if (state.view === "changelog") {
+        const data = await api("/api/changelog");
+        content.innerHTML = V.renderChangelog(data);
+      }
+    } catch (err) {
+      content.innerHTML = `<div class="card"><div class="neg"><strong>Error loading view:</strong> ${V.esc(err.message)}</div></div>`;
+    }
+  }
+
+  /* ---------- Interactive Robinhood Charts ---------- */
+  function bindHeroHover(valEl, deltaEl, defaultVal, defaultDelta, defaultPct, defaultLabel) {
+    return (pt, baseline) => {
+      if (!valEl || !deltaEl) return;
+      if (!pt) {
+        const pos = defaultDelta >= 0;
+        valEl.textContent = V.money(defaultVal);
+        deltaEl.innerHTML = `<span class="${pos ? "pos" : "neg"}">${V.money(defaultDelta, true)} (${V.pct(defaultPct, true)})</span><span class="rh-delta-label">${defaultLabel}</span>`;
+      } else {
+        const d = pt.value - baseline;
+        const p = Math.abs(baseline) > 0.01 ? (d / Math.abs(baseline)) * 100 : 0;
+        const pos = d >= 0;
+        valEl.textContent = V.money(pt.value);
+        deltaEl.innerHTML = `<span class="${pos ? "pos" : "neg"}">${V.money(d, true)} (${V.pct(p, true)})</span><span class="rh-delta-label">${pt.date || pt.label}</span>`;
+      }
+    };
+  }
+
+  function drawCompleteOverviewCharts(data) {
+    const el = document.getElementById("co-nw-chart");
+    if (!el || !data.finance) return;
+    const nw = data.finance.net_worth;
+    C.drawRobinhoodLine(el, {
+      height: 195,
+      points: nw.series,
+      onHover: bindHeroHover(
+        document.getElementById("co-hero-val"),
+        document.getElementById("co-hero-delta"),
+        nw.current,
+        nw.delta,
+        nw.delta_pct,
+        `${data.range} • Hover to scrub`
+      ),
+    });
+  }
+
+  function drawOverviewCharts(data) {
+    const nw = data.net_worth;
+    C.drawRobinhoodLine(document.getElementById("hero-nw-chart"), {
+      height: 235,
+      points: nw.series,
+      onHover: bindHeroHover(
+        document.getElementById("hero-value"),
+        document.getElementById("hero-delta"),
+        nw.current,
+        nw.delta,
+        nw.delta_pct,
+        `${data.range} • Hover chart to scrub`
+      ),
+    });
+
+    const wCanvas = document.getElementById("weekly-bars-chart");
+    if (wCanvas && data.weekly_history) {
+      C.drawBarChart(wCanvas, {
+        height: 215,
+        labels: data.weekly_history.map((w) => w.label),
+        series: [
+          { name: "Pay", values: data.weekly_history.map((w) => w.income), color: "#00c805" },
+          { name: "Spending", values: data.weekly_history.map((w) => w.spending), color: "#ff5000" },
+        ],
+        tooltipEl: document.getElementById("weekly-bars-tip"),
+      });
+    }
+  }
+
+  function drawMetricsCharts(m) {
+    const nw = m.net_worth_series;
+    const nwStart = nw.length ? nw[0].value : 0;
+    const nwEnd = nw.length ? nw[nw.length - 1].value : 0;
+    const nwDelta = nwEnd - nwStart;
+    const nwPct = Math.abs(nwStart) > 0.01 ? (nwDelta / Math.abs(nwStart)) * 100 : 0;
+
+    C.drawRobinhoodLine(document.getElementById("metrics-nw-chart"), {
+      height: 235,
+      points: nw,
+      onHover: bindHeroHover(
+        document.getElementById("metrics-hero-val"),
+        document.getElementById("metrics-hero-delta"),
+        nwEnd,
+        nwDelta,
+        nwPct,
+        `${m.range} • ${m.granularity} buckets`
+      ),
+    });
+
+    C.drawBarChart(document.getElementById("metrics-cashflow-bars"), {
+      height: 220,
+      labels: m.cashflow_series.map((x) => x.label),
+      series: [
+        { name: "Income", values: m.cashflow_series.map((x) => x.income), color: "#00c805" },
+        { name: "Spending", values: m.cashflow_series.map((x) => x.spending), color: "#ff5000" },
+      ],
+      tooltipEl: document.getElementById("metrics-bars-tip"),
+    });
+
+    C.drawRobinhoodLine(document.getElementById("metrics-cum-line"), {
+      height: 220,
+      points: m.cashflow_series.map((x) => ({ label: x.label, date: x.date, value: x.cumulative_net })),
+    });
+  }
+
+  function drawSparkCharts(data) {
+    const s = data.summary;
+    const valEl = document.getElementById("spark-hero-val");
+    const deltaEl = document.getElementById("spark-hero-delta");
+    C.drawRobinhoodLine(document.getElementById("spark-trend-chart"), {
+      height: 235,
+      points: data.trend,
+      color: "#00c805",
+      onHover: (pt) => {
+        if (!valEl || !deltaEl) return;
+        if (!pt) {
+          valEl.innerHTML = `${V.money(s.avg_weekly_gross)}<span style="font-size:15px;color:var(--text-muted);font-weight:500"> /wk avg</span>`;
+          deltaEl.innerHTML = `<span class="pos">${s.weeks_logged} weeks logged</span><span class="rh-delta-label">Hover to inspect weekly gross, tips &amp; $/hr</span>`;
+        } else {
+          valEl.textContent = V.money(pt.value);
+          deltaEl.innerHTML = `<span class="pos">${V.money(pt.tips)} tips • ${pt.mileage} mi</span><span class="rh-delta-label">${pt.label} • ${V.money(pt.hourly)}/hr • ${V.money(pt.pay_per_mile)}/mi</span>`;
+        }
+      },
+    });
+
+    const recent = data.trend.slice(-8);
+    C.drawBarChart(document.getElementById("spark-bars-chart"), {
+      height: 195,
+      labels: recent.map((x) => x.label),
+      series: [
+        { name: "Base+Bonus", values: recent.map((x) => x.base), color: "#3b82f6" },
+        { name: "Tips", values: recent.map((x) => x.tips), color: "#00c805" },
+      ],
+      tooltipEl: document.getElementById("spark-bars-tip"),
+    });
+  }
+
+  function drawPaystubCharts(data) {
+    const s = data.summary;
+    const valEl = document.getElementById("paystub-hero-val");
+    const deltaEl = document.getElementById("paystub-hero-delta");
+    C.drawRobinhoodLine(document.getElementById("paystub-trend-chart"), {
+      height: 225,
+      points: data.trend,
+      color: "#3b82f6",
+      onHover: (pt) => {
+        if (!valEl || !deltaEl) return;
+        if (!pt) {
+          valEl.innerHTML = `${V.money(s.avg_biweekly_net)}<span style="font-size:15px;color:var(--text-muted);font-weight:500"> /check avg</span>`;
+          deltaEl.innerHTML = `<span class="pos">${V.money(s.avg_hourly_net)}/hr take-home</span><span class="rh-delta-label">${V.money(s.avg_hourly_gross)}/hr gross</span>`;
+        } else {
+          valEl.textContent = V.money(pt.value);
+          deltaEl.innerHTML = `<span class="pos">Gross ${V.money(pt.gross)}</span><span class="rh-delta-label">${pt.date} • ${pt.hours} hrs • Taxes ${V.money(pt.taxes)}</span>`;
+        }
+      },
+    });
+  }
+
+  /* ---------- Modals for Adding / Editing ---------- */
+  function openTransactionModal(existing = null) {
+    const tx = existing || { date: todayISO(), type: "expense", category: "Groceries", status: "cleared", account_id: state.accounts[0]?.id || "" };
+    const html = `<form id="tx-modal-form" class="form-grid">
+      <div class="form-field">
+        <label>Type</label>
+        <select name="type">
+          ${["expense", "income", "payment", "transfer", "investment", "deposit", "refund"].map((t) => `<option value="${t}" ${tx.type === t ? "selected" : ""}>${t}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Amount ($)</label>
+        <input type="number" step="0.01" name="amount" value="${V.esc(tx.amount ?? "")}" placeholder="0.00" required />
+      </div>
+      <div class="form-field">
+        <label>Date</label>
+        <input type="date" name="date" value="${V.esc(tx.date)}" required />
+      </div>
+      <div class="form-field">
+        <label>Account</label>
+        <select name="account_id">
+          <option value="">— No account —</option>
+          ${state.accounts.map((a) => `<option value="${a.id}" ${String(tx.account_id) === String(a.id) ? "selected" : ""}>${V.esc(a.name)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field full">
+        <label>Description</label>
+        <input name="description" value="${V.esc(tx.description || "")}" placeholder="e.g. Walmart groceries, Maverik gas, Rent..." required />
+      </div>
+      <div class="form-field">
+        <label>Category</label>
+        <select name="category">
+          ${state.meta.categories.map((c) => `<option ${tx.category === c ? "selected" : ""}>${V.esc(c)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Status</label>
+        <select name="status">
+          <option value="cleared" ${tx.status === "cleared" ? "selected" : ""}>Cleared</option>
+          <option value="pending" ${tx.status === "pending" ? "selected" : ""}>Pending</option>
+        </select>
+      </div>
+      <div class="form-field full">
+        <label>Notes (optional)</label>
+        <input name="notes" value="${V.esc(tx.notes || "")}" />
+      </div>
+      <div class="form-field">
+        <label class="checkbox-row"><input type="checkbox" name="is_tax_deductible" ${tx.is_tax_deductible ? "checked" : ""} /> Tax deductible (1099 / business)</label>
+      </div>
+      ${!existing ? `<div class="form-field"><label class="checkbox-row"><input type="checkbox" name="update_balance" checked /> Update account balance</label></div>` : ""}
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">${existing ? "Save Changes" : "Add Transaction"}</button>
+      </div>
+    </form>`;
+    openModal(existing ? "Edit Transaction" : "Add Transaction", html);
+    document.getElementById("tx-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const payload = formToObj(e.target);
+      try {
+        if (existing) await api(`/api/transactions/${existing.id}`, { method: "PUT", body: JSON.stringify(payload) });
+        else await api("/api/transactions", { method: "POST", body: JSON.stringify(payload) });
+        closeModal();
+        toast(existing ? "Transaction updated" : "Transaction added");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openAccountModal(existing = null) {
+    const a = existing || { type: "checking", balance: 0, installments_total: 4, installments_paid: 0 };
+    const types = Object.entries(state.meta.account_types);
+    const html = `<form id="acc-modal-form" class="form-grid">
+      <div class="form-field">
+        <label>Account Name</label>
+        <input name="name" value="${V.esc(a.name || "")}" placeholder="e.g. Main Checking, Klarna Laptop" required />
+      </div>
+      <div class="form-field">
+        <label>Account Type</label>
+        <select name="type">
+          ${types.map(([k, v]) => `<option value="${k}" ${a.type === k ? "selected" : ""}>${V.esc(v.label)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Institution / Provider</label>
+        <input name="institution" value="${V.esc(a.institution || "")}" placeholder="SoFi, Discover, Nelnet, Fidelity..." />
+      </div>
+      <div class="form-field">
+        <label>Current Balance ($ — amount owed for debts)</label>
+        <input type="number" step="0.01" name="balance" value="${V.esc(a.balance ?? 0)}" required />
+      </div>
+      <div class="form-field">
+        <label>Credit Limit / Original Loan ($ optional)</label>
+        <input type="number" step="0.01" name="credit_limit" value="${V.esc(a.credit_limit ?? "")}" placeholder="Credit cards" />
+      </div>
+      <div class="form-field">
+        <label>Original Loan / Pay-in-4 Total ($ optional)</label>
+        <input type="number" step="0.01" name="original_amount" value="${V.esc(a.original_amount ?? "")}" />
+      </div>
+      <div class="form-field">
+        <label>APR % (optional)</label>
+        <input type="number" step="0.01" name="apr" value="${V.esc(a.apr ?? "")}" />
+      </div>
+      <div class="form-field">
+        <label>Monthly / Installment Payment ($)</label>
+        <input type="number" step="0.01" name="monthly_payment" value="${V.esc(a.monthly_payment ?? "")}" />
+      </div>
+      <div class="form-field">
+        <label>Due Day (1–31, for cards/loans)</label>
+        <input type="number" min="1" max="31" name="due_day" value="${V.esc(a.due_day ?? "")}" />
+      </div>
+      <div class="form-field">
+        <label>Next Due Date (for Pay in 4)</label>
+        <input type="date" name="next_due_date" value="${V.esc(a.next_due_date || "")}" />
+      </div>
+      <div class="form-field">
+        <label>Installments Paid / Total (Pay in 4)</label>
+        <div style="display:flex;gap:8px">
+          <input type="number" name="installments_paid" value="${V.esc(a.installments_paid ?? "")}" placeholder="Paid" style="width:50%" />
+          <input type="number" name="installments_total" value="${V.esc(a.installments_total ?? "")}" placeholder="Total" style="width:50%" />
+        </div>
+      </div>
+      <div class="form-field">
+        <label>Savings Goal Target ($ optional)</label>
+        <input type="number" step="0.01" name="target_amount" value="${V.esc(a.target_amount ?? "")}" />
+      </div>
+      <div class="form-field full">
+        <label>Notes / Last 4 digits</label>
+        <input name="notes" value="${V.esc(a.notes || "")}" />
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">${existing ? "Save Account" : "Add Account"}</button>
+      </div>
+    </form>`;
+    openModal(existing ? "Edit Account / Debt" : "Add Account / Debt", html);
+    document.getElementById("acc-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const payload = formToObj(e.target);
+      try {
+        if (existing) await api(`/api/accounts/${existing.id}`, { method: "PUT", body: JSON.stringify(payload) });
+        else await api("/api/accounts", { method: "POST", body: JSON.stringify(payload) });
+        closeModal();
+        toast(existing ? "Account updated" : "Account added");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openSparkModal() {
+    const ws = mondayISO();
+    const html = `<form id="spark-modal-form" class="form-grid">
+      <div class="form-field">
+        <label>Week Start (Monday)</label>
+        <input type="date" name="week_start" value="${ws}" required />
+      </div>
+      <div class="form-field">
+        <label>Week End (Sunday)</label>
+        <input type="date" name="week_end" value="${todayISO()}" required />
+      </div>
+      <div class="form-field">
+        <label>Base / Delivery Pay ($)</label>
+        <input type="number" step="0.01" name="base_pay" placeholder="220.00" required />
+      </div>
+      <div class="form-field">
+        <label>Customer Tips ($)</label>
+        <input type="number" step="0.01" name="tips" placeholder="95.00" value="0" />
+      </div>
+      <div class="form-field">
+        <label>Incentives / Bonuses ($)</label>
+        <input type="number" step="0.01" name="incentives" value="0" />
+      </div>
+      <div class="form-field">
+        <label>Total Mileage (mi)</label>
+        <input type="number" step="0.1" name="mileage" placeholder="180.0" required />
+      </div>
+      <div class="form-field">
+        <label>Hours Worked</label>
+        <input type="number" step="0.1" name="hours_worked" placeholder="14.0" />
+      </div>
+      <div class="form-field">
+        <label>Trips Completed</label>
+        <input type="number" name="trips_count" placeholder="16" value="0" />
+      </div>
+      <div class="form-field">
+        <label>Gas Expense ($)</label>
+        <input type="number" step="0.01" name="gas_expense" value="0" />
+      </div>
+      <div class="form-field">
+        <label>Other Spark Expenses ($)</label>
+        <input type="number" step="0.01" name="other_expenses" value="0" />
+      </div>
+      <div class="form-field full">
+        <label>Deposit Account</label>
+        <select name="deposit_account_id">
+          ${state.accounts.filter((a) => ["checking", "deposit", "savings"].includes(a.type)).map((a) => `<option value="${a.id}">${V.esc(a.name)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field full">
+        <label>Notes (optional)</label>
+        <input name="notes" placeholder="Busy weekend, weather incentive, etc." />
+      </div>
+      <div class="form-field full">
+        <label class="checkbox-row"><input type="checkbox" name="also_log_transaction" checked /> Also add payout to Transactions ledger &amp; account balance</label>
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Spark Week</button>
+      </div>
+    </form>`;
+    openModal("Log Walmart Spark Week", html);
+    document.getElementById("spark-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/spark", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast("Spark week saved & tax estimate updated!");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openJobModal(existing = null) {
+    const j = existing || {
+      pay_type: "hourly",
+      hourly_rate: 16.5,
+      salary_annual: 0,
+      overtime_multiplier: 1.5,
+      pay_frequency: "biweekly",
+      default_hours: 60,
+      color: "#3b82f6",
+      is_active: 1,
+    };
+    const cashAccs = state.accounts.filter((a) => ["checking", "savings", "deposit"].includes(a.type));
+    const html = `<form id="job-modal-form" class="form-grid">
+      <div class="form-field">
+        <label>Employer / Job Name</label>
+        <input name="name" value="${V.esc(j.name || "")}" placeholder="e.g. McDonald's, Target, Freelance" required />
+      </div>
+      <div class="form-field">
+        <label>Role / Position</label>
+        <input name="role" value="${V.esc(j.role || "")}" placeholder="Crew Member, Cashier, Tech..." />
+      </div>
+      <div class="form-field">
+        <label>Pay Type</label>
+        <select name="pay_type">
+          <option value="hourly" ${j.pay_type === "hourly" ? "selected" : ""}>Hourly</option>
+          <option value="salary" ${j.pay_type === "salary" ? "selected" : ""}>Salary</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Pay Frequency</label>
+        <select name="pay_frequency">
+          ${["weekly", "biweekly", "semimonthly", "monthly"].map((f) => `<option value="${f}" ${j.pay_frequency === f ? "selected" : ""}>${f}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Hourly Pay Rate ($/hr)</label>
+        <input type="number" step="0.01" name="hourly_rate" value="${V.esc(j.hourly_rate ?? 0)}" />
+      </div>
+      <div class="form-field">
+        <label>Annual Salary ($ — if salary)</label>
+        <input type="number" step="100" name="salary_annual" value="${V.esc(j.salary_annual ?? 0)}" />
+      </div>
+      <div class="form-field">
+        <label>Default Hours per Pay Period</label>
+        <input type="number" step="0.5" name="default_hours" value="${V.esc(j.default_hours ?? 60)}" />
+      </div>
+      <div class="form-field">
+        <label>Overtime Multiplier</label>
+        <input type="number" step="0.1" name="overtime_multiplier" value="${V.esc(j.overtime_multiplier ?? 1.5)}" />
+      </div>
+      <div class="form-field">
+        <label>Direct Deposit Account</label>
+        <select name="deposit_account_id">
+          <option value="">— Choose account —</option>
+          ${cashAccs.map((a) => `<option value="${a.id}" ${String(j.deposit_account_id) === String(a.id) ? "selected" : ""}>${V.esc(a.name)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Accent Color</label>
+        <input type="color" name="color" value="${V.esc(j.color || "#3b82f6")}" style="height:38px;padding:3px" />
+      </div>
+      <div class="form-field full">
+        <label>Notes</label>
+        <input name="notes" value="${V.esc(j.notes || "")}" placeholder="Shift notes, raise date, etc." />
+      </div>
+      <div class="form-field full">
+        <label class="checkbox-row"><input type="checkbox" name="is_active" ${j.is_active !== 0 ? "checked" : ""} /> Active job (include in projected annual income)</label>
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">${existing ? "Save Job" : "Add Job"}</button>
+      </div>
+    </form>`;
+    openModal(existing ? `Edit Job — ${j.name}` : "Add New Job", html);
+    document.getElementById("job-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        if (existing) await api(`/api/jobs/${existing.id}`, { method: "PUT", body: JSON.stringify(formToObj(e.target)) });
+        else await api("/api/jobs", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast(existing ? "Job updated!" : "Job added!");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openMakePaymentModal(acc) {
+    const cashAccs = state.accounts.filter((a) => ["checking", "savings", "cash"].includes(a.type));
+    const defaultAmt = acc.monthly_payment && acc.monthly_payment > 0 ? Math.min(acc.monthly_payment, acc.balance) : acc.balance;
+    const html = `<form id="pay-modal-form" class="form-grid">
+      <div class="form-field full">
+        <div class="alert-banner">
+          <div>Paying <strong>${V.esc(acc.name)}</strong> (${V.esc(acc.type_label)}) • Current balance owed: <strong class="neg num">${V.money(acc.balance)}</strong></div>
+        </div>
+      </div>
+      <div class="form-field">
+        <label>Payment Amount ($)</label>
+        <input type="number" step="0.01" name="amount" value="${Number(defaultAmt || 0).toFixed(2)}" required />
+      </div>
+      <div class="form-field">
+        <label>Payment Date</label>
+        <input type="date" name="date" value="${todayISO()}" required />
+      </div>
+      <div class="form-field full">
+        <label>Pay From Account</label>
+        <select name="from_account_id">
+          <option value="">— Just reduce balance (don't deduct cash) —</option>
+          ${cashAccs.map((a) => `<option value="${a.id}">${V.esc(a.name)} (${V.money(a.balance)})</option>`).join("")}
+        </select>
+      </div>
+      ${
+        acc.type === "pay_in_4"
+          ? `<div class="form-field full"><label class="checkbox-row"><input type="checkbox" name="mark_installment" checked /> Advance installment progress (${acc.installments_paid || 0} → ${Math.min(acc.installments_total || 4, (acc.installments_paid || 0) + 1)}/${acc.installments_total || 4})</label></div>`
+          : ""
+      }
+      <div class="form-field full">
+        <label>Notes (optional)</label>
+        <input name="notes" placeholder="Monthly payment, extra principal, etc." />
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Submit Payment</button>
+      </div>
+    </form>`;
+    openModal(`Make Payment — ${acc.name}`, html);
+    document.getElementById("pay-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api(`/api/accounts/${acc.id}/make-payment`, {
+          method: "PUT",
+          body: JSON.stringify(formToObj(e.target)),
+        });
+        closeModal();
+        toast(`Paid ${V.money(res.amount_paid)}! New balance: ${V.money(res.new_balance)}`);
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function drawInvestmentCharts(data) {
+    const el = document.getElementById("inv-history-chart");
+    if (!el) return;
+    const pts = data.history_series || [];
+    const s = data.summary;
+    const valEl = document.getElementById("inv-hero-val");
+    const deltaEl = document.getElementById("inv-hero-delta");
+    const ps = data.price_status || {};
+    C.drawRobinhoodLine(el, {
+      height: 215,
+      points: pts,
+      onHover: (pt, baseline) => {
+        if (!valEl || !deltaEl) return;
+        if (!pt) {
+          const dPos = (s.day_change || 0) >= 0;
+          valEl.textContent = V.money(s.invested_market_value);
+          deltaEl.innerHTML = `<span class="${dPos ? "pos" : "neg"}">${V.money(s.day_change || 0, true)} (${V.pct(s.day_change_pct || 0, true)})</span><span class="rh-delta-label">1D • ${ps.last_price_date ? `Last snapshot ${ps.last_price_date}` : "No snapshots yet"}</span>`;
+        } else {
+          const d = pt.value - baseline;
+          const p = Math.abs(baseline) > 0.01 ? (d / Math.abs(baseline)) * 100 : 0;
+          valEl.textContent = V.money(pt.value);
+          deltaEl.innerHTML = `<span class="${d >= 0 ? "pos" : "neg"}">${V.money(d, true)} (${V.pct(p, true)})</span><span class="rh-delta-label">${pt.date}</span>`;
+        }
+      },
+    });
+  }
+
+  function openPriceSnapshotModal() {
+    const holdings = state.lastData.investments?.holdings || [];
+    if (!holdings.length) {
+      toast("Add a holding first before logging prices", true);
+      return;
+    }
+    const html = `<form id="snap-form">
+      <div class="form-field mb-12" style="max-width:220px">
+        <label>Snapshot Date (e.g. weekly check-in)</label>
+        <input type="date" name="date" id="snap-date" value="${todayISO()}" required />
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Symbol</th><th class="right">Shares</th><th class="right">Current / New Price ($)</th></tr></thead>
+          <tbody>
+            ${holdings
+              .map(
+                (h) => `<tr>
+                  <td><strong>${V.esc(h.symbol)}</strong><div class="list-sub">${V.esc(h.account_name)}</div></td>
+                  <td class="right"><input type="number" step="0.000001" data-snap-shares="${h.id}" value="${h.shares}" style="width:110px;text-align:right" /></td>
+                  <td class="right"><input type="number" step="0.01" data-snap-price="${h.id}" data-snap-sym="${V.esc(h.symbol)}" value="${h.current_price}" style="width:120px;text-align:right" required /></td>
+                </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+      <div class="muted mt-12" style="font-size:12px">Saves a historical snapshot for every symbol so your portfolio gain/loss curve stays accurate even offline.</div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Price Snapshot</button>
+      </div>
+    </form>`;
+    openModal("Log Stock / Crypto Prices & Shares", html, true);
+    document.getElementById("snap-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const date = document.getElementById("snap-date").value;
+      const items = holdings.map((h) => ({
+        holding_id: h.id,
+        symbol: h.symbol,
+        shares: document.querySelector(`[data-snap-shares="${h.id}"]`).value,
+        price: document.querySelector(`[data-snap-price="${h.id}"]`).value,
+      }));
+      try {
+        const res = await api("/api/investments/log-snapshot", { method: "POST", body: JSON.stringify({ date, items }) });
+        closeModal();
+        toast(`Saved ${res.saved} price snapshots for ${res.date}!`);
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function drawSchoolCharts(data) {
+    const el = document.getElementById("school-bars-chart");
+    if (!el || !data.chart_series || !data.chart_series.length) return;
+    C.drawBarChart(el, {
+      height: 215,
+      labels: data.chart_series.map((x) => x.label),
+      series: [
+        { name: "Cost", values: data.chart_series.map((x) => x.costs), color: "#ff5000" },
+        { name: "Free Aid", values: data.chart_series.map((x) => x.free_aid), color: "#00c805" },
+        { name: "Loans", values: data.chart_series.map((x) => x.loans), color: "#f5b942" },
+      ],
+      tooltipEl: document.getElementById("school-bars-tip"),
+    });
+  }
+
+  function openSemesterModal(existing = null) {
+    const curYr = new Date().getFullYear();
+    const sem = existing || { term: "Spring", year: curYr + 1, credits: 15, status: "planned", school_name: "" };
+    const html = `<form id="sem-modal-form" class="form-grid">
+      <div class="form-field">
+        <label>Term</label>
+        <select name="term" id="sem-term">
+          ${["Fall", "Spring", "Summer", "Winter"].map((t) => `<option ${sem.term === t ? "selected" : ""}>${t}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Year</label>
+        <input type="number" name="year" id="sem-year" value="${V.esc(sem.year)}" required />
+      </div>
+      <div class="form-field">
+        <label>Display Name</label>
+        <input name="name" id="sem-name" value="${V.esc(sem.name || `${sem.term} ${sem.year}`)}" placeholder="e.g. Spring 2027" required />
+      </div>
+      <div class="form-field">
+        <label>Status</label>
+        <select name="status">
+          ${["planned", "enrolled", "in_progress", "completed"].map((st) => `<option value="${st}" ${sem.status === st ? "selected" : ""}>${st.replace("_", " ")}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>School Name</label>
+        <input name="school_name" value="${V.esc(sem.school_name || "")}" placeholder="University / College" />
+      </div>
+      <div class="form-field">
+        <label>Planned Credits</label>
+        <input type="number" step="0.5" name="credits" value="${V.esc(sem.credits)}" />
+      </div>
+      <div class="form-field">
+        <label>Start Date (optional)</label>
+        <input type="date" name="start_date" value="${V.esc(sem.start_date || "")}" />
+      </div>
+      <div class="form-field">
+        <label>Tuition Due Date (optional)</label>
+        <input type="date" name="payment_due_date" value="${V.esc(sem.payment_due_date || "")}" />
+      </div>
+      <div class="form-field full">
+        <label>Notes (optional)</label>
+        <input name="notes" value="${V.esc(sem.notes || "")}" />
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">${existing ? "Save Semester" : "Add Semester"}</button>
+      </div>
+    </form>`;
+    openModal(existing ? `Edit ${sem.name}` : "Add Semester", html);
+    const syncName = () => {
+      if (!existing) document.getElementById("sem-name").value = `${document.getElementById("sem-term").value} ${document.getElementById("sem-year").value}`;
+    };
+    document.getElementById("sem-term").onchange = syncName;
+    document.getElementById("sem-year").oninput = syncName;
+    document.getElementById("sem-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        if (existing) await api(`/api/school/semesters/${existing.id}`, { method: "PUT", body: JSON.stringify(formToObj(e.target)) });
+        else await api("/api/school/semesters", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast(existing ? "Semester updated!" : "Semester added!");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openSchoolItemModal(semesterId) {
+    const html = `<form id="school-item-form" class="form-grid">
+      <input type="hidden" name="semester_id" value="${semesterId}" />
+      <div class="form-field">
+        <label>Category</label>
+        <select name="category">
+          ${["tuition", "fees", "books", "housing", "meal_plan", "parking", "supplies", "tech", "other"].map((c) => `<option value="${c}">${c.replace("_", " ")}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Amount ($)</label>
+        <input type="number" step="0.01" name="amount" placeholder="0.00" required />
+      </div>
+      <div class="form-field full">
+        <label>Description</label>
+        <input name="description" placeholder="e.g. Tuition (15 credits), Lab fee, Calc textbook" required />
+      </div>
+      <div class="form-field full">
+        <label>Notes (optional)</label>
+        <input name="notes" />
+      </div>
+      <div class="form-field full">
+        <label class="checkbox-row"><input type="checkbox" name="is_paid" /> Already paid</label>
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Add Cost Item</button>
+      </div>
+    </form>`;
+    openModal("Add Itemized School Cost", html);
+    document.getElementById("school-item-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/school/items", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast("Cost item added!");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openSchoolAidModal(semesterId) {
+    const loanAccs = state.accounts.filter((a) => ["student_loan", "loan"].includes(a.type));
+    const cashAccs = state.accounts.filter((a) => ["checking", "savings"].includes(a.type));
+    const linkOpts = [
+      ...loanAccs.map((a) => `<option value="${a.id}">[Loan] ${V.esc(a.name)} (${V.money(a.balance)})</option>`),
+      ...cashAccs.map((a) => `<option value="${a.id}">[Cash] ${V.esc(a.name)}</option>`),
+    ].join("");
+    const html = `<form id="school-aid-form" class="form-grid">
+      <input type="hidden" name="semester_id" value="${semesterId}" />
+      <div class="form-field">
+        <label>Aid / Loan Type</label>
+        <select name="aid_type" id="sa-type">
+          <option value="scholarship">Scholarship (free)</option>
+          <option value="grant">Grant / Pell (free)</option>
+          <option value="waiver">Tuition Waiver (free)</option>
+          <option value="federal_subsidized">Federal Subsidized Loan</option>
+          <option value="federal_unsubsidized">Federal Unsubsidized Loan</option>
+          <option value="private_loan">Private Student Loan</option>
+          <option value="parent_plus">Parent PLUS Loan</option>
+          <option value="cash_payment">Cash / Out-of-Pocket</option>
+          <option value="family_529">529 / Family Payment</option>
+          <option value="work_study">Work-Study</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Amount ($)</label>
+        <input type="number" step="0.01" name="amount" placeholder="0.00" required />
+      </div>
+      <div class="form-field full">
+        <label>Name / Description</label>
+        <input name="name" placeholder="e.g. Pell Grant, Merit Scholarship, Direct Sub Loan" required />
+      </div>
+      <div class="form-field">
+        <label>Status</label>
+        <select name="status">
+          <option value="accepted">Accepted</option>
+          <option value="pending">Pending</option>
+          <option value="disbursed">Disbursed</option>
+          <option value="projected">Projected (Future)</option>
+          <option value="declined">Declined</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Interest Rate % (for loans)</label>
+        <input type="number" step="0.01" name="interest_rate" placeholder="e.g. 4.99" />
+      </div>
+      <div class="form-field">
+        <label>Link to Loan / Account</label>
+        <select name="linked_account_id">
+          <option value="">— None —</option>
+          ${linkOpts}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Disbursement Date (optional)</label>
+        <input type="date" name="disbursement_date" />
+      </div>
+      <div class="form-field full">
+        <label class="checkbox-row"><input type="checkbox" name="sync_to_loan" /> Immediately add this loan amount to the linked loan account balance</label>
+      </div>
+      <div class="form-field full">
+        <label>Notes (optional)</label>
+        <input name="notes" />
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Aid / Loan</button>
+      </div>
+    </form>`;
+    openModal("Add Scholarship, Aid, or Loan", html);
+    document.getElementById("school-aid-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api("/api/school/aid", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast(res.synced ? "Loan added & rolled into linked loan account!" : "Aid / loan added!");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openCourseModal(semesterId) {
+    const html = `<form id="school-course-form" class="form-grid">
+      <input type="hidden" name="semester_id" value="${semesterId}" />
+      <div class="form-field">
+        <label>Course Code</label>
+        <input name="code" placeholder="e.g. CS 2420" />
+      </div>
+      <div class="form-field">
+        <label>Credits</label>
+        <input type="number" step="0.5" name="credits" value="3" required />
+      </div>
+      <div class="form-field full">
+        <label>Course Name</label>
+        <input name="name" placeholder="Data Structures & Algorithms" required />
+      </div>
+      <div class="form-field">
+        <label>Grade (optional — for GPA)</label>
+        <select name="grade">
+          <option value="IP">In Progress (IP)</option>
+          ${["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "F", ""].map((g) => `<option value="${g}">${g || "None"}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Est. Book Cost ($)</label>
+        <input type="number" step="0.01" name="book_cost" value="0" />
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Add Course</button>
+      </div>
+    </form>`;
+    openModal("Add Course", html);
+    document.getElementById("school-course-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/school/courses", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast("Course added!");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function bindNotesEvents() {
+    const ed = document.getElementById("note-editor-form");
+    if (ed) {
+      ed.onsubmit = async (e) => {
+        e.preventDefault();
+        const payload = formToObj(ed);
+        try {
+          await api(`/api/notes/${payload.id}`, { method: "PUT", body: JSON.stringify(payload) });
+          toast("Note saved!");
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+    const af = document.getElementById("notes-account-filter");
+    if (af) {
+      af.onchange = () => {
+        state.notesAccount = af.value;
+        renderCurrentView();
+      };
+    }
+    const srch = document.getElementById("notes-search");
+    let tmr;
+    if (srch) {
+      srch.oninput = () => {
+        clearTimeout(tmr);
+        tmr = setTimeout(() => {
+          state.notesSearch = srch.value;
+          renderCurrentView();
+        }, 280);
+      };
+    }
+  }
+
+  function bindVehicleEvents() {
+    const vs = document.getElementById("vrec-search");
+    let tmr;
+    if (vs) {
+      vs.oninput = () => {
+        clearTimeout(tmr);
+        tmr = setTimeout(() => {
+          state.vehicleRecSearch = vs.value;
+          renderCurrentView();
+        }, 220);
+      };
+    }
+    const vc = document.getElementById("vrec-cat");
+    if (vc) {
+      vc.onchange = () => {
+        state.vehicleRecCat = vc.value;
+        renderCurrentView();
+      };
+    }
+  }
+
+  function openVehicleModal(existing = null) {
+    const v = existing || { year: new Date().getFullYear(), fuel_type: "87 Octane Gas", odometer: 0 };
+    const loans = state.accounts.filter((a) => ["car_loan", "loan"].includes(a.type));
+    const html = `<form id="veh-modal-form" class="form-grid">
+      <div class="form-field">
+        <label>Vehicle Nickname</label>
+        <input name="name" value="${V.esc(v.name || "")}" placeholder="e.g. Daily Civic, Weekend Truck" required />
+      </div>
+      <div class="form-field">
+        <label>Current Odometer (mi)</label>
+        <input type="number" name="odometer" value="${V.esc(v.odometer ?? 0)}" required />
+      </div>
+      <div class="form-field">
+        <label>Year</label>
+        <input type="number" name="year" value="${V.esc(v.year || "")}" placeholder="2020" />
+      </div>
+      <div class="form-field">
+        <label>Make</label>
+        <input name="make" value="${V.esc(v.make || "")}" placeholder="Honda, Toyota, Ford..." />
+      </div>
+      <div class="form-field">
+        <label>Model</label>
+        <input name="model" value="${V.esc(v.model || "")}" placeholder="Civic Hatchback" />
+      </div>
+      <div class="form-field">
+        <label>Trim</label>
+        <input name="trim" value="${V.esc(v.trim || "")}" placeholder="Sport, EX, LX..." />
+      </div>
+      <div class="form-field">
+        <label>VIN</label>
+        <input name="vin" value="${V.esc(v.vin || "")}" placeholder="17-character VIN" />
+      </div>
+      <div class="form-field">
+        <label>License Plate</label>
+        <input name="license_plate" value="${V.esc(v.license_plate || "")}" />
+      </div>
+      <div class="form-field">
+        <label>Color</label>
+        <input name="color" value="${V.esc(v.color || "")}" />
+      </div>
+      <div class="form-field">
+        <label>Fuel Type</label>
+        <input name="fuel_type" value="${V.esc(v.fuel_type || "Gasoline")}" />
+      </div>
+      <div class="form-field">
+        <label>Oil Spec (weight / qt)</label>
+        <input name="oil_spec" value="${V.esc(v.oil_spec || "")}" placeholder="0W-20 Full Synth (3.7 qt)" />
+      </div>
+      <div class="form-field">
+        <label>Tire Size</label>
+        <input name="tire_size" value="${V.esc(v.tire_size || "")}" placeholder="235/40R18" />
+      </div>
+      <div class="form-field">
+        <label>Registration Due</label>
+        <input type="date" name="registration_due" value="${V.esc(v.registration_due || "")}" />
+      </div>
+      <div class="form-field">
+        <label>Linked Car Loan (optional)</label>
+        <select name="linked_loan_id">
+          <option value="">— Paid off / None —</option>
+          ${loans.map((a) => `<option value="${a.id}" ${String(v.linked_loan_id) === String(a.id) ? "selected" : ""}>${V.esc(a.name)} (${V.money(a.balance)})</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field full">
+        <label>Insurance Info / Notes</label>
+        <input name="insurance_info" value="${V.esc(v.insurance_info || "")}" placeholder="Provider, policy #, deductible..." />
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">${existing ? "Save Vehicle" : "Add Vehicle"}</button>
+      </div>
+    </form>`;
+    openModal(existing ? `Edit ${v.name}` : "Add Vehicle", html, true);
+    document.getElementById("veh-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        if (existing) await api(`/api/vehicles/${existing.id}`, { method: "PUT", body: JSON.stringify(formToObj(e.target)) });
+        else {
+          const r = await api("/api/vehicles", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+          state.selectedVehicleId = r.id;
+        }
+        closeModal();
+        toast(existing ? "Vehicle updated!" : "Vehicle added!");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openOdometerModal(vehicle) {
+    const html = `<form id="odo-form" class="form-grid">
+      <input type="hidden" name="vehicle_id" value="${vehicle.id}" />
+      <div class="form-field">
+        <label>New Odometer Reading (mi)</label>
+        <input type="number" name="odometer" value="${vehicle.odometer}" required />
+      </div>
+      <div class="form-field">
+        <label>Date</label>
+        <input type="date" name="date" value="${todayISO()}" required />
+      </div>
+      <div class="form-field full">
+        <label>Notes (optional)</label>
+        <input name="notes" placeholder="Spark week check, road trip, oil change..." />
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Odometer</button>
+      </div>
+    </form>`;
+    openModal(`Update Odometer — ${vehicle.name}`, html);
+    document.getElementById("odo-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/vehicles/odometer", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast("Odometer updated!");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openMaintModal(vehicleId, currentOdo) {
+    const html = `<form id="maint-form" class="form-grid">
+      <input type="hidden" name="vehicle_id" value="${vehicleId}" />
+      <div class="form-field">
+        <label>Maintenance Item</label>
+        <input name="name" placeholder="e.g. Oil Change, Tire Rotation, Spark Plugs" required />
+      </div>
+      <div class="form-field">
+        <label>Category</label>
+        <select name="category">
+          ${["oil", "tires", "brakes", "fluids", "filters", "battery", "belts", "inspection", "registration", "other"].map((c) => `<option value="${c}">${c}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Repeat Every X Miles (optional)</label>
+        <input type="number" name="interval_miles" placeholder="5000" />
+      </div>
+      <div class="form-field">
+        <label>Repeat Every X Months (optional)</label>
+        <input type="number" name="interval_months" placeholder="6" />
+      </div>
+      <div class="form-field">
+        <label>Last Done Date</label>
+        <input type="date" name="last_done_date" value="${todayISO()}" />
+      </div>
+      <div class="form-field">
+        <label>Last Done Odometer (mi)</label>
+        <input type="number" name="last_done_miles" value="${currentOdo}" />
+      </div>
+      <div class="form-field">
+        <label>Estimated Cost ($)</label>
+        <input type="number" step="0.01" name="est_cost" value="0" />
+      </div>
+      <div class="form-field">
+        <label>Notes / Part #</label>
+        <input name="notes" placeholder="Oil filter #, torque spec..." />
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Add Maintenance Item</button>
+      </div>
+    </form>`;
+    openModal("Add Repeating Maintenance Item", html);
+    document.getElementById("maint-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/vehicles/maintenance", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast("Maintenance item added!");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openCompleteMaintModal(item, vehicle) {
+    const html = `<form id="complete-maint-form" class="form-grid">
+      <div class="form-field">
+        <label>Date Completed</label>
+        <input type="date" name="date" value="${todayISO()}" required />
+      </div>
+      <div class="form-field">
+        <label>Odometer at Service (mi)</label>
+        <input type="number" name="odometer" value="${vehicle.odometer}" required />
+      </div>
+      <div class="form-field">
+        <label>Actual Cost ($)</label>
+        <input type="number" step="0.01" name="cost" value="${Number(item.est_cost || 0).toFixed(2)}" />
+      </div>
+      <div class="form-field">
+        <label>Shop / Store / DIY</label>
+        <input name="shop_or_store" placeholder="AutoZone / DIY / Shop" />
+      </div>
+      <div class="form-field full">
+        <label>Notes / Part Numbers</label>
+        <input name="notes" value="${V.esc(item.notes || "")}" />
+      </div>
+      <div class="form-field full">
+        <label class="checkbox-row"><input type="checkbox" name="save_record" checked /> Save to Service Records history</label>
+      </div>
+      <div class="form-field full">
+        <label class="checkbox-row"><input type="checkbox" name="also_log_expense" /> Also log as an Expense transaction</label>
+      </div>
+      <div class="form-field">
+        <label>Expense Account (if logging)</label>
+        <select name="expense_account_id">
+          ${state.accounts.filter((a) => ["checking", "credit_card", "cash"].includes(a.type)).map((a) => `<option value="${a.id}">${V.esc(a.name)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field" style="justify-content:flex-end">
+        <label class="checkbox-row"><input type="checkbox" name="is_tax_deductible" /> Tax deductible (Spark)</label>
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">✓ Mark Done &amp; Reset Timer</button>
+      </div>
+    </form>`;
+    openModal(`Check Off — ${item.name}`, html);
+    document.getElementById("complete-maint-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api(`/api/vehicles/maintenance/${item.id}/complete`, { method: "PUT", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast(`${item.name} checked off & saved!`);
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openVehicleRecordModal(vehicleId, currentOdo) {
+    const html = `<form id="vrec-form" class="form-grid">
+      <input type="hidden" name="vehicle_id" value="${vehicleId}" />
+      <div class="form-field">
+        <label>Title (anything!)</label>
+        <input name="title" placeholder="e.g. Duralast Battery, Oil Change, Recall Fix" required />
+      </div>
+      <div class="form-field">
+        <label>Category</label>
+        <select name="category">
+          ${["oil_change", "repair", "part_purchase", "tires", "brakes", "battery", "fluids", "filters", "body_paint", "recall", "registration", "insurance", "inspection", "wash_detail", "other"].map((c) => `<option value="${c}">${c.replace(/_/g, " ")}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Date</label>
+        <input type="date" name="date" value="${todayISO()}" required />
+      </div>
+      <div class="form-field">
+        <label>Odometer (mi)</label>
+        <input type="number" name="odometer" value="${currentOdo}" />
+      </div>
+      <div class="form-field">
+        <label>Shop / Store / DIY</label>
+        <input name="shop_or_store" placeholder="AutoZone, Discount Tire, DIY..." />
+      </div>
+      <div class="form-field">
+        <label>Cost ($)</label>
+        <input type="number" step="0.01" name="cost" value="0" />
+      </div>
+      <div class="form-field">
+        <label>Part Number(s)</label>
+        <input name="part_numbers" placeholder="e.g. M1-110A, 51R-DLG" />
+      </div>
+      <div class="form-field">
+        <label>Warranty Info</label>
+        <input name="warranty_info" placeholder="e.g. 3-year free replacement" />
+      </div>
+      <div class="form-field full">
+        <label>Notes</label>
+        <input name="notes" placeholder="Receipt details, torque specs, observations..." />
+      </div>
+      <div class="form-field full">
+        <label class="checkbox-row"><input type="checkbox" name="also_log_expense" /> Also log cost as an Expense transaction</label>
+      </div>
+      <div class="form-field">
+        <label>Account (if logging expense)</label>
+        <select name="expense_account_id">
+          ${state.accounts.filter((a) => ["checking", "credit_card", "cash"].includes(a.type)).map((a) => `<option value="${a.id}">${V.esc(a.name)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field" style="justify-content:flex-end">
+        <label class="checkbox-row"><input type="checkbox" name="is_tax_deductible" /> Tax deductible (Spark)</label>
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Record</button>
+      </div>
+    </form>`;
+    openModal("Add Service Record / Part", html);
+    document.getElementById("vrec-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/vehicles/records", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast("Service record saved!");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function bindAssignmentEvents() {
+    const srch = document.getElementById("assign-search");
+    let tmr;
+    if (srch) {
+      srch.oninput = () => {
+        clearTimeout(tmr);
+        tmr = setTimeout(() => { state.assignFilters.search = srch.value; renderCurrentView(); }, 250);
+      };
+    }
+    [["assign-status", "status"], ["assign-course", "course"], ["assign-priority", "priority"], ["assign-sort", "sort"]].forEach(([id, key]) => {
+      const el = document.getElementById(id);
+      if (el) el.onchange = () => { state.assignFilters[key] = el.value; renderCurrentView(); };
+    });
+    const grpBtn = document.getElementById("btn-assign-group");
+    if (grpBtn) grpBtn.onclick = () => { state.assignGroupByClass = !state.assignGroupByClass; renderCurrentView(); };
+  }
+
+  function openAssignmentModal(existing = null) {
+    const courses = state.lastData.assignments?.courses || [];
+    const a = existing || { assignment_type: "homework", priority: "medium", status: "todo", due_date: todayISO(), due_time: "23:59" };
+    const html = `<form id="assign-modal-form" class="form-grid">
+      <div class="form-field full">
+        <label>Assignment Title</label>
+        <input name="title" value="${V.esc(a.title || "")}" placeholder="e.g. Chapter 6 Homework, Midterm Exam" required />
+      </div>
+      <div class="form-field">
+        <label>Class / Course</label>
+        <select name="course_id" id="as-course">
+          <option value="">Custom / General</option>
+          ${courses.map((c) => `<option value="${c.id}" ${String(a.course_id) === String(c.id) ? "selected" : ""}>${V.esc(c.code || c.name)} — ${V.esc(c.name)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Class Label (if custom)</label>
+        <input name="course_label" value="${V.esc(a.course_label || "")}" placeholder="e.g. CS 2420" />
+      </div>
+      <div class="form-field">
+        <label>Type</label>
+        <select name="assignment_type">
+          ${["homework", "exam", "quiz", "project", "lab", "paper", "reading", "other"].map((t) => `<option value="${t}" ${a.assignment_type === t ? "selected" : ""}>${t}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Priority</label>
+        <select name="priority">
+          <option value="high" ${a.priority === "high" ? "selected" : ""}>High</option>
+          <option value="medium" ${a.priority === "medium" ? "selected" : ""}>Medium</option>
+          <option value="low" ${a.priority === "low" ? "selected" : ""}>Low</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Due Date</label>
+        <input type="date" name="due_date" value="${V.esc(a.due_date || "")}" />
+      </div>
+      <div class="form-field">
+        <label>Due Time (optional)</label>
+        <input type="time" name="due_time" value="${V.esc(a.due_time || "")}" />
+      </div>
+      <div class="form-field">
+        <label>Est. Minutes (optional)</label>
+        <input type="number" name="est_minutes" value="${V.esc(a.est_minutes ?? "")}" placeholder="60" />
+      </div>
+      <div class="form-field">
+        <label>Grade Weight % (optional)</label>
+        <input type="number" step="0.5" name="weight_pct" value="${V.esc(a.weight_pct ?? "")}" placeholder="10" />
+      </div>
+      <div class="form-field">
+        <label>Status</label>
+        <select name="status">
+          <option value="todo" ${a.status === "todo" ? "selected" : ""}>To Do</option>
+          <option value="in_progress" ${a.status === "in_progress" ? "selected" : ""}>In Progress</option>
+          <option value="completed" ${a.status === "completed" ? "selected" : ""}>Completed</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Grade Received (optional)</label>
+        <input name="grade_received" value="${V.esc(a.grade_received || "")}" placeholder="95% / A" />
+      </div>
+      <div class="form-field full">
+        <label>Notes</label>
+        <input name="notes" value="${V.esc(a.notes || "")}" placeholder="Rubric notes, Canvas link, group members..." />
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">${existing ? "Save Changes" : "Add Assignment"}</button>
+      </div>
+    </form>`;
+    openModal(existing ? "Edit Assignment" : "Add Assignment", html);
+    document.getElementById("assign-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        if (existing) await api(`/api/assignments/${existing.id}`, { method: "PUT", body: JSON.stringify(formToObj(e.target)) });
+        else await api("/api/assignments", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast(existing ? "Assignment updated!" : "Assignment added!");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  async function openShiftModal() {
+    if (!state.jobs.length) {
+      const jr = await api("/api/jobs");
+      state.jobs = jr.jobs || [];
+    }
+    const defJob = state.jobs[0] || null;
+    const html = `<form id="shift-modal-form" class="form-grid">
+      <div class="form-field">
+        <label>Job</label>
+        <select name="job_id" id="sh-job">
+          ${state.jobs.map((j) => `<option value="${j.id}">${V.esc(j.name)} (${V.money(j.hourly_rate)}/hr)</option>`).join("")}
+          <option value="">Custom Shift</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Hourly Rate ($/hr)</label>
+        <input type="number" step="0.01" name="hourly_rate" id="sh-rate" value="${defJob ? defJob.hourly_rate : 16.5}" />
+      </div>
+      <div class="form-field">
+        <label>Start Date</label>
+        <input type="date" name="date" value="${todayISO()}" required />
+      </div>
+      <div class="form-field">
+        <label>Unpaid Break (mins)</label>
+        <input type="number" name="unpaid_break_mins" id="sh-break" value="30" />
+      </div>
+      <div class="form-field">
+        <label>Start Time</label>
+        <input type="time" name="start_time" id="sh-start" value="16:00" required />
+      </div>
+      <div class="form-field">
+        <label>End Time</label>
+        <input type="time" name="end_time" id="sh-end" value="21:30" required />
+      </div>
+      <div class="form-field full">
+        <div class="alert-banner" id="sh-live-pay">Shift preview: <strong>5.00 hrs</strong> • Est. Gross <strong>$82.50</strong></div>
+      </div>
+      <div class="form-field full">
+        <label class="checkbox-row"><input type="checkbox" name="repeat_weekly" id="sh-repeat" /> Repeat weekly schedule (assign multiple days &amp; weeks)</label>
+      </div>
+      <div id="sh-repeat-box" class="form-field full hidden" style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px">
+        <label style="margin-bottom:8px;display:block">Repeat on Days:</label>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+          ${[["0", "Mon"], ["1", "Tue"], ["2", "Wed"], ["3", "Thu"], ["4", "Fri"], ["5", "Sat"], ["6", "Sun"]]
+            .map(([v, l]) => `<label class="checkbox-row"><input type="checkbox" class="sh-day-cb" value="${v}" /> ${l}</label>`)
+            .join("")}
+        </div>
+        <div class="form-field" style="max-width:180px">
+          <label>For How Many Weeks?</label>
+          <input type="number" min="1" max="26" name="repeat_weeks" value="4" />
+        </div>
+      </div>
+      <div class="form-field full">
+        <label>Notes (optional)</label>
+        <input name="notes" placeholder="Opening shift, closing, covering for..." />
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Shift(s)</button>
+      </div>
+    </form>`;
+    openModal("Add Work Shift / Repeating Schedule", html);
+
+    const calcPay = () => {
+      const [sh, sm] = (document.getElementById("sh-start").value || "16:00").split(":").map(Number);
+      const [eh, em] = (document.getElementById("sh-end").value || "21:30").split(":").map(Number);
+      let mins = (eh * 60 + em) - (sh * 60 + sm);
+      if (mins <= 0) mins += 1440;
+      mins = Math.max(0, mins - Number(document.getElementById("sh-break").value || 0));
+      const hrs = mins / 60;
+      const rate = Number(document.getElementById("sh-rate").value || 0);
+      const gross = hrs * rate;
+      document.getElementById("sh-live-pay").innerHTML = `<span>Preview: <strong>${hrs.toFixed(2)} hrs</strong> × ${V.money(rate)}/hr = <strong class="pos">Est. Gross ${V.money(gross)}</strong> <span class="muted">(~${V.money(gross * 0.785)} net)</span></span>`;
+    };
+    document.getElementById("sh-job").onchange = (e) => {
+      const j = state.jobs.find((x) => String(x.id) === e.target.value);
+      if (j) document.getElementById("sh-rate").value = j.hourly_rate || 0;
+      calcPay();
+    };
+    ["sh-rate", "sh-start", "sh-end", "sh-break"].forEach((id) => { document.getElementById(id).oninput = calcPay; });
+    document.getElementById("sh-repeat").onchange = (e) => {
+      document.getElementById("sh-repeat-box").classList.toggle("hidden", !e.target.checked);
+    };
+    calcPay();
+
+    document.getElementById("shift-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const payload = formToObj(e.target);
+      if (payload.repeat_weekly) {
+        payload.repeat_days = Array.from(document.querySelectorAll(".sh-day-cb:checked")).map((cb) => Number(cb.value));
+        if (!payload.repeat_days.length) {
+          toast("Pick at least one weekday to repeat on!", true);
+          return;
+        }
+      }
+      try {
+        const res = await api("/api/shifts", { method: "POST", body: JSON.stringify(payload) });
+        closeModal();
+        toast(`Saved ${res.created} shift${res.created === 1 ? "" : "s"}!`);
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function drawDiscGolfCharts(data) {
+    const el = document.getElementById("dg-score-chart");
+    if (!el || !data.trend) return;
+    const s = data.summary;
+    const parTxt = (v) => (v === 0 ? "E" : v > 0 ? `+${v}` : `${v}`);
+    const valEl = document.getElementById("dg-hero-val");
+    const deltaEl = document.getElementById("dg-hero-delta");
+    C.drawRobinhoodLine(el, {
+      height: 210,
+      points: data.trend,
+      color: "#a78bfa",
+      onHover: (pt) => {
+        if (!valEl || !deltaEl) return;
+        if (!pt) {
+          valEl.textContent = `${s.avg_score || "—"} avg`;
+          deltaEl.innerHTML = `<span class="${s.avg_to_par <= 0 ? "pos" : "neg"}">${parTxt(s.avg_to_par)} avg to par</span><span class="rh-delta-label">Hover to inspect each round</span>`;
+        } else {
+          valEl.textContent = `${pt.value} (${parTxt(pt.to_par)})`;
+          deltaEl.innerHTML = `<span class="${pt.to_par <= 0 ? "pos" : "neg"}">${V.esc(pt.course)} • Par ${pt.par}</span><span class="rh-delta-label">${pt.date}</span>`;
+        }
+      },
+    });
+  }
+
+  function drawWellnessCharts(data) {
+    const metric = state.wellnessMetric || "weight";
+    const pts = (data.trends && data.trends[metric]) || [];
+    const el = document.getElementById("well-trend-chart");
+    if (el) {
+      const valEl = document.getElementById("well-hero-val");
+      const deltaEl = document.getElementById("well-hero-delta");
+      const unit = metric === "weight" ? " lb" : metric === "sleep" ? " hr" : metric === "water" ? " oz" : "";
+      C.drawRobinhoodLine(el, {
+        height: 205,
+        points: pts,
+        color: metric === "weight" ? "#3b82f6" : metric === "sleep" ? "#a78bfa" : "#00c805",
+        onHover: (pt) => {
+          if (!valEl || !deltaEl) return;
+          if (pt) {
+            valEl.textContent = `${Number(pt.value).toLocaleString()}${unit}`;
+            deltaEl.innerHTML = `<span class="rh-delta-label">${pt.date}</span>`;
+          }
+        },
+      });
+    }
+    const barsEl = document.getElementById("well-bars-chart");
+    if (barsEl && data.weekly_bars) {
+      C.drawBarChart(barsEl, {
+        height: 195,
+        labels: data.weekly_bars.map((x) => x.label),
+        series: [{ name: "Minutes", values: data.weekly_bars.map((x) => x.value), color: "#00c805" }],
+        tooltipEl: document.getElementById("well-bars-tip"),
+      });
+    }
+  }
+
+  function parseDurationInput(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return 0;
+    if (/^\d+$/.test(s)) return parseInt(s, 10) * 60; // single number => minutes
+    const parts = s.split(":").map((x) => parseFloat(x));
+    if (parts.some((n) => Number.isNaN(n) || n < 0)) return 0;
+    if (parts.length === 2) return Math.round(parts[0] * 60 + parts[1]);
+    if (parts.length === 3) return Math.round(parts[0] * 3600 + parts[1] * 60 + parts[2]);
+    return 0;
+  }
+
+  function fmtDurShort(sec) {
+    const s = Math.max(0, Math.round(sec || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const ss = s % 60;
+    return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : `${m}:${String(ss).padStart(2, "0")}`;
+  }
+
+  function fmtPaceShort(sec) {
+    if (!sec || sec <= 0) return "—";
+    const p = Math.round(sec);
+    return `${Math.floor(p / 60)}:${String(p % 60).padStart(2, "0")}/mi`;
+  }
+
+  function drawRouteMap(canvas, track, opts = {}) {
+    if (!canvas) return;
+    const pts = (track || []).filter((p) => Array.isArray(p) && p[0] != null && p[1] != null);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.max(220, canvas.parentElement ? canvas.parentElement.clientWidth : 480);
+    const height = opts.height || 220;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    canvas.style.width = width + "px";
+    canvas.style.height = height + "px";
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const isLight = document.documentElement.getAttribute("data-theme") === "light";
+    ctx.fillStyle = isLight ? "#f4f6f8" : "#11161a";
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle offline map grid
+    ctx.strokeStyle = isLight ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.05)";
+    ctx.lineWidth = 1;
+    for (let x = 28; x < width; x += 28) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+    }
+    for (let y = 28; y < height; y += 28) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+    }
+
+    if (pts.length < 2) {
+      ctx.fillStyle = isLight ? "#656f78" : "#8b949e";
+      ctx.font = "12.5px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("No GPS route data for this run", width / 2, height / 2);
+      return;
+    }
+
+    const lats = pts.map((p) => p[0]);
+    const lons = pts.map((p) => p[1]);
+    const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+    const minLon = Math.min(...lons), maxLon = Math.max(...lons);
+    const midLat = (minLat + maxLat) / 2;
+    const cosLat = Math.cos((midLat * Math.PI) / 180) || 1;
+    const spanLon = Math.max(1e-5, (maxLon - minLon) * cosLat);
+    const spanLat = Math.max(1e-5, maxLat - minLat);
+
+    const pad = 22;
+    const scale = Math.min((width - pad * 2) / spanLon, (height - pad * 2) / spanLat);
+    const offX = (width - spanLon * scale) / 2;
+    const offY = (height - spanLat * scale) / 2;
+    const toXY = (lat, lon) => [
+      offX + (lon - minLon) * cosLat * scale,
+      offY + (maxLat - lat) * scale,
+    ];
+
+    // Soft glow under Strava orange line
+    ctx.save();
+    ctx.beginPath();
+    pts.forEach((p, idx) => {
+      const [x, y] = toXY(p[0], p[1]);
+      if (idx === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = "rgba(255, 80, 0, 0.22)";
+    ctx.lineWidth = 8;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    ctx.strokeStyle = "#ff5000";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+
+    // Start (green) & Finish (red/white ring) markers
+    const [sx, sy] = toXY(pts[0][0], pts[0][1]);
+    const [ex, ey] = toXY(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+    ctx.beginPath(); ctx.arc(ex, ey, 5.5, 0, Math.PI * 2); ctx.fillStyle = "#ff5000"; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke();
+    ctx.beginPath(); ctx.arc(sx, sy, 5.5, 0, Math.PI * 2); ctx.fillStyle = "#00c805"; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke();
+
+    ctx.fillStyle = isLight ? "#4b5563" : "#9ca3af";
+    ctx.font = "10.5px Inter, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Offline GPS Route", 10, height - 8);
+    ctx.textAlign = "right";
+    ctx.fillText("● Start  ● Finish", width - 10, height - 8);
+  }
+
+  function drawElevProfile(canvas, track, opts = {}) {
+    if (!canvas) return;
+    const pts = (track || []).filter((p) => Array.isArray(p) && p[2] != null);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.max(220, canvas.parentElement ? canvas.parentElement.clientWidth : 480);
+    const height = opts.height || 220;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    canvas.style.width = width + "px";
+    canvas.style.height = height + "px";
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const isLight = document.documentElement.getAttribute("data-theme") === "light";
+    ctx.clearRect(0, 0, width, height);
+    if (pts.length < 2) {
+      ctx.fillStyle = isLight ? "#656f78" : "#8b949e";
+      ctx.font = "12.5px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("No elevation data recorded", width / 2, height / 2);
+      return;
+    }
+
+    const eles = pts.map((p) => Number(p[2]));
+    const dists = pts.map((p, i) => Number(p[3] != null ? p[3] : i));
+    const minE = Math.min(...eles), maxE = Math.max(...eles);
+    const eSpan = Math.max(10, maxE - minE);
+    const maxD = Math.max(0.01, dists[dists.length - 1]);
+    const pad = { top: 20, bottom: 26, left: 44, right: 12 };
+    const pw = width - pad.left - pad.right;
+    const ph = height - pad.top - pad.bottom;
+
+    const xOf = (d) => pad.left + (d / maxD) * pw;
+    const yOf = (e) => pad.top + (1 - (e - minE) / eSpan) * ph;
+
+    // Area fill
+    const grad = ctx.createLinearGradient(0, pad.top, 0, height - pad.bottom);
+    grad.addColorStop(0, "rgba(255, 80, 0, 0.30)");
+    grad.addColorStop(1, "rgba(255, 80, 0, 0.02)");
+    ctx.beginPath();
+    ctx.moveTo(xOf(dists[0]), height - pad.bottom);
+    pts.forEach((p, i) => ctx.lineTo(xOf(dists[i]), yOf(eles[i])));
+    ctx.lineTo(xOf(dists[dists.length - 1]), height - pad.bottom);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Stroke
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(xOf(dists[i]), yOf(eles[i]));
+      else ctx.lineTo(xOf(dists[i]), yOf(eles[i]));
+    });
+    ctx.strokeStyle = "#ff5000";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Axis labels
+    ctx.fillStyle = isLight ? "#656f78" : "#8b949e";
+    ctx.font = "11px Inter, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(`${Math.round(maxE)} ft`, pad.left - 6, pad.top + 4);
+    ctx.fillText(`${Math.round(minE)} ft`, pad.left - 6, height - pad.bottom);
+    ctx.textAlign = "left";
+    ctx.fillText("0 mi", pad.left, height - 8);
+    ctx.textAlign = "right";
+    ctx.fillText(`${maxD.toFixed(2)} mi`, width - pad.right, height - 8);
+  }
+
+  function drawRunningCharts(data) {
+    const wkEl = document.getElementById("chart-run-weekly");
+    if (wkEl && data.weekly_bars) {
+      C.drawBarChart(wkEl, {
+        height: 210,
+        labels: data.weekly_bars.map((x) => x.label),
+        series: [{ name: "Miles", values: data.weekly_bars.map((x) => x.value), color: "#ff5000" }],
+      });
+    }
+    const moEl = document.getElementById("chart-run-monthly");
+    if (moEl && data.monthly_bars) {
+      C.drawBarChart(moEl, {
+        height: 190,
+        labels: data.monthly_bars.map((x) => x.label),
+        series: [{ name: "Miles", values: data.monthly_bars.map((x) => x.value), color: "#3b82f6" }],
+      });
+    }
+    const paceEl = document.getElementById("chart-run-pace");
+    if (paceEl && data.pace_trend) {
+      C.drawRobinhoodLine(paceEl, {
+        height: 210,
+        points: data.pace_trend,
+        color: "#00c805",
+      });
+    }
+    if (state.runTab === "import" && state.runImportPreview) {
+      drawRouteMap(document.getElementById("chart-run-import-map"), state.runImportPreview.track, { height: 215 });
+      drawElevProfile(document.getElementById("chart-run-import-elev"), state.runImportPreview.track, { height: 215 });
+    }
+  }
+
+  function wireGpsImportUI() {
+    // Garmin Connect direct sync actions (top bar button + Import tab card)
+    const runGarminSync = async (btn) => {
+      if (btn) { btn.disabled = true; btn.textContent = "⟳ Syncing..."; }
+      try {
+        const res = await api("/api/running/garmin/sync", { method: "POST", body: "{}" });
+        if (res.ok) toast(res.status || "Garmin sync complete!");
+        else toast(res.error || res.status || "Garmin sync failed", true);
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+        if (btn) { btn.disabled = false; btn.textContent = "⟳ Sync Garmin Now"; }
+      }
+    };
+    const topSync = document.getElementById("btn-garmin-sync-top");
+    if (topSync) topSync.onclick = () => runGarminSync(topSync);
+    const nowSync = document.getElementById("btn-garmin-sync-now");
+    if (nowSync) nowSync.onclick = () => runGarminSync(nowSync);
+
+    const connForm = document.getElementById("garmin-connect-form");
+    if (connForm) {
+      connForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = formToObj(e.target);
+        const btn = connForm.querySelector("button[type='submit']");
+        if (btn) { btn.disabled = true; btn.textContent = "Connecting..."; }
+        try {
+          const res = await api("/api/running/garmin/connect", { method: "POST", body: JSON.stringify(fd) });
+          if (res.needs_mfa) {
+            state.garminMfaPending = { email: res.email, message: res.message };
+            toast("Enter your Garmin MFA verification code");
+          } else {
+            state.garminMfaPending = null;
+            toast("Connected to Garmin Connect!");
+          }
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+          if (btn) { btn.disabled = false; btn.textContent = "Connect Garmin Account"; }
+        }
+      };
+    }
+
+    const cancelMfa = document.getElementById("btn-garmin-cancel-mfa");
+    if (cancelMfa) {
+      cancelMfa.onclick = () => {
+        state.garminMfaPending = null;
+        renderCurrentView();
+      };
+    }
+
+    const discBtn = document.getElementById("btn-garmin-disconnect");
+    if (discBtn) {
+      discBtn.onclick = async () => {
+        if (!confirm("Disconnect Garmin Connect and delete saved local OAuth tokens?")) return;
+        await api("/api/running/garmin/disconnect", { method: "POST", body: "{}" });
+        state.garminMfaPending = null;
+        toast("Garmin Connect disconnected");
+        renderCurrentView();
+      };
+    }
+
+    const saveGarminOpts = async () => {
+      const payload = {
+        auto_sync: Boolean(document.getElementById("garmin-opt-auto")?.checked),
+        sync_wellness: Boolean(document.getElementById("garmin-opt-wellness")?.checked),
+        lookback_days: Number(document.getElementById("garmin-opt-days")?.value || 14),
+        default_shoe_id: document.getElementById("garmin-opt-shoe")?.value || "",
+      };
+      await api("/api/running/garmin/settings", { method: "POST", body: JSON.stringify(payload) });
+      toast("Garmin sync preferences saved");
+    };
+    ["garmin-opt-auto", "garmin-opt-wellness", "garmin-opt-days", "garmin-opt-shoe"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.onchange = saveGarminOpts;
+    });
+
+    const dz = document.getElementById("gps-dropzone");
+    const inp = document.getElementById("gps-file-input");
+    if (dz && inp) {
+      const handleFile = async (file) => {
+        if (!file) return;
+        const ext = (file.name.split(".").pop() || "").toLowerCase();
+        if (ext === "fit") {
+          toast("Binary .FIT files aren't supported directly — in Garmin Connect web, click Export to GPX or TCX!", true);
+          return;
+        }
+        try {
+          const text = await file.text();
+          const res = await api("/api/running/import-preview", {
+            method: "POST",
+            body: JSON.stringify({ filename: file.name, content: text }),
+          });
+          state.runImportPreview = res;
+          toast(`Parsed ${res.distance_mi.toFixed(2)} mi (${res.points_parsed} points)`);
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+      dz.onclick = () => inp.click();
+      inp.onchange = (e) => handleFile(e.target.files[0]);
+      dz.ondragover = (e) => { e.preventDefault(); dz.style.borderColor = "#ff5000"; };
+      dz.ondragleave = () => { dz.style.borderColor = "var(--border)"; };
+      dz.ondrop = (e) => {
+        e.preventDefault();
+        dz.style.borderColor = "var(--border)";
+        handleFile(e.dataTransfer.files[0]);
+      };
+    }
+
+    const cancelBtn = document.getElementById("btn-cancel-gps-import");
+    if (cancelBtn) {
+      cancelBtn.onclick = () => {
+        state.runImportPreview = null;
+        renderCurrentView();
+      };
+    }
+
+    const commitForm = document.getElementById("gps-commit-form");
+    if (commitForm && state.runImportPreview) {
+      commitForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = formToObj(e.target);
+        const allowDup = Boolean(document.getElementById("gps-allow-dup")?.checked);
+        const p = state.runImportPreview;
+        try {
+          await api("/api/running/import-commit", {
+            method: "POST",
+            body: JSON.stringify({
+              ...p,
+              title: fd.title,
+              date: fd.date,
+              run_type: fd.run_type,
+              shoe_id: fd.shoe_id || null,
+              surface: fd.surface,
+              location: fd.location,
+              weather: fd.weather,
+              effort_rpe: fd.effort_rpe || null,
+              notes: fd.notes,
+              allow_duplicate: allowDup,
+            }),
+          });
+          state.runImportPreview = null;
+          state.runTab = "activities";
+          toast("GPS run saved to your Running Log!");
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+  }
+
+  function openRunModal(existing = null) {
+    const shoes = ((state.lastData.running && state.lastData.running.shoes) || []).filter((s) => s.status === "active" || (existing && s.id === existing.shoe_id));
+    let mode = existing && (existing.source === "manual_advanced" || existing.elevation_gain_ft > 0 || existing.avg_hr) ? "advanced" : (state.runAddMode || "basic");
+    const r = existing || { date: todayISO(), run_type: "easy", surface: "road", distance_mi: "", duration_str: "30:00" };
+    const durVal = existing ? fmtDurShort(existing.duration_sec) : (r.duration_str || "30:00");
+    const elapVal = existing && existing.elapsed_sec ? fmtDurShort(existing.elapsed_sec) : "";
+
+    const renderForm = () => {
+      const html = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+          <div class="subtabs">
+            <button type="button" class="subtab-btn ${mode === "basic" ? "active" : ""}" id="run-mode-basic">Basic</button>
+            <button type="button" class="subtab-btn ${mode === "advanced" ? "active" : ""}" id="run-mode-adv">Advanced</button>
+          </div>
+          <span class="badge" id="run-live-pace" style="background:rgba(255,80,0,0.16);color:#ff5000">Pace: —</span>
+        </div>
+        <form id="run-form" class="form-grid">
+          <div class="form-field full"><label>Run Title</label><input name="title" value="${V.esc(r.title || "")}" placeholder="e.g. Morning Loop, Tempo 5K, Long Run" required /></div>
+          <div class="form-field"><label>Date</label><input type="date" name="date" value="${V.esc(r.date || todayISO())}" required /></div>
+          <div class="form-field"><label>Run Type</label>
+            <select name="run_type">
+              ${["easy", "long", "tempo", "intervals", "race", "trail", "recovery", "treadmill"].map((t) => `<option value="${t}" ${r.run_type === t ? "selected" : ""}>${t[0].toUpperCase() + t.slice(1)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-field"><label>Distance (miles)</label><input type="number" step="0.01" min="0.01" name="distance_mi" value="${r.distance_mi || ""}" placeholder="3.10" required /></div>
+          <div class="form-field"><label>Moving Time (mm:ss or hh:mm:ss)</label><input name="duration_input" value="${V.esc(durVal)}" placeholder="28:30" required /></div>
+          ${
+            mode === "advanced"
+              ? `
+            <div class="form-field"><label>Start Time (optional)</label><input type="time" name="start_time" value="${V.esc(r.start_time || "")}" /></div>
+            <div class="form-field"><label>Elapsed Time (mm:ss, optional)</label><input name="elapsed_input" value="${V.esc(elapVal)}" placeholder="30:15" /></div>
+            <div class="form-field"><label>Elevation Gain (ft)</label><input type="number" name="elevation_gain_ft" value="${r.elevation_gain_ft || ""}" placeholder="180" /></div>
+            <div class="form-field"><label>Avg HR (bpm)</label><input type="number" name="avg_hr" value="${r.avg_hr || ""}" placeholder="152" /></div>
+            <div class="form-field"><label>Max HR (bpm)</label><input type="number" name="max_hr" value="${r.max_hr || ""}" placeholder="174" /></div>
+            <div class="form-field"><label>Avg Cadence (spm)</label><input type="number" name="avg_cadence" value="${r.avg_cadence || ""}" placeholder="172" /></div>
+            <div class="form-field"><label>Calories</label><input type="number" name="calories" value="${r.calories || ""}" placeholder="Auto" /></div>
+            <div class="form-field"><label>Effort RPE (1–10)</label><input type="number" min="1" max="10" name="effort_rpe" value="${r.effort_rpe || ""}" placeholder="6" /></div>
+            <div class="form-field"><label>Shoe</label>
+              <select name="shoe_id">
+                <option value="">— None —</option>
+                ${shoes.map((sh) => `<option value="${sh.id}" ${String(r.shoe_id || "") === String(sh.id) ? "selected" : ""}>${V.esc(sh.name)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field"><label>Surface</label>
+              <select name="surface">
+                ${["road", "trail", "track", "treadmill", "mixed"].map((sf) => `<option value="${sf}" ${(r.surface || "road") === sf ? "selected" : ""}>${sf[0].toUpperCase() + sf.slice(1)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field"><label>Weather</label><input name="weather" value="${V.esc(r.weather || "")}" placeholder="e.g. 58°F Clear" /></div>
+            <div class="form-field"><label>Location / Route</label><input name="location" value="${V.esc(r.location || "")}" placeholder="Park, trail..." /></div>
+            <div class="form-field full"><label>Notes</label><textarea name="notes" rows="2" placeholder="Splits, how legs felt...">${V.esc(r.notes || "")}</textarea></div>
+            `
+              : `
+            <div class="form-field full"><label>Notes (optional)</label><input name="notes" value="${V.esc(r.notes || "")}" placeholder="Quick note about this run..." /></div>
+            `
+          }
+          <div class="modal-actions full">
+            <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+            <button type="submit" class="btn btn-primary">${existing ? "Save Changes" : "Log Run"}</button>
+          </div>
+        </form>
+      `;
+      openModal(existing ? "Edit Run" : "Log Run", html);
+
+      const form = document.getElementById("run-form");
+      const updatePace = () => {
+        const d = parseFloat(form.distance_mi.value || "0");
+        const s = parseDurationInput(form.duration_input.value);
+        document.getElementById("run-live-pace").textContent = d > 0 && s > 0 ? `Pace: ${fmtPaceShort(s / d)}` : "Pace: —";
+      };
+      form.distance_mi.oninput = updatePace;
+      form.duration_input.oninput = updatePace;
+      updatePace();
+
+      const preserveAndSwitch = (nextMode) => {
+        Object.assign(r, formToObj(form));
+        mode = nextMode;
+        state.runAddMode = nextMode;
+        renderForm();
+      };
+      document.getElementById("run-mode-basic").onclick = () => preserveAndSwitch("basic");
+      document.getElementById("run-mode-adv").onclick = () => preserveAndSwitch("advanced");
+
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = formToObj(form);
+        const durSec = parseDurationInput(fd.duration_input);
+        const distMi = parseFloat(fd.distance_mi || "0");
+        if (durSec <= 0 || distMi <= 0) {
+          toast("Enter a valid distance and duration (e.g. 28:30)", true);
+          return;
+        }
+        const elapSec = fd.elapsed_input ? parseDurationInput(fd.elapsed_input) : null;
+        const payload = {
+          date: fd.date,
+          start_time: fd.start_time || "",
+          title: fd.title,
+          run_type: fd.run_type,
+          distance_mi: distMi,
+          duration_sec: durSec,
+          elapsed_sec: elapSec || null,
+          elevation_gain_ft: fd.elevation_gain_ft || 0,
+          avg_hr: fd.avg_hr || null,
+          max_hr: fd.max_hr || null,
+          avg_cadence: fd.avg_cadence || null,
+          calories: fd.calories || null,
+          effort_rpe: fd.effort_rpe || null,
+          shoe_id: fd.shoe_id || null,
+          surface: fd.surface || "road",
+          weather: fd.weather || "",
+          location: fd.location || "",
+          notes: fd.notes || "",
+          source: existing ? existing.source : mode === "advanced" ? "manual_advanced" : "manual_basic",
+        };
+        try {
+          if (existing) {
+            await api(`/api/running/runs/${existing.id}`, { method: "PUT", body: JSON.stringify(payload) });
+            toast("Run updated!");
+          } else {
+            await api("/api/running/runs", { method: "POST", body: JSON.stringify(payload) });
+            toast("Run logged!");
+          }
+          closeModal();
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    };
+    renderForm();
+  }
+
+  function openRunDetailModal(run) {
+    if (!run) return;
+    const splits = run.splits || [];
+    const paces = splits.map((s) => Number(s.pace_sec || 0)).filter((x) => x > 0);
+    const minP = paces.length ? Math.min(...paces) : 480;
+    const maxP = paces.length ? Math.max(...paces) : 600;
+    const pSpan = Math.max(15, maxP - minP);
+
+    const html = `
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px">
+          <div class="muted" style="font-size:12.5px">${V.esc(run.date)}${run.start_time ? ` at ${V.esc(run.start_time)}` : ""}${run.location ? ` • ${V.esc(run.location)}` : ""}${run.weather ? ` • ${V.esc(run.weather)}` : ""}</div>
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-ghost btn-sm" id="btn-detail-edit-run">Edit</button>
+            <button class="btn btn-ghost btn-sm danger" id="btn-detail-del-run">Delete</button>
+          </div>
+        </div>
+        <div class="grid g-4 mb-16" style="gap:10px">
+          <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Distance</div><div class="kpi-value num" style="font-size:19px">${run.distance_mi.toFixed(2)} mi</div></div>
+          <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Moving Time</div><div class="kpi-value num" style="font-size:19px">${V.esc(run.duration_str)}</div><div class="kpi-meta" style="font-size:10.5px">Elapsed ${V.esc(run.elapsed_str || run.duration_str)}</div></div>
+          <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Avg Pace</div><div class="kpi-value num" style="font-size:19px;color:#ff5000">${V.esc(run.pace_str)}</div></div>
+          <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Elevation Gain</div><div class="kpi-value num" style="font-size:19px">${Math.round(run.elevation_gain_ft || 0)} ft</div></div>
+        </div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;margin-bottom:14px;padding:10px 12px;border:1px solid var(--border);border-radius:10px">
+          <span><strong>Type:</strong> ${V.esc((run.run_type || "easy").toUpperCase())}</span>
+          <span><strong>Surface:</strong> ${V.esc(run.surface || "road")}</span>
+          ${run.avg_hr ? `<span><strong>HR:</strong> ${run.avg_hr}${run.max_hr ? ` / ${run.max_hr}` : ""} bpm</span>` : ""}
+          ${run.avg_cadence ? `<span><strong>Cadence:</strong> ${run.avg_cadence} spm</span>` : ""}
+          ${run.calories ? `<span><strong>Calories:</strong> ${run.calories}</span>` : ""}
+          ${run.effort_rpe ? `<span><strong>RPE:</strong> ${run.effort_rpe}/10</span>` : ""}
+          ${run.shoe_name ? `<span><strong>Shoe:</strong> ${V.esc(run.shoe_name)}</span>` : ""}
+        </div>
+        ${
+          run.has_gps
+            ? `<div class="grid g-2 mb-16" style="gap:12px">
+                <div>
+                  <div class="muted" style="font-size:11.5px;font-weight:600;margin-bottom:4px">GPS Route Map</div>
+                  <div class="chart-box" style="height:210px"><canvas id="detail-run-map"></canvas></div>
+                </div>
+                <div>
+                  <div class="muted" style="font-size:11.5px;font-weight:600;margin-bottom:4px">Elevation Profile</div>
+                  <div class="chart-box" style="height:210px"><canvas id="detail-run-elev"></canvas></div>
+                </div>
+              </div>`
+            : ""
+        }
+        ${
+          splits.length
+            ? `<div style="margin-bottom:12px">
+                <div style="font-size:12.5px;font-weight:600;margin-bottom:8px">Per-Mile Splits</div>
+                <div style="display:flex;flex-direction:column;gap:6px">
+                  ${splits
+                    .map((sp) => {
+                      const pctFast = 35 + ((maxP - Number(sp.pace_sec || maxP)) / pSpan) * 65;
+                      return `<div style="display:grid;grid-template-columns:46px 64px 1fr 56px 56px;align-items:center;gap:8px;font-size:12px">
+                        <span class="muted num">Mi ${sp.mile}</span>
+                        <span class="num" style="font-weight:600;color:#ff5000">${fmtPaceShort(sp.pace_sec)}</span>
+                        <div style="height:10px;background:var(--bg-elevated, rgba(255,255,255,0.06));border-radius:6px;overflow:hidden">
+                          <div style="height:100%;width:${Math.max(15, Math.min(100, pctFast)).toFixed(0)}%;background:#ff5000;border-radius:6px"></div>
+                        </div>
+                        <span class="right num muted">${sp.elev_ft > 0 ? "+" : ""}${Math.round(sp.elev_ft || 0)} ft</span>
+                        <span class="right num muted">${sp.avg_hr ? `${sp.avg_hr}♡` : "—"}</span>
+                      </div>`;
+                    })
+                    .join("")}
+                </div>
+              </div>`
+            : ""
+        }
+        ${run.notes ? `<div style="padding:10px 12px;border-radius:8px;background:var(--bg-elevated, rgba(255,255,255,0.04));font-size:12.5px"><strong>Notes:</strong> ${V.esc(run.notes)}</div>` : ""}
+      </div>
+    `;
+    openModal(run.title, html);
+    if (run.has_gps) {
+      requestAnimationFrame(() => {
+        drawRouteMap(document.getElementById("detail-run-map"), run.track, { height: 210 });
+        drawElevProfile(document.getElementById("detail-run-elev"), run.track, { height: 210 });
+      });
+    }
+    document.getElementById("btn-detail-edit-run").onclick = () => openRunModal(run);
+    document.getElementById("btn-detail-del-run").onclick = async () => {
+      if (!confirm("Delete this run?")) return;
+      await api(`/api/running/runs/${run.id}`, { method: "DELETE" });
+      closeModal();
+      toast("Run deleted");
+      renderCurrentView();
+    };
+  }
+
+  function openShoeModal(existing = null) {
+    const s = existing || { color_hex: "#ff5000", initial_miles: 0, max_miles: 400, status: "active" };
+    const html = `<form id="shoe-form" class="form-grid">
+      <div class="form-field"><label>Shoe Name / Model</label><input name="name" value="${V.esc(s.name || "")}" placeholder="e.g. Hoka Clifton 9" required /></div>
+      <div class="form-field"><label>Brand</label><input name="brand" value="${V.esc(s.brand || "")}" placeholder="Hoka, Saucony, Nike..." /></div>
+      <div class="form-field"><label>Initial Miles (before logging here)</label><input type="number" step="0.1" name="initial_miles" value="${s.initial_miles || 0}" /></div>
+      <div class="form-field"><label>Max Target Miles</label><input type="number" step="1" name="max_miles" value="${s.max_miles || 400}" required /></div>
+      <div class="form-field"><label>Color Tag</label><input type="color" name="color_hex" value="${V.esc(s.color_hex || "#ff5000")}" style="height:38px;padding:2px" /></div>
+      <div class="form-field"><label>Status</label>
+        <select name="status">
+          <option value="active" ${s.status === "active" ? "selected" : ""}>Active</option>
+          <option value="retired" ${s.status === "retired" ? "selected" : ""}>Retired</option>
+        </select>
+      </div>
+      <div class="form-field full"><label>Notes</label><input name="notes" value="${V.esc(s.notes || "")}" placeholder="Daily trainer, speedwork, race day..." /></div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">${existing ? "Save Shoe" : "Add Shoe"}</button>
+      </div>
+    </form>`;
+    openModal(existing ? "Edit Shoe" : "Add Running Shoe", html);
+    document.getElementById("shoe-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        if (existing) {
+          await api(`/api/running/shoes/${existing.id}`, { method: "PUT", body: JSON.stringify(formToObj(e.target)) });
+          toast("Shoe updated!");
+        } else {
+          await api("/api/running/shoes", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+          toast("Shoe added!");
+        }
+        closeModal();
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openDiscModal(existing = null) {
+    const d = existing || { category: "midrange", status: "in_bag", speed: 5, glide: 4, turn: -1, fade: 1, weight_g: 175, color_hex: "#3b82f6", aces: 0 };
+    const html = `<form id="disc-form" class="form-grid">
+      <div class="form-field"><label>Disc Name / Mold</label><input name="name" value="${V.esc(d.name || "")}" placeholder="e.g. Buzzz, Destroyer, Zone" required /></div>
+      <div class="form-field"><label>Brand</label><input name="brand" value="${V.esc(d.brand || "")}" placeholder="Innova, Discraft, MVP..." /></div>
+      <div class="form-field"><label>Plastic</label><input name="plastic" value="${V.esc(d.plastic || "")}" placeholder="Star, ESP, Champion, Z..." /></div>
+      <div class="form-field"><label>Category</label>
+        <select name="category">
+          ${["distance_driver", "fairway_driver", "midrange", "approach", "putter"].map((c) => `<option value="${c}" ${d.category === c ? "selected" : ""}>${c.replace(/_/g, " ")}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field"><label>Weight (grams)</label><input type="number" name="weight_g" value="${V.esc(d.weight_g ?? 175)}" /></div>
+      <div class="form-field"><label>Status</label>
+        <select name="status">
+          ${["in_bag", "backup", "lost", "sold", "retired"].map((st) => `<option value="${st}" ${d.status === st ? "selected" : ""}>${st.replace(/_/g, " ")}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field full"><label>Flight Numbers (Speed | Glide | Turn | Fade)</label>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
+          <input type="number" step="0.5" name="speed" value="${d.speed}" placeholder="Speed" />
+          <input type="number" step="0.5" name="glide" value="${d.glide}" placeholder="Glide" />
+          <input type="number" step="0.5" name="turn" value="${d.turn}" placeholder="Turn" />
+          <input type="number" step="0.5" name="fade" value="${d.fade}" placeholder="Fade" />
+        </div>
+      </div>
+      <div class="form-field"><label>Disc Color</label><input type="color" name="color_hex" value="${V.esc(d.color_hex || "#3b82f6")}" style="height:38px;padding:3px" /></div>
+      <div class="form-field"><label>Aces with Disc / Price ($)</label>
+        <div style="display:flex;gap:8px">
+          <input type="number" name="aces" value="${d.aces || 0}" placeholder="Aces" style="width:45%" />
+          <input type="number" step="0.01" name="price" value="${V.esc(d.price ?? "")}" placeholder="$18.99" style="width:55%" />
+        </div>
+      </div>
+      <div class="form-field full"><label>Notes</label><input name="notes" value="${V.esc(d.notes || "")}" placeholder="Beat-in flippy, ace hole, ink info..." /></div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">${existing ? "Save Disc" : "Add to Bag"}</button>
+      </div>
+    </form>`;
+    openModal(existing ? `Edit ${d.name}` : "Add Disc to My Bag", html);
+    document.getElementById("disc-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        if (existing) await api(`/api/disc-golf/discs/${existing.id}`, { method: "PUT", body: JSON.stringify(formToObj(e.target)) });
+        else await api("/api/disc-golf/discs", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast(existing ? "Disc updated!" : "Disc added to bag!");
+        state.dgTab = "bag";
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openDiscRoundModal() {
+    const html = `<form id="dg-round-form" class="form-grid">
+      <div class="form-field"><label>Course Name</label><input name="course_name" placeholder="e.g. Creekside Park" required /></div>
+      <div class="form-field"><label>Layout</label><input name="layout" value="Main 18" /></div>
+      <div class="form-field"><label>Date</label><input type="date" name="date" value="${todayISO()}" required /></div>
+      <div class="form-field"><label>Holes / Course Par</label>
+        <div style="display:flex;gap:8px">
+          <input type="number" name="holes_count" value="18" style="width:50%" />
+          <input type="number" name="course_par" value="54" style="width:50%" />
+        </div>
+      </div>
+      <div class="form-field"><label>Weather</label><input name="weather" placeholder="Sunny 68°F" /></div>
+      <div class="form-field"><label>Wind</label><input name="wind" placeholder="Calm / 10 mph" /></div>
+      <div class="form-field full">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <label>Players &amp; Scores</label>
+          <button type="button" class="link-btn" id="btn-add-dg-player">+ Add Player</button>
+        </div>
+        <div id="dg-players-list" style="display:grid;gap:8px"></div>
+      </div>
+      <div class="form-field full"><label>Notes</label><input name="notes" placeholder="Best shots, disc notes, course conditions..." /></div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Round</button>
+      </div>
+    </form>`;
+    openModal("Log Multi-Player Disc Golf Round", html, true);
+
+    const listEl = document.getElementById("dg-players-list");
+    const addPlayerRow = (name, isMe) => {
+      const row = document.createElement("div");
+      row.className = "dg-player-row";
+      row.style.cssText = "display:grid;grid-template-columns:1.5fr 70px 70px 60px 60px 60px 60px 30px;gap:6px;align-items:center";
+      row.innerHTML = `
+        <input class="p-name" placeholder="Player" value="${V.esc(name)}" required />
+        <input type="number" class="p-tot" placeholder="Score" value="54" title="Total Score" required />
+        <label style="font-size:11px;display:flex;gap:3px;align-items:center"><input type="checkbox" class="p-me" ${isMe ? "checked" : ""} /> Me</label>
+        <input type="number" class="p-bird" placeholder="Bird" value="0" title="Birdies" />
+        <input type="number" class="p-par" placeholder="Par" value="0" title="Pars" />
+        <input type="number" class="p-bog" placeholder="Bog" value="0" title="Bogeys" />
+        <input type="number" class="p-ob" placeholder="OB" value="0" title="OB strokes" />
+        <button type="button" class="link-btn danger" onclick="this.parentElement.remove()">×</button>
+      `;
+      listEl.appendChild(row);
+    };
+    addPlayerRow("You", true);
+    document.getElementById("btn-add-dg-player").onclick = () => addPlayerRow("", false);
+
+    document.getElementById("dg-round-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const base = formToObj(e.target);
+      base.scores = Array.from(listEl.querySelectorAll(".dg-player-row")).map((r) => ({
+        player_name: r.querySelector(".p-name").value.trim(),
+        total_score: r.querySelector(".p-tot").value,
+        is_me: r.querySelector(".p-me").checked,
+        birdies: r.querySelector(".p-bird").value,
+        pars: r.querySelector(".p-par").value,
+        bogeys: r.querySelector(".p-bog").value,
+        ob_strokes: r.querySelector(".p-ob").value,
+      }));
+      try {
+        await api("/api/disc-golf/rounds", { method: "POST", body: JSON.stringify(base) });
+        closeModal();
+        toast("Round saved!");
+        state.dgTab = "rounds";
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openWorkoutModal() {
+    const html = `<form id="workout-form" class="form-grid">
+      <div class="form-field full"><label>Workout Title</label><input name="title" placeholder="e.g. Upper Body Push, 5K Run, Disc Golf Hike" required /></div>
+      <div class="form-field"><label>Type</label>
+        <select name="workout_type">
+          ${["strength", "run", "walk", "cardio", "hiit", "bike", "yoga", "disc_golf", "sports", "stretch", "other"].map((t) => `<option value="${t}">${t.replace(/_/g, " ")}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field"><label>Date</label><input type="date" name="date" value="${todayISO()}" required /></div>
+      <div class="form-field"><label>Duration (minutes)</label><input type="number" name="duration_mins" value="45" required /></div>
+      <div class="form-field"><label>Intensity</label>
+        <select name="intensity"><option value="low">low</option><option value="moderate" selected>moderate</option><option value="high">high</option><option value="max">max</option></select>
+      </div>
+      <div class="form-field"><label>Est. Calories Burned (optional)</label><input type="number" name="calories" placeholder="300" /></div>
+      <div class="form-field"><label>Distance (mi, optional)</label><input type="number" step="0.1" name="distance_mi" placeholder="3.1" /></div>
+      <div class="form-field"><label>Mood After (1–5)</label><input type="number" min="1" max="5" name="mood_after" value="4" /></div>
+      <div class="form-field"><label>Exercises / Sets / Reps</label><input name="exercises" placeholder="Bench 4×8, Rows 4×10..." /></div>
+      <div class="form-field full"><label>Notes</label><input name="notes" /></div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Workout</button>
+      </div>
+    </form>`;
+    openModal("Log Workout", html);
+    document.getElementById("workout-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/wellness/workouts", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast("Workout logged!");
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openDailyWellnessModal() {
+    const html = `<form id="well-daily-form" class="form-grid">
+      <div class="form-field"><label>Date</label><input type="date" name="date" value="${todayISO()}" required /></div>
+      <div class="form-field"><label>Weight (lbs)</label><input type="number" step="0.1" name="weight_lbs" placeholder="175.0" /></div>
+      <div class="form-field"><label>Sleep (hours)</label><input type="number" step="0.1" name="sleep_hours" placeholder="7.5" /></div>
+      <div class="form-field"><label>Water (oz)</label><input type="number" name="water_oz" placeholder="80" /></div>
+      <div class="form-field"><label>Steps</label><input type="number" name="steps" placeholder="8500" /></div>
+      <div class="form-field"><label>Energy (1–5)</label><input type="number" min="1" max="5" name="energy" placeholder="4" /></div>
+      <div class="form-field"><label>Mood (1–5)</label><input type="number" min="1" max="5" name="mood" placeholder="4" /></div>
+      <div class="form-field"><label>Soreness (1–5)</label><input type="number" min="1" max="5" name="soreness" placeholder="2" /></div>
+      <div class="form-field full"><label>Notes</label><input name="notes" placeholder="Felt rested, sore legs, etc." /></div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Check-In</button>
+      </div>
+    </form>`;
+    openModal("Daily Wellness Check-In", html);
+    document.getElementById("well-daily-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/wellness/daily", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast("Daily check-in saved!");
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openUpkeepModal() {
+    const html = `<form id="upkeep-form" class="form-grid">
+      <div class="form-field full">
+        <label>Task / Renewal Title</label>
+        <input name="title" placeholder="e.g. Deep Clean Fridge, License Renewal, Replace Air Filter" required />
+      </div>
+      <div class="form-field">
+        <label>Category</label>
+        <select name="category">
+          ${["cleaning", "renewal", "health", "home", "car", "tech", "finance", "pet", "other"].map((c) => `<option value="${c}">${c}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Est. Cost ($ optional)</label>
+        <input type="number" step="0.01" name="est_cost" value="0" />
+      </div>
+      <div class="form-field">
+        <label>Repeat Every</label>
+        <div style="display:flex;gap:8px">
+          <input type="number" min="1" name="interval_value" value="3" style="width:85px" required />
+          <select name="interval_unit" style="flex:1">
+            <option value="days">days</option>
+            <option value="weeks">weeks</option>
+            <option value="months" selected>months</option>
+            <option value="years">years</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-field">
+        <label>Last Done Date</label>
+        <input type="date" name="last_done_date" value="${todayISO()}" />
+      </div>
+      <div class="form-field">
+        <label>Next Due Date (auto-calc if blank)</label>
+        <input type="date" name="next_due_date" />
+      </div>
+      <div class="form-field full">
+        <label>Notes (optional)</label>
+        <input name="notes" placeholder="Checklist, supplies needed, renewal URL/docs..." />
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Add Upkeep Item</button>
+      </div>
+    </form>`;
+    openModal("Add Recurring Upkeep / Renewal", html);
+    document.getElementById("upkeep-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/upkeep", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast("Upkeep item added!");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openAppointmentModal() {
+    const html = `<form id="appt-form" class="form-grid">
+      <div class="form-field full">
+        <label>Appointment Title</label>
+        <input name="title" placeholder="e.g. Dentist Cleaning, DMV Renewal, Academic Advisor" required />
+      </div>
+      <div class="form-field">
+        <label>Date</label>
+        <input type="date" name="date" value="${todayISO()}" required />
+      </div>
+      <div class="form-field">
+        <label>Time (optional)</label>
+        <input type="time" name="time" />
+      </div>
+      <div class="form-field">
+        <label>Category</label>
+        <select name="category">
+          ${["personal", "medical", "dental", "auto", "school", "work", "dmv", "financial", "other"].map((c) => `<option value="${c}">${c}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Location (optional)</label>
+        <input name="location" placeholder="Clinic, office, address..." />
+      </div>
+      <div class="form-field full">
+        <label>Phone / Contact (optional)</label>
+        <input name="contact_info" placeholder="555-0142 or email" />
+      </div>
+      <div class="form-field full">
+        <label>Notes (optional)</label>
+        <input name="notes" placeholder="Bring ID, insurance card, questions to ask..." />
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Appointment</button>
+      </div>
+    </form>`;
+    openModal("Add Appointment", html);
+    document.getElementById("appt-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/appointments", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast("Appointment added!");
+        state.scheduleTab = "appointments";
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openGoalModal(existing = null) {
+    const g = existing || { category: "item", target_amount: 500, current_amount: 0, icon: "🎯", color: "#00c805" };
+    const icons = ["🎯", "🎮", "🚗", "🏔️", "🛡️", "💻", "📱", "💳", "✈️", "🏠", "🎓", "👟"];
+    const html = `<form id="goal-modal-form" class="form-grid">
+      <div class="form-field">
+        <label>Goal Name</label>
+        <input name="name" value="${V.esc(g.name || "")}" placeholder="e.g. New GPU, Vacation, Emergency Fund" required />
+      </div>
+      <div class="form-field">
+        <label>Category</label>
+        <select name="category">
+          ${["item", "emergency", "travel", "vehicle", "debt_payoff", "investing", "fun", "other"].map((c) => `<option value="${c}" ${g.category === c ? "selected" : ""}>${c.replace(/_/g, " ")}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Target Amount ($)</label>
+        <input type="number" step="0.01" name="target_amount" value="${V.esc(g.target_amount)}" required />
+      </div>
+      <div class="form-field">
+        <label>Saved So Far ($)</label>
+        <input type="number" step="0.01" name="current_amount" value="${V.esc(g.current_amount)}" required />
+      </div>
+      <div class="form-field">
+        <label>Target Date (optional — computes $/wk pace)</label>
+        <input type="date" name="target_date" value="${V.esc(g.target_date || "")}" />
+      </div>
+      <div class="form-field">
+        <label>Linked Account (optional)</label>
+        <select name="linked_account_id">
+          <option value="">— None —</option>
+          ${state.accounts.map((a) => `<option value="${a.id}" ${String(g.linked_account_id) === String(a.id) ? "selected" : ""}>${V.esc(a.name)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Icon (emoji)</label>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input name="icon" id="goal-icon-input" value="${V.esc(g.icon || "🎯")}" style="width:62px;text-align:center;font-size:18px" />
+          <div style="display:flex;gap:3px;flex-wrap:wrap">
+            ${icons.slice(0, 7).map((ic) => `<button type="button" class="btn btn-ghost btn-sm" style="padding:3px 6px" onclick="document.getElementById('goal-icon-input').value='${ic}'">${ic}</button>`).join("")}
+          </div>
+        </div>
+      </div>
+      <div class="form-field">
+        <label>Accent Color</label>
+        <input type="color" name="color" value="${V.esc(g.color || "#00c805")}" style="height:38px;padding:3px" />
+      </div>
+      <div class="form-field full">
+        <label>Notes (optional)</label>
+        <input name="notes" value="${V.esc(g.notes || "")}" placeholder="Why this goal matters or funding plan" />
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">${existing ? "Save Goal" : "Create Goal"}</button>
+      </div>
+    </form>`;
+    openModal(existing ? "Edit Goal" : "Create New Goal", html);
+    document.getElementById("goal-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        if (existing) await api(`/api/goals/${existing.id}`, { method: "PUT", body: JSON.stringify(formToObj(e.target)) });
+        else await api("/api/goals", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast(existing ? "Goal updated!" : "Goal created!");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  async function openPaystubModal() {
+    if (!state.jobs.length) {
+      const jr = await api("/api/jobs");
+      state.jobs = jr.jobs || [];
+    }
+    const defaultJob = state.jobs.find((j) => String(j.id) === String(state.selectedJobId)) || state.jobs[0] || null;
+    const emp = defaultJob ? defaultJob.name : state.meta.settings.employer_name || "McDonald's";
+    const defRate = defaultJob ? defaultJob.hourly_rate : 16.5;
+    const defHours = defaultJob ? defaultJob.default_hours : 60;
+    const end = todayISO();
+    const startD = new Date();
+    startD.setDate(startD.getDate() - 13);
+    const start = startD.toISOString().slice(0, 10);
+
+    const html = `<form id="paystub-modal-form" class="form-grid">
+      <div class="form-field">
+        <label>Select Job</label>
+        <select name="job_id" id="ps-job-select">
+          <option value="">Custom / Manual</option>
+          ${state.jobs.map((j) => `<option value="${j.id}" ${defaultJob && j.id === defaultJob.id ? "selected" : ""}>${V.esc(j.name)} (${j.pay_type === "salary" ? V.money(j.salary_annual) + "/yr" : V.money(j.hourly_rate) + "/hr"})</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Employer Name</label>
+        <input name="employer" id="ps-employer" value="${V.esc(emp)}" required />
+      </div>
+      <div class="form-field">
+        <label>Pay Date</label>
+        <input type="date" name="pay_date" value="${end}" required />
+      </div>
+      <div class="form-field">
+        <label>Deposit Account</label>
+        <select name="deposit_account_id" id="ps-deposit-acc">
+          ${state.accounts.filter((a) => ["checking", "savings", "deposit"].includes(a.type)).map((a) => `<option value="${a.id}" ${defaultJob && String(defaultJob.deposit_account_id) === String(a.id) ? "selected" : ""}>${V.esc(a.name)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Period Start</label>
+        <input type="date" name="pay_period_start" value="${start}" required />
+      </div>
+      <div class="form-field">
+        <label>Period End</label>
+        <input type="date" name="pay_period_end" value="${end}" required />
+      </div>
+      <div class="form-field">
+        <label>Regular Hours</label>
+        <input type="number" step="0.1" name="regular_hours" id="ps-reg-h" value="${defHours}" />
+      </div>
+      <div class="form-field">
+        <label>Hourly Rate ($)</label>
+        <input type="number" step="0.01" name="regular_rate" id="ps-reg-r" value="${defRate}" />
+      </div>
+      <div class="form-field">
+        <label>Overtime Hours</label>
+        <input type="number" step="0.1" name="overtime_hours" id="ps-ot-h" value="0" />
+      </div>
+      <div class="form-field">
+        <label>Bonus / Extra ($)</label>
+        <input type="number" step="0.01" name="bonus_pay" id="ps-bonus" value="0" />
+      </div>
+      <div class="form-field">
+        <label>Federal Tax Withheld ($)</label>
+        <input type="number" step="0.01" name="federal_tax" id="ps-fed" value="0" />
+      </div>
+      <div class="form-field">
+        <label>State Tax Withheld ($)</label>
+        <input type="number" step="0.01" name="state_tax" id="ps-state" value="0" />
+      </div>
+      <div class="form-field">
+        <label>Social Security Withheld ($)</label>
+        <input type="number" step="0.01" name="social_security" id="ps-ss" value="0" />
+      </div>
+      <div class="form-field">
+        <label>Medicare Withheld ($)</label>
+        <input type="number" step="0.01" name="medicare" id="ps-med" value="0" />
+      </div>
+      <div class="form-field">
+        <label>Other Deductions ($)</label>
+        <input type="number" step="0.01" name="other_deductions" id="ps-other" value="0" />
+      </div>
+      <div class="form-field">
+        <label>Gross Pay Override (optional)</label>
+        <input type="number" step="0.01" name="gross_pay" id="ps-gross" placeholder="Auto-calc" />
+      </div>
+      <div class="form-field full">
+        <div class="alert-banner" id="ps-live-preview">
+          <span>Auto-calc preview: <strong>Gross $0.00</strong> • Net <strong>$0.00</strong></span>
+        </div>
+      </div>
+      <div class="form-field full">
+        <label class="checkbox-row"><input type="checkbox" name="also_log_transaction" checked /> Also add net deposit to Transactions ledger &amp; account balance</label>
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Paystub</button>
+      </div>
+    </form>`;
+    openModal("Add Paystub", html);
+
+    const updatePreview = () => {
+      const selJob = state.jobs.find((j) => String(j.id) === document.getElementById("ps-job-select").value);
+      const mult = selJob ? Number(selJob.overtime_multiplier || 1.5) : 1.5;
+      const rh = Number(document.getElementById("ps-reg-h").value || 0);
+      const rr = Number(document.getElementById("ps-reg-r").value || 0);
+      const oh = Number(document.getElementById("ps-ot-h").value || 0);
+      const bo = Number(document.getElementById("ps-bonus").value || 0);
+      const gOverride = Number(document.getElementById("ps-gross").value || 0);
+      const gross = gOverride > 0 ? gOverride : rh * rr + oh * rr * mult + bo;
+      const ded = ["ps-fed", "ps-state", "ps-ss", "ps-med", "ps-other"].reduce((a, id) => a + Number(document.getElementById(id).value || 0), 0);
+      const net = Math.max(0, gross - ded);
+      document.getElementById("ps-live-preview").innerHTML = `<span>Preview: <strong>Gross ${V.money(gross)}</strong> − Taxes/Ded ${V.money(ded)} = <strong class="pos">Net ${V.money(net)}</strong></span>`;
+    };
+
+    document.getElementById("ps-job-select").onchange = (e) => {
+      const j = state.jobs.find((x) => String(x.id) === e.target.value);
+      if (j) {
+        document.getElementById("ps-employer").value = j.name;
+        document.getElementById("ps-reg-r").value = j.hourly_rate || 0;
+        document.getElementById("ps-reg-h").value = j.default_hours || 60;
+        if (j.deposit_account_id) document.getElementById("ps-deposit-acc").value = j.deposit_account_id;
+      }
+      updatePreview();
+    };
+    ["ps-reg-h", "ps-reg-r", "ps-ot-h", "ps-bonus", "ps-gross", "ps-fed", "ps-state", "ps-ss", "ps-med", "ps-other"].forEach((id) => {
+      document.getElementById(id).oninput = updatePreview;
+    });
+    updatePreview();
+
+    document.getElementById("paystub-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/paystubs", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast("Paystub saved & Taxes updated!");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openHoldingModal(existing = null) {
+    const h = existing || { asset_type: "etf", shares: 1, avg_cost: 0, current_price: 0, annual_dividend: 0 };
+    const invAccs = state.accounts.filter((a) => ["roth_ira", "traditional_ira", "brokerage", "401k", "crypto"].includes(a.type));
+    const html = `<form id="holding-modal-form" class="form-grid">
+      <div class="form-field">
+        <label>Investment Account</label>
+        <select name="account_id" required>
+          ${invAccs.map((a) => `<option value="${a.id}" ${String(h.account_id) === String(a.id) ? "selected" : ""}>${V.esc(a.name)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Asset Type</label>
+        <select name="asset_type">
+          ${["stock", "etf", "index_fund", "bond", "crypto", "cash"].map((t) => `<option value="${t}" ${h.asset_type === t ? "selected" : ""}>${t}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Ticker Symbol</label>
+        <input name="symbol" value="${V.esc(h.symbol || "")}" placeholder="VOO, NVDA, BTC..." required />
+      </div>
+      <div class="form-field">
+        <label>Name</label>
+        <input name="name" value="${V.esc(h.name || "")}" placeholder="Vanguard S&P 500 ETF" />
+      </div>
+      <div class="form-field">
+        <label>Shares / Quantity</label>
+        <input type="number" step="0.000001" name="shares" value="${V.esc(h.shares)}" required />
+      </div>
+      <div class="form-field">
+        <label>Avg Cost Basis ($/share)</label>
+        <input type="number" step="0.01" name="avg_cost" value="${V.esc(h.avg_cost)}" required />
+      </div>
+      <div class="form-field">
+        <label>Current Price ($/share)</label>
+        <input type="number" step="0.01" name="current_price" value="${V.esc(h.current_price)}" required />
+      </div>
+      <div class="form-field">
+        <label>Est. Annual Dividend ($)</label>
+        <input type="number" step="0.01" name="annual_dividend" value="${V.esc(h.annual_dividend || 0)}" />
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">${existing ? "Update Position" : "Add Position"}</button>
+      </div>
+    </form>`;
+    openModal(existing ? "Edit Position" : "Add Stock / ETF / IRA Position", html);
+    document.getElementById("holding-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        if (existing) await api(`/api/holdings/${existing.id}`, { method: "PUT", body: JSON.stringify(formToObj(e.target)) });
+        else await api("/api/holdings", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast(existing ? "Position updated" : "Position added");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openIraModal() {
+    const iraAccs = state.accounts.filter((a) => ["roth_ira", "traditional_ira"].includes(a.type));
+    const html = `<form id="ira-modal-form" class="form-grid">
+      <div class="form-field">
+        <label>IRA Account</label>
+        <select name="account_id">${iraAccs.map((a) => `<option value="${a.id}">${V.esc(a.name)}</option>`).join("")}</select>
+      </div>
+      <div class="form-field">
+        <label>Type</label>
+        <select name="contribution_type"><option value="roth">Roth IRA</option><option value="traditional">Traditional IRA (tax deductible)</option></select>
+      </div>
+      <div class="form-field">
+        <label>Date</label>
+        <input type="date" name="date" value="${todayISO()}" required />
+      </div>
+      <div class="form-field">
+        <label>Amount ($)</label>
+        <input type="number" step="0.01" name="amount" placeholder="250.00" required />
+      </div>
+      <div class="form-field full">
+        <label>Notes</label>
+        <input name="notes" placeholder="Monthly deposit" />
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Log Contribution</button>
+      </div>
+    </form>`;
+    openModal("Log IRA Contribution", html);
+    document.getElementById("ira-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/ira-contributions", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast("IRA contribution logged!");
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  /* ---------- Transaction View & Importer Events ---------- */
+  function bindTransactionViewEvents() {
+    const search = document.getElementById("tx-search");
+    let debounce;
+    if (search) {
+      search.oninput = () => {
+        clearTimeout(debounce);
+        debounce = setTimeout(() => {
+          state.txFilters.search = search.value;
+          renderCurrentView();
+        }, 280);
+      };
+    }
+    ["tx-account", "tx-category", "tx-type", "tx-from", "tx-to"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.onchange = () => {
+          const map = { "tx-account": "account_id", "tx-category": "category", "tx-type": "type", "tx-from": "date_from", "tx-to": "date_to" };
+          state.txFilters[map[id]] = el.value;
+          renderCurrentView();
+        };
+      }
+    });
+    const clr = document.getElementById("tx-filter-clear");
+    if (clr) {
+      clr.onclick = () => {
+        state.txFilters = { search: "", account_id: "", category: "", type: "", date_from: "", date_to: "" };
+        renderCurrentView();
+      };
+    }
+
+    // Importer drag/drop
+    const dz = document.getElementById("import-dropzone");
+    const fi = document.getElementById("import-file-input");
+    if (dz && fi) {
+      dz.onclick = () => fi.click();
+      dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("dragover"); };
+      dz.ondragleave = () => dz.classList.remove("dragover");
+      dz.ondrop = (e) => {
+        e.preventDefault();
+        dz.classList.remove("dragover");
+        if (e.dataTransfer.files[0]) handleImportFile(e.dataTransfer.files[0]);
+      };
+      fi.onchange = () => { if (fi.files[0]) handleImportFile(fi.files[0]); };
+    }
+
+    const clrPrev = document.getElementById("import-clear-preview");
+    if (clrPrev) {
+      clrPrev.onclick = () => {
+        state.importPreview = null;
+        renderCurrentView();
+      };
+    }
+
+    const invertCb = document.getElementById("import-invert-sign");
+    if (invertCb && state.importPreview) {
+      invertCb.onchange = () => rePreviewImport(state.importPreview.mapping, invertCb.checked);
+    }
+
+    document.querySelectorAll(".import-map-select").forEach((sel) => {
+      sel.onchange = () => {
+        const newMap = { ...state.importPreview.mapping };
+        newMap[sel.dataset.mapField] = sel.value;
+        rePreviewImport(newMap, Boolean(state.importPreview.invert));
+      };
+    });
+
+    const commitBtn = document.getElementById("import-commit-btn");
+    if (commitBtn && state.importPreview) {
+      commitBtn.onclick = async () => {
+        const accId = document.getElementById("import-account-id").value;
+        const skipDups = document.getElementById("import-skip-dups").checked;
+        try {
+          const res = await api("/api/import/commit", {
+            method: "POST",
+            body: JSON.stringify({
+              rows: state.importPreview.rows,
+              account_id: accId || null,
+              filename: state.importPreview.filename,
+              format: state.importPreview.format,
+              skip_duplicates: skipDups,
+            }),
+          });
+          toast(`Imported ${res.imported} transactions (${res.skipped_duplicates} duplicates skipped)`);
+          state.importPreview = null;
+          state.txTab = "ledger";
+          await renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+  }
+
+  async function handleImportFile(file) {
+    const content = await file.text();
+    try {
+      const prev = await api("/api/import/preview", {
+        method: "POST",
+        body: JSON.stringify({ content, filename: file.name, invert_sign: false }),
+      });
+      state.importPreview = { ...prev, rawContent: content, invert: false };
+      renderCurrentView();
+    } catch (err) {
+      toast(`Could not parse file: ${err.message}`, true);
+    }
+  }
+
+  async function rePreviewImport(mapping, invert) {
+    if (!state.importPreview) return;
+    try {
+      const prev = await api("/api/import/preview", {
+        method: "POST",
+        body: JSON.stringify({
+          content: state.importPreview.rawContent,
+          filename: state.importPreview.filename,
+          mapping,
+          invert_sign: invert,
+        }),
+      });
+      state.importPreview = { ...prev, rawContent: state.importPreview.rawContent, invert };
+      renderCurrentView();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  function triggerServerRestart() {
+    toast("Restarting Dylan's super awesome amazing tracker server...");
+    api("/api/system/restart", { method: "POST", body: "{}" }).catch(() => {});
+    let attempts = 0;
+    const poll = setInterval(async () => {
+      attempts++;
+      try {
+        const r = await fetch("/api/meta", { cache: "no-store" });
+        if (r.ok) {
+          clearInterval(poll);
+          toast("Server is back online — reloading!");
+          setTimeout(() => window.location.reload(), 250);
+        }
+      } catch {}
+      if (attempts > 30) {
+        clearInterval(poll);
+        toast("Server took too long to restart. Check data/pulse-finance.log or run ./run.sh.", true);
+      }
+    }, 500);
+  }
+
+  function bindSettingsEvents() {
+    const secForm = document.getElementById("sections-toggle-form");
+    if (secForm) {
+      secForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const disabled = Array.from(secForm.querySelectorAll(".section-enable-cb"))
+          .filter((cb) => !cb.checked)
+          .map((cb) => cb.value);
+        try {
+          state.meta.settings = await api("/api/settings", {
+            method: "POST",
+            body: JSON.stringify({ disabled_sections: disabled.join(",") }),
+          });
+          updateChrome();
+          toast(disabled.length ? `Saved! ${disabled.length} section(s) hidden (data preserved).` : "All sections enabled!");
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+      document.querySelectorAll("[data-section-preset]").forEach((btn) => {
+        btn.onclick = () => {
+          const preset = btn.dataset.sectionPreset;
+          const financeOnlyOff = new Set(["school", "assignments", "vehicles", "schedule", "notes", "spark", "work_schedule"]);
+          const studentOff = new Set(["vehicles", "schedule", "notes", "spark"]);
+          secForm.querySelectorAll(".section-enable-cb").forEach((cb) => {
+            if (preset === "all") cb.checked = true;
+            else if (preset === "finance_only") cb.checked = !financeOnlyOff.has(cb.value);
+            else if (preset === "student") cb.checked = !studentOff.has(cb.value);
+          });
+        };
+      });
+    }
+
+    const sForm = document.getElementById("settings-form");
+    if (sForm) {
+      sForm.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          state.meta.settings = await api("/api/settings", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+          updateChrome();
+          toast("Settings saved!");
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+
+    const advForm = document.getElementById("advanced-settings-form");
+    if (advForm) {
+      advForm.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          state.meta.settings = await api("/api/settings", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+          updateChrome();
+          toast("Advanced settings applied!");
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+
+    const bForm = document.getElementById("budget-add-form");
+    if (bForm) {
+      bForm.onsubmit = async (e) => {
+        e.preventDefault();
+        await api("/api/budgets", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        toast("Budget updated");
+        renderCurrentView();
+      };
+    }
+
+    const rForm = document.getElementById("rule-add-form");
+    if (rForm) {
+      rForm.onsubmit = async (e) => {
+        e.preventDefault();
+        await api("/api/rules", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        toast("Auto-categorization rule added");
+        renderCurrentView();
+      };
+    }
+
+    const restoreBtn = document.getElementById("btn-restore-backup");
+    const restoreInput = document.getElementById("restore-backup-input");
+    if (restoreBtn && restoreInput) {
+      restoreBtn.onclick = () => restoreInput.click();
+      restoreInput.onchange = async () => {
+        const f = restoreInput.files[0];
+        if (!f) return;
+        if (!confirm(`Restore backup from "${f.name}"? This replaces your current local data with the backup.`)) {
+          restoreInput.value = "";
+          return;
+        }
+        try {
+          const parsed = JSON.parse(await f.text());
+          const res = await api("/api/backup/restore", { method: "POST", body: JSON.stringify(parsed) });
+          await loadMeta();
+          toast(`Backup restored (${res.total_records} records)!`);
+          renderCurrentView();
+        } catch (err) {
+          toast(`Restore failed: ${err.message}`, true);
+        } finally {
+          restoreInput.value = "";
+        }
+      };
+    }
+
+    const loadDemo = document.getElementById("btn-load-demo");
+    if (loadDemo) {
+      loadDemo.onclick = async () => {
+        if (!confirm("Replace current data with realistic sample data?")) return;
+        await api("/api/data/seed-demo", { method: "POST" });
+        await loadMeta();
+        toast("Sample data loaded");
+        renderCurrentView();
+      };
+    }
+
+    const wipeBtn = document.getElementById("btn-wipe-data");
+    if (wipeBtn) {
+      wipeBtn.onclick = async () => {
+        if (!confirm("Clear ALL accounts, transactions, Spark logs, paystubs, notes, vehicles, school, and goals? Your settings & rules are kept.")) return;
+        await api("/api/data/clear", { method: "POST" });
+        await loadMeta();
+        toast("Cleared! Ready for your real finances.");
+        renderCurrentView();
+      };
+    }
+
+    const restartBtn = document.getElementById("btn-restart-server");
+    if (restartBtn) {
+      restartBtn.onclick = () => {
+        if (!confirm("Restart the local Dylan's super awesome amazing tracker server now?")) return;
+        triggerServerRestart();
+      };
+    }
+
+    const resetSetBtn = document.getElementById("btn-reset-settings");
+    if (resetSetBtn) {
+      resetSetBtn.onclick = async () => {
+        if (!confirm("Reset all preferences to defaults? Your accounts, transactions, notes, vehicles, school & goals will NOT be deleted.")) return;
+        state.meta.settings = await api("/api/system/reset-settings", { method: "POST", body: "{}" });
+        updateChrome();
+        toast("Preferences reset to defaults!");
+        renderCurrentView();
+      };
+    }
+
+    // Safe Drop-In ZIP Updater
+    const updDz = document.getElementById("update-dropzone");
+    const updInput = document.getElementById("update-zip-input");
+    const handleZipUpdate = async (file) => {
+      if (!file || !file.name.toLowerCase().endsWith(".zip")) {
+        toast("Please select a .zip file (e.g. pulse-finance-portable.zip)", true);
+        return;
+      }
+      if (!confirm(`Install update from "${file.name}"?\n\nYour data/ folder, SQLite database, and logs will be KEPT SAFE and untouched.`)) {
+        return;
+      }
+      toast("Applying update...");
+      try {
+        const reader = new FileReader();
+        reader.onload = async () => {
+          try {
+            const res = await api("/api/system/update-from-zip", {
+              method: "POST",
+              body: JSON.stringify({ zip_base64: reader.result }),
+            });
+            toast(`Updated ${res.updated_count} files (protected ${res.skipped_protected.length} data files)!`);
+            if (confirm(`Update complete (${res.updated_count} app files replaced; data/ untouched).\n\nRestart server now to load the new version?`)) {
+              triggerServerRestart();
+            } else {
+              renderCurrentView();
+            }
+          } catch (err) {
+            toast(`Update failed: ${err.message}`, true);
+          }
+        };
+        reader.readAsDataURL(file);
+      } catch (err) {
+        toast(`Could not read zip: ${err.message}`, true);
+      }
+    };
+
+    if (updDz && updInput) {
+      updDz.onclick = () => updInput.click();
+      updDz.ondragover = (e) => { e.preventDefault(); updDz.classList.add("dragover"); };
+      updDz.ondragleave = () => updDz.classList.remove("dragover");
+      updDz.ondrop = (e) => {
+        e.preventDefault();
+        updDz.classList.remove("dragover");
+        if (e.dataTransfer.files[0]) handleZipUpdate(e.dataTransfer.files[0]);
+      };
+      updInput.onchange = () => {
+        if (updInput.files[0]) handleZipUpdate(updInput.files[0]);
+        updInput.value = "";
+      };
+    }
+  }
+
+  /* ---------- Global Delegated Events ---------- */
+  document.addEventListener("click", async (e) => {
+    // Collapsible sidebar tree toggle
+    const treeToggle = e.target.closest("[data-tree-toggle]");
+    if (treeToggle) {
+      const k = treeToggle.dataset.treeToggle;
+      state.openTrees[k] = !state.openTrees[k];
+      updateChrome();
+      return;
+    }
+
+    const navBtn = e.target.closest("[data-view], [data-nav]");
+    if (navBtn) {
+      state.view = navBtn.dataset.view || navBtn.dataset.nav;
+      if (navBtn.dataset.subtab) {
+        if (state.view === "disc_golf") {
+          state.dgTab = navBtn.dataset.subtab;
+          state.openTrees.disc_golf = true;
+        } else if (state.view === "wellness") {
+          state.wellnessTab = navBtn.dataset.subtab;
+          state.openTrees.wellness = true;
+        } else if (state.view === "running") {
+          state.runTab = navBtn.dataset.subtab;
+          state.openTrees.running = true;
+        }
+      }
+      document.getElementById("sidebar").classList.remove("open");
+      renderCurrentView();
+      return;
+    }
+
+    const modeBtn = e.target.closest("[data-mode]");
+    if (modeBtn) {
+      state.mode = modeBtn.dataset.mode;
+      await api("/api/settings", { method: "POST", body: JSON.stringify({ mode: state.mode }) });
+      state.meta.settings.mode = state.mode;
+      renderCurrentView();
+      return;
+    }
+
+    const tfBtn = e.target.closest("[data-range]");
+    if (tfBtn) {
+      state.range = tfBtn.dataset.range;
+      renderCurrentView();
+      return;
+    }
+
+    const txTabBtn = e.target.closest("[data-tx-tab]");
+    if (txTabBtn) {
+      state.txTab = txTabBtn.dataset.txTab;
+      renderCurrentView();
+      return;
+    }
+
+    const setTabBtn = e.target.closest("[data-settings-tab]");
+    if (setTabBtn) {
+      state.settingsTab = setTabBtn.dataset.settingsTab;
+      renderCurrentView();
+      return;
+    }
+
+    const act = e.target.closest("[data-action]");
+    if (act) {
+      const a = act.dataset.action;
+      if (a === "add-tx") openTransactionModal();
+      else if (a === "add-account") openAccountModal();
+      else if (a === "add-spark") openSparkModal();
+      else if (a === "add-paystub") openPaystubModal();
+      else if (a === "add-job") openJobModal();
+      else if (a === "add-goal") openGoalModal();
+      else if (a === "add-semester") openSemesterModal();
+      else if (a === "add-vehicle") openVehicleModal();
+      else if (a === "add-upkeep") openUpkeepModal();
+      else if (a === "add-appointment") openAppointmentModal();
+      else if (a === "add-assignment") openAssignmentModal();
+      else if (a === "add-shift") openShiftModal();
+      else if (a === "add-disc") openDiscModal();
+      else if (a === "add-dg-round") openDiscRoundModal();
+      else if (a === "add-workout") openWorkoutModal();
+      else if (a === "add-daily-wellness") openDailyWellnessModal();
+      else if (a === "add-run") openRunModal();
+      else if (a === "add-shoe") openShoeModal();
+      else if (a === "add-note") {
+        const res = await api("/api/notes", {
+          method: "POST",
+          body: JSON.stringify({
+            title: "New Note",
+            content: "",
+            folder_id: state.notesFolder && state.notesFolder !== "unfiled" ? state.notesFolder : null,
+            linked_account_id: state.notesAccount || null,
+          }),
+        });
+        state.activeNoteId = res.id;
+        renderCurrentView();
+      } else if (a === "add-note-folder") {
+        const name = prompt("New folder name:");
+        if (!name || !name.trim()) return;
+        await api("/api/note-folders", { method: "POST", body: JSON.stringify({ name: name.trim(), color: "#3b82f6" }) });
+        toast("Folder created!");
+        renderCurrentView();
+      }
+      else if (a === "add-holding") openHoldingModal();
+      else if (a === "log-price-snapshot") openPriceSnapshotModal();
+      else if (a === "refresh-prices") {
+        toast("Refreshing live prices...");
+        try {
+          const res = await api("/api/investments/refresh-prices", { method: "POST", body: JSON.stringify({ force: true }) });
+          if (res.updated_count > 0) {
+            toast(`Updated ${res.updated_count} live prices (${res.failed.length} failed)`);
+          } else if (res.failed && res.failed.length) {
+            toast(`Offline or unavailable (${res.failed.length} failed) — use "+ Log Prices / Shares" manually`, true);
+          } else {
+            toast("Prices already up to date!");
+          }
+          renderCurrentView();
+        } catch (err) {
+          toast(`Refresh failed: ${err.message}`, true);
+        }
+      }
+      else if (a === "add-ira") openIraModal();
+      else if (a === "switch-advanced") {
+        state.mode = "advanced";
+        await api("/api/settings", { method: "POST", body: JSON.stringify({ mode: "advanced" }) });
+        state.meta.settings.mode = "advanced";
+        state.view = "transactions";
+        renderCurrentView();
+      }
+      return;
+    }
+
+    // Make Payment button (Credit Cards, Car Loans, Student Loans, Loans, Pay in 4s)
+    const payBtn = e.target.closest("[data-make-payment]");
+    if (payBtn) {
+      const acc = state.accounts.find((x) => String(x.id) === payBtn.dataset.makePayment);
+      if (acc) openMakePaymentModal(acc);
+      return;
+    }
+
+    // Pay next Pay-in-4 installment (from Overview widget)
+    const payInst = e.target.closest("[data-pay-installment]");
+    if (payInst) {
+      const acc = state.accounts.find((x) => String(x.id) === payInst.dataset.payInstallment);
+      if (acc) openMakePaymentModal(acc);
+      return;
+    }
+
+    // Select job filter card (ignore if clicking Edit/Del inside)
+    const editJob = e.target.closest("[data-edit-job]");
+    if (editJob) {
+      e.stopPropagation();
+      const j = state.jobs.find((x) => String(x.id) === editJob.dataset.editJob);
+      if (j) openJobModal(j);
+      return;
+    }
+    const selJob = e.target.closest("[data-select-job]");
+    if (selJob && !e.target.closest("[data-del-job]")) {
+      state.selectedJobId = selJob.dataset.selectJob || "";
+      renderCurrentView();
+      return;
+    }
+
+    // Assignments actions
+    const togAssign = e.target.closest("[data-toggle-assign]");
+    if (togAssign) {
+      await api(`/api/assignments/${togAssign.dataset.toggleAssign}/toggle`, { method: "PUT", body: "{}" });
+      renderCurrentView();
+      return;
+    }
+    const editAssign = e.target.closest("[data-edit-assign]");
+    if (editAssign) {
+      const it = (state.lastData.assignments?.assignments || []).find((x) => String(x.id) === editAssign.dataset.editAssign);
+      if (it) openAssignmentModal(it);
+      return;
+    }
+    const coursePill = e.target.closest("[data-assign-course-pill]");
+    if (coursePill) {
+      const c = coursePill.dataset.assignCoursePill;
+      state.assignFilters.course = state.assignFilters.course === c ? "" : c;
+      renderCurrentView();
+      return;
+    }
+
+    // Work Schedule actions
+    const shStat = e.target.closest("[data-shift-status]");
+    if (shStat) {
+      await api(`/api/shifts/${shStat.dataset.shiftStatus}/status`, { method: "PUT", body: JSON.stringify({ status: shStat.dataset.status }) });
+      toast("Shift marked completed!");
+      renderCurrentView();
+      return;
+    }
+    const delSeries = e.target.closest("[data-del-shift-series]");
+    if (delSeries) {
+      if (!confirm("Delete ALL shifts in this repeating schedule?")) return;
+      const res = await api(`/api/shifts/series/${encodeURIComponent(delSeries.dataset.delShiftSeries)}`, { method: "DELETE" });
+      toast(`Deleted ${res.deleted} shifts in series`);
+      renderCurrentView();
+      return;
+    }
+
+    // Disc Golf & Wellness sub-tabs / filters
+    const dgTab = e.target.closest("[data-dg-tab]");
+    if (dgTab) { state.dgTab = dgTab.dataset.dgTab; renderCurrentView(); return; }
+    const dgBagF = e.target.closest("[data-dg-bag-filter]");
+    if (dgBagF) { state.dgBagFilter = dgBagF.dataset.dgBagFilter; renderCurrentView(); return; }
+    const editDisc = e.target.closest("[data-edit-disc]");
+    if (editDisc) {
+      const it = (state.lastData.disc_golf?.discs || []).find((x) => String(x.id) === editDisc.dataset.editDisc);
+      if (it) openDiscModal(it);
+      return;
+    }
+    const wellTab = e.target.closest("[data-well-tab]");
+    if (wellTab) { state.wellnessTab = wellTab.dataset.wellTab; renderCurrentView(); return; }
+    const wellMet = e.target.closest("[data-well-metric]");
+    if (wellMet) { state.wellnessMetric = wellMet.dataset.wellMetric; renderCurrentView(); return; }
+
+    // Running Log actions
+    const runTabBtn = e.target.closest("[data-run-tab]");
+    if (runTabBtn) { state.runTab = runTabBtn.dataset.runTab; renderCurrentView(); return; }
+    const runFiltBtn = e.target.closest("[data-run-filter]");
+    if (runFiltBtn) { state.runTypeFilter = runFiltBtn.dataset.runFilter; renderCurrentView(); return; }
+    const viewRunBtn = e.target.closest("[data-view-run]");
+    if (viewRunBtn) {
+      const rid = Number(viewRunBtn.dataset.viewRun);
+      const it = ((state.lastData.running && state.lastData.running.runs) || []).find((x) => x.id === rid);
+      if (it) openRunDetailModal(it);
+      return;
+    }
+    const editRunBtn = e.target.closest("[data-edit-run]");
+    if (editRunBtn) {
+      const rid = Number(editRunBtn.dataset.editRun);
+      const it = ((state.lastData.running && state.lastData.running.runs) || []).find((x) => x.id === rid);
+      if (it) openRunModal(it);
+      return;
+    }
+    const editShoeBtn = e.target.closest("[data-edit-shoe]");
+    if (editShoeBtn) {
+      const sid = Number(editShoeBtn.dataset.editShoe);
+      const sh = ((state.lastData.running && state.lastData.running.shoes) || []).find((x) => x.id === sid);
+      if (sh) openShoeModal(sh);
+      return;
+    }
+    const toggleShoeBtn = e.target.closest("[data-toggle-shoe]");
+    if (toggleShoeBtn) {
+      const sid = Number(toggleShoeBtn.dataset.toggleShoe);
+      const sh = ((state.lastData.running && state.lastData.running.shoes) || []).find((x) => x.id === sid);
+      if (sh) {
+        const nextStatus = sh.status === "retired" ? "active" : "retired";
+        await api(`/api/running/shoes/${sid}`, { method: "PUT", body: JSON.stringify({ ...sh, status: nextStatus }) });
+        toast(nextStatus === "retired" ? "Shoe retired" : "Shoe reactivated");
+        renderCurrentView();
+      }
+      return;
+    }
+
+    // Calendar Summary actions
+    const calNav = e.target.closest("[data-cal-nav]");
+    if (calNav) {
+      const delta = Number(calNav.dataset.calNav);
+      if (delta === 0) {
+        const now = new Date();
+        state.calYear = now.getFullYear();
+        state.calMonth = now.getMonth() + 1;
+        state.calSelectedDay = todayISO();
+      } else {
+        state.calMonth += delta;
+        if (state.calMonth < 1) { state.calYear--; state.calMonth = 12; }
+        if (state.calMonth > 12) { state.calYear++; state.calMonth = 1; }
+      }
+      renderCurrentView();
+      return;
+    }
+    const calDay = e.target.closest("[data-cal-day]");
+    if (calDay) {
+      state.calSelectedDay = calDay.dataset.calDay;
+      renderCurrentView();
+      return;
+    }
+    const calKind = e.target.closest("[data-cal-kind]");
+    if (calKind) {
+      const k = calKind.dataset.calKind;
+      if (k === "ALL") state.calFilterKinds = null;
+      else {
+        const cur = state.calFilterKinds ? [...state.calFilterKinds] : [];
+        const idx = cur.indexOf(k);
+        if (idx >= 0) cur.splice(idx, 1);
+        else cur.push(k);
+        state.calFilterKinds = cur.length ? cur : null;
+      }
+      renderCurrentView();
+      return;
+    }
+
+    // Schedule & Upkeep actions
+    const schedTab = e.target.closest("[data-sched-tab]");
+    if (schedTab) {
+      state.scheduleTab = schedTab.dataset.schedTab;
+      renderCurrentView();
+      return;
+    }
+    const compUp = e.target.closest("[data-complete-upkeep]");
+    if (compUp) {
+      const res = await api(`/api/upkeep/${compUp.dataset.completeUpkeep}/complete`, { method: "PUT", body: "{}" });
+      toast(`Marked done! Next due: ${res.next_due_date}`);
+      renderCurrentView();
+      return;
+    }
+    const apptSt = e.target.closest("[data-appt-status]");
+    if (apptSt) {
+      await api(`/api/appointments/${apptSt.dataset.apptStatus}/status`, { method: "PUT", body: JSON.stringify({ status: apptSt.dataset.status }) });
+      toast("Appointment updated!");
+      renderCurrentView();
+      return;
+    }
+
+    // Notes actions
+    const nFolder = e.target.closest("[data-note-folder]");
+    if (nFolder) {
+      state.notesFolder = nFolder.dataset.noteFolder || "";
+      state.activeNoteId = "";
+      renderCurrentView();
+      return;
+    }
+    const selNote = e.target.closest("[data-select-note]");
+    if (selNote) {
+      state.activeNoteId = selNote.dataset.selectNote;
+      renderCurrentView();
+      return;
+    }
+
+    // Vehicle actions
+    const editVeh = e.target.closest("[data-edit-vehicle]");
+    if (editVeh) {
+      e.stopPropagation();
+      const v = (state.lastData.vehicles?.vehicles || []).find((x) => String(x.id) === editVeh.dataset.editVehicle);
+      if (v) openVehicleModal(v);
+      return;
+    }
+    const selVeh = e.target.closest("[data-select-vehicle]");
+    if (selVeh && !e.target.closest("[data-del-vehicle]")) {
+      state.selectedVehicleId = selVeh.dataset.selectVehicle;
+      renderCurrentView();
+      return;
+    }
+    const vehTabBtn = e.target.closest("[data-veh-tab]");
+    if (vehTabBtn) {
+      state.vehicleTab = vehTabBtn.dataset.vehTab;
+      renderCurrentView();
+      return;
+    }
+    const updOdo = e.target.closest("[data-update-odo]");
+    if (updOdo) {
+      const v = (state.lastData.vehicles?.vehicles || []).find((x) => String(x.id) === updOdo.dataset.updateOdo);
+      if (v) openOdometerModal(v);
+      return;
+    }
+    const addMaint = e.target.closest("[data-add-maint]");
+    if (addMaint) {
+      const v = (state.lastData.vehicles?.vehicles || []).find((x) => String(x.id) === addMaint.dataset.addMaint);
+      if (v) openMaintModal(v.id, v.odometer);
+      return;
+    }
+    const compMaint = e.target.closest("[data-complete-maint]");
+    if (compMaint) {
+      const vehs = state.lastData.vehicles?.vehicles || [];
+      for (const v of vehs) {
+        const it = (v.maintenance || []).find((m) => String(m.id) === compMaint.dataset.completeMaint);
+        if (it) {
+          openCompleteMaintModal(it, v);
+          break;
+        }
+      }
+      return;
+    }
+    const addVRec = e.target.closest("[data-add-vrec]");
+    if (addVRec) {
+      const v = (state.lastData.vehicles?.vehicles || []).find((x) => String(x.id) === addVRec.dataset.addVrec);
+      if (v) openVehicleRecordModal(v.id, v.odometer);
+      return;
+    }
+
+    // School actions
+    const selSem = e.target.closest("[data-select-sem]");
+    if (selSem) {
+      state.selectedSemesterId = selSem.dataset.selectSem || "";
+      renderCurrentView();
+      return;
+    }
+    const editSem = e.target.closest("[data-edit-sem]");
+    if (editSem) {
+      const sem = (state.lastData.school?.semesters || []).find((x) => String(x.id) === editSem.dataset.editSem);
+      if (sem) openSemesterModal(sem);
+      return;
+    }
+    const addSchoolItem = e.target.closest("[data-add-school-item]");
+    if (addSchoolItem) {
+      openSchoolItemModal(addSchoolItem.dataset.addSchoolItem);
+      return;
+    }
+    const addSchoolAid = e.target.closest("[data-add-school-aid]");
+    if (addSchoolAid) {
+      openSchoolAidModal(addSchoolAid.dataset.addSchoolAid);
+      return;
+    }
+    const addCourse = e.target.closest("[data-add-course]");
+    if (addCourse) {
+      openCourseModal(addCourse.dataset.addCourse);
+      return;
+    }
+    const togglePaid = e.target.closest("[data-toggle-paid]");
+    if (togglePaid) {
+      await api(`/api/school/items/${togglePaid.dataset.togglePaid}/toggle-paid`, { method: "PUT", body: "{}" });
+      renderCurrentView();
+      return;
+    }
+    const syncLoan = e.target.closest("[data-sync-loan]");
+    if (syncLoan) {
+      if (!confirm("Add this semester loan amount directly to the linked loan account balance?")) return;
+      try {
+        const res = await api(`/api/school/aid/${syncLoan.dataset.syncLoan}/sync-loan`, { method: "PUT", body: "{}" });
+        toast(`Synced to ${res.loan_name}! New balance: ${V.money(res.new_balance)}`);
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+      return;
+    }
+
+    // Goal contribute (+ Add Funds / - Withdraw)
+    const contribGoal = e.target.closest("[data-contrib-goal]");
+    if (contribGoal) {
+      const gid = contribGoal.dataset.contribGoal;
+      const sign = Number(contribGoal.dataset.contribSign || 1);
+      const goal = (state.lastData.goals?.goals || []).find((x) => String(x.id) === gid);
+      const raw = prompt(sign > 0 ? `Add funds to "${goal?.name || "Goal"}" ($):` : `Withdraw from "${goal?.name || "Goal"}" ($):`, "25");
+      if (!raw) return;
+      const amt = Math.abs(parseFloat(raw));
+      if (!amt || isNaN(amt)) return;
+      await api(`/api/goals/${gid}/contribute`, { method: "PUT", body: JSON.stringify({ amount: sign * amt }) });
+      toast(sign > 0 ? `Added ${V.money(amt)} to goal!` : `Withdrew ${V.money(amt)} from goal`);
+      renderCurrentView();
+      return;
+    }
+
+    // Edit buttons
+    const editGoal = e.target.closest("[data-edit-goal]");
+    if (editGoal) {
+      const item = (state.lastData.goals?.goals || []).find((x) => String(x.id) === editGoal.dataset.editGoal);
+      if (item) openGoalModal(item);
+      return;
+    }
+    const editTx = e.target.closest("[data-edit-tx]");
+    if (editTx) {
+      const item = (state.lastData.transactions || []).find((x) => String(x.id) === editTx.dataset.editTx);
+      if (item) openTransactionModal(item);
+      return;
+    }
+    const editAcc = e.target.closest("[data-edit-acc]");
+    if (editAcc) {
+      const item = state.accounts.find((x) => String(x.id) === editAcc.dataset.editAcc);
+      if (item) openAccountModal(item);
+      return;
+    }
+    const editHold = e.target.closest("[data-edit-holding]");
+    if (editHold) {
+      const item = (state.lastData.investments?.holdings || []).find((x) => String(x.id) === editHold.dataset.editHolding);
+      if (item) openHoldingModal(item);
+      return;
+    }
+
+    // Delete buttons
+    const delMap = [
+      ["data-del-tx", "delTx", "/api/transactions/", "Transaction"],
+      ["data-del-acc", "delAcc", "/api/accounts/", "Account"],
+      ["data-del-goal", "delGoal", "/api/goals/", "Goal"],
+      ["data-del-sem", "delSem", "/api/school/semesters/", "Semester"],
+      ["data-del-school-item", "delSchoolItem", "/api/school/items/", "Cost item"],
+      ["data-del-school-aid", "delSchoolAid", "/api/school/aid/", "Aid/Loan item"],
+      ["data-del-course", "delCourse", "/api/school/courses/", "Course"],
+      ["data-del-note-folder", "delNoteFolder", "/api/note-folders/", "Folder"],
+      ["data-del-note", "delNote", "/api/notes/", "Note"],
+      ["data-del-vehicle", "delVehicle", "/api/vehicles/", "Vehicle"],
+      ["data-del-maint", "delMaint", "/api/vehicles/maintenance/", "Maintenance item"],
+      ["data-del-vrec", "delVrec", "/api/vehicles/records/", "Service record"],
+      ["data-del-upkeep", "delUpkeep", "/api/upkeep/", "Upkeep item"],
+      ["data-del-appt", "delAppt", "/api/appointments/", "Appointment"],
+      ["data-del-assign", "delAssign", "/api/assignments/", "Assignment"],
+      ["data-del-shift", "delShift", "/api/shifts/", "Shift"],
+      ["data-del-disc", "delDisc", "/api/disc-golf/discs/", "Disc"],
+      ["data-del-dg-round", "delDgRound", "/api/disc-golf/rounds/", "Round"],
+      ["data-del-workout", "delWorkout", "/api/wellness/workouts/", "Workout"],
+      ["data-del-daily", "delDaily", "/api/wellness/daily/", "Daily log"],
+      ["data-del-run", "delRun", "/api/running/runs/", "Run"],
+      ["data-del-shoe", "delShoe", "/api/running/shoes/", "Shoe"],
+      ["data-del-job", "delJob", "/api/jobs/", "Job"],
+      ["data-del-spark", "delSpark", "/api/spark/", "Spark week"],
+      ["data-del-paystub", "delPaystub", "/api/paystubs/", "Paystub"],
+      ["data-del-holding", "delHolding", "/api/holdings/", "Position"],
+      ["data-del-ira", "delIra", "/api/ira-contributions/", "Contribution"],
+      ["data-del-rule", "delRule", "/api/rules/", "Rule"],
+      ["data-del-budget", "delBudget", "/api/budgets/", "Budget"],
+    ];
+    for (const [attr, key, prefix, label] of delMap) {
+      const btn = e.target.closest(`[${attr}]`);
+      if (btn) {
+        if (!confirm(`Delete this ${label.toLowerCase()}?`)) return;
+        await api(prefix + btn.dataset[key], { method: "DELETE" });
+        toast(`${label} deleted`);
+        renderCurrentView();
+        return;
+      }
+    }
+  });
+
+  // Topbar controls
+  document.getElementById("btn-quick-add").onclick = () => {
+    if (state.view === "spark") openSparkModal();
+    else if (state.view === "paystubs") openPaystubModal();
+    else if (state.view === "accounts") openAccountModal();
+    else if (state.view === "goals") openGoalModal();
+    else if (state.view === "school") openSemesterModal();
+    else if (state.view === "vehicles") openVehicleModal();
+    else if (state.view === "schedule") (state.scheduleTab === "appointments" ? openAppointmentModal() : openUpkeepModal());
+    else if (state.view === "assignments") openAssignmentModal();
+    else if (state.view === "work_schedule") openShiftModal();
+    else if (state.view === "disc_golf") (state.dgTab === "bag" ? openDiscModal() : openDiscRoundModal());
+    else if (state.view === "wellness") openWorkoutModal();
+    else if (state.view === "running") (state.runTab === "shoes" ? openShoeModal() : openRunModal());
+    else if (state.view === "notes") document.querySelector("[data-action='add-note']")?.click();
+    else if (state.view === "investments") openHoldingModal();
+    else openTransactionModal();
+  };
+  document.getElementById("btn-quick-import").onclick = () => {
+    state.view = "transactions";
+    state.txTab = "import";
+    renderCurrentView();
+  };
+  document.getElementById("btn-theme").onclick = async () => {
+    const next = state.meta.settings.theme === "light" ? "dark" : "light";
+    state.meta.settings.theme = next;
+    await api("/api/settings", { method: "POST", body: JSON.stringify({ theme: next }) });
+    updateChrome();
+    if (state.view === "complete_overview" && state.lastData.complete_overview) drawCompleteOverviewCharts(state.lastData.complete_overview);
+    if (state.view === "overview" && state.lastData.overview) drawOverviewCharts(state.lastData.overview);
+    if (state.view === "metrics" && state.lastData.metrics) drawMetricsCharts(state.lastData.metrics);
+    if (state.view === "spark" && state.lastData.spark) drawSparkCharts(state.lastData.spark);
+    if (state.view === "paystubs" && state.lastData.paystubs) drawPaystubCharts(state.lastData.paystubs);
+    if (state.view === "school" && state.lastData.school) drawSchoolCharts(state.lastData.school);
+    if (state.view === "investments" && state.lastData.investments) drawInvestmentCharts(state.lastData.investments);
+    if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
+  };
+  document.getElementById("btn-clear-demo").onclick = async () => {
+    if (!confirm("Clear sample data and start tracking your real finances?")) return;
+    await api("/api/data/clear", { method: "POST" });
+    await loadMeta();
+    toast("Sample data cleared — add your real accounts!");
+    renderCurrentView();
+  };
+  document.getElementById("mobile-menu-btn").onclick = () => {
+    document.getElementById("sidebar").classList.toggle("open");
+  };
+  document.getElementById("modal-close").onclick = closeModal;
+  document.getElementById("modal-backdrop").onclick = (e) => {
+    if (e.target.id === "modal-backdrop") closeModal();
+  };
+
+  // Responsive chart redraw on resize
+  let resizeTimer;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (state.view === "complete_overview" && state.lastData.complete_overview) drawCompleteOverviewCharts(state.lastData.complete_overview);
+      if (state.view === "overview" && state.lastData.overview) drawOverviewCharts(state.lastData.overview);
+      if (state.view === "metrics" && state.lastData.metrics) drawMetricsCharts(state.lastData.metrics);
+      if (state.view === "spark" && state.lastData.spark) drawSparkCharts(state.lastData.spark);
+      if (state.view === "paystubs" && state.lastData.paystubs) drawPaystubCharts(state.lastData.paystubs);
+      if (state.view === "school" && state.lastData.school) drawSchoolCharts(state.lastData.school);
+      if (state.view === "investments" && state.lastData.investments) drawInvestmentCharts(state.lastData.investments);
+      if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
+    }, 120);
+  });
+
+  // Boot
+  (async function init() {
+    await loadMeta();
+    await renderCurrentView();
+  })();
+})();

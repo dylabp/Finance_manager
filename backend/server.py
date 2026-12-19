@@ -1,0 +1,2432 @@
+"""Threaded local HTTP server & REST API for Dylan's super awesome amazing tracker."""
+
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import io
+import json
+import mimetypes
+import re
+import traceback
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from .analytics import (
+    compute_assignments,
+    compute_calendar,
+    compute_complete_overview,
+    compute_dashboard,
+    compute_disc_golf,
+    compute_goals,
+    compute_investments,
+    compute_metrics,
+    compute_notes,
+    compute_paystub_analytics,
+    compute_running,
+    compute_schedule,
+    compute_school,
+    compute_spark_analytics,
+    compute_tax_summary,
+    compute_vehicles,
+    compute_wellness,
+    compute_work_schedule,
+    fetch_accounts_summary,
+)
+from .changelog import CHANGELOG
+from .db import (
+    ACCOUNT_TYPES,
+    APP_VERSION,
+    DATA_DIR,
+    DEFAULT_CATEGORIES,
+    PROJECT_ROOT,
+    clear_all_data,
+    export_full_backup,
+    get_conn,
+    get_diagnostics,
+    get_settings,
+    is_liability_type,
+    reset_default_settings,
+    restore_full_backup,
+    seed_demo_data,
+    snapshot_account_balance,
+    update_settings,
+)
+from .garmin import connect_garmin, disconnect_garmin, get_garmin_status, sync_garmin
+from .gps import parse_gps_file
+from .importer import commit_import, preview_import
+from .prices import record_price_snapshot, refresh_daily_prices, sync_investment_account_balances
+from .updater import apply_update_zip_base64
+
+STATIC_DIR = PROJECT_ROOT / "static"
+
+
+def _to_float(v: Any, default: float = 0.0) -> float:
+    try:
+        if v is None or v == "":
+            return default
+        return float(v)
+    except Exception:
+        return default
+
+
+def _to_int(v: Any, default: int | None = None) -> int | None:
+    try:
+        if v is None or v == "":
+            return default
+        return int(float(v))
+    except Exception:
+        return default
+
+
+def _adjust_account_balance(conn, account_id: int | None, tx_type: str, amount: float, sign: int = 1) -> None:
+    """Adjust account balance when a transaction is added (sign=+1) or deleted/reversed (sign=-1)."""
+    if not account_id or amount == 0:
+        return
+    row = conn.execute("SELECT type, balance FROM accounts WHERE id = ?", (account_id,)).fetchone()
+    if not row:
+        return
+    acc_type = row["type"]
+    bal = _to_float(row["balance"])
+    is_liab = is_liability_type(acc_type)
+    delta = 0.0
+    if is_liab:
+        # On credit card / loan: expense increases balance owed; payment/refund decreases balance owed
+        if tx_type == "expense":
+            delta = amount
+        elif tx_type in ("payment", "refund", "income", "deposit"):
+            delta = -amount
+    else:
+        # On checking/savings/investment: income/deposit/refund increases; expense/payment/investment decreases cash
+        if tx_type in ("income", "deposit", "refund"):
+            delta = amount
+        elif tx_type in ("expense", "payment"):
+            delta = -amount
+        elif tx_type == "investment":
+            delta = amount if acc_type in ("roth_ira", "traditional_ira", "brokerage", "401k", "crypto") else -amount
+
+    new_bal = round(max(0.0, bal + sign * delta) if is_liab else bal + sign * delta, 2)
+    conn.execute("UPDATE accounts SET balance = ? WHERE id = ?", (new_bal, account_id))
+    snapshot_account_balance(conn, account_id, new_bal)
+
+
+class PulseHandler(BaseHTTPRequestHandler):
+    server_version = "PulseFinance/1.0"
+
+    def log_message(self, format: str, *args: Any) -> None:
+        # Keep console output crisp and quiet
+        return
+
+    def _send_json(self, data: Any, status: int = 200) -> None:
+        body = json.dumps(data).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_error(self, message: str, status: int = 400) -> None:
+        self._send_json({"error": message}, status=status)
+
+    def _read_json(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0:
+            return {}
+        if length > 40 * 1024 * 1024:
+            raise ValueError("Payload too large (max 40 MB)")
+        raw = self.rfile.read(length).decode("utf-8", errors="replace")
+        return json.loads(raw) if raw.strip() else {}
+
+    def _serve_static(self, req_path: str) -> None:
+        rel = "index.html" if req_path in ("/", "") else req_path.lstrip("/")
+        if ".." in rel or rel.startswith("/"):
+            self._send_error("Forbidden", 403)
+            return
+        file_path = (STATIC_DIR / rel).resolve()
+        if not str(file_path).startswith(str(STATIC_DIR.resolve())) or not file_path.is_file():
+            # SPA fallback
+            file_path = STATIC_DIR / "index.html"
+        ctype, _ = mimetypes.guess_type(str(file_path))
+        if not ctype:
+            ctype = "application/octet-stream"
+        data = file_path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", f"{ctype}; charset=utf-8" if ctype.startswith(("text/", "application/javascript")) else ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        path = parsed.path
+        qs = {k: v[0] for k, v in parse_qs(parsed.query).items()}
+
+        if not path.startswith("/api/"):
+            self._serve_static(path)
+            return
+
+        try:
+            with get_conn() as conn:
+                if path == "/api/meta":
+                    self._send_json(
+                        {
+                            "app_version": APP_VERSION,
+                            "account_types": ACCOUNT_TYPES,
+                            "categories": DEFAULT_CATEGORIES,
+                            "settings": get_settings(conn),
+                        }
+                    )
+                    return
+
+                if path == "/api/dashboard":
+                    rng = qs.get("range", "3M")
+                    self._send_json(compute_dashboard(conn, rng))
+                    return
+
+                if path == "/api/complete-overview":
+                    rng = qs.get("range", "3M")
+                    self._send_json(compute_complete_overview(conn, rng))
+                    return
+
+                if path == "/api/metrics":
+                    rng = qs.get("range", "3M")
+                    self._send_json(compute_metrics(conn, rng))
+                    return
+
+                if path == "/api/accounts":
+                    self._send_json(fetch_accounts_summary(conn))
+                    return
+
+                if path == "/api/transactions":
+                    where = []
+                    params: list[Any] = []
+                    if qs.get("search"):
+                        q = f"%{qs['search'].strip()}%"
+                        where.append("(t.description LIKE ? OR t.merchant LIKE ? OR t.category LIKE ? OR t.notes LIKE ?)")
+                        params.extend([q, q, q, q])
+                    if qs.get("account_id"):
+                        where.append("t.account_id = ?")
+                        params.append(int(qs["account_id"]))
+                    if qs.get("category"):
+                        where.append("t.category = ?")
+                        params.append(qs["category"])
+                    if qs.get("type"):
+                        where.append("t.type = ?")
+                        params.append(qs["type"])
+                    if qs.get("source"):
+                        where.append("t.source = ?")
+                        params.append(qs["source"])
+                    if qs.get("date_from"):
+                        where.append("t.date >= ?")
+                        params.append(qs["date_from"])
+                    if qs.get("date_to"):
+                        where.append("t.date <= ?")
+                        params.append(qs["date_to"])
+                    if qs.get("deductible") == "true":
+                        where.append("t.is_tax_deductible = 1")
+
+                    sql_where = f"WHERE {' AND '.join(where)}" if where else ""
+                    limit = min(500, max(10, int(qs.get("limit", "200"))))
+                    rows = [
+                        dict(r)
+                        for r in conn.execute(
+                            f"""SELECT t.*, a.name AS account_name, a.type AS account_type
+                            FROM transactions t LEFT JOIN accounts a ON t.account_id = a.id
+                            {sql_where}
+                            ORDER BY t.date DESC, t.id DESC
+                            LIMIT ?""",
+                            (*params, limit),
+                        ).fetchall()
+                    ]
+                    totals_row = conn.execute(
+                        f"""SELECT
+                            COUNT(*) AS cnt,
+                            COALESCE(SUM(CASE WHEN t.type IN ('income','deposit','refund') THEN t.amount ELSE 0 END), 0) AS inflow,
+                            COALESCE(SUM(CASE WHEN t.type IN ('expense','payment') THEN t.amount ELSE 0 END), 0) AS outflow
+                        FROM transactions t {sql_where}""",
+                        tuple(params),
+                    ).fetchone()
+                    self._send_json(
+                        {
+                            "transactions": rows,
+                            "count": totals_row["cnt"],
+                            "inflow": round(_to_float(totals_row["inflow"]), 2),
+                            "outflow": round(_to_float(totals_row["outflow"]), 2),
+                            "net": round(_to_float(totals_row["inflow"]) - _to_float(totals_row["outflow"]), 2),
+                        }
+                    )
+                    return
+
+                if path == "/api/export/transactions.csv":
+                    rows = conn.execute(
+                        """SELECT t.date, a.name AS account, t.description, t.merchant, t.category,
+                                  t.type, t.amount, t.status, t.source, t.is_tax_deductible, t.notes
+                        FROM transactions t LEFT JOIN accounts a ON t.account_id = a.id
+                        ORDER BY t.date DESC, t.id DESC"""
+                    ).fetchall()
+                    buf = io.StringIO()
+                    w = csv.writer(buf)
+                    w.writerow(["date", "account", "description", "merchant", "category", "type", "amount", "status", "source", "tax_deductible", "notes"])
+                    for r in rows:
+                        w.writerow(list(r))
+                    data = buf.getvalue().encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/csv; charset=utf-8")
+                    self.send_header("Content-Disposition", 'attachment; filename="pulse-finance-transactions.csv"')
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+
+                if path == "/api/export/backup.json":
+                    backup = export_full_backup()
+                    data = json.dumps(backup, indent=2).encode("utf-8")
+                    fname = f"pulse-finance-backup-{dt.date.today().isoformat()}.json"
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+
+                if path == "/api/spark":
+                    yr = _to_int(qs.get("year"))
+                    self._send_json(compute_spark_analytics(conn, yr))
+                    return
+
+                if path == "/api/jobs":
+                    yr = _to_int(qs.get("year"))
+                    data = compute_paystub_analytics(conn, yr)
+                    self._send_json({"jobs": data["jobs"]})
+                    return
+
+                if path == "/api/paystubs":
+                    yr = _to_int(qs.get("year"))
+                    jid = _to_int(qs.get("job_id"))
+                    self._send_json(compute_paystub_analytics(conn, yr, job_id=jid))
+                    return
+
+                if path == "/api/goals":
+                    self._send_json(compute_goals(conn))
+                    return
+
+                if path == "/api/school":
+                    self._send_json(compute_school(conn))
+                    return
+
+                if path == "/api/notes":
+                    self._send_json(
+                        compute_notes(
+                            conn,
+                            folder_id=qs.get("folder_id"),
+                            account_id=qs.get("account_id"),
+                            search=qs.get("search"),
+                        )
+                    )
+                    return
+
+                if path == "/api/vehicles":
+                    self._send_json(compute_vehicles(conn))
+                    return
+
+                if path == "/api/schedule":
+                    self._send_json(compute_schedule(conn))
+                    return
+
+                if path == "/api/disc-golf/discs":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Disc name/mold is required")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO disc_golf_discs (
+                            name, brand, plastic, category, weight_g, speed, glide, turn, fade,
+                            color_hex, color_name, status, aces, price, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            name,
+                            (body.get("brand") or "").strip(),
+                            (body.get("plastic") or "").strip(),
+                            body.get("category") or "midrange",
+                            _to_int(body.get("weight_g")),
+                            _to_float(body.get("speed"), 5),
+                            _to_float(body.get("glide"), 4),
+                            _to_float(body.get("turn"), 0),
+                            _to_float(body.get("fade"), 1),
+                            body.get("color_hex") or "#3b82f6",
+                            (body.get("color_name") or "").strip(),
+                            body.get("status") or "in_bag",
+                            _to_int(body.get("aces"), 0) or 0,
+                            _to_float(body.get("price")) if body.get("price") not in (None, "") else None,
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/disc-golf/rounds":
+                    course = (body.get("course_name") or "").strip()
+                    if not course:
+                        self._send_error("Course name is required")
+                        return
+                    players = body.get("scores") or []
+                    if not players:
+                        self._send_error("Add at least one player score")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO disc_golf_rounds (
+                            date, course_name, layout, holes_count, course_par, weather, wind, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            body.get("date") or dt.date.today().isoformat(),
+                            course,
+                            (body.get("layout") or "Main 18").strip(),
+                            _to_int(body.get("holes_count"), 18) or 18,
+                            _to_int(body.get("course_par"), 54) or 54,
+                            (body.get("weather") or "").strip(),
+                            (body.get("wind") or "").strip(),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    rid = cur.lastrowid
+                    for sc in players:
+                        pname = (sc.get("player_name") or "").strip()
+                        if not pname:
+                            continue
+                        conn.execute(
+                            """INSERT INTO disc_golf_scores (
+                                round_id, player_name, is_me, total_score, hole_scores, aces, birdies, pars, bogeys, ob_strokes, notes, is_demo
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            (
+                                rid,
+                                pname,
+                                1 if sc.get("is_me") else 0,
+                                _to_int(sc.get("total_score"), 54) or 54,
+                                (sc.get("hole_scores") or "").strip(),
+                                _to_int(sc.get("aces"), 0) or 0,
+                                _to_int(sc.get("birdies"), 0) or 0,
+                                _to_int(sc.get("pars"), 0) or 0,
+                                _to_int(sc.get("bogeys"), 0) or 0,
+                                _to_int(sc.get("ob_strokes"), 0) or 0,
+                                (sc.get("notes") or "").strip(),
+                            ),
+                        )
+                    conn.commit()
+                    self._send_json({"id": rid, "ok": True}, 201)
+                    return
+
+                if path == "/api/wellness/workouts":
+                    title = (body.get("title") or "").strip()
+                    if not title:
+                        self._send_error("Workout title is required")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO wellness_workouts (
+                            date, workout_type, title, duration_mins, intensity, calories,
+                            distance_mi, exercises, mood_after, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            body.get("date") or dt.date.today().isoformat(),
+                            body.get("workout_type") or "strength",
+                            title,
+                            _to_int(body.get("duration_mins"), 30) or 30,
+                            body.get("intensity") or "moderate",
+                            _to_int(body.get("calories")),
+                            _to_float(body.get("distance_mi")) if body.get("distance_mi") not in (None, "") else None,
+                            (body.get("exercises") or "").strip(),
+                            _to_int(body.get("mood_after")),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/wellness/daily":
+                    d = (body.get("date") or dt.date.today().isoformat())[:10]
+                    conn.execute(
+                        """INSERT INTO wellness_daily (
+                            date, weight_lbs, sleep_hours, water_oz, steps, energy, mood, soreness, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                        ON CONFLICT(date) DO UPDATE SET
+                            weight_lbs=COALESCE(excluded.weight_lbs, wellness_daily.weight_lbs),
+                            sleep_hours=COALESCE(excluded.sleep_hours, wellness_daily.sleep_hours),
+                            water_oz=COALESCE(excluded.water_oz, wellness_daily.water_oz),
+                            steps=COALESCE(excluded.steps, wellness_daily.steps),
+                            energy=COALESCE(excluded.energy, wellness_daily.energy),
+                            mood=COALESCE(excluded.mood, wellness_daily.mood),
+                            soreness=COALESCE(excluded.soreness, wellness_daily.soreness),
+                            notes=excluded.notes""",
+                        (
+                            d,
+                            _to_float(body.get("weight_lbs")) if body.get("weight_lbs") not in (None, "") else None,
+                            _to_float(body.get("sleep_hours")) if body.get("sleep_hours") not in (None, "") else None,
+                            _to_int(body.get("water_oz")),
+                            _to_int(body.get("steps")),
+                            _to_int(body.get("energy")),
+                            _to_int(body.get("mood")),
+                            _to_int(body.get("soreness")),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "date": d}, 201)
+                    return
+
+                if path == "/api/assignments":
+                    self._send_json(
+                        compute_assignments(
+                            conn,
+                            sort_by=qs.get("sort", "due_date"),
+                            status_filter=qs.get("status", "active"),
+                            course_filter=qs.get("course", ""),
+                            priority_filter=qs.get("priority", ""),
+                            search=qs.get("search", ""),
+                        )
+                    )
+                    return
+
+                if path == "/api/shifts":
+                    self._send_json(compute_work_schedule(conn, job_id=_to_int(qs.get("job_id"))))
+                    return
+
+                if path == "/api/calendar":
+                    self._send_json(compute_calendar(conn, year=_to_int(qs.get("year")), month=_to_int(qs.get("month"))))
+                    return
+
+                if path == "/api/disc-golf":
+                    self._send_json(compute_disc_golf(conn))
+                    return
+
+                if path == "/api/wellness":
+                    self._send_json(compute_wellness(conn))
+                    return
+
+                if path == "/api/running":
+                    payload = compute_running(conn)
+                    payload["garmin"] = get_garmin_status(conn)
+                    self._send_json(payload)
+                    return
+
+                if path == "/api/running/garmin/status":
+                    self._send_json(get_garmin_status(conn))
+                    return
+
+                if path == "/api/changelog":
+                    self._send_json({"app_version": APP_VERSION, "entries": CHANGELOG})
+                    return
+
+                if path == "/api/taxes":
+                    yr = _to_int(qs.get("year"))
+                    self._send_json(compute_tax_summary(conn, yr))
+                    return
+
+                if path == "/api/investments":
+                    yr = _to_int(qs.get("year"))
+                    self._send_json(compute_investments(conn, yr))
+                    return
+
+                if path == "/api/settings":
+                    self._send_json(get_settings(conn))
+                    return
+
+                if path == "/api/rules":
+                    rows = [dict(r) for r in conn.execute("SELECT * FROM category_rules ORDER BY priority DESC, id ASC").fetchall()]
+                    self._send_json({"rules": rows})
+                    return
+
+                if path == "/api/budgets":
+                    rows = [dict(r) for r in conn.execute("SELECT * FROM budgets ORDER BY category ASC").fetchall()]
+                    self._send_json({"budgets": rows})
+                    return
+
+                if path == "/api/import/logs":
+                    rows = [
+                        dict(r)
+                        for r in conn.execute(
+                            """SELECT l.*, a.name AS account_name FROM import_logs l
+                            LEFT JOIN accounts a ON l.account_id = a.id
+                            ORDER BY l.id DESC LIMIT 20"""
+                        ).fetchall()
+                    ]
+                    self._send_json({"logs": rows})
+                    return
+
+                if path == "/api/system/diagnostics":
+                    host, port = self.server.server_address[:2]
+                    self._send_json(get_diagnostics(str(host), int(port)))
+                    return
+
+                if path == "/api/system/log":
+                    log_path = DATA_DIR / "pulse-finance.log"
+                    data = log_path.read_bytes() if log_path.exists() else b"No log entries yet.\n"
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain; charset=utf-8")
+                    self.send_header("Content-Disposition", 'attachment; filename="pulse-finance.log"')
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+
+            self._send_error("Not found", 404)
+        except Exception as exc:
+            traceback.print_exc()
+            self._send_error(str(exc), 500)
+
+    def do_POST(self) -> None:
+        parsed = urlparse(self.path)
+        path = parsed.path
+        try:
+            body = self._read_json()
+            with get_conn() as conn:
+                if path == "/api/settings":
+                    self._send_json(update_settings(body))
+                    return
+
+                if path == "/api/system/reset-settings":
+                    self._send_json(reset_default_settings())
+                    return
+
+                if path == "/api/system/update-from-zip":
+                    res = apply_update_zip_base64(body.get("zip_base64") or "")
+                    self._send_json(res, 200)
+                    return
+
+                if path == "/api/system/restart":
+                    import os, subprocess, sys, threading
+                    host, port = self.server.server_address[:2]
+                    self._send_json({"ok": True, "restarting": True, "host": host, "port": port})
+
+                    def _do_restart() -> None:
+                        import time
+                        time.sleep(0.45)
+                        cmd = [sys.executable, str(PROJECT_ROOT / "app.py"), "--host", str(host), "--port", str(port), "--no-browser"]
+                        if os.name == "posix":
+                            try:
+                                os.chdir(str(PROJECT_ROOT))
+                                os.execv(sys.executable, cmd)
+                            except Exception:
+                                pass
+                        try:
+                            subprocess.Popen(
+                                cmd,
+                                cwd=str(PROJECT_ROOT),
+                                stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,
+                                start_new_session=True,
+                            )
+                        except Exception:
+                            pass
+                        os._exit(0)
+
+                    threading.Thread(target=_do_restart, daemon=True).start()
+                    return
+
+                if path == "/api/data/clear":
+                    clear_all_data(reset_demo_flag=True)
+                    self._send_json({"ok": True})
+                    return
+
+                if path == "/api/data/seed-demo":
+                    seed_demo_data()
+                    self._send_json({"ok": True})
+                    return
+
+                if path == "/api/accounts":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Account name is required")
+                        return
+                    acc_type = body.get("type") or "checking"
+                    bal = round(_to_float(body.get("balance")), 2)
+                    cur = conn.execute(
+                        """INSERT INTO accounts (
+                            name, institution, type, balance, credit_limit, apr, monthly_payment,
+                            due_day, original_amount, installments_total, installments_paid,
+                            next_due_date, target_amount, mask, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            name,
+                            (body.get("institution") or "").strip(),
+                            acc_type,
+                            bal,
+                            _to_float(body.get("credit_limit")) if body.get("credit_limit") not in (None, "") else None,
+                            _to_float(body.get("apr")) if body.get("apr") not in (None, "") else None,
+                            _to_float(body.get("monthly_payment")) if body.get("monthly_payment") not in (None, "") else None,
+                            _to_int(body.get("due_day")),
+                            _to_float(body.get("original_amount")) if body.get("original_amount") not in (None, "") else None,
+                            _to_int(body.get("installments_total")),
+                            _to_int(body.get("installments_paid")),
+                            body.get("next_due_date") or None,
+                            _to_float(body.get("target_amount")) if body.get("target_amount") not in (None, "") else None,
+                            (body.get("mask") or "").strip(),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    snapshot_account_balance(conn, cur.lastrowid, bal)
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/transactions":
+                    desc = (body.get("description") or "").strip()
+                    if not desc:
+                        self._send_error("Description is required")
+                        return
+                    tx_date = body.get("date") or dt.date.today().isoformat()
+                    tx_type = body.get("type") or "expense"
+                    amt = round(abs(_to_float(body.get("amount"))), 2)
+                    acc_id = _to_int(body.get("account_id"))
+                    to_acc_id = _to_int(body.get("to_account_id"))
+                    cur = conn.execute(
+                        """INSERT INTO transactions (
+                            date, account_id, to_account_id, description, merchant, category,
+                            type, amount, source, status, tags, notes, is_tax_deductible, tax_category, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            tx_date,
+                            acc_id,
+                            to_acc_id,
+                            desc,
+                            (body.get("merchant") or desc).strip(),
+                            body.get("category") or "Other",
+                            tx_type,
+                            amt,
+                            body.get("source") or "manual",
+                            body.get("status") or "cleared",
+                            (body.get("tags") or "").strip(),
+                            (body.get("notes") or "").strip(),
+                            1 if body.get("is_tax_deductible") else 0,
+                            (body.get("tax_category") or "").strip(),
+                        ),
+                    )
+                    if body.get("update_balance", True):
+                        if tx_type == "transfer" and acc_id and to_acc_id:
+                            _adjust_account_balance(conn, acc_id, "expense", amt, +1)
+                            _adjust_account_balance(conn, to_acc_id, "income", amt, +1)
+                        else:
+                            _adjust_account_balance(conn, acc_id, tx_type, amt, +1)
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/import/preview":
+                    content = body.get("content") or ""
+                    filename = body.get("filename") or "upload.csv"
+                    mapping = body.get("mapping")
+                    invert = bool(body.get("invert_sign", False))
+                    result = preview_import(content, filename, conn, mapping, invert)
+                    self._send_json(result)
+                    return
+
+                if path == "/api/import/commit":
+                    rows = body.get("rows") or []
+                    acc_id = _to_int(body.get("account_id"))
+                    filename = body.get("filename") or "upload.csv"
+                    fmt = body.get("format") or "csv"
+                    skip_dups = bool(body.get("skip_duplicates", True))
+                    res = commit_import(conn, rows, acc_id, filename, fmt, skip_dups)
+                    self._send_json(res, 201)
+                    return
+
+                if path == "/api/spark":
+                    ws = body.get("week_start") or dt.date.today().isoformat()
+                    we = body.get("week_end") or ws
+                    base = round(_to_float(body.get("base_pay")), 2)
+                    tips = round(_to_float(body.get("tips")), 2)
+                    inc = round(_to_float(body.get("incentives")), 2)
+                    odo_s = _to_float(body.get("odometer_start")) if body.get("odometer_start") not in (None, "") else None
+                    odo_e = _to_float(body.get("odometer_end")) if body.get("odometer_end") not in (None, "") else None
+                    miles = _to_float(body.get("mileage"))
+                    if miles <= 0 and odo_s is not None and odo_e is not None and odo_e > odo_s:
+                        miles = round(odo_e - odo_s, 1)
+                    hrs = round(_to_float(body.get("hours_worked")), 2)
+                    trips = _to_int(body.get("trips_count"), 0) or 0
+                    gas = round(_to_float(body.get("gas_expense")), 2)
+                    other = round(_to_float(body.get("other_expenses")), 2)
+                    dep_acc = _to_int(body.get("deposit_account_id"))
+
+                    tx_id = None
+                    if body.get("also_log_transaction", True) and (base + tips + inc) > 0:
+                        gross = round(base + tips + inc, 2)
+                        cur_tx = conn.execute(
+                            """INSERT INTO transactions (
+                                date, account_id, description, merchant, category, type, amount, source, notes, is_demo
+                            ) VALUES (?, ?, ?, 'Walmart Spark', 'Walmart Spark', 'income', ?, 'spark', ?, 0)""",
+                            (we, dep_acc, f"Walmart Spark Weekly Payout ({ws} to {we})", gross, f"{miles:.1f} mi • {hrs:.1f} hrs • Tips ${tips:.2f}"),
+                        )
+                        tx_id = cur_tx.lastrowid
+                        _adjust_account_balance(conn, dep_acc, "income", gross, +1)
+
+                    cur = conn.execute(
+                        """INSERT INTO spark_entries (
+                            week_start, week_end, base_pay, tips, incentives, mileage, hours_worked,
+                            trips_count, gas_expense, other_expenses, odometer_start, odometer_end,
+                            deposit_account_id, synced_transaction_id, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (ws, we, base, tips, inc, miles, hrs, trips, gas, other, odo_s, odo_e, dep_acc, tx_id, (body.get("notes") or "").strip()),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/backup/restore":
+                    res = restore_full_backup(body)
+                    self._send_json(res, 200)
+                    return
+
+                if path == "/api/jobs":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Job / employer name is required")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO jobs (
+                            name, role, pay_type, hourly_rate, salary_annual, overtime_multiplier,
+                            pay_frequency, default_hours, deposit_account_id, color, is_active, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            name,
+                            (body.get("role") or "").strip(),
+                            body.get("pay_type") or "hourly",
+                            _to_float(body.get("hourly_rate")),
+                            _to_float(body.get("salary_annual")),
+                            _to_float(body.get("overtime_multiplier"), 1.5),
+                            body.get("pay_frequency") or "biweekly",
+                            _to_float(body.get("default_hours"), 60.0),
+                            _to_int(body.get("deposit_account_id")),
+                            body.get("color") or "#3b82f6",
+                            0 if body.get("is_active") is False else 1,
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/goals":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Goal name is required")
+                        return
+                    target = round(max(0.0, _to_float(body.get("target_amount"))), 2)
+                    current = round(max(0.0, _to_float(body.get("current_amount"))), 2)
+                    cur = conn.execute(
+                        """INSERT INTO goals (
+                            name, category, target_amount, current_amount, target_date,
+                            linked_account_id, icon, color, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            name,
+                            body.get("category") or "item",
+                            target,
+                            current,
+                            body.get("target_date") or None,
+                            _to_int(body.get("linked_account_id")),
+                            (body.get("icon") or "🎯").strip(),
+                            body.get("color") or "#00c805",
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/disc-golf/discs":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Disc name/mold is required")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO disc_golf_discs (
+                            name, brand, plastic, category, weight_g, speed, glide, turn, fade,
+                            color_hex, color_name, status, aces, price, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            name,
+                            (body.get("brand") or "").strip(),
+                            (body.get("plastic") or "").strip(),
+                            body.get("category") or "midrange",
+                            _to_int(body.get("weight_g")),
+                            _to_float(body.get("speed"), 5),
+                            _to_float(body.get("glide"), 4),
+                            _to_float(body.get("turn"), 0),
+                            _to_float(body.get("fade"), 1),
+                            body.get("color_hex") or "#3b82f6",
+                            (body.get("color_name") or "").strip(),
+                            body.get("status") or "in_bag",
+                            _to_int(body.get("aces"), 0) or 0,
+                            _to_float(body.get("price")) if body.get("price") not in (None, "") else None,
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/disc-golf/rounds":
+                    course = (body.get("course_name") or "").strip()
+                    if not course:
+                        self._send_error("Course name is required")
+                        return
+                    players = body.get("scores") or []
+                    if not players:
+                        self._send_error("Add at least one player score")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO disc_golf_rounds (
+                            date, course_name, layout, holes_count, course_par, weather, wind, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            body.get("date") or dt.date.today().isoformat(),
+                            course,
+                            (body.get("layout") or "Main 18").strip(),
+                            _to_int(body.get("holes_count"), 18) or 18,
+                            _to_int(body.get("course_par"), 54) or 54,
+                            (body.get("weather") or "").strip(),
+                            (body.get("wind") or "").strip(),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    rid = cur.lastrowid
+                    for sc in players:
+                        pname = (sc.get("player_name") or "").strip()
+                        if not pname:
+                            continue
+                        conn.execute(
+                            """INSERT INTO disc_golf_scores (
+                                round_id, player_name, is_me, total_score, hole_scores, aces, birdies, pars, bogeys, ob_strokes, notes, is_demo
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            (
+                                rid,
+                                pname,
+                                1 if sc.get("is_me") else 0,
+                                _to_int(sc.get("total_score"), 54) or 54,
+                                (sc.get("hole_scores") or "").strip(),
+                                _to_int(sc.get("aces"), 0) or 0,
+                                _to_int(sc.get("birdies"), 0) or 0,
+                                _to_int(sc.get("pars"), 0) or 0,
+                                _to_int(sc.get("bogeys"), 0) or 0,
+                                _to_int(sc.get("ob_strokes"), 0) or 0,
+                                (sc.get("notes") or "").strip(),
+                            ),
+                        )
+                    conn.commit()
+                    self._send_json({"id": rid, "ok": True}, 201)
+                    return
+
+                if path == "/api/running/garmin/connect":
+                    try:
+                        res = connect_garmin(
+                            body.get("email") or "",
+                            body.get("password") or "",
+                            body.get("mfa_code") or "",
+                        )
+                        status_code = 200 if res.get("ok") or res.get("needs_mfa") else 400
+                        res["garmin"] = get_garmin_status(conn)
+                        self._send_json(res, status_code)
+                    except (ValueError, RuntimeError) as ge:
+                        self._send_error(str(ge), 400)
+                    except Exception as ge:
+                        self._send_error(f"Garmin sign-in failed: {ge}", 400)
+                    return
+
+                if path == "/api/running/garmin/disconnect":
+                    res = disconnect_garmin()
+                    res["garmin"] = get_garmin_status(conn)
+                    self._send_json(res)
+                    return
+
+                if path == "/api/running/garmin/settings":
+                    upd: dict[str, Any] = {}
+                    if "auto_sync" in body:
+                        upd["garmin_auto_sync"] = "true" if body.get("auto_sync") else "false"
+                    if "sync_wellness" in body:
+                        upd["garmin_sync_wellness"] = "true" if body.get("sync_wellness") else "false"
+                    if "lookback_days" in body:
+                        upd["garmin_lookback_days"] = str(max(1, min(365, _to_int(body.get("lookback_days"), 14) or 14)))
+                    if "default_shoe_id" in body:
+                        upd["garmin_default_shoe_id"] = str(body.get("default_shoe_id") or "")
+                    update_settings(upd)
+                    self._send_json({"ok": True, "garmin": get_garmin_status(conn)})
+                    return
+
+                if path == "/api/running/garmin/sync":
+                    res = sync_garmin(conn, force=True, lookback_days=_to_int(body.get("lookback_days")))
+                    res["garmin"] = get_garmin_status(conn)
+                    self._send_json(res, 200 if res.get("ok") else 400)
+                    return
+
+                if path == "/api/running/shoes":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Shoe name is required")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO running_shoes (
+                            name, brand, color_hex, initial_miles, max_miles, status, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            name,
+                            (body.get("brand") or "").strip(),
+                            body.get("color_hex") or "#ff5000",
+                            _to_float(body.get("initial_miles"), 0.0),
+                            max(1.0, _to_float(body.get("max_miles"), 400.0)),
+                            body.get("status") or "active",
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/running/import-preview":
+                    filename = (body.get("filename") or "run.gpx").strip()
+                    content = body.get("content") or ""
+                    if not content:
+                        self._send_error("Empty GPS file content")
+                        return
+                    try:
+                        parsed = parse_gps_file(content, filename)
+                    except ValueError as ve:
+                        self._send_error(str(ve), 400)
+                        return
+                    except Exception as pe:
+                        self._send_error(f"Could not parse GPS file: {pe}", 400)
+                        return
+                    dup = conn.execute(
+                        "SELECT id, title, date FROM runs WHERE import_hash = ?",
+                        (parsed["import_hash"],),
+                    ).fetchone()
+                    parsed["is_duplicate"] = bool(dup)
+                    parsed["duplicate_info"] = dict(dup) if dup else None
+                    self._send_json(parsed)
+                    return
+
+                if path == "/api/running/runs" or path == "/api/running/import-commit":
+                    title = (body.get("title") or "").strip()
+                    dist = _to_float(body.get("distance_mi"), 0.0)
+                    dur = _to_int(body.get("duration_sec"), 0) or 0
+                    if not title:
+                        self._send_error("Run title is required")
+                        return
+                    if dist <= 0 or dur <= 0:
+                        self._send_error("Distance and duration must both be greater than 0")
+                        return
+                    elap = _to_int(body.get("elapsed_sec"))
+                    if elap is not None and elap < dur:
+                        elap = dur
+                    pace = round(dur / dist, 1)
+                    cals = _to_int(body.get("calories"))
+                    if cals is None and body.get("source") in ("manual_basic", "gpx_import", "tcx_import", None):
+                        cals = int(round(dist * 105))
+                    splits_json = json.dumps(body.get("splits")) if isinstance(body.get("splits"), list) else (body.get("splits_json") or "[]")
+                    track_json = json.dumps(body.get("track")) if isinstance(body.get("track"), list) else (body.get("track_json") or "[]")
+                    ihash = (body.get("import_hash") or "").strip() or None
+                    if path == "/api/running/import-commit" and ihash:
+                        dup = conn.execute("SELECT id, title FROM runs WHERE import_hash = ?", (ihash,)).fetchone()
+                        if dup:
+                            if body.get("allow_duplicate"):
+                                ihash = None
+                            else:
+                                self._send_error(f"This GPS run already exists as '{dup['title']}'", 409)
+                                return
+                    cur = conn.execute(
+                        """INSERT INTO runs (
+                            date, start_time, title, run_type, distance_mi, duration_sec, elapsed_sec,
+                            pace_sec_per_mi, elevation_gain_ft, avg_hr, max_hr, avg_cadence, calories,
+                            shoe_id, effort_rpe, weather, surface, location, splits_json, track_json,
+                            source, import_hash, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            (body.get("date") or dt.date.today().isoformat())[:10],
+                            (body.get("start_time") or "").strip(),
+                            title,
+                            body.get("run_type") or "easy",
+                            round(dist, 2),
+                            dur,
+                            elap,
+                            pace,
+                            round(_to_float(body.get("elevation_gain_ft"), 0.0), 0),
+                            _to_int(body.get("avg_hr")),
+                            _to_int(body.get("max_hr")),
+                            _to_int(body.get("avg_cadence")),
+                            cals,
+                            _to_int(body.get("shoe_id")),
+                            _to_int(body.get("effort_rpe")),
+                            (body.get("weather") or "").strip(),
+                            body.get("surface") or "road",
+                            (body.get("location") or "").strip(),
+                            splits_json,
+                            track_json,
+                            body.get("source") or "manual_basic",
+                            ihash,
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/wellness/workouts":
+                    title = (body.get("title") or "").strip()
+                    if not title:
+                        self._send_error("Workout title is required")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO wellness_workouts (
+                            date, workout_type, title, duration_mins, intensity, calories,
+                            distance_mi, exercises, mood_after, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            body.get("date") or dt.date.today().isoformat(),
+                            body.get("workout_type") or "strength",
+                            title,
+                            _to_int(body.get("duration_mins"), 30) or 30,
+                            body.get("intensity") or "moderate",
+                            _to_int(body.get("calories")),
+                            _to_float(body.get("distance_mi")) if body.get("distance_mi") not in (None, "") else None,
+                            (body.get("exercises") or "").strip(),
+                            _to_int(body.get("mood_after")),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/wellness/daily":
+                    d = (body.get("date") or dt.date.today().isoformat())[:10]
+                    conn.execute(
+                        """INSERT INTO wellness_daily (
+                            date, weight_lbs, sleep_hours, water_oz, steps, energy, mood, soreness, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                        ON CONFLICT(date) DO UPDATE SET
+                            weight_lbs=COALESCE(excluded.weight_lbs, wellness_daily.weight_lbs),
+                            sleep_hours=COALESCE(excluded.sleep_hours, wellness_daily.sleep_hours),
+                            water_oz=COALESCE(excluded.water_oz, wellness_daily.water_oz),
+                            steps=COALESCE(excluded.steps, wellness_daily.steps),
+                            energy=COALESCE(excluded.energy, wellness_daily.energy),
+                            mood=COALESCE(excluded.mood, wellness_daily.mood),
+                            soreness=COALESCE(excluded.soreness, wellness_daily.soreness),
+                            notes=excluded.notes""",
+                        (
+                            d,
+                            _to_float(body.get("weight_lbs")) if body.get("weight_lbs") not in (None, "") else None,
+                            _to_float(body.get("sleep_hours")) if body.get("sleep_hours") not in (None, "") else None,
+                            _to_int(body.get("water_oz")),
+                            _to_int(body.get("steps")),
+                            _to_int(body.get("energy")),
+                            _to_int(body.get("mood")),
+                            _to_int(body.get("soreness")),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "date": d}, 201)
+                    return
+
+                if path == "/api/assignments":
+                    title = (body.get("title") or "").strip()
+                    if not title:
+                        self._send_error("Assignment title is required")
+                        return
+                    course_id = _to_int(body.get("course_id"))
+                    sem_id = _to_int(body.get("semester_id"))
+                    course_label = (body.get("course_label") or "").strip()
+                    if course_id:
+                        cr = conn.execute("SELECT semester_id, code, name FROM school_courses WHERE id = ?", (course_id,)).fetchone()
+                        if cr:
+                            sem_id = sem_id or cr["semester_id"]
+                            course_label = course_label or cr["code"] or cr["name"]
+                    cur = conn.execute(
+                        """INSERT INTO assignments (
+                            semester_id, course_id, course_label, title, assignment_type, priority,
+                            due_date, due_time, est_minutes, weight_pct, grade_received, status, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            sem_id,
+                            course_id,
+                            course_label,
+                            title,
+                            body.get("assignment_type") or "homework",
+                            body.get("priority") or "medium",
+                            body.get("due_date") or None,
+                            (body.get("due_time") or "").strip(),
+                            _to_int(body.get("est_minutes")),
+                            _to_float(body.get("weight_pct")) if body.get("weight_pct") not in (None, "") else None,
+                            (body.get("grade_received") or "").strip(),
+                            body.get("status") or "todo",
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/shifts":
+                    import uuid
+                    job_id = _to_int(body.get("job_id"))
+                    jrow = conn.execute("SELECT name, hourly_rate FROM jobs WHERE id = ?", (job_id,)).fetchone() if job_id else None
+                    job_name = (body.get("job_name") or (jrow["name"] if jrow else "Work Shift")).strip()
+                    rate = _to_float(body.get("hourly_rate")) or (_to_float(jrow["hourly_rate"]) if jrow else 0.0)
+                    start_t = body.get("start_time") or "09:00"
+                    end_t = body.get("end_time") or "17:00"
+                    brk = _to_int(body.get("unpaid_break_mins"), 0) or 0
+                    hrs_ov = _to_float(body.get("hours_override")) if body.get("hours_override") not in (None, "") else None
+                    notes = (body.get("notes") or "").strip()
+
+                    repeat_weekly = bool(body.get("repeat_weekly"))
+                    repeat_days = body.get("repeat_days") or []  # list of ints 0=Mon..6=Sun
+                    repeat_weeks = max(1, min(26, _to_int(body.get("repeat_weeks"), 4) or 4))
+                    base_date_s = body.get("date") or dt.date.today().isoformat()
+                    base_date = dt.date.fromisoformat(base_date_s[:10])
+
+                    created = 0
+                    if repeat_weekly and repeat_days:
+                        rgrp = uuid.uuid4().hex[:10]
+                        day_ints = {int(d) for d in repeat_days}
+                        # Align start week to Monday of base_date
+                        wk0 = base_date - dt.timedelta(days=base_date.weekday())
+                        for w in range(repeat_weeks):
+                            for d_idx in sorted(day_ints):
+                                sd = wk0 + dt.timedelta(days=7 * w + d_idx)
+                                if sd < base_date:
+                                    continue
+                                conn.execute(
+                                    """INSERT INTO work_shifts (
+                                        job_id, job_name, date, start_time, end_time, unpaid_break_mins,
+                                        hours_override, hourly_rate, status, repeat_group, notes, is_demo
+                                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, 0)""",
+                                    (job_id, job_name, sd.isoformat(), start_t, end_t, brk, hrs_ov, rate, rgrp, notes),
+                                )
+                                created += 1
+                    else:
+                        conn.execute(
+                            """INSERT INTO work_shifts (
+                                job_id, job_name, date, start_time, end_time, unpaid_break_mins,
+                                hours_override, hourly_rate, status, repeat_group, notes, is_demo
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', '', ?, 0)""",
+                            (job_id, job_name, base_date.isoformat(), start_t, end_t, brk, hrs_ov, rate, notes),
+                        )
+                        created = 1
+                    conn.commit()
+                    self._send_json({"ok": True, "created": created}, 201)
+                    return
+
+                if path == "/api/upkeep":
+                    title = (body.get("title") or "").strip()
+                    if not title:
+                        self._send_error("Title is required")
+                        return
+                    ival = max(1, _to_int(body.get("interval_value"), 3) or 3)
+                    iunit = (body.get("interval_unit") or "months").lower()
+                    last_d_str = body.get("last_done_date") or dt.date.today().isoformat()
+                    next_d_str = body.get("next_due_date")
+                    if not next_d_str:
+                        from .analytics import _advance_interval, _parse_date
+                        next_d_str = _advance_interval(_parse_date(last_d_str), ival, iunit).isoformat()
+                    cur = conn.execute(
+                        """INSERT INTO upkeep_items (
+                            title, category, interval_value, interval_unit, last_done_date, next_due_date, est_cost, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            title,
+                            body.get("category") or "cleaning",
+                            ival,
+                            iunit,
+                            last_d_str,
+                            next_d_str,
+                            round(max(0.0, _to_float(body.get("est_cost"))), 2),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/appointments":
+                    title = (body.get("title") or "").strip()
+                    d = (body.get("date") or "").strip()
+                    if not title or not d:
+                        self._send_error("Title and date are required")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO appointments (
+                            title, category, date, time, location, contact_info, status, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            title,
+                            body.get("category") or "personal",
+                            d,
+                            (body.get("time") or "").strip(),
+                            (body.get("location") or "").strip(),
+                            (body.get("contact_info") or "").strip(),
+                            body.get("status") or "upcoming",
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/note-folders":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Folder name is required")
+                        return
+                    cur = conn.execute(
+                        "INSERT INTO note_folders (name, color, is_demo) VALUES (?, ?, 0)",
+                        (name, body.get("color") or "#3b82f6"),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/notes":
+                    title = (body.get("title") or "").strip() or "Untitled Note"
+                    cur = conn.execute(
+                        """INSERT INTO notes (
+                            folder_id, linked_account_id, title, content, tags, is_pinned, is_demo, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, 0, datetime('now'))""",
+                        (
+                            _to_int(body.get("folder_id")),
+                            _to_int(body.get("linked_account_id")),
+                            title,
+                            body.get("content") or "",
+                            (body.get("tags") or "").strip(),
+                            1 if body.get("is_pinned") else 0,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/vehicles":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Vehicle name is required")
+                        return
+                    odo = _to_int(body.get("odometer"), 0) or 0
+                    cur = conn.execute(
+                        """INSERT INTO vehicles (
+                            name, year, make, model, trim, vin, license_plate, color, odometer,
+                            fuel_type, oil_spec, tire_size, purchase_date, purchase_price, linked_loan_id,
+                            insurance_info, registration_due, inspection_due, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            name,
+                            _to_int(body.get("year")),
+                            (body.get("make") or "").strip(),
+                            (body.get("model") or "").strip(),
+                            (body.get("trim") or "").strip(),
+                            (body.get("vin") or "").strip().upper(),
+                            (body.get("license_plate") or "").strip().upper(),
+                            (body.get("color") or "").strip(),
+                            odo,
+                            (body.get("fuel_type") or "Gasoline").strip(),
+                            (body.get("oil_spec") or "").strip(),
+                            (body.get("tire_size") or "").strip(),
+                            body.get("purchase_date") or None,
+                            _to_float(body.get("purchase_price")) if body.get("purchase_price") not in (None, "") else None,
+                            _to_int(body.get("linked_loan_id")),
+                            (body.get("insurance_info") or "").strip(),
+                            body.get("registration_due") or None,
+                            body.get("inspection_due") or None,
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    vid = cur.lastrowid
+                    if odo > 0:
+                        conn.execute(
+                            "INSERT INTO vehicle_odometer_logs (vehicle_id, date, odometer, notes, is_demo) VALUES (?, ?, ?, 'Initial reading', 0)",
+                            (vid, dt.date.today().isoformat(), odo),
+                        )
+                    conn.commit()
+                    self._send_json({"id": vid, "ok": True}, 201)
+                    return
+
+                if path == "/api/vehicles/odometer":
+                    vid = _to_int(body.get("vehicle_id"))
+                    odo = _to_int(body.get("odometer"))
+                    if not vid or odo is None or odo < 0:
+                        self._send_error("Vehicle and valid odometer reading are required")
+                        return
+                    d = body.get("date") or dt.date.today().isoformat()
+                    conn.execute(
+                        "INSERT INTO vehicle_odometer_logs (vehicle_id, date, odometer, notes, is_demo) VALUES (?, ?, ?, ?, 0)",
+                        (vid, d, odo, (body.get("notes") or "").strip()),
+                    )
+                    cur_v = conn.execute("SELECT odometer FROM vehicles WHERE id = ?", (vid,)).fetchone()
+                    if cur_v and odo >= int(cur_v["odometer"] or 0):
+                        conn.execute("UPDATE vehicles SET odometer=? WHERE id=?", (odo, vid))
+                    conn.commit()
+                    self._send_json({"ok": True, "odometer": odo}, 201)
+                    return
+
+                if path == "/api/vehicles/maintenance":
+                    vid = _to_int(body.get("vehicle_id"))
+                    name = (body.get("name") or "").strip()
+                    if not vid or not name:
+                        self._send_error("Vehicle and maintenance item name are required")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO vehicle_maintenance (
+                            vehicle_id, name, category, interval_miles, interval_months,
+                            last_done_date, last_done_miles, est_cost, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            vid,
+                            name,
+                            body.get("category") or "oil",
+                            _to_int(body.get("interval_miles")),
+                            _to_int(body.get("interval_months")),
+                            body.get("last_done_date") or dt.date.today().isoformat(),
+                            _to_int(body.get("last_done_miles")),
+                            round(max(0.0, _to_float(body.get("est_cost"))), 2),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/vehicles/records":
+                    vid = _to_int(body.get("vehicle_id"))
+                    title = (body.get("title") or "").strip()
+                    if not vid or not title:
+                        self._send_error("Vehicle and record title are required")
+                        return
+                    d = body.get("date") or dt.date.today().isoformat()
+                    odo = _to_int(body.get("odometer"))
+                    cost = round(max(0.0, _to_float(body.get("cost"))), 2)
+                    cur = conn.execute(
+                        """INSERT INTO vehicle_records (
+                            vehicle_id, date, odometer, category, title, shop_or_store,
+                            part_numbers, warranty_info, cost, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            vid,
+                            d,
+                            odo,
+                            body.get("category") or "repair",
+                            title,
+                            (body.get("shop_or_store") or "").strip(),
+                            (body.get("part_numbers") or "").strip(),
+                            (body.get("warranty_info") or "").strip(),
+                            cost,
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    if odo is not None and odo > 0:
+                        vrow = conn.execute("SELECT odometer FROM vehicles WHERE id = ?", (vid,)).fetchone()
+                        if vrow and odo > int(vrow["odometer"] or 0):
+                            conn.execute("UPDATE vehicles SET odometer=? WHERE id=?", (odo, vid))
+                    if body.get("also_log_expense") and cost > 0:
+                        acc_id = _to_int(body.get("expense_account_id"))
+                        conn.execute(
+                            """INSERT INTO transactions (
+                                date, account_id, description, merchant, category, type, amount, source, is_tax_deductible, notes, is_demo
+                            ) VALUES (?, ?, ?, ?, 'Auto & Maintenance', 'expense', ?, 'manual', ?, ?, 0)""",
+                            (
+                                d,
+                                acc_id,
+                                title,
+                                (body.get("shop_or_store") or "Auto Service").strip(),
+                                cost,
+                                1 if body.get("is_tax_deductible") else 0,
+                                f"Logged from Vehicles ({odo or '—'} mi)",
+                            ),
+                        )
+                        _adjust_account_balance(conn, acc_id, "expense", cost, +1)
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/school/semesters":
+                    name = (body.get("name") or "").strip()
+                    term = (body.get("term") or "Fall").strip()
+                    yr = _to_int(body.get("year"), dt.date.today().year)
+                    if not name:
+                        name = f"{term} {yr}"
+                    cur = conn.execute(
+                        """INSERT INTO school_semesters (
+                            name, term, year, school_name, credits, status, start_date, end_date,
+                            payment_due_date, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            name,
+                            term,
+                            yr,
+                            (body.get("school_name") or "").strip(),
+                            _to_float(body.get("credits"), 12.0),
+                            body.get("status") or "planned",
+                            body.get("start_date") or None,
+                            body.get("end_date") or None,
+                            body.get("payment_due_date") or None,
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/school/items":
+                    sid = _to_int(body.get("semester_id"))
+                    desc = (body.get("description") or "").strip()
+                    if not sid or not desc:
+                        self._send_error("Semester and description are required")
+                        return
+                    is_paid = 1 if body.get("is_paid") else 0
+                    cur = conn.execute(
+                        """INSERT INTO school_items (
+                            semester_id, category, description, amount, is_paid, paid_date, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            sid,
+                            body.get("category") or "tuition",
+                            desc,
+                            round(max(0.0, _to_float(body.get("amount"))), 2),
+                            is_paid,
+                            body.get("paid_date") or (dt.date.today().isoformat() if is_paid else None),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/school/aid":
+                    sid = _to_int(body.get("semester_id"))
+                    name = (body.get("name") or "").strip()
+                    if not sid or not name:
+                        self._send_error("Semester and aid/loan name are required")
+                        return
+                    aid_type = body.get("aid_type") or "scholarship"
+                    amt = round(max(0.0, _to_float(body.get("amount"))), 2)
+                    linked_acc = _to_int(body.get("linked_account_id"))
+                    sync_now = bool(body.get("sync_to_loan")) and linked_acc and aid_type in ("federal_subsidized", "federal_unsubsidized", "private_loan", "parent_plus")
+                    disb_date = body.get("disbursement_date") or None
+                    apr = _to_float(body.get("interest_rate")) if body.get("interest_rate") not in (None, "") else None
+
+                    if sync_now:
+                        acc = conn.execute("SELECT balance, original_amount FROM accounts WHERE id = ?", (linked_acc,)).fetchone()
+                        if acc:
+                            new_bal = round(_to_float(acc["balance"]) + amt, 2)
+                            orig = _to_float(acc["original_amount"])
+                            new_orig = round(orig + amt, 2) if orig > 0 else new_bal
+                            conn.execute("UPDATE accounts SET balance=?, original_amount=? WHERE id=?", (new_bal, new_orig, linked_acc))
+                            snapshot_account_balance(conn, linked_acc, new_bal, disb_date or dt.date.today().isoformat())
+
+                    cur = conn.execute(
+                        """INSERT INTO school_aid (
+                            semester_id, aid_type, name, amount, interest_rate, status,
+                            disbursement_date, linked_account_id, synced_to_loan, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            sid,
+                            aid_type,
+                            name,
+                            amt,
+                            apr,
+                            "disbursed" if sync_now else (body.get("status") or "accepted"),
+                            disb_date,
+                            linked_acc,
+                            1 if sync_now else 0,
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "synced": bool(sync_now), "ok": True}, 201)
+                    return
+
+                if path == "/api/school/courses":
+                    sid = _to_int(body.get("semester_id"))
+                    name = (body.get("name") or "").strip()
+                    if not sid or not name:
+                        self._send_error("Semester and course name are required")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO school_courses (
+                            semester_id, code, name, credits, grade, book_cost, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            sid,
+                            (body.get("code") or "").strip().upper(),
+                            name,
+                            _to_float(body.get("credits"), 3.0),
+                            (body.get("grade") or "").strip().upper(),
+                            round(max(0.0, _to_float(body.get("book_cost"))), 2),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/paystubs":
+                    settings = get_settings(conn)
+                    job_id = _to_int(body.get("job_id"))
+                    job_row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone() if job_id else None
+                    emp = (body.get("employer") or (job_row["name"] if job_row else None) or settings.get("employer_name") or "McDonald's").strip()
+                    p_start = body.get("pay_period_start") or dt.date.today().isoformat()
+                    p_end = body.get("pay_period_end") or p_start
+                    p_date = body.get("pay_date") or p_end
+                    reg_h = _to_float(body.get("regular_hours"))
+                    reg_r = _to_float(body.get("regular_rate")) or (_to_float(job_row["hourly_rate"]) if job_row else 0.0)
+                    ot_mult = _to_float(job_row["overtime_multiplier"], 1.5) if job_row else 1.5
+                    ot_h = _to_float(body.get("overtime_hours"))
+                    ot_r = _to_float(body.get("overtime_rate")) or round(reg_r * ot_mult, 2)
+                    bonus = _to_float(body.get("bonus_pay"))
+                    gross = _to_float(body.get("gross_pay"))
+                    if gross <= 0:
+                        gross = round(reg_h * reg_r + ot_h * ot_r + bonus, 2)
+                    fed = round(_to_float(body.get("federal_tax")), 2)
+                    st = round(_to_float(body.get("state_tax")), 2)
+                    ss = round(_to_float(body.get("social_security")), 2)
+                    med = round(_to_float(body.get("medicare")), 2)
+                    oth = round(_to_float(body.get("other_deductions")), 2)
+                    net = _to_float(body.get("net_pay"))
+                    if net <= 0 and gross > 0:
+                        net = round(gross - fed - st - ss - med - oth, 2)
+                    dep_acc = _to_int(body.get("deposit_account_id")) or (_to_int(job_row["deposit_account_id"]) if job_row else None)
+
+                    tx_id = None
+                    if body.get("also_log_transaction", True) and net > 0:
+                        cur_tx = conn.execute(
+                            """INSERT INTO transactions (
+                                date, account_id, description, merchant, category, type, amount, source, notes, is_demo
+                            ) VALUES (?, ?, ?, ?, ?, 'income', ?, 'paystub', ?, 0)""",
+                            (
+                                p_date,
+                                dep_acc,
+                                f"{emp} Paycheck",
+                                emp,
+                                "McDonald's Paycheck" if "mcdonald" in emp.lower() else f"{emp} Paycheck",
+                                net,
+                                f"Gross ${gross:.2f} • {reg_h + ot_h:.1f} hrs",
+                            ),
+                        )
+                        tx_id = cur_tx.lastrowid
+                        _adjust_account_balance(conn, dep_acc, "income", net, +1)
+
+                    cur = conn.execute(
+                        """INSERT INTO paystubs (
+                            job_id, employer, pay_period_start, pay_period_end, pay_date,
+                            regular_hours, regular_rate, overtime_hours, overtime_rate, bonus_pay,
+                            gross_pay, federal_tax, state_tax, social_security, medicare, other_deductions,
+                            net_pay, deposit_account_id, synced_transaction_id, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (job_id, emp, p_start, p_end, p_date, reg_h, reg_r, ot_h, ot_r, bonus, gross, fed, st, ss, med, oth, net, dep_acc, tx_id, (body.get("notes") or "").strip()),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/holdings":
+                    acc_id = _to_int(body.get("account_id"))
+                    symbol = (body.get("symbol") or "").upper().strip()
+                    if not acc_id or not symbol:
+                        self._send_error("Account and ticker symbol are required")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO holdings (
+                            account_id, symbol, name, asset_type, shares, avg_cost, current_price, annual_dividend, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            acc_id,
+                            symbol,
+                            (body.get("name") or symbol).strip(),
+                            body.get("asset_type") or "stock",
+                            _to_float(body.get("shares")),
+                            _to_float(body.get("avg_cost")),
+                            _to_float(body.get("current_price")),
+                            _to_float(body.get("annual_dividend")),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/investments/refresh-prices":
+                    force = bool(body.get("force", True))
+                    res = refresh_daily_prices(conn, force=force)
+                    self._send_json(res, 200)
+                    return
+
+                if path == "/api/investments/log-snapshot":
+                    snap_date = (body.get("date") or dt.date.today().isoformat())[:10]
+                    items = body.get("items") or []
+                    saved = 0
+                    for it in items:
+                        sym = (it.get("symbol") or "").upper().strip()
+                        price = _to_float(it.get("price"))
+                        shares = it.get("shares")
+                        hid = _to_int(it.get("holding_id"))
+                        if shares not in (None, "") and hid:
+                            conn.execute("UPDATE holdings SET shares=? WHERE id=?", (_to_float(shares), hid))
+                        if sym and price > 0:
+                            record_price_snapshot(conn, sym, price, snap_date, source="manual")
+                            saved += 1
+                    if saved:
+                        sync_investment_account_balances(conn)
+                    conn.commit()
+                    self._send_json({"ok": True, "saved": saved, "date": snap_date}, 201)
+                    return
+
+                if path == "/api/ira-contributions":
+                    amt = round(_to_float(body.get("amount")), 2)
+                    if amt <= 0:
+                        self._send_error("Amount must be greater than 0")
+                        return
+                    d = body.get("date") or dt.date.today().isoformat()
+                    yr = _to_int(body.get("tax_year")) or int(d[:4])
+                    cur = conn.execute(
+                        """INSERT INTO ira_contributions (
+                            account_id, tax_year, date, amount, contribution_type, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, 0)""",
+                        (_to_int(body.get("account_id")), yr, d, amt, body.get("contribution_type") or "roth", (body.get("notes") or "").strip()),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/rules":
+                    pat = (body.get("pattern") or "").strip().lower()
+                    cat = (body.get("category") or "Other").strip()
+                    if not pat:
+                        self._send_error("Keyword pattern is required")
+                        return
+                    cur = conn.execute(
+                        "INSERT INTO category_rules (pattern, category, tx_type, is_tax_deductible, priority) VALUES (?, ?, ?, ?, ?)",
+                        (pat, cat, body.get("tx_type") or "", 1 if body.get("is_tax_deductible") else 0, _to_int(body.get("priority"), 50)),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/budgets":
+                    cat = (body.get("category") or "").strip()
+                    lim = round(max(0.0, _to_float(body.get("weekly_limit"))), 2)
+                    if not cat:
+                        self._send_error("Category is required")
+                        return
+                    conn.execute(
+                        "INSERT INTO budgets (category, weekly_limit, updated_at) VALUES (?, ?, datetime('now')) "
+                        "ON CONFLICT(category) DO UPDATE SET weekly_limit=excluded.weekly_limit, updated_at=datetime('now')",
+                        (cat, lim),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+            self._send_error("Not found", 404)
+        except Exception as exc:
+            traceback.print_exc()
+            self._send_error(str(exc), 400)
+
+    def do_PUT(self) -> None:
+        parsed = urlparse(self.path)
+        path = parsed.path
+        try:
+            body = self._read_json()
+            with get_conn() as conn:
+                m = re.fullmatch(r"/api/accounts/(\d+)", path)
+                if m:
+                    aid = int(m.group(1))
+                    bal = round(_to_float(body.get("balance")), 2)
+                    conn.execute(
+                        """UPDATE accounts SET
+                            name=?, institution=?, type=?, balance=?, credit_limit=?, apr=?,
+                            monthly_payment=?, due_day=?, original_amount=?, installments_total=?,
+                            installments_paid=?, next_due_date=?, target_amount=?, mask=?, notes=?
+                        WHERE id=?""",
+                        (
+                            (body.get("name") or "").strip(),
+                            (body.get("institution") or "").strip(),
+                            body.get("type") or "checking",
+                            bal,
+                            _to_float(body.get("credit_limit")) if body.get("credit_limit") not in (None, "") else None,
+                            _to_float(body.get("apr")) if body.get("apr") not in (None, "") else None,
+                            _to_float(body.get("monthly_payment")) if body.get("monthly_payment") not in (None, "") else None,
+                            _to_int(body.get("due_day")),
+                            _to_float(body.get("original_amount")) if body.get("original_amount") not in (None, "") else None,
+                            _to_int(body.get("installments_total")),
+                            _to_int(body.get("installments_paid")),
+                            body.get("next_due_date") or None,
+                            _to_float(body.get("target_amount")) if body.get("target_amount") not in (None, "") else None,
+                            (body.get("mask") or "").strip(),
+                            (body.get("notes") or "").strip(),
+                            aid,
+                        ),
+                    )
+                    snapshot_account_balance(conn, aid, bal)
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/accounts/(\d+)/make-payment", path)
+                if m:
+                    aid = int(m.group(1))
+                    row = conn.execute("SELECT * FROM accounts WHERE id = ?", (aid,)).fetchone()
+                    if not row:
+                        self._send_error("Account not found", 404)
+                        return
+                    amt = round(abs(_to_float(body.get("amount"))), 2)
+                    if amt <= 0:
+                        self._send_error("Payment amount must be greater than 0")
+                        return
+                    pay_date = body.get("date") or dt.date.today().isoformat()
+                    from_acc = _to_int(body.get("from_account_id"))
+                    old_bal = _to_float(row["balance"])
+                    new_bal = round(max(0.0, old_bal - amt), 2)
+                    acc_type = row["type"]
+
+                    if acc_type == "pay_in_4" and body.get("mark_installment", True):
+                        tot = int(row["installments_total"] or 4)
+                        paid = min(tot, int(row["installments_paid"] or 0) + 1)
+                        nxt = None
+                        if new_bal > 0.01 and row["next_due_date"]:
+                            try:
+                                nxt = (dt.date.fromisoformat(row["next_due_date"]) + dt.timedelta(days=14)).isoformat()
+                            except Exception:
+                                nxt = None
+                        conn.execute(
+                            "UPDATE accounts SET balance=?, installments_paid=?, next_due_date=? WHERE id=?",
+                            (new_bal, paid, nxt, aid),
+                        )
+                    else:
+                        conn.execute("UPDATE accounts SET balance=? WHERE id=?", (new_bal, aid))
+
+                    snapshot_account_balance(conn, aid, new_bal, pay_date)
+                    if from_acc:
+                        _adjust_account_balance(conn, from_acc, "payment", amt, +1)
+
+                    cat_map = {
+                        "credit_card": "Credit Card Payment",
+                        "car_loan": "Car Payment",
+                        "student_loan": "Student Loan",
+                        "pay_in_4": "Pay in 4 Installment",
+                        "loan": "Loan Payment",
+                    }
+                    tx_cat = cat_map.get(acc_type, "Loan Payment")
+                    notes = (body.get("notes") or f"Payment to {row['name']}").strip()
+                    conn.execute(
+                        """INSERT INTO transactions (
+                            date, account_id, to_account_id, description, merchant, category,
+                            type, amount, source, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, 'payment', ?, 'manual', ?, 0)""",
+                        (
+                            pay_date,
+                            from_acc or aid,
+                            aid,
+                            f"Payment — {row['name']}",
+                            row["institution"] or row["name"],
+                            tx_cat,
+                            amt,
+                            notes,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "new_balance": new_bal, "amount_paid": amt})
+                    return
+
+                m = re.fullmatch(r"/api/jobs/(\d+)", path)
+                if m:
+                    jid = int(m.group(1))
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Job name is required")
+                        return
+                    conn.execute(
+                        """UPDATE jobs SET
+                            name=?, role=?, pay_type=?, hourly_rate=?, salary_annual=?, overtime_multiplier=?,
+                            pay_frequency=?, default_hours=?, deposit_account_id=?, color=?, is_active=?, notes=?
+                        WHERE id=?""",
+                        (
+                            name,
+                            (body.get("role") or "").strip(),
+                            body.get("pay_type") or "hourly",
+                            _to_float(body.get("hourly_rate")),
+                            _to_float(body.get("salary_annual")),
+                            _to_float(body.get("overtime_multiplier"), 1.5),
+                            body.get("pay_frequency") or "biweekly",
+                            _to_float(body.get("default_hours"), 60.0),
+                            _to_int(body.get("deposit_account_id")),
+                            body.get("color") or "#3b82f6",
+                            0 if body.get("is_active") is False else 1,
+                            (body.get("notes") or "").strip(),
+                            jid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/goals/(\d+)", path)
+                if m:
+                    gid = int(m.group(1))
+                    conn.execute(
+                        """UPDATE goals SET
+                            name=?, category=?, target_amount=?, current_amount=?, target_date=?,
+                            linked_account_id=?, icon=?, color=?, notes=?
+                        WHERE id=?""",
+                        (
+                            (body.get("name") or "").strip(),
+                            body.get("category") or "item",
+                            round(max(0.0, _to_float(body.get("target_amount"))), 2),
+                            round(max(0.0, _to_float(body.get("current_amount"))), 2),
+                            body.get("target_date") or None,
+                            _to_int(body.get("linked_account_id")),
+                            (body.get("icon") or "🎯").strip(),
+                            body.get("color") or "#00c805",
+                            (body.get("notes") or "").strip(),
+                            gid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/running/shoes/(\d+)", path)
+                if m:
+                    sid = int(m.group(1))
+                    conn.execute(
+                        """UPDATE running_shoes SET
+                            name=?, brand=?, color_hex=?, initial_miles=?, max_miles=?, status=?, notes=?
+                        WHERE id=?""",
+                        (
+                            (body.get("name") or "").strip(),
+                            (body.get("brand") or "").strip(),
+                            body.get("color_hex") or "#ff5000",
+                            _to_float(body.get("initial_miles"), 0.0),
+                            max(1.0, _to_float(body.get("max_miles"), 400.0)),
+                            body.get("status") or "active",
+                            (body.get("notes") or "").strip(),
+                            sid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/running/runs/(\d+)", path)
+                if m:
+                    rid = int(m.group(1))
+                    dist = _to_float(body.get("distance_mi"), 0.0)
+                    dur = _to_int(body.get("duration_sec"), 0) or 0
+                    if dist <= 0 or dur <= 0:
+                        self._send_error("Distance and duration must both be greater than 0")
+                        return
+                    elap = _to_int(body.get("elapsed_sec"))
+                    if elap is not None and elap < dur:
+                        elap = dur
+                    pace = round(dur / dist, 1)
+                    conn.execute(
+                        """UPDATE runs SET
+                            date=?, start_time=?, title=?, run_type=?, distance_mi=?, duration_sec=?, elapsed_sec=?,
+                            pace_sec_per_mi=?, elevation_gain_ft=?, avg_hr=?, max_hr=?, avg_cadence=?, calories=?,
+                            shoe_id=?, effort_rpe=?, weather=?, surface=?, location=?, notes=?
+                        WHERE id=?""",
+                        (
+                            (body.get("date") or dt.date.today().isoformat())[:10],
+                            (body.get("start_time") or "").strip(),
+                            (body.get("title") or "").strip(),
+                            body.get("run_type") or "easy",
+                            round(dist, 2),
+                            dur,
+                            elap,
+                            pace,
+                            round(_to_float(body.get("elevation_gain_ft"), 0.0), 0),
+                            _to_int(body.get("avg_hr")),
+                            _to_int(body.get("max_hr")),
+                            _to_int(body.get("avg_cadence")),
+                            _to_int(body.get("calories")),
+                            _to_int(body.get("shoe_id")),
+                            _to_int(body.get("effort_rpe")),
+                            (body.get("weather") or "").strip(),
+                            body.get("surface") or "road",
+                            (body.get("location") or "").strip(),
+                            (body.get("notes") or "").strip(),
+                            rid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/disc-golf/discs/(\d+)", path)
+                if m:
+                    did = int(m.group(1))
+                    conn.execute(
+                        """UPDATE disc_golf_discs SET
+                            name=?, brand=?, plastic=?, category=?, weight_g=?, speed=?, glide=?, turn=?, fade=?,
+                            color_hex=?, color_name=?, status=?, aces=?, price=?, notes=?
+                        WHERE id=?""",
+                        (
+                            (body.get("name") or "").strip(),
+                            (body.get("brand") or "").strip(),
+                            (body.get("plastic") or "").strip(),
+                            body.get("category") or "midrange",
+                            _to_int(body.get("weight_g")),
+                            _to_float(body.get("speed"), 5),
+                            _to_float(body.get("glide"), 4),
+                            _to_float(body.get("turn"), 0),
+                            _to_float(body.get("fade"), 1),
+                            body.get("color_hex") or "#3b82f6",
+                            (body.get("color_name") or "").strip(),
+                            body.get("status") or "in_bag",
+                            _to_int(body.get("aces"), 0) or 0,
+                            _to_float(body.get("price")) if body.get("price") not in (None, "") else None,
+                            (body.get("notes") or "").strip(),
+                            did,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/assignments/(\d+)", path)
+                if m:
+                    aid = int(m.group(1))
+                    course_id = _to_int(body.get("course_id"))
+                    sem_id = _to_int(body.get("semester_id"))
+                    course_label = (body.get("course_label") or "").strip()
+                    if course_id:
+                        cr = conn.execute("SELECT semester_id, code, name FROM school_courses WHERE id = ?", (course_id,)).fetchone()
+                        if cr:
+                            sem_id = sem_id or cr["semester_id"]
+                            course_label = course_label or cr["code"] or cr["name"]
+                    conn.execute(
+                        """UPDATE assignments SET
+                            semester_id=?, course_id=?, course_label=?, title=?, assignment_type=?, priority=?,
+                            due_date=?, due_time=?, est_minutes=?, weight_pct=?, grade_received=?, status=?, notes=?
+                        WHERE id=?""",
+                        (
+                            sem_id,
+                            course_id,
+                            course_label,
+                            (body.get("title") or "").strip(),
+                            body.get("assignment_type") or "homework",
+                            body.get("priority") or "medium",
+                            body.get("due_date") or None,
+                            (body.get("due_time") or "").strip(),
+                            _to_int(body.get("est_minutes")),
+                            _to_float(body.get("weight_pct")) if body.get("weight_pct") not in (None, "") else None,
+                            (body.get("grade_received") or "").strip(),
+                            body.get("status") or "todo",
+                            (body.get("notes") or "").strip(),
+                            aid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/assignments/(\d+)/toggle", path)
+                if m:
+                    aid = int(m.group(1))
+                    row = conn.execute("SELECT status FROM assignments WHERE id = ?", (aid,)).fetchone()
+                    if not row:
+                        self._send_error("Assignment not found", 404)
+                        return
+                    nxt = "todo" if row["status"] == "completed" else "completed"
+                    conn.execute("UPDATE assignments SET status=? WHERE id=?", (nxt, aid))
+                    conn.commit()
+                    self._send_json({"ok": True, "status": nxt})
+                    return
+
+                m = re.fullmatch(r"/api/shifts/(\d+)/status", path)
+                if m:
+                    sid = int(m.group(1))
+                    st = body.get("status") or "completed"
+                    conn.execute("UPDATE work_shifts SET status=? WHERE id=?", (st, sid))
+                    conn.commit()
+                    self._send_json({"ok": True, "status": st})
+                    return
+
+                m = re.fullmatch(r"/api/upkeep/(\d+)/complete", path)
+                if m:
+                    uid = int(m.group(1))
+                    row = conn.execute("SELECT * FROM upkeep_items WHERE id = ?", (uid,)).fetchone()
+                    if not row:
+                        self._send_error("Upkeep item not found", 404)
+                        return
+                    done_d_str = body.get("date") or dt.date.today().isoformat()
+                    from .analytics import _advance_interval, _parse_date
+                    next_d_str = _advance_interval(_parse_date(done_d_str), row["interval_value"], row["interval_unit"]).isoformat()
+                    conn.execute(
+                        "UPDATE upkeep_items SET last_done_date=?, next_due_date=? WHERE id=?",
+                        (done_d_str, next_d_str, uid),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "last_done_date": done_d_str, "next_due_date": next_d_str})
+                    return
+
+                m = re.fullmatch(r"/api/appointments/(\d+)/status", path)
+                if m:
+                    aid = int(m.group(1))
+                    st = body.get("status") or "completed"
+                    conn.execute("UPDATE appointments SET status=? WHERE id=?", (st, aid))
+                    conn.commit()
+                    self._send_json({"ok": True, "status": st})
+                    return
+
+                m = re.fullmatch(r"/api/notes/(\d+)", path)
+                if m:
+                    nid = int(m.group(1))
+                    conn.execute(
+                        """UPDATE notes SET
+                            folder_id=?, linked_account_id=?, title=?, content=?, tags=?, is_pinned=?, updated_at=datetime('now')
+                        WHERE id=?""",
+                        (
+                            _to_int(body.get("folder_id")),
+                            _to_int(body.get("linked_account_id")),
+                            (body.get("title") or "").strip() or "Untitled Note",
+                            body.get("content") or "",
+                            (body.get("tags") or "").strip(),
+                            1 if body.get("is_pinned") else 0,
+                            nid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/vehicles/(\d+)", path)
+                if m:
+                    vid = int(m.group(1))
+                    odo = _to_int(body.get("odometer"), 0) or 0
+                    conn.execute(
+                        """UPDATE vehicles SET
+                            name=?, year=?, make=?, model=?, trim=?, vin=?, license_plate=?, color=?, odometer=?,
+                            fuel_type=?, oil_spec=?, tire_size=?, purchase_date=?, purchase_price=?, linked_loan_id=?,
+                            insurance_info=?, registration_due=?, inspection_due=?, notes=?
+                        WHERE id=?""",
+                        (
+                            (body.get("name") or "").strip(),
+                            _to_int(body.get("year")),
+                            (body.get("make") or "").strip(),
+                            (body.get("model") or "").strip(),
+                            (body.get("trim") or "").strip(),
+                            (body.get("vin") or "").strip().upper(),
+                            (body.get("license_plate") or "").strip().upper(),
+                            (body.get("color") or "").strip(),
+                            odo,
+                            (body.get("fuel_type") or "Gasoline").strip(),
+                            (body.get("oil_spec") or "").strip(),
+                            (body.get("tire_size") or "").strip(),
+                            body.get("purchase_date") or None,
+                            _to_float(body.get("purchase_price")) if body.get("purchase_price") not in (None, "") else None,
+                            _to_int(body.get("linked_loan_id")),
+                            (body.get("insurance_info") or "").strip(),
+                            body.get("registration_due") or None,
+                            body.get("inspection_due") or None,
+                            (body.get("notes") or "").strip(),
+                            vid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/vehicles/maintenance/(\d+)/complete", path)
+                if m:
+                    mid = int(m.group(1))
+                    mrow = conn.execute("SELECT * FROM vehicle_maintenance WHERE id = ?", (mid,)).fetchone()
+                    if not mrow:
+                        self._send_error("Maintenance item not found", 404)
+                        return
+                    done_date = body.get("date") or dt.date.today().isoformat()
+                    vrow = conn.execute("SELECT odometer FROM vehicles WHERE id = ?", (mrow["vehicle_id"],)).fetchone()
+                    done_miles = _to_int(body.get("odometer"), int(vrow["odometer"] or 0) if vrow else 0)
+                    cost = round(max(0.0, _to_float(body.get("cost"), mrow["est_cost"])), 2)
+                    shop = (body.get("shop_or_store") or "").strip()
+                    notes = (body.get("notes") or mrow["notes"] or "").strip()
+
+                    conn.execute(
+                        "UPDATE vehicle_maintenance SET last_done_date=?, last_done_miles=? WHERE id=?",
+                        (done_date, done_miles, mid),
+                    )
+                    if vrow and done_miles is not None and done_miles > int(vrow["odometer"] or 0):
+                        conn.execute("UPDATE vehicles SET odometer=? WHERE id=?", (done_miles, mrow["vehicle_id"]))
+                        conn.execute(
+                            "INSERT INTO vehicle_odometer_logs (vehicle_id, date, odometer, notes, is_demo) VALUES (?, ?, ?, ?, 0)",
+                            (mrow["vehicle_id"], done_date, done_miles, f"Service: {mrow['name']}"),
+                        )
+                    if body.get("save_record", True):
+                        conn.execute(
+                            """INSERT INTO vehicle_records (
+                                vehicle_id, date, odometer, category, title, shop_or_store, cost, notes, is_demo
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            (mrow["vehicle_id"], done_date, done_miles, mrow["category"], mrow["name"], shop, cost, notes),
+                        )
+                    if body.get("also_log_expense") and cost > 0:
+                        acc_id = _to_int(body.get("expense_account_id"))
+                        conn.execute(
+                            """INSERT INTO transactions (
+                                date, account_id, description, merchant, category, type, amount, source, is_tax_deductible, notes, is_demo
+                            ) VALUES (?, ?, ?, ?, 'Auto & Maintenance', 'expense', ?, 'manual', ?, ?, 0)""",
+                            (done_date, acc_id, mrow["name"], shop or "Auto Maintenance", cost, 1 if body.get("is_tax_deductible") else 0, f"Checked off at {done_miles} mi"),
+                        )
+                        _adjust_account_balance(conn, acc_id, "expense", cost, +1)
+                    conn.commit()
+                    self._send_json({"ok": True, "last_done_date": done_date, "last_done_miles": done_miles})
+                    return
+
+                m = re.fullmatch(r"/api/school/semesters/(\d+)", path)
+                if m:
+                    sid = int(m.group(1))
+                    conn.execute(
+                        """UPDATE school_semesters SET
+                            name=?, term=?, year=?, school_name=?, credits=?, status=?,
+                            start_date=?, end_date=?, payment_due_date=?, notes=?
+                        WHERE id=?""",
+                        (
+                            (body.get("name") or "").strip(),
+                            body.get("term") or "Fall",
+                            _to_int(body.get("year"), dt.date.today().year),
+                            (body.get("school_name") or "").strip(),
+                            _to_float(body.get("credits"), 12.0),
+                            body.get("status") or "planned",
+                            body.get("start_date") or None,
+                            body.get("end_date") or None,
+                            body.get("payment_due_date") or None,
+                            (body.get("notes") or "").strip(),
+                            sid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/school/items/(\d+)/toggle-paid", path)
+                if m:
+                    iid = int(m.group(1))
+                    row = conn.execute("SELECT is_paid FROM school_items WHERE id = ?", (iid,)).fetchone()
+                    if not row:
+                        self._send_error("Item not found", 404)
+                        return
+                    nxt = 0 if row["is_paid"] else 1
+                    conn.execute("UPDATE school_items SET is_paid=?, paid_date=? WHERE id=?", (nxt, dt.date.today().isoformat() if nxt else None, iid))
+                    conn.commit()
+                    self._send_json({"ok": True, "is_paid": nxt})
+                    return
+
+                m = re.fullmatch(r"/api/school/aid/(\d+)/sync-loan", path)
+                if m:
+                    aid_id = int(m.group(1))
+                    row = conn.execute("SELECT * FROM school_aid WHERE id = ?", (aid_id,)).fetchone()
+                    if not row:
+                        self._send_error("Aid item not found", 404)
+                        return
+                    if row["synced_to_loan"]:
+                        self._send_error("Already synced to loan account")
+                        return
+                    linked = _to_int(body.get("linked_account_id")) or _to_int(row["linked_account_id"])
+                    if not linked:
+                        self._send_error("Link a student/private loan account first")
+                        return
+                    acc = conn.execute("SELECT balance, original_amount, name FROM accounts WHERE id = ?", (linked,)).fetchone()
+                    if not acc:
+                        self._send_error("Linked loan account not found", 404)
+                        return
+                    amt = _to_float(row["amount"])
+                    new_bal = round(_to_float(acc["balance"]) + amt, 2)
+                    orig = _to_float(acc["original_amount"])
+                    new_orig = round(orig + amt, 2) if orig > 0 else new_bal
+                    conn.execute("UPDATE accounts SET balance=?, original_amount=? WHERE id=?", (new_bal, new_orig, linked))
+                    snapshot_account_balance(conn, linked, new_bal, row["disbursement_date"] or dt.date.today().isoformat())
+                    conn.execute(
+                        "UPDATE school_aid SET linked_account_id=?, synced_to_loan=1, status='disbursed' WHERE id=?",
+                        (linked, aid_id),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "loan_name": acc["name"], "new_balance": new_bal})
+                    return
+
+                m = re.fullmatch(r"/api/goals/(\d+)/contribute", path)
+                if m:
+                    gid = int(m.group(1))
+                    row = conn.execute("SELECT current_amount, target_amount FROM goals WHERE id = ?", (gid,)).fetchone()
+                    if not row:
+                        self._send_error("Goal not found", 404)
+                        return
+                    delta = _to_float(body.get("amount"))
+                    new_amt = round(max(0.0, _to_float(row["current_amount"]) + delta), 2)
+                    conn.execute("UPDATE goals SET current_amount=? WHERE id=?", (new_amt, gid))
+                    conn.commit()
+                    self._send_json({"ok": True, "current_amount": new_amt})
+                    return
+
+                m = re.fullmatch(r"/api/accounts/(\d+)/pay-installment", path)
+                if m:
+                    aid = int(m.group(1))
+                    row = conn.execute("SELECT * FROM accounts WHERE id = ?", (aid,)).fetchone()
+                    if not row:
+                        self._send_error("Account not found", 404)
+                        return
+                    paid = int(row["installments_paid"] or 0) + 1
+                    tot = int(row["installments_total"] or 4)
+                    pmt = _to_float(body.get("amount")) or _to_float(row["monthly_payment"]) or round(_to_float(row["balance"]) / max(1, tot - paid + 1), 2)
+                    new_bal = round(max(0.0, _to_float(row["balance"]) - pmt), 2)
+                    nxt = None
+                    if new_bal > 0.01 and row["next_due_date"]:
+                        try:
+                            nxt = (dt.date.fromisoformat(row["next_due_date"]) + dt.timedelta(days=14)).isoformat()
+                        except Exception:
+                            nxt = None
+                    conn.execute(
+                        "UPDATE accounts SET balance=?, installments_paid=?, next_due_date=? WHERE id=?",
+                        (new_bal, min(tot, paid), nxt, aid),
+                    )
+                    snapshot_account_balance(conn, aid, new_bal)
+                    from_acc = _to_int(body.get("from_account_id"))
+                    if from_acc:
+                        _adjust_account_balance(conn, from_acc, "payment", pmt, +1)
+                    conn.execute(
+                        """INSERT INTO transactions (date, account_id, description, merchant, category, type, amount, source, notes, is_demo)
+                        VALUES (?, ?, ?, ?, 'Pay in 4 Installment', 'payment', ?, 'manual', ?, 0)""",
+                        (dt.date.today().isoformat(), from_acc or aid, f"{row['name']} ({min(tot, paid)}/{tot})", row["institution"] or "BNPL", pmt, "Installment payment"),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "new_balance": new_bal, "installments_paid": min(tot, paid)})
+                    return
+
+                m = re.fullmatch(r"/api/transactions/(\d+)", path)
+                if m:
+                    tid = int(m.group(1))
+                    old = conn.execute("SELECT * FROM transactions WHERE id = ?", (tid,)).fetchone()
+                    if not old:
+                        self._send_error("Transaction not found", 404)
+                        return
+                    conn.execute(
+                        """UPDATE transactions SET
+                            date=?, account_id=?, description=?, merchant=?, category=?,
+                            type=?, amount=?, status=?, tags=?, notes=?, is_tax_deductible=?
+                        WHERE id=?""",
+                        (
+                            body.get("date") or old["date"],
+                            _to_int(body.get("account_id")),
+                            (body.get("description") or old["description"]).strip(),
+                            (body.get("merchant") or body.get("description") or old["merchant"]).strip(),
+                            body.get("category") or old["category"],
+                            body.get("type") or old["type"],
+                            round(abs(_to_float(body.get("amount"), old["amount"])), 2),
+                            body.get("status") or old["status"],
+                            (body.get("tags") or "").strip(),
+                            (body.get("notes") or "").strip(),
+                            1 if body.get("is_tax_deductible") else 0,
+                            tid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/holdings/(\d+)", path)
+                if m:
+                    hid = int(m.group(1))
+                    conn.execute(
+                        """UPDATE holdings SET
+                            symbol=?, name=?, asset_type=?, shares=?, avg_cost=?, current_price=?,
+                            annual_dividend=?, notes=?, updated_at=datetime('now')
+                        WHERE id=?""",
+                        (
+                            (body.get("symbol") or "").upper().strip(),
+                            (body.get("name") or "").strip(),
+                            body.get("asset_type") or "stock",
+                            _to_float(body.get("shares")),
+                            _to_float(body.get("avg_cost")),
+                            _to_float(body.get("current_price")),
+                            _to_float(body.get("annual_dividend")),
+                            (body.get("notes") or "").strip(),
+                            hid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+            self._send_error("Not found", 404)
+        except Exception as exc:
+            traceback.print_exc()
+            self._send_error(str(exc), 400)
+
+    def do_DELETE(self) -> None:
+        parsed = urlparse(self.path)
+        path = parsed.path
+        try:
+            with get_conn() as conn:
+                m = re.fullmatch(r"/api/shifts/series/([A-Za-z0-9_-]+)", path)
+                if m:
+                    grp = m.group(1)
+                    cur = conn.execute("DELETE FROM work_shifts WHERE repeat_group = ?", (grp,))
+                    conn.commit()
+                    self._send_json({"ok": True, "deleted": cur.rowcount})
+                    return
+
+                patterns = [
+                    (r"/api/accounts/(\d+)", "accounts"),
+                    (r"/api/transactions/(\d+)", "transactions"),
+                    (r"/api/spark/(\d+)", "spark_entries"),
+                    (r"/api/paystubs/(\d+)", "paystubs"),
+                    (r"/api/jobs/(\d+)", "jobs"),
+                    (r"/api/shifts/(\d+)", "work_shifts"),
+                    (r"/api/goals/(\d+)", "goals"),
+                    (r"/api/school/semesters/(\d+)", "school_semesters"),
+                    (r"/api/school/items/(\d+)", "school_items"),
+                    (r"/api/school/aid/(\d+)", "school_aid"),
+                    (r"/api/school/courses/(\d+)", "school_courses"),
+                    (r"/api/assignments/(\d+)", "assignments"),
+                    (r"/api/note-folders/(\d+)", "note_folders"),
+                    (r"/api/notes/(\d+)", "notes"),
+                    (r"/api/vehicles/(\d+)", "vehicles"),
+                    (r"/api/vehicles/maintenance/(\d+)", "vehicle_maintenance"),
+                    (r"/api/vehicles/records/(\d+)", "vehicle_records"),
+                    (r"/api/vehicles/odometer/(\d+)", "vehicle_odometer_logs"),
+                    (r"/api/upkeep/(\d+)", "upkeep_items"),
+                    (r"/api/appointments/(\d+)", "appointments"),
+                    (r"/api/disc-golf/discs/(\d+)", "disc_golf_discs"),
+                    (r"/api/disc-golf/rounds/(\d+)", "disc_golf_rounds"),
+                    (r"/api/wellness/workouts/(\d+)", "wellness_workouts"),
+                    (r"/api/wellness/daily/(\d+)", "wellness_daily"),
+                    (r"/api/running/runs/(\d+)", "runs"),
+                    (r"/api/running/shoes/(\d+)", "running_shoes"),
+                    (r"/api/holdings/(\d+)", "holdings"),
+                    (r"/api/ira-contributions/(\d+)", "ira_contributions"),
+                    (r"/api/rules/(\d+)", "category_rules"),
+                    (r"/api/budgets/(\d+)", "budgets"),
+                ]
+                for pat, table in patterns:
+                    m = re.fullmatch(pat, path)
+                    if m:
+                        rid = int(m.group(1))
+                        if table in ("spark_entries", "paystubs"):
+                            row = conn.execute(f"SELECT synced_transaction_id FROM {table} WHERE id = ?", (rid,)).fetchone()
+                            if row and row["synced_transaction_id"]:
+                                conn.execute("DELETE FROM transactions WHERE id = ?", (row["synced_transaction_id"],))
+                        conn.execute(f"DELETE FROM {table} WHERE id = ?", (rid,))
+                        conn.commit()
+                        self._send_json({"ok": True})
+                        return
+            self._send_error("Not found", 404)
+        except Exception as exc:
+            traceback.print_exc()
+            self._send_error(str(exc), 400)
+
+
+def run_server(host: str = "127.0.0.1", port: int = 8742) -> ThreadingHTTPServer:
+    server = ThreadingHTTPServer((host, port), PulseHandler)
+    return server

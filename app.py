@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""Dylan's super awesome amazing tracker — Personal finance & life tracker for CachyOS Linux, Windows, and macOS.
+
+Zero external dependencies (uses Python stdlib + SQLite).
+Run: python3 app.py
+"""
+
+from __future__ import annotations
+
+import argparse
+import errno
+import glob
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import traceback
+import urllib.request
+import webbrowser
+from pathlib import Path
+
+from backend.db import DATA_DIR, DB_PATH, init_db
+from backend.server import run_server
+
+LOG_PATH = DATA_DIR / "pulse-finance.log"
+
+
+def _log(msg: str) -> None:
+    try:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        with LOG_PATH.open("a", encoding="utf-8") as f:
+            f.write(msg.rstrip() + "\n")
+    except Exception:
+        pass
+
+
+def _find_electron() -> str | None:
+    env_bin = os.environ.get("PULSE_ELECTRON")
+    if env_bin and Path(env_bin).is_file():
+        return env_bin
+    on_path = shutil.which("electron")
+    if on_path:
+        return on_path
+    if sys.platform.startswith("linux"):
+        cands = sorted(glob.glob("/usr/lib/electron*/electron"), reverse=True)
+        for c in cands:
+            if os.access(c, os.X_OK):
+                return c
+    elif sys.platform == "win32":
+        for env_key in ("LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"):
+            base = os.environ.get(env_key)
+            if base:
+                for p in (Path(base) / "Programs" / "electron" / "electron.exe", Path(base) / "electron" / "electron.exe"):
+                    if p.is_file():
+                        return str(p)
+    return None
+
+
+def _find_app_mode_browser() -> list[str] | None:
+    """Find Chromium-based browser supporting tabless standalone --app=URL window."""
+    if sys.platform.startswith("linux"):
+        for cmd in ("google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "brave", "brave-browser", "microsoft-edge-stable", "microsoft-edge"):
+            found = shutil.which(cmd)
+            if found:
+                return [found]
+    elif sys.platform == "win32":
+        for exe in ("msedge.exe", "chrome.exe", "brave.exe"):
+            found = shutil.which(exe)
+            if found:
+                return [found]
+        for env_key in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+            base = os.environ.get(env_key)
+            if not base:
+                continue
+            for rel in (
+                r"Microsoft\Edge\Application\msedge.exe",
+                r"Google\Chrome\Application\chrome.exe",
+                r"BraveSoftware\Brave-Browser\Application\brave.exe",
+            ):
+                p = Path(base) / rel
+                if p.is_file():
+                    return [str(p)]
+    elif sys.platform == "darwin":
+        for app_path in (
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+        ):
+            if Path(app_path).is_file():
+                return [app_path]
+    return None
+
+
+def _open_standalone(url: str, force_browser: bool = False) -> None:
+    """Launch Dylan's super awesome amazing tracker as a standalone window (Electron -> Chromium --app -> browser tab)."""
+    root = Path(__file__).resolve().parent
+    electron_dir = root / "electron"
+    if not force_browser and (electron_dir / "main.js").is_file():
+        electron_bin = _find_electron()
+        if electron_bin:
+            try:
+                env = dict(os.environ)
+                env["PULSE_APP_URL"] = url
+                subprocess.Popen(
+                    [electron_bin, str(electron_dir)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    env=env,
+                    start_new_session=True,
+                )
+                return
+            except Exception as exc:
+                _log(f"Electron launch failed, falling back: {exc}")
+
+    if not force_browser:
+        browser_cmd = _find_app_mode_browser()
+        if browser_cmd:
+            try:
+                subprocess.Popen(
+                    browser_cmd + [f"--app={url}", "--window-size=1440,920"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+                return
+            except Exception as exc:
+                _log(f"App-mode browser launch failed, falling back: {exc}")
+
+    _open_browser(url)
+
+
+def _open_browser(url: str) -> None:
+    """Open URL reliably across Linux desktops (CachyOS/KDE/Wayland) and Windows."""
+    try:
+        if sys.platform.startswith("linux") and shutil.which("xdg-open"):
+            subprocess.Popen(
+                ["xdg-open", url],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return
+    except Exception:
+        pass
+    try:
+        webbrowser.open(url)
+    except Exception as exc:
+        _log(f"Browser open failed: {exc}")
+
+
+def _is_pulse_running(url: str) -> bool:
+    try:
+        with urllib.request.urlopen(f"{url}/api/meta", timeout=1.0) as resp:
+            if resp.status == 200:
+                body = resp.read().decode("utf-8", errors="ignore")
+                return "account_types" in body
+    except Exception:
+        return False
+    return False
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Dylan's super awesome amazing tracker local web app")
+    parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8742, help="Port to listen on (default: 8742)")
+    parser.add_argument("--no-browser", action="store_true", help="Do not automatically open the app window or browser")
+    parser.add_argument("--browser", action="store_true", help="Open in a normal browser tab instead of standalone app mode")
+    args = parser.parse_args()
+
+    should_open = (not args.no_browser) and (not os.environ.get("PULSE_NO_BROWSER"))
+
+    init_db(seed_demo_if_new=True)
+
+    # Check if Dylan's super awesome amazing tracker is already running on the target port
+    primary_url = f"http://{args.host}:{args.port}"
+    if _is_pulse_running(primary_url):
+        msg = f"Dylan's super awesome amazing tracker is already running at {primary_url}"
+        print(msg)
+        _log(msg)
+        if should_open:
+            _open_standalone(primary_url, force_browser=args.browser)
+        return
+
+    # Bind requested port, or fall back to the next free port if another app uses it
+    server = None
+    port = args.port
+    for candidate in range(args.port, args.port + 15):
+        try:
+            server = run_server(args.host, candidate)
+            port = candidate
+            break
+        except OSError as exc:
+            if exc.errno in (errno.EADDRINUSE, 98, 10048):
+                continue
+            raise
+    if server is None:
+        server = run_server(args.host, 0)
+        port = server.server_address[1]
+
+    url = f"http://{args.host}:{port}"
+    print(f"Dylan's super awesome amazing tracker running at {url}")
+    print(f"Local SQLite database: {DB_PATH}")
+    print("Press Ctrl+C to stop.")
+    _log(f"Started Dylan's super awesome amazing tracker at {url} (DB: {DB_PATH})")
+
+    if should_open:
+        threading.Timer(0.45, lambda: _open_standalone(url, force_browser=args.browser)).start()
+
+    # Run a quiet once-per-day stock/crypto price refresh in the background (non-blocking)
+    def _bg_price_sync() -> None:
+        try:
+            from backend.db import get_conn
+            from backend.prices import refresh_daily_prices
+            with get_conn() as conn:
+                res = refresh_daily_prices(conn, force=False)
+                if res.get("updated_count"):
+                    _log(f"Auto-updated {res['updated_count']} holding prices for {res['date']}")
+        except Exception as exc:
+            _log(f"Background price sync skipped: {exc}")
+
+    threading.Thread(target=_bg_price_sync, daemon=True).start()
+
+    # Quiet once-per-day Garmin Connect sync (runs only if toggled ON & connected)
+    def _bg_garmin_sync() -> None:
+        import time
+
+        time.sleep(2.5)
+        while True:
+            try:
+                from backend.db import get_conn
+                from backend.garmin import sync_garmin
+
+                with get_conn() as conn:
+                    res = sync_garmin(conn, force=False)
+                    if res.get("ok") and not res.get("skipped"):
+                        _log(f"Garmin auto-sync: {res.get('status')}")
+                    elif not res.get("ok") and not res.get("skipped"):
+                        _log(f"Garmin auto-sync failed: {res.get('error')}")
+            except Exception as exc:
+                _log(f"Background Garmin sync skipped: {exc}")
+            time.sleep(3600)  # re-check once per hour in case app stays open past midnight
+
+    threading.Thread(target=_bg_garmin_sync, daemon=True).start()
+
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down Dylan's super awesome amazing tracker...")
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        tb = traceback.format_exc()
+        _log(tb)
+        print(tb, file=sys.stderr)
+        sys.exit(1)

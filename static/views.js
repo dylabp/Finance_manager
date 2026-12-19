@@ -1,0 +1,4393 @@
+/* View renderers for Dylan's super awesome amazing tracker */
+
+window.PulseViews = (function () {
+  const esc = (s) =>
+    String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+  const money = (v, signed = false) => {
+    const n = Number(v || 0);
+    const s = Math.abs(n).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    if (n < 0) return `-$${s}`;
+    if (signed && n > 0) return `+$${s}`;
+    return `$${s}`;
+  };
+
+  const pct = (v, signed = false) => {
+    const n = Number(v || 0);
+    const s = Math.abs(n).toFixed(1) + "%";
+    if (n < 0) return `-${s}`;
+    if (signed && n > 0) return `+${s}`;
+    return s;
+  };
+
+  const ACC_ICON = {
+    checking: "🏦",
+    savings: "💰",
+    deposit: "⏳",
+    cash: "💵",
+    roth_ira: "🌱",
+    traditional_ira: "🏛",
+    brokerage: "📈",
+    "401k": "🎯",
+    crypto: "₿",
+    credit_card: "💳",
+    pay_in_4: "④",
+    student_loan: "🎓",
+    car_loan: "🚗",
+    loan: "📄",
+  };
+
+  const TIMEFRAMES = ["1W", "1M", "3M", "6M", "YTD", "1Y", "ALL"];
+
+  function timeframeTabs(active, cls = "") {
+    return `<div class="tf-tabs">
+      ${TIMEFRAMES.map(
+        (tf) =>
+          `<button class="tf-btn ${tf === active ? "active " + cls : ""}" data-range="${tf}">${tf}</button>`
+      ).join("")}
+    </div>`;
+  }
+
+  function insightsHTML(insights) {
+    if (!insights || !insights.length) {
+      return `<div class="muted" style="font-size:12.5px">Add accounts, transactions, or Spark logs to unlock personalized insights.</div>`;
+    }
+    return insights
+      .map(
+        (ins) => `<div class="insight-item">
+          <div class="insight-dot ${esc(ins.tone)}"></div>
+          <div>
+            <div class="insight-title">${esc(ins.title)}</div>
+            <div class="insight-body">${esc(ins.body)}</div>
+          </div>
+        </div>`
+      )
+      .join("");
+  }
+
+  /* =====================================================
+   * 1. DASHBOARD / OVERVIEW (Adapts to Basic & Advanced)
+   * ===================================================== */
+  function renderOverview(data, state) {
+    const mode = state.mode;
+    const nw = data.net_worth;
+    const tot = data.totals;
+    const cw = data.current_week;
+    const isPos = nw.delta >= 0;
+    const spendPct = cw.spending_budget > 0 ? Math.min(100, (cw.spending / cw.spending_budget) * 100) : 0;
+    const incPct = cw.income_goal > 0 ? Math.min(100, (cw.income / cw.income_goal) * 100) : 0;
+
+    if (mode === "basic") {
+      // BASIC MODE: Simple weekly pay, spending, safe-to-spend, upcoming Pay-in-4, quick entries
+      return `
+        <div class="grid g-4">
+          <div class="kpi-card">
+            <div class="kpi-label"><span>This Week's Pay</span><span class="badge badge-green">Inflow</span></div>
+            <div class="kpi-value pos num">${money(cw.income)}</div>
+            <div class="kpi-meta">${cw.income_goal > 0 ? `${incPct.toFixed(0)}% of ${money(cw.income_goal)} goal` : `Last week: ${money(cw.prev_income)}`}</div>
+            <div class="progress-track mt-12"><div class="progress-fill" style="width:${incPct}%"></div></div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label"><span>This Week's Spending</span><span class="badge ${cw.spending > cw.spending_budget ? "badge-red" : "badge-neutral"}">Outflow</span></div>
+            <div class="kpi-value ${cw.spending > cw.spending_budget ? "neg" : ""} num">${money(cw.spending)}</div>
+            <div class="kpi-meta">Target: ${money(cw.spending_budget)} / week • Last: ${money(cw.prev_spending)}</div>
+            <div class="progress-track mt-12"><div class="progress-fill ${spendPct > 100 ? "danger" : spendPct > 80 ? "warn" : ""}" style="width:${Math.min(100, spendPct)}%"></div></div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Safe to Spend</span><span class="badge badge-blue">Weekly</span></div>
+            <div class="kpi-value num">${money(cw.safe_to_spend)}</div>
+            <div class="kpi-meta">Net this week: <span class="${cw.net >= 0 ? "pos" : "neg"}">${money(cw.net, true)}</span></div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Net Worth</span><span class="badge ${isPos ? "badge-green" : "badge-red"}">${pct(nw.delta_pct, true)}</span></div>
+            <div class="kpi-value num">${money(nw.current)}</div>
+            <div class="kpi-meta">Cash: ${money(tot.cash)} • Debt: ${money(tot.debt)}</div>
+          </div>
+        </div>
+
+        <div class="grid g-main-side mt-16">
+          <div>
+            <div class="card-hero">
+              <div class="rh-eyebrow">Net Worth • Basic Weekly View</div>
+              <div class="rh-value" id="hero-value">${money(nw.current)}</div>
+              <div class="rh-delta" id="hero-delta">
+                <span class="${isPos ? "pos" : "neg"}">${money(nw.delta, true)} (${pct(nw.delta_pct, true)})</span>
+                <span class="rh-delta-label">${esc(data.range)} • Hover chart to scrub</span>
+              </div>
+              <div class="chart-box">
+                <canvas id="hero-nw-chart"></canvas>
+              </div>
+              ${timeframeTabs(data.range, isPos ? "" : "neg-active")}
+            </div>
+
+            <div class="card mt-16">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Weekly Pay vs. Spending</div>
+                  <div class="card-subtitle">Last 8 weeks at a glance</div>
+                </div>
+                <div style="display:flex;gap:12px;font-size:12px">
+                  <span style="color:var(--green)">● Pay</span>
+                  <span style="color:var(--red)">● Spending</span>
+                </div>
+              </div>
+              <div class="chart-box">
+                <canvas id="weekly-bars-chart"></canvas>
+                <div class="chart-tooltip" id="weekly-bars-tip"></div>
+              </div>
+            </div>
+
+            <div class="card mt-16">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Weekly Spending Categories</div>
+                  <div class="card-subtitle">Compare spending against your weekly budgets</div>
+                </div>
+                <button class="link-btn" data-nav="settings">Edit budgets</button>
+              </div>
+              ${
+                cw.categories.length
+                  ? cw.categories
+                      .map((c) => {
+                        const over = c.limit > 0 && c.spent > c.limit;
+                        const w = c.limit > 0 ? Math.min(100, (c.spent / c.limit) * 100) : 45;
+                        return `<div style="margin-bottom:12px">
+                          <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px">
+                            <strong>${esc(c.category)}</strong>
+                            <span class="num ${over ? "neg" : ""}">${money(c.spent)}${c.limit > 0 ? ` <span class="muted">/ ${money(c.limit)}</span>` : ""}</span>
+                          </div>
+                          <div class="progress-track"><div class="progress-fill ${over ? "danger" : c.limit > 0 && c.spent / c.limit > 0.8 ? "warn" : ""}" style="width:${w}%"></div></div>
+                        </div>`;
+                      })
+                      .join("")
+                  : `<div class="empty-state"><p>No spending logged this week yet.</p><button class="btn btn-primary btn-sm" data-action="add-tx">+ Add Transaction</button></div>`
+              }
+            </div>
+          </div>
+
+          <div class="grid" style="align-content:start">
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title">Quick Actions</div>
+                <span class="badge badge-neutral">Manual</span>
+              </div>
+              <div class="grid g-2">
+                <button class="btn btn-ghost btn-sm" data-action="add-tx">＋ Expense / Income</button>
+                <button class="btn btn-ghost btn-sm" data-action="add-spark">⚡ Log Spark Week</button>
+                <button class="btn btn-ghost btn-sm" data-action="add-paystub">◫ Add Paystub</button>
+                <button class="btn btn-ghost btn-sm" data-action="switch-advanced">⇄ Advanced View</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title">Upcoming Bills &amp; Pay in 4</div>
+                <button class="link-btn" data-nav="accounts">All debts</button>
+              </div>
+              ${
+                data.upcoming_bills.length
+                  ? data.upcoming_bills
+                      .map(
+                        (b) => `<div class="list-row">
+                          <div class="list-left">
+                            <div class="avatar">${ACC_ICON[b.type] || "📄"}</div>
+                            <div>
+                              <div class="list-title">${esc(b.name)}</div>
+                              <div class="list-sub">${b.due_date ? `Due ${esc(b.due_date)}` : "Scheduled"} ${b.progress ? `• ${esc(b.progress)} paid` : ""}</div>
+                            </div>
+                          </div>
+                          <div class="list-right">
+                            <div class="num" style="font-weight:700">${money(b.amount)}</div>
+                            ${b.type === "pay_in_4" ? `<button class="link-btn" data-pay-installment="${b.id}">Mark paid</button>` : `<div class="list-sub">${money(b.remaining_balance)} left</div>`}
+                          </div>
+                        </div>`
+                      )
+                      .join("")
+                  : `<div class="muted" style="font-size:12.5px">No upcoming bills or Pay-in-4s.</div>`
+              }
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title">Personalized Insights</div>
+                <span class="badge badge-green">Live</span>
+              </div>
+              ${insightsHTML(data.insights)}
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title">Quick Tax &amp; IRA Pulse</div>
+              </div>
+              <div class="list-row">
+                <div class="list-left"><div><div class="list-title">Est. Federal Tax Balance</div><div class="list-sub">After W-2 withholding</div></div></div>
+                <div class="list-right num ${data.tax_snapshot.federal_balance_owed > 0 ? "neg" : "pos"}" style="font-weight:700">
+                  ${data.tax_snapshot.federal_balance_owed > 0 ? `Owe ${money(data.tax_snapshot.federal_balance_owed)}` : `Refund ${money(Math.abs(data.tax_snapshot.federal_balance_owed))}`}
+                </div>
+              </div>
+              <div class="list-row">
+                <div class="list-left"><div><div class="list-title">Spark Tax Set-Aside</div><div class="list-sub">Recommended per net profit</div></div></div>
+                <div class="list-right num" style="font-weight:700">${data.tax_snapshot.recommended_spark_set_aside_pct}%</div>
+              </div>
+              <div style="margin-top:10px">
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px">
+                  <span>IRA Contribution (${new Date().getFullYear()})</span>
+                  <strong class="num">${money(data.ira_summary.contributed)} / ${money(data.ira_summary.limit)}</strong>
+                </div>
+                <div class="progress-track"><div class="progress-fill purple" style="width:${data.ira_summary.progress_pct}%"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ADVANCED MODE: Full portfolio wealth view + account matrix + recent ledger
+    return `
+      <div class="grid g-main-side">
+        <div class="card-hero">
+          <div class="rh-eyebrow">Total Net Worth • Advanced Portfolio View</div>
+          <div class="rh-value" id="hero-value">${money(nw.current)}</div>
+          <div class="rh-delta" id="hero-delta">
+            <span class="${isPos ? "pos" : "neg"}">${money(nw.delta, true)} (${pct(nw.delta_pct, true)})</span>
+            <span class="rh-delta-label">${esc(data.range)} • Assets ${money(tot.assets)} − Debt ${money(tot.debt)}</span>
+          </div>
+          <div class="chart-box">
+            <canvas id="hero-nw-chart"></canvas>
+          </div>
+          ${timeframeTabs(data.range, isPos ? "" : "neg-active")}
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;justify-content:space-between">
+          <div>
+            <div class="card-header">
+              <div class="card-title">Balance Sheet Summary</div>
+              <button class="link-btn" data-nav="accounts">Manage →</button>
+            </div>
+            <div class="list-row"><span class="secondary">Checking &amp; Savings</span><strong class="num pos">${money(tot.cash - tot.pending_deposits)}</strong></div>
+            <div class="list-row"><span class="secondary">Pending Deposits</span><strong class="num">${money(tot.pending_deposits)}</strong></div>
+            <div class="list-row"><span class="secondary">IRAs &amp; Stock Accounts</span><strong class="num pos">${money(tot.investments)}</strong></div>
+            <div class="list-row"><span class="secondary">Credit Cards (${tot.credit_utilization}% util.)</span><strong class="num neg">-${money(tot.credit_cards)}</strong></div>
+            <div class="list-row"><span class="secondary">Pay in 4s (BNPL)</span><strong class="num neg">-${money(tot.pay_in_4)}</strong></div>
+            <div class="list-row"><span class="secondary">Student Loans</span><strong class="num neg">-${money(tot.student_loans)}</strong></div>
+            <div class="list-row"><span class="secondary">Car &amp; Other Loans</span><strong class="num neg">-${money(tot.car_loans + tot.other_loans)}</strong></div>
+          </div>
+          <div class="mt-16" style="display:flex;gap:8px">
+            <button class="btn btn-primary btn-sm" style="flex:1" data-nav="transactions">⇄ Ledger &amp; Import</button>
+            <button class="btn btn-ghost btn-sm" style="flex:1" data-nav="metrics">∿ Deep Metrics</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g-4 mt-16">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Spark YTD Gross</span><span class="badge badge-amber">1099</span></div>
+          <div class="kpi-value num">${money(data.spark_summary.gross_pay)}</div>
+          <div class="kpi-meta">${data.spark_summary.mileage.toFixed(0)} mi • $${data.spark_summary.avg_hourly.toFixed(2)}/hr avg</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>${esc(data.settings.employer_name || "Job")} YTD Gross</span><span class="badge badge-blue">W-2</span></div>
+          <div class="kpi-value num">${money(data.paystub_summary.ytd_gross)}</div>
+          <div class="kpi-meta">Net: ${money(data.paystub_summary.ytd_net)} • Proj: ${money(data.paystub_summary.projected_annual_gross)}/yr</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Portfolio Return</span><span class="badge ${data.investments_summary.unrealized_gain >= 0 ? "badge-green" : "badge-red"}">${pct(data.investments_summary.unrealized_gain_pct, true)}</span></div>
+          <div class="kpi-value num ${data.investments_summary.unrealized_gain >= 0 ? "pos" : "neg"}">${money(data.investments_summary.unrealized_gain, true)}</div>
+          <div class="kpi-meta">Holdings value: ${money(data.investments_summary.invested_market_value)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Total Est. Tax Rate</span><span class="badge badge-purple">2026</span></div>
+          <div class="kpi-value num">${data.tax_snapshot.effective_tax_rate_pct}%</div>
+          <div class="kpi-meta">${data.tax_snapshot.net_balance_owed > 0 ? `Est. owe ${money(data.tax_snapshot.net_balance_owed)}` : `Est. refund ${money(Math.abs(data.tax_snapshot.net_balance_owed))}`}</div>
+        </div>
+      </div>
+
+      <div class="grid g-main-side mt-16">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Recent Individual Transactions</div>
+              <div class="card-subtitle">Latest activity across all accounts</div>
+            </div>
+            <button class="link-btn" data-nav="transactions">View all / Import CSV →</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Date</th><th>Description</th><th>Account</th><th>Category</th><th>Source</th><th class="right">Amount</th></tr>
+              </thead>
+              <tbody>
+                ${
+                  data.recent_transactions.length
+                    ? data.recent_transactions
+                        .map((t) => {
+                          const isIn = ["income", "deposit", "refund"].includes(t.type);
+                          return `<tr>
+                            <td class="muted num">${esc(t.date)}</td>
+                            <td><strong>${esc(t.description)}</strong></td>
+                            <td class="secondary">${esc(t.account_name || "—")}</td>
+                            <td><span class="badge badge-neutral">${esc(t.category)}</span></td>
+                            <td><span class="badge ${t.source.includes("import") ? "badge-blue" : "badge-neutral"}">${esc(t.source)}</span></td>
+                            <td class="right num ${isIn ? "pos" : ""}" style="font-weight:700">${isIn ? "+" : "-"}${money(t.amount)}</td>
+                          </tr>`;
+                        })
+                        .join("")
+                    : `<tr><td colspan="6" class="empty-state">No transactions yet. Add one manually or import a CSV/OFX file!</td></tr>`
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Personalized Insights</div></div>
+          ${insightsHTML(data.insights)}
+        </div>
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 2. TRANSACTIONS & CSV/OFX/JSON IMPORTER (Advanced)
+   * ===================================================== */
+  function renderTransactions(txData, accounts, categories, state) {
+    const f = state.txFilters;
+    return `
+      <div class="card mb-16">
+        <div class="card-header" style="margin-bottom:0">
+          <div class="subtabs">
+            <button class="subtab-btn ${state.txTab === "ledger" ? "active" : ""}" data-tx-tab="ledger">Ledger (${txData.count})</button>
+            <button class="subtab-btn ${state.txTab === "import" ? "active" : ""}" data-tx-tab="import">⇪ Import File (CSV / OFX / JSON)</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a class="btn btn-ghost btn-sm" href="/api/export/transactions.csv">⇩ Export CSV</a>
+            <button class="btn btn-primary btn-sm" data-action="add-tx">+ Add Transaction</button>
+          </div>
+        </div>
+      </div>
+
+      ${
+        state.txTab === "import"
+          ? renderImportPanel(accounts, state.importPreview)
+          : `
+      <div class="grid g-3 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label">Filtered Inflow</div>
+          <div class="kpi-value pos num">${money(txData.inflow)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Filtered Outflow</div>
+          <div class="kpi-value neg num">${money(txData.outflow)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Net Cash Flow</div>
+          <div class="kpi-value num ${txData.net >= 0 ? "pos" : "neg"}">${money(txData.net, true)}</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="filter-bar">
+          <input type="text" id="tx-search" placeholder="Search merchant, notes, category..." value="${esc(f.search)}" style="min-width:220px;flex:1" />
+          <select id="tx-account">
+            <option value="">All accounts</option>
+            ${accounts.map((a) => `<option value="${a.id}" ${String(f.account_id) === String(a.id) ? "selected" : ""}>${esc(a.name)}</option>`).join("")}
+          </select>
+          <select id="tx-category">
+            <option value="">All categories</option>
+            ${categories.map((c) => `<option value="${esc(c)}" ${f.category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
+          </select>
+          <select id="tx-type">
+            <option value="">All types</option>
+            ${["income", "expense", "payment", "transfer", "investment", "deposit", "refund"].map((t) => `<option value="${t}" ${f.type === t ? "selected" : ""}>${t}</option>`).join("")}
+          </select>
+          <input type="date" id="tx-from" value="${esc(f.date_from)}" title="From date" />
+          <input type="date" id="tx-to" value="${esc(f.date_to)}" title="To date" />
+          <button class="btn btn-ghost btn-sm" id="tx-filter-clear">Reset</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Description / Merchant</th>
+                <th>Account</th>
+                <th>Category</th>
+                <th>Type</th>
+                <th>Source</th>
+                <th class="right">Amount</th>
+                <th class="right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                txData.transactions.length
+                  ? txData.transactions
+                      .map((t) => {
+                        const isIn = ["income", "deposit", "refund"].includes(t.type);
+                        return `<tr>
+                          <td class="muted num">${esc(t.date)}</td>
+                          <td>
+                            <strong>${esc(t.description)}</strong>
+                            ${t.is_tax_deductible ? `<span class="badge badge-amber" style="margin-left:5px">Tax Ded.</span>` : ""}
+                            ${t.notes ? `<div class="list-sub">${esc(t.notes)}</div>` : ""}
+                          </td>
+                          <td class="secondary">${esc(t.account_name || "—")}</td>
+                          <td><span class="badge badge-neutral">${esc(t.category)}</span></td>
+                          <td class="muted">${esc(t.type)}</td>
+                          <td><span class="badge ${t.source.includes("import") ? "badge-blue" : t.source === "spark" ? "badge-amber" : t.source === "paystub" ? "badge-purple" : "badge-neutral"}">${esc(t.source)}</span></td>
+                          <td class="right num ${isIn ? "pos" : ""}" style="font-weight:700">${isIn ? "+" : "-"}${money(t.amount)}</td>
+                          <td class="right" style="white-space:nowrap">
+                            <button class="link-btn" data-edit-tx="${t.id}">Edit</button>
+                            <span class="muted"> · </span>
+                            <button class="link-btn danger" data-del-tx="${t.id}">Del</button>
+                          </td>
+                        </tr>`;
+                      })
+                      .join("")
+                  : `<tr><td colspan="8" class="empty-state">No matching transactions. Try adjusting filters, adding one, or importing a bank CSV.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+      `
+      }
+    `;
+  }
+
+  function renderImportPanel(accounts, preview) {
+    return `
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Import Bank, Credit Card, or Brokerage Statements</div>
+            <div class="card-subtitle">Supports CSV, TSV, OFX, QFX, and JSON • Runs 100% locally with duplicate detection &amp; auto-categorization</div>
+          </div>
+        </div>
+
+        <div class="dropzone" id="import-dropzone">
+          <div style="font-size:28px;margin-bottom:8px">⇪</div>
+          <div style="font-weight:700;font-size:15px">Drop a CSV / OFX / QFX / JSON file here</div>
+          <div class="muted" style="font-size:12.5px;margin-top:4px">or click to browse files exported from your bank, credit union, Discover, Chase, Robinhood, or PayPal</div>
+          <input type="file" id="import-file-input" accept=".csv,.tsv,.ofx,.qfx,.json,.txt" class="hidden" />
+        </div>
+
+        ${
+          preview
+            ? `
+          <div class="mt-20">
+            <div class="alert-banner mb-16">
+              <div><strong>Loaded:</strong> ${esc(preview.filename)} (${esc(preview.format.toUpperCase())}) — <strong>${preview.total_rows}</strong> transactions detected.</div>
+              <button class="btn btn-ghost btn-sm" id="import-clear-preview">Clear</button>
+            </div>
+
+            <div class="grid g-4 mb-16">
+              <div class="form-field">
+                <label>
+                  Assign to Account
+                  ${
+                    preview.suggested_account && preview.suggested_account.account_id
+                      ? `<span class="badge badge-green" style="margin-left:5px" title="${esc(preview.suggested_account.reason)}">Auto-matched</span>`
+                      : `<span class="badge badge-amber" style="margin-left:5px">Pick account</span>`
+                  }
+                </label>
+                <select id="import-account-id" style="${preview.suggested_account && preview.suggested_account.account_id ? "border-color:var(--green)" : "border-color:var(--amber)"}">
+                  <option value="">— Select an account —</option>
+                  ${accounts
+                    .map(
+                      (a) => `<option value="${a.id}" ${preview.suggested_account && String(preview.suggested_account.account_id) === String(a.id) ? "selected" : ""}>${esc(a.name)}${a.mask ? ` ••${esc(a.mask)}` : ""} (${esc(a.type_label)})</option>`
+                    )
+                    .join("")}
+                </select>
+                ${
+                  preview.suggested_account && preview.suggested_account.reason
+                    ? `<div class="muted" style="font-size:11px">Matched via ${esc(preview.suggested_account.reason)}</div>`
+                    : `<div class="muted" style="font-size:11px">Tip: add last 4 digits (<code>mask</code>) in Accounts for auto-matching</div>`
+                }
+              </div>
+              <div class="form-field" style="justify-content:flex-end">
+                <label class="checkbox-row"><input type="checkbox" id="import-skip-dups" checked /> Skip duplicate entries</label>
+              </div>
+              <div class="form-field" style="justify-content:flex-end">
+                <label class="checkbox-row"><input type="checkbox" id="import-invert-sign" ${preview.invert ? "checked" : ""} /> Flip +/- signs</label>
+              </div>
+              <div class="form-field" style="justify-content:flex-end">
+                <button class="btn btn-primary" id="import-commit-btn">Import ${preview.total_rows} Transactions</button>
+              </div>
+            </div>
+            <div class="muted mb-16" style="font-size:11.5px">Note: importing historical statements adds transactions to the ledger <strong>without</strong> altering your current account balance (so you never double-count).</div>
+
+            ${
+              preview.headers && preview.headers.length
+                ? `<div class="card mb-16" style="background:var(--surface-2);padding:14px">
+                    <div style="font-size:12px;font-weight:700;margin-bottom:10px">Column Mapping (Auto-detected — adjust if needed)</div>
+                    <div class="grid g-4">
+                      ${["date", "description", "amount", "debit", "credit", "category"]
+                        .map(
+                          (field) => `<div class="form-field">
+                            <label>${field.toUpperCase()}</label>
+                            <select class="import-map-select" data-map-field="${field}">
+                              <option value="">— none —</option>
+                              ${preview.headers.map((h) => `<option value="${esc(h)}" ${preview.mapping[field] === h ? "selected" : ""}>${esc(h)}</option>`).join("")}
+                            </select>
+                          </div>`
+                        )
+                        .join("")}
+                    </div>
+                  </div>`
+                : ""
+            }
+
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Date</th><th>Description</th><th>Category (Auto-Rule)</th><th>Type</th><th>Deductible</th><th class="right">Amount</th></tr></thead>
+                <tbody>
+                  ${preview.rows
+                    .slice(0, 60)
+                    .map((r) => {
+                      const isIn = r.type === "income" || r.type === "deposit" || r.type === "refund";
+                      return `<tr>
+                        <td class="muted num">${esc(r.date)}</td>
+                        <td><strong>${esc(r.description)}</strong></td>
+                        <td><span class="badge badge-neutral">${esc(r.category)}</span></td>
+                        <td class="muted">${esc(r.type)}</td>
+                        <td>${r.is_tax_deductible ? '<span class="badge badge-amber">Yes</span>' : '—'}</td>
+                        <td class="right num ${isIn ? "pos" : ""}" style="font-weight:700">${isIn ? "+" : "-"}${money(r.amount)}</td>
+                      </tr>`;
+                    })
+                    .join("")}
+                </tbody>
+              </table>
+              ${preview.rows.length > 60 ? `<div class="muted mt-12" style="font-size:12px">Showing first 60 of ${preview.rows.length} rows. All ${preview.rows.length} will be imported.</div>` : ""}
+            </div>
+          </div>
+          `
+            : `
+          <div class="mt-20 muted" style="font-size:12.5px">
+            <strong>Tip:</strong> Want personalized auto-categorization during imports? Add your own keyword rules under <strong>Settings &amp; Rules</strong> (e.g. "maverik" → Gas &amp; Fuel, tax deductible).
+          </div>`
+        }
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 3. METRICS & TRENDS (Robinhood Multi-Chart Analytics)
+   * ===================================================== */
+  function renderMetrics(m) {
+    const k = m.kpis;
+    const nw = m.net_worth_series;
+    const nwStart = nw.length ? nw[0].value : 0;
+    const nwEnd = nw.length ? nw[nw.length - 1].value : 0;
+    const nwDelta = nwEnd - nwStart;
+    const nwPct = Math.abs(nwStart) > 0.01 ? (nwDelta / Math.abs(nwStart)) * 100 : 0;
+    const isPos = nwDelta >= 0;
+
+    return `
+      <div class="card-hero">
+        <div class="rh-eyebrow">Metrics &amp; Trends • Net Worth Trajectory</div>
+        <div class="rh-value" id="metrics-hero-val">${money(nwEnd)}</div>
+        <div class="rh-delta" id="metrics-hero-delta">
+          <span class="${isPos ? "pos" : "neg"}">${money(nwDelta, true)} (${pct(nwPct, true)})</span>
+          <span class="rh-delta-label">${esc(m.range)} • ${esc(m.granularity)} buckets</span>
+        </div>
+        <div class="chart-box">
+          <canvas id="metrics-nw-chart"></canvas>
+        </div>
+        ${timeframeTabs(m.range, isPos ? "" : "neg-active")}
+      </div>
+
+      <div class="grid g-4 mt-16">
+        <div class="kpi-card">
+          <div class="kpi-label">Savings Rate</div>
+          <div class="kpi-value ${k.savings_rate_pct >= 15 ? "pos" : k.savings_rate_pct < 0 ? "neg" : ""} num">${k.savings_rate_pct}%</div>
+          <div class="kpi-meta">Net flow: ${money(k.net_cash_flow, true)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Avg Monthly Income</div>
+          <div class="kpi-value pos num">${money(k.avg_monthly_income)}</div>
+          <div class="kpi-meta">Total in period: ${money(k.total_income)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Avg Monthly Spending</div>
+          <div class="kpi-value num">${money(k.avg_monthly_spend)}</div>
+          <div class="kpi-meta">${money(k.avg_daily_spend)} / day burn rate</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Cash Runway &amp; Debt</div>
+          <div class="kpi-value num">${k.cash_runway_months} mo</div>
+          <div class="kpi-meta">Debt / Assets: ${k.debt_to_asset_pct}%</div>
+        </div>
+      </div>
+
+      <div class="grid g-2 mt-16">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Earnings vs. Spending Trend</div>
+              <div class="card-subtitle">Grouped ${esc(m.granularity)} comparison</div>
+            </div>
+            <div style="font-size:12px;display:flex;gap:10px">
+              <span style="color:var(--green)">● Income</span>
+              <span style="color:var(--red)">● Spending</span>
+            </div>
+          </div>
+          <div class="chart-box">
+            <canvas id="metrics-cashflow-bars"></canvas>
+            <div class="chart-tooltip" id="metrics-bars-tip"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Cumulative Cash Flow Curve</div>
+              <div class="card-subtitle">Running net surplus / deficit over ${esc(m.range)}</div>
+            </div>
+          </div>
+          <div class="chart-box">
+            <canvas id="metrics-cum-line"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g-2 mt-16">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Spending Breakdown by Category</div>
+            <span class="muted num">${money(k.total_spending)}</span>
+          </div>
+          <div class="donut-wrap">
+            <div>${PulseCharts.renderDonutSVG(m.spending_by_category.slice(0, 7).map((c) => ({ label: c.category, value: c.amount })), 172, "SPENT", PulseCharts.fmtMoney(k.total_spending, true))}</div>
+            <div class="donut-legend">
+              ${
+                m.spending_by_category.length
+                  ? m.spending_by_category
+                      .slice(0, 8)
+                      .map(
+                        (c, i) => `<div class="legend-item">
+                          <span style="display:flex;align-items:center;gap:7px">
+                            <span class="legend-swatch" style="background:${PulseCharts.PALETTE[i % PulseCharts.PALETTE.length]}"></span>
+                            <span>${esc(c.category)}</span>
+                          </span>
+                          <span class="num"><strong>${money(c.amount)}</strong> <span class="muted">${c.pct}%</span></span>
+                        </div>`
+                      )
+                      .join("")
+                  : `<div class="muted">No spending yet in this range.</div>`
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Income Sources Mix</div>
+            <span class="pos num">${money(k.total_income)}</span>
+          </div>
+          <div class="donut-wrap">
+            <div>${PulseCharts.renderDonutSVG(m.income_by_source.map((c) => ({ label: c.source, value: c.amount })), 172, "EARNED", PulseCharts.fmtMoney(k.total_income, true))}</div>
+            <div class="donut-legend">
+              ${
+                m.income_by_source.length
+                  ? m.income_by_source
+                      .map(
+                        (s, i) => `<div class="legend-item">
+                          <span style="display:flex;align-items:center;gap:7px">
+                            <span class="legend-swatch" style="background:${PulseCharts.PALETTE[i % PulseCharts.PALETTE.length]}"></span>
+                            <span>${esc(s.source)}</span>
+                          </span>
+                          <span class="num"><strong>${money(s.amount)}</strong> <span class="muted">${s.pct}%</span></span>
+                        </div>`
+                      )
+                      .join("")
+                  : `<div class="muted">No income yet in this range.</div>`
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g-2 mt-16">
+        <div class="card">
+          <div class="card-header"><div class="card-title">Top Merchants &amp; Payees</div></div>
+          ${
+            m.top_merchants.length
+              ? m.top_merchants
+                  .map((tm) => {
+                    const maxM = m.top_merchants[0].amount || 1;
+                    return `<div style="margin-bottom:10px">
+                      <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px">
+                        <span>${esc(tm.merchant)}</span>
+                        <strong class="num">${money(tm.amount)}</strong>
+                      </div>
+                      <div class="progress-track"><div class="progress-fill danger" style="width:${(tm.amount / maxM) * 100}%"></div></div>
+                    </div>`;
+                  })
+                  .join("")
+              : `<div class="muted">No merchant data yet.</div>`
+          }
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">Personalized Takeaways</div></div>
+          ${insightsHTML(m.insights)}
+        </div>
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 4. ACCOUNTS & DEBTS
+   * ===================================================== */
+  function renderAccounts(data) {
+    const t = data.totals;
+    const cash = data.accounts.filter((a) => a.group === "cash");
+    const inv = data.accounts.filter((a) => a.group === "investments");
+    const debt = data.accounts.filter((a) => a.group === "debt");
+
+    const cardRow = (a) => {
+      let extra = "";
+      if (a.type === "credit_card" && a.credit_limit) {
+        const u = Math.min(100, (a.balance / a.credit_limit) * 100);
+        extra = `<div class="mt-12">
+          <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px">
+            <span class="muted">Utilization ${u.toFixed(1)}%</span>
+            <span class="muted">Limit ${money(a.credit_limit)}${a.apr ? ` • ${a.apr}% APR` : ""}</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill ${u > 30 ? "danger" : u > 10 ? "warn" : ""}" style="width:${u}%"></div></div>
+        </div>`;
+      } else if (a.type === "pay_in_4") {
+        const totI = a.installments_total || 4;
+        const paidI = a.installments_paid || 0;
+        const p = Math.min(100, (paidI / totI) * 100);
+        extra = `<div class="mt-12">
+          <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px">
+            <span class="muted">${paidI}/${totI} installments paid ${a.next_due_date ? `• Next ${esc(a.next_due_date)}` : ""}</span>
+            ${a.balance > 0 ? `<button class="link-btn" data-pay-installment="${a.id}">Pay next →</button>` : `<span class="badge badge-green">Paid off</span>`}
+          </div>
+          <div class="progress-track"><div class="progress-fill blue" style="width:${p}%"></div></div>
+        </div>`;
+      } else if (["student_loan", "car_loan", "loan"].includes(a.type) && a.original_amount) {
+        const paidPct = Math.max(0, Math.min(100, ((a.original_amount - a.balance) / a.original_amount) * 100));
+        extra = `<div class="mt-12">
+          <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px">
+            <span class="muted">${paidPct.toFixed(1)}% paid off${a.apr ? ` • ${a.apr}% APR` : ""}</span>
+            <span class="muted">${a.monthly_payment ? `${money(a.monthly_payment)}/mo` : ""}</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" style="width:${paidPct}%"></div></div>
+        </div>`;
+      } else if (a.target_amount) {
+        const p = Math.min(100, (a.balance / a.target_amount) * 100);
+        extra = `<div class="mt-12">
+          <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px">
+            <span class="muted">Goal progress ${p.toFixed(0)}%</span>
+            <span class="muted">Target ${money(a.target_amount)}</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" style="width:${p}%"></div></div>
+        </div>`;
+      }
+
+      return `<div class="card" style="padding:16px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+          <div style="display:flex;gap:11px;align-items:center">
+            <div class="avatar">${ACC_ICON[a.type] || "▤"}</div>
+            <div>
+              <div style="font-weight:700;font-size:14px">${esc(a.name)} ${a.mask ? `<span class="muted" style="font-weight:400">••${esc(a.mask)}</span>` : ""}</div>
+              <div class="list-sub">${esc(a.institution || a.type_label)} • ${esc(a.type_label)}</div>
+            </div>
+          </div>
+          <div style="text-align:right">
+            <div class="num ${a.is_liability && a.balance > 0 ? "neg" : ""}" style="font-size:18px;font-weight:700">${a.is_liability ? (a.balance > 0 ? "-" : "") : ""}${money(a.balance)}</div>
+            <div style="margin-top:4px;display:flex;gap:8px;justify-content:flex-end;align-items:center">
+              ${a.is_liability && a.balance > 0 ? `<button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-make-payment="${a.id}">Pay</button>` : ""}
+              <button class="link-btn" data-edit-acc="${a.id}">Edit</button>
+              <button class="link-btn danger" data-del-acc="${a.id}">Del</button>
+            </div>
+          </div>
+        </div>
+        ${extra}
+        ${a.notes ? `<div class="list-sub mt-12">${esc(a.notes)}</div>` : ""}
+      </div>`;
+    };
+
+    return `
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label">Checking, Savings &amp; Deposits</div>
+          <div class="kpi-value pos num">${money(t.cash)}</div>
+          <div class="kpi-meta">Pending deposits: ${money(t.pending_deposits)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">IRAs &amp; Investments</div>
+          <div class="kpi-value pos num">${money(t.investments)}</div>
+          <div class="kpi-meta">Total assets: ${money(t.assets)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Credit Cards &amp; Pay in 4s</div>
+          <div class="kpi-value neg num">${money(t.credit_cards + t.pay_in_4)}</div>
+          <div class="kpi-meta">CC util: ${t.credit_utilization}% • BNPL: ${money(t.pay_in_4)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Loans (Student + Car + Other)</div>
+          <div class="kpi-value neg num">${money(t.student_loans + t.car_loans + t.other_loans)}</div>
+          <div class="kpi-meta">Total debt: ${money(t.debt)}</div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <h3 style="font-size:15px">Checking, Savings &amp; Deposits</h3>
+        <button class="btn btn-primary btn-sm" data-action="add-account">+ Add Account / Debt</button>
+      </div>
+      <div class="grid g-2 mb-16">
+        ${cash.length ? cash.map(cardRow).join("") : `<div class="card muted">No cash or deposit accounts added yet.</div>`}
+      </div>
+
+      <h3 style="font-size:15px;margin:18px 0 12px">Credit Cards, Pay in 4s &amp; Loans</h3>
+      <div class="grid g-2 mb-16">
+        ${debt.length ? debt.map(cardRow).join("") : `<div class="card muted">No debts, credit cards, Pay in 4s, or loans added yet.</div>`}
+      </div>
+
+      <h3 style="font-size:15px;margin:18px 0 12px">IRAs, Brokerages &amp; Retirement</h3>
+      <div class="grid g-2">
+        ${inv.length ? inv.map(cardRow).join("") : `<div class="card muted">No investment accounts yet.</div>`}
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 5. WALMART SPARK (Weekly Pay, Tips, Mileage & Taxes)
+   * ===================================================== */
+  function renderSpark(data) {
+    const s = data.summary;
+    return `
+      <div class="grid g-4">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>${data.tax_year} Gross Spark Pay</span><span class="badge badge-amber">1099</span></div>
+          <div class="kpi-value pos num">${money(s.gross_pay)}</div>
+          <div class="kpi-meta">Base ${money(s.base_pay)} • Tips ${money(s.tips)} (${s.tip_pct}%)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Mileage Logged</div>
+          <div class="kpi-value num">${s.mileage.toLocaleString("en-US", { maximumFractionDigits: 1 })} mi</div>
+          <div class="kpi-meta">Est. deduction: <strong class="pos">${money(s.mileage_deduction)}</strong> ($${s.current_mileage_rate.toFixed(3)}/mi)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Effective Rate</div>
+          <div class="kpi-value num">${money(s.avg_hourly)}/hr</div>
+          <div class="kpi-meta">After gas: ${money(s.avg_net_hourly)}/hr • ${money(s.avg_per_mile)}/mi</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Net Taxable Profit</div>
+          <div class="kpi-value num">${money(s.net_taxable_profit)}</div>
+          <div class="kpi-meta">Est. SE tax: <span class="neg">${money(s.estimated_se_tax)}</span> • Best: ${esc(s.better_deduction_method)}</div>
+        </div>
+      </div>
+
+      <div class="grid g-main-side mt-16">
+        <div class="card-hero">
+          <div class="card-header" style="margin-bottom:4px">
+            <div>
+              <div class="rh-eyebrow">Weekly Walmart Spark Earnings</div>
+              <div class="rh-value" id="spark-hero-val">${money(s.avg_weekly_gross)}<span style="font-size:15px;color:var(--text-muted);font-weight:500"> /wk avg</span></div>
+              <div class="rh-delta" id="spark-hero-delta">
+                <span class="pos">${s.weeks_logged} weeks logged</span>
+                <span class="rh-delta-label">Hover to inspect weekly gross, tips &amp; $/hr</span>
+              </div>
+            </div>
+            <button class="btn btn-primary btn-sm" data-action="add-spark">+ Log Spark Week</button>
+          </div>
+          <div class="chart-box"><canvas id="spark-trend-chart"></canvas></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Base + Incentives vs. Tips</div>
+          </div>
+          <div class="chart-box">
+            <canvas id="spark-bars-chart"></canvas>
+            <div class="chart-tooltip" id="spark-bars-tip"></div>
+          </div>
+          <div class="mt-16" style="font-size:12.5px;display:grid;gap:6px">
+            <div style="display:flex;justify-content:space-between"><span class="muted">Gas &amp; Vehicle Expenses</span><strong class="num">${money(s.actual_expenses)}</strong></div>
+            <div style="display:flex;justify-content:space-between"><span class="muted">IRS Standard Mileage Deduction</span><strong class="num pos">${money(s.mileage_deduction)}</strong></div>
+            <div style="display:flex;justify-content:space-between"><span class="muted">Better Tax Method</span><span class="badge badge-green">${s.better_deduction_method === "mileage" ? "Standard Mileage" : "Actual Expenses"}</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mt-16">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Weekly Spark History</div>
+            <div class="card-subtitle">IRS 2026 split rate applied automatically (72.5¢/mi Jan–Jun, 76.0¢/mi Jul–Dec)</div>
+          </div>
+          <button class="link-btn" data-nav="taxes">View full tax impact →</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Week</th>
+                <th class="right">Base</th>
+                <th class="right">Tips</th>
+                <th class="right">Bonus</th>
+                <th class="right">Gross</th>
+                <th class="right">Miles</th>
+                <th class="right">Mileage Ded.</th>
+                <th class="right">Gas/Exp</th>
+                <th class="right">$/Hr</th>
+                <th class="right">$/Mi</th>
+                <th class="right">Tax Save</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                data.entries.length
+                  ? data.entries
+                      .map(
+                        (r) => `<tr>
+                          <td class="num"><strong>${esc(r.week_start)}</strong><div class="list-sub">to ${esc(r.week_end)}</div></td>
+                          <td class="right num">${money(r.base_pay)}</td>
+                          <td class="right num pos">${money(r.tips)}</td>
+                          <td class="right num">${money(r.incentives)}</td>
+                          <td class="right num"><strong>${money(r.gross_pay)}</strong></td>
+                          <td class="right num">${Number(r.mileage).toFixed(0)}</td>
+                          <td class="right num pos">${money(r.mileage_deduction)}</td>
+                          <td class="right num neg">${money(r.total_expenses)}</td>
+                          <td class="right num">${money(r.effective_hourly)}</td>
+                          <td class="right num">${money(r.pay_per_mile)}</td>
+                          <td class="right num muted">${money(r.suggested_tax_set_aside)}</td>
+                          <td class="right"><button class="link-btn danger" data-del-spark="${r.id}">Del</button></td>
+                        </tr>`
+                      )
+                      .join("")
+                  : `<tr><td colspan="12" class="empty-state">No Walmart Spark weeks logged yet. Click "+ Log Spark Week" to start tracking!</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 6. JOBS & PAYSTUBS (Multi-Job W-2 Manager)
+   * ===================================================== */
+  function renderPaystubs(data) {
+    const s = data.summary;
+    const jobs = data.jobs || [];
+    const selId = data.selected_job_id;
+
+    return `
+      <div class="card mb-16">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Your Jobs (${jobs.length})</div>
+            <div class="card-subtitle">Manage multiple jobs, hourly/salary pay rates, overtime multipliers &amp; pay frequencies</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-ghost btn-sm" data-action="add-job">+ Add Job</button>
+            <button class="btn btn-primary btn-sm" data-action="add-paystub">+ Add Paystub</button>
+          </div>
+        </div>
+
+        <div class="grid g-3">
+          ${
+            jobs.length
+              ? jobs
+                  .map((j) => {
+                    const active = selId === j.id;
+                    const rateText =
+                      j.pay_type === "salary"
+                        ? `${money(j.salary_annual)}/yr salary`
+                        : `${money(j.hourly_rate)}/hr • ${j.overtime_multiplier || 1.5}× OT`;
+                    return `<div class="card" style="padding:14px;background:var(--surface-2);border-color:${active ? j.color || "var(--green)" : "var(--border)"};cursor:pointer" data-select-job="${j.id}">
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                        <div>
+                          <div style="display:flex;align-items:center;gap:7px">
+                            <span style="width:9px;height:9px;border-radius:50%;background:${esc(j.color || "#3b82f6")};display:inline-block"></span>
+                            <strong style="font-size:14.5px">${esc(j.name)}</strong>
+                            ${j.is_active ? "" : `<span class="badge badge-neutral">Inactive</span>`}
+                          </div>
+                          <div class="list-sub" style="margin-top:2px">${esc(j.role || "W-2 Job")} • ${esc(j.pay_frequency)}</div>
+                        </div>
+                        <div style="white-space:nowrap">
+                          <button class="link-btn" data-edit-job="${j.id}">Edit</button>
+                          <span class="muted"> · </span>
+                          <button class="link-btn danger" data-del-job="${j.id}">Del</button>
+                        </div>
+                      </div>
+                      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">
+                        <div>
+                          <div class="muted" style="font-size:11px">Pay Rate</div>
+                          <div class="num" style="font-weight:700;font-size:13px">${rateText}</div>
+                        </div>
+                        <div style="text-align:right">
+                          <div class="muted" style="font-size:11px">YTD Gross</div>
+                          <div class="num pos" style="font-weight:700;font-size:14px">${money(j.ytd_gross)}</div>
+                        </div>
+                      </div>
+                      <div class="list-sub mt-12" style="margin-top:6px">${j.paystubs_count} paystubs • Est. ${money(j.projected_annual_gross)}/yr</div>
+                    </div>`;
+                  })
+                  .join("")
+              : `<div class="muted" style="grid-column:1/-1;padding:10px 0">No jobs added yet. Click <strong>+ Add Job</strong> to save your pay rate and pay schedule!</div>`
+          }
+        </div>
+
+        ${
+          jobs.length > 1
+            ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+                <button class="btn ${!selId ? "btn-primary" : "btn-ghost"} btn-sm" data-select-job="">All Jobs</button>
+                ${jobs.map((j) => `<button class="btn ${selId === j.id ? "btn-primary" : "btn-ghost"} btn-sm" data-select-job="${j.id}">${esc(j.name)}</button>`).join("")}
+              </div>`
+            : ""
+        }
+      </div>
+
+      <div class="grid g-4">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>${esc(data.employer_name)} YTD Gross</span><span class="badge badge-blue">W-2</span></div>
+          <div class="kpi-value pos num">${money(s.ytd_gross)}</div>
+          <div class="kpi-meta">${s.paystubs_count} paystubs • ${s.ytd_hours} hrs (${s.ytd_overtime_hours} OT)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">YTD Take-Home Net</div>
+          <div class="kpi-value num">${money(s.ytd_net)}</div>
+          <div class="kpi-meta">Avg check net: ${money(s.avg_biweekly_net)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Projected Annual Pay</div>
+          <div class="kpi-value num">${money(s.projected_annual_gross)}</div>
+          <div class="kpi-meta">Est. annual net: ${money(s.projected_annual_net)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Taxes Withheld YTD</div>
+          <div class="kpi-value neg num">${money(s.ytd_total_taxes)}</div>
+          <div class="kpi-meta">${s.effective_tax_rate}% effective • Feeds Taxes page</div>
+        </div>
+      </div>
+
+      <div class="grid g-main-side mt-16">
+        <div class="card-hero">
+          <div class="card-header" style="margin-bottom:4px">
+            <div>
+              <div class="rh-eyebrow">${esc(data.employer_name)} Net Pay Trend</div>
+              <div class="rh-value" id="paystub-hero-val">${money(s.avg_biweekly_net)}<span style="font-size:15px;color:var(--text-muted);font-weight:500"> /check avg</span></div>
+              <div class="rh-delta" id="paystub-hero-delta">
+                <span class="pos">${money(s.avg_hourly_net)}/hr take-home</span>
+                <span class="rh-delta-label">${money(s.avg_hourly_gross)}/hr gross</span>
+              </div>
+            </div>
+            <button class="btn btn-primary btn-sm" data-action="add-paystub">+ Add Paystub</button>
+          </div>
+          <div class="chart-box"><canvas id="paystub-trend-chart"></canvas></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">YTD Withholding Breakdown</div></div>
+          <div class="list-row"><span class="secondary">Federal Income Tax</span><strong class="num">${money(s.ytd_federal_tax)}</strong></div>
+          <div class="list-row"><span class="secondary">State Income Tax</span><strong class="num">${money(s.ytd_state_tax)}</strong></div>
+          <div class="list-row"><span class="secondary">Social Security (6.2%)</span><strong class="num">${money(s.ytd_social_security)}</strong></div>
+          <div class="list-row"><span class="secondary">Medicare (1.45%)</span><strong class="num">${money(s.ytd_medicare)}</strong></div>
+          <div class="list-row"><span class="secondary">Other Deductions</span><strong class="num">${money(s.ytd_other_deductions)}</strong></div>
+        </div>
+      </div>
+
+      <div class="card mt-16">
+        <div class="card-header"><div class="card-title">Paystub Log</div></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Pay Date</th>
+                <th>Job</th>
+                <th>Period</th>
+                <th class="right">Hours</th>
+                <th class="right">Gross</th>
+                <th class="right">Fed Tax</th>
+                <th class="right">State Tax</th>
+                <th class="right">FICA</th>
+                <th class="right">Other</th>
+                <th class="right">Net Pay</th>
+                <th class="right">Tax %</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                data.paystubs.length
+                  ? data.paystubs
+                      .map(
+                        (p) => `<tr>
+                          <td class="num"><strong>${esc(p.pay_date)}</strong></td>
+                          <td><span class="badge badge-neutral" style="border-left:3px solid ${esc(p.job_color || "#3b82f6")}">${esc(p.job_name || p.employer)}</span></td>
+                          <td class="muted num">${esc(p.pay_period_start)} → ${esc(p.pay_period_end)}</td>
+                          <td class="right num">${p.total_hours}${p.overtime_hours > 0 ? ` <span class="badge badge-amber">+${p.overtime_hours} OT</span>` : ""}</td>
+                          <td class="right num">${money(p.gross_pay)}</td>
+                          <td class="right num muted">${money(p.federal_tax)}</td>
+                          <td class="right num muted">${money(p.state_tax)}</td>
+                          <td class="right num muted">${money(Number(p.social_security) + Number(p.medicare))}</td>
+                          <td class="right num muted">${money(p.other_deductions)}</td>
+                          <td class="right num pos"><strong>${money(p.net_pay)}</strong></td>
+                          <td class="right num">${p.effective_tax_pct}%</td>
+                          <td class="right"><button class="link-btn danger" data-del-paystub="${p.id}">Del</button></td>
+                        </tr>`
+                      )
+                      .join("")
+                  : `<tr><td colspan="12" class="empty-state">No paystubs entered yet. Add your paycheck to track earnings &amp; auto-feed your Taxes page!</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 6b. CUSTOM GOALS (Fun Items & Savings Goals)
+   * ===================================================== */
+  function renderGoals(data) {
+    const s = data.summary;
+    const goals = data.goals || [];
+
+    return `
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Saved for Goals</div>
+          <div class="kpi-value pos num">${money(s.total_saved)}</div>
+          <div class="kpi-meta">${s.overall_pct}% of ${money(s.total_target)} combined targets</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Remaining to Fund</div>
+          <div class="kpi-value num">${money(Math.max(0, s.total_target - s.total_saved))}</div>
+          <div class="kpi-meta">${s.active_goals} active goal${s.active_goals === 1 ? "" : "s"}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Completed Goals</div>
+          <div class="kpi-value pos num">${s.completed_goals}</div>
+          <div class="kpi-meta">Out of ${s.total_goals} total goals</div>
+        </div>
+        <div class="kpi-card" style="justify-content:center;align-items:center">
+          <button class="btn btn-primary" style="width:100%" data-action="add-goal">+ Create New Goal</button>
+          <div class="kpi-meta" style="margin-top:6px">Items, trips, upgrades, savings &amp; more</div>
+        </div>
+      </div>
+
+      ${
+        goals.length
+          ? `<div class="grid g-2">
+              ${goals
+                .map((g) => {
+                  const col = g.color || "#00c805";
+                  let pace = "";
+                  if (g.is_completed) {
+                    pace = `<span class="badge badge-green">✓ Goal reached!</span>`;
+                  } else if (g.weekly_needed !== null) {
+                    pace = `<span class="muted">Save <strong class="num">${money(g.weekly_needed)}/wk</strong> (${money(g.monthly_needed)}/mo) • ${g.days_left}d left</span>`;
+                  } else if (g.target_date) {
+                    pace = `<span class="neg">Target date passed (${esc(g.target_date)})</span>`;
+                  } else {
+                    pace = `<span class="muted">No deadline set • ${money(g.remaining_amount)} to go</span>`;
+                  }
+
+                  return `<div class="card" style="border-top:3px solid ${esc(col)}">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+                      <div style="display:flex;gap:12px;align-items:center">
+                        <div class="avatar" style="font-size:20px;width:44px;height:44px;background:var(--surface-2)">${esc(g.icon || "🎯")}</div>
+                        <div>
+                          <div style="font-weight:700;font-size:15.5px">${esc(g.name)}</div>
+                          <div class="list-sub">${esc(g.category.replace(/_/g, " "))}${g.linked_account_name ? ` • ${esc(g.linked_account_name)}` : ""}${g.target_date ? ` • By ${esc(g.target_date)}` : ""}</div>
+                        </div>
+                      </div>
+                      <div style="text-align:right;white-space:nowrap">
+                        <button class="link-btn" data-edit-goal="${g.id}">Edit</button>
+                        <span class="muted"> · </span>
+                        <button class="link-btn danger" data-del-goal="${g.id}">Del</button>
+                      </div>
+                    </div>
+
+                    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:16px;margin-bottom:7px">
+                      <div>
+                        <span class="num" style="font-size:22px;font-weight:700">${money(g.current_amount)}</span>
+                        <span class="muted num"> / ${money(g.target_amount)}</span>
+                      </div>
+                      <strong class="num" style="color:${esc(col)};font-size:14px">${g.progress_pct}%</strong>
+                    </div>
+                    <div class="progress-track" style="height:10px">
+                      <div class="progress-fill" style="width:${g.progress_pct}%;background:${esc(col)}"></div>
+                    </div>
+
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap;font-size:12px">
+                      ${pace}
+                      <div style="display:flex;gap:6px">
+                        <button class="btn btn-primary btn-sm" data-contrib-goal="${g.id}" data-contrib-sign="1">+ Add Funds</button>
+                        <button class="btn btn-ghost btn-sm" data-contrib-goal="${g.id}" data-contrib-sign="-1">−</button>
+                      </div>
+                    </div>
+                    ${g.notes ? `<div class="list-sub mt-12">${esc(g.notes)}</div>` : ""}
+                  </div>`;
+                })
+                .join("")}
+            </div>`
+          : `<div class="card empty-state">
+              <p style="font-size:15px">No goals yet — add something fun to save for!</p>
+              <button class="btn btn-primary" data-action="add-goal">+ Create Your First Goal</button>
+            </div>`
+      }
+    `;
+  }
+
+  /* =====================================================
+   * 6c. SCHOOL & SEMESTERS (Costs, Aid, Loans & Courses)
+   * ===================================================== */
+  const AID_LABELS = {
+    scholarship: ["Scholarship", "badge-green"],
+    grant: ["Grant", "badge-green"],
+    waiver: ["Tuition Waiver", "badge-green"],
+    federal_subsidized: ["Fed. Sub Loan", "badge-amber"],
+    federal_unsubsidized: ["Fed. Unsub Loan", "badge-red"],
+    private_loan: ["Private Loan", "badge-red"],
+    parent_plus: ["Parent PLUS", "badge-amber"],
+    work_study: ["Work-Study", "badge-blue"],
+    cash_payment: ["Cash / Paid", "badge-blue"],
+    family_529: ["529 / Family", "badge-purple"],
+  };
+
+  const SEM_STATUS = {
+    completed: ["Completed", "badge-green"],
+    in_progress: ["In Progress", "badge-blue"],
+    enrolled: ["Enrolled", "badge-purple"],
+    planned: ["Planned", "badge-neutral"],
+  };
+
+  function renderSchool(data, state) {
+    const s = data.summary;
+    const semesters = data.semesters || [];
+    const loans = data.loans || [];
+    const selId = state.selectedSemesterId;
+    const shownSems = selId ? semesters.filter((x) => String(x.id) === String(selId)) : semesters;
+    const gapIsOwe = s.total_remaining_gap > 0.01;
+
+    const semCard = (sem) => {
+      const [stLbl, stCls] = SEM_STATUS[sem.status] || [sem.status, "badge-neutral"];
+      const semOwe = sem.remaining_gap > 0.01;
+      const semRefund = sem.remaining_gap < -0.01;
+
+      return `<div class="card mb-16" style="border-left:3px solid ${sem.status === "in_progress" ? "var(--blue)" : sem.status === "completed" ? "var(--green)" : sem.status === "enrolled" ? "var(--purple)" : "var(--border)"}">
+        <div class="card-header">
+          <div>
+            <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">
+              <div class="card-title" style="font-size:16.5px">${esc(sem.name)}</div>
+              <span class="badge ${stCls}">${esc(stLbl)}</span>
+              ${sem.semester_gpa !== null ? `<span class="badge badge-green">GPA ${sem.semester_gpa.toFixed(2)}</span>` : ""}
+            </div>
+            <div class="card-subtitle">
+              ${esc(sem.school_name || "School")} • ${sem.course_credits > 0 ? sem.course_credits : sem.credits} credits
+              • ${money(sem.cost_per_credit)}/cr (${money(sem.net_cost_per_credit)}/cr after aid)
+              ${sem.payment_due_date ? ` • Due <strong>${esc(sem.payment_due_date)}</strong>` : ""}
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-ghost btn-sm" data-edit-sem="${sem.id}">Edit</button>
+            <button class="link-btn danger" data-del-sem="${sem.id}">Del</button>
+          </div>
+        </div>
+
+        <!-- Semester Summary Strip -->
+        <div class="grid g-4 mb-16" style="gap:10px">
+          <div class="kpi-card" style="padding:11px 13px;background:var(--surface-2)">
+            <div class="kpi-label">Total Costs</div>
+            <div class="num" style="font-size:18px;font-weight:700">${money(sem.total_cost)}</div>
+            <div class="kpi-meta">${money(sem.paid_cost)} paid • ${money(sem.unpaid_cost)} unpaid</div>
+          </div>
+          <div class="kpi-card" style="padding:11px 13px;background:var(--surface-2)">
+            <div class="kpi-label">Scholarships &amp; Grants</div>
+            <div class="num pos" style="font-size:18px;font-weight:700">-${money(sem.free_aid)}</div>
+            <div class="kpi-meta">${sem.total_cost > 0 ? ((sem.free_aid / sem.total_cost) * 100).toFixed(0) : 0}% free coverage</div>
+          </div>
+          <div class="kpi-card" style="padding:11px 13px;background:var(--surface-2)">
+            <div class="kpi-label">Loans &amp; Cash</div>
+            <div class="num" style="font-size:18px;font-weight:700">${money(sem.loans_total + sem.out_of_pocket)}</div>
+            <div class="kpi-meta">Loans: ${money(sem.loans_total)} • Cash/529: ${money(sem.out_of_pocket)}</div>
+          </div>
+          <div class="kpi-card" style="padding:11px 13px;background:var(--surface-2);border-color:${semOwe ? "var(--red)" : semRefund ? "var(--green)" : "var(--border)"}">
+            <div class="kpi-label">${semRefund ? "Est. Refund Check" : "Remaining Gap"}</div>
+            <div class="num ${semOwe ? "neg" : semRefund ? "pos" : "pos"}" style="font-size:18px;font-weight:700">${semRefund ? "+" : ""}${money(Math.abs(sem.remaining_gap))}</div>
+            <div class="kpi-meta">${semOwe ? "Needs funding/payment" : semRefund ? "Surplus back to you" : "Fully covered"}</div>
+          </div>
+        </div>
+
+        <div class="grid g-2">
+          <!-- Itemized Costs -->
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <strong style="font-size:13px">Itemized Costs</strong>
+              <button class="link-btn" data-add-school-item="${sem.id}">+ Add Cost</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Item</th><th>Cat.</th><th>Status</th><th class="right">Amount</th><th></th></tr></thead>
+                <tbody>
+                  ${
+                    sem.items.length
+                      ? sem.items
+                          .map(
+                            (it) => `<tr>
+                              <td><strong>${esc(it.description)}</strong>${it.notes ? `<div class="list-sub">${esc(it.notes)}</div>` : ""}</td>
+                              <td><span class="badge badge-neutral">${esc(it.category)}</span></td>
+                              <td><button class="badge ${it.is_paid ? "badge-green" : "badge-amber"}" style="border:0;cursor:pointer" data-toggle-paid="${it.id}" title="Click to toggle Paid / Unpaid">${it.is_paid ? "✓ Paid" : "Unpaid"}</button></td>
+                              <td class="right num"><strong>${money(it.amount)}</strong></td>
+                              <td class="right"><button class="link-btn danger" data-del-school-item="${it.id}">×</button></td>
+                            </tr>`
+                          )
+                          .join("")
+                      : `<tr><td colspan="5" class="muted" style="padding:14px 8px">No itemized costs yet.</td></tr>`
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Scholarships, Grants, Cash & Loans -->
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <strong style="font-size:13px">Scholarships, Aid &amp; Loans</strong>
+              <button class="link-btn" data-add-school-aid="${sem.id}">+ Add Aid / Loan</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Source</th><th>Type</th><th>Loan Link</th><th class="right">Amount</th><th></th></tr></thead>
+                <tbody>
+                  ${
+                    sem.aid.length
+                      ? sem.aid
+                          .map((a) => {
+                            const [lbl, cls] = AID_LABELS[a.aid_type] || [a.aid_type, "badge-neutral"];
+                            let loanCol = "—";
+                            if (a.is_loan) {
+                              if (a.synced_to_loan) {
+                                loanCol = `<span class="badge badge-green" title="Rolled into loan balance">✓ ${esc(a.linked_account_name || "Synced")}</span>`;
+                              } else if (a.linked_account_id) {
+                                loanCol = `<button class="link-btn" data-sync-loan="${a.id}" title="Add ${money(a.amount)} to ${esc(a.linked_account_name)} balance">Sync → ${esc(a.linked_account_name)}</button>`;
+                              } else {
+                                loanCol = `<span class="muted">Unlinked</span>`;
+                              }
+                            } else if (a.linked_account_name) {
+                              loanCol = `<span class="muted">${esc(a.linked_account_name)}</span>`;
+                            }
+                            return `<tr>
+                              <td>
+                                <strong>${esc(a.name)}</strong>
+                                <div class="list-sub">${esc(a.status)}${a.interest_rate ? ` • ${a.interest_rate}% APR` : ""}</div>
+                              </td>
+                              <td><span class="badge ${cls}">${esc(lbl)}</span></td>
+                              <td style="font-size:11.5px">${loanCol}</td>
+                              <td class="right num ${a.is_free_aid ? "pos" : ""}"><strong>${money(a.amount)}</strong></td>
+                              <td class="right"><button class="link-btn danger" data-del-school-aid="${a.id}">×</button></td>
+                            </tr>`;
+                          })
+                          .join("")
+                      : `<tr><td colspan="5" class="muted" style="padding:14px 8px">No scholarships, grants, or loans yet.</td></tr>`
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Courses & Credits -->
+        <div class="mt-16" style="padding-top:14px;border-top:1px solid var(--border-subtle)">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <strong style="font-size:13px">Courses &amp; Credits (${sem.courses.length})</strong>
+            <button class="link-btn" data-add-course="${sem.id}">+ Add Course</button>
+          </div>
+          ${
+            sem.courses.length
+              ? `<div style="display:flex;flex-wrap:wrap;gap:8px">
+                  ${sem.courses
+                    .map(
+                      (c) => `<div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:7px 11px;font-size:12px;display:flex;align-items:center;gap:8px">
+                        <strong style="color:var(--blue)">${esc(c.code || "COURSE")}</strong>
+                        <span>${esc(c.name)}</span>
+                        <span class="muted">${c.credits} cr</span>
+                        ${c.grade ? `<span class="badge ${c.grade === "IP" ? "badge-neutral" : "badge-green"}">${esc(c.grade)}</span>` : ""}
+                        ${c.book_cost > 0 ? `<span class="muted num">📚 ${money(c.book_cost)}</span>` : ""}
+                        <button class="link-btn danger" data-del-course="${c.id}" style="margin-left:2px">×</button>
+                      </div>`
+                    )
+                    .join("")}
+                </div>`
+              : `<div class="muted" style="font-size:12px">Optional: add your classes to track credit load, book costs &amp; GPA.</div>`
+          }
+        </div>
+      </div>`;
+    };
+
+    return `
+      <div class="grid g-4">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Total Degree Cost</span><span class="badge badge-neutral">${s.semesters_count} terms</span></div>
+          <div class="kpi-value num">${money(s.total_degree_cost)}</div>
+          <div class="kpi-meta">${s.total_credits} credits${s.cumulative_gpa !== null ? ` • GPA ${s.cumulative_gpa.toFixed(2)}` : ""}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Scholarships &amp; Grants</span><span class="badge badge-green">${s.free_aid_pct}% free</span></div>
+          <div class="kpi-value pos num">${money(s.total_free_aid)}</div>
+          <div class="kpi-meta">Never has to be repaid</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Projected Grad Debt</span><span class="badge badge-amber">${s.avg_loan_apr}% avg</span></div>
+          <div class="kpi-value neg num">${money(s.projected_graduation_debt)}</div>
+          <div class="kpi-meta">Est. ${money(s.est_10yr_monthly_payment)}/mo (10-yr standard)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">${gapIsOwe ? "Total Unfunded Gap" : "Est. Surplus / Refund"}</div>
+          <div class="kpi-value ${gapIsOwe ? "neg" : "pos"} num">${money(Math.abs(s.total_remaining_gap))}</div>
+          <div class="kpi-meta">Out-of-pocket logged: ${money(s.total_out_of_pocket)}</div>
+        </div>
+      </div>
+
+      <div class="grid g-main-side mt-16">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Cost vs. Scholarships &amp; Loans by Semester</div>
+              <div class="card-subtitle">Compare total charges against free aid and borrowed loans</div>
+            </div>
+            <div style="font-size:12px;display:flex;gap:10px">
+              <span style="color:var(--red)">● Cost</span>
+              <span style="color:var(--green)">● Free Aid</span>
+              <span style="color:var(--amber)">● Loans</span>
+            </div>
+          </div>
+          <div class="chart-box">
+            <canvas id="school-bars-chart"></canvas>
+            <div class="chart-tooltip" id="school-bars-tip"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Cost Category Breakdown</div></div>
+          <div class="donut-wrap">
+            <div>${PulseCharts.renderDonutSVG(data.cost_breakdown, 150, "COSTS", PulseCharts.fmtMoney(s.total_degree_cost, true))}</div>
+            <div class="donut-legend">
+              ${
+                data.cost_breakdown.length
+                  ? data.cost_breakdown
+                      .map(
+                        (c, i) => `<div class="legend-item">
+                          <span style="display:flex;align-items:center;gap:6px"><span class="legend-swatch" style="background:${PulseCharts.PALETTE[i % PulseCharts.PALETTE.length]}"></span>${esc(c.label)}</span>
+                          <strong class="num">${c.pct}%</strong>
+                        </div>`
+                      )
+                      .join("")
+                  : `<div class="muted">No costs added yet.</div>`
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Linked Student & Private Loans -->
+      <div class="card mt-16">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Linked Student &amp; Private Loans</div>
+            <div class="card-subtitle">Wraps directly into your Accounts &amp; Debts — sync future disbursements when they hit</div>
+          </div>
+          <button class="link-btn" data-nav="accounts">Manage Loans →</button>
+        </div>
+        ${
+          loans.length
+            ? `<div class="table-wrap">
+                <table>
+                  <thead><tr><th>Loan Account</th><th>Institution</th><th class="right">APR</th><th class="right">Current Balance</th><th class="right">Future Pending</th><th class="right">Projected Total</th><th class="right">Est. 10-Yr/Mo</th><th class="right">Action</th></tr></thead>
+                  <tbody>
+                    ${loans
+                      .map(
+                        (l) => `<tr>
+                          <td><strong>${esc(l.name)}</strong></td>
+                          <td class="secondary">${esc(l.institution || "—")}</td>
+                          <td class="right num">${l.apr}%</td>
+                          <td class="right num neg"><strong>${money(l.current_balance)}</strong></td>
+                          <td class="right num muted">${l.planned_future_disbursements > 0 ? `+${money(l.planned_future_disbursements)}` : "—"}</td>
+                          <td class="right num"><strong>${money(l.projected_total)}</strong></td>
+                          <td class="right num">${money(l.est_10yr_monthly)}/mo</td>
+                          <td class="right"><button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-make-payment="${l.id}">Pay</button></td>
+                        </tr>`
+                      )
+                      .join("")}
+                  </tbody>
+                </table>
+              </div>`
+            : `<div class="muted" style="font-size:13px">No student/private loan accounts yet. Add one under <button class="link-btn" data-nav="accounts">Accounts &amp; Debts</button> to link semester disbursements!</div>`
+        }
+        <div class="muted mt-12" style="font-size:11.5px">💡 Tip: Save tuition &amp; textbook receipts — qualified education expenses may qualify for the <strong>American Opportunity Tax Credit (up to $2,500)</strong> or Lifetime Learning Credit when filing.</div>
+      </div>
+
+      <!-- Semester Filter Pills + Add -->
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0 14px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn ${!selId ? "btn-primary" : "btn-ghost"} btn-sm" data-select-sem="">All Semesters (${semesters.length})</button>
+          ${semesters.map((sem) => `<button class="btn ${String(selId) === String(sem.id) ? "btn-primary" : "btn-ghost"} btn-sm" data-select-sem="${sem.id}">${esc(sem.name)}</button>`).join("")}
+        </div>
+        <button class="btn btn-primary btn-sm" data-action="add-semester">+ Add Semester</button>
+      </div>
+
+      ${
+        shownSems.length
+          ? shownSems.map(semCard).join("")
+          : `<div class="card empty-state">
+              <p>No semesters added yet. Add past, current, or future semesters to plan tuition, scholarships &amp; loans!</p>
+              <button class="btn btn-primary" data-action="add-semester">+ Add Your First Semester</button>
+            </div>`
+      }
+    `;
+  }
+
+  /* =====================================================
+   * 7. IN-DEPTH TAXES PAGE
+   * ===================================================== */
+  function renderTaxes(t) {
+    const owe = t.totals.net_balance_owed > 0;
+    const fedOwe = t.totals.federal_balance_owed > 0;
+    const maxBracketTax = Math.max(1, ...t.federal.brackets.map((b) => b.taxable_in_bracket));
+
+    return `
+      <div class="alert-banner warn mb-16">
+        <div><strong>Tax Year ${t.tax_year} Estimate</strong> • Filing: <strong>${esc(t.filing_status.replace(/_/g, " "))}</strong> • State rate: <strong>${t.state_tax_rate_pct}%</strong>. Combines W-2 paystubs + Walmart Spark Schedule C + IRAs.</div>
+        <button class="btn btn-ghost btn-sm" data-nav="settings">Edit Tax Profile</button>
+      </div>
+
+      <div class="grid g-4">
+        <div class="kpi-card">
+          <div class="kpi-label">${owe ? "Est. Total Balance Owed" : "Est. Total Refund"}</div>
+          <div class="kpi-value ${owe ? "neg" : "pos"} num">${money(Math.abs(t.totals.net_balance_owed))}</div>
+          <div class="kpi-meta">Fed: ${fedOwe ? `owe ${money(t.totals.federal_balance_owed)}` : `refund ${money(Math.abs(t.totals.federal_balance_owed))}`}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Estimated Taxes</div>
+          <div class="kpi-value num">${money(t.totals.total_tax_liability)}</div>
+          <div class="kpi-meta">Effective rate: ${t.totals.effective_tax_rate_pct}% • Marginal: ${t.federal.marginal_rate_pct}%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Self-Employment Tax (Spark)</div>
+          <div class="kpi-value neg num">${money(t.self_employment.total_se_tax)}</div>
+          <div class="kpi-meta">15.3% of 92.35% net profit (${money(t.self_employment.se_taxable_earnings)})</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Spark Set-Aside Target</div>
+          <div class="kpi-value pos num">${t.totals.recommended_spark_set_aside_pct}%</div>
+          <div class="kpi-meta">Save ~${money(t.totals.recommended_spark_set_aside_dollars)} from Spark profit</div>
+        </div>
+      </div>
+
+      <div class="grid g-2 mt-16">
+        <div class="card">
+          <div class="card-header"><div class="card-title">Income → Taxable Income Waterfall</div></div>
+          <div class="list-row"><span class="secondary">W-2 Gross Income (Job)</span><strong class="num">${money(t.income.w2_gross)}</strong></div>
+          <div class="list-row"><span class="secondary">Walmart Spark Gross (1099)</span><strong class="num">${money(t.income.spark_gross)}</strong></div>
+          <div class="list-row"><span class="secondary">Other / Deposit Income</span><strong class="num">${money(t.income.other_income)}</strong></div>
+          <div class="list-row"><span class="secondary">− Spark Best Deduction (${esc(t.spark_deductions.better_method)})</span><strong class="num pos">-${money(t.spark_deductions.applied_deduction)}</strong></div>
+          <div class="list-row"><span class="secondary">− Half of Self-Employment Tax</span><strong class="num pos">-${money(t.self_employment.half_se_deduction)}</strong></div>
+          ${t.federal.traditional_ira_deduction > 0 ? `<div class="list-row"><span class="secondary">− Traditional IRA Deduction</span><strong class="num pos">-${money(t.federal.traditional_ira_deduction)}</strong></div>` : ""}
+          <div class="list-row"><strong>Adjusted Gross Income (AGI)</strong><strong class="num">${money(t.federal.agi)}</strong></div>
+          <div class="list-row"><span class="secondary">− 2026 Standard Deduction</span><strong class="num pos">-${money(t.federal.standard_deduction)}</strong></div>
+          <div class="list-row"><span class="secondary">− QBI Deduction (20% est.)</span><strong class="num pos">-${money(t.federal.qbi_deduction)}</strong></div>
+          <div class="list-row"><strong>Federal Taxable Income</strong><strong class="num pos">${money(t.federal.taxable_income)}</strong></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Spark Deduction Method Comparison</div>
+            <span class="badge badge-green">Saves ${money(t.spark_deductions.savings_vs_other)}</span>
+          </div>
+          <div class="grid g-2 mb-16">
+            <div class="kpi-card" style="background:var(--surface-2);border-color:${t.spark_deductions.better_method === "mileage" ? "var(--green)" : "var(--border)"}">
+              <div class="kpi-label"><span>Standard Mileage</span>${t.spark_deductions.better_method === "mileage" ? '<span class="badge badge-green">BEST</span>' : ""}</div>
+              <div class="kpi-value pos num">${money(t.spark_deductions.mileage_deduction)}</div>
+              <div class="kpi-meta">${t.spark_deductions.mileage.toFixed(0)} mi × IRS 2026 rate</div>
+            </div>
+            <div class="kpi-card" style="background:var(--surface-2);border-color:${t.spark_deductions.better_method === "actual" ? "var(--green)" : "var(--border)"}">
+              <div class="kpi-label"><span>Actual Expenses</span>${t.spark_deductions.better_method === "actual" ? '<span class="badge badge-green">BEST</span>' : ""}</div>
+              <div class="kpi-value num">${money(t.spark_deductions.actual_expenses)}</div>
+              <div class="kpi-meta">Gas ${money(t.spark_deductions.gas_expense)} + Other ${money(t.spark_deductions.other_expenses)}</div>
+            </div>
+          </div>
+
+          <div class="list-row"><span class="secondary">Federal Income Tax</span><strong class="num">${money(t.federal.income_tax)}</strong></div>
+          <div class="list-row"><span class="secondary">Self-Employment Tax (SS + Medicare)</span><strong class="num">${money(t.self_employment.total_se_tax)}</strong></div>
+          <div class="list-row"><span class="secondary">State Income Tax (${t.state_tax_rate_pct}% est.)</span><strong class="num">${money(t.state.estimated_tax)}</strong></div>
+          <div class="list-row"><span class="secondary">Already Paid via W-2 Fed Withholding</span><strong class="num pos">-${money(t.totals.w2_federal_withheld)}</strong></div>
+          <div class="list-row"><span class="secondary">Already Paid via W-2 State Withholding</span><strong class="num pos">-${money(t.totals.w2_state_withheld)}</strong></div>
+          <div class="list-row"><span class="secondary">Transactions Tagged Tax Deductible</span><strong class="num">${money(t.spark_deductions.tagged_tx_deductible)}</strong></div>
+        </div>
+      </div>
+
+      <div class="grid g-2 mt-16">
+        <div class="card">
+          <div class="card-header"><div class="card-title">2026 Federal Tax Brackets Breakdown</div></div>
+          ${t.federal.brackets
+            .map(
+              (b) => `<div class="bracket-row">
+                <span class="badge ${b.filled ? "badge-green" : "badge-neutral"}">${b.rate_pct}%</span>
+                <span class="muted num">${esc(b.range)}</span>
+                <div class="progress-track"><div class="progress-fill" style="width:${b.filled ? Math.max(4, (b.taxable_in_bracket / maxBracketTax) * 100) : 0}%"></div></div>
+                <strong class="num" style="text-align:right">${money(b.tax)}</strong>
+              </div>`
+            )
+            .join("")}
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Quarterly Estimated Tax Schedule</div>
+            <span class="badge badge-blue">IRS Form 1040-ES</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Quarter</th><th>Income Period</th><th>Due Date</th><th class="right">Est. Payment</th></tr></thead>
+              <tbody>
+                ${t.quarterly_schedule
+                  .map(
+                    (q) => `<tr>
+                      <td><strong>${esc(q.quarter)}</strong></td>
+                      <td class="muted">${esc(q.period)}</td>
+                      <td class="num">${esc(q.due_date)}</td>
+                      <td class="right num"><strong>${money(q.amount)}</strong></td>
+                    </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+          <p class="muted mt-12" style="font-size:11.5px">${esc(t.disclaimer)}</p>
+        </div>
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 8. INVESTMENTS & IRAs
+   * ===================================================== */
+  function renderInvestments(data) {
+    const s = data.summary;
+    const ira = data.ira;
+    const ps = data.price_status || {};
+    const isPos = s.unrealized_gain >= 0;
+    const dayPos = (s.day_change || 0) >= 0;
+
+    return `
+      <div class="card-hero mb-16">
+        <div class="card-header" style="margin-bottom:4px;flex-wrap:wrap">
+          <div>
+            <div class="rh-eyebrow">Investments &amp; IRAs • Saved Daily Price History</div>
+            <div class="rh-value" id="inv-hero-val">${money(s.invested_market_value)}</div>
+            <div class="rh-delta" id="inv-hero-delta">
+              <span class="${dayPos ? "pos" : "neg"}">${money(s.day_change || 0, true)} (${pct(s.day_change_pct || 0, true)})</span>
+              <span class="rh-delta-label">1D • ${ps.last_price_date ? `Last snapshot ${esc(ps.last_price_date)}` : "No snapshots yet"}</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-ghost btn-sm" data-action="refresh-prices" title="Pull latest prices from Yahoo Finance (auto-runs once per day)">↻ Refresh Live Prices</button>
+            <button class="btn btn-ghost btn-sm" data-action="log-price-snapshot" title="Log prices & shares manually (e.g. weekly check-in)">+ Log Prices / Shares</button>
+            <button class="btn btn-primary btn-sm" data-action="add-holding">+ Add Position</button>
+          </div>
+        </div>
+        <div class="chart-box"><canvas id="inv-history-chart"></canvas></div>
+      </div>
+
+      <div class="grid g-4">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Investment Accounts</div>
+          <div class="kpi-value num">${money(s.total_account_balance)}</div>
+          <div class="kpi-meta">Holdings: ${money(s.invested_market_value)} • Cash: ${money(s.cash_uninvested)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Unrealized Return</div>
+          <div class="kpi-value num ${isPos ? "pos" : "neg"}">${money(s.unrealized_gain, true)}</div>
+          <div class="kpi-meta">${pct(s.unrealized_gain_pct, true)} vs ${money(s.total_cost_basis)} cost basis</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Est. Annual Dividends</div>
+          <div class="kpi-value pos num">${money(s.estimated_annual_dividends)}</div>
+          <div class="kpi-meta">${s.dividend_yield_pct}% portfolio yield</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>IRA Limit (${ira.tax_year})</span><span class="badge badge-purple">${ira.progress_pct}%</span></div>
+          <div class="kpi-value num">${money(ira.contributed)}</div>
+          <div class="kpi-meta">${money(ira.remaining)} remaining of ${money(ira.limit)}</div>
+          <div class="progress-track mt-12"><div class="progress-fill purple" style="width:${ira.progress_pct}%"></div></div>
+        </div>
+      </div>
+
+      <div class="grid g-main-side mt-16">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Positions &amp; Holdings</div>
+              <div class="card-subtitle">Auto-pulls daily quotes via Yahoo Finance (stocks, ETFs &amp; crypto) • or log manually anytime</div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Symbol</th><th>Account</th><th class="right">Shares</th><th class="right">Avg Cost</th><th class="right">Price</th><th class="right">1D</th><th class="right">Value</th><th class="right">Total Return</th><th></th></tr>
+              </thead>
+              <tbody>
+                ${
+                  data.holdings.length
+                    ? data.holdings
+                        .map((h) => {
+                          const gPos = h.unrealized_gain >= 0;
+                          const dPos = (h.day_change || 0) >= 0;
+                          return `<tr>
+                            <td><strong>${esc(h.symbol)}</strong><div class="list-sub">${esc(h.name)} ${h.price_source === "yahoo" ? `<span class="badge badge-green" style="font-size:9px;padding:1px 5px">live</span>` : ""}</div></td>
+                            <td class="secondary">${esc(h.account_name)}</td>
+                            <td class="right num">${Number(h.shares).toLocaleString("en-US", { maximumFractionDigits: 6 })}</td>
+                            <td class="right num muted">${money(h.avg_cost)}</td>
+                            <td class="right num">${money(h.current_price)}</td>
+                            <td class="right num ${dPos ? "pos" : "neg"}">${money(h.day_change || 0, true)}<div class="list-sub">${pct(h.day_change_pct || 0, true)}</div></td>
+                            <td class="right num"><strong>${money(h.market_value)}</strong></td>
+                            <td class="right num ${gPos ? "pos" : "neg"}"><strong>${money(h.unrealized_gain, true)}</strong><div class="list-sub">${pct(h.unrealized_gain_pct, true)}</div></td>
+                            <td class="right" style="white-space:nowrap">
+                              <button class="link-btn" data-edit-holding="${h.id}">Edit</button>
+                              <span class="muted"> · </span>
+                              <button class="link-btn danger" data-del-holding="${h.id}">Del</button>
+                            </td>
+                          </tr>`;
+                        })
+                        .join("")
+                    : `<tr><td colspan="9" class="empty-state">No positions added yet. Add stocks, ETFs, or IRA holdings to track P&amp;L.</td></tr>`
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid" style="align-content:start">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Asset Allocation</div></div>
+            <div class="donut-wrap">
+              <div>${PulseCharts.renderDonutSVG(data.allocation, 152, "ASSETS", PulseCharts.fmtMoney(s.total_account_balance, true))}</div>
+              <div class="donut-legend">
+                ${data.allocation
+                  .map(
+                    (a, i) => `<div class="legend-item">
+                      <span style="display:flex;align-items:center;gap:6px"><span class="legend-swatch" style="background:${PulseCharts.PALETTE[i % PulseCharts.PALETTE.length]}"></span>${esc(a.label)}</span>
+                      <strong class="num">${a.pct}%</strong>
+                    </div>`
+                  )
+                  .join("")}
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">${ira.tax_year} IRA Contributions</div>
+              <button class="link-btn" data-action="add-ira">+ Log deposit</button>
+            </div>
+            ${
+              ira.contributions.length
+                ? ira.contributions
+                    .map(
+                      (c) => `<div class="list-row">
+                        <div><div class="list-title">${esc(c.contribution_type.toUpperCase())} IRA</div><div class="list-sub">${esc(c.date)} ${c.notes ? `• ${esc(c.notes)}` : ""}</div></div>
+                        <div class="list-right"><strong class="num pos">+${money(c.amount)}</strong><div><button class="link-btn danger" data-del-ira="${c.id}">Del</button></div></div>
+                      </div>`
+                    )
+                    .join("")
+                : `<div class="muted" style="font-size:12.5px">No IRA contributions logged for ${ira.tax_year}.</div>`
+            }
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 9. SETTINGS, RULES, BACKUPS & ADVANCED SERVER
+   * ===================================================== */
+  const OPTIONAL_SECTIONS = [
+    ["metrics", "Metrics & Trends", "Finance", "Multi-chart analytics, savings rate & spending breakdowns"],
+    ["investments", "IRAs & Stocks", "Finance", "Holdings, daily price history, 1D gains/losses & IRA limits"],
+    ["goals", "Goals", "Finance", "Custom savings goals, fun items & target pace calculator"],
+    ["spark", "Walmart Spark", "Income", "Weekly delivery pay, tips, mileage & IRS deduction tracker"],
+    ["paystubs", "Jobs & Paystubs", "Income", "Multiple W-2 jobs, hourly/salary rates & biweekly paystubs"],
+    ["work_schedule", "Work Schedule", "Income", "Shift assignments, repeating schedules & estimated pay"],
+    ["taxes", "Taxes", "Income", "In-depth 2026 federal, SE & state tax estimate"],
+    ["school", "School & Semesters", "School", "Past/future semesters, costs, scholarships & linked loans"],
+    ["assignments", "Assignments", "School", "Homework, exams, priority sorting & per-class checkboxes"],
+    ["vehicles", "Vehicles & Maintenance", "Misc", "Multi-car garage, odometer, repeating maintenance & records"],
+    ["schedule", "Schedule & Upkeep", "Misc", "Long-term chores/renewals & one-time appointments"],
+    ["notes", "Notes", "Misc", "Folders, tags, account-linked notes & reminders"],
+    ["disc_golf", "Disc Golf", "Hobbies", "My Bag, flight numbers, multi-player rounds & metrics"],
+    ["wellness", "Wellness", "Health", "Workouts, streaks, weight, sleep, water, steps & mood trends"],
+    ["running", "Running Log", "Hobbies", "Offline Strava-style runs, GPS import (GPX/TCX), splits, PRs & shoes"],
+    ["calendar", "Calendar Summary", "Footer", "Bottom sidebar button aggregating every date into one calendar"],
+  ];
+
+  function renderSettings(settings, rules, budgets, categories, importLogs, diagnostics, state) {
+    const tab = (state && state.settingsTab) || "general";
+    const diag = diagnostics || {};
+    const tableCounts = diag.table_counts || {};
+    const disabledSet = new Set((settings.disabled_sections || "").split(",").map((x) => x.trim()).filter(Boolean));
+
+    return `
+      <div class="card mb-16">
+        <div class="card-header" style="margin-bottom:0;flex-wrap:wrap">
+          <div class="subtabs">
+            <button class="subtab-btn ${tab === "general" ? "active" : ""}" data-settings-tab="general">General &amp; Goals</button>
+            <button class="subtab-btn ${tab === "sections" ? "active" : ""}" data-settings-tab="sections">Sections / Modules</button>
+            <button class="subtab-btn ${tab === "income" ? "active" : ""}" data-settings-tab="income">Income, Taxes &amp; Stocks</button>
+            <button class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Backups</button>
+            <button class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
+          </div>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.8.0")} • Schema v${esc(diag.schema_version || 7)}</span>
+        </div>
+      </div>
+
+      ${
+        tab === "sections"
+          ? `
+        <div class="card">
+          <div class="card-header" style="flex-wrap:wrap">
+            <div>
+              <div class="card-title">Enable / Disable Sections</div>
+              <div class="card-subtitle">Hide sections you (or a friend!) don't need. <strong>No data is ever deleted</strong> — re-enabling brings everything right back, and core Accounts/Loans stay intact.</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-ghost btn-sm" data-section-preset="all">Enable All</button>
+              <button class="btn btn-ghost btn-sm" data-section-preset="finance_only">Finance Only</button>
+              <button class="btn btn-ghost btn-sm" data-section-preset="student">Finance + School</button>
+            </div>
+          </div>
+          <form id="sections-toggle-form">
+            <div class="grid g-2">
+              ${OPTIONAL_SECTIONS.map(([key, title, grp, desc]) => {
+                const enabled = !disabledSet.has(key);
+                return `<label style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:11px;background:var(--surface-2);border:1px solid ${enabled ? "var(--border)" : "var(--border-subtle)"};cursor:pointer;opacity:${enabled ? "1" : "0.62"}">
+                  <div>
+                    <div style="display:flex;align-items:center;gap:7px">
+                      <strong style="font-size:13.5px">${esc(title)}</strong>
+                      <span class="badge badge-neutral" style="font-size:10px">${esc(grp)}</span>
+                    </div>
+                    <div class="muted" style="font-size:11.5px;margin-top:2px">${esc(desc)}</div>
+                  </div>
+                  <input type="checkbox" class="section-enable-cb" value="${esc(key)}" ${enabled ? "checked" : ""} style="width:18px;height:18px;accent-color:var(--green);margin-top:3px;flex-shrink:0" />
+                </label>`;
+              }).join("")}
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle)">
+              <span class="muted" style="font-size:12px">Core pages (<strong>Complete Overview</strong>, <strong>Finance Dashboard</strong>, <strong>Transactions</strong>, <strong>Accounts &amp; Debts</strong>, and <strong>Settings</strong>) always stay visible.</span>
+              <button type="submit" class="btn btn-primary">Save Visible Sections</button>
+            </div>
+          </form>
+        </div>
+        `
+          : tab === "general"
+          ? `
+        <div class="grid g-2">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Personal Profile, Theme &amp; Alert Thresholds</div></div>
+            <form id="settings-form" class="form-grid">
+              <div class="form-field">
+                <label>Display Name</label>
+                <input name="user_name" value="${esc(settings.user_name || "You")}" />
+              </div>
+              <div class="form-field">
+                <label>Currency Code</label>
+                <input name="currency" value="${esc(settings.currency || "USD")}" />
+              </div>
+              <div class="form-field">
+                <label>Default App Mode</label>
+                <select name="mode">
+                  <option value="basic" ${settings.mode === "basic" ? "selected" : ""}>Basic (Weekly view)</option>
+                  <option value="advanced" ${settings.mode === "advanced" ? "selected" : ""}>Advanced (Full ledger)</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label>Theme</label>
+                <select name="theme">
+                  <option value="dark" ${settings.theme !== "light" ? "selected" : ""}>Dark (Robinhood)</option>
+                  <option value="light" ${settings.theme === "light" ? "selected" : ""}>Light</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label>Weekly Income Goal ($)</label>
+                <input type="number" step="10" name="weekly_income_goal" value="${esc(settings.weekly_income_goal)}" />
+              </div>
+              <div class="form-field">
+                <label>Weekly Spending Target ($)</label>
+                <input type="number" step="10" name="weekly_spending_budget" value="${esc(settings.weekly_spending_budget)}" />
+              </div>
+              <div class="form-field">
+                <label>Emergency Fund Goal ($)</label>
+                <input type="number" step="100" name="emergency_fund_goal" value="${esc(settings.emergency_fund_goal)}" />
+              </div>
+              <div class="form-field">
+                <label>Vehicle "Due Soon" Warning (mi)</label>
+                <input type="number" step="50" name="vehicle_due_soon_miles" value="${esc(settings.vehicle_due_soon_miles || "600")}" />
+              </div>
+              <div class="form-field">
+                <label>Upkeep "Due Soon" Warning (days)</label>
+                <input type="number" step="1" name="upkeep_due_soon_days" value="${esc(settings.upkeep_due_soon_days || "14")}" />
+              </div>
+              <div class="form-field">
+                <label>Preferred Date Format</label>
+                <select name="date_format">
+                  <option value="YYYY-MM-DD" ${settings.date_format === "YYYY-MM-DD" ? "selected" : ""}>YYYY-MM-DD</option>
+                  <option value="MM/DD/YYYY" ${settings.date_format === "MM/DD/YYYY" ? "selected" : ""}>MM/DD/YYYY</option>
+                </select>
+              </div>
+              <div class="form-field full" style="align-items:flex-end">
+                <button type="submit" class="btn btn-primary">Save General Settings</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">Weekly Category Budgets (Basic Mode)</div></div>
+            <form id="budget-add-form" style="display:flex;gap:8px;margin-bottom:12px">
+              <select name="category" style="flex:1">${categories.map((c) => `<option>${esc(c)}</option>`).join("")}</select>
+              <input type="number" step="5" name="weekly_limit" placeholder="$/wk" style="width:95px" required />
+              <button type="submit" class="btn btn-ghost btn-sm">Set</button>
+            </form>
+            ${
+              budgets.length
+                ? budgets
+                    .map(
+                      (b) => `<div class="list-row">
+                        <span>${esc(b.category)}</span>
+                        <span style="display:flex;gap:12px;align-items:center"><strong class="num">${money(b.weekly_limit)}/wk</strong><button class="link-btn danger" data-del-budget="${b.id}">Del</button></span>
+                      </div>`
+                    )
+                    .join("")
+                : `<div class="muted" style="font-size:12.5px">No category budgets set yet.</div>`
+            }
+          </div>
+        </div>
+        `
+          : tab === "income"
+          ? `
+        <div class="card">
+          <div class="card-header"><div class="card-title">Jobs, Walmart Spark, Tax Profile &amp; Stock Auto-Sync</div></div>
+          <form id="settings-form" class="form-grid">
+            <div class="form-field">
+              <label>Default Employer Name</label>
+              <input name="employer_name" value="${esc(settings.employer_name)}" />
+            </div>
+            <div class="form-field">
+              <label>Default Pay Frequency</label>
+              <select name="employer_pay_freq">
+                ${["weekly", "biweekly", "semimonthly", "monthly"].map((f) => `<option value="${f}" ${settings.employer_pay_freq === f ? "selected" : ""}>${f}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Tax Year</label>
+              <input type="number" name="tax_year" value="${esc(settings.tax_year)}" />
+            </div>
+            <div class="form-field">
+              <label>Filing Status</label>
+              <select name="filing_status">
+                <option value="single" ${settings.filing_status === "single" ? "selected" : ""}>Single</option>
+                <option value="married_joint" ${settings.filing_status === "married_joint" ? "selected" : ""}>Married Filing Jointly</option>
+                <option value="head_of_household" ${settings.filing_status === "head_of_household" ? "selected" : ""}>Head of Household</option>
+                <option value="married_separate" ${settings.filing_status === "married_separate" ? "selected" : ""}>Married Filing Separately</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>State Name</label>
+              <input name="state_name" value="${esc(settings.state_name)}" />
+            </div>
+            <div class="form-field">
+              <label>Est. State Income Tax Rate (%)</label>
+              <input type="number" step="0.1" name="state_tax_rate" value="${esc(settings.state_tax_rate)}" />
+            </div>
+            <div class="form-field">
+              <label>Mileage Deduction Rate Mode</label>
+              <select name="mileage_rate_mode">
+                <option value="irs_2026_split" ${settings.mileage_rate_mode === "irs_2026_split" ? "selected" : ""}>IRS 2026 Split (72.5¢ / 76¢)</option>
+                <option value="custom" ${settings.mileage_rate_mode === "custom" ? "selected" : ""}>Custom flat rate</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Custom Mileage Rate ($/mi)</label>
+              <input type="number" step="0.005" name="mileage_rate_custom" value="${esc(settings.mileage_rate_custom)}" />
+            </div>
+            <div class="form-field">
+              <label>Spark Tax Set-Aside (%)</label>
+              <input type="number" step="1" name="tax_savings_pct_spark" value="${esc(settings.tax_savings_pct_spark)}" />
+            </div>
+            <div class="form-field">
+              <label>Annual IRA Limit ($)</label>
+              <input type="number" step="100" name="ira_annual_limit" value="${esc(settings.ira_annual_limit)}" />
+            </div>
+            <div class="form-field">
+              <label class="checkbox-row"><input type="checkbox" name="age_50_plus" ${settings.age_50_plus === "true" ? "checked" : ""} /> Age 50+ IRA catch-up limit (\$8,600)</label>
+            </div>
+            <div class="form-field">
+              <label class="checkbox-row"><input type="checkbox" name="auto_fetch_stock_prices" ${settings.auto_fetch_stock_prices !== "false" ? "checked" : ""} /> Auto-fetch stock/crypto prices once/day</label>
+            </div>
+            <div class="form-field">
+              <label class="checkbox-row"><input type="checkbox" name="auto_log_spark_tx" ${settings.auto_log_spark_tx !== "false" ? "checked" : ""} /> Default: auto-log Spark payouts to ledger</label>
+            </div>
+            <div class="form-field">
+              <label class="checkbox-row"><input type="checkbox" name="auto_log_paystub_tx" ${settings.auto_log_paystub_tx !== "false" ? "checked" : ""} /> Default: auto-log paystubs to ledger</label>
+            </div>
+            <div class="form-field full" style="align-items:flex-end">
+              <button type="submit" class="btn btn-primary">Save Income &amp; Tax Settings</button>
+            </div>
+          </form>
+        </div>
+        `
+          : tab === "rules"
+          ? `
+        <div class="card mb-16">
+          <div class="card-header"><div class="card-title">Cloud Backup &amp; Data Management</div></div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px">
+            <a class="btn btn-primary btn-sm" href="/api/export/backup.json">⇩ Export Full Backup (.json)</a>
+            <button class="btn btn-ghost btn-sm" id="btn-restore-backup">⇪ Restore Backup (.json)</button>
+            <input type="file" id="restore-backup-input" accept=".json" class="hidden" />
+            <a class="btn btn-ghost btn-sm" href="/api/export/transactions.csv">⇩ Export Transactions CSV</a>
+          </div>
+          <div class="muted mt-12" style="font-size:12px">Your <code>.json</code> backup saves <strong>all 26 tables</strong> (settings, accounts, jobs, goals, school, notes, vehicles, upkeep, appointments, Spark logs, paystubs, stock price history, transactions, rules &amp; budgets).</div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle)">
+            <button class="btn btn-ghost btn-sm" id="btn-load-demo">↻ Load Sample Data</button>
+            <button class="btn btn-danger btn-sm" id="btn-wipe-data">✕ Clear All Data &amp; Start Fresh</button>
+          </div>
+        </div>
+
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Auto-Categorization Rules (for File Imports)</div>
+              <div class="card-subtitle">When an imported transaction contains a keyword, the tracker auto-assigns the category &amp; tax flag</div>
+            </div>
+          </div>
+          <form id="rule-add-form" class="filter-bar">
+            <input name="pattern" placeholder="Keyword (e.g. maverik, costco)" required />
+            <select name="category">${categories.map((c) => `<option>${esc(c)}</option>`).join("")}</select>
+            <select name="tx_type">
+              <option value="">Auto type from +/-</option>
+              <option value="expense">expense</option>
+              <option value="income">income</option>
+              <option value="payment">payment</option>
+              <option value="investment">investment</option>
+            </select>
+            <label class="checkbox-row"><input type="checkbox" name="is_tax_deductible" /> Tax deductible</label>
+            <button type="submit" class="btn btn-primary btn-sm">+ Add Rule</button>
+          </form>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Keyword</th><th>Category</th><th>Type Override</th><th>Tax Ded.</th><th></th></tr></thead>
+              <tbody>
+                ${rules
+                  .map(
+                    (r) => `<tr>
+                      <td><code>${esc(r.pattern)}</code></td>
+                      <td><span class="badge badge-neutral">${esc(r.category)}</span></td>
+                      <td class="muted">${esc(r.tx_type || "auto")}</td>
+                      <td>${r.is_tax_deductible ? '<span class="badge badge-amber">Yes</span>' : "—"}</td>
+                      <td class="right"><button class="link-btn danger" data-del-rule="${r.id}">Del</button></td>
+                    </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Recent File Import Logs</div></div>
+          ${
+            importLogs && importLogs.length
+              ? `<div class="table-wrap"><table>
+                  <thead><tr><th>When</th><th>File</th><th>Format</th><th>Account</th><th class="right">Imported</th><th class="right">Skipped</th></tr></thead>
+                  <tbody>
+                    ${importLogs.map((l) => `<tr>
+                      <td class="muted num">${esc((l.created_at || "").slice(0, 16))}</td>
+                      <td><strong>${esc(l.filename)}</strong></td>
+                      <td><span class="badge badge-blue">${esc(l.format)}</span></td>
+                      <td class="secondary">${esc(l.account_name || "—")}</td>
+                      <td class="right num pos">${l.imported_count}</td>
+                      <td class="right num muted">${l.skipped_duplicates}</td>
+                    </tr>`).join("")}
+                  </tbody>
+                </table></div>`
+              : `<div class="muted" style="font-size:12.5px">No CSV/OFX/JSON imports run yet.</div>`
+          }
+        </div>
+        `
+          : `
+        <!-- ADVANCED & SERVER TAB -->
+        <div class="grid g-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Server Control &amp; Diagnostics</div>
+                <div class="card-subtitle">Restart cleanly after edits or check local SQLite health</div>
+              </div>
+              <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
+            </div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.6.0")} (schema v${esc(diag.schema_version || 6)})</strong></div>
+            <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
+            <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
+            <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
+            <div class="list-row"><span class="secondary">Database Path</span><code style="font-size:11px;word-break:break-all">${esc(diag.db_path || "")}</code></div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px">
+              <a class="btn btn-ghost btn-sm" href="/api/system/log">⇩ Download Log</a>
+              <button class="btn btn-ghost btn-sm" id="btn-reset-settings">↺ Reset Default Settings</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Safe Drop-In ZIP Updater</div>
+                <div class="card-subtitle">Updates app code from <code>pulse-finance-portable.zip</code> without touching your data!</div>
+              </div>
+            </div>
+            <div class="dropzone" id="update-dropzone" style="padding:20px">
+              <div style="font-size:24px;margin-bottom:4px">⇪</div>
+              <div style="font-weight:700">Drop new Dylan's super awesome amazing tracker .zip here</div>
+              <div class="muted" style="font-size:12px;margin-top:3px">Automatically skips <code>data/</code>, <code>*.db</code>, and <code>*.log</code> — then offers a 1-click restart</div>
+              <input type="file" id="update-zip-input" accept=".zip" class="hidden" />
+            </div>
+            <div class="muted mt-12" style="font-size:11.5px">
+              Tip: Always grab a quick <strong>Export Full Backup (.json)</strong> before major updates. You can also update manually by copying everything <em>except</em> the <code>data/</code> folder over your existing directory.
+            </div>
+          </div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-header"><div class="card-title">Database Table Row Counts</div></div>
+          <div class="grid g-4" style="gap:8px">
+            ${Object.entries(tableCounts)
+              .map(
+                ([tbl, cnt]) => `<div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:9px;padding:8px 11px;display:flex;justify-content:space-between;font-size:12px">
+                  <span class="muted">${esc(tbl)}</span>
+                  <strong class="num">${cnt}</strong>
+                </div>`
+              )
+              .join("")}
+          </div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-header">
+            <div class="card-title">All Preference Keys (Safe Key/Value Editor)</div>
+            <span class="muted" style="font-size:11.5px">Only safe app settings — cannot modify tables or records</span>
+          </div>
+          <form id="advanced-settings-form" class="form-grid">
+            ${Object.entries(settings)
+              .filter(([k]) => k !== "is_demo_active")
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(
+                ([k, v]) => `<div class="form-field">
+                  <label><code>${esc(k)}</code></label>
+                  <input name="${esc(k)}" value="${esc(v)}" />
+                </div>`
+              )
+              .join("")}
+            <div class="form-field full" style="align-items:flex-end">
+              <button type="submit" class="btn btn-primary btn-sm">Apply Advanced Settings</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-header"><div class="card-title">Recent Server Log (<code>data/pulse-finance.log</code>)</div></div>
+          <pre style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;font-family:var(--mono);font-size:11.5px;max-height:220px;overflow:auto;white-space:pre-wrap;color:var(--text-secondary)">${esc(diag.log_tail || "No log output yet.")}</pre>
+        </div>
+        `
+      }
+    `;
+  }
+
+  /* =====================================================
+   * 10. NOTES (Folders, Account Tags & Simple Editor)
+   * ===================================================== */
+  function renderNotes(data, accounts, state) {
+    const folders = data.folders || [];
+    const notes = data.notes || [];
+    const selFolder = state.notesFolder || "";
+    const selAcc = state.notesAccount || "";
+    const activeId = state.activeNoteId;
+    const activeNote = notes.find((n) => String(n.id) === String(activeId)) || notes[0] || null;
+
+    return `
+      <div class="grid" style="grid-template-columns:220px minmax(260px, 340px) minmax(0, 1fr);align-items:start">
+        <!-- Folders Column -->
+        <div class="card" style="padding:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <strong style="font-size:13px">Folders</strong>
+            <button class="link-btn" data-action="add-note-folder">+ New</button>
+          </div>
+          <button class="nav-item ${!selFolder ? "active" : ""}" data-note-folder="" style="padding:7px 9px">
+            <span>All Notes</span>
+            <span class="badge badge-neutral" style="margin-left:auto">${data.total_count}</span>
+          </button>
+          <button class="nav-item ${selFolder === "unfiled" ? "active" : ""}" data-note-folder="unfiled" style="padding:7px 9px">
+            <span>Unfiled</span>
+            <span class="badge badge-neutral" style="margin-left:auto">${data.unfiled_count}</span>
+          </button>
+          <div style="margin:6px 0;border-top:1px solid var(--border-subtle)"></div>
+          ${folders
+            .map(
+              (f) => `<div style="display:flex;align-items:center;gap:4px">
+                <button class="nav-item ${String(selFolder) === String(f.id) ? "active" : ""}" data-note-folder="${f.id}" style="padding:7px 9px;flex:1">
+                  <span style="width:8px;height:8px;border-radius:50%;background:${esc(f.color || "#3b82f6")};flex-shrink:0"></span>
+                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</span>
+                  <span class="badge badge-neutral" style="margin-left:auto">${f.count}</span>
+                </button>
+                <button class="link-btn danger" data-del-note-folder="${f.id}" title="Delete folder" style="padding:0 4px">×</button>
+              </div>`
+            )
+            .join("")}
+
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle)">
+            <label style="font-size:11px;font-weight:600;color:var(--text-muted);display:block;margin-bottom:5px">Filter by Account</label>
+            <select id="notes-account-filter" style="width:100%">
+              <option value="">All accounts</option>
+              ${accounts.map((a) => `<option value="${a.id}" ${String(selAcc) === String(a.id) ? "selected" : ""}>${esc(a.name)}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+
+        <!-- Notes List Column -->
+        <div class="card" style="padding:14px">
+          <div style="display:flex;gap:8px;margin-bottom:10px">
+            <input type="text" id="notes-search" placeholder="Search notes..." value="${esc(state.notesSearch || "")}" style="flex:1;min-width:0" />
+            <button class="btn btn-primary btn-sm" data-action="add-note">+ Note</button>
+          </div>
+          ${
+            notes.length
+              ? notes
+                  .map((n) => {
+                    const isAct = activeNote && n.id === activeNote.id;
+                    const snippet = (n.content || "").replace(/\s+/g, " ").trim().slice(0, 75);
+                    return `<div data-select-note="${n.id}" style="padding:10px 11px;border-radius:10px;margin-bottom:6px;cursor:pointer;border:1px solid ${isAct ? "var(--green)" : "var(--border-subtle)"};background:${isAct ? "var(--surface-2)" : "transparent"}">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                        <strong style="font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${n.is_pinned ? "📌 " : ""}${esc(n.title)}</strong>
+                      </div>
+                      ${snippet ? `<div class="muted" style="font-size:11.5px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(snippet)}</div>` : ""}
+                      <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px">
+                        ${n.folder_name ? `<span class="badge badge-neutral" style="font-size:10px">${esc(n.folder_name)}</span>` : ""}
+                        ${n.account_name ? `<span class="badge badge-blue" style="font-size:10px">＠ ${esc(n.account_name)}</span>` : ""}
+                      </div>
+                    </div>`;
+                  })
+                  .join("")
+              : `<div class="empty-state" style="padding:26px 10px"><p>No notes found.</p><button class="btn btn-primary btn-sm" data-action="add-note">+ Create Note</button></div>`
+          }
+        </div>
+
+        <!-- Note Editor Column -->
+        <div class="card">
+          ${
+            activeNote
+              ? `<form id="note-editor-form">
+                  <input type="hidden" name="id" value="${activeNote.id}" />
+                  <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px">
+                    <input name="title" value="${esc(activeNote.title)}" style="flex:1;font-size:17px;font-weight:700;padding:8px 12px" placeholder="Note title" required />
+                    <label class="checkbox-row" style="white-space:nowrap"><input type="checkbox" name="is_pinned" ${activeNote.is_pinned ? "checked" : ""} /> Pin</label>
+                  </div>
+                  <div class="grid g-3 mb-12">
+                    <div class="form-field">
+                      <label>Folder</label>
+                      <select name="folder_id">
+                        <option value="">Unfiled</option>
+                        ${folders.map((f) => `<option value="${f.id}" ${String(activeNote.folder_id) === String(f.id) ? "selected" : ""}>${esc(f.name)}</option>`).join("")}
+                      </select>
+                    </div>
+                    <div class="form-field">
+                      <label>Tag Account (optional)</label>
+                      <select name="linked_account_id">
+                        <option value="">— None —</option>
+                        ${accounts.map((a) => `<option value="${a.id}" ${String(activeNote.linked_account_id) === String(a.id) ? "selected" : ""}>${esc(a.name)}</option>`).join("")}
+                      </select>
+                    </div>
+                    <div class="form-field">
+                      <label>Tags (comma-separated)</label>
+                      <input name="tags" value="${esc(activeNote.tags || "")}" placeholder="taxes, spark, reminder" />
+                    </div>
+                  </div>
+                  <div class="form-field">
+                    <textarea name="content" rows="13" style="width:100%;resize:vertical;line-height:1.55;font-size:13.5px;padding:12px" placeholder="Write anything... checklists, reminders, passwords-free notes, account call logs...">${esc(activeNote.content || "")}</textarea>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle)">
+                    <span class="muted" style="font-size:11.5px">Updated ${esc((activeNote.updated_at || "").slice(0, 16))}</span>
+                    <div style="display:flex;gap:8px">
+                      <button type="button" class="btn btn-danger btn-sm" data-del-note="${activeNote.id}">Delete</button>
+                      <button type="submit" class="btn btn-primary btn-sm">Save Note</button>
+                    </div>
+                  </div>
+                </form>`
+              : `<div class="empty-state" style="padding:60px 20px"><p>Select a note or create a new one.</p><button class="btn btn-primary" data-action="add-note">+ New Note</button></div>`
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 11. VEHICLES / CAR OVERVIEW (AutoZone-style Garage)
+   * ===================================================== */
+  function renderVehicles(data, state) {
+    const vehicles = data.vehicles || [];
+    const s = data.summary;
+    const selId = state.selectedVehicleId;
+    const activeV = vehicles.find((v) => String(v.id) === String(selId)) || vehicles[0] || null;
+    const vTab = state.vehicleTab || "maintenance";
+
+    const statusBadge = (st) => {
+      if (st === "overdue") return `<span class="badge badge-red">Overdue</span>`;
+      if (st === "due_soon") return `<span class="badge badge-amber">Due Soon</span>`;
+      return `<span class="badge badge-green">OK</span>`;
+    };
+
+    const recSearch = (state.vehicleRecSearch || "").toLowerCase();
+    const recCat = state.vehicleRecCat || "";
+    const filteredRecords = activeV
+      ? (activeV.records || []).filter((r) => {
+          if (recCat && r.category !== recCat) return false;
+          if (recSearch) {
+            const hay = `${r.title} ${r.shop_or_store} ${r.part_numbers} ${r.warranty_info} ${r.notes}`.toLowerCase();
+            if (!hay.includes(recSearch)) return false;
+          }
+          return true;
+        })
+      : [];
+
+    return `
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label">Garage Vehicles</div>
+          <div class="kpi-value num">${s.vehicle_count}</div>
+          <div class="kpi-meta">${activeV ? `Active: ${esc(activeV.name)}` : "Add your first car"}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Overdue Maintenance</div>
+          <div class="kpi-value ${s.overdue_count > 0 ? "neg" : "pos"} num">${s.overdue_count}</div>
+          <div class="kpi-meta">${s.due_soon_count} due soon</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">${activeV ? `${esc(activeV.name)} Odometer` : "Odometer"}</div>
+          <div class="kpi-value num">${activeV ? Number(activeV.odometer).toLocaleString("en-US") : "0"} <span style="font-size:13px;color:var(--text-muted)">mi</span></div>
+          <div class="kpi-meta">${activeV ? `<button class="link-btn" data-update-odo="${activeV.id}">Update odometer →</button>` : "—"}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Logged Spend</div>
+          <div class="kpi-value num">${money(activeV ? activeV.total_spent : s.total_spent)}</div>
+          <div class="kpi-meta">${activeV && activeV.cost_per_mile > 0 ? `${money(activeV.cost_per_mile)}/mi tracked` : "All records & parts"}</div>
+        </div>
+      </div>
+
+      <!-- Vehicle Selector Cards -->
+      <div class="card mb-16">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Your Garage (${vehicles.length})</div>
+            <div class="card-subtitle">Track multiple vehicles, repeating maintenance &amp; AutoZone-style service records</div>
+          </div>
+          <button class="btn btn-primary btn-sm" data-action="add-vehicle">+ Add Vehicle</button>
+        </div>
+        <div class="grid g-3">
+          ${
+            vehicles.length
+              ? vehicles
+                  .map((v) => {
+                    const isSel = activeV && v.id === activeV.id;
+                    return `<div class="card" style="padding:14px;background:var(--surface-2);border-color:${isSel ? "var(--green)" : "var(--border)"};cursor:pointer" data-select-vehicle="${v.id}">
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                        <div>
+                          <div style="font-weight:700;font-size:15px">🚗 ${esc(v.name)}</div>
+                          <div class="list-sub">${esc([v.year, v.make, v.model, v.trim].filter(Boolean).join(" ") || "Vehicle")}</div>
+                        </div>
+                        <div style="white-space:nowrap">
+                          <button class="link-btn" data-edit-vehicle="${v.id}">Edit</button>
+                          <span class="muted"> · </span>
+                          <button class="link-btn danger" data-del-vehicle="${v.id}">Del</button>
+                        </div>
+                      </div>
+                      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:8px;border-top:1px solid var(--border);font-size:12px">
+                        <span class="num"><strong>${Number(v.odometer).toLocaleString("en-US")}</strong> mi</span>
+                        <div style="display:flex;gap:5px">
+                          ${v.overdue_count > 0 ? `<span class="badge badge-red">${v.overdue_count} overdue</span>` : ""}
+                          ${v.due_soon_count > 0 ? `<span class="badge badge-amber">${v.due_soon_count} soon</span>` : ""}
+                          ${v.overdue_count === 0 && v.due_soon_count === 0 ? `<span class="badge badge-green">All OK</span>` : ""}
+                        </div>
+                      </div>
+                    </div>`;
+                  })
+                  .join("")
+              : `<div class="muted" style="grid-column:1/-1;padding:12px 0">No vehicles added yet. Click <strong>+ Add Vehicle</strong> to start tracking maintenance &amp; records!</div>`
+          }
+        </div>
+      </div>
+
+      ${
+        activeV
+          ? `
+        <!-- Specs & Sub-tabs -->
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap">
+            <div class="subtabs">
+              <button class="subtab-btn ${vTab === "maintenance" ? "active" : ""}" data-veh-tab="maintenance">Overview &amp; Maintenance (${activeV.maintenance.length})</button>
+              <button class="subtab-btn ${vTab === "records" ? "active" : ""}" data-veh-tab="records">Service Records (${activeV.records.length})</button>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-ghost btn-sm" data-update-odo="${activeV.id}">↻ Update Odometer</button>
+              <button class="btn btn-ghost btn-sm" data-add-maint="${activeV.id}">+ Maintenance Item</button>
+              <button class="btn btn-primary btn-sm" data-add-vrec="${activeV.id}">+ Add Record / Part</button>
+            </div>
+          </div>
+
+          ${
+            vTab === "maintenance"
+              ? `
+            <!-- Vehicle Spec Grid -->
+            <div class="grid g-4 mb-16" style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px;font-size:12.5px">
+              <div><div class="muted">Year / Make / Model</div><strong>${esc([activeV.year, activeV.make, activeV.model, activeV.trim].filter(Boolean).join(" ") || "—")}</strong></div>
+              <div><div class="muted">VIN</div><strong class="num" style="font-size:11.5px">${esc(activeV.vin || "—")}</strong></div>
+              <div><div class="muted">License Plate / Color</div><strong>${esc(activeV.license_plate || "—")} ${activeV.color ? `• ${esc(activeV.color)}` : ""}</strong></div>
+              <div><div class="muted">Fuel Type</div><strong>${esc(activeV.fuel_type || "—")}</strong></div>
+              <div><div class="muted">Oil Spec</div><strong>${esc(activeV.oil_spec || "—")}</strong></div>
+              <div><div class="muted">Tire Size</div><strong>${esc(activeV.tire_size || "—")}</strong></div>
+              <div><div class="muted">Reg. / Inspection Due</div><strong>${esc(activeV.registration_due || "—")}${activeV.inspection_due && activeV.inspection_due !== activeV.registration_due ? ` / ${esc(activeV.inspection_due)}` : ""}</strong></div>
+              <div>
+                <div class="muted">Linked Car Loan</div>
+                ${activeV.linked_loan_name ? `<strong class="neg num">${esc(activeV.linked_loan_name)} (${money(activeV.linked_loan_balance)})</strong> <button class="link-btn" data-make-payment="${activeV.linked_loan_id}">Pay</button>` : `<span class="muted">None</span>`}
+              </div>
+            </div>
+
+            <!-- Repeating Maintenance Checklist -->
+            <div class="card-title mb-12">Repeating Maintenance Schedule</div>
+            <div class="grid g-2">
+              ${
+                activeV.maintenance.length
+                  ? activeV.maintenance
+                      .map((m) => {
+                        const intTxt = [m.interval_miles ? `every ${Number(m.interval_miles).toLocaleString()} mi` : "", m.interval_months ? `every ${m.interval_months} mo` : ""].filter(Boolean).join(" or ");
+                        const leftTxt = [
+                          m.miles_left !== null ? (m.miles_left <= 0 ? `${Math.abs(m.miles_left).toLocaleString()} mi overdue` : `${m.miles_left.toLocaleString()} mi left (at ${m.next_due_miles.toLocaleString()})`) : "",
+                          m.days_left !== null ? (m.days_left <= 0 ? `${Math.abs(m.days_left)}d overdue` : `${m.days_left}d left (${m.next_due_date})`) : "",
+                        ].filter(Boolean).join(" • ");
+                        return `<div class="card" style="padding:14px;background:var(--surface-2);border-color:${m.status === "overdue" ? "var(--red)" : m.status === "due_soon" ? "var(--amber)" : "var(--border)"}">
+                          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                            <div>
+                              <div style="display:flex;align-items:center;gap:7px">
+                                <strong style="font-size:14px">${esc(m.name)}</strong>
+                                ${statusBadge(m.status)}
+                              </div>
+                              <div class="list-sub">${esc(m.category)} • ${intTxt || "manual"}</div>
+                            </div>
+                            <div style="display:flex;gap:8px;align-items:center;white-space:nowrap">
+                              <button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-complete-maint="${m.id}">✓ Check Off</button>
+                              <button class="link-btn danger" data-del-maint="${m.id}">×</button>
+                            </div>
+                          </div>
+                          <div class="progress-track mt-12">
+                            <div class="progress-fill ${m.status === "overdue" ? "danger" : m.status === "due_soon" ? "warn" : ""}" style="width:${m.progress_pct}%"></div>
+                          </div>
+                          <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-top:6px;gap:8px;flex-wrap:wrap">
+                            <span class="${m.status === "overdue" ? "neg" : m.status === "due_soon" ? "" : "muted"}">${leftTxt || "No due calculation"}</span>
+                            <span class="muted">Last: ${esc(m.last_done_date || "—")}${m.last_done_miles !== null ? ` @ ${Number(m.last_done_miles).toLocaleString()} mi` : ""}</span>
+                          </div>
+                          ${m.notes ? `<div class="list-sub mt-12" style="margin-top:6px">${esc(m.notes)}</div>` : ""}
+                        </div>`;
+                      })
+                      .join("")
+                  : `<div class="muted" style="grid-column:1/-1;padding:18px 0">No repeating maintenance items yet. Add Oil Change, Tire Rotation, Filters, etc.!</div>`
+              }
+            </div>
+
+            <!-- Odometer History -->
+            <div class="mt-20" style="padding-top:14px;border-top:1px solid var(--border-subtle)">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                <strong style="font-size:13px">Recent Odometer Log</strong>
+                <button class="link-btn" data-update-odo="${activeV.id}">+ Log Reading</button>
+              </div>
+              ${
+                activeV.odometer_logs.length
+                  ? `<div style="display:flex;flex-wrap:wrap;gap:8px">
+                      ${activeV.odometer_logs.slice(0, 8).map((o) => `<div style="background:var(--surface-2);border:1px solid var(--border);border-radius:9px;padding:6px 10px;font-size:12px">
+                        <strong class="num">${Number(o.odometer).toLocaleString()} mi</strong>
+                        <span class="muted"> • ${esc(o.date)}</span>
+                        ${o.notes ? `<span class="secondary"> (${esc(o.notes)})</span>` : ""}
+                      </div>`).join("")}
+                    </div>`
+                  : `<div class="muted" style="font-size:12px">No odometer history yet.</div>`
+              }
+            </div>
+            `
+              : `
+            <!-- AutoZone-style Service & Parts Records -->
+            <div class="filter-bar">
+              <input type="text" id="vrec-search" placeholder="Search title, part #, shop, warranty..." value="${esc(state.vehicleRecSearch || "")}" style="flex:1;min-width:200px" />
+              <select id="vrec-cat">
+                <option value="">All categories</option>
+                ${["oil_change", "repair", "part_purchase", "tires", "brakes", "battery", "fluids", "filters", "body_paint", "recall", "registration", "insurance", "inspection", "wash_detail", "other"].map((c) => `<option value="${c}" ${recCat === c ? "selected" : ""}>${c.replace(/_/g, " ")}</option>`).join("")}
+              </select>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Date</th><th>Record / Part</th><th>Category</th><th>Shop / Store</th><th>Part # / Warranty</th><th class="right">Miles</th><th class="right">Cost</th><th></th></tr></thead>
+                <tbody>
+                  ${
+                    filteredRecords.length
+                      ? filteredRecords
+                          .map(
+                            (r) => `<tr>
+                              <td class="muted num">${esc(r.date)}</td>
+                              <td><strong>${esc(r.title)}</strong>${r.notes ? `<div class="list-sub">${esc(r.notes)}</div>` : ""}</td>
+                              <td><span class="badge badge-neutral">${esc(r.category.replace(/_/g, " "))}</span></td>
+                              <td class="secondary">${esc(r.shop_or_store || "—")}</td>
+                              <td style="font-size:11.5px">
+                                ${r.part_numbers ? `<div><code>${esc(r.part_numbers)}</code></div>` : ""}
+                                ${r.warranty_info ? `<span class="badge badge-blue">${esc(r.warranty_info)}</span>` : ""}
+                                ${!r.part_numbers && !r.warranty_info ? "—" : ""}
+                              </td>
+                              <td class="right num muted">${r.odometer ? Number(r.odometer).toLocaleString() : "—"}</td>
+                              <td class="right num"><strong>${money(r.cost)}</strong></td>
+                              <td class="right"><button class="link-btn danger" data-del-vrec="${r.id}">×</button></td>
+                            </tr>`
+                          )
+                          .join("")
+                      : `<tr><td colspan="8" class="empty-state">No service records match. Add parts, repairs, oil changes, warranties, registrations — anything!</td></tr>`
+                  }
+                </tbody>
+              </table>
+            </div>
+            `
+          }
+        </div>
+        `
+          : ""
+      }
+    `;
+  }
+
+  /* =====================================================
+   * 12. SCHEDULE & UPKEEP (Recurring Tasks + Appointments)
+   * ===================================================== */
+  function renderSchedule(data, state) {
+    const s = data.summary;
+    const upkeep = data.upkeep || [];
+    const upcoming = data.upcoming_appointments || [];
+    const past = data.past_appointments || [];
+    const tab = state.scheduleTab || "upkeep";
+
+    const upBadge = (st) => {
+      if (st === "overdue") return `<span class="badge badge-red">Overdue</span>`;
+      if (st === "due_soon") return `<span class="badge badge-amber">Due Soon</span>`;
+      return `<span class="badge badge-green">On Track</span>`;
+    };
+
+    const daysLabel = (d) => {
+      if (d === 0) return `<span class="badge badge-red">Today</span>`;
+      if (d === 1) return `<span class="badge badge-amber">Tomorrow</span>`;
+      if (d < 0) return `<span class="badge badge-neutral">${Math.abs(d)}d ago</span>`;
+      return `<span class="badge badge-blue">In ${d}d</span>`;
+    };
+
+    return `
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label">Overdue Upkeep</div>
+          <div class="kpi-value ${s.overdue_upkeep > 0 ? "neg" : "pos"} num">${s.overdue_upkeep}</div>
+          <div class="kpi-meta">${s.due_soon_upkeep} due soon</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Recurring Items</div>
+          <div class="kpi-value num">${s.upkeep_count}</div>
+          <div class="kpi-meta">Deep cleaning, renewals, health &amp; more</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Upcoming Appointments</div>
+          <div class="kpi-value num">${s.upcoming_appointments}</div>
+          <div class="kpi-meta">${s.appointments_next_7d} in the next 7 days</div>
+        </div>
+        <div class="kpi-card" style="justify-content:center;gap:6px">
+          <button class="btn btn-primary btn-sm" data-action="add-upkeep">+ Recurring Upkeep</button>
+          <button class="btn btn-ghost btn-sm" data-action="add-appointment">+ Appointment</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header" style="flex-wrap:wrap">
+          <div class="subtabs">
+            <button class="subtab-btn ${tab === "upkeep" ? "active" : ""}" data-sched-tab="upkeep">Recurring Upkeep (${upkeep.length})</button>
+            <button class="subtab-btn ${tab === "appointments" ? "active" : ""}" data-sched-tab="appointments">Appointments (${upcoming.length})</button>
+          </div>
+          <button class="btn btn-primary btn-sm" data-action="${tab === "upkeep" ? "add-upkeep" : "add-appointment"}">
+            ${tab === "upkeep" ? "+ Add Upkeep Item" : "+ Add Appointment"}
+          </button>
+        </div>
+
+        ${
+          tab === "upkeep"
+            ? `
+          <div class="grid g-2">
+            ${
+              upkeep.length
+                ? upkeep
+                    .map(
+                      (u) => `<div class="card" style="padding:14px;background:var(--surface-2);border-color:${u.status === "overdue" ? "var(--red)" : u.status === "due_soon" ? "var(--amber)" : "var(--border)"}">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                          <div>
+                            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+                              <strong style="font-size:14px">${esc(u.title)}</strong>
+                              ${upBadge(u.status)}
+                            </div>
+                            <div class="list-sub">${esc(u.category)} • ${esc(u.interval_label)}${u.est_cost > 0 ? ` • ~${money(u.est_cost)}` : ""}</div>
+                          </div>
+                          <div style="display:flex;gap:8px;align-items:center;white-space:nowrap">
+                            <button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-complete-upkeep="${u.id}">✓ Done</button>
+                            <button class="link-btn danger" data-del-upkeep="${u.id}">×</button>
+                          </div>
+                        </div>
+                        <div class="progress-track mt-12">
+                          <div class="progress-fill ${u.status === "overdue" ? "danger" : u.status === "due_soon" ? "warn" : ""}" style="width:${u.progress_pct}%"></div>
+                        </div>
+                        <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-top:6px;flex-wrap:wrap;gap:6px">
+                          <span class="${u.days_left < 0 ? "neg" : u.status === "due_soon" ? "" : "muted"}">
+                            ${u.days_left < 0 ? `${Math.abs(u.days_left)}d overdue` : u.days_left === 0 ? "Due today" : `Due in ${u.days_left}d (${esc(u.next_due_date)})`}
+                          </span>
+                          <span class="muted">Last done: ${esc(u.last_done_date || "—")}</span>
+                        </div>
+                        ${u.notes ? `<div class="list-sub mt-12" style="margin-top:6px">${esc(u.notes)}</div>` : ""}
+                      </div>`
+                    )
+                    .join("")
+                : `<div class="empty-state" style="grid-column:1/-1"><p>No recurring upkeep items yet — add deep cleaning, license renewals, filter swaps, etc.!</p><button class="btn btn-primary btn-sm" data-action="add-upkeep">+ Add Upkeep Item</button></div>`
+            }
+          </div>
+          `
+            : `
+          <div class="card-title mb-12">Upcoming Appointments</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Date</th><th>When</th><th>Appointment</th><th>Category</th><th>Location / Contact</th><th class="right">Actions</th></tr></thead>
+              <tbody>
+                ${
+                  upcoming.length
+                    ? upcoming
+                        .map(
+                          (ap) => `<tr>
+                            <td class="num"><strong>${esc(ap.date)}</strong>${ap.time ? `<div class="list-sub">${esc(ap.time)}</div>` : ""}</td>
+                            <td>${daysLabel(ap.days_until)}</td>
+                            <td><strong>${esc(ap.title)}</strong>${ap.notes ? `<div class="list-sub">${esc(ap.notes)}</div>` : ""}</td>
+                            <td><span class="badge badge-neutral">${esc(ap.category)}</span></td>
+                            <td class="secondary" style="font-size:12px">${esc(ap.location || "—")}${ap.contact_info ? `<div class="list-sub">${esc(ap.contact_info)}</div>` : ""}</td>
+                            <td class="right" style="white-space:nowrap">
+                              <button class="link-btn" data-appt-status="${ap.id}" data-status="completed">Done</button>
+                              <span class="muted"> · </span>
+                              <button class="link-btn danger" data-del-appt="${ap.id}">Del</button>
+                            </td>
+                          </tr>`
+                        )
+                        .join("")
+                    : `<tr><td colspan="6" class="empty-state">No upcoming appointments scheduled.</td></tr>`
+                }
+              </tbody>
+            </table>
+          </div>
+
+          ${
+            past.length
+              ? `<div class="mt-20" style="padding-top:14px;border-top:1px solid var(--border-subtle)">
+                  <div class="card-title mb-12 muted">Past / Completed (${past.length})</div>
+                  <div class="table-wrap">
+                    <table>
+                      <tbody>
+                        ${past
+                          .map(
+                            (ap) => `<tr>
+                              <td class="muted num" style="width:120px">${esc(ap.date)}</td>
+                              <td class="secondary">${esc(ap.title)}</td>
+                              <td><span class="badge badge-neutral">${esc(ap.status)}</span></td>
+                              <td class="muted">${esc(ap.location || "")}</td>
+                              <td class="right"><button class="link-btn danger" data-del-appt="${ap.id}">Del</button></td>
+                            </tr>`
+                          )
+                          .join("")}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>`
+              : ""
+          }
+          `
+        }
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 13. ASSIGNMENTS (Sortable, Per-Class Progress & Check-Off)
+   * ===================================================== */
+  function renderAssignments(data, state) {
+    const s = data.summary;
+    const rows = data.assignments || [];
+    const classes = data.class_stats || [];
+    const f = state.assignFilters;
+    const grouped = state.assignGroupByClass;
+
+    const prioBadge = (p) => {
+      if (p === "high") return `<span class="badge badge-red">High</span>`;
+      if (p === "low") return `<span class="badge badge-neutral">Low</span>`;
+      return `<span class="badge badge-amber">Medium</span>`;
+    };
+
+    const dueLabel = (r) => {
+      if (!r.due_date) return `<span class="muted">No date</span>`;
+      if (r.status === "completed") return `<span class="muted num">${esc(r.due_date)}</span>`;
+      if (r.days_left < 0) return `<strong class="neg num">${esc(r.due_date)}</strong><div class="list-sub neg">${Math.abs(r.days_left)}d overdue</div>`;
+      if (r.days_left === 0) return `<strong class="neg num">Today</strong>${r.due_time ? `<div class="list-sub">${esc(r.due_time)}</div>` : ""}`;
+      if (r.days_left === 1) return `<strong style="color:var(--amber)" class="num">Tomorrow</strong>${r.due_time ? `<div class="list-sub">${esc(r.due_time)}</div>` : ""}`;
+      return `<span class="num">${esc(r.due_date)}</span><div class="list-sub">In ${r.days_left}d${r.due_time ? ` • ${esc(r.due_time)}` : ""}</div>`;
+    };
+
+    const rowHTML = (r) => {
+      const done = r.status === "completed";
+      return `<tr style="${done ? "opacity:0.55" : ""}">
+        <td style="width:36px"><input type="checkbox" ${done ? "checked" : ""} data-toggle-assign="${r.id}" style="width:17px;height:17px;accent-color:var(--green);cursor:pointer" /></td>
+        <td>
+          <strong style="${done ? "text-decoration:line-through" : ""}">${esc(r.title)}</strong>
+          ${r.notes ? `<div class="list-sub">${esc(r.notes)}</div>` : ""}
+        </td>
+        <td><span class="badge badge-blue">${esc(r.course_code)}</span></td>
+        <td><span class="badge badge-neutral">${esc(r.assignment_type)}</span></td>
+        <td>${prioBadge(r.priority)}</td>
+        <td>${dueLabel(r)}</td>
+        <td class="right num muted">${r.weight_pct ? `${r.weight_pct}%` : "—"}${r.est_minutes ? `<div class="list-sub">${r.est_minutes}m</div>` : ""}</td>
+        <td class="right" style="white-space:nowrap">
+          <button class="link-btn" data-edit-assign="${r.id}">Edit</button>
+          <span class="muted"> · </span>
+          <button class="link-btn danger" data-del-assign="${r.id}">Del</button>
+        </td>
+      </tr>`;
+    };
+
+    let bodyHTML = "";
+    if (!rows.length) {
+      bodyHTML = `<div class="empty-state"><p>No matching assignments!</p><button class="btn btn-primary btn-sm" data-action="add-assignment">+ Add Assignment</button></div>`;
+    } else if (grouped) {
+      const byC = {};
+      rows.forEach((r) => {
+        if (!byC[r.course_code]) byC[r.course_code] = { code: r.course_code, name: r.course_name, items: [] };
+        byC[r.course_code].items.push(r);
+      });
+      bodyHTML = Object.values(byC)
+        .sort((a, b) => a.code.localeCompare(b.code))
+        .map((grp) => {
+          const st = classes.find((c) => c.code === grp.code) || { done: 0, total: grp.items.length, pct: 0 };
+          return `<div style="margin-bottom:20px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <div><strong style="font-size:14.5px">${esc(grp.code)}</strong> <span class="muted">— ${esc(grp.name)}</span></div>
+              <span class="badge badge-green">${st.done}/${st.total} done (${st.pct}%)</span>
+            </div>
+            <div class="progress-track mb-12" style="height:6px"><div class="progress-fill" style="width:${st.pct}%"></div></div>
+            <div class="table-wrap"><table><tbody>${grp.items.map(rowHTML).join("")}</tbody></table></div>
+          </div>`;
+        })
+        .join("");
+    } else {
+      bodyHTML = `<div class="table-wrap"><table>
+        <thead><tr><th></th><th>Assignment</th><th>Class</th><th>Type</th><th>Priority</th><th>Due</th><th class="right">Weight</th><th class="right">Actions</th></tr></thead>
+        <tbody>${rows.map(rowHTML).join("")}</tbody>
+      </table></div>`;
+    }
+
+    return `
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label">Overdue / Today</div>
+          <div class="kpi-value ${s.overdue > 0 ? "neg" : s.due_today > 0 ? "" : "pos"} num">${s.overdue + s.due_today}</div>
+          <div class="kpi-meta">${s.overdue} overdue • ${s.due_today} due today</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Due Next 7 Days</div>
+          <div class="kpi-value num">${s.due_this_week}</div>
+          <div class="kpi-meta">${s.open} open total</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Completed</div>
+          <div class="kpi-value pos num">${s.completed} <span style="font-size:14px;color:var(--text-muted)">/ ${s.total}</span></div>
+          <div class="progress-track mt-12"><div class="progress-fill" style="width:${s.completion_pct}%"></div></div>
+        </div>
+        <div class="kpi-card" style="justify-content:center;align-items:center">
+          <button class="btn btn-primary" style="width:100%" data-action="add-assignment">+ Add Assignment</button>
+          <div class="kpi-meta" style="margin-top:6px">Links to your School classes</div>
+        </div>
+      </div>
+
+      ${
+        classes.length
+          ? `<div class="grid g-4 mb-16">
+              ${classes
+                .map(
+                  (c) => `<div class="card" style="padding:12px 14px;cursor:pointer;border-color:${f.course === c.code ? "var(--green)" : "var(--border)"}" data-assign-course-pill="${esc(c.code)}">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                      <strong style="font-size:13px">${esc(c.code)}</strong>
+                      <span class="num muted" style="font-size:11.5px">${c.done}/${c.total}</span>
+                    </div>
+                    <div class="progress-track" style="height:5px"><div class="progress-fill" style="width:${c.pct}%"></div></div>
+                    ${c.overdue > 0 ? `<div class="neg" style="font-size:10.5px;margin-top:4px">${c.overdue} overdue</div>` : `<div class="muted" style="font-size:10.5px;margin-top:4px">${c.pct}% complete</div>`}
+                  </div>`
+                )
+                .join("")}
+            </div>`
+          : ""
+      }
+
+      <div class="card">
+        <div class="filter-bar">
+          <input type="text" id="assign-search" placeholder="Search assignments..." value="${esc(f.search)}" style="flex:1;min-width:170px" />
+          <select id="assign-status">
+            <option value="active" ${f.status === "active" ? "selected" : ""}>Open / Active</option>
+            <option value="all" ${f.status === "all" ? "selected" : ""}>All</option>
+            <option value="overdue" ${f.status === "overdue" ? "selected" : ""}>Overdue</option>
+            <option value="in_progress" ${f.status === "in_progress" ? "selected" : ""}>In Progress</option>
+            <option value="completed" ${f.status === "completed" ? "selected" : ""}>Completed</option>
+          </select>
+          <select id="assign-course">
+            <option value="">All classes</option>
+            ${classes.map((c) => `<option value="${esc(c.code)}" ${f.course === c.code ? "selected" : ""}>${esc(c.code)}</option>`).join("")}
+          </select>
+          <select id="assign-priority">
+            <option value="">All priorities</option>
+            <option value="high" ${f.priority === "high" ? "selected" : ""}>High</option>
+            <option value="medium" ${f.priority === "medium" ? "selected" : ""}>Medium</option>
+            <option value="low" ${f.priority === "low" ? "selected" : ""}>Low</option>
+          </select>
+          <select id="assign-sort" title="Sort by">
+            <option value="due_date" ${f.sort === "due_date" ? "selected" : ""}>Sort: Due Date</option>
+            <option value="priority" ${f.sort === "priority" ? "selected" : ""}>Sort: Priority</option>
+            <option value="class" ${f.sort === "class" ? "selected" : ""}>Sort: Class</option>
+            <option value="type" ${f.sort === "type" ? "selected" : ""}>Sort: Type</option>
+            <option value="status" ${f.sort === "status" ? "selected" : ""}>Sort: Status</option>
+            <option value="title" ${f.sort === "title" ? "selected" : ""}>Sort: Title</option>
+          </select>
+          <button class="btn ${grouped ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-assign-group">${grouped ? "Grouped by Class" : "Group by Class"}</button>
+        </div>
+        ${bodyHTML}
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 14. WORK SCHEDULE (Shifts, Repeating Rules & Pay Preview)
+   * ===================================================== */
+  function renderWorkSchedule(data) {
+    const s = data.summary;
+    const shifts = data.shifts || [];
+    const jobs = data.jobs || [];
+
+    return `
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label">This Week's Shifts</div>
+          <div class="kpi-value pos num">${money(s.this_week_gross)}</div>
+          <div class="kpi-meta">${s.this_week_hours} hrs • Est. net ~${money(s.this_week_net_est)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Next 14 Days Pay Preview</div>
+          <div class="kpi-value num">${money(s.next_14d_gross)}</div>
+          <div class="kpi-meta">${s.next_14d_hours} hrs • Est. net ~${money(s.next_14d_net_est)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">This Month Scheduled</div>
+          <div class="kpi-value num">${money(s.this_month_gross)}</div>
+          <div class="kpi-meta">${s.this_month_hours} hrs total</div>
+        </div>
+        <div class="kpi-card" style="justify-content:center;align-items:center">
+          <button class="btn btn-primary" style="width:100%" data-action="add-shift">+ Add Shift / Repeat</button>
+          <div class="kpi-meta" style="margin-top:6px">${s.scheduled_count} upcoming • ${s.completed_count} done</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header" style="flex-wrap:wrap">
+          <div>
+            <div class="card-title">Shift Schedule (${shifts.length})</div>
+            <div class="card-subtitle">Estimated gross pay uses your job's hourly rate • net preview assumes ~21.5% withholding</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-ghost btn-sm" data-nav="paystubs">Manage Jobs &amp; Rates</button>
+            <button class="btn btn-primary btn-sm" data-action="add-shift">+ Add Shift</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Date</th><th>Job</th><th>Time</th><th class="right">Hours</th><th class="right">Rate</th><th class="right">Est. Gross</th><th class="right">Est. Net</th><th>Status</th><th class="right">Actions</th></tr>
+            </thead>
+            <tbody>
+              ${
+                shifts.length
+                  ? shifts
+                      .map((sh) => {
+                        const stBadge =
+                          sh.status === "completed"
+                            ? `<span class="badge badge-green">Completed</span>`
+                            : sh.status === "called_off"
+                            ? `<span class="badge badge-neutral">Called Off</span>`
+                            : `<span class="badge badge-blue">Scheduled</span>`;
+                        return `<tr style="${sh.status === "called_off" ? "opacity:0.5" : ""}">
+                          <td class="num"><strong>${esc(sh.date)}</strong> <span class="muted">${esc(sh.day_name)}</span></td>
+                          <td><span class="badge badge-neutral" style="border-left:3px solid ${esc(sh.job_color)}">${esc(sh.job_name)}</span></td>
+                          <td class="num">${esc(sh.start_time)} – ${esc(sh.end_time)}${sh.unpaid_break_mins > 0 ? `<div class="list-sub">${sh.unpaid_break_mins}m break</div>` : ""}</td>
+                          <td class="right num">${sh.hours.toFixed(2)}</td>
+                          <td class="right num muted">${money(sh.hourly_rate)}/hr</td>
+                          <td class="right num pos"><strong>${money(sh.est_gross)}</strong></td>
+                          <td class="right num muted">~${money(sh.est_net)}</td>
+                          <td>${stBadge}</td>
+                          <td class="right" style="white-space:nowrap">
+                            ${sh.status !== "completed" ? `<button class="link-btn" data-shift-status="${sh.id}" data-status="completed">Done</button> · ` : ""}
+                            <button class="link-btn danger" data-del-shift="${sh.id}">Del</button>
+                            ${sh.repeat_group ? ` <button class="link-btn danger" data-del-shift-series="${esc(sh.repeat_group)}" title="Delete all shifts in this repeating schedule">Series</button>` : ""}
+                          </td>
+                        </tr>`;
+                      })
+                      .join("")
+                  : `<tr><td colspan="9" class="empty-state">No shifts scheduled yet. Click <strong>+ Add Shift</strong> to add one or build a repeating weekly schedule!</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 15. MASTER CALENDAR SUMMARY (Everything in One View!)
+   * ===================================================== */
+  const CAL_KINDS = [
+    ["shift", "Shifts", "#3b82f6"],
+    ["payday", "Paydays", "#00c805"],
+    ["bill", "Bills / BNPL", "#ff5000"],
+    ["assignment", "Assignments", "#a78bfa"],
+    ["appointment", "Appointments", "#14b8a6"],
+    ["upkeep", "Upkeep", "#f5b942"],
+    ["school", "School", "#60a5fa"],
+    ["vehicle", "Vehicles", "#f59e0b"],
+    ["goal", "Goals", "#22c55e"],
+    ["disc_golf", "Disc Golf", "#a78bfa"],
+    ["wellness", "Wellness", "#14b8a6"],
+    ["running", "Running", "#ff5000"],
+  ];
+
+  function renderCalendar(data, state) {
+    const activeKinds = state.calFilterKinds; // null = all
+    const selectedDay = state.calSelectedDay || data.today;
+    const isShown = (k) => !activeKinds || activeKinds.includes(k);
+
+    const cells = [];
+    for (let i = 0; i < data.first_weekday; i++) {
+      cells.push(`<div class="cal-cell empty"></div>`);
+    }
+    for (let d = 1; d <= data.days_in_month; d++) {
+      const ds = `${data.year}-${String(data.month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      const dayEvs = (data.by_day[ds] || []).filter((ev) => isShown(ev.kind));
+      const isToday = ds === data.today;
+      const isSel = ds === selectedDay;
+      cells.push(`<div class="cal-cell ${isToday ? "today" : ""} ${isSel ? "selected" : ""}" data-cal-day="${ds}">
+        <div class="cal-day-num">${d}</div>
+        ${dayEvs
+          .slice(0, 3)
+          .map((ev) => `<div class="cal-ev" style="border-left-color:${esc(ev.color)}" title="${esc(ev.title)}">${esc(ev.title)}</div>`)
+          .join("")}
+        ${dayEvs.length > 3 ? `<div class="muted" style="font-size:10px;padding-left:4px">+${dayEvs.length - 3} more</div>` : ""}
+      </div>`);
+    }
+
+    const selEvents = (data.by_day[selectedDay] || []).filter((ev) => isShown(ev.kind));
+
+    return `
+      <div class="card mb-16">
+        <div class="card-header" style="flex-wrap:wrap;margin-bottom:10px">
+          <div style="display:flex;align-items:center;gap:10px">
+            <button class="btn btn-ghost btn-sm" data-cal-nav="-1">‹ Prev</button>
+            <h2 style="font-size:18px;font-weight:700;min-width:155px;text-align:center">${esc(data.month_name)} ${data.year}</h2>
+            <button class="btn btn-ghost btn-sm" data-cal-nav="1">Next ›</button>
+            <button class="btn btn-ghost btn-sm" data-cal-nav="0">Today</button>
+          </div>
+          <span class="badge badge-green">${data.total_events} events this month</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">
+          <button class="btn ${!activeKinds ? "btn-primary" : "btn-ghost"} btn-sm" data-cal-kind="ALL">All</button>
+          ${CAL_KINDS.map(([k, lbl, col]) => {
+            const cnt = (data.counts_by_kind || {})[k] || 0;
+            const on = activeKinds && activeKinds.includes(k);
+            return `<button class="btn ${on ? "btn-primary" : "btn-ghost"} btn-sm" data-cal-kind="${k}" style="font-size:11.5px;padding:4px 10px">
+              <span style="width:7px;height:7px;border-radius:50%;background:${col};display:inline-block"></span>
+              ${esc(lbl)} (${cnt})
+            </button>`;
+          }).join("")}
+        </div>
+      </div>
+
+      <div class="grid g-main-side">
+        <div class="card" style="padding:14px">
+          <div class="cal-grid">
+            ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((dw) => `<div class="cal-dow">${dw}</div>`).join("")}
+            ${cells.join("")}
+          </div>
+        </div>
+
+        <div class="card" style="align-content:start">
+          <div class="card-header">
+            <div>
+              <div class="card-title">${esc(selectedDay)}</div>
+              <div class="card-subtitle">${selEvents.length} event${selEvents.length === 1 ? "" : "s"}</div>
+            </div>
+          </div>
+          ${
+            selEvents.length
+              ? selEvents
+                  .map(
+                    (ev) => `<div class="list-row">
+                      <div class="list-left">
+                        <span style="width:10px;height:10px;border-radius:50%;background:${esc(ev.color)};flex-shrink:0"></span>
+                        <div style="min-width:0">
+                          <div class="list-title">${esc(ev.title)}</div>
+                          <div class="list-sub">${esc(ev.kind)}${ev.subtitle ? ` • ${esc(ev.subtitle)}` : ""}</div>
+                        </div>
+                      </div>
+                      <button class="link-btn" data-nav="${esc(ev.nav === "schedule_work" ? "work_schedule" : ev.nav)}">Open →</button>
+                    </div>`
+                  )
+                  .join("")
+              : `<div class="empty-state" style="padding:30px 10px">Nothing scheduled on this day.</div>`
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 0. COMPLETE OVERVIEW (Master Hub of Everything Enabled)
+   * ===================================================== */
+  function renderCompleteOverview(data) {
+    const f = data.finance;
+    const nw = f.net_worth;
+    const cw = f.current_week;
+    const tot = f.totals;
+    const isPos = nw.delta >= 0;
+
+    return `
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card" style="cursor:pointer" data-nav="overview">
+          <div class="kpi-label"><span>Net Worth</span><span class="badge ${isPos ? "badge-green" : "badge-red"}">${pct(nw.delta_pct, true)}</span></div>
+          <div class="kpi-value num">${money(nw.current)}</div>
+          <div class="kpi-meta">Cash ${money(tot.cash)} • Debt ${money(tot.debt)}</div>
+        </div>
+        <div class="kpi-card" style="cursor:pointer" data-nav="overview">
+          <div class="kpi-label"><span>This Week Net</span><span class="badge badge-neutral">Basic</span></div>
+          <div class="kpi-value ${cw.net >= 0 ? "pos" : "neg"} num">${money(cw.net, true)}</div>
+          <div class="kpi-meta">Pay ${money(cw.income)} • Spend ${money(cw.spending)}</div>
+        </div>
+        ${
+          data.assignments
+            ? `<div class="kpi-card" style="cursor:pointer" data-nav="assignments">
+                <div class="kpi-label"><span>Assignments Due</span><span class="badge ${data.assignments.summary.overdue > 0 ? "badge-red" : "badge-blue"}">${data.assignments.summary.completion_pct}% done</span></div>
+                <div class="kpi-value ${data.assignments.summary.overdue > 0 ? "neg" : ""} num">${data.assignments.summary.due_this_week + data.assignments.summary.overdue}</div>
+                <div class="kpi-meta">${data.assignments.summary.overdue} overdue • ${data.assignments.summary.due_this_week} next 7d</div>
+              </div>`
+            : `<div class="kpi-card" style="cursor:pointer" data-nav="accounts">
+                <div class="kpi-label"><span>Credit &amp; BNPL</span></div>
+                <div class="kpi-value neg num">${money(tot.credit_cards + tot.pay_in_4)}</div>
+                <div class="kpi-meta">Util ${tot.credit_utilization}% • Pay in 4: ${money(tot.pay_in_4)}</div>
+              </div>`
+        }
+        ${
+          data.work_schedule
+            ? `<div class="kpi-card" style="cursor:pointer" data-nav="work_schedule">
+                <div class="kpi-label"><span>Shifts This Week</span><span class="badge badge-green">${data.work_schedule.summary.this_week_hours}h</span></div>
+                <div class="kpi-value pos num">${money(data.work_schedule.summary.this_week_gross)}</div>
+                <div class="kpi-meta">Next 14d: ~${money(data.work_schedule.summary.next_14d_gross)}</div>
+              </div>`
+            : data.goals
+            ? `<div class="kpi-card" style="cursor:pointer" data-nav="goals">
+                <div class="kpi-label"><span>Goals Progress</span><span class="badge badge-purple">${data.goals.summary.overall_pct}%</span></div>
+                <div class="kpi-value pos num">${money(data.goals.summary.total_saved)}</div>
+                <div class="kpi-meta">of ${money(data.goals.summary.total_target)} saved</div>
+              </div>`
+            : `<div class="kpi-card" style="cursor:pointer" data-nav="accounts">
+                <div class="kpi-label"><span>Safe to Spend</span></div>
+                <div class="kpi-value num">${money(cw.safe_to_spend)}</div>
+                <div class="kpi-meta">This week's remaining target</div>
+              </div>`
+        }
+      </div>
+
+      <div class="grid g-main-side mb-16">
+        <div class="card-hero">
+          <div class="card-header" style="margin-bottom:4px">
+            <div>
+              <div class="rh-eyebrow">Complete Overview • Wealth Pulse</div>
+              <div class="rh-value" id="co-hero-val">${money(nw.current)}</div>
+              <div class="rh-delta" id="co-hero-delta">
+                <span class="${isPos ? "pos" : "neg"}">${money(nw.delta, true)} (${pct(nw.delta_pct, true)})</span>
+                <span class="rh-delta-label">${esc(data.range)} • Hover to scrub</span>
+              </div>
+            </div>
+            <button class="btn btn-ghost btn-sm" data-nav="overview">Finance Dashboard →</button>
+          </div>
+          <div class="chart-box"><canvas id="co-nw-chart"></canvas></div>
+          ${timeframeTabs(data.range, isPos ? "" : "neg-active")}
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Upcoming Bills &amp; Pay in 4</div>
+            <button class="link-btn" data-nav="accounts">Pay / View →</button>
+          </div>
+          ${
+            f.upcoming_bills.length
+              ? f.upcoming_bills
+                  .slice(0, 5)
+                  .map(
+                    (b) => `<div class="list-row">
+                      <div>
+                        <div class="list-title">${esc(b.name)}</div>
+                        <div class="list-sub">${b.due_date ? `Due ${esc(b.due_date)}` : "Scheduled"} ${b.progress ? `• ${esc(b.progress)}` : ""}</div>
+                      </div>
+                      <div class="list-right">
+                        <strong class="num">${money(b.amount)}</strong>
+                        ${b.type === "pay_in_4" ? `<div><button class="link-btn" data-pay-installment="${b.id}">Pay</button></div>` : ""}
+                      </div>
+                    </div>`
+                  )
+                  .join("")
+              : `<div class="muted" style="font-size:12.5px">No upcoming bills due!</div>`
+          }
+          ${f.spark_summary ? `<div class="mt-12" style="padding-top:10px;border-top:1px solid var(--border-subtle);display:flex;justify-content:space-between;font-size:12.5px"><span class="muted">⚡ Spark YTD</span><strong class="num pos">${money(f.spark_summary.gross_pay)} (${f.spark_summary.mileage.toFixed(0)} mi)</strong></div>` : ""}
+          ${f.tax_snapshot ? `<div style="display:flex;justify-content:space-between;font-size:12.5px;margin-top:5px"><span class="muted">§ Est. Tax Balance</span><strong class="num ${f.tax_snapshot.federal_balance_owed > 0 ? "neg" : "pos"}">${f.tax_snapshot.federal_balance_owed > 0 ? `Owe ${money(f.tax_snapshot.federal_balance_owed)}` : `Refund ${money(Math.abs(f.tax_snapshot.federal_balance_owed))}`}</strong></div>` : ""}
+        </div>
+      </div>
+
+      <div class="grid g-2">
+        ${
+          data.assignments
+            ? `<div class="card">
+                <div class="card-header">
+                  <div class="card-title">☑ Upcoming Assignments</div>
+                  <button class="link-btn" data-nav="assignments">All (${data.assignments.summary.open}) →</button>
+                </div>
+                ${
+                  data.assignments.upcoming.length
+                    ? data.assignments.upcoming
+                        .map(
+                          (a) => `<div class="list-row">
+                            <div class="list-left">
+                              <input type="checkbox" data-toggle-assign="${a.id}" style="width:16px;height:16px;accent-color:var(--green);cursor:pointer" />
+                              <div style="min-width:0">
+                                <div class="list-title">${esc(a.title)}</div>
+                                <div class="list-sub">${esc(a.course_code)} • ${esc(a.priority)} priority</div>
+                              </div>
+                            </div>
+                            <span class="badge ${a.is_overdue || a.days_left === 0 ? "badge-red" : a.days_left <= 3 ? "badge-amber" : "badge-neutral"}">
+                              ${a.is_overdue ? `${Math.abs(a.days_left)}d late` : a.days_left === 0 ? "Today" : a.due_date ? esc(a.due_date.slice(5)) : "Soon"}
+                            </span>
+                          </div>`
+                        )
+                        .join("")
+                    : `<div class="muted" style="font-size:12.5px">All caught up on assignments!</div>`
+                }
+              </div>`
+            : ""
+        }
+
+        ${
+          data.work_schedule
+            ? `<div class="card">
+                <div class="card-header">
+                  <div class="card-title">◴ Next 7 Days Work Shifts</div>
+                  <button class="link-btn" data-nav="work_schedule">Schedule →</button>
+                </div>
+                ${
+                  data.work_schedule.next_shifts.length
+                    ? data.work_schedule.next_shifts
+                        .map(
+                          (sh) => `<div class="list-row">
+                            <div class="list-left">
+                              <span style="width:9px;height:9px;border-radius:50%;background:${esc(sh.job_color)}"></span>
+                              <div>
+                                <div class="list-title">${esc(sh.job_name)} — ${esc(sh.day_name)} ${esc(sh.date.slice(5))}</div>
+                                <div class="list-sub">${esc(sh.start_time)}–${esc(sh.end_time)} (${sh.hours}h)</div>
+                              </div>
+                            </div>
+                            <strong class="num pos">${money(sh.est_gross)}</strong>
+                          </div>`
+                        )
+                        .join("")
+                    : `<div class="muted" style="font-size:12.5px">No shifts scheduled in the next 7 days.</div>`
+                }
+              </div>`
+            : ""
+        }
+
+        ${
+          data.school
+            ? `<div class="card">
+                <div class="card-header">
+                  <div class="card-title">🎓 School Snapshot</div>
+                  <button class="link-btn" data-nav="school">School →</button>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:10px">
+                  <span class="muted">GPA: <strong>${data.school.summary.cumulative_gpa !== null ? data.school.summary.cumulative_gpa.toFixed(2) : "—"}</strong></span>
+                  <span class="muted">Grad Debt: <strong class="neg num">${money(data.school.summary.projected_graduation_debt)}</strong></span>
+                </div>
+                ${data.school.active_semesters
+                  .map(
+                    (s) => `<div class="list-row">
+                      <div><div class="list-title">${esc(s.name)}</div><div class="list-sub">${s.credits} cr • ${esc(s.status)}</div></div>
+                      <div class="list-right num"><div style="font-weight:700">${money(s.total_cost)}</div><div class="list-sub ${s.remaining_gap > 0 ? "neg" : "pos"}">${s.remaining_gap > 0 ? `Gap ${money(s.remaining_gap)}` : "Covered"}</div></div>
+                    </div>`
+                  )
+                  .join("")}
+              </div>`
+            : ""
+        }
+
+        ${
+          data.goals
+            ? `<div class="card">
+                <div class="card-header">
+                  <div class="card-title">◎ Active Goals (${data.goals.summary.active_goals})</div>
+                  <button class="link-btn" data-nav="goals">Goals →</button>
+                </div>
+                ${data.goals.goals
+                  .slice(0, 4)
+                  .map(
+                    (g) => `<div style="margin-bottom:11px">
+                      <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px">
+                        <span>${esc(g.icon)} <strong>${esc(g.name)}</strong></span>
+                        <span class="num">${money(g.current_amount)} <span class="muted">/ ${money(g.target_amount)}</span></span>
+                      </div>
+                      <div class="progress-track" style="height:6px"><div class="progress-fill" style="width:${g.progress_pct}%;background:${esc(g.color || "#00c805")}"></div></div>
+                    </div>`
+                  )
+                  .join("")}
+              </div>`
+            : ""
+        }
+
+        ${
+          data.vehicles
+            ? `<div class="card">
+                <div class="card-header">
+                  <div class="card-title">🚗 Garage &amp; Maintenance</div>
+                  <button class="link-btn" data-nav="vehicles">Vehicles →</button>
+                </div>
+                ${
+                  data.vehicles.alerts.length
+                    ? data.vehicles.alerts
+                        .map(
+                          (a) => `<div class="list-row">
+                            <div><div class="list-title">${esc(a.vehicle)} — ${esc(a.item)}</div><div class="list-sub">${a.miles_left !== null ? `${a.miles_left} mi left` : ""} ${a.days_left !== null ? `${a.days_left}d left` : ""}</div></div>
+                            <span class="badge ${a.status === "overdue" ? "badge-red" : "badge-amber"}">${esc(a.status)}</span>
+                          </div>`
+                        )
+                        .join("")
+                    : `<div class="muted" style="font-size:12.5px">All vehicle maintenance is on track! (${data.vehicles.primary.map((v) => `${esc(v.name)}: ${Number(v.odometer).toLocaleString()} mi`).join(" • ")})</div>`
+                }
+              </div>`
+            : ""
+        }
+
+        ${
+          data.schedule
+            ? `<div class="card">
+                <div class="card-header">
+                  <div class="card-title">◷ Upkeep &amp; Appointments</div>
+                  <button class="link-btn" data-nav="schedule">Open →</button>
+                </div>
+                ${[
+                  ...data.schedule.next_appointments.map(
+                    (ap) => `<div class="list-row"><div><div class="list-title">${esc(ap.title)}</div><div class="list-sub">Appt • ${esc(ap.date)} ${esc(ap.time || "")}</div></div><span class="badge badge-blue">${ap.days_until === 0 ? "Today" : `${ap.days_until}d`}</span></div>`
+                  ),
+                  ...data.schedule.due_upkeep.slice(0, 3).map(
+                    (u) => `<div class="list-row"><div><div class="list-title">${esc(u.title)}</div><div class="list-sub">Upkeep • ${esc(u.interval_label)}</div></div><span class="badge ${u.status === "overdue" ? "badge-red" : "badge-amber"}">${u.days_left < 0 ? `${Math.abs(u.days_left)}d late` : `${u.days_left}d`}</span></div>`
+                  ),
+                ].join("") || `<div class="muted" style="font-size:12.5px">Nothing pressing right now!</div>`}
+              </div>`
+            : ""
+        }
+
+        ${
+          data.notes
+            ? `<div class="card">
+                <div class="card-header">
+                  <div class="card-title">✎ Pinned &amp; Recent Notes (${data.notes.total_count})</div>
+                  <button class="link-btn" data-nav="notes">Notes →</button>
+                </div>
+                ${data.notes.pinned
+                  .map(
+                    (n) => `<div class="list-row">
+                      <div style="min-width:0"><div class="list-title">${n.is_pinned ? "📌 " : ""}${esc(n.title)}</div><div class="list-sub">${esc((n.content || "").replace(/\s+/g, " ").slice(0, 80))}</div></div>
+                      ${n.account_name ? `<span class="badge badge-blue">${esc(n.account_name)}</span>` : ""}
+                    </div>`
+                  )
+                  .join("")}
+              </div>`
+            : ""
+        }
+
+        ${
+          data.disc_golf
+            ? `<div class="card">
+                <div class="card-header">
+                  <div class="card-title">◎ Disc Golf Pulse</div>
+                  <button class="link-btn" data-nav="disc_golf">Open →</button>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:8px">
+                  <span class="muted">Best: <strong>${data.disc_golf.summary.best_score} (${data.disc_golf.summary.best_to_par > 0 ? "+" : ""}${data.disc_golf.summary.best_to_par})</strong></span>
+                  <span class="muted">Bag: <strong>${data.disc_golf.summary.discs_in_bag} discs</strong> • Aces: <strong>${data.disc_golf.summary.total_aces}</strong></span>
+                </div>
+                ${(data.disc_golf.recent_rounds || [])
+                  .map(
+                    (r) => `<div class="list-row">
+                      <div><div class="list-title">${esc(r.course_name)}</div><div class="list-sub">${esc(r.date)} • ${r.scores.length} player(s)</div></div>
+                      <strong class="num ${r.my_to_par <= 0 ? "pos" : ""}">${r.my_score ?? "—"} (${r.my_to_par > 0 ? "+" : ""}${r.my_to_par ?? 0})</strong>
+                    </div>`
+                  )
+                  .join("")}
+              </div>`
+            : ""
+        }
+
+        ${
+          data.wellness
+            ? `<div class="card">
+                <div class="card-header">
+                  <div class="card-title">♥ Wellness Snapshot</div>
+                  <button class="link-btn" data-nav="wellness">Open →</button>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:8px">
+                  <span class="muted">Streak: <strong class="pos">${data.wellness.summary.streak_days}d</strong></span>
+                  <span class="muted">Week: <strong>${data.wellness.summary.week_workouts} workouts • ${data.wellness.summary.week_minutes}m</strong></span>
+                </div>
+                ${(data.wellness.recent_workouts || [])
+                  .map(
+                    (w) => `<div class="list-row">
+                      <div><div class="list-title">${esc(w.title)}</div><div class="list-sub">${esc(w.date)} • ${esc(w.workout_type)}</div></div>
+                      <strong class="num">${w.duration_mins}m</strong>
+                    </div>`
+                  )
+                  .join("")}
+              </div>`
+            : ""
+        }
+
+        ${
+          data.running
+            ? `<div class="card">
+                <div class="card-header">
+                  <div class="card-title">🏃 Running Log</div>
+                  <button class="link-btn" data-nav="running">Open →</button>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:8px">
+                  <span class="muted">Week: <strong style="color:#ff5000">${data.running.summary.week_miles} mi</strong> (${data.running.summary.week_runs})</span>
+                  <span class="muted">YTD: <strong>${data.running.summary.ytd_miles} mi</strong> • Streak: <strong class="pos">${data.running.summary.weekly_streak}w</strong></span>
+                </div>
+                ${(data.running.recent_runs || [])
+                  .map(
+                    (r) => `<div class="list-row">
+                      <div><div class="list-title">${r.has_gps ? "📍 " : ""}${esc(r.title)}</div><div class="list-sub">${esc(r.date)} • ${esc(r.pace_str)}</div></div>
+                      <strong class="num">${r.distance_mi.toFixed(2)} mi</strong>
+                    </div>`
+                  )
+                  .join("")}
+              </div>`
+            : ""
+        }
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 16. DISC GOLF (Metrics, Multi-Player Rounds & My Bag)
+   * ===================================================== */
+  function renderDiscGolf(data, state) {
+    const s = data.summary;
+    const bag = data.bag_analytics;
+    const tab = state.dgTab || "metrics";
+    const bagFilter = state.dgBagFilter || "in_bag";
+    const filteredDiscs = bagFilter === "all" ? data.discs : data.discs.filter((d) => d.status === bagFilter);
+    const parTxt = (v) => (v === null || v === undefined ? "—" : v === 0 ? "E" : v > 0 ? `+${v}` : `${v}`);
+
+    return `
+      <div class="card mb-16">
+        <div class="card-header" style="margin-bottom:0;flex-wrap:wrap">
+          <div class="subtabs">
+            <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-dg-tab="metrics">Overview &amp; Metrics</button>
+            <button class="subtab-btn ${tab === "rounds" ? "active" : ""}" data-dg-tab="rounds">Rounds &amp; Scores (${s.rounds_played})</button>
+            <button class="subtab-btn ${tab === "bag" ? "active" : ""}" data-dg-tab="bag">My Bag (${bag.in_bag_count})</button>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-ghost btn-sm" data-action="add-disc">+ Add Disc</button>
+            <button class="btn btn-primary btn-sm" data-action="add-dg-round">+ Log Round</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Avg Round / To Par</span><span class="badge badge-neutral">${s.rounds_played} rounds</span></div>
+          <div class="kpi-value num">${s.avg_score || "—"} <span style="font-size:15px;color:${s.avg_to_par <= 0 ? "var(--green)" : "var(--red)"}">${parTxt(s.avg_to_par)}</span></div>
+          <div class="kpi-meta">${s.total_holes} holes • ${s.unique_courses} courses</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Personal Best</div>
+          <div class="kpi-value pos num">${s.best_score || "—"} <span style="font-size:15px">${parTxt(s.best_to_par)}</span></div>
+          <div class="kpi-meta">Lower is better!</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Birdies &amp; Aces</div>
+          <div class="kpi-value pos num">${s.total_birdies} 🐦</div>
+          <div class="kpi-meta">Aces: <strong>${s.total_aces}</strong> • OBs: ${s.total_obs}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">My Bag</div>
+          <div class="kpi-value num">${bag.in_bag_count} <span style="font-size:14px;color:var(--text-muted)">discs</span></div>
+          <div class="kpi-meta">Avg ${bag.avg_weight_g}g • Est. ${money(bag.total_bag_value)}</div>
+        </div>
+      </div>
+
+      ${
+        tab === "metrics"
+          ? `
+        <div class="grid g-main-side mb-16">
+          <div class="card-hero">
+            <div class="rh-eyebrow">Score Trend (Lower = Better)</div>
+            <div class="rh-value" id="dg-hero-val">${s.avg_score || "—"} avg</div>
+            <div class="rh-delta" id="dg-hero-delta">
+              <span class="${s.avg_to_par <= 0 ? "pos" : "neg"}">${parTxt(s.avg_to_par)} avg to par</span>
+              <span class="rh-delta-label">Hover to inspect each round</span>
+            </div>
+            <div class="chart-box"><canvas id="dg-score-chart"></canvas></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">Bag Category Mix</div></div>
+            <div class="donut-wrap">
+              <div>${PulseCharts.renderDonutSVG(bag.categories, 150, "IN BAG", `${bag.in_bag_count}`)}</div>
+              <div class="donut-legend">
+                ${bag.categories
+                  .map(
+                    (c, i) => `<div class="legend-item">
+                      <span style="display:flex;align-items:center;gap:6px"><span class="legend-swatch" style="background:${PulseCharts.PALETTE[i % PulseCharts.PALETTE.length]}"></span>${esc(c.label)}</span>
+                      <strong class="num">${c.value} (${c.pct}%)</strong>
+                    </div>`
+                  )
+                  .join("")}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid g-2 mb-16">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Player Leaderboard</div></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Player</th><th class="right">Rounds</th><th class="right">Wins</th><th class="right">Avg</th><th class="right">Best</th><th class="right">Avg +/-</th><th class="right">Birdies</th></tr></thead>
+                <tbody>
+                  ${data.leaderboard
+                    .map(
+                      (p) => `<tr>
+                        <td><strong>${esc(p.player)}</strong> ${p.is_me ? `<span class="badge badge-green">You</span>` : ""}</td>
+                        <td class="right num">${p.rounds}</td>
+                        <td class="right num">${p.wins}</td>
+                        <td class="right num">${p.avg_score}</td>
+                        <td class="right num pos">${p.best_score}</td>
+                        <td class="right num ${p.avg_to_par <= 0 ? "pos" : "neg"}"><strong>${parTxt(p.avg_to_par)}</strong></td>
+                        <td class="right num">${p.birdies}</td>
+                      </tr>`
+                    )
+                    .join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">Course Breakdown</div></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Course</th><th class="right">Rounds</th><th class="right">Avg</th><th class="right">Best</th><th class="right">Avg +/-</th></tr></thead>
+                <tbody>
+                  ${data.courses
+                    .map(
+                      (c) => `<tr>
+                        <td><strong>${esc(c.course)}</strong></td>
+                        <td class="right num">${c.rounds}</td>
+                        <td class="right num">${c.avg_score}</td>
+                        <td class="right num pos">${c.best_score}</td>
+                        <td class="right num ${c.avg_to_par <= 0 ? "pos" : "neg"}">${parTxt(c.avg_to_par)}</td>
+                      </tr>`
+                    )
+                    .join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid g-2">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Stability Balance (Turn + Fade)</div></div>
+            ${bag.stability
+              .map((st) => {
+                const maxV = Math.max(1, bag.in_bag_count);
+                const col = st.label.startsWith("Over") ? "danger" : st.label.startsWith("Under") ? "blue" : "";
+                return `<div style="margin-bottom:10px">
+                  <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px"><span>${esc(st.label)}</span><strong class="num">${st.value} discs</strong></div>
+                  <div class="progress-track"><div class="progress-fill ${col}" style="width:${(st.value / maxV) * 100}%"></div></div>
+                </div>`;
+              })
+              .join("")}
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">Speed Distribution</div></div>
+            ${bag.speed_buckets
+              .map((sb) => {
+                const maxV = Math.max(1, bag.in_bag_count);
+                return `<div style="margin-bottom:10px">
+                  <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px"><span>${esc(sb.label)}</span><strong class="num">${sb.value} discs</strong></div>
+                  <div class="progress-track"><div class="progress-fill purple" style="width:${(sb.value / maxV) * 100}%"></div></div>
+                </div>`;
+              })
+              .join("")}
+          </div>
+        </div>
+        `
+          : tab === "rounds"
+          ? `
+        <div class="grid g-2">
+          ${
+            data.rounds.length
+              ? data.rounds
+                  .map(
+                    (rd) => `<div class="card">
+                      <div class="card-header">
+                        <div>
+                          <div class="card-title">${esc(rd.course_name)} <span class="muted" style="font-weight:400">• ${esc(rd.layout)}</span></div>
+                          <div class="card-subtitle">${esc(rd.date)} • ${rd.holes_count} holes (Par ${rd.course_par})${rd.weather ? ` • ${esc(rd.weather)}` : ""}${rd.wind ? ` • Wind: ${esc(rd.wind)}` : ""}</div>
+                        </div>
+                        <button class="link-btn danger" data-del-dg-round="${rd.id}">Del</button>
+                      </div>
+                      <div class="table-wrap">
+                        <table>
+                          <thead><tr><th>Player</th><th class="right">Score</th><th class="right">+/-</th><th class="right">Bird</th><th class="right">Par</th><th class="right">Bog</th><th class="right">OB</th></tr></thead>
+                          <tbody>
+                            ${rd.scores
+                              .map(
+                                (sc, idx) => `<tr>
+                                  <td><strong>${idx === 0 && rd.scores.length > 1 ? "🏆 " : ""}${esc(sc.player_name)}</strong> ${sc.is_me ? `<span class="badge badge-green">You</span>` : ""}</td>
+                                  <td class="right num"><strong>${sc.total_score}</strong></td>
+                                  <td class="right num ${sc.to_par <= 0 ? "pos" : "neg"}"><strong>${parTxt(sc.to_par)}</strong></td>
+                                  <td class="right num">${sc.birdies || 0}</td>
+                                  <td class="right num muted">${sc.pars || 0}</td>
+                                  <td class="right num muted">${sc.bogeys || 0}</td>
+                                  <td class="right num muted">${sc.ob_strokes || 0}</td>
+                                </tr>`
+                              )
+                              .join("")}
+                          </tbody>
+                        </table>
+                      </div>
+                      ${rd.notes ? `<div class="list-sub mt-12">${esc(rd.notes)}</div>` : ""}
+                    </div>`
+                  )
+                  .join("")
+              : `<div class="card empty-state" style="grid-column:1/-1"><p>No rounds logged yet!</p><button class="btn btn-primary" data-action="add-dg-round">+ Log Your First Round</button></div>`
+          }
+        </div>
+        `
+          : `
+        <div class="card">
+          <div class="filter-bar">
+            ${[["in_bag", "In Bag"], ["backup", "Backup"], ["lost", "Lost"], ["all", "All Discs"]]
+              .map(([v, l]) => `<button class="btn ${bagFilter === v ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-bag-filter="${v}">${l}</button>`)
+              .join("")}
+          </div>
+          <div class="grid g-3">
+            ${
+              filteredDiscs.length
+                ? filteredDiscs
+                    .map(
+                      (d) => `<div class="card" style="padding:14px;background:var(--surface-2);border-left:4px solid ${esc(d.color_hex || "#3b82f6")}">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                          <div>
+                            <strong style="font-size:15px">${esc(d.name)}</strong>
+                            <div class="list-sub">${esc(d.brand)} • ${esc(d.plastic || "—")}${d.weight_g ? ` • ${d.weight_g}g` : ""}</div>
+                          </div>
+                          <div style="white-space:nowrap">
+                            <button class="link-btn" data-edit-disc="${d.id}">Edit</button>
+                            <span class="muted"> · </span>
+                            <button class="link-btn danger" data-del-disc="${d.id}">×</button>
+                          </div>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">
+                          <span class="flight-pill">${d.speed} | ${d.glide} | ${d.turn} | ${d.fade}</span>
+                          <span class="badge ${d.stability.startsWith("Over") ? "badge-red" : d.stability.startsWith("Under") ? "badge-blue" : "badge-green"}">${esc(d.stability)}</span>
+                          ${d.aces > 0 ? `<span class="badge badge-amber">★ ${d.aces} Ace${d.aces === 1 ? "" : "s"}</span>` : ""}
+                        </div>
+                        <div class="list-sub mt-12" style="margin-top:8px">${esc(d.category.replace(/_/g, " "))} • ${esc(d.status.replace(/_/g, " "))}${d.notes ? ` • ${esc(d.notes)}` : ""}</div>
+                      </div>`
+                    )
+                    .join("")
+                : `<div class="muted" style="grid-column:1/-1;padding:20px">No discs in this filter.</div>`
+            }
+          </div>
+        </div>
+        `
+      }
+    `;
+  }
+
+  /* =====================================================
+   * 17. WELLNESS (Workouts, Daily Metrics & Streaks)
+   * ===================================================== */
+  function renderWellness(data, state) {
+    const s = data.summary;
+    const tab = state.wellnessTab || "metrics";
+    const metric = state.wellnessMetric || "weight";
+
+    return `
+      <div class="card mb-16">
+        <div class="card-header" style="margin-bottom:0;flex-wrap:wrap">
+          <div class="subtabs">
+            <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-well-tab="metrics">Overview &amp; Metrics</button>
+            <button class="subtab-btn ${tab === "workouts" ? "active" : ""}" data-well-tab="workouts">Workouts &amp; Logs (${s.total_workouts})</button>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-ghost btn-sm" data-action="add-daily-wellness">+ Daily Check-In</button>
+            <button class="btn btn-primary btn-sm" data-action="add-workout">+ Log Workout</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Active Streak</span><span class="badge badge-green">Daily</span></div>
+          <div class="kpi-value pos num">${s.streak_days} <span style="font-size:14px;color:var(--text-muted)">days</span></div>
+          <div class="kpi-meta">${s.week_workouts} workouts this week (${s.week_minutes}m)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">30-Day Activity</div>
+          <div class="kpi-value num">${s.minutes_30d} <span style="font-size:14px;color:var(--text-muted)">min</span></div>
+          <div class="kpi-meta">${s.calories_30d.toLocaleString()} cal • ${s.distance_30d} mi</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Latest Weight</div>
+          <div class="kpi-value num">${s.latest_weight ? `${s.latest_weight} lb` : "—"}</div>
+          <div class="kpi-meta ${s.weight_delta <= 0 ? "pos" : ""}">${s.weight_delta > 0 ? "+" : ""}${s.weight_delta} lb change</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Avg Sleep / Water / Steps</div>
+          <div class="kpi-value num">${s.avg_sleep || "—"}h</div>
+          <div class="kpi-meta">${s.avg_water_oz} oz water • ${s.avg_steps.toLocaleString()} steps • Mood ${s.avg_mood}/5</div>
+        </div>
+      </div>
+
+      ${
+        tab === "metrics"
+          ? `
+        <div class="card-hero mb-16">
+          <div class="card-header" style="flex-wrap:wrap;margin-bottom:4px">
+            <div>
+              <div class="rh-eyebrow">Daily Wellness Trend</div>
+              <div class="rh-value" id="well-hero-val">${esc(metric === "weight" ? (s.latest_weight ? s.latest_weight + " lb" : "—") : metric === "sleep" ? s.avg_sleep + " hr" : metric === "steps" ? s.avg_steps.toLocaleString() : s.avg_water_oz + " oz")}</div>
+              <div class="rh-delta" id="well-hero-delta"><span class="rh-delta-label">Hover to inspect daily values</span></div>
+            </div>
+            <div class="subtabs">
+              ${[["weight", "Weight"], ["sleep", "Sleep"], ["steps", "Steps"], ["water", "Water"]]
+                .map(([k, l]) => `<button class="subtab-btn ${metric === k ? "active" : ""}" data-well-metric="${k}">${l}</button>`)
+                .join("")}
+            </div>
+          </div>
+          <div class="chart-box"><canvas id="well-trend-chart"></canvas></div>
+        </div>
+
+        <div class="grid g-2">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Weekly Active Minutes (Last 8 Weeks)</div></div>
+            <div class="chart-box">
+              <canvas id="well-bars-chart"></canvas>
+              <div class="chart-tooltip" id="well-bars-tip"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">Workout Type Breakdown (Minutes)</div></div>
+            <div class="donut-wrap">
+              <div>${PulseCharts.renderDonutSVG(data.type_breakdown, 155, "MINS", `${data.type_breakdown.reduce((a, b) => a + b.value, 0)}`)}</div>
+              <div class="donut-legend">
+                ${data.type_breakdown
+                  .map(
+                    (t, i) => `<div class="legend-item">
+                      <span style="display:flex;align-items:center;gap:6px"><span class="legend-swatch" style="background:${PulseCharts.PALETTE[i % PulseCharts.PALETTE.length]}"></span>${esc(t.label)} (${t.count})</span>
+                      <strong class="num">${t.value}m</strong>
+                    </div>`
+                  )
+                  .join("")}
+              </div>
+            </div>
+          </div>
+        </div>
+        `
+          : `
+        <div class="card mb-16">
+          <div class="card-header"><div class="card-title">Workouts History</div></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Date</th><th>Workout</th><th>Type</th><th>Intensity</th><th class="right">Mins</th><th class="right">Cal</th><th class="right">Dist</th><th class="right">Mood</th><th></th></tr></thead>
+              <tbody>
+                ${data.workouts
+                  .map(
+                    (w) => `<tr>
+                      <td class="muted num">${esc(w.date)}</td>
+                      <td><strong>${esc(w.title)}</strong>${w.exercises ? `<div class="list-sub">${esc(w.exercises)}</div>` : ""}</td>
+                      <td><span class="badge badge-neutral">${esc(w.workout_type.replace(/_/g, " "))}</span></td>
+                      <td><span class="badge ${w.intensity === "max" || w.intensity === "high" ? "badge-red" : w.intensity === "moderate" ? "badge-amber" : "badge-green"}">${esc(w.intensity)}</span></td>
+                      <td class="right num"><strong>${w.duration_mins}</strong></td>
+                      <td class="right num muted">${w.calories || "—"}</td>
+                      <td class="right num muted">${w.distance_mi ? `${w.distance_mi} mi` : "—"}</td>
+                      <td class="right num">${w.mood_after ? `${w.mood_after}/5` : "—"}</td>
+                      <td class="right"><button class="link-btn danger" data-del-workout="${w.id}">×</button></td>
+                    </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Daily Check-In Logs</div></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Date</th><th class="right">Weight</th><th class="right">Sleep</th><th class="right">Water</th><th class="right">Steps</th><th class="right">Energy</th><th class="right">Mood</th><th class="right">Soreness</th><th></th></tr></thead>
+              <tbody>
+                ${data.daily
+                  .map(
+                    (d) => `<tr>
+                      <td class="muted num">${esc(d.date)}</td>
+                      <td class="right num">${d.weight_lbs ? `${d.weight_lbs} lb` : "—"}</td>
+                      <td class="right num">${d.sleep_hours ? `${d.sleep_hours}h` : "—"}</td>
+                      <td class="right num">${d.water_oz ? `${d.water_oz} oz` : "—"}</td>
+                      <td class="right num">${d.steps ? Number(d.steps).toLocaleString() : "—"}</td>
+                      <td class="right num">${d.energy ? `${d.energy}/5` : "—"}</td>
+                      <td class="right num">${d.mood ? `${d.mood}/5` : "—"}</td>
+                      <td class="right num">${d.soreness ? `${d.soreness}/5` : "—"}</td>
+                      <td class="right"><button class="link-btn danger" data-del-daily="${d.id}">×</button></td>
+                    </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        `
+      }
+    `;
+  }
+
+  /* =====================================================
+   * 18. RUNNING LOG (Offline Strava-Style + GPS Import)
+   * ===================================================== */
+  const RUN_TYPE_META = {
+    easy: { label: "Easy", color: "#00c805" },
+    long: { label: "Long", color: "#3b82f6" },
+    tempo: { label: "Tempo", color: "#f5b942" },
+    intervals: { label: "Intervals", color: "#ff5000" },
+    race: { label: "Race", color: "#a78bfa" },
+    trail: { label: "Trail", color: "#14b8a6" },
+    recovery: { label: "Recovery", color: "#94a3b8" },
+    treadmill: { label: "Treadmill", color: "#ec4899" },
+  };
+
+  function _fmtPaceJs(sec) {
+    if (!sec || sec <= 0) return "—";
+    const p = Math.round(sec);
+    return `${Math.floor(p / 60)}:${String(p % 60).padStart(2, "0")}/mi`;
+  }
+
+  function _fmtDurJs(sec) {
+    const s = Math.max(0, Math.round(sec || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const ss = s % 60;
+    return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : `${m}:${String(ss).padStart(2, "0")}`;
+  }
+
+  function renderRunning(data, state) {
+    const s = data.summary || {};
+    const tab = state.runTab || "metrics";
+    const tf = state.runTypeFilter || "";
+    const prs = data.prs || {};
+    const shoes = data.shoes || [];
+    const activeShoes = shoes.filter((sh) => sh.status === "active");
+    const runs = data.runs || [];
+    const filteredRuns = tf ? runs.filter((r) => (r.run_type || "easy") === tf) : runs;
+    const prev = state.runImportPreview;
+
+    const prCards = [
+      ["Fastest 1 Mile", prs.fastest_1mi],
+      ["Est. Best 5K", prs.fastest_5k],
+      ["Est. Best 10K", prs.fastest_10k],
+      ["Longest Run", prs.longest_run],
+      ["Most Elevation", prs.most_elev],
+      ["Best Avg Pace", prs.fastest_avg_pace],
+    ];
+    if (prs.fastest_half) prCards.splice(3, 0, ["Est. Half Marathon", prs.fastest_half]);
+
+    return `
+      <div class="card mb-16">
+        <div class="card-header" style="margin-bottom:0;flex-wrap:wrap;gap:10px">
+          <div class="subtabs">
+            <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-run-tab="metrics">Overview &amp; Metrics</button>
+            <button class="subtab-btn ${tab === "activities" ? "active" : ""}" data-run-tab="activities">Activities (${s.total_runs || 0})</button>
+            <button class="subtab-btn ${tab === "import" ? "active" : ""}" data-run-tab="import">Import GPS</button>
+            <button class="subtab-btn ${tab === "shoes" ? "active" : ""}" data-run-tab="shoes">My Shoes (${shoes.length})</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${data.garmin && data.garmin.connected ? `<button class="btn btn-ghost btn-sm" id="btn-garmin-sync-top">⟳ Sync Garmin</button>` : ""}
+            <button class="btn btn-ghost btn-sm" data-run-tab="import">⇪ Import / Sync</button>
+            <button class="btn btn-ghost btn-sm" data-action="add-shoe">+ Add Shoe</button>
+            <button class="btn btn-primary btn-sm" data-action="add-run">+ Log Run</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>This Week</span><span class="badge" style="background:rgba(255,80,0,0.16);color:#ff5000">Streak ${s.weekly_streak || 0}w</span></div>
+          <div class="kpi-value num" style="color:#ff5000">${s.week_miles || 0} <span style="font-size:14px;color:var(--text-muted)">mi</span></div>
+          <div class="kpi-meta">${s.week_runs || 0} run(s) this week</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Month / YTD Distance</div>
+          <div class="kpi-value num">${s.month_miles || 0} <span style="font-size:14px;color:var(--text-muted)">mi</span></div>
+          <div class="kpi-meta">YTD: ${s.ytd_miles || 0} mi (${s.ytd_runs || 0} runs)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Average Pace</div>
+          <div class="kpi-value num">${esc(s.avg_pace_str || "—")}</div>
+          <div class="kpi-meta">${s.avg_hr ? `Avg HR ${s.avg_hr} bpm` : "Log HR in Advanced mode"}${s.avg_cadence ? ` • ${s.avg_cadence} spm` : ""}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">All-Time Total</div>
+          <div class="kpi-value num">${s.total_miles || 0} <span style="font-size:14px;color:var(--text-muted)">mi</span></div>
+          <div class="kpi-meta">${esc(s.total_duration_str || "0:00")} • ${Math.round(s.total_elevation_ft || 0).toLocaleString()} ft elev</div>
+        </div>
+      </div>
+
+      ${
+        tab === "metrics"
+          ? `
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Personal Records (Offline)</div>
+              <div class="card-subtitle">Click any PR card to inspect splits, GPS route &amp; elevation</div>
+            </div>
+            <span class="badge badge-neutral">${s.gps_runs || 0} GPS tracks</span>
+          </div>
+          <div class="grid g-3" style="gap:10px">
+            ${prCards
+              .map(
+                ([lbl, pr]) => `
+                <div class="kpi-card" style="padding:12px 14px;${pr ? "cursor:pointer" : "opacity:0.55"}" ${pr ? `data-view-run="${pr.run_id}"` : ""}>
+                  <div class="kpi-label" style="font-size:11px"><span>🏆 ${esc(lbl)}</span></div>
+                  <div class="kpi-value num" style="font-size:20px;margin:2px 0">${pr ? esc(pr.label) : "—"}</div>
+                  <div class="kpi-meta" style="font-size:11px">${pr ? `${esc(pr.date)} • ${esc(pr.title)}` : "Not yet logged"}</div>
+                </div>`
+              )
+              .join("")}
+          </div>
+        </div>
+
+        <div class="grid g-2 mb-16">
+          <div class="card">
+            <div class="card-header">
+              <div><div class="card-title">Weekly Mileage (Last 12 Weeks)</div><div class="card-subtitle">Total miles per Monday–Sunday week</div></div>
+            </div>
+            <div class="chart-box" style="height:220px"><canvas id="chart-run-weekly"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <div><div class="card-title">Pace Trend (Last 20 Runs ≥ 1 mi)</div><div class="card-subtitle">Lower line = faster pace (min/mi)</div></div>
+            </div>
+            <div class="chart-box" style="height:220px"><canvas id="chart-run-pace"></canvas></div>
+          </div>
+        </div>
+
+        <div class="grid g-2 mb-16">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Monthly Mileage (Last 6 Months)</div>
+            </div>
+            <div class="chart-box" style="height:200px"><canvas id="chart-run-monthly"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Mileage by Run Type</div>
+            </div>
+            ${
+              (data.type_breakdown || []).length
+                ? (data.type_breakdown || [])
+                    .map((t) => {
+                      const meta = RUN_TYPE_META[t.key] || { label: t.label, color: "#ff5000" };
+                      return `<div style="margin-bottom:10px">
+                        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px">
+                          <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${meta.color};margin-right:6px"></span><strong>${esc(meta.label)}</strong> <span class="muted">(${t.count} runs)</span></span>
+                          <span class="num">${t.value} mi (${t.pct}%)</span>
+                        </div>
+                        <div class="progress-bar"><div class="progress-fill" style="width:${t.pct}%;background:${meta.color}"></div></div>
+                      </div>`;
+                    })
+                    .join("")
+                : `<div class="muted" style="font-size:13px">Log your first run to see your breakdown.</div>`
+            }
+          </div>
+        </div>
+
+        ${
+          activeShoes.length
+            ? `<div class="card">
+                <div class="card-header">
+                  <div class="card-title">Active Shoe Rotation</div>
+                  <button class="link-btn" data-run-tab="shoes">Manage Shoes →</button>
+                </div>
+                <div class="grid g-2" style="gap:12px">
+                  ${activeShoes
+                    .map((sh) => {
+                      const fillCol = sh.wear_pct >= 90 ? "var(--red)" : sh.wear_pct >= 70 ? "#f5b942" : esc(sh.color_hex || "#ff5000");
+                      return `<div style="padding:12px;border:1px solid var(--border);border-radius:10px">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                          <div style="display:flex;align-items:center;gap:8px">
+                            <span style="width:10px;height:10px;border-radius:50%;background:${esc(sh.color_hex || "#ff5000")}"></span>
+                            <strong>${esc(sh.name)}</strong>
+                          </div>
+                          <span class="num muted" style="font-size:12px">${sh.total_miles} / ${sh.max_miles} mi</span>
+                        </div>
+                        <div class="progress-bar"><div class="progress-fill" style="width:${sh.wear_pct}%;background:${fillCol}"></div></div>
+                        <div class="muted" style="font-size:11.5px;margin-top:5px">${sh.miles_left} mi left • ${sh.run_count} logged run(s)</div>
+                      </div>`;
+                    })
+                    .join("")}
+                </div>
+              </div>`
+            : ""
+        }
+        `
+          : tab === "activities"
+          ? `
+        <div class="card">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">Activity Log (${filteredRuns.length})</div>
+              <div class="card-subtitle">Click any run to inspect route map, elevation profile &amp; per-mile splits</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="chip-btn ${!tf ? "active" : ""}" data-run-filter="">All</button>
+              ${Object.entries(RUN_TYPE_META)
+                .map(([k, m]) => `<button class="chip-btn ${tf === k ? "active" : ""}" data-run-filter="${k}">${esc(m.label)}</button>`)
+                .join("")}
+            </div>
+          </div>
+          ${
+            filteredRuns.length
+              ? `<div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Activity</th>
+                        <th>Type</th>
+                        <th class="right">Distance</th>
+                        <th class="right">Time</th>
+                        <th class="right">Pace</th>
+                        <th class="right">Elev</th>
+                        <th class="right">HR</th>
+                        <th>Shoe</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${filteredRuns
+                        .map((r) => {
+                          const meta = RUN_TYPE_META[r.run_type] || { label: r.run_type, color: "#94a3b8" };
+                          const srcTag = r.source === "garmin_sync" ? "Garmin" : r.source === "gpx_import" ? "GPX" : r.source === "tcx_import" ? "TCX" : r.source === "manual_advanced" ? "Adv" : "Basic";
+                          return `<tr style="cursor:pointer" data-view-run="${r.id}">
+                            <td class="muted num" style="white-space:nowrap">${esc(r.date)}${r.start_time ? `<div style="font-size:10.5px">${esc(r.start_time)}</div>` : ""}</td>
+                            <td>
+                              <div style="font-weight:600">${r.has_gps ? `<span title="Includes GPS route">📍</span> ` : ""}${esc(r.title)}</div>
+                              <div class="muted" style="font-size:11.5px">${esc(srcTag)}${r.location ? ` • ${esc(r.location)}` : ""}${r.surface && r.surface !== "road" ? ` • ${esc(r.surface)}` : ""}</div>
+                            </td>
+                            <td><span class="badge" style="background:${meta.color}22;color:${meta.color}">${esc(meta.label)}</span></td>
+                            <td class="right num"><strong>${r.distance_mi.toFixed(2)}</strong> mi</td>
+                            <td class="right num">${esc(r.duration_str)}</td>
+                            <td class="right num" style="color:#ff5000;font-weight:600">${esc(r.pace_str)}</td>
+                            <td class="right num muted">${r.elevation_gain_ft ? `${Math.round(r.elevation_gain_ft)} ft` : "—"}</td>
+                            <td class="right num muted">${r.avg_hr ? `${r.avg_hr}` : "—"}</td>
+                            <td style="white-space:nowrap;font-size:12px">${r.shoe_name ? `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${esc(r.shoe_color)};margin-right:5px"></span>${esc(r.shoe_name)}` : `<span class="muted">—</span>`}</td>
+                            <td class="right" style="white-space:nowrap" onclick="event.stopPropagation()">
+                              <button class="link-btn" data-edit-run="${r.id}" style="margin-right:6px">Edit</button>
+                              <button class="link-btn danger" data-del-run="${r.id}">×</button>
+                            </td>
+                          </tr>`;
+                        })
+                        .join("")}
+                    </tbody>
+                  </table>
+                </div>`
+              : `<div class="empty-state">No runs logged${tf ? ` for type "${esc(tf)}"` : ""} yet. Hit <strong>+ Log Run</strong> or <strong>Import GPX/TCX</strong> to get started!</div>`
+          }
+        </div>
+        `
+          : tab === "import"
+          ? `
+        ${(() => {
+          const g = data.garmin || {};
+          const mfa = state.garminMfaPending;
+          const badge = !g.installed
+            ? `<span class="badge badge-amber">Optional package not installed</span>`
+            : g.connected
+            ? `<span class="badge badge-green">Connected${g.email ? ` • ${esc(g.email)}` : ""}</span>`
+            : `<span class="badge badge-neutral">Not connected</span>`;
+
+          if (!g.installed) {
+            return `
+            <div class="card mb-16">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">⌚ Garmin Connect Direct Sync (Auto-Daily + Manual)</div>
+                  <div class="card-subtitle">Pulls runs (full GPS routes, HR, cadence, splits) &amp; optional daily steps/sleep straight from Garmin Connect</div>
+                </div>
+                ${badge}
+              </div>
+              <div style="padding:14px;border-radius:10px;border:1px solid var(--border);font-size:13px;line-height:1.55">
+                <p style="margin:0 0 8px">To keep the app zero-dependency by default, Garmin direct sync uses the optional <code>garminconnect</code> Python library.</p>
+                <p style="margin:0 0 8px"><strong>Windows:</strong> Double-click <code>setup-garmin.bat</code> in your app folder, or run:</p>
+                <pre style="margin:0 0 10px;padding:10px 12px;border-radius:8px;background:rgba(255,255,255,0.04);overflow-x:auto"><code>${esc(g.install_cmd || "py -3 -m pip install garminconnect")}</code></pre>
+                <p style="margin:0" class="muted"><strong>Linux/macOS:</strong> Run <code>./setup-garmin.sh</code> or <code>python3 -m pip install garminconnect</code>, then restart the app. Manual GPX/TCX import below works offline with zero extra installs.</p>
+              </div>
+            </div>`;
+          }
+
+          if (!g.connected) {
+            return `
+            <div class="card mb-16">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">⌚ Garmin Connect Direct Sync</div>
+                  <div class="card-subtitle">Sign in once to save a local OAuth token in <code>data/garmin_tokens/</code> (your password is never saved)</div>
+                </div>
+                ${badge}
+              </div>
+              <form id="garmin-connect-form" class="form-grid">
+                <div class="form-field"><label>Garmin Connect Email</label><input name="email" type="email" value="${esc(mfa ? mfa.email : (g.email || ""))}" placeholder="you@example.com" required /></div>
+                <div class="form-field"><label>Password ${mfa ? "(leave blank for MFA step)" : ""}</label><input name="password" type="password" ${mfa ? "" : "required"} placeholder="Used once for OAuth token" /></div>
+                ${
+                  mfa
+                    ? `<div class="form-field full">
+                        <div style="padding:10px 12px;border-radius:8px;background:rgba(245,185,66,0.14);border:1px solid #f5b942;margin-bottom:8px;font-size:12.5px">${esc(mfa.message)}</div>
+                        <label>2-Step Verification (MFA) Code</label>
+                        <input name="mfa_code" placeholder="Enter 6-digit code from email / authenticator" required />
+                      </div>`
+                    : ""
+                }
+                <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+                  ${mfa ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-garmin-cancel-mfa">Cancel</button>` : ""}
+                  <button type="submit" class="btn btn-primary">${mfa ? "Verify &amp; Connect" : "Connect Garmin Account"}</button>
+                </div>
+              </form>
+            </div>`;
+          }
+
+          return `
+          <div class="card mb-16">
+            <div class="card-header" style="flex-wrap:wrap;gap:10px">
+              <div>
+                <div class="card-title">⌚ Garmin Connect Direct Sync</div>
+                <div class="card-subtitle">${g.last_sync_at ? `Last sync: ${esc(g.last_sync_at)} • ${esc(g.last_status || "OK")}` : esc(g.last_status || "Ready to sync")}</div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                ${badge}
+                <button class="btn btn-primary btn-sm" id="btn-garmin-sync-now">⟳ Sync Garmin Now</button>
+                <button class="btn btn-ghost btn-sm danger" id="btn-garmin-disconnect">Disconnect</button>
+              </div>
+            </div>
+            <div class="form-grid" style="align-items:end">
+              <div class="form-field">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+                  <input type="checkbox" id="garmin-opt-auto" ${g.auto_sync ? "checked" : ""} style="width:16px;height:16px;accent-color:#ff5000" />
+                  <span><strong>Auto-sync once per day</strong> (in background)</span>
+                </label>
+              </div>
+              <div class="form-field">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+                  <input type="checkbox" id="garmin-opt-wellness" ${g.sync_wellness ? "checked" : ""} style="width:16px;height:16px;accent-color:#00c805" />
+                  <span>Sync daily <strong>steps &amp; sleep</strong> to Wellness</span>
+                </label>
+              </div>
+              <div class="form-field">
+                <label>Sync Lookback Window</label>
+                <select class="select" id="garmin-opt-days">
+                  ${[7, 14, 30, 60, 90].map((d) => `<option value="${d}" ${Number(g.lookback_days || 14) === d ? "selected" : ""}>Last ${d} days</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-field">
+                <label>Default Shoe for Synced Runs</label>
+                <select class="select" id="garmin-opt-shoe">
+                  <option value="">— None —</option>
+                  ${activeShoes.map((sh) => `<option value="${sh.id}" ${String(g.default_shoe_id || "") === String(sh.id) ? "selected" : ""}>${esc(sh.name)}</option>`).join("")}
+                </select>
+              </div>
+            </div>
+          </div>`;
+        })()}
+
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Import Garmin / GPS Activity (.GPX or .TCX)</div>
+              <div class="card-subtitle">Parsed 100% locally offline — extracts route map, elevation gain, HR, cadence, calories &amp; per-mile splits</div>
+            </div>
+          </div>
+          <div class="dropzone" id="gps-dropzone" style="padding:32px;text-align:center;border:2px dashed var(--border);border-radius:12px;cursor:pointer">
+            <div style="font-size:28px;margin-bottom:8px">📍</div>
+            <div style="font-weight:600;margin-bottom:4px">Drop a .GPX or .TCX file here, or click to browse</div>
+            <div class="muted" style="font-size:12px">Works with Garmin Connect, Strava export, Apple Health GPX, Coros, Suunto, etc.</div>
+            <div class="muted" style="font-size:11.5px;margin-top:8px">Have a Garmin <code>.FIT</code> file? In Garmin Connect web, open the run → gear icon → <strong>Export to GPX</strong> or <strong>Export to TCX</strong>.</div>
+            <input type="file" id="gps-file-input" accept=".gpx,.tcx,.fit,.xml" style="display:none" />
+          </div>
+        </div>
+
+        ${
+          prev
+            ? `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Preview: ${esc(prev.filename)}</div>
+                <div class="card-subtitle">${prev.points_parsed} GPS trackpoints parsed • Source: ${esc(prev.source.toUpperCase())}</div>
+              </div>
+              <button class="btn btn-ghost btn-sm" id="btn-cancel-gps-import">Clear</button>
+            </div>
+            ${
+              prev.is_duplicate
+                ? `<div style="padding:10px 12px;border-radius:8px;background:rgba(245,185,66,0.14);border:1px solid #f5b942;margin-bottom:14px;font-size:12.5px">
+                    <strong>⚠ Duplicate detected:</strong> Already saved as "${esc(prev.duplicate_info?.title)}" on ${esc(prev.duplicate_info?.date)}.
+                    <label style="margin-left:10px;cursor:pointer"><input type="checkbox" id="gps-allow-dup" /> Import anyway</label>
+                  </div>`
+                : ""
+            }
+            <div class="grid g-4 mb-16" style="gap:10px">
+              <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Distance</div><div class="kpi-value num" style="font-size:19px">${prev.distance_mi.toFixed(2)} mi</div></div>
+              <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Moving Time</div><div class="kpi-value num" style="font-size:19px">${_fmtDurJs(prev.duration_sec)}</div></div>
+              <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Avg Pace</div><div class="kpi-value num" style="font-size:19px;color:#ff5000">${_fmtPaceJs(prev.pace_sec_per_mi)}</div></div>
+              <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Elev / HR / Cad</div><div class="kpi-value num" style="font-size:16px">${Math.round(prev.elevation_gain_ft || 0)} ft${prev.avg_hr ? ` • ${prev.avg_hr} bpm` : ""}</div></div>
+            </div>
+            <div class="grid g-2 mb-16">
+              <div class="card" style="padding:12px">
+                <div style="font-size:12px;font-weight:600;margin-bottom:6px" class="muted">Offline GPS Route Preview</div>
+                <div class="chart-box" style="height:220px"><canvas id="chart-run-import-map"></canvas></div>
+              </div>
+              <div class="card" style="padding:12px">
+                <div style="font-size:12px;font-weight:600;margin-bottom:6px" class="muted">Elevation Profile (ft)</div>
+                <div class="chart-box" style="height:220px"><canvas id="chart-run-import-elev"></canvas></div>
+              </div>
+            </div>
+            <form id="gps-commit-form">
+              <div class="form-grid">
+                <div class="form-row"><label>Title</label><input class="input" name="title" value="${esc(prev.title)}" required /></div>
+                <div class="form-row"><label>Date</label><input class="input" type="date" name="date" value="${esc(prev.date)}" required /></div>
+                <div class="form-row"><label>Run Type</label>
+                  <select class="select" name="run_type">
+                    ${Object.entries(RUN_TYPE_META).map(([k, m]) => `<option value="${k}" ${prev.run_type === k ? "selected" : ""}>${esc(m.label)}</option>`).join("")}
+                  </select>
+                </div>
+                <div class="form-row"><label>Shoe</label>
+                  <select class="select" name="shoe_id">
+                    <option value="">— None —</option>
+                    ${activeShoes.map((sh) => `<option value="${sh.id}">${esc(sh.name)}</option>`).join("")}
+                  </select>
+                </div>
+                <div class="form-row"><label>Surface</label>
+                  <select class="select" name="surface">
+                    <option value="road">Road</option><option value="trail">Trail</option><option value="track">Track</option><option value="treadmill">Treadmill</option><option value="mixed">Mixed</option>
+                  </select>
+                </div>
+                <div class="form-row"><label>Location</label><input class="input" name="location" placeholder="Park, trail, neighborhood..." /></div>
+                <div class="form-row"><label>Weather</label><input class="input" name="weather" placeholder="e.g. 64°F Sunny" /></div>
+                <div class="form-row"><label>Effort RPE (1–10)</label><input class="input" type="number" min="1" max="10" name="effort_rpe" /></div>
+              </div>
+              <div class="form-row" style="margin-top:8px"><label>Notes</label><textarea class="input" name="notes" rows="2" placeholder="How did it feel?"></textarea></div>
+              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+                <button type="submit" class="btn btn-primary">Save Run to Log</button>
+              </div>
+            </form>
+            ${
+              (prev.splits || []).length
+                ? `<div style="margin-top:16px">
+                    <div style="font-size:12.5px;font-weight:600;margin-bottom:8px">Detected Per-Mile Splits (${prev.splits.length})</div>
+                    <div class="table-wrap">
+                      <table>
+                        <thead><tr><th>Mile</th><th class="right">Dist</th><th class="right">Pace</th><th class="right">Elev Δ</th><th class="right">Avg HR</th></tr></thead>
+                        <tbody>
+                          ${prev.splits
+                            .map(
+                              (sp) => `<tr>
+                                <td class="num">Mi ${sp.mile}</td>
+                                <td class="right num">${sp.distance_mi} mi</td>
+                                <td class="right num" style="color:#ff5000;font-weight:600">${_fmtPaceJs(sp.pace_sec)}</td>
+                                <td class="right num muted">${sp.elev_ft > 0 ? "+" : ""}${Math.round(sp.elev_ft || 0)} ft</td>
+                                <td class="right num muted">${sp.avg_hr ? `${sp.avg_hr} bpm` : "—"}</td>
+                              </tr>`
+                            )
+                            .join("")}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>`
+                : ""
+            }
+          </div>`
+            : ""
+        }
+        `
+          : `
+        <div class="card">
+          <div class="card-header">
+            <div><div class="card-title">My Running Shoes (${shoes.length})</div><div class="card-subtitle">Mileage automatically updates every time you log or import a run assigned to a shoe</div></div>
+            <button class="btn btn-primary btn-sm" data-action="add-shoe">+ Add Shoe</button>
+          </div>
+          ${
+            shoes.length
+              ? `<div class="grid g-2" style="gap:14px">
+                  ${shoes
+                    .map((sh) => {
+                      const fillCol = sh.status === "retired" ? "var(--text-muted)" : sh.wear_pct >= 90 ? "var(--red)" : sh.wear_pct >= 70 ? "#f5b942" : esc(sh.color_hex || "#ff5000");
+                      return `<div style="padding:16px;border:1px solid var(--border);border-radius:12px;${sh.status === "retired" ? "opacity:0.65" : ""}">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
+                          <div>
+                            <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px">
+                              <span style="width:11px;height:11px;border-radius:50%;background:${esc(sh.color_hex || "#ff5000")}"></span>
+                              ${esc(sh.name)}
+                            </div>
+                            <div class="muted" style="font-size:12px">${esc(sh.brand || "Running shoe")} • ${sh.status === "retired" ? "Retired" : "Active"}</div>
+                          </div>
+                          <span class="badge ${sh.status === "retired" ? "badge-neutral" : sh.wear_pct >= 90 ? "badge-red" : sh.wear_pct >= 70 ? "badge-amber" : "badge-green"}">${sh.wear_pct}%</span>
+                        </div>
+                        <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px">
+                          <span class="num"><strong>${sh.total_miles}</strong> / ${sh.max_miles} mi</span>
+                          <span class="muted num">${sh.miles_left} mi left</span>
+                        </div>
+                        <div class="progress-bar" style="height:8px"><div class="progress-fill" style="width:${sh.wear_pct}%;background:${fillCol}"></div></div>
+                        <div class="muted" style="font-size:11.5px;margin-top:8px">Initial: ${sh.initial_miles} mi • Logged: ${sh.logged_miles} mi (${sh.run_count} runs)</div>
+                        ${sh.notes ? `<div class="muted" style="font-size:11.5px;margin-top:4px">${esc(sh.notes)}</div>` : ""}
+                        <div style="display:flex;gap:8px;margin-top:12px">
+                          <button class="btn btn-ghost btn-sm" data-edit-shoe="${sh.id}">Edit</button>
+                          <button class="btn btn-ghost btn-sm" data-toggle-shoe="${sh.id}">${sh.status === "retired" ? "Reactivate" : "Retire"}</button>
+                          <button class="link-btn danger" data-del-shoe="${sh.id}" style="margin-left:auto">Delete</button>
+                        </div>
+                      </div>`;
+                    })
+                    .join("")}
+                </div>`
+              : `<div class="empty-state">No shoes yet. Add your daily trainer or race shoe to track mileage and wear!</div>`
+          }
+        </div>
+        `
+      }
+    `;
+  }
+
+  /* =====================================================
+   * 19. CHANGELOG (All Previous Updates)
+   * ===================================================== */
+  function renderChangelog(data) {
+    const entries = data.entries || [];
+    return `
+      <div class="card mb-16">
+        <div class="card-header" style="margin-bottom:0">
+          <div>
+            <div class="card-title">Dylan's super awesome amazing tracker Release History</div>
+            <div class="card-subtitle">Every major update &amp; feature requested, from initial launch through v${esc(data.app_version)}</div>
+          </div>
+          <span class="badge badge-green">Current: v${esc(data.app_version)}</span>
+        </div>
+      </div>
+
+      ${entries
+        .map(
+          (e, i) => `<div class="card mb-16" style="border-left:3px solid ${i === 0 ? "var(--green)" : "var(--border)"}">
+            <div class="card-header" style="margin-bottom:8px">
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                <span class="badge ${i === 0 ? "badge-green" : "badge-blue"}" style="font-family:var(--mono)">v${esc(e.version)}</span>
+                <strong style="font-size:15px">${esc(e.title)}</strong>
+              </div>
+              <span class="muted num" style="font-size:12px">${esc(e.date)}</span>
+            </div>
+            <ul style="padding-left:18px;display:grid;gap:5px;font-size:13px;color:var(--text-secondary)">
+              ${e.highlights.map((h) => `<li>${esc(h)}</li>`).join("")}
+            </ul>
+          </div>`
+        )
+        .join("")}
+    `;
+  }
+
+  return {
+    renderCompleteOverview,
+    renderOverview,
+    renderTransactions,
+    renderMetrics,
+    renderAccounts,
+    renderGoals,
+    renderSchool,
+    renderSpark,
+    renderPaystubs,
+    renderTaxes,
+    renderInvestments,
+    renderSettings,
+    renderNotes,
+    renderVehicles,
+    renderSchedule,
+    renderAssignments,
+    renderWorkSchedule,
+    renderCalendar,
+    renderDiscGolf,
+    renderWellness,
+    renderRunning,
+    renderChangelog,
+    money,
+    pct,
+    esc,
+  };
+})();

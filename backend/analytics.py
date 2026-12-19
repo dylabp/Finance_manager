@@ -1,0 +1,2795 @@
+"""Financial analytics, Robinhood-style time series, Spark/W-2 calculators, and 2026 tax engine."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import sqlite3
+from collections import defaultdict
+from typing import Any
+
+from .db import ACCOUNT_TYPES, account_group, get_settings, is_liability_type
+
+# 2026 Federal Income Tax Brackets (upper bound, rate)
+FEDERAL_BRACKETS_2026: dict[str, list[tuple[float, float]]] = {
+    "single": [
+        (12400.0, 0.10),
+        (50400.0, 0.12),
+        (105700.0, 0.22),
+        (201775.0, 0.24),
+        (256225.0, 0.32),
+        (640600.0, 0.35),
+        (float("inf"), 0.37),
+    ],
+    "married_joint": [
+        (24800.0, 0.10),
+        (100800.0, 0.12),
+        (211400.0, 0.22),
+        (403550.0, 0.24),
+        (512500.0, 0.32),
+        (768700.0, 0.35),
+        (float("inf"), 0.37),
+    ],
+    "head_of_household": [
+        (17700.0, 0.10),
+        (67450.0, 0.12),
+        (105700.0, 0.22),
+        (201775.0, 0.24),
+        (256225.0, 0.32),
+        (640600.0, 0.35),
+        (float("inf"), 0.37),
+    ],
+    "married_separate": [
+        (12400.0, 0.10),
+        (50400.0, 0.12),
+        (105700.0, 0.22),
+        (201775.0, 0.24),
+        (256225.0, 0.32),
+        (640600.0, 0.35),
+        (float("inf"), 0.37),
+    ],
+}
+
+STANDARD_DEDUCTION_2026: dict[str, float] = {
+    "single": 16100.0,
+    "married_joint": 32200.0,
+    "head_of_household": 24150.0,
+    "married_separate": 16100.0,
+}
+
+# Expenses that count as actual cash outflow (transfers excluded from spending)
+SPENDING_TYPES = {"expense", "payment"}
+INCOME_TYPES = {"income", "deposit", "refund"}
+
+
+def _parse_date(s: str | None) -> dt.date:
+    if not s:
+        return dt.date.today()
+    try:
+        return dt.date.fromisoformat(s[:10])
+    except Exception:
+        return dt.date.today()
+
+
+def _monday_of(d: dt.date) -> dt.date:
+    return d - dt.timedelta(days=d.weekday())
+
+
+def _safe_float(v: Any, default: float = 0.0) -> float:
+    try:
+        if v is None or v == "":
+            return default
+        return float(v)
+    except Exception:
+        return default
+
+
+def _range_start_date(range_key: str, today: dt.date) -> dt.date:
+    rk = (range_key or "3M").upper()
+    if rk == "1W":
+        return today - dt.timedelta(days=7)
+    if rk == "1M":
+        return today - dt.timedelta(days=30)
+    if rk == "3M":
+        return today - dt.timedelta(days=90)
+    if rk == "6M":
+        return today - dt.timedelta(days=180)
+    if rk == "YTD":
+        return dt.date(today.year, 1, 1)
+    if rk == "1Y":
+        return today - dt.timedelta(days=365)
+    return dt.date(2000, 1, 1)
+
+
+def get_mileage_rate_for_date(date_str: str, settings: dict[str, str]) -> float:
+    mode = settings.get("mileage_rate_mode", "irs_2026_split")
+    if mode == "custom":
+        return max(0.0, _safe_float(settings.get("mileage_rate_custom"), 0.76))
+    d = _parse_date(date_str)
+    if d.year == 2026:
+        # IRS 2026 mid-year business mileage rate adjustment
+        return 0.725 if d < dt.date(2026, 7, 1) else 0.76
+    return max(0.0, _safe_float(settings.get("mileage_rate_custom"), 0.76))
+
+
+def fetch_accounts_summary(conn: sqlite3.Connection) -> dict[str, Any]:
+    rows = [dict(r) for r in conn.execute("SELECT * FROM accounts WHERE is_active = 1 ORDER BY type, name").fetchall()]
+    cash_total = 0.0
+    inv_total = 0.0
+    debt_total = 0.0
+    cc_balance = 0.0
+    cc_limit = 0.0
+    pay_in_4_balance = 0.0
+    student_loan_balance = 0.0
+    car_loan_balance = 0.0
+    other_loan_balance = 0.0
+    pending_deposits = 0.0
+
+    for a in rows:
+        bal = _safe_float(a["balance"])
+        t = a["type"]
+        meta = ACCOUNT_TYPES.get(t, {"label": t, "group": "cash", "is_liability": False})
+        a["type_label"] = meta["label"]
+        a["group"] = meta["group"]
+        a["is_liability"] = meta["is_liability"]
+
+        if meta["is_liability"]:
+            debt_total += bal
+            if t == "credit_card":
+                cc_balance += bal
+                cc_limit += _safe_float(a.get("credit_limit"))
+                a["utilization"] = (bal / a["credit_limit"] * 100.0) if _safe_float(a.get("credit_limit")) > 0 else 0.0
+            elif t == "pay_in_4":
+                pay_in_4_balance += bal
+            elif t == "student_loan":
+                student_loan_balance += bal
+            elif t == "car_loan":
+                car_loan_balance += bal
+            else:
+                other_loan_balance += bal
+        else:
+            if meta["group"] == "investments":
+                inv_total += bal
+            else:
+                cash_total += bal
+                if t == "deposit":
+                    pending_deposits += bal
+
+    total_assets = cash_total + inv_total
+    net_worth = total_assets - debt_total
+    credit_util = (cc_balance / cc_limit * 100.0) if cc_limit > 0 else 0.0
+
+    return {
+        "accounts": rows,
+        "totals": {
+            "cash": round(cash_total, 2),
+            "pending_deposits": round(pending_deposits, 2),
+            "investments": round(inv_total, 2),
+            "assets": round(total_assets, 2),
+            "debt": round(debt_total, 2),
+            "credit_cards": round(cc_balance, 2),
+            "credit_limit": round(cc_limit, 2),
+            "credit_utilization": round(credit_util, 1),
+            "pay_in_4": round(pay_in_4_balance, 2),
+            "student_loans": round(student_loan_balance, 2),
+            "car_loans": round(car_loan_balance, 2),
+            "other_loans": round(other_loan_balance, 2),
+            "net_worth": round(net_worth, 2),
+        },
+    }
+
+
+def build_net_worth_series(conn: sqlite3.Connection, range_key: str = "3M") -> list[dict[str, Any]]:
+    today = dt.date.today()
+    start = _range_start_date(range_key, today)
+    acc_rows = {r["id"]: dict(r) for r in conn.execute("SELECT id, type, balance FROM accounts WHERE is_active = 1").fetchall()}
+    if not acc_rows:
+        return []
+
+    snap_rows = conn.execute(
+        "SELECT date, account_id, balance FROM balance_snapshots WHERE date >= ? ORDER BY date ASC",
+        ((start - dt.timedelta(days=30)).isoformat(),),
+    ).fetchall()
+
+    by_date: dict[str, dict[int, float]] = defaultdict(dict)
+    for r in snap_rows:
+        if r["account_id"] in acc_rows:
+            by_date[r["date"]][r["account_id"]] = _safe_float(r["balance"])
+
+    if not by_date:
+        # Fallback: single point with current net worth
+        nw = sum(
+            (-_safe_float(a["balance"]) if is_liability_type(a["type"]) else _safe_float(a["balance"]))
+            for a in acc_rows.values()
+        )
+        return [{"date": today.isoformat(), "label": today.strftime("%b %d"), "value": round(nw, 2), "assets": 0, "debt": 0}]
+
+    sorted_dates = sorted(by_date.keys())
+    latest_known: dict[int, float] = {}
+    series: list[dict[str, Any]] = []
+
+    for d_str in sorted_dates:
+        for aid, bal in by_date[d_str].items():
+            latest_known[aid] = bal
+        if d_str < start.isoformat():
+            continue
+        assets = 0.0
+        debt = 0.0
+        for aid, a in acc_rows.items():
+            val = latest_known.get(aid, _safe_float(a["balance"]))
+            if is_liability_type(a["type"]):
+                debt += val
+            else:
+                assets += val
+        d_obj = _parse_date(d_str)
+        series.append(
+            {
+                "date": d_str,
+                "label": d_obj.strftime("%b %d"),
+                "value": round(assets - debt, 2),
+                "assets": round(assets, 2),
+                "debt": round(debt, 2),
+            }
+        )
+
+    # Ensure today's live balance is always the last point
+    curr_assets = sum(_safe_float(a["balance"]) for a in acc_rows.values() if not is_liability_type(a["type"]))
+    curr_debt = sum(_safe_float(a["balance"]) for a in acc_rows.values() if is_liability_type(a["type"]))
+    curr_nw = round(curr_assets - curr_debt, 2)
+    today_str = today.isoformat()
+    if not series or series[-1]["date"] != today_str:
+        series.append(
+            {
+                "date": today_str,
+                "label": today.strftime("%b %d"),
+                "value": curr_nw,
+                "assets": round(curr_assets, 2),
+                "debt": round(curr_debt, 2),
+            }
+        )
+    else:
+        series[-1]["value"] = curr_nw
+        series[-1]["assets"] = round(curr_assets, 2)
+        series[-1]["debt"] = round(curr_debt, 2)
+
+    return series
+
+
+def compute_spark_analytics(conn: sqlite3.Connection, tax_year: int | None = None, settings: dict[str, str] | None = None) -> dict[str, Any]:
+    if settings is None:
+        settings = get_settings(conn)
+    year = tax_year or int(settings.get("tax_year", dt.date.today().year))
+    rows = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT * FROM spark_entries ORDER BY week_start DESC, id DESC"
+        ).fetchall()
+    ]
+
+    total_base = total_tips = total_inc = total_gross = 0.0
+    total_miles = total_hours = total_gas = total_other = total_mileage_ded = 0.0
+    total_trips = 0
+    ytd_entries = []
+    enriched = []
+
+    for r in rows:
+        base = _safe_float(r["base_pay"])
+        tips = _safe_float(r["tips"])
+        inc = _safe_float(r["incentives"])
+        gross = base + tips + inc
+        miles = _safe_float(r["mileage"])
+        hrs = _safe_float(r["hours_worked"])
+        gas = _safe_float(r["gas_expense"])
+        other = _safe_float(r["other_expenses"])
+        expenses = gas + other
+        rate = get_mileage_rate_for_date(r["week_end"] or r["week_start"], settings)
+        mil_ded = miles * rate
+        net_after_cash_exp = gross - expenses
+        net_taxable_mileage = max(0.0, gross - mil_ded)
+        eff_hr = (gross / hrs) if hrs > 0 else 0.0
+        net_hr = (net_after_cash_exp / hrs) if hrs > 0 else 0.0
+        per_mile = (gross / miles) if miles > 0 else 0.0
+        tip_pct = (tips / gross * 100.0) if gross > 0 else 0.0
+        tax_set_aside = net_taxable_mileage * (_safe_float(settings.get("tax_savings_pct_spark"), 22.0) / 100.0)
+
+        r.update(
+            {
+                "gross_pay": round(gross, 2),
+                "total_expenses": round(expenses, 2),
+                "mileage_rate_used": rate,
+                "mileage_deduction": round(mil_ded, 2),
+                "net_after_expenses": round(net_after_cash_exp, 2),
+                "net_taxable_mileage": round(net_taxable_mileage, 2),
+                "effective_hourly": round(eff_hr, 2),
+                "net_hourly": round(net_hr, 2),
+                "pay_per_mile": round(per_mile, 2),
+                "tip_pct": round(tip_pct, 1),
+                "suggested_tax_set_aside": round(tax_set_aside, 2),
+            }
+        )
+        enriched.append(r)
+
+        entry_year = _parse_date(r["week_end"] or r["week_start"]).year
+        if entry_year == year:
+            ytd_entries.append(r)
+            total_base += base
+            total_tips += tips
+            total_inc += inc
+            total_gross += gross
+            total_miles += miles
+            total_hours += hrs
+            total_gas += gas
+            total_other += other
+            total_mileage_ded += mil_ded
+            total_trips += int(r.get("trips_count") or 0)
+
+    actual_exp = total_gas + total_other
+    better_method = "mileage" if total_mileage_ded >= actual_exp else "actual"
+    best_deduction = max(total_mileage_ded, actual_exp)
+    net_profit = max(0.0, total_gross - best_deduction)
+    # Schedule C SE tax preview
+    se_base = net_profit * 0.9235
+    se_tax = se_base * 0.153
+
+    # Weekly trend series (oldest -> newest)
+    trend = []
+    for r in reversed(enriched[:26]):
+        ws = _parse_date(r["week_start"])
+        trend.append(
+            {
+                "date": r["week_end"],
+                "label": ws.strftime("%b %d"),
+                "value": r["gross_pay"],
+                "net": r["net_after_expenses"],
+                "tips": round(_safe_float(r["tips"]), 2),
+                "base": round(_safe_float(r["base_pay"]) + _safe_float(r["incentives"]), 2),
+                "mileage": round(_safe_float(r["mileage"]), 1),
+                "hourly": r["effective_hourly"],
+                "pay_per_mile": r["pay_per_mile"],
+            }
+        )
+
+    return {
+        "tax_year": year,
+        "entries": enriched,
+        "summary": {
+            "weeks_logged": len(ytd_entries),
+            "base_pay": round(total_base, 2),
+            "tips": round(total_tips, 2),
+            "incentives": round(total_inc, 2),
+            "gross_pay": round(total_gross, 2),
+            "avg_weekly_gross": round(total_gross / len(ytd_entries), 2) if ytd_entries else 0.0,
+            "mileage": round(total_miles, 1),
+            "hours_worked": round(total_hours, 1),
+            "trips_count": total_trips,
+            "gas_expense": round(total_gas, 2),
+            "other_expenses": round(total_other, 2),
+            "actual_expenses": round(actual_exp, 2),
+            "mileage_deduction": round(total_mileage_ded, 2),
+            "better_deduction_method": better_method,
+            "best_deduction": round(best_deduction, 2),
+            "net_after_cash_expenses": round(total_gross - actual_exp, 2),
+            "net_taxable_profit": round(net_profit, 2),
+            "estimated_se_tax": round(se_tax, 2),
+            "avg_hourly": round(total_gross / total_hours, 2) if total_hours > 0 else 0.0,
+            "avg_net_hourly": round((total_gross - actual_exp) / total_hours, 2) if total_hours > 0 else 0.0,
+            "avg_per_mile": round(total_gross / total_miles, 2) if total_miles > 0 else 0.0,
+            "tip_pct": round(total_tips / total_gross * 100.0, 1) if total_gross > 0 else 0.0,
+            "current_mileage_rate": get_mileage_rate_for_date(dt.date.today().isoformat(), settings),
+        },
+        "trend": trend,
+    }
+
+
+def compute_paystub_analytics(
+    conn: sqlite3.Connection,
+    tax_year: int | None = None,
+    settings: dict[str, str] | None = None,
+    job_id: int | None = None,
+) -> dict[str, Any]:
+    if settings is None:
+        settings = get_settings(conn)
+    year = tax_year or int(settings.get("tax_year", dt.date.today().year))
+    jobs_rows = [dict(r) for r in conn.execute("SELECT * FROM jobs ORDER BY is_active DESC, id ASC").fetchall()]
+    job_map = {j["id"]: j for j in jobs_rows}
+
+    all_rows = [dict(r) for r in conn.execute("SELECT * FROM paystubs ORDER BY pay_date DESC, id DESC").fetchall()]
+    rows = [r for r in all_rows if r.get("job_id") == job_id] if job_id else list(all_rows)
+
+    # Per-job YTD stats
+    per_job: dict[int, dict[str, float]] = {}
+    for j in jobs_rows:
+        per_job[j["id"]] = {"count": 0, "gross": 0.0, "net": 0.0, "hours": 0.0, "taxes": 0.0}
+
+    for r in all_rows:
+        if _parse_date(r["pay_date"]).year == year and r.get("job_id") in per_job:
+            pj = per_job[r["job_id"]]
+            pj["count"] += 1
+            pj["gross"] += _safe_float(r["gross_pay"])
+            pj["net"] += _safe_float(r["net_pay"])
+            pj["hours"] += _safe_float(r["regular_hours"]) + _safe_float(r["overtime_hours"])
+            pj["taxes"] += (
+                _safe_float(r["federal_tax"])
+                + _safe_float(r["state_tax"])
+                + _safe_float(r["social_security"])
+                + _safe_float(r["medicare"])
+            )
+
+    freq_periods = {"weekly": 52, "biweekly": 26, "semimonthly": 24, "monthly": 12}
+    for j in jobs_rows:
+        pj = per_job[j["id"]]
+        cnt = int(pj["count"])
+        ppy = freq_periods.get(j.get("pay_frequency") or "biweekly", 26)
+        avg_g = pj["gross"] / cnt if cnt else 0.0
+        avg_n = pj["net"] / cnt if cnt else 0.0
+        if j.get("pay_type") == "salary":
+            est_ann = _safe_float(j.get("salary_annual")) or avg_g * ppy
+        else:
+            est_ann = avg_g * ppy if cnt else (_safe_float(j.get("hourly_rate")) * _safe_float(j.get("default_hours")) * ppy)
+        j["paystubs_count"] = cnt
+        j["ytd_gross"] = round(pj["gross"], 2)
+        j["ytd_net"] = round(pj["net"], 2)
+        j["ytd_hours"] = round(pj["hours"], 1)
+        j["ytd_taxes"] = round(pj["taxes"], 2)
+        j["avg_check_gross"] = round(avg_g, 2)
+        j["avg_check_net"] = round(avg_n, 2)
+        j["projected_annual_gross"] = round(est_ann, 2)
+
+    ytd_gross = ytd_net = ytd_fed = ytd_state = ytd_ss = ytd_med = ytd_other = 0.0
+    ytd_reg_hrs = ytd_ot_hrs = ytd_bonus = 0.0
+    ytd_count = 0
+
+    for r in rows:
+        gross = _safe_float(r["gross_pay"])
+        net = _safe_float(r["net_pay"])
+        fed = _safe_float(r["federal_tax"])
+        st = _safe_float(r["state_tax"])
+        ss = _safe_float(r["social_security"])
+        med = _safe_float(r["medicare"])
+        oth = _safe_float(r["other_deductions"])
+        reg_h = _safe_float(r["regular_hours"])
+        ot_h = _safe_float(r["overtime_hours"])
+        tot_h = reg_h + ot_h
+        taxes = fed + st + ss + med
+        r["job_name"] = job_map.get(r.get("job_id"), {}).get("name") or r.get("employer") or ""
+        r["job_color"] = job_map.get(r.get("job_id"), {}).get("color") or "#3b82f6"
+        r["total_hours"] = round(tot_h, 2)
+        r["total_taxes"] = round(taxes, 2)
+        r["effective_tax_pct"] = round(taxes / gross * 100.0, 1) if gross > 0 else 0.0
+        r["take_home_pct"] = round(net / gross * 100.0, 1) if gross > 0 else 0.0
+        r["effective_hourly_net"] = round(net / tot_h, 2) if tot_h > 0 else 0.0
+        r["effective_hourly_gross"] = round(gross / tot_h, 2) if tot_h > 0 else 0.0
+
+        if _parse_date(r["pay_date"]).year == year:
+            ytd_count += 1
+            ytd_gross += gross
+            ytd_net += net
+            ytd_fed += fed
+            ytd_state += st
+            ytd_ss += ss
+            ytd_med += med
+            ytd_other += oth
+            ytd_reg_hrs += reg_h
+            ytd_ot_hrs += ot_h
+            ytd_bonus += _safe_float(r["bonus_pay"])
+
+    selected_job = job_map.get(job_id) if job_id else None
+    freq = (selected_job.get("pay_frequency") if selected_job else settings.get("employer_pay_freq", "biweekly")) or "biweekly"
+    avg_gross = ytd_gross / ytd_count if ytd_count else 0.0
+    avg_net = ytd_net / ytd_count if ytd_count else 0.0
+    periods_per_year = freq_periods.get(freq, 26)
+    ytd_hrs = ytd_reg_hrs + ytd_ot_hrs
+    ytd_taxes = ytd_fed + ytd_state + ytd_ss + ytd_med
+
+    # Total projected annual across all active jobs when unfiltered
+    if job_id is None and jobs_rows:
+        proj_gross = sum(j["projected_annual_gross"] for j in jobs_rows if j.get("is_active"))
+        ratio = (ytd_net / ytd_gross) if ytd_gross > 0 else 0.78
+        proj_net = round(proj_gross * ratio, 2)
+    else:
+        proj_gross = avg_gross * periods_per_year
+        proj_net = avg_net * periods_per_year
+
+    trend = []
+    for r in reversed(rows[:26]):
+        pd = _parse_date(r["pay_date"])
+        trend.append(
+            {
+                "date": r["pay_date"],
+                "label": pd.strftime("%b %d"),
+                "value": round(_safe_float(r["net_pay"]), 2),
+                "gross": round(_safe_float(r["gross_pay"]), 2),
+                "taxes": r["total_taxes"],
+                "hours": r["total_hours"],
+                "employer": r["job_name"],
+            }
+        )
+
+    return {
+        "tax_year": year,
+        "selected_job_id": job_id,
+        "employer_name": selected_job["name"] if selected_job else (jobs_rows[0]["name"] if len(jobs_rows) == 1 else "All Jobs"),
+        "pay_frequency": freq,
+        "jobs": jobs_rows,
+        "paystubs": rows,
+        "summary": {
+            "jobs_count": len(jobs_rows),
+            "paystubs_count": ytd_count,
+            "ytd_gross": round(ytd_gross, 2),
+            "ytd_net": round(ytd_net, 2),
+            "ytd_federal_tax": round(ytd_fed, 2),
+            "ytd_state_tax": round(ytd_state, 2),
+            "ytd_social_security": round(ytd_ss, 2),
+            "ytd_medicare": round(ytd_med, 2),
+            "ytd_total_taxes": round(ytd_taxes, 2),
+            "ytd_other_deductions": round(ytd_other, 2),
+            "ytd_hours": round(ytd_hrs, 1),
+            "ytd_overtime_hours": round(ytd_ot_hrs, 1),
+            "ytd_bonus": round(ytd_bonus, 2),
+            "avg_biweekly_gross": round(avg_gross, 2),
+            "avg_biweekly_net": round(avg_net, 2),
+            "projected_annual_gross": round(proj_gross, 2),
+            "projected_annual_net": round(proj_net, 2),
+            "effective_tax_rate": round(ytd_taxes / ytd_gross * 100.0, 1) if ytd_gross > 0 else 0.0,
+            "avg_hourly_gross": round(ytd_gross / ytd_hrs, 2) if ytd_hrs > 0 else 0.0,
+            "avg_hourly_net": round(ytd_net / ytd_hrs, 2) if ytd_hrs > 0 else 0.0,
+        },
+        "trend": trend,
+    }
+
+
+def _calc_federal_brackets(taxable_income: float, filing_status: str) -> tuple[float, list[dict[str, Any]], float]:
+    brackets = FEDERAL_BRACKETS_2026.get(filing_status, FEDERAL_BRACKETS_2026["single"])
+    remaining = max(0.0, taxable_income)
+    prev_limit = 0.0
+    total_tax = 0.0
+    marginal_rate = 0.10 if taxable_income > 0 else 0.0
+    breakdown = []
+
+    for upper, rate in brackets:
+        if upper == float("inf"):
+            span = max(0.0, remaining)
+            bracket_label = f"${prev_limit:,.0f}+"
+        else:
+            width = upper - prev_limit
+            span = min(max(0.0, remaining), width)
+            bracket_label = f"${prev_limit:,.0f}–${upper:,.0f}"
+        tax_in_bracket = span * rate
+        if span > 0:
+            total_tax += tax_in_bracket
+            marginal_rate = rate
+        breakdown.append(
+            {
+                "rate_pct": int(round(rate * 100)),
+                "range": bracket_label,
+                "taxable_in_bracket": round(span, 2),
+                "tax": round(tax_in_bracket, 2),
+                "filled": span > 0,
+            }
+        )
+        remaining -= span
+        prev_limit = upper
+        if upper != float("inf") and taxable_income <= upper:
+            # keep listing remaining brackets as unfilled for chart clarity
+            remaining = 0.0
+
+    return round(total_tax, 2), breakdown, round(marginal_rate * 100.0, 1)
+
+
+def compute_tax_summary(conn: sqlite3.Connection, tax_year: int | None = None, settings: dict[str, str] | None = None) -> dict[str, Any]:
+    if settings is None:
+        settings = get_settings(conn)
+    year = tax_year or int(settings.get("tax_year", dt.date.today().year))
+    filing_status = settings.get("filing_status", "single")
+    if filing_status not in FEDERAL_BRACKETS_2026:
+        filing_status = "single"
+    state_rate = max(0.0, _safe_float(settings.get("state_tax_rate"), 4.5)) / 100.0
+
+    spark = compute_spark_analytics(conn, year, settings)["summary"]
+    w2 = compute_paystub_analytics(conn, year, settings)["summary"]
+
+    # Extra taxable transactions in that year marked deductible or other income
+    year_start = f"{year}-01-01"
+    year_end = f"{year}-12-31"
+    deductible_tx_rows = conn.execute(
+        "SELECT COALESCE(SUM(amount), 0) AS total, category FROM transactions "
+        "WHERE is_tax_deductible = 1 AND type IN ('expense', 'payment') AND date BETWEEN ? AND ? "
+        "GROUP BY category ORDER BY total DESC",
+        (year_start, year_end),
+    ).fetchall()
+    extra_deductible_by_cat = [{"category": r["category"], "amount": round(_safe_float(r["total"]), 2)} for r in deductible_tx_rows]
+    # Note: Spark gas/other are already tracked on Spark entries; show separately so user can avoid double-counting
+    tx_deductible_total = sum(x["amount"] for x in extra_deductible_by_cat)
+
+    other_income_row = conn.execute(
+        "SELECT COALESCE(SUM(amount), 0) FROM transactions "
+        "WHERE type IN ('income', 'deposit') AND source NOT IN ('spark', 'paystub') AND date BETWEEN ? AND ?",
+        (year_start, year_end),
+    ).fetchone()
+    other_income = _safe_float(other_income_row[0] if other_income_row else 0.0)
+
+    # Traditional IRA deduction check
+    trad_ira_row = conn.execute(
+        "SELECT COALESCE(SUM(amount), 0) FROM ira_contributions "
+        "WHERE tax_year = ? AND contribution_type = 'traditional'",
+        (year,),
+    ).fetchone()
+    trad_ira_ded = _safe_float(trad_ira_row[0] if trad_ira_row else 0.0)
+
+    w2_gross = w2["ytd_gross"]
+    spark_gross = spark["gross_pay"]
+    spark_mileage_ded = spark["mileage_deduction"]
+    spark_actual_exp = spark["actual_expenses"]
+    spark_best_ded = max(spark_mileage_ded, spark_actual_exp)
+    spark_net_profit = max(0.0, spark_gross - spark_best_ded)
+
+    # Self-Employment tax (Schedule SE)
+    se_taxable_earnings = spark_net_profit * 0.9235
+    se_social_security = se_taxable_earnings * 0.124
+    se_medicare = se_taxable_earnings * 0.029
+    se_tax_total = se_social_security + se_medicare
+    half_se_deduction = se_tax_total * 0.5
+
+    # AGI & Standard Deduction & QBI
+    total_gross_income = w2_gross + spark_gross + other_income
+    agi = max(0.0, w2_gross + spark_net_profit + other_income - half_se_deduction - trad_ira_ded)
+    std_deduction = STANDARD_DEDUCTION_2026.get(filing_status, 16100.0)
+    pre_qbi_taxable = max(0.0, agi - std_deduction)
+    # QBI (20% of qualified business income, capped at 20% of pre-QBI taxable income)
+    qbi_deduction = min(max(0.0, spark_net_profit - half_se_deduction) * 0.20, pre_qbi_taxable * 0.20)
+    federal_taxable = max(0.0, pre_qbi_taxable - qbi_deduction)
+
+    fed_income_tax, bracket_breakdown, marginal_rate = _calc_federal_brackets(federal_taxable, filing_status)
+    state_income_tax = round(max(0.0, agi - (std_deduction * 0.0 if state_rate == 0 else 0.0)) * state_rate, 2)
+    # Note: keep state estimate transparent — apply rate to AGI minus state-like simple taxable base or AGI
+    # Using federal_taxable gives a reasonable ballpark for states conforming to federal taxable income
+    state_tax_on_taxable = round(pre_qbi_taxable * state_rate, 2)
+
+    total_federal_liability = round(fed_income_tax + se_tax_total, 2)
+    total_tax_liability = round(total_federal_liability + state_tax_on_taxable, 2)
+
+    # Withholding already paid from W-2 paystubs
+    fed_withheld = w2["ytd_federal_tax"]
+    state_withheld = w2["ytd_state_tax"]
+    fica_withheld = w2["ytd_social_security"] + w2["ytd_medicare"]
+
+    fed_balance = round(total_federal_liability - fed_withheld, 2)  # >0 owes, <0 refund
+    state_balance = round(state_tax_on_taxable - state_withheld, 2)
+    net_balance = round(fed_balance + state_balance, 2)
+
+    effective_total_rate = round(total_tax_liability / (w2_gross + spark_net_profit + other_income) * 100.0, 1) if (w2_gross + spark_net_profit + other_income) > 0 else 0.0
+
+    # Recommended Spark set-aside % (SE + marginal federal + state)
+    rec_spark_set_aside_pct = round(min(45.0, max(15.0, 14.13 + (marginal_rate * 0.85) + (state_rate * 100.0))), 1)
+    recommended_set_aside_dollars = round(spark_net_profit * (rec_spark_set_aside_pct / 100.0), 2)
+
+    # Quarterly Estimated Tax Payments (for 1099 / underwithholding)
+    quarterly_amt = round(max(0.0, fed_balance) / 4.0, 2)
+    quarterly_schedule = [
+        {"quarter": "Q1", "period": f"Jan 1 – Mar 31, {year}", "due_date": f"Apr 15, {year}", "amount": quarterly_amt},
+        {"quarter": "Q2", "period": f"Apr 1 – May 31, {year}", "due_date": f"Jun 15, {year}", "amount": quarterly_amt},
+        {"quarter": "Q3", "period": f"Jun 1 – Aug 31, {year}", "due_date": f"Sep 15, {year}", "amount": quarterly_amt},
+        {"quarter": "Q4", "period": f"Sep 1 – Dec 31, {year}", "due_date": f"Jan 15, {year + 1}", "amount": quarterly_amt},
+    ]
+
+    return {
+        "tax_year": year,
+        "filing_status": filing_status,
+        "state_name": settings.get("state_name", "General / Custom"),
+        "state_tax_rate_pct": round(state_rate * 100.0, 2),
+        "income": {
+            "w2_gross": round(w2_gross, 2),
+            "spark_gross": round(spark_gross, 2),
+            "other_income": round(other_income, 2),
+            "total_gross": round(total_gross_income, 2),
+        },
+        "spark_deductions": {
+            "mileage": spark["mileage"],
+            "mileage_deduction": round(spark_mileage_ded, 2),
+            "actual_expenses": round(spark_actual_exp, 2),
+            "gas_expense": spark["gas_expense"],
+            "other_expenses": spark["other_expenses"],
+            "better_method": spark["better_deduction_method"],
+            "applied_deduction": round(spark_best_ded, 2),
+            "savings_vs_other": round(abs(spark_mileage_ded - spark_actual_exp), 2),
+            "net_schedule_c_profit": round(spark_net_profit, 2),
+            "tagged_tx_deductible": round(tx_deductible_total, 2),
+            "tagged_by_category": extra_deductible_by_cat,
+        },
+        "self_employment": {
+            "se_taxable_earnings": round(se_taxable_earnings, 2),
+            "social_security_tax": round(se_social_security, 2),
+            "medicare_tax": round(se_medicare, 2),
+            "total_se_tax": round(se_tax_total, 2),
+            "half_se_deduction": round(half_se_deduction, 2),
+        },
+        "federal": {
+            "agi": round(agi, 2),
+            "standard_deduction": round(std_deduction, 2),
+            "traditional_ira_deduction": round(trad_ira_ded, 2),
+            "qbi_deduction": round(qbi_deduction, 2),
+            "taxable_income": round(federal_taxable, 2),
+            "income_tax": fed_income_tax,
+            "marginal_rate_pct": marginal_rate,
+            "brackets": bracket_breakdown,
+        },
+        "state": {
+            "estimated_tax": state_tax_on_taxable,
+            "withheld": round(state_withheld, 2),
+            "balance": state_balance,
+            "note": "Estimated using your configured flat/effective state rate on taxable income.",
+        },
+        "totals": {
+            "total_federal_liability": total_federal_liability,
+            "total_tax_liability": total_tax_liability,
+            "w2_federal_withheld": round(fed_withheld, 2),
+            "w2_state_withheld": round(state_withheld, 2),
+            "w2_fica_withheld": round(fica_withheld, 2),
+            "federal_balance_owed": fed_balance,  # positive = owe, negative = refund
+            "state_balance_owed": state_balance,
+            "net_balance_owed": net_balance,
+            "effective_tax_rate_pct": effective_total_rate,
+            "recommended_spark_set_aside_pct": rec_spark_set_aside_pct,
+            "recommended_spark_set_aside_dollars": recommended_set_aside_dollars,
+        },
+        "quarterly_schedule": quarterly_schedule,
+        "disclaimer": "Estimates are for personal planning only and do not constitute tax advice. Rules vary by state and individual situation (credits like EITC, education credits, student loan interest deduction, etc. can reduce taxes further).",
+    }
+
+
+def compute_investments(conn: sqlite3.Connection, tax_year: int | None = None, settings: dict[str, str] | None = None) -> dict[str, Any]:
+    if settings is None:
+        settings = get_settings(conn)
+    year = tax_year or int(settings.get("tax_year", dt.date.today().year))
+    inv_accounts = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT * FROM accounts WHERE is_active = 1 AND type IN ('roth_ira','traditional_ira','brokerage','401k','crypto') ORDER BY type, name"
+        ).fetchall()
+    ]
+    acc_map = {a["id"]: a for a in inv_accounts}
+    holdings = [dict(r) for r in conn.execute("SELECT * FROM holdings ORDER BY account_id, symbol").fetchall()]
+
+    total_value = total_cost = total_div = 0.0
+    total_day_change = 0.0
+    by_asset: dict[str, float] = defaultdict(float)
+    by_account: dict[int, float] = defaultdict(float)
+
+    # Load saved daily price history
+    hist_rows = conn.execute(
+        "SELECT UPPER(symbol) AS symbol, date, price, prev_close, source FROM holding_price_history ORDER BY date ASC"
+    ).fetchall()
+    hist_by_sym: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    all_dates: set[str] = set()
+    for hr in hist_rows:
+        hist_by_sym[hr["symbol"]].append(dict(hr))
+        all_dates.add(hr["date"])
+
+    latest_price_date = ""
+    for h in holdings:
+        sym = (h["symbol"] or "").upper().strip()
+        shares = _safe_float(h["shares"])
+        avg_cost = _safe_float(h["avg_cost"])
+        curr = _safe_float(h["current_price"])
+        cost = shares * avg_cost
+        val = shares * curr
+        gain = val - cost
+        gain_pct = (gain / cost * 100.0) if cost > 0 else 0.0
+
+        s_hist = hist_by_sym.get(sym, [])
+        day_chg = 0.0
+        day_chg_pct = 0.0
+        p_date = ""
+        p_src = "manual"
+        if s_hist:
+            last_h = s_hist[-1]
+            p_date = last_h["date"]
+            p_src = last_h["source"]
+            if p_date > latest_price_date:
+                latest_price_date = p_date
+            prev_p = _safe_float(last_h.get("prev_close"))
+            if prev_p <= 0 and len(s_hist) >= 2:
+                prev_p = _safe_float(s_hist[-2]["price"])
+            if prev_p > 0:
+                day_chg = (curr - prev_p) * shares
+                day_chg_pct = (curr - prev_p) / prev_p * 100.0
+
+        h["account_name"] = acc_map.get(h["account_id"], {}).get("name", "Unknown")
+        h["cost_basis"] = round(cost, 2)
+        h["market_value"] = round(val, 2)
+        h["unrealized_gain"] = round(gain, 2)
+        h["unrealized_gain_pct"] = round(gain_pct, 2)
+        h["day_change"] = round(day_chg, 2)
+        h["day_change_pct"] = round(day_chg_pct, 2)
+        h["last_price_date"] = p_date
+        h["price_source"] = p_src
+        total_value += val
+        total_cost += cost
+        total_div += _safe_float(h["annual_dividend"])
+        total_day_change += day_chg
+        by_asset[h["asset_type"]] += val
+        by_account[h["account_id"]] += val
+
+    # Build portfolio value history series from saved daily snapshots
+    history_series: list[dict[str, Any]] = []
+    if all_dates and holdings:
+        sorted_dates = sorted(all_dates)[-90:]
+        latest_known: dict[str, float] = {}
+        # Index by date -> sym -> price
+        p_lookup: dict[str, dict[str, float]] = defaultdict(dict)
+        for sym, rows_s in hist_by_sym.items():
+            for row_s in rows_s:
+                p_lookup[row_s["date"]][sym] = _safe_float(row_s["price"])
+        for d_str in sorted_dates:
+            for sym, p in p_lookup[d_str].items():
+                latest_known[sym] = p
+            day_total = sum(
+                _safe_float(h["shares"]) * latest_known.get((h["symbol"] or "").upper().strip(), _safe_float(h["current_price"]))
+                for h in holdings
+            )
+            d_obj = _parse_date(d_str)
+            history_series.append(
+                {
+                    "date": d_str,
+                    "label": d_obj.strftime("%b %d"),
+                    "value": round(day_total, 2),
+                }
+            )
+
+    prev_total = total_value - total_day_change
+    day_change_pct = (total_day_change / prev_total * 100.0) if prev_total > 0 else 0.0
+
+    # Fall back to account balance for accounts without itemized holdings
+    account_total_balance = sum(_safe_float(a["balance"]) for a in inv_accounts)
+    cash_uninvested = max(0.0, account_total_balance - total_value)
+
+    total_gain = total_value - total_cost
+    total_gain_pct = (total_gain / total_cost * 100.0) if total_cost > 0 else 0.0
+
+    # IRA Contribution tracker
+    ira_limit = _safe_float(settings.get("ira_annual_limit"), 7500.0)
+    if settings.get("age_50_plus") == "true" and ira_limit <= 7500.0:
+        ira_limit = 8600.0
+    ira_rows = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT * FROM ira_contributions WHERE tax_year = ? ORDER BY date DESC", (year,)
+        ).fetchall()
+    ]
+    ira_contributed = sum(_safe_float(r["amount"]) for r in ira_rows)
+    ira_remaining = max(0.0, ira_limit - ira_contributed)
+
+    allocation = [
+        {"label": k.replace("_", " ").title(), "value": round(v, 2), "pct": round(v / max(1.0, total_value) * 100.0, 1)}
+        for k, v in sorted(by_asset.items(), key=lambda kv: -kv[1])
+    ]
+    if cash_uninvested > 1.0:
+        allocation.append(
+            {
+                "label": "Cash / Unallocated",
+                "value": round(cash_uninvested, 2),
+                "pct": round(cash_uninvested / max(1.0, account_total_balance) * 100.0, 1),
+            }
+        )
+
+    for a in inv_accounts:
+        a["type_label"] = ACCOUNT_TYPES.get(a["type"], {}).get("label", a["type"])
+        a["holdings_value"] = round(by_account.get(a["id"], 0.0), 2)
+
+    return {
+        "accounts": inv_accounts,
+        "holdings": holdings,
+        "history_series": history_series,
+        "price_status": {
+            "last_price_date": latest_price_date,
+            "auto_fetch_enabled": settings.get("auto_fetch_stock_prices", "true") == "true",
+        },
+        "summary": {
+            "total_account_balance": round(account_total_balance, 2),
+            "invested_market_value": round(total_value, 2),
+            "cash_uninvested": round(cash_uninvested, 2),
+            "total_cost_basis": round(total_cost, 2),
+            "unrealized_gain": round(total_gain, 2),
+            "unrealized_gain_pct": round(total_gain_pct, 2),
+            "day_change": round(total_day_change, 2),
+            "day_change_pct": round(day_change_pct, 2),
+            "estimated_annual_dividends": round(total_div, 2),
+            "dividend_yield_pct": round(total_div / total_value * 100.0, 2) if total_value > 0 else 0.0,
+        },
+        "ira": {
+            "tax_year": year,
+            "limit": round(ira_limit, 2),
+            "contributed": round(ira_contributed, 2),
+            "remaining": round(ira_remaining, 2),
+            "progress_pct": round(min(100.0, ira_contributed / ira_limit * 100.0), 1) if ira_limit > 0 else 0.0,
+            "contributions": ira_rows,
+        },
+        "allocation": allocation,
+    }
+
+
+def compute_personalized_insights(conn: sqlite3.Connection, settings: dict[str, str]) -> list[dict[str, str]]:
+    today = dt.date.today()
+    this_monday = _monday_of(today)
+    last_monday = this_monday - dt.timedelta(days=7)
+    last_sunday = this_monday - dt.timedelta(days=1)
+
+    insights: list[dict[str, str]] = []
+    acc_summary = fetch_accounts_summary(conn)
+    totals = acc_summary["totals"]
+    spark = compute_spark_analytics(conn, today.year, settings)["summary"]
+    taxes = compute_tax_summary(conn, today.year, settings)["totals"]
+
+    # 1. Credit card utilization insight
+    if totals["credit_limit"] > 0:
+        u = totals["credit_utilization"]
+        if u < 10:
+            insights.append({"tone": "positive", "title": "Excellent credit utilization", "body": f"You're using only {u:.1f}% of your ${totals['credit_limit']:,.0f} credit limit — great for keeping your credit score high."})
+        elif u < 30:
+            insights.append({"tone": "positive", "title": "Healthy credit utilization", "body": f"Card utilization is {u:.1f}% (${totals['credit_cards']:,.0f} / ${totals['credit_limit']:,.0f}). Under 10% maximizes score gains."})
+        else:
+            insights.append({"tone": "warning", "title": "High credit utilization", "body": f"You're at {u:.1f}% utilization. Paying down ${max(0, totals['credit_cards'] - totals['credit_limit'] * 0.29):,.0f} gets you under 30%."})
+
+    # 2. Upcoming Pay in 4 alert
+    upcoming_p4 = [
+        a for a in acc_summary["accounts"]
+        if a["type"] == "pay_in_4" and _safe_float(a["balance"]) > 0 and a.get("next_due_date")
+    ]
+    soon = sorted(upcoming_p4, key=lambda x: x["next_due_date"])
+    if soon:
+        nxt = soon[0]
+        days_left = (_parse_date(nxt["next_due_date"]) - today).days
+        when = "today" if days_left == 0 else (f"in {days_left} days" if days_left > 0 else f"{abs(days_left)}d overdue")
+        pmt = _safe_float(nxt.get("monthly_payment") or (nxt["balance"] / max(1, (nxt.get("installments_total") or 4) - (nxt.get("installments_paid") or 0))))
+        insights.append({"tone": "info" if days_left > 3 else "warning", "title": f"Next Pay in 4 due {when}", "body": f"{nxt['name']} — est. ${pmt:,.2f} due {nxt['next_due_date']}. Total BNPL owed: ${totals['pay_in_4']:,.2f}."})
+
+    # 3. Spark tax set-aside reminder
+    if spark["gross_pay"] > 0:
+        if taxes["federal_balance_owed"] > 50:
+            insights.append({"tone": "warning", "title": "Set aside money for Spark taxes", "body": f"Estimated remaining federal balance is ${taxes['federal_balance_owed']:,.0f}. Aim to save {taxes['recommended_spark_set_aside_pct']:.0f}% of net Spark profit."})
+        else:
+            insights.append({"tone": "positive", "title": "W-2 withholding covers Spark taxes", "body": f"Right now your paycheck withholding keeps your estimated federal balance near ${taxes['federal_balance_owed']:,.0f}."})
+        if spark["avg_hourly"] > 0:
+            insights.append({"tone": "info", "title": f"Spark earns ${spark['avg_hourly']:.2f}/hr gross", "body": f"After gas & expenses you net ${spark['avg_net_hourly']:.2f}/hr (${spark['avg_per_mile']:.2f}/mi). Tips make up {spark['tip_pct']:.0f}% of your Spark pay."})
+
+    # 4. Week-over-week spending check
+    def _spend_between(d1: dt.date, d2: dt.date) -> float:
+        r = conn.execute(
+            "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE type IN ('expense','payment') AND date BETWEEN ? AND ?",
+            (d1.isoformat(), d2.isoformat()),
+        ).fetchone()
+        return _safe_float(r[0] if r else 0.0)
+
+    this_w = _spend_between(this_monday, today)
+    last_w = _spend_between(last_monday, last_sunday)
+    budget = _safe_float(settings.get("weekly_spending_budget"), 500.0)
+    if budget > 0 and this_w > budget:
+        insights.append({"tone": "warning", "title": "Over weekly spending target", "body": f"You've spent ${this_w:,.2f} this week vs. your ${budget:,.0f} target (${this_w - budget:,.2f} over)."})
+    elif last_w > 0 and this_w < last_w * 0.8:
+        insights.append({"tone": "positive", "title": "Spending pace is down this week", "body": f"${this_w:,.2f} spent so far vs. ${last_w:,.2f} last week."})
+
+    # 5. Emergency fund progress
+    ef_goal = _safe_float(settings.get("emergency_fund_goal"), 5000.0)
+    savings_bal = sum(_safe_float(a["balance"]) for a in acc_summary["accounts"] if a["type"] == "savings")
+    if ef_goal > 0:
+        pct = min(100.0, savings_bal / ef_goal * 100.0)
+        insights.append({"tone": "positive" if pct >= 80 else "info", "title": f"Emergency fund is {pct:.0f}% funded", "body": f"${savings_bal:,.2f} saved toward your ${ef_goal:,.0f} goal."})
+
+    return insights[:6]
+
+
+def compute_dashboard(conn: sqlite3.Connection, range_key: str = "3M") -> dict[str, Any]:
+    settings = get_settings(conn)
+    today = dt.date.today()
+    this_monday = _monday_of(today)
+    this_sunday = this_monday + dt.timedelta(days=6)
+
+    acc_summary = fetch_accounts_summary(conn)
+    nw_series = build_net_worth_series(conn, range_key)
+
+    first_val = nw_series[0]["value"] if nw_series else 0.0
+    last_val = nw_series[-1]["value"] if nw_series else 0.0
+    delta = round(last_val - first_val, 2)
+    delta_pct = round((delta / abs(first_val) * 100.0), 2) if abs(first_val) > 0.01 else 0.0
+
+    # Weekly cash flow for Basic Mode (last 8 weeks)
+    weekly_rows = []
+    for w in range(7, -1, -1):
+        ws = this_monday - dt.timedelta(days=7 * w)
+        we = ws + dt.timedelta(days=6)
+        inc = _safe_float(
+            conn.execute(
+                "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE type IN ('income','deposit','refund') AND date BETWEEN ? AND ?",
+                (ws.isoformat(), we.isoformat()),
+            ).fetchone()[0]
+        )
+        spd = _safe_float(
+            conn.execute(
+                "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE type IN ('expense','payment') AND date BETWEEN ? AND ?",
+                (ws.isoformat(), we.isoformat()),
+            ).fetchone()[0]
+        )
+        inv = _safe_float(
+            conn.execute(
+                "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE type = 'investment' AND date BETWEEN ? AND ?",
+                (ws.isoformat(), we.isoformat()),
+            ).fetchone()[0]
+        )
+        weekly_rows.append(
+            {
+                "week_start": ws.isoformat(),
+                "week_end": we.isoformat(),
+                "label": ws.strftime("%b %d"),
+                "is_current": w == 0,
+                "income": round(inc, 2),
+                "spending": round(spd, 2),
+                "invested": round(inv, 2),
+                "net": round(inc - spd, 2),
+            }
+        )
+
+    current_week = weekly_rows[-1]
+    prev_week = weekly_rows[-2] if len(weekly_rows) > 1 else {"income": 0, "spending": 0, "net": 0}
+
+    # Current week spending by category + budget progress
+    cat_spend = conn.execute(
+        "SELECT category, SUM(amount) AS total FROM transactions "
+        "WHERE type IN ('expense','payment') AND date BETWEEN ? AND ? "
+        "GROUP BY category ORDER BY total DESC",
+        (this_monday.isoformat(), this_sunday.isoformat()),
+    ).fetchall()
+    budget_rows = {r["category"]: _safe_float(r["weekly_limit"]) for r in conn.execute("SELECT category, weekly_limit FROM budgets").fetchall()}
+    week_categories = []
+    seen_cats = set()
+    for r in cat_spend:
+        c = r["category"]
+        seen_cats.add(c)
+        amt = _safe_float(r["total"])
+        lim = budget_rows.get(c, 0.0)
+        week_categories.append({"category": c, "spent": round(amt, 2), "limit": round(lim, 2), "pct": round(amt / lim * 100.0, 1) if lim > 0 else None})
+    for c, lim in budget_rows.items():
+        if c not in seen_cats and lim > 0:
+            week_categories.append({"category": c, "spent": 0.0, "limit": round(lim, 2), "pct": 0.0})
+
+    # Upcoming Pay in 4 & bills
+    upcoming = []
+    for a in acc_summary["accounts"]:
+        if a["type"] == "pay_in_4" and _safe_float(a["balance"]) > 0:
+            rem_inst = max(1, int(a.get("installments_total") or 4) - int(a.get("installments_paid") or 0))
+            pmt = _safe_float(a.get("monthly_payment")) or round(_safe_float(a["balance"]) / rem_inst, 2)
+            upcoming.append(
+                {
+                    "id": a["id"],
+                    "name": a["name"],
+                    "institution": a["institution"],
+                    "type": "pay_in_4",
+                    "due_date": a.get("next_due_date") or "",
+                    "amount": round(min(pmt, _safe_float(a["balance"])), 2),
+                    "remaining_balance": round(_safe_float(a["balance"]), 2),
+                    "progress": f"{a.get('installments_paid') or 0}/{a.get('installments_total') or 4}",
+                }
+            )
+        elif a["is_liability"] and a.get("due_day") and _safe_float(a["balance"]) > 0:
+            due_day = int(a["due_day"])
+            cand_year, cand_month = today.year, today.month
+            try:
+                due_d = dt.date(cand_year, cand_month, min(due_day, 28))
+            except Exception:
+                due_d = today
+            if due_d < today:
+                nm = cand_month + 1
+                ny = cand_year + (1 if nm > 12 else 0)
+                nm = 1 if nm > 12 else nm
+                due_d = dt.date(ny, nm, min(due_day, 28))
+            upcoming.append(
+                {
+                    "id": a["id"],
+                    "name": a["name"],
+                    "institution": a["institution"],
+                    "type": a["type"],
+                    "due_date": due_d.isoformat(),
+                    "amount": round(_safe_float(a.get("monthly_payment") or 0.0), 2),
+                    "remaining_balance": round(_safe_float(a["balance"]), 2),
+                    "progress": "",
+                }
+            )
+    upcoming.sort(key=lambda x: x["due_date"] or "9999-99-99")
+
+    # Recent transactions
+    recent_tx = [
+        dict(r)
+        for r in conn.execute(
+            """SELECT t.*, a.name AS account_name, a.type AS account_type
+            FROM transactions t LEFT JOIN accounts a ON t.account_id = a.id
+            ORDER BY t.date DESC, t.id DESC LIMIT 10"""
+        ).fetchall()
+    ]
+
+    # Quick Spark & Job snapshots
+    spark_latest = compute_spark_analytics(conn, today.year, settings)
+    paystub_latest = compute_paystub_analytics(conn, today.year, settings)
+    tax_snap = compute_tax_summary(conn, today.year, settings)
+    inv_snap = compute_investments(conn, today.year, settings)
+
+    weekly_income_goal = _safe_float(settings.get("weekly_income_goal"), 900.0)
+    weekly_budget = _safe_float(settings.get("weekly_spending_budget"), 500.0)
+
+    return {
+        "settings": settings,
+        "range": range_key,
+        "net_worth": {
+            "current": acc_summary["totals"]["net_worth"],
+            "delta": delta,
+            "delta_pct": delta_pct,
+            "series": nw_series,
+        },
+        "totals": acc_summary["totals"],
+        "accounts": acc_summary["accounts"],
+        "current_week": {
+            **current_week,
+            "income_goal": weekly_income_goal,
+            "spending_budget": weekly_budget,
+            "safe_to_spend": round(max(0.0, weekly_budget - current_week["spending"]), 2),
+            "prev_income": prev_week["income"],
+            "prev_spending": prev_week["spending"],
+            "prev_net": prev_week["net"],
+            "categories": week_categories,
+        },
+        "weekly_history": weekly_rows,
+        "upcoming_bills": upcoming[:6],
+        "recent_transactions": recent_tx,
+        "spark_summary": spark_latest["summary"],
+        "paystub_summary": paystub_latest["summary"],
+        "tax_snapshot": {
+            "federal_balance_owed": tax_snap["totals"]["federal_balance_owed"],
+            "net_balance_owed": tax_snap["totals"]["net_balance_owed"],
+            "recommended_spark_set_aside_pct": tax_snap["totals"]["recommended_spark_set_aside_pct"],
+            "effective_tax_rate_pct": tax_snap["totals"]["effective_tax_rate_pct"],
+        },
+        "investments_summary": inv_snap["summary"],
+        "ira_summary": {
+            "contributed": inv_snap["ira"]["contributed"],
+            "limit": inv_snap["ira"]["limit"],
+            "progress_pct": inv_snap["ira"]["progress_pct"],
+        },
+        "insights": compute_personalized_insights(conn, settings),
+    }
+
+
+def compute_metrics(conn: sqlite3.Connection, range_key: str = "3M") -> dict[str, Any]:
+    settings = get_settings(conn)
+    today = dt.date.today()
+    start = _range_start_date(range_key, today)
+    start_s = start.isoformat()
+
+    txs = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT * FROM transactions WHERE date >= ? ORDER BY date ASC", (start_s,)
+        ).fetchall()
+    ]
+
+    nw_series = build_net_worth_series(conn, range_key)
+
+    # Group by week (for <= 6M) or month (for > 6M)
+    use_weekly = range_key.upper() in ("1W", "1M", "3M", "6M")
+    buckets: dict[str, dict[str, float]] = defaultdict(lambda: {"income": 0.0, "spending": 0.0, "invested": 0.0, "transfers": 0.0})
+    cat_spend: dict[str, float] = defaultdict(float)
+    income_sources: dict[str, float] = defaultdict(float)
+    merchant_spend: dict[str, float] = defaultdict(float)
+
+    total_income = total_spending = total_invested = 0.0
+    for t in txs:
+        d = _parse_date(t["date"])
+        key = _monday_of(d).isoformat() if use_weekly else d.strftime("%Y-%m-01")
+        amt = _safe_float(t["amount"])
+        tp = t["type"]
+        if tp in INCOME_TYPES:
+            buckets[key]["income"] += amt
+            total_income += amt
+            income_sources[t["category"] or "Other Income"] += amt
+        elif tp in SPENDING_TYPES:
+            buckets[key]["spending"] += amt
+            total_spending += amt
+            cat_spend[t["category"] or "Other"] += amt
+            merch = (t.get("merchant") or t.get("description") or "Other").strip()
+            merchant_spend[merch] += amt
+        elif tp == "investment":
+            buckets[key]["invested"] += amt
+            total_invested += amt
+        else:
+            buckets[key]["transfers"] += amt
+
+    trend_series = []
+    running_cashflow = 0.0
+    for k in sorted(buckets.keys()):
+        b = buckets[k]
+        d = _parse_date(k)
+        net = b["income"] - b["spending"]
+        running_cashflow += net
+        sr = (net / b["income"] * 100.0) if b["income"] > 0 else 0.0
+        trend_series.append(
+            {
+                "date": k,
+                "label": d.strftime("%b %d") if use_weekly else d.strftime("%b %Y"),
+                "income": round(b["income"], 2),
+                "spending": round(b["spending"], 2),
+                "net": round(net, 2),
+                "cumulative_net": round(running_cashflow, 2),
+                "invested": round(b["invested"], 2),
+                "savings_rate": round(sr, 1),
+            }
+        )
+
+    days_span = max(7, (today - start).days if range_key.upper() != "ALL" else max(30, (today - _parse_date(txs[0]["date"])).days if txs else 30))
+    months_span = days_span / 30.4375
+    net_cashflow = total_income - total_spending
+    savings_rate = (net_cashflow / total_income * 100.0) if total_income > 0 else 0.0
+    avg_daily_spend = total_spending / days_span
+    avg_monthly_spend = total_spending / max(1.0, months_span)
+    avg_monthly_income = total_income / max(1.0, months_span)
+
+    totals = fetch_accounts_summary(conn)["totals"]
+    debt_to_asset = (totals["debt"] / totals["assets"] * 100.0) if totals["assets"] > 0 else 0.0
+    runway_months = (totals["cash"] / avg_monthly_spend) if avg_monthly_spend > 0 else 0.0
+
+    spending_by_cat = [
+        {"category": k, "amount": round(v, 2), "pct": round(v / max(0.01, total_spending) * 100.0, 1)}
+        for k, v in sorted(cat_spend.items(), key=lambda kv: -kv[1])
+    ]
+    income_by_source = [
+        {"source": k, "amount": round(v, 2), "pct": round(v / max(0.01, total_income) * 100.0, 1)}
+        for k, v in sorted(income_sources.items(), key=lambda kv: -kv[1])
+    ]
+    top_merchants = [
+        {"merchant": k, "amount": round(v, 2)}
+        for k, v in sorted(merchant_spend.items(), key=lambda kv: -kv[1])[:8]
+    ]
+
+    return {
+        "range": range_key,
+        "granularity": "weekly" if use_weekly else "monthly",
+        "kpis": {
+            "total_income": round(total_income, 2),
+            "total_spending": round(total_spending, 2),
+            "net_cash_flow": round(net_cashflow, 2),
+            "total_invested": round(total_invested, 2),
+            "savings_rate_pct": round(savings_rate, 1),
+            "avg_daily_spend": round(avg_daily_spend, 2),
+            "avg_monthly_spend": round(avg_monthly_spend, 2),
+            "avg_monthly_income": round(avg_monthly_income, 2),
+            "debt_to_asset_pct": round(debt_to_asset, 1),
+            "cash_runway_months": round(runway_months, 1),
+        },
+        "net_worth_series": nw_series,
+        "cashflow_series": trend_series,
+        "spending_by_category": spending_by_cat,
+        "income_by_source": income_by_source,
+        "top_merchants": top_merchants,
+        "insights": compute_personalized_insights(conn, settings),
+    }
+
+
+def compute_goals(conn: sqlite3.Connection) -> dict[str, Any]:
+    today = dt.date.today()
+    acc_map = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM accounts").fetchall()}
+    rows = [dict(r) for r in conn.execute("SELECT * FROM goals ORDER BY (current_amount >= target_amount) ASC, target_date IS NULL ASC, target_date ASC, id DESC").fetchall()]
+
+    total_target = 0.0
+    total_saved = 0.0
+    completed = 0
+
+    for g in rows:
+        target = max(0.0, _safe_float(g["target_amount"]))
+        current = max(0.0, _safe_float(g["current_amount"]))
+        remaining = max(0.0, target - current)
+        prog = min(100.0, (current / target * 100.0)) if target > 0 else 0.0
+        is_done = target > 0 and current >= target
+        if is_done:
+            completed += 1
+        total_target += target
+        total_saved += min(current, target) if target > 0 else current
+
+        days_left = None
+        weekly_needed = None
+        monthly_needed = None
+        if g.get("target_date") and not is_done:
+            td = _parse_date(g["target_date"])
+            days_left = (td - today).days
+            if days_left > 0:
+                weekly_needed = round(remaining / max(1.0, days_left / 7.0), 2)
+                monthly_needed = round(remaining / max(1.0, days_left / 30.4375), 2)
+
+        g.update(
+            {
+                "remaining_amount": round(remaining, 2),
+                "progress_pct": round(prog, 1),
+                "is_completed": is_done,
+                "days_left": days_left,
+                "weekly_needed": weekly_needed,
+                "monthly_needed": monthly_needed,
+                "linked_account_name": acc_map.get(g.get("linked_account_id")) or "",
+            }
+        )
+
+    overall_pct = round(min(100.0, total_saved / total_target * 100.0), 1) if total_target > 0 else 0.0
+    return {
+        "goals": rows,
+        "summary": {
+            "total_goals": len(rows),
+            "active_goals": len(rows) - completed,
+            "completed_goals": completed,
+            "total_saved": round(total_saved, 2),
+            "total_target": round(total_target, 2),
+            "overall_pct": overall_pct,
+        },
+    }
+
+
+FREE_AID_TYPES = {"scholarship", "grant", "waiver"}
+LOAN_AID_TYPES = {"federal_subsidized", "federal_unsubsidized", "private_loan", "parent_plus"}
+OOP_AID_TYPES = {"cash_payment", "family_529", "work_study"}
+GRADE_POINTS = {
+    "A+": 4.0, "A": 4.0, "A-": 3.7,
+    "B+": 3.3, "B": 3.0, "B-": 2.7,
+    "C+": 2.3, "C": 2.0, "C-": 1.7,
+    "D+": 1.3, "D": 1.0, "D-": 0.7,
+    "F": 0.0,
+}
+
+
+def _monthly_payment_10yr(principal: float, apr_pct: float) -> float:
+    if principal <= 0:
+        return 0.0
+    n = 120
+    r = (max(0.0, apr_pct) / 100.0) / 12.0
+    if r <= 0:
+        return principal / n
+    return principal * (r * (1 + r) ** n) / ((1 + r) ** n - 1)
+
+
+def compute_school(conn: sqlite3.Connection) -> dict[str, Any]:
+    acc_rows = [dict(r) for r in conn.execute("SELECT * FROM accounts WHERE is_active = 1 ORDER BY type, name").fetchall()]
+    acc_map = {a["id"]: a for a in acc_rows}
+    student_loans = [a for a in acc_rows if a["type"] in ("student_loan", "loan")]
+
+    term_order = {"Winter": 1, "Spring": 2, "Summer": 3, "Fall": 4}
+    semesters = [dict(r) for r in conn.execute("SELECT * FROM school_semesters ORDER BY year ASC, id ASC").fetchall()]
+    semesters.sort(key=lambda s: (int(s.get("year") or 0), term_order.get(s.get("term") or "Fall", 4), s["id"]))
+
+    items_by_sem: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for r in conn.execute("SELECT * FROM school_items ORDER BY category, id ASC").fetchall():
+        items_by_sem[r["semester_id"]].append(dict(r))
+
+    aid_by_sem: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for r in conn.execute("SELECT * FROM school_aid ORDER BY id ASC").fetchall():
+        d = dict(r)
+        la = acc_map.get(d.get("linked_account_id"))
+        d["linked_account_name"] = la["name"] if la else ""
+        d["linked_account_type"] = la["type"] if la else ""
+        d["is_loan"] = d["aid_type"] in LOAN_AID_TYPES
+        d["is_free_aid"] = d["aid_type"] in FREE_AID_TYPES
+        aid_by_sem[r["semester_id"]].append(d)
+
+    courses_by_sem: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for r in conn.execute("SELECT * FROM school_courses ORDER BY code, id ASC").fetchall():
+        courses_by_sem[r["semester_id"]].append(dict(r))
+
+    grand_costs = grand_free = grand_loans = grand_oop = grand_paid_items = 0.0
+    grand_unsynced_loans = 0.0
+    grand_credits = 0.0
+    gpa_pts = 0.0
+    gpa_creds = 0.0
+    cost_by_cat: dict[str, float] = defaultdict(float)
+    loan_planned_by_acc: dict[int, float] = defaultdict(float)
+    chart_series = []
+
+    for sem in semesters:
+        sid = sem["id"]
+        s_items = items_by_sem.get(sid, [])
+        s_aid = aid_by_sem.get(sid, [])
+        s_courses = courses_by_sem.get(sid, [])
+
+        tot_cost = sum(_safe_float(x["amount"]) for x in s_items)
+        paid_cost = sum(_safe_float(x["amount"]) for x in s_items if x["is_paid"])
+        unpaid_cost = max(0.0, tot_cost - paid_cost)
+
+        for x in s_items:
+            cost_by_cat[x["category"]] += _safe_float(x["amount"])
+
+        free_aid = sum(_safe_float(x["amount"]) for x in s_aid if x["aid_type"] in FREE_AID_TYPES and x["status"] != "declined")
+        loans_amt = sum(_safe_float(x["amount"]) for x in s_aid if x["aid_type"] in LOAN_AID_TYPES and x["status"] != "declined")
+        oop_amt = sum(_safe_float(x["amount"]) for x in s_aid if x["aid_type"] in OOP_AID_TYPES and x["status"] != "declined")
+        unsynced = sum(_safe_float(x["amount"]) for x in s_aid if x["aid_type"] in LOAN_AID_TYPES and x["status"] != "declined" and not x["synced_to_loan"])
+
+        for x in s_aid:
+            if x["aid_type"] in LOAN_AID_TYPES and x["status"] != "declined" and not x["synced_to_loan"] and x.get("linked_account_id"):
+                loan_planned_by_acc[x["linked_account_id"]] += _safe_float(x["amount"])
+
+        total_covered = free_aid + loans_amt + oop_amt
+        remaining_gap = tot_cost - total_covered  # >0 owes, <0 refund check
+
+        course_credits = sum(_safe_float(c["credits"]) for c in s_courses)
+        eff_credits = course_credits if course_credits > 0 else _safe_float(sem["credits"])
+        sem_gpa_pts = 0.0
+        sem_gpa_creds = 0.0
+        for c in s_courses:
+            g = (c.get("grade") or "").upper().strip()
+            if g in GRADE_POINTS:
+                cr = _safe_float(c["credits"])
+                sem_gpa_pts += GRADE_POINTS[g] * cr
+                sem_gpa_creds += cr
+                gpa_pts += GRADE_POINTS[g] * cr
+                gpa_creds += cr
+
+        sem_gpa = round(sem_gpa_pts / sem_gpa_creds, 2) if sem_gpa_creds > 0 else None
+
+        sem.update(
+            {
+                "items": s_items,
+                "aid": s_aid,
+                "courses": s_courses,
+                "total_cost": round(tot_cost, 2),
+                "paid_cost": round(paid_cost, 2),
+                "unpaid_cost": round(unpaid_cost, 2),
+                "free_aid": round(free_aid, 2),
+                "loans_total": round(loans_amt, 2),
+                "out_of_pocket": round(oop_amt, 2),
+                "unsynced_loans": round(unsynced, 2),
+                "remaining_gap": round(remaining_gap, 2),
+                "cost_per_credit": round(tot_cost / eff_credits, 2) if eff_credits > 0 else 0.0,
+                "net_cost_per_credit": round(max(0.0, tot_cost - free_aid) / eff_credits, 2) if eff_credits > 0 else 0.0,
+                "course_credits": round(course_credits, 1),
+                "semester_gpa": sem_gpa,
+            }
+        )
+
+        grand_costs += tot_cost
+        grand_paid_items += paid_cost
+        grand_free += free_aid
+        grand_loans += loans_amt
+        grand_oop += oop_amt
+        grand_unsynced_loans += unsynced
+        grand_credits += eff_credits
+
+        chart_series.append(
+            {
+                "label": sem["name"],
+                "costs": round(tot_cost, 2),
+                "free_aid": round(free_aid, 2),
+                "loans": round(loans_amt, 2),
+                "oop": round(oop_amt, 2),
+            }
+        )
+
+    # Linked student/private loan projections
+    loan_summaries = []
+    curr_loan_bal = 0.0
+    proj_grad_debt = 0.0
+    weighted_apr_num = 0.0
+    for la in student_loans:
+        bal = _safe_float(la["balance"])
+        planned_add = loan_planned_by_acc.get(la["id"], 0.0)
+        proj = bal + planned_add
+        apr = _safe_float(la.get("apr"), 5.5)
+        est_pmt = _monthly_payment_10yr(proj, apr)
+        curr_loan_bal += bal
+        proj_grad_debt += proj
+        weighted_apr_num += proj * apr
+        loan_summaries.append(
+            {
+                "id": la["id"],
+                "name": la["name"],
+                "institution": la["institution"],
+                "type": la["type"],
+                "current_balance": round(bal, 2),
+                "planned_future_disbursements": round(planned_add, 2),
+                "projected_total": round(proj, 2),
+                "apr": apr,
+                "est_10yr_monthly": round(est_pmt, 2),
+            }
+        )
+
+    # Include any unsynced loans not linked to a specific account in graduation projection
+    unlinked_unsynced = max(0.0, grand_unsynced_loans - sum(loan_planned_by_acc.values()))
+    total_proj_debt = proj_grad_debt + unlinked_unsynced
+    avg_apr = (weighted_apr_num / proj_grad_debt) if proj_grad_debt > 0 else 5.5
+    total_est_monthly = _monthly_payment_10yr(total_proj_debt, avg_apr)
+
+    cost_breakdown = [
+        {"label": k.replace("_", " ").title(), "value": round(v, 2), "pct": round(v / max(0.01, grand_costs) * 100.0, 1)}
+        for k, v in sorted(cost_by_cat.items(), key=lambda kv: -kv[1])
+    ]
+
+    return {
+        "semesters": semesters,
+        "loans": loan_summaries,
+        "summary": {
+            "semesters_count": len(semesters),
+            "total_credits": round(grand_credits, 1),
+            "cumulative_gpa": round(gpa_pts / gpa_creds, 2) if gpa_creds > 0 else None,
+            "total_degree_cost": round(grand_costs, 2),
+            "total_paid_items": round(grand_paid_items, 2),
+            "total_free_aid": round(grand_free, 2),
+            "free_aid_pct": round(grand_free / grand_costs * 100.0, 1) if grand_costs > 0 else 0.0,
+            "total_semester_loans": round(grand_loans, 2),
+            "total_out_of_pocket": round(grand_oop, 2),
+            "total_remaining_gap": round(grand_costs - grand_free - grand_loans - grand_oop, 2),
+            "current_loan_balance": round(curr_loan_bal, 2),
+            "unsynced_future_loans": round(grand_unsynced_loans, 2),
+            "projected_graduation_debt": round(total_proj_debt, 2),
+            "avg_loan_apr": round(avg_apr, 2),
+            "est_10yr_monthly_payment": round(total_est_monthly, 2),
+        },
+        "chart_series": chart_series,
+        "cost_breakdown": cost_breakdown,
+    }
+
+
+def compute_notes(
+    conn: sqlite3.Connection,
+    folder_id: str | None = None,
+    account_id: str | None = None,
+    search: str | None = None,
+) -> dict[str, Any]:
+    folders = [dict(r) for r in conn.execute("SELECT * FROM note_folders ORDER BY name ASC").fetchall()]
+    folder_map = {f["id"]: f for f in folders}
+    acc_map = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM accounts").fetchall()}
+
+    counts_by_folder: dict[int, int] = defaultdict(int)
+    unfiled_count = 0
+    all_notes = [dict(r) for r in conn.execute("SELECT * FROM notes ORDER BY is_pinned DESC, updated_at DESC, id DESC").fetchall()]
+    for n in all_notes:
+        if n.get("folder_id") in folder_map:
+            counts_by_folder[n["folder_id"]] += 1
+        else:
+            unfiled_count += 1
+        n["folder_name"] = folder_map.get(n.get("folder_id"), {}).get("name", "")
+        n["folder_color"] = folder_map.get(n.get("folder_id"), {}).get("color", "#656f78")
+        n["account_name"] = acc_map.get(n.get("linked_account_id")) or ""
+
+    for f in folders:
+        f["count"] = counts_by_folder.get(f["id"], 0)
+
+    filtered = all_notes
+    if folder_id == "unfiled":
+        filtered = [n for n in filtered if not n.get("folder_id")]
+    elif folder_id:
+        try:
+            fid = int(folder_id)
+            filtered = [n for n in filtered if n.get("folder_id") == fid]
+        except ValueError:
+            pass
+    if account_id:
+        try:
+            aid = int(account_id)
+            filtered = [n for n in filtered if n.get("linked_account_id") == aid]
+        except ValueError:
+            pass
+    if search and search.strip():
+        q = search.strip().lower()
+        filtered = [
+            n for n in filtered
+            if q in (n.get("title") or "").lower()
+            or q in (n.get("content") or "").lower()
+            or q in (n.get("tags") or "").lower()
+            or q in (n.get("account_name") or "").lower()
+        ]
+
+    return {
+        "folders": folders,
+        "notes": filtered,
+        "total_count": len(all_notes),
+        "unfiled_count": unfiled_count,
+    }
+
+
+def _add_months(d: dt.date, months: int) -> dt.date:
+    m = d.month - 1 + months
+    y = d.year + m // 12
+    m = m % 12 + 1
+    day = min(d.day, 28)
+    return dt.date(y, m, day)
+
+
+def compute_vehicles(conn: sqlite3.Connection) -> dict[str, Any]:
+    today = dt.date.today()
+    settings = get_settings(conn)
+    soon_miles = max(50, int(_safe_float(settings.get("vehicle_due_soon_miles"), 600)))
+    acc_map = {r["id"]: dict(r) for r in conn.execute("SELECT * FROM accounts").fetchall()}
+    vehicles = [dict(r) for r in conn.execute("SELECT * FROM vehicles ORDER BY id ASC").fetchall()]
+
+    odo_by_v: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for r in conn.execute("SELECT * FROM vehicle_odometer_logs ORDER BY date DESC, odometer DESC, id DESC").fetchall():
+        odo_by_v[r["vehicle_id"]].append(dict(r))
+
+    maint_by_v: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for r in conn.execute("SELECT * FROM vehicle_maintenance ORDER BY id ASC").fetchall():
+        maint_by_v[r["vehicle_id"]].append(dict(r))
+
+    rec_by_v: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for r in conn.execute("SELECT * FROM vehicle_records ORDER BY date DESC, id DESC").fetchall():
+        rec_by_v[r["vehicle_id"]].append(dict(r))
+
+    total_fleet_spend = 0.0
+    total_overdue = 0
+    total_due_soon = 0
+
+    for v in vehicles:
+        vid = v["id"]
+        curr_odo = int(v.get("odometer") or 0)
+        loan = acc_map.get(v.get("linked_loan_id"))
+        v["linked_loan_name"] = loan["name"] if loan else ""
+        v["linked_loan_balance"] = round(_safe_float(loan["balance"]), 2) if loan else 0.0
+        v["linked_loan_apr"] = _safe_float(loan.get("apr")) if loan else 0.0
+
+        maint_list = []
+        v_overdue = 0
+        v_due_soon = 0
+        for m in maint_by_v.get(vid, []):
+            int_mi = int(m["interval_miles"]) if m.get("interval_miles") else None
+            int_mo = int(m["interval_months"]) if m.get("interval_months") else None
+            last_mi = int(m["last_done_miles"]) if m.get("last_done_miles") is not None else None
+            last_dt = _parse_date(m["last_done_date"]) if m.get("last_done_date") else None
+
+            next_mi = (last_mi + int_mi) if (int_mi and last_mi is not None) else None
+            miles_left = (next_mi - curr_odo) if next_mi is not None else None
+            mi_pct = (
+                min(100.0, max(0.0, ((curr_odo - last_mi) / int_mi) * 100.0))
+                if (int_mi and last_mi is not None and int_mi > 0)
+                else 0.0
+            )
+
+            next_dt = _add_months(last_dt, int_mo) if (int_mo and last_dt) else None
+            days_left = (next_dt - today).days if next_dt else None
+            dt_pct = (
+                min(100.0, max(0.0, ((today - last_dt).days / max(1, (next_dt - last_dt).days)) * 100.0))
+                if (next_dt and last_dt)
+                else 0.0
+            )
+
+            status = "ok"
+            if (miles_left is not None and miles_left <= 0) or (days_left is not None and days_left <= 0):
+                status = "overdue"
+                v_overdue += 1
+            elif (miles_left is not None and miles_left <= soon_miles) or (days_left is not None and days_left <= 30):
+                status = "due_soon"
+                v_due_soon += 1
+
+            m.update(
+                {
+                    "next_due_miles": next_mi,
+                    "miles_left": miles_left,
+                    "next_due_date": next_dt.isoformat() if next_dt else None,
+                    "days_left": days_left,
+                    "progress_pct": round(max(mi_pct, dt_pct), 1),
+                    "status": status,
+                }
+            )
+            maint_list.append(m)
+
+        # Sort overdue first, then due_soon, then ok
+        rank = {"overdue": 0, "due_soon": 1, "ok": 2}
+        maint_list.sort(key=lambda x: (rank.get(x["status"], 3), -(x["progress_pct"] or 0)))
+
+        records = rec_by_v.get(vid, [])
+        total_spent = sum(_safe_float(r["cost"]) for r in records)
+        odo_logs = odo_by_v.get(vid, [])
+        tracked_miles = 0
+        if len(odo_logs) >= 2:
+            vals = [int(x["odometer"]) for x in odo_logs]
+            tracked_miles = max(vals) - min(vals)
+
+        total_fleet_spend += total_spent
+        total_overdue += v_overdue
+        total_due_soon += v_due_soon
+
+        v.update(
+            {
+                "maintenance": maint_list,
+                "records": records,
+                "odometer_logs": odo_logs,
+                "total_spent": round(total_spent, 2),
+                "cost_per_mile": round(total_spent / tracked_miles, 2) if tracked_miles > 0 else 0.0,
+                "overdue_count": v_overdue,
+                "due_soon_count": v_due_soon,
+            }
+        )
+
+    return {
+        "vehicles": vehicles,
+        "summary": {
+            "vehicle_count": len(vehicles),
+            "total_spent": round(total_fleet_spend, 2),
+            "overdue_count": total_overdue,
+            "due_soon_count": total_due_soon,
+        },
+    }
+
+
+def _advance_interval(d: dt.date, value: int, unit: str) -> dt.date:
+    v = max(1, int(value or 1))
+    u = (unit or "months").lower()
+    if u == "days":
+        return d + dt.timedelta(days=v)
+    if u == "weeks":
+        return d + dt.timedelta(days=7 * v)
+    if u == "years":
+        try:
+            return dt.date(d.year + v, d.month, d.day)
+        except ValueError:
+            return dt.date(d.year + v, d.month, 28)
+    return _add_months(d, v)
+
+
+def compute_schedule(conn: sqlite3.Connection) -> dict[str, Any]:
+    today = dt.date.today()
+    settings = get_settings(conn)
+    custom_soon_days = max(1, int(_safe_float(settings.get("upkeep_due_soon_days"), 14)))
+
+    upkeep_rows = [dict(r) for r in conn.execute("SELECT * FROM upkeep_items ORDER BY id ASC").fetchall()]
+    overdue_cnt = due_soon_cnt = 0
+    for u in upkeep_rows:
+        last_d = _parse_date(u["last_done_date"]) if u.get("last_done_date") else None
+        if u.get("next_due_date"):
+            next_d = _parse_date(u["next_due_date"])
+        elif last_d:
+            next_d = _advance_interval(last_d, u["interval_value"], u["interval_unit"])
+        else:
+            next_d = today
+        days_left = (next_d - today).days
+
+        # Elapsed progress %
+        prog = 0.0
+        if last_d and next_d > last_d:
+            span = (next_d - last_d).days
+            elapsed = (today - last_d).days
+            prog = min(100.0, max(0.0, elapsed / max(1, span) * 100.0))
+
+        soon_threshold = 3 if u.get("interval_unit") in ("days", "weeks") else custom_soon_days
+        if days_left < 0:
+            status = "overdue"
+            overdue_cnt += 1
+        elif days_left <= soon_threshold:
+            status = "due_soon"
+            due_soon_cnt += 1
+        else:
+            status = "ok"
+
+        u.update(
+            {
+                "next_due_date": next_d.isoformat(),
+                "days_left": days_left,
+                "progress_pct": round(prog, 1),
+                "status": status,
+                "interval_label": f"Every {u['interval_value']} {u['interval_unit'] if u['interval_value'] != 1 else u['interval_unit'].rstrip('s')}",
+            }
+        )
+
+    rank = {"overdue": 0, "due_soon": 1, "ok": 2}
+    upkeep_rows.sort(key=lambda x: (rank.get(x["status"], 3), x["days_left"]))
+
+    appt_rows = [dict(r) for r in conn.execute("SELECT * FROM appointments ORDER BY date ASC, time ASC, id ASC").fetchall()]
+    upcoming_appts = []
+    past_appts = []
+    this_week_appts = 0
+    for ap in appt_rows:
+        ad = _parse_date(ap["date"])
+        days_until = (ad - today).days
+        ap["days_until"] = days_until
+        if ap.get("status") == "upcoming" and days_until >= -1:
+            if 0 <= days_until <= 7:
+                this_week_appts += 1
+            upcoming_appts.append(ap)
+        else:
+            past_appts.append(ap)
+    past_appts.reverse()
+
+    return {
+        "upkeep": upkeep_rows,
+        "upcoming_appointments": upcoming_appts,
+        "past_appointments": past_appts,
+        "summary": {
+            "upkeep_count": len(upkeep_rows),
+            "overdue_upkeep": overdue_cnt,
+            "due_soon_upkeep": due_soon_cnt,
+            "upcoming_appointments": len(upcoming_appts),
+            "appointments_next_7d": this_week_appts,
+        },
+    }
+
+
+def _calc_shift_hours(start_time: str, end_time: str, unpaid_break_mins: int = 0, override: float | None = None) -> float:
+    if override is not None and override > 0:
+        return round(float(override), 2)
+    try:
+        sh, sm = [int(x) for x in (start_time or "09:00").split(":")[:2]]
+        eh, em = [int(x) for x in (end_time or "17:00").split(":")[:2]]
+        mins = (eh * 60 + em) - (sh * 60 + sm)
+        if mins <= 0:
+            mins += 24 * 60  # overnight shift
+        mins = max(0, mins - max(0, int(unpaid_break_mins or 0)))
+        return round(mins / 60.0, 2)
+    except Exception:
+        return 0.0
+
+
+def compute_assignments(
+    conn: sqlite3.Connection,
+    sort_by: str = "due_date",
+    status_filter: str = "active",
+    course_filter: str = "",
+    priority_filter: str = "",
+    search: str = "",
+) -> dict[str, Any]:
+    today = dt.date.today()
+    courses = [
+        dict(r)
+        for r in conn.execute(
+            """SELECT c.*, s.name AS semester_name
+            FROM school_courses c LEFT JOIN school_semesters s ON c.semester_id = s.id
+            ORDER BY s.year DESC, c.code ASC"""
+        ).fetchall()
+    ]
+    course_map = {c["id"]: c for c in courses}
+    rows = [dict(r) for r in conn.execute("SELECT * FROM assignments").fetchall()]
+
+    total_count = len(rows)
+    completed_count = 0
+    overdue_count = 0
+    due_today_count = 0
+    due_week_count = 0
+    by_class: dict[str, dict[str, Any]] = {}
+
+    for r in rows:
+        c = course_map.get(r.get("course_id"))
+        cls_code = c["code"] if c and c.get("code") else (r.get("course_label") or "General")
+        cls_name = c["name"] if c else cls_code
+        r["course_code"] = cls_code
+        r["course_name"] = cls_name
+        r["semester_name"] = c["semester_name"] if c else ""
+
+        is_done = r["status"] == "completed"
+        d_left = None
+        is_overdue = False
+        if r.get("due_date"):
+            dd = _parse_date(r["due_date"])
+            d_left = (dd - today).days
+            if not is_done and d_left < 0:
+                is_overdue = True
+        r["days_left"] = d_left
+        r["is_overdue"] = is_overdue
+
+        if is_done:
+            completed_count += 1
+        else:
+            if is_overdue:
+                overdue_count += 1
+            if d_left == 0:
+                due_today_count += 1
+            if d_left is not None and 0 <= d_left <= 7:
+                due_week_count += 1
+
+        bk = by_class.setdefault(cls_code, {"code": cls_code, "name": cls_name, "total": 0, "done": 0, "overdue": 0})
+        bk["total"] += 1
+        if is_done:
+            bk["done"] += 1
+        if is_overdue:
+            bk["overdue"] += 1
+
+    class_stats = []
+    for bk in sorted(by_class.values(), key=lambda x: x["code"]):
+        bk["pct"] = round(bk["done"] / max(1, bk["total"]) * 100.0, 1)
+        class_stats.append(bk)
+
+    # Filter
+    filtered = rows
+    if status_filter == "active":
+        filtered = [r for r in filtered if r["status"] != "completed"]
+    elif status_filter == "completed":
+        filtered = [r for r in filtered if r["status"] == "completed"]
+    elif status_filter == "overdue":
+        filtered = [r for r in filtered if r["is_overdue"]]
+    elif status_filter in ("todo", "in_progress"):
+        filtered = [r for r in filtered if r["status"] == status_filter]
+
+    if course_filter:
+        filtered = [r for r in filtered if r["course_code"] == course_filter or str(r.get("course_id")) == course_filter]
+    if priority_filter:
+        filtered = [r for r in filtered if r["priority"] == priority_filter]
+    if search and search.strip():
+        q = search.strip().lower()
+        filtered = [
+            r for r in filtered
+            if q in (r.get("title") or "").lower()
+            or q in (r.get("course_code") or "").lower()
+            or q in (r.get("course_name") or "").lower()
+            or q in (r.get("notes") or "").lower()
+        ]
+
+    # Multi-way sorting
+    prio_rank = {"high": 0, "medium": 1, "low": 2}
+    stat_rank = {"in_progress": 0, "todo": 1, "completed": 2}
+    if sort_by == "priority":
+        filtered.sort(key=lambda r: (prio_rank.get(r["priority"], 3), r.get("due_date") or "9999-99-99"))
+    elif sort_by == "class":
+        filtered.sort(key=lambda r: (r["course_code"].lower(), r.get("due_date") or "9999-99-99"))
+    elif sort_by == "type":
+        filtered.sort(key=lambda r: (r["assignment_type"], r.get("due_date") or "9999-99-99"))
+    elif sort_by == "status":
+        filtered.sort(key=lambda r: (stat_rank.get(r["status"], 3), r.get("due_date") or "9999-99-99"))
+    elif sort_by == "title":
+        filtered.sort(key=lambda r: (r.get("title") or "").lower())
+    else:  # due_date
+        filtered.sort(key=lambda r: (r["status"] == "completed", r.get("due_date") or "9999-99-99", prio_rank.get(r["priority"], 3)))
+
+    return {
+        "assignments": filtered,
+        "courses": courses,
+        "class_stats": class_stats,
+        "summary": {
+            "total": total_count,
+            "open": total_count - completed_count,
+            "completed": completed_count,
+            "completion_pct": round(completed_count / max(1, total_count) * 100.0, 1) if total_count else 0.0,
+            "overdue": overdue_count,
+            "due_today": due_today_count,
+            "due_this_week": due_week_count,
+        },
+    }
+
+
+def compute_work_schedule(conn: sqlite3.Connection, job_id: int | None = None) -> dict[str, Any]:
+    today = dt.date.today()
+    this_monday = _monday_of(today)
+    this_sunday = this_monday + dt.timedelta(days=6)
+    two_weeks_end = today + dt.timedelta(days=13)
+    month_start = dt.date(today.year, today.month, 1)
+    month_end = _add_months(month_start, 1) - dt.timedelta(days=1)
+
+    jobs = [dict(r) for r in conn.execute("SELECT * FROM jobs ORDER BY is_active DESC, id ASC").fetchall()]
+    job_map = {j["id"]: j for j in jobs}
+
+    all_shifts = [dict(r) for r in conn.execute("SELECT * FROM work_shifts ORDER BY date ASC, start_time ASC, id ASC").fetchall()]
+    shifts = [s for s in all_shifts if s.get("job_id") == job_id] if job_id else all_shifts
+
+    week_hrs = week_pay = 0.0
+    biweek_hrs = biweek_pay = 0.0
+    month_hrs = month_pay = 0.0
+    completed_cnt = scheduled_cnt = 0
+
+    for s in shifts:
+        j = job_map.get(s.get("job_id"))
+        rate = _safe_float(s.get("hourly_rate")) or (_safe_float(j["hourly_rate"]) if j else 0.0)
+        hrs = _calc_shift_hours(s["start_time"], s["end_time"], int(s.get("unpaid_break_mins") or 0), s.get("hours_override"))
+        est_gross = round(hrs * rate, 2)
+        est_net = round(est_gross * 0.785, 2)
+        s["job_name"] = j["name"] if j else (s.get("job_name") or "Work Shift")
+        s["job_color"] = j["color"] if j else "#3b82f6"
+        s["hourly_rate"] = rate
+        s["hours"] = hrs
+        s["est_gross"] = est_gross
+        s["est_net"] = est_net
+        sd = _parse_date(s["date"])
+        s["day_name"] = sd.strftime("%a")
+        s["is_past"] = sd < today
+
+        if s["status"] == "called_off":
+            continue
+        if s["status"] == "completed":
+            completed_cnt += 1
+        else:
+            scheduled_cnt += 1
+
+        if this_monday <= sd <= this_sunday:
+            week_hrs += hrs
+            week_pay += est_gross
+        if today <= sd <= two_weeks_end:
+            biweek_hrs += hrs
+            biweek_pay += est_gross
+        if month_start <= sd <= month_end:
+            month_hrs += hrs
+            month_pay += est_gross
+
+    return {
+        "shifts": shifts,
+        "jobs": jobs,
+        "summary": {
+            "this_week_hours": round(week_hrs, 1),
+            "this_week_gross": round(week_pay, 2),
+            "this_week_net_est": round(week_pay * 0.785, 2),
+            "next_14d_hours": round(biweek_hrs, 1),
+            "next_14d_gross": round(biweek_pay, 2),
+            "next_14d_net_est": round(biweek_pay * 0.785, 2),
+            "this_month_hours": round(month_hrs, 1),
+            "this_month_gross": round(month_pay, 2),
+            "scheduled_count": scheduled_cnt,
+            "completed_count": completed_cnt,
+        },
+    }
+
+
+def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: int | None = None) -> dict[str, Any]:
+    import calendar as cal_mod
+
+    today = dt.date.today()
+    yr = year or today.year
+    mo = month or today.month
+    if mo < 1:
+        yr -= 1
+        mo = 12
+    elif mo > 12:
+        yr += 1
+        mo = 1
+
+    last_day = cal_mod.monthrange(yr, mo)[1]
+    start_s = f"{yr:04d}-{mo:02d}-01"
+    end_s = f"{yr:04d}-{mo:02d}-{last_day:02d}"
+
+    events: list[dict[str, Any]] = []
+
+    def _disabled_set() -> set[str]:
+        raw = get_settings(conn).get("disabled_sections") or ""
+        return {x.strip() for x in raw.split(",") if x.strip()}
+
+    disabled = _disabled_set()
+
+    def _add(date_s: str | None, kind: str, title: str, color: str, subtitle: str = "", nav: str = "overview", amount: float | None = None):
+        if not date_s:
+            return
+        nav_check = "work_schedule" if nav == "schedule_work" else nav
+        if nav_check in disabled:
+            return
+        ds = str(date_s)[:10]
+        if start_s <= ds <= end_s:
+            events.append({"date": ds, "kind": kind, "title": title, "color": color, "subtitle": subtitle, "nav": nav, "amount": amount})
+
+    # 1. Work shifts
+    for s in compute_work_schedule(conn)["shifts"]:
+        if s["status"] == "called_off":
+            continue
+        _add(s["date"], "shift", f"{s['job_name']} ({s['hours']:.1f}h)", s["job_color"], f"{s['start_time']}–{s['end_time']} • Est ${s['est_gross']:.0f}", "schedule_work", s["est_gross"])
+
+    # 2. Paystubs / paydays
+    for r in conn.execute("SELECT employer, pay_date, net_pay FROM paystubs WHERE pay_date BETWEEN ? AND ?", (start_s, end_s)).fetchall():
+        _add(r["pay_date"], "payday", f"Payday — {r['employer']}", "#00c805", f"Net ${float(r['net_pay'] or 0):,.2f}", "paystubs", float(r["net_pay"] or 0))
+
+    # 3. Bills, Pay in 4s & Debt Due Dates
+    for a in conn.execute("SELECT name, type, balance, monthly_payment, due_day, next_due_date FROM accounts WHERE is_active = 1").fetchall():
+        if float(a["balance"] or 0) <= 0:
+            continue
+        if a["type"] == "pay_in_4" and a["next_due_date"]:
+            _add(a["next_due_date"], "bill", f"Pay in 4: {a['name']}", "#ff5000", f"Due ~${float(a['monthly_payment'] or 0):,.2f}", "accounts", float(a["monthly_payment"] or 0))
+        elif a["type"] in ("credit_card", "car_loan", "student_loan", "loan") and a["due_day"]:
+            d_num = min(int(a["due_day"]), last_day)
+            _add(f"{yr:04d}-{mo:02d}-{d_num:02d}", "bill", f"Bill: {a['name']}", "#ff5000", f"~${float(a['monthly_payment'] or 0):,.2f}/mo", "accounts", float(a["monthly_payment"] or 0))
+
+    # 4. Assignments
+    for r in conn.execute("SELECT title, course_label, priority, due_date, due_time, status FROM assignments WHERE due_date BETWEEN ? AND ?", (start_s, end_s)).fetchall():
+        if r["status"] == "completed":
+            continue
+        _add(r["due_date"], "assignment", f"{r['course_label'] or 'Class'}: {r['title']}", "#a78bfa", f"{r['priority']} priority {r['due_time'] or ''}".strip(), "assignments")
+
+    # 5. Appointments
+    for r in conn.execute("SELECT title, date, time, location, status FROM appointments WHERE date BETWEEN ? AND ?", (start_s, end_s)).fetchall():
+        if r["status"] == "cancelled":
+            continue
+        _add(r["date"], "appointment", r["title"], "#14b8a6", f"{r['time'] or ''} {r['location'] or ''}".strip(), "schedule")
+
+    # 6. Recurring Upkeep
+    for u in compute_schedule(conn)["upkeep"]:
+        _add(u["next_due_date"], "upkeep", u["title"], "#f5b942", f"{u['interval_label']} ({u['status']})", "schedule")
+
+    # 7. School semester start & tuition due dates
+    for r in conn.execute("SELECT name, start_date, payment_due_date FROM school_semesters").fetchall():
+        _add(r["start_date"], "school", f"Starts: {r['name']}", "#3b82f6", "Semester start", "school")
+        _add(r["payment_due_date"], "school", f"Tuition Due: {r['name']}", "#ff5000", "Payment deadline", "school")
+
+    # 8. Vehicle registration & inspection dates
+    for r in conn.execute("SELECT name, registration_due, inspection_due FROM vehicles").fetchall():
+        _add(r["registration_due"], "vehicle", f"{r['name']} Reg. Due", "#f5b942", "Vehicle registration", "vehicles")
+        if r["inspection_due"] and r["inspection_due"] != r["registration_due"]:
+            _add(r["inspection_due"], "vehicle", f"{r['name']} Inspection", "#f5b942", "Vehicle inspection", "vehicles")
+
+    # 9. Goals target dates
+    for r in conn.execute("SELECT name, target_date, target_amount, current_amount, icon FROM goals WHERE target_date BETWEEN ? AND ?", (start_s, end_s)).fetchall():
+        _add(r["target_date"], "goal", f"{r['icon']} Goal: {r['name']}", "#00c805", f"${float(r['current_amount']):,.0f} / ${float(r['target_amount']):,.0f}", "goals")
+
+    # 10. Disc Golf rounds
+    for r in conn.execute("SELECT date, course_name, layout FROM disc_golf_rounds WHERE date BETWEEN ? AND ?", (start_s, end_s)).fetchall():
+        _add(r["date"], "disc_golf", f"Disc Golf: {r['course_name']}", "#a78bfa", r["layout"] or "", "disc_golf")
+
+    # 11. Wellness workouts
+    for r in conn.execute("SELECT date, title, duration_mins FROM wellness_workouts WHERE date BETWEEN ? AND ?", (start_s, end_s)).fetchall():
+        _add(r["date"], "wellness", f"Workout: {r['title']}", "#14b8a6", f"{r['duration_mins']} min", "wellness")
+
+    # 12. Runs
+    for r in conn.execute("SELECT date, title, distance_mi, duration_sec FROM runs WHERE date BETWEEN ? AND ?", (start_s, end_s)).fetchall():
+        dm = float(r["distance_mi"] or 0)
+        ds = int(r["duration_sec"] or 0)
+        pace_s = int(round(ds / dm)) if dm > 0 and ds > 0 else 0
+        sub = f"{dm:.2f} mi • {pace_s // 60}:{pace_s % 60:02d}/mi" if pace_s else f"{dm:.2f} mi"
+        _add(r["date"], "running", f"Run: {r['title']}", "#ff5000", sub, "running")
+
+    events.sort(key=lambda e: (e["date"], e["kind"], e["title"]))
+
+    by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    counts_by_kind: dict[str, int] = defaultdict(int)
+    for ev in events:
+        by_day[ev["date"]].append(ev)
+        counts_by_kind[ev["kind"]] += 1
+
+    return {
+        "year": yr,
+        "month": mo,
+        "month_name": cal_mod.month_name[mo],
+        "first_weekday": (cal_mod.monthrange(yr, mo)[0] + 1) % 7,  # 0=Sun..6=Sat
+        "days_in_month": last_day,
+        "today": today.isoformat(),
+        "events": events,
+        "by_day": dict(by_day),
+        "counts_by_kind": dict(counts_by_kind),
+        "total_events": len(events),
+    }
+
+
+def compute_complete_overview(conn: sqlite3.Connection, range_key: str = "3M") -> dict[str, Any]:
+    """Master hub combining every enabled section across finance, work, school & life."""
+    settings = get_settings(conn)
+    disabled = {x.strip() for x in (settings.get("disabled_sections") or "").split(",") if x.strip()}
+    today = dt.date.today()
+
+    dash = compute_dashboard(conn, range_key)
+    out: dict[str, Any] = {
+        "today": today.isoformat(),
+        "disabled_sections": sorted(disabled),
+        "range": range_key,
+        "finance": {
+            "net_worth": dash["net_worth"],
+            "totals": dash["totals"],
+            "current_week": dash["current_week"],
+            "upcoming_bills": dash["upcoming_bills"],
+            "spark_summary": dash["spark_summary"] if "spark" not in disabled else None,
+            "tax_snapshot": dash["tax_snapshot"] if "taxes" not in disabled else None,
+            "ira_summary": dash["ira_summary"] if "investments" not in disabled else None,
+            "insights": dash["insights"][:4],
+        },
+        "goals": compute_goals(conn) if "goals" not in disabled else None,
+        "school": None,
+        "assignments": None,
+        "work_schedule": None,
+        "vehicles": None,
+        "schedule": None,
+        "notes": None,
+        "disc_golf": None,
+        "wellness": None,
+        "running": None,
+    }
+
+    if "school" not in disabled:
+        sc = compute_school(conn)
+        out["school"] = {
+            "summary": sc["summary"],
+            "active_semesters": [
+                {
+                    "id": s["id"],
+                    "name": s["name"],
+                    "status": s["status"],
+                    "total_cost": s["total_cost"],
+                    "free_aid": s["free_aid"],
+                    "remaining_gap": s["remaining_gap"],
+                    "credits": s["course_credits"] or s["credits"],
+                    "gpa": s["semester_gpa"],
+                }
+                for s in sc["semesters"]
+                if s["status"] in ("in_progress", "enrolled", "planned")
+            ][:3],
+        }
+
+    if "assignments" not in disabled:
+        asg = compute_assignments(conn, sort_by="due_date", status_filter="active")
+        out["assignments"] = {
+            "summary": asg["summary"],
+            "upcoming": asg["assignments"][:6],
+        }
+
+    if "work_schedule" not in disabled:
+        ws = compute_work_schedule(conn)
+        end_7d = (today + dt.timedelta(days=7)).isoformat()
+        today_s = today.isoformat()
+        out["work_schedule"] = {
+            "summary": ws["summary"],
+            "next_shifts": [
+                sh for sh in ws["shifts"]
+                if sh["status"] == "scheduled" and today_s <= sh["date"] <= end_7d
+            ][:5],
+        }
+
+    if "vehicles" not in disabled:
+        vh = compute_vehicles(conn)
+        alerts = []
+        for v in vh["vehicles"]:
+            for m in v["maintenance"]:
+                if m["status"] in ("overdue", "due_soon"):
+                    alerts.append({
+                        "vehicle": v["name"],
+                        "item": m["name"],
+                        "status": m["status"],
+                        "miles_left": m["miles_left"],
+                        "days_left": m["days_left"],
+                    })
+        out["vehicles"] = {
+            "summary": vh["summary"],
+            "alerts": alerts[:5],
+            "primary": [
+                {"name": v["name"], "odometer": v["odometer"], "overdue": v["overdue_count"], "due_soon": v["due_soon_count"]}
+                for v in vh["vehicles"][:3]
+            ],
+        }
+
+    if "schedule" not in disabled:
+        sch = compute_schedule(conn)
+        out["schedule"] = {
+            "summary": sch["summary"],
+            "due_upkeep": [u for u in sch["upkeep"] if u["status"] in ("overdue", "due_soon")][:5],
+            "next_appointments": sch["upcoming_appointments"][:4],
+        }
+
+    if "notes" not in disabled:
+        nt = compute_notes(conn)
+        out["notes"] = {
+            "total_count": nt["total_count"],
+            "pinned": [n for n in nt["notes"] if n["is_pinned"]][:4] or nt["notes"][:3],
+        }
+
+    if "disc_golf" not in disabled:
+        dg = compute_disc_golf(conn)
+        out["disc_golf"] = {"summary": dg["summary"], "recent_rounds": dg["rounds"][:3]}
+
+    if "wellness" not in disabled:
+        wl = compute_wellness(conn)
+        out["wellness"] = {"summary": wl["summary"], "recent_workouts": wl["workouts"][:3]}
+
+    if "running" not in disabled:
+        rn = compute_running(conn)
+        out["running"] = {"summary": rn["summary"], "recent_runs": rn["runs"][:3]}
+
+    return out
+
+
+def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
+    discs = [dict(r) for r in conn.execute("SELECT * FROM disc_golf_discs ORDER BY status = 'in_bag' DESC, speed DESC, name ASC").fetchall()]
+    rounds = [dict(r) for r in conn.execute("SELECT * FROM disc_golf_rounds ORDER BY date DESC, id DESC").fetchall()]
+    scores_all = [dict(r) for r in conn.execute("SELECT * FROM disc_golf_scores ORDER BY total_score ASC, id ASC").fetchall()]
+
+    scores_by_round: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for sc in scores_all:
+        scores_by_round[sc["round_id"]].append(sc)
+
+    # Bag analytics
+    in_bag = [d for d in discs if d["status"] == "in_bag"]
+    cat_counts: dict[str, int] = defaultdict(int)
+    stab_counts = {"Overstable": 0, "Stable / Neutral": 0, "Understable": 0}
+    speed_buckets = {"1–3 (Putt/App)": 0, "4–6 (Mid)": 0, "7–9 (Fairway)": 0, "10+ (Distance)": 0}
+    total_bag_value = 0.0
+    total_disc_aces = 0
+    weights = []
+
+    for d in discs:
+        net_stab = _safe_float(d["turn"]) + _safe_float(d["fade"])
+        if net_stab >= 2.0:
+            stab = "Overstable"
+        elif net_stab <= -0.5:
+            stab = "Understable"
+        else:
+            stab = "Stable / Neutral"
+        d["stability"] = stab
+        d["net_stability"] = round(net_stab, 1)
+        total_disc_aces += int(d.get("aces") or 0)
+        if d["status"] == "in_bag":
+            cat_counts[d["category"]] += 1
+            stab_counts[stab] += 1
+            sp = _safe_float(d["speed"])
+            if sp <= 3:
+                speed_buckets["1–3 (Putt/App)"] += 1
+            elif sp <= 6:
+                speed_buckets["4–6 (Mid)"] += 1
+            elif sp <= 9:
+                speed_buckets["7–9 (Fairway)"] += 1
+            else:
+                speed_buckets["10+ (Distance)"] += 1
+            total_bag_value += _safe_float(d.get("price"))
+            if d.get("weight_g"):
+                weights.append(float(d["weight_g"]))
+
+    # Round + player stats
+    my_scores: list[int] = []
+    my_to_par: list[int] = []
+    total_birdies = total_aces = total_holes = total_obs = 0
+    course_map: dict[str, dict[str, Any]] = {}
+    player_map: dict[str, dict[str, Any]] = {}
+    trend = []
+
+    for rd in rounds:
+        rid = rd["id"]
+        par = int(rd.get("course_par") or 54)
+        sc_list = scores_by_round.get(rid, [])
+        for sc in sc_list:
+            sc["to_par"] = int(sc["total_score"]) - par
+        rd["scores"] = sc_list
+        me = next((x for x in sc_list if x["is_me"]), sc_list[0] if sc_list else None)
+        rd["my_score"] = me["total_score"] if me else None
+        rd["my_to_par"] = me["to_par"] if me else None
+        winner_score = min((x["total_score"] for x in sc_list), default=None)
+
+        if me:
+            my_scores.append(int(me["total_score"]))
+            my_to_par.append(int(me["to_par"]))
+            total_birdies += int(me.get("birdies") or 0)
+            total_aces += int(me.get("aces") or 0)
+            total_obs += int(me.get("ob_strokes") or 0)
+            total_holes += int(rd.get("holes_count") or 18)
+            trend.append(
+                {
+                    "date": rd["date"],
+                    "label": _parse_date(rd["date"]).strftime("%b %d"),
+                    "value": int(me["total_score"]),
+                    "to_par": int(me["to_par"]),
+                    "course": rd["course_name"],
+                    "par": par,
+                }
+            )
+            cm = course_map.setdefault(rd["course_name"], {"course": rd["course_name"], "rounds": 0, "scores": [], "to_pars": []})
+            cm["rounds"] += 1
+            cm["scores"].append(int(me["total_score"]))
+            cm["to_pars"].append(int(me["to_par"]))
+
+        for sc in sc_list:
+            pn = sc["player_name"]
+            pm = player_map.setdefault(pn, {"player": pn, "is_me": bool(sc["is_me"]), "rounds": 0, "wins": 0, "scores": [], "to_pars": [], "birdies": 0, "aces": 0})
+            pm["rounds"] += 1
+            if winner_score is not None and sc["total_score"] == winner_score and len(sc_list) > 1:
+                pm["wins"] += 1
+            pm["scores"].append(int(sc["total_score"]))
+            pm["to_pars"].append(int(sc["to_par"]))
+            pm["birdies"] += int(sc.get("birdies") or 0)
+            pm["aces"] += int(sc.get("aces") or 0)
+
+    trend.reverse()  # oldest -> newest
+
+    courses = []
+    for cm in course_map.values():
+        courses.append(
+            {
+                "course": cm["course"],
+                "rounds": cm["rounds"],
+                "avg_score": round(sum(cm["scores"]) / len(cm["scores"]), 1),
+                "best_score": min(cm["scores"]),
+                "avg_to_par": round(sum(cm["to_pars"]) / len(cm["to_pars"]), 1),
+            }
+        )
+    courses.sort(key=lambda x: -x["rounds"])
+
+    leaderboard = []
+    for pm in player_map.values():
+        leaderboard.append(
+            {
+                "player": pm["player"],
+                "is_me": pm["is_me"],
+                "rounds": pm["rounds"],
+                "wins": pm["wins"],
+                "avg_score": round(sum(pm["scores"]) / len(pm["scores"]), 1),
+                "best_score": min(pm["scores"]),
+                "avg_to_par": round(sum(pm["to_pars"]) / len(pm["to_pars"]), 1),
+                "birdies": pm["birdies"],
+                "aces": pm["aces"],
+            }
+        )
+    leaderboard.sort(key=lambda x: (x["avg_to_par"], -x["wins"]))
+
+    bag_categories = [
+        {"label": k.replace("_", " ").title(), "value": v, "pct": round(v / max(1, len(in_bag)) * 100.0, 1)}
+        for k, v in sorted(cat_counts.items(), key=lambda kv: -kv[1])
+    ]
+
+    return {
+        "discs": discs,
+        "rounds": rounds,
+        "trend": trend,
+        "courses": courses,
+        "leaderboard": leaderboard,
+        "bag_analytics": {
+            "in_bag_count": len(in_bag),
+            "total_discs": len(discs),
+            "avg_weight_g": round(sum(weights) / len(weights), 1) if weights else 0,
+            "total_bag_value": round(total_bag_value, 2),
+            "total_disc_aces": total_disc_aces,
+            "categories": bag_categories,
+            "stability": [{"label": k, "value": v} for k, v in stab_counts.items()],
+            "speed_buckets": [{"label": k, "value": v} for k, v in speed_buckets.items()],
+        },
+        "summary": {
+            "rounds_played": len(rounds),
+            "total_holes": total_holes,
+            "unique_courses": len(courses),
+            "avg_score": round(sum(my_scores) / len(my_scores), 1) if my_scores else 0,
+            "best_score": min(my_scores) if my_scores else 0,
+            "avg_to_par": round(sum(my_to_par) / len(my_to_par), 1) if my_to_par else 0,
+            "best_to_par": min(my_to_par) if my_to_par else 0,
+            "total_birdies": total_birdies,
+            "total_aces": max(total_aces, total_disc_aces),
+            "total_obs": total_obs,
+            "discs_in_bag": len(in_bag),
+        },
+    }
+
+
+def compute_wellness(conn: sqlite3.Connection) -> dict[str, Any]:
+    today = dt.date.today()
+    this_monday = _monday_of(today)
+    d30 = today - dt.timedelta(days=30)
+
+    workouts = [dict(r) for r in conn.execute("SELECT * FROM wellness_workouts ORDER BY date DESC, id DESC").fetchall()]
+    daily = [dict(r) for r in conn.execute("SELECT * FROM wellness_daily ORDER BY date DESC").fetchall()]
+
+    week_workouts = week_mins = 0
+    mins_30 = cals_30 = 0
+    dist_30 = 0.0
+    type_counts: dict[str, int] = defaultdict(int)
+    type_mins: dict[str, int] = defaultdict(int)
+    workout_dates: set[str] = set()
+    weekly_mins_map: dict[str, int] = defaultdict(int)
+
+    for w in workouts:
+        wd = _parse_date(w["date"])
+        dur = int(w.get("duration_mins") or 0)
+        cal = int(w.get("calories") or 0)
+        dst = _safe_float(w.get("distance_mi"))
+        workout_dates.add(w["date"])
+        type_counts[w["workout_type"]] += 1
+        type_mins[w["workout_type"]] += dur
+        wk_lbl = _monday_of(wd).isoformat()
+        weekly_mins_map[wk_lbl] += dur
+
+        if wd >= this_monday:
+            week_workouts += 1
+            week_mins += dur
+        if wd >= d30:
+            mins_30 += dur
+            cals_30 += cal
+            dist_30 += dst
+
+    # Consecutive active-day streak ending today or yesterday
+    streak = 0
+    cursor = today if today.isoformat() in workout_dates else (today - dt.timedelta(days=1))
+    while cursor.isoformat() in workout_dates:
+        streak += 1
+        cursor -= dt.timedelta(days=1)
+
+    # Last 8 weeks active minutes bars
+    weekly_bars = []
+    for i in range(7, -1, -1):
+        ws = this_monday - dt.timedelta(days=7 * i)
+        weekly_bars.append({"label": ws.strftime("%b %d"), "value": weekly_mins_map.get(ws.isoformat(), 0)})
+
+    total_mins_all = sum(type_mins.values())
+    type_breakdown = [
+        {"label": k.replace("_", " ").title(), "value": v, "count": type_counts[k], "pct": round(v / max(1, total_mins_all) * 100.0, 1)}
+        for k, v in sorted(type_mins.items(), key=lambda kv: -kv[1])
+    ]
+
+    # Daily check-in stats (last 14–30 days)
+    recent_daily = [d for d in daily if _parse_date(d["date"]) >= d30]
+    weights = [(_parse_date(d["date"]).isoformat(), _safe_float(d["weight_lbs"])) for d in reversed(daily) if d.get("weight_lbs")]
+    latest_weight = weights[-1][1] if weights else None
+    weight_delta = round(weights[-1][1] - weights[0][1], 1) if len(weights) >= 2 else 0.0
+
+    sleeps = [_safe_float(d["sleep_hours"]) for d in recent_daily if d.get("sleep_hours")]
+    waters = [int(d["water_oz"]) for d in recent_daily if d.get("water_oz")]
+    steps = [int(d["steps"]) for d in recent_daily if d.get("steps")]
+    moods = [int(d["mood"]) for d in recent_daily if d.get("mood")]
+    energies = [int(d["energy"]) for d in recent_daily if d.get("energy")]
+
+    daily_asc = list(reversed(daily[:30]))
+    trends = {
+        "weight": [{"date": d["date"], "label": _parse_date(d["date"]).strftime("%b %d"), "value": _safe_float(d["weight_lbs"])} for d in daily_asc if d.get("weight_lbs")],
+        "sleep": [{"date": d["date"], "label": _parse_date(d["date"]).strftime("%b %d"), "value": _safe_float(d["sleep_hours"])} for d in daily_asc if d.get("sleep_hours")],
+        "steps": [{"date": d["date"], "label": _parse_date(d["date"]).strftime("%b %d"), "value": int(d["steps"])} for d in daily_asc if d.get("steps")],
+        "water": [{"date": d["date"], "label": _parse_date(d["date"]).strftime("%b %d"), "value": int(d["water_oz"])} for d in daily_asc if d.get("water_oz")],
+    }
+
+    return {
+        "workouts": workouts,
+        "daily": daily,
+        "weekly_bars": weekly_bars,
+        "type_breakdown": type_breakdown,
+        "trends": trends,
+        "summary": {
+            "total_workouts": len(workouts),
+            "week_workouts": week_workouts,
+            "week_minutes": week_mins,
+            "minutes_30d": mins_30,
+            "calories_30d": cals_30,
+            "distance_30d": round(dist_30, 1),
+            "streak_days": streak,
+            "latest_weight": latest_weight,
+            "weight_delta": weight_delta,
+            "avg_sleep": round(sum(sleeps) / len(sleeps), 1) if sleeps else 0,
+            "avg_water_oz": round(sum(waters) / len(waters)) if waters else 0,
+            "avg_steps": round(sum(steps) / len(steps)) if steps else 0,
+            "avg_mood": round(sum(moods) / len(moods), 1) if moods else 0,
+            "avg_energy": round(sum(energies) / len(energies), 1) if energies else 0,
+        },
+    }
+
+
+def _fmt_duration(sec: int | float | None) -> str:
+    s = max(0, int(round(sec or 0)))
+    h, rem = divmod(s, 3600)
+    m, ss = divmod(rem, 60)
+    return f"{h}:{m:02d}:{ss:02d}" if h > 0 else f"{m}:{ss:02d}"
+
+
+def _fmt_pace(pace_sec: float | None) -> str:
+    if not pace_sec or pace_sec <= 0:
+        return "—"
+    p = int(round(pace_sec))
+    return f"{p // 60}:{p % 60:02d}/mi"
+
+
+def compute_running(conn: sqlite3.Connection) -> dict[str, Any]:
+    today = dt.date.today()
+    this_monday = _monday_of(today)
+    month_start = dt.date(today.year, today.month, 1)
+    year_start = dt.date(today.year, 1, 1)
+
+    shoes = [dict(r) for r in conn.execute("SELECT * FROM running_shoes ORDER BY status = 'active' DESC, id ASC").fetchall()]
+    shoe_map = {s["id"]: s for s in shoes}
+    shoe_miles: dict[int, float] = defaultdict(float)
+    shoe_runs: dict[int, int] = defaultdict(int)
+
+    runs_raw = [dict(r) for r in conn.execute("SELECT * FROM runs ORDER BY date DESC, start_time DESC, id DESC").fetchall()]
+
+    total_miles = 0.0
+    total_dur = 0
+    total_elev = 0.0
+    total_cals = 0
+    week_miles = 0.0
+    week_runs = 0
+    month_miles = 0.0
+    month_runs = 0
+    ytd_miles = 0.0
+    ytd_runs = 0
+    hrs: list[int] = []
+    cads: list[int] = []
+    weekly_miles_map: dict[str, float] = defaultdict(float)
+    weekly_runs_map: dict[str, int] = defaultdict(int)
+    monthly_miles_map: dict[str, float] = defaultdict(float)
+    type_miles: dict[str, float] = defaultdict(float)
+    type_counts: dict[str, int] = defaultdict(int)
+    active_weeks: set[str] = set()
+
+    # PR trackers
+    best_1mi: dict[str, Any] | None = None
+    best_5k: dict[str, Any] | None = None
+    best_10k: dict[str, Any] | None = None
+    best_half: dict[str, Any] | None = None
+    longest_run: dict[str, Any] | None = None
+    most_elev: dict[str, Any] | None = None
+    fastest_avg: dict[str, Any] | None = None
+
+    runs: list[dict[str, Any]] = []
+    for r in runs_raw:
+        try:
+            splits = json.loads(r.get("splits_json") or "[]")
+            if not isinstance(splits, list):
+                splits = []
+        except Exception:
+            splits = []
+        try:
+            track = json.loads(r.get("track_json") or "[]")
+            if not isinstance(track, list):
+                track = []
+        except Exception:
+            track = []
+
+        dist = round(_safe_float(r.get("distance_mi")), 2)
+        dur = int(r.get("duration_sec") or 0)
+        elap = int(r.get("elapsed_sec") or dur)
+        pace = _safe_float(r.get("pace_sec_per_mi"))
+        if pace <= 0 and dist > 0 and dur > 0:
+            pace = round(dur / dist, 1)
+        elev = round(_safe_float(r.get("elevation_gain_ft")), 0)
+        cals = int(r.get("calories") or 0)
+
+        shoe = shoe_map.get(r.get("shoe_id"))
+        if shoe:
+            shoe_miles[shoe["id"]] += dist
+            shoe_runs[shoe["id"]] += 1
+
+        rd = _parse_date(r.get("date"))
+        wk = _monday_of(rd).isoformat()
+        mo = rd.strftime("%Y-%m")
+        active_weeks.add(wk)
+
+        total_miles += dist
+        total_dur += dur
+        total_elev += elev
+        total_cals += cals
+        weekly_miles_map[wk] += dist
+        weekly_runs_map[wk] += 1
+        monthly_miles_map[mo] += dist
+        rtype = (r.get("run_type") or "easy").lower()
+        type_miles[rtype] += dist
+        type_counts[rtype] += 1
+
+        if rd >= this_monday:
+            week_miles += dist
+            week_runs += 1
+        if rd >= month_start:
+            month_miles += dist
+            month_runs += 1
+        if rd >= year_start:
+            ytd_miles += dist
+            ytd_runs += 1
+
+        if r.get("avg_hr"):
+            hrs.append(int(r["avg_hr"]))
+        if r.get("avg_cadence"):
+            cads.append(int(r["avg_cadence"]))
+
+        # PR updates
+        if longest_run is None or dist > longest_run["value"]:
+            longest_run = {"value": dist, "label": f"{dist:.2f} mi", "date": r["date"], "title": r["title"], "run_id": r["id"]}
+        if elev > 0 and (most_elev is None or elev > most_elev["value"]):
+            most_elev = {"value": elev, "label": f"{int(elev):,} ft", "date": r["date"], "title": r["title"], "run_id": r["id"]}
+        if dist >= 1.0 and pace > 0 and (fastest_avg is None or pace < fastest_avg["value"]):
+            fastest_avg = {"value": pace, "label": _fmt_pace(pace), "date": r["date"], "title": r["title"], "run_id": r["id"]}
+
+        # Best 1-mile split (or ~1mi run)
+        for sp in splits:
+            if _safe_float(sp.get("distance_mi")) >= 0.99 and _safe_float(sp.get("pace_sec")) > 0:
+                sp_sec = float(sp["pace_sec"])
+                if best_1mi is None or sp_sec < best_1mi["value"]:
+                    best_1mi = {"value": sp_sec, "label": _fmt_duration(sp_sec), "date": r["date"], "title": f"{r['title']} (Mi {sp.get('mile', 1)})", "run_id": r["id"]}
+        if 0.98 <= dist <= 1.25 and pace > 0 and (best_1mi is None or pace < best_1mi["value"]):
+            best_1mi = {"value": pace, "label": _fmt_duration(pace), "date": r["date"], "title": r["title"], "run_id": r["id"]}
+
+        if dist >= 3.05 and pace > 0:
+            est_5k = pace * 3.10686
+            if best_5k is None or est_5k < best_5k["value"]:
+                best_5k = {"value": est_5k, "label": _fmt_duration(est_5k), "date": r["date"], "title": r["title"], "run_id": r["id"]}
+        if dist >= 6.15 and pace > 0:
+            est_10k = pace * 6.21371
+            if best_10k is None or est_10k < best_10k["value"]:
+                best_10k = {"value": est_10k, "label": _fmt_duration(est_10k), "date": r["date"], "title": r["title"], "run_id": r["id"]}
+        if dist >= 13.0 and pace > 0:
+            est_hm = pace * 13.1094
+            if best_half is None or est_hm < best_half["value"]:
+                best_half = {"value": est_hm, "label": _fmt_duration(est_hm), "date": r["date"], "title": r["title"], "run_id": r["id"]}
+
+        r_out = dict(r)
+        r_out.update({
+            "distance_mi": dist,
+            "duration_sec": dur,
+            "elapsed_sec": elap,
+            "pace_sec_per_mi": round(pace, 1),
+            "pace_str": _fmt_pace(pace),
+            "duration_str": _fmt_duration(dur),
+            "elapsed_str": _fmt_duration(elap),
+            "elevation_gain_ft": elev,
+            "shoe_name": shoe["name"] if shoe else "",
+            "shoe_color": shoe.get("color_hex", "#ff5000") if shoe else "#ff5000",
+            "splits": splits,
+            "track": track,
+            "has_gps": len(track) >= 2,
+        })
+        r_out.pop("splits_json", None)
+        r_out.pop("track_json", None)
+        runs.append(r_out)
+
+    # Shoe rollup
+    for s in shoes:
+        sid = s["id"]
+        linked = round(shoe_miles.get(sid, 0.0), 1)
+        init_m = round(_safe_float(s.get("initial_miles")), 1)
+        max_m = max(1.0, _safe_float(s.get("max_miles"), 400.0))
+        tot_m = round(init_m + linked, 1)
+        s.update({
+            "logged_miles": linked,
+            "run_count": shoe_runs.get(sid, 0),
+            "total_miles": tot_m,
+            "miles_left": round(max(0.0, max_m - tot_m), 1),
+            "wear_pct": round(min(100.0, tot_m / max_m * 100.0), 1),
+        })
+
+    # Weekly streak
+    streak_weeks = 0
+    cursor_wk = this_monday if this_monday.isoformat() in active_weeks else (this_monday - dt.timedelta(days=7))
+    while cursor_wk.isoformat() in active_weeks:
+        streak_weeks += 1
+        cursor_wk -= dt.timedelta(days=7)
+
+    # Last 12 weeks bars
+    weekly_bars = []
+    for i in range(11, -1, -1):
+        ws = this_monday - dt.timedelta(days=7 * i)
+        wk_k = ws.isoformat()
+        weekly_bars.append({
+            "label": ws.strftime("%b %d"),
+            "value": round(weekly_miles_map.get(wk_k, 0.0), 1),
+            "runs": weekly_runs_map.get(wk_k, 0),
+        })
+
+    # Last 6 months bars
+    monthly_bars = []
+    for i in range(5, -1, -1):
+        ms = _add_months(month_start, -i)
+        mk = ms.strftime("%Y-%m")
+        monthly_bars.append({"label": ms.strftime("%b"), "value": round(monthly_miles_map.get(mk, 0.0), 1)})
+
+    # Pace trend (last 20 runs >= 1.0 mi, oldest -> newest)
+    pace_trend = [
+        {
+            "date": r["date"],
+            "label": _parse_date(r["date"]).strftime("%b %d"),
+            "value": round(r["pace_sec_per_mi"], 1),
+            "pace_str": r["pace_str"],
+            "dist": r["distance_mi"],
+            "title": r["title"],
+        }
+        for r in reversed([x for x in runs if x["distance_mi"] >= 1.0 and x["pace_sec_per_mi"] > 0][:20])
+    ]
+
+    type_breakdown = [
+        {
+            "label": k.replace("_", " ").title(),
+            "key": k,
+            "value": round(v, 1),
+            "count": type_counts[k],
+            "pct": round(v / max(0.01, total_miles) * 100.0, 1) if total_miles > 0 else 0.0,
+        }
+        for k, v in sorted(type_miles.items(), key=lambda kv: -kv[1])
+    ]
+
+    avg_pace = (total_dur / total_miles) if total_miles > 0 else 0.0
+
+    return {
+        "runs": runs,
+        "shoes": shoes,
+        "weekly_bars": weekly_bars,
+        "monthly_bars": monthly_bars,
+        "pace_trend": pace_trend,
+        "type_breakdown": type_breakdown,
+        "prs": {
+            "fastest_1mi": best_1mi,
+            "fastest_5k": best_5k,
+            "fastest_10k": best_10k,
+            "fastest_half": best_half,
+            "longest_run": longest_run,
+            "most_elev": most_elev,
+            "fastest_avg_pace": fastest_avg,
+        },
+        "summary": {
+            "total_runs": len(runs),
+            "total_miles": round(total_miles, 1),
+            "total_duration_sec": total_dur,
+            "total_duration_str": _fmt_duration(total_dur),
+            "total_elevation_ft": round(total_elev, 0),
+            "total_calories": total_cals,
+            "avg_pace_sec": round(avg_pace, 1),
+            "avg_pace_str": _fmt_pace(avg_pace),
+            "avg_distance_mi": round(total_miles / max(1, len(runs)), 2) if runs else 0.0,
+            "avg_hr": round(sum(hrs) / len(hrs)) if hrs else None,
+            "avg_cadence": round(sum(cads) / len(cads)) if cads else None,
+            "week_miles": round(week_miles, 1),
+            "week_runs": week_runs,
+            "month_miles": round(month_miles, 1),
+            "month_runs": month_runs,
+            "ytd_miles": round(ytd_miles, 1),
+            "ytd_runs": ytd_runs,
+            "weekly_streak": streak_weeks,
+            "active_shoes": sum(1 for s in shoes if s["status"] == "active"),
+            "gps_runs": sum(1 for r in runs if r["has_gps"]),
+        },
+    }
