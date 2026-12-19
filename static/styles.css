@@ -1442,3 +1442,92 @@ html[data-mode="analyst"] .analyst-compact .card {
   padding: 8px 10px;
   font-size: 13px;
 }
+
+/* Disc Golf Hole-by-Hole Scorecard */
+.dg-sc-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+}
+
+.dg-sc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.dg-sc-table th,
+.dg-sc-table td {
+  padding: 5px 4px;
+  text-align: center;
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.dg-sc-table th.dg-sc-name,
+.dg-sc-table td.dg-sc-name {
+  text-align: left;
+  padding-left: 8px;
+  padding-right: 8px;
+  position: sticky;
+  left: 0;
+  background: var(--bg-elevated);
+  z-index: 2;
+  min-width: 112px;
+}
+
+.dg-sc-input {
+  width: 40px !important;
+  height: 30px;
+  padding: 2px !important;
+  text-align: center;
+  font-weight: 700;
+  font-size: 12.5px !important;
+  border-radius: 6px !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.dg-sc-cell {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  border-radius: 6px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.dg-sc-ace {
+  background: rgba(56, 189, 248, 0.25) !important;
+  color: #38bdf8 !important;
+  border-color: #38bdf8 !important;
+}
+
+.dg-sc-eagle {
+  background: rgba(167, 139, 250, 0.24) !important;
+  color: #c4b5fd !important;
+  border-color: #a78bfa !important;
+}
+
+.dg-sc-birdie {
+  background: rgba(0, 200, 5, 0.22) !important;
+  color: var(--green) !important;
+  border-color: rgba(0, 200, 5, 0.55) !important;
+}
+
+.dg-sc-par {
+  color: var(--text) !important;
+}
+
+.dg-sc-bogey {
+  background: rgba(245, 185, 66, 0.22) !important;
+  color: var(--amber) !important;
+  border-color: rgba(245, 185, 66, 0.55) !important;
+}
+
+.dg-sc-dbl {
+  background: rgba(255, 80, 0, 0.24) !important;
+  color: var(--red) !important;
+  border-color: rgba(255, 80, 0, 0.55) !important;
+}

@@ -1863,7 +1863,7 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Backups</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.14.4")} • Schema v${esc(diag.schema_version || 11)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.15.0")} • Schema v${esc(diag.schema_version || 11)}</span>
         </div>
       </div>
 
@@ -2257,7 +2257,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.14.4")} (schema v${esc(diag.schema_version || 11)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.15.0")} (schema v${esc(diag.schema_version || 11)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -3796,18 +3796,80 @@ window.PulseViews = (function () {
           ${
             data.rounds.length
               ? data.rounds
-                  .map(
-                    (rd) => `<div class="card">
+                  .map((rd) => {
+                    const hasHoles = rd.scores.some((sc) => (sc.hole_scores || "").trim().length > 0);
+                    const parList = (rd.hole_pars || "").split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => n > 0);
+                    const hCount = Math.max(rd.holes_count || 0, ...rd.scores.map((sc) => (sc.hole_scores || "").split(",").filter((x) => x.trim()).length), 1);
+                    const holeNums = Array.from({ length: hCount }, (_, i) => i + 1);
+                    const parOf = (idx) => (idx < parList.length ? parList[idx] : 3);
+                    const scoreCls = (val, par) => {
+                      if (!val) return "";
+                      if (val === 1) return "dg-sc-ace";
+                      const d = val - par;
+                      if (d <= -2) return "dg-sc-eagle";
+                      if (d === -1) return "dg-sc-birdie";
+                      if (d === 0) return "dg-sc-par";
+                      if (d === 1) return "dg-sc-bogey";
+                      return "dg-sc-dbl";
+                    };
+                    const scorecardHtml = hasHoles
+                      ? `<details class="mt-12">
+                          <summary class="link-btn" style="cursor:pointer;user-select:none">▦ View Hole-by-Hole Scorecard</summary>
+                          <div class="dg-sc-wrap mt-12">
+                            <table class="dg-sc-table">
+                              <thead>
+                                <tr>
+                                  <th class="dg-sc-name">Hole</th>
+                                  ${holeNums.map((n) => `<th class="muted num">${n}</th>`).join("")}
+                                  ${hCount >= 18 ? `<th class="muted">Out</th><th class="muted">In</th>` : ""}
+                                  <th>Tot</th>
+                                  <th>+/-</th>
+                                </tr>
+                                <tr>
+                                  <th class="dg-sc-name muted">Par</th>
+                                  ${holeNums.map((_, i) => `<th class="muted num">${parOf(i)}</th>`).join("")}
+                                  ${hCount >= 18 ? `<th class="muted num">${holeNums.slice(0, 9).reduce((a, _, i) => a + parOf(i), 0)}</th><th class="muted num">${holeNums.slice(9, 18).reduce((a, _, i) => a + parOf(i + 9), 0)}</th>` : ""}
+                                  <th class="num">${rd.course_par}</th>
+                                  <th></th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                ${rd.scores
+                                  .map((sc) => {
+                                    const vals = (sc.hole_scores || "").split(",").map((x) => parseInt(x.trim(), 10));
+                                    const front = vals.slice(0, 9).reduce((a, b) => a + (b || 0), 0);
+                                    const back = vals.slice(9, 18).reduce((a, b) => a + (b || 0), 0);
+                                    return `<tr>
+                                      <td class="dg-sc-name"><strong>${esc(sc.player_name)}</strong></td>
+                                      ${holeNums.map((_, i) => {
+                                        const v = vals[i];
+                                        return `<td>${v ? `<span class="dg-sc-cell ${scoreCls(v, parOf(i))}">${v}</span>` : `<span class="muted">—</span>`}</td>`;
+                                      }).join("")}
+                                      ${hCount >= 18 ? `<td class="num muted">${front || "—"}</td><td class="num muted">${back || "—"}</td>` : ""}
+                                      <td class="num"><strong>${sc.total_score}</strong></td>
+                                      <td class="num ${sc.to_par <= 0 ? "pos" : "neg"}"><strong>${parTxt(sc.to_par)}</strong></td>
+                                    </tr>`;
+                                  })
+                                  .join("")}
+                              </tbody>
+                            </table>
+                          </div>
+                        </details>`
+                      : "";
+                    return `<div class="card">
                       <div class="card-header">
                         <div>
-                          <div class="card-title">${esc(rd.course_name)} <span class="muted" style="font-weight:400">• ${esc(rd.layout)}</span></div>
+                          <div class="card-title">${esc(rd.course_name)} <span class="muted" style="font-weight:400">• ${esc(rd.layout)}</span> ${hasHoles ? `<span class="badge badge-blue" style="font-size:10px;margin-left:4px">By Hole</span>` : ""}</div>
                           <div class="card-subtitle">${esc(rd.date)} • ${rd.holes_count} holes (Par ${rd.course_par})${rd.weather ? ` • ${esc(rd.weather)}` : ""}${rd.wind ? ` • Wind: ${esc(rd.wind)}` : ""}</div>
                         </div>
-                        <button class="link-btn danger" data-del-dg-round="${rd.id}">Del</button>
+                        <div style="display:flex;gap:10px;align-items:center">
+                          <button type="button" class="link-btn" data-edit-dg-round="${rd.id}">Edit</button>
+                          <button type="button" class="link-btn danger" data-del-dg-round="${rd.id}">Del</button>
+                        </div>
                       </div>
                       <div class="table-wrap">
                         <table>
-                          <thead><tr><th>Player</th><th class="right">Score</th><th class="right">+/-</th><th class="right">Bird</th><th class="right">Par</th><th class="right">Bog</th><th class="right">OB</th></tr></thead>
+                          <thead><tr><th>Player</th><th class="right">Score</th><th class="right">+/-</th><th class="right">Ace</th><th class="right">Bird</th><th class="right">Par</th><th class="right">Bog</th><th class="right">OB</th></tr></thead>
                           <tbody>
                             ${rd.scores
                               .map(
@@ -3815,6 +3877,7 @@ window.PulseViews = (function () {
                                   <td><strong>${idx === 0 && rd.scores.length > 1 ? "🏆 " : ""}${esc(sc.player_name)}</strong> ${sc.is_me ? `<span class="badge badge-green">You</span>` : ""}</td>
                                   <td class="right num"><strong>${sc.total_score}</strong></td>
                                   <td class="right num ${sc.to_par <= 0 ? "pos" : "neg"}"><strong>${parTxt(sc.to_par)}</strong></td>
+                                  <td class="right num">${sc.aces || 0}</td>
                                   <td class="right num">${sc.birdies || 0}</td>
                                   <td class="right num muted">${sc.pars || 0}</td>
                                   <td class="right num muted">${sc.bogeys || 0}</td>
@@ -3825,9 +3888,10 @@ window.PulseViews = (function () {
                           </tbody>
                         </table>
                       </div>
+                      ${scorecardHtml}
                       ${rd.notes ? `<div class="list-sub mt-12">${esc(rd.notes)}</div>` : ""}
-                    </div>`
-                  )
+                    </div>`;
+                  })
                   .join("")
               : `<div class="card empty-state" style="grid-column:1/-1"><p>No rounds logged yet!</p><button class="btn btn-primary" data-action="add-dg-round">+ Log Your First Round</button></div>`
           }

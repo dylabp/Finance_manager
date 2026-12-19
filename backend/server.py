@@ -783,16 +783,27 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if not players:
                         self._send_error("Add at least one player score")
                         return
+                    holes_cnt = max(1, _to_int(body.get("holes_count"), 18) or 18)
+                    raw_pars = body.get("hole_pars") or ""
+                    if isinstance(raw_pars, list):
+                        par_list = [max(1, _to_int(x, 3) or 3) for x in raw_pars[:holes_cnt]]
+                        hole_pars_str = ",".join(str(x) for x in par_list)
+                    else:
+                        hole_pars_str = str(raw_pars).strip()
+                        par_list = [max(1, _to_int(x, 3) or 3) for x in hole_pars_str.split(",") if x.strip()][:holes_cnt] if hole_pars_str else []
+                    course_par = sum(par_list) if par_list else (_to_int(body.get("course_par"), holes_cnt * 3) or holes_cnt * 3)
+
                     cur = conn.execute(
                         """INSERT INTO disc_golf_rounds (
-                            date, course_name, layout, holes_count, course_par, weather, wind, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            date, course_name, layout, holes_count, course_par, hole_pars, weather, wind, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             body.get("date") or dt.date.today().isoformat(),
                             course,
                             (body.get("layout") or "Main 18").strip(),
-                            _to_int(body.get("holes_count"), 18) or 18,
-                            _to_int(body.get("course_par"), 54) or 54,
+                            holes_cnt,
+                            course_par,
+                            hole_pars_str,
                             (body.get("weather") or "").strip(),
                             (body.get("wind") or "").strip(),
                             (body.get("notes") or "").strip(),
@@ -803,6 +814,25 @@ class PulseHandler(BaseHTTPRequestHandler):
                         pname = (sc.get("player_name") or "").strip()
                         if not pname:
                             continue
+                        raw_hs = sc.get("hole_scores") or ""
+                        if isinstance(raw_hs, list):
+                            hs_list = [_to_int(x) for x in raw_hs if _to_int(x) and _to_int(x) > 0]
+                            hs_str = ",".join(str(x) for x in hs_list)
+                        else:
+                            hs_str = str(raw_hs).strip()
+                            hs_list = [_to_int(x) for x in hs_str.split(",") if x.strip() and _to_int(x) and _to_int(x) > 0] if hs_str else []
+                        if hs_list:
+                            total_sc = sum(hs_list)
+                            aces = sum(1 for x in hs_list if x == 1)
+                            birdies = sum(1 for i, x in enumerate(hs_list) if x > 1 and x < (par_list[i] if i < len(par_list) else 3))
+                            pars = sum(1 for i, x in enumerate(hs_list) if x == (par_list[i] if i < len(par_list) else 3))
+                            bogeys = sum(1 for i, x in enumerate(hs_list) if x > (par_list[i] if i < len(par_list) else 3))
+                        else:
+                            total_sc = _to_int(sc.get("total_score"), course_par) or course_par
+                            aces = _to_int(sc.get("aces"), 0) or 0
+                            birdies = _to_int(sc.get("birdies"), 0) or 0
+                            pars = _to_int(sc.get("pars"), 0) or 0
+                            bogeys = _to_int(sc.get("bogeys"), 0) or 0
                         conn.execute(
                             """INSERT INTO disc_golf_scores (
                                 round_id, player_name, is_me, total_score, hole_scores, aces, birdies, pars, bogeys, ob_strokes, notes, is_demo
@@ -811,12 +841,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                                 rid,
                                 pname,
                                 1 if sc.get("is_me") else 0,
-                                _to_int(sc.get("total_score"), 54) or 54,
-                                (sc.get("hole_scores") or "").strip(),
-                                _to_int(sc.get("aces"), 0) or 0,
-                                _to_int(sc.get("birdies"), 0) or 0,
-                                _to_int(sc.get("pars"), 0) or 0,
-                                _to_int(sc.get("bogeys"), 0) or 0,
+                                total_sc,
+                                hs_str,
+                                aces,
+                                birdies,
+                                pars,
+                                bogeys,
                                 _to_int(sc.get("ob_strokes"), 0) or 0,
                                 (sc.get("notes") or "").strip(),
                             ),
@@ -2087,6 +2117,90 @@ class PulseHandler(BaseHTTPRequestHandler):
                             rid,
                         ),
                     )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/disc-golf/rounds/(\d+)", path)
+                if m:
+                    rid = int(m.group(1))
+                    course = (body.get("course_name") or "").strip()
+                    if not course:
+                        self._send_error("Course name is required")
+                        return
+                    players = body.get("scores") or []
+                    if not players:
+                        self._send_error("Add at least one player score")
+                        return
+                    holes_cnt = max(1, _to_int(body.get("holes_count"), 18) or 18)
+                    raw_pars = body.get("hole_pars") or ""
+                    if isinstance(raw_pars, list):
+                        par_list = [max(1, _to_int(x, 3) or 3) for x in raw_pars[:holes_cnt]]
+                        hole_pars_str = ",".join(str(x) for x in par_list)
+                    else:
+                        hole_pars_str = str(raw_pars).strip()
+                        par_list = [max(1, _to_int(x, 3) or 3) for x in hole_pars_str.split(",") if x.strip()][:holes_cnt] if hole_pars_str else []
+                    course_par = sum(par_list) if par_list else (_to_int(body.get("course_par"), holes_cnt * 3) or holes_cnt * 3)
+                    conn.execute(
+                        """UPDATE disc_golf_rounds SET
+                            date=?, course_name=?, layout=?, holes_count=?, course_par=?, hole_pars=?,
+                            weather=?, wind=?, notes=?
+                        WHERE id=?""",
+                        (
+                            body.get("date") or dt.date.today().isoformat(),
+                            course,
+                            (body.get("layout") or "Main 18").strip(),
+                            holes_cnt,
+                            course_par,
+                            hole_pars_str,
+                            (body.get("weather") or "").strip(),
+                            (body.get("wind") or "").strip(),
+                            (body.get("notes") or "").strip(),
+                            rid,
+                        ),
+                    )
+                    conn.execute("DELETE FROM disc_golf_scores WHERE round_id=?", (rid,))
+                    for sc in players:
+                        pname = (sc.get("player_name") or "").strip()
+                        if not pname:
+                            continue
+                        raw_hs = sc.get("hole_scores") or ""
+                        if isinstance(raw_hs, list):
+                            hs_list = [_to_int(x) for x in raw_hs if _to_int(x) and _to_int(x) > 0]
+                            hs_str = ",".join(str(x) for x in hs_list)
+                        else:
+                            hs_str = str(raw_hs).strip()
+                            hs_list = [_to_int(x) for x in hs_str.split(",") if x.strip() and _to_int(x) and _to_int(x) > 0] if hs_str else []
+                        if hs_list:
+                            total_sc = sum(hs_list)
+                            aces = sum(1 for x in hs_list if x == 1)
+                            birdies = sum(1 for i, x in enumerate(hs_list) if x > 1 and x < (par_list[i] if i < len(par_list) else 3))
+                            pars = sum(1 for i, x in enumerate(hs_list) if x == (par_list[i] if i < len(par_list) else 3))
+                            bogeys = sum(1 for i, x in enumerate(hs_list) if x > (par_list[i] if i < len(par_list) else 3))
+                        else:
+                            total_sc = _to_int(sc.get("total_score"), course_par) or course_par
+                            aces = _to_int(sc.get("aces"), 0) or 0
+                            birdies = _to_int(sc.get("birdies"), 0) or 0
+                            pars = _to_int(sc.get("pars"), 0) or 0
+                            bogeys = _to_int(sc.get("bogeys"), 0) or 0
+                        conn.execute(
+                            """INSERT INTO disc_golf_scores (
+                                round_id, player_name, is_me, total_score, hole_scores, aces, birdies, pars, bogeys, ob_strokes, notes, is_demo
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            (
+                                rid,
+                                pname,
+                                1 if sc.get("is_me") else 0,
+                                total_sc,
+                                hs_str,
+                                aces,
+                                birdies,
+                                pars,
+                                bogeys,
+                                _to_int(sc.get("ob_strokes"), 0) or 0,
+                                (sc.get("notes") or "").strip(),
+                            ),
+                        )
                     conn.commit()
                     self._send_json({"ok": True})
                     return

@@ -11,7 +11,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.14.4"
+APP_VERSION = "1.15.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -626,6 +626,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 layout TEXT DEFAULT 'Main 18',
                 holes_count INTEGER NOT NULL DEFAULT 18,
                 course_par INTEGER NOT NULL DEFAULT 54,
+                hole_pars TEXT DEFAULT '',
                 weather TEXT DEFAULT '',
                 wind TEXT DEFAULT '',
                 notes TEXT DEFAULT '',
@@ -826,6 +827,9 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         p_cols = [r["name"] for r in conn.execute("PRAGMA table_info(paystubs)").fetchall()]
         if "job_id" not in p_cols:
             conn.execute("ALTER TABLE paystubs ADD COLUMN job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL")
+        dg_cols = [r["name"] for r in conn.execute("PRAGMA table_info(disc_golf_rounds)").fetchall()]
+        if "hole_pars" not in dg_cols:
+            conn.execute("ALTER TABLE disc_golf_rounds ADD COLUMN hole_pars TEXT DEFAULT ''")
 
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():

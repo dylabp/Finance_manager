@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "1.15.0",
+        "date": "2026-12-19",
+        "title": "Disc Golf Hole-by-Hole Scorecard & Round Editing",
+        "highlights": [
+            "Added a Quick Totals | By Hole toggle in the Log / Edit Disc Golf Round modal so you can score rounds either with the original totals method or hole-by-hole.",
+            "Interactive hole-by-hole grid supports custom hole counts (9/12/18/27+), editable per-hole Par values, live UDisc-style color coding (Ace, Eagle, Birdie, Par, Bogey, Double+), and instant live totals/birdies/pars/bogeys/aces calculation.",
+            "Saved hole-by-hole rounds display an expandable color-coded scorecard with Front 9 / Back 9 (Out/In) subtotals inside Rounds & Scores.",
+            "Added Edit Round support (PUT /api/disc-golf/rounds/{id}) and safe hole_pars migration on disc_golf_rounds.",
+        ],
+    },
+    {
         "version": "1.14.4",
         "date": "2026-12-19",
         "title": "Fix Click Interceptor Caused by html[data-mode]",

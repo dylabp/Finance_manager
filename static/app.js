@@ -75,7 +75,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.14.4"],
+    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.15.0"],
   };
 
   async function api(url, opts = {}) {
@@ -2957,76 +2957,396 @@
     };
   }
 
-  function openDiscRoundModal() {
-    const html = `<form id="dg-round-form" class="form-grid">
-      <div class="form-field"><label>Course Name</label><input name="course_name" placeholder="e.g. Creekside Park" required /></div>
-      <div class="form-field"><label>Layout</label><input name="layout" value="Main 18" /></div>
-      <div class="form-field"><label>Date</label><input type="date" name="date" value="${todayISO()}" required /></div>
-      <div class="form-field"><label>Holes / Course Par</label>
-        <div style="display:flex;gap:8px">
-          <input type="number" name="holes_count" value="18" style="width:50%" />
-          <input type="number" name="course_par" value="54" style="width:50%" />
-        </div>
-      </div>
-      <div class="form-field"><label>Weather</label><input name="weather" placeholder="Sunny 68°F" /></div>
-      <div class="form-field"><label>Wind</label><input name="wind" placeholder="Calm / 10 mph" /></div>
-      <div class="form-field full keep-basic">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-          <label>Players &amp; Scores</label>
-          <button type="button" class="link-btn" id="btn-add-dg-player">+ Add Player</button>
-        </div>
-        <div id="dg-players-list" style="display:grid;gap:8px"></div>
-      </div>
-      <div class="form-field full"><label>Notes</label><input name="notes" placeholder="Best shots, disc notes, course conditions..." /></div>
-      <div class="modal-actions full">
-        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
-        <button type="submit" class="btn btn-primary">Save Round</button>
-      </div>
-    </form>`;
-    openModal("Log Multi-Player Disc Golf Round", html, true);
+  function openDiscRoundModal(existing = null) {
+    const existingHasHoles = Boolean(existing && (existing.scores || []).some((sc) => (sc.hole_scores || "").trim().length > 0));
+    let scoreMode = existingHasHoles ? "holes" : "quick";
+    let holesCount = Math.max(1, Number((existing && existing.holes_count) || 18));
 
-    const listEl = document.getElementById("dg-players-list");
-    const addPlayerRow = (name, isMe) => {
-      const row = document.createElement("div");
-      row.className = "dg-player-row";
-      row.style.cssText = "display:grid;grid-template-columns:1.5fr 70px 70px 60px 60px 60px 60px 30px;gap:6px;align-items:center";
-      row.innerHTML = `
-        <input class="p-name" placeholder="Player" value="${V.esc(name)}" required />
-        <input type="number" class="p-tot" placeholder="Score" value="54" title="Total Score" required />
-        <label style="font-size:11px;display:flex;gap:3px;align-items:center"><input type="checkbox" class="p-me" ${isMe ? "checked" : ""} /> Me</label>
-        <input type="number" class="p-bird" placeholder="Bird" value="0" title="Birdies" />
-        <input type="number" class="p-par" placeholder="Par" value="0" title="Pars" />
-        <input type="number" class="p-bog" placeholder="Bog" value="0" title="Bogeys" />
-        <input type="number" class="p-ob" placeholder="OB" value="0" title="OB strokes" />
-        <button type="button" class="link-btn danger" onclick="this.parentElement.remove()">×</button>
-      `;
-      listEl.appendChild(row);
+    const parseInts = (str, len, fill) => {
+      const arr = String(str || "").split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => !Number.isNaN(n) && n > 0);
+      while (arr.length < len) arr.push(fill);
+      return arr.slice(0, len);
     };
-    addPlayerRow("You", true);
-    document.getElementById("btn-add-dg-player").onclick = () => addPlayerRow("", false);
 
-    document.getElementById("dg-round-form").onsubmit = async (e) => {
-      e.preventDefault();
-      const base = formToObj(e.target);
-      base.scores = Array.from(listEl.querySelectorAll(".dg-player-row")).map((r) => ({
-        player_name: r.querySelector(".p-name").value.trim(),
-        total_score: r.querySelector(".p-tot").value,
-        is_me: r.querySelector(".p-me").checked,
-        birdies: r.querySelector(".p-bird").value,
-        pars: r.querySelector(".p-par").value,
-        bogeys: r.querySelector(".p-bog").value,
-        ob_strokes: r.querySelector(".p-ob").value,
-      }));
-      try {
-        await api("/api/disc-golf/rounds", { method: "POST", body: JSON.stringify(base) });
-        closeModal();
-        toast("Round saved!");
-        state.dgTab = "rounds";
-        renderCurrentView();
-      } catch (err) {
-        toast(err.message, true);
+    let holePars = existing && existing.hole_pars
+      ? parseInts(existing.hole_pars, holesCount, 3)
+      : Array.from({ length: holesCount }, () => 3);
+
+    const playersState = existing && (existing.scores || []).length
+      ? existing.scores.map((sc) => ({
+          name: sc.player_name || "",
+          is_me: Boolean(sc.is_me),
+          total_score: Number(sc.total_score || holePars.reduce((a, b) => a + b, 0)),
+          aces: Number(sc.aces || 0),
+          birdies: Number(sc.birdies || 0),
+          pars: Number(sc.pars || 0),
+          bogeys: Number(sc.bogeys || 0),
+          ob_strokes: Number(sc.ob_strokes || 0),
+          hole_scores: sc.hole_scores ? parseInts(sc.hole_scores, holesCount, 3) : [...holePars],
+        }))
+      : [{
+          name: "You",
+          is_me: true,
+          total_score: holesCount * 3,
+          aces: 0,
+          birdies: 0,
+          pars: 0,
+          bogeys: 0,
+          ob_strokes: 0,
+          hole_scores: Array.from({ length: holesCount }, () => 3),
+        }];
+
+    const holeColorCls = (val, par) => {
+      const v = parseInt(val, 10);
+      if (!v || Number.isNaN(v)) return "";
+      if (v === 1) return "dg-sc-ace";
+      const d = v - par;
+      if (d <= -2) return "dg-sc-eagle";
+      if (d === -1) return "dg-sc-birdie";
+      if (d === 0) return "dg-sc-par";
+      if (d === 1) return "dg-sc-bogey";
+      return "dg-sc-dbl";
+    };
+
+    const formMeta = {
+      course_name: (existing && existing.course_name) || "",
+      layout: (existing && existing.layout) || "Main 18",
+      date: (existing && existing.date) || todayISO(),
+      holes_count: holesCount,
+      course_par: (existing && existing.course_par) || holePars.reduce((a, b) => a + b, 0),
+      weather: (existing && existing.weather) || "",
+      wind: (existing && existing.wind) || "",
+      notes: (existing && existing.notes) || "",
+    };
+
+    const captureCurrent = () => {
+      const form = document.getElementById("dg-round-form");
+      if (!form) return;
+      const fd = formToObj(form);
+      formMeta.course_name = fd.course_name || "";
+      formMeta.layout = fd.layout || "Main 18";
+      formMeta.date = fd.date || todayISO();
+      formMeta.weather = fd.weather || "";
+      formMeta.wind = fd.wind || "";
+      formMeta.notes = fd.notes || "";
+      formMeta.course_par = Number(fd.course_par || holesCount * 3);
+      if (scoreMode === "quick") {
+        const rows = Array.from(form.querySelectorAll(".dg-player-row"));
+        if (rows.length) {
+          playersState.length = 0;
+          rows.forEach((r, idx) => {
+            const prevHs = (r._holeScores && r._holeScores.length) ? r._holeScores : [...holePars];
+            playersState.push({
+              name: r.querySelector(".p-name").value,
+              is_me: r.querySelector(".p-me").checked,
+              total_score: Number(r.querySelector(".p-tot").value || formMeta.course_par),
+              aces: Number(r.querySelector(".p-ace")?.value || 0),
+              birdies: Number(r.querySelector(".p-bird").value || 0),
+              pars: Number(r.querySelector(".p-par").value || 0),
+              bogeys: Number(r.querySelector(".p-bog").value || 0),
+              ob_strokes: Number(r.querySelector(".p-ob").value || 0),
+              hole_scores: prevHs,
+            });
+          });
+        }
+      } else {
+        form.querySelectorAll(".dg-par-inp").forEach((inp) => {
+          const i = Number(inp.dataset.holeIdx);
+          holePars[i] = Math.max(1, parseInt(inp.value, 10) || 3);
+        });
+        form.querySelectorAll(".dg-sc-player-row").forEach((row) => {
+          const pIdx = Number(row.dataset.pIdx);
+          const p = playersState[pIdx];
+          if (!p) return;
+          p.name = row.querySelector(".p-name").value;
+          p.is_me = row.querySelector(".p-me").checked;
+          p.ob_strokes = Number(row.querySelector(".p-ob")?.value || 0);
+          row.querySelectorAll(".dg-hole-inp").forEach((hi) => {
+            const hIdx = Number(hi.dataset.holeIdx);
+            p.hole_scores[hIdx] = Math.max(1, parseInt(hi.value, 10) || holePars[hIdx] || 3);
+          });
+        });
       }
     };
+
+    const resizeHoles = (nextCount) => {
+      const n = Math.max(1, Math.min(36, parseInt(nextCount, 10) || 18));
+      while (holePars.length < n) holePars.push(3);
+      holePars = holePars.slice(0, n);
+      playersState.forEach((p) => {
+        while (p.hole_scores.length < n) p.hole_scores.push(holePars[p.hole_scores.length] || 3);
+        p.hole_scores = p.hole_scores.slice(0, n);
+      });
+      holesCount = n;
+      formMeta.holes_count = n;
+      formMeta.course_par = holePars.reduce((a, b) => a + b, 0);
+    };
+
+    const renderRoundModal = () => {
+      const totalPar = holePars.reduce((a, b) => a + b, 0);
+      const holeNums = Array.from({ length: holesCount }, (_, i) => i + 1);
+      const scoringBody = scoreMode === "quick"
+        ? `<div class="muted" style="font-size:11.5px;margin-bottom:6px">Columns: Player • Total • Me • Aces • Birdies • Pars • Bogeys • OB</div>
+           <div id="dg-players-list" style="display:grid;gap:8px"></div>`
+        : `<div class="dg-sc-wrap">
+             <table class="dg-sc-table">
+               <thead>
+                 <tr>
+                   <th class="dg-sc-name">Hole</th>
+                   ${holeNums.map((n) => `<th class="muted num">${n}</th>`).join("")}
+                   <th>OB</th>
+                   <th>Tot</th>
+                   <th>+/-</th>
+                   <th>Stats</th>
+                   <th></th>
+                 </tr>
+                 <tr>
+                   <th class="dg-sc-name muted">Par</th>
+                   ${holeNums.map((_, i) => `<th><input type="number" min="2" max="6" class="dg-sc-input dg-par-inp" data-hole-idx="${i}" value="${holePars[i]}" /></th>`).join("")}
+                   <th class="muted">—</th>
+                   <th class="num" id="dg-total-par">${totalPar}</th>
+                   <th></th>
+                   <th class="muted" style="font-size:10px">A/B/P/Bg</th>
+                   <th></th>
+                 </tr>
+               </thead>
+               <tbody id="dg-hole-tbody">
+                 ${playersState.map((p, pIdx) => `
+                   <tr class="dg-sc-player-row" data-p-idx="${pIdx}">
+                     <td class="dg-sc-name">
+                       <div style="display:flex;flex-direction:column;gap:3px">
+                         <input class="p-name" placeholder="Player" value="${V.esc(p.name)}" style="padding:4px 6px;font-size:12px" required />
+                         <label style="font-size:10.5px;display:flex;gap:4px;align-items:center"><input type="checkbox" class="p-me" ${p.is_me ? "checked" : ""} /> Me</label>
+                       </div>
+                     </td>
+                     ${holeNums.map((_, hIdx) => {
+                       const v = p.hole_scores[hIdx] ?? holePars[hIdx] ?? 3;
+                       return `<td><input type="number" min="1" max="15" class="dg-sc-input dg-hole-inp ${holeColorCls(v, holePars[hIdx])}" data-p-idx="${pIdx}" data-hole-idx="${hIdx}" value="${v}" /></td>`;
+                     }).join("")}
+                     <td><input type="number" min="0" class="dg-sc-input p-ob" value="${p.ob_strokes || 0}" style="width:38px!important" /></td>
+                     <td class="num"><strong class="p-live-tot">—</strong></td>
+                     <td class="num"><strong class="p-live-par">—</strong></td>
+                     <td class="num muted p-live-stats" style="font-size:11px">—</td>
+                     <td>${playersState.length > 1 ? `<button type="button" class="link-btn danger" data-rm-dg-p="${pIdx}">×</button>` : ""}</td>
+                   </tr>`).join("")}
+               </tbody>
+             </table>
+           </div>
+           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:11px" class="muted">
+             <span class="dg-sc-cell dg-sc-ace" style="padding:0 6px">Ace</span>
+             <span class="dg-sc-cell dg-sc-eagle" style="padding:0 6px">Eagle-</span>
+             <span class="dg-sc-cell dg-sc-birdie" style="padding:0 6px">Birdie</span>
+             <span class="dg-sc-cell dg-sc-par" style="padding:0 6px;border:1px solid var(--border)">Par</span>
+             <span class="dg-sc-cell dg-sc-bogey" style="padding:0 6px">Bogey</span>
+             <span class="dg-sc-cell dg-sc-dbl" style="padding:0 6px">Double+</span>
+           </div>`;
+
+      const html = `
+        <div class="modal-mode-bar" style="margin-bottom:12px">
+          <div class="subtabs">
+            <button type="button" class="subtab-btn ${scoreMode === "quick" ? "active" : ""}" id="dg-score-mode-quick">Quick Totals</button>
+            <button type="button" class="subtab-btn ${scoreMode === "holes" ? "active" : ""}" id="dg-score-mode-holes">By Hole (Scorecard)</button>
+          </div>
+          <span class="modal-mode-hint">${scoreMode === "holes" ? "Live totals, birdies, pars, bogeys & aces" : "Enter final totals per player"}</span>
+        </div>
+        <form id="dg-round-form" class="form-grid">
+          <div class="form-field"><label>Course Name</label><input name="course_name" value="${V.esc(formMeta.course_name)}" placeholder="e.g. Creekside Park" required /></div>
+          <div class="form-field"><label>Layout</label><input name="layout" value="${V.esc(formMeta.layout)}" /></div>
+          <div class="form-field"><label>Date</label><input type="date" name="date" value="${V.esc(formMeta.date)}" required /></div>
+          <div class="form-field"><label>Holes / Course Par</label>
+            <div style="display:flex;gap:8px">
+              <input type="number" min="1" max="36" id="dg-holes-count" name="holes_count" value="${holesCount}" style="width:50%" />
+              <input type="number" id="dg-course-par" name="course_par" value="${scoreMode === "holes" ? totalPar : formMeta.course_par}" ${scoreMode === "holes" ? "readonly" : ""} style="width:50%" />
+            </div>
+          </div>
+          <div class="form-field"><label>Weather</label><input name="weather" value="${V.esc(formMeta.weather)}" placeholder="Sunny 68°F" /></div>
+          <div class="form-field"><label>Wind</label><input name="wind" value="${V.esc(formMeta.wind)}" placeholder="Calm / 10 mph" /></div>
+          <div class="form-field full keep-basic">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+              <label>Players &amp; Scores</label>
+              <button type="button" class="link-btn" id="btn-add-dg-player">+ Add Player</button>
+            </div>
+            ${scoringBody}
+          </div>
+          <div class="form-field full"><label>Notes</label><input name="notes" value="${V.esc(formMeta.notes)}" placeholder="Best shots, disc notes, course conditions..." /></div>
+          <div class="modal-actions full">
+            <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+            <button type="submit" class="btn btn-primary">${existing ? "Save Changes" : "Save Round"}</button>
+          </div>
+        </form>`;
+
+      openModal(existing ? "Edit Disc Golf Round" : "Log Multi-Player Disc Golf Round", html, true, { skipAutoMode: true });
+
+      const form = document.getElementById("dg-round-form");
+
+      document.getElementById("dg-score-mode-quick").onclick = () => {
+        if (scoreMode === "quick") return;
+        captureCurrent();
+        scoreMode = "quick";
+        renderRoundModal();
+      };
+      document.getElementById("dg-score-mode-holes").onclick = () => {
+        if (scoreMode === "holes") return;
+        captureCurrent();
+        scoreMode = "holes";
+        renderRoundModal();
+      };
+
+      const holesInp = document.getElementById("dg-holes-count");
+      if (holesInp) {
+        holesInp.onchange = () => {
+          captureCurrent();
+          resizeHoles(holesInp.value);
+          renderRoundModal();
+        };
+      }
+
+      const updateLiveTotals = () => {
+        if (scoreMode !== "holes") return;
+        const tPar = holePars.reduce((a, b) => a + b, 0);
+        const parEl = document.getElementById("dg-total-par");
+        if (parEl) parEl.textContent = String(tPar);
+        const cParInp = document.getElementById("dg-course-par");
+        if (cParInp) cParInp.value = String(tPar);
+        form.querySelectorAll(".dg-sc-player-row").forEach((row) => {
+          let tot = 0, aces = 0, bird = 0, parC = 0, bog = 0;
+          row.querySelectorAll(".dg-hole-inp").forEach((hi) => {
+            const hIdx = Number(hi.dataset.holeIdx);
+            const hp = holePars[hIdx] || 3;
+            const v = Math.max(1, parseInt(hi.value, 10) || hp);
+            tot += v;
+            if (v === 1) aces++;
+            else if (v < hp) bird++;
+            else if (v === hp) parC++;
+            else bog++;
+            hi.className = `dg-sc-input dg-hole-inp ${holeColorCls(v, hp)}`;
+          });
+          const diff = tot - tPar;
+          row.querySelector(".p-live-tot").textContent = String(tot);
+          const pEl = row.querySelector(".p-live-par");
+          pEl.textContent = diff === 0 ? "E" : diff > 0 ? `+${diff}` : String(diff);
+          pEl.className = `p-live-par ${diff <= 0 ? "pos" : "neg"}`;
+          row.querySelector(".p-live-stats").textContent = `${aces}/${bird}/${parC}/${bog}`;
+        });
+      };
+
+      if (scoreMode === "quick") {
+        const listEl = document.getElementById("dg-players-list");
+        const addQuickRow = (p) => {
+          const row = document.createElement("div");
+          row.className = "dg-player-row";
+          row._holeScores = p.hole_scores;
+          row.style.cssText = "display:grid;grid-template-columns:1.5fr 66px 52px 52px 54px 52px 52px 52px 26px;gap:6px;align-items:center";
+          row.innerHTML = `
+            <input class="p-name" placeholder="Player" value="${V.esc(p.name)}" required />
+            <input type="number" class="p-tot" placeholder="Score" value="${p.total_score}" title="Total Score" required />
+            <label style="font-size:11px;display:flex;gap:3px;align-items:center"><input type="checkbox" class="p-me" ${p.is_me ? "checked" : ""} /> Me</label>
+            <input type="number" class="p-ace" placeholder="Ace" value="${p.aces || 0}" title="Aces" />
+            <input type="number" class="p-bird" placeholder="Bird" value="${p.birdies || 0}" title="Birdies" />
+            <input type="number" class="p-par" placeholder="Par" value="${p.pars || 0}" title="Pars" />
+            <input type="number" class="p-bog" placeholder="Bog" value="${p.bogeys || 0}" title="Bogeys" />
+            <input type="number" class="p-ob" placeholder="OB" value="${p.ob_strokes || 0}" title="OB strokes" />
+            <button type="button" class="link-btn danger" onclick="this.parentElement.remove()">×</button>
+          `;
+          listEl.appendChild(row);
+        };
+        playersState.forEach(addQuickRow);
+        document.getElementById("btn-add-dg-player").onclick = () =>
+          addQuickRow({ name: "", is_me: false, total_score: formMeta.course_par, aces: 0, birdies: 0, pars: 0, bogeys: 0, ob_strokes: 0, hole_scores: [...holePars] });
+      } else {
+        form.querySelectorAll(".dg-par-inp").forEach((inp) => {
+          inp.oninput = () => {
+            const i = Number(inp.dataset.holeIdx);
+            holePars[i] = Math.max(1, parseInt(inp.value, 10) || 3);
+            updateLiveTotals();
+          };
+        });
+        form.querySelectorAll(".dg-hole-inp").forEach((hi) => {
+          hi.oninput = updateLiveTotals;
+        });
+        form.querySelectorAll("[data-rm-dg-p]").forEach((btn) => {
+          btn.onclick = () => {
+            captureCurrent();
+            playersState.splice(Number(btn.dataset.rmDgP), 1);
+            renderRoundModal();
+          };
+        });
+        document.getElementById("btn-add-dg-player").onclick = () => {
+          captureCurrent();
+          playersState.push({
+            name: "",
+            is_me: false,
+            total_score: holePars.reduce((a, b) => a + b, 0),
+            aces: 0, birdies: 0, pars: 0, bogeys: 0, ob_strokes: 0,
+            hole_scores: [...holePars],
+          });
+          renderRoundModal();
+        };
+        updateLiveTotals();
+      }
+
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        captureCurrent();
+        const payload = {
+          course_name: formMeta.course_name.trim(),
+          layout: formMeta.layout.trim() || "Main 18",
+          date: formMeta.date,
+          holes_count: holesCount,
+          course_par: scoreMode === "holes" ? holePars.reduce((a, b) => a + b, 0) : formMeta.course_par,
+          hole_pars: scoreMode === "holes" ? holePars.join(",") : "",
+          weather: formMeta.weather.trim(),
+          wind: formMeta.wind.trim(),
+          notes: formMeta.notes.trim(),
+          scores: playersState
+            .filter((p) => (p.name || "").trim())
+            .map((p) => {
+              if (scoreMode === "holes") {
+                const hs = p.hole_scores.slice(0, holesCount);
+                const tot = hs.reduce((a, b) => a + b, 0);
+                return {
+                  player_name: p.name.trim(),
+                  is_me: p.is_me,
+                  total_score: tot,
+                  hole_scores: hs.join(","),
+                  aces: hs.filter((x) => x === 1).length,
+                  birdies: hs.filter((x, i) => x > 1 && x < (holePars[i] || 3)).length,
+                  pars: hs.filter((x, i) => x === (holePars[i] || 3)).length,
+                  bogeys: hs.filter((x, i) => x > (holePars[i] || 3)).length,
+                  ob_strokes: p.ob_strokes || 0,
+                };
+              }
+              return {
+                player_name: p.name.trim(),
+                is_me: p.is_me,
+                total_score: p.total_score,
+                hole_scores: "",
+                aces: p.aces || 0,
+                birdies: p.birdies || 0,
+                pars: p.pars || 0,
+                bogeys: p.bogeys || 0,
+                ob_strokes: p.ob_strokes || 0,
+              };
+            }),
+        };
+        try {
+          if (existing) {
+            await api(`/api/disc-golf/rounds/${existing.id}`, { method: "PUT", body: JSON.stringify(payload) });
+            toast("Round updated!");
+          } else {
+            await api("/api/disc-golf/rounds", { method: "POST", body: JSON.stringify(payload) });
+            toast("Round saved!");
+          }
+          closeModal();
+          state.dgTab = "rounds";
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    };
+
+    renderRoundModal();
   }
 
   function openWorkoutModal() {
@@ -3910,6 +4230,7 @@
     "[data-tx-tab]",
     "[data-range]",
     "[data-edit-disc]",
+    "[data-edit-dg-round]",
     "[data-edit-run]",
     "[data-view-run]",
     "[data-edit-shoe]",
@@ -4172,6 +4493,12 @@
     if (editDisc) {
       const it = (state.lastData.disc_golf?.discs || []).find((x) => String(x.id) === editDisc.dataset.editDisc);
       if (it) openDiscModal(it);
+      return;
+    }
+    const editRound = e.target.closest("[data-edit-dg-round]");
+    if (editRound) {
+      const rd = (state.lastData.disc_golf?.rounds || []).find((x) => String(x.id) === editRound.dataset.editDgRound);
+      if (rd) openDiscRoundModal(rd);
       return;
     }
     const wellTab = e.target.closest("[data-well-tab]");
