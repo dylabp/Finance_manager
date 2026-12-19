@@ -75,7 +75,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.14.3"],
+    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.14.4"],
   };
 
   async function api(url, opts = {}) {
@@ -3986,7 +3986,7 @@
       return;
     }
 
-    const modeBtn = e.target.closest("[data-mode]");
+    const modeBtn = e.target.closest(".mode-btn[data-mode]");
     if (modeBtn) {
       state.mode = modeBtn.dataset.mode;
       await api("/api/settings", { method: "POST", body: JSON.stringify({ mode: state.mode }) });

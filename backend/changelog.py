@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "1.14.4",
+        "date": "2026-12-19",
+        "title": "Fix Click Interceptor Caused by html[data-mode]",
+        "highlights": [
+            "Fixed the root cause blocking clicks on Settings tabs, Disc Golf, Running Log, Vehicles, and all page buttons: v1.14.0 set data-mode on <html>, causing e.target.closest('[data-mode]') to match <html> and return early on every click.",
+            "Scoped the mode toggle selector strictly to '.mode-btn[data-mode]'.",
+        ],
+    },
+    {
         "version": "1.14.3",
         "date": "2026-12-19",
         "title": "Button & Settings Tab Click Reliability Fix + Client Error Logging",
