@@ -338,6 +338,12 @@
         content.innerHTML = V.renderInvestments(data);
         requestAnimationFrame(() => drawInvestmentCharts(data));
       } else if (state.view === "settings") {
+        // Render instantly from cache if available while refreshing fresh data
+        const cached = state.lastData.settingsBundle;
+        if (cached) {
+          content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state);
+          bindSettingsEvents();
+        }
         const [settings, rulesRes, budgetsRes, logsRes, diagRes] = await Promise.all([
           api("/api/settings"),
           api("/api/rules"),
@@ -346,9 +352,18 @@
           api("/api/system/diagnostics"),
         ]);
         state.meta.settings = settings;
+        state.lastData.settingsBundle = {
+          settings,
+          rules: rulesRes.rules || [],
+          budgets: budgetsRes.budgets || [],
+          logs: logsRes.logs || [],
+          diag: diagRes || {},
+        };
         updateChrome();
-        content.innerHTML = V.renderSettings(settings, rulesRes.rules, budgetsRes.budgets, state.meta.categories, logsRes.logs, diagRes, state);
-        bindSettingsEvents();
+        if (state.view === "settings") {
+          content.innerHTML = V.renderSettings(settings, rulesRes.rules || [], budgetsRes.budgets || [], state.meta.categories, logsRes.logs || [], diagRes || {}, state);
+          bindSettingsEvents();
+        }
       } else if (state.view === "notes") {
         const params = new URLSearchParams();
         if (state.notesFolder) params.set("folder_id", state.notesFolder);
@@ -3624,6 +3639,25 @@
   }
 
   function bindSettingsEvents() {
+    // Direct click binding on Settings tabs (instant switch + guaranteed fallback)
+    document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const nextTab = btn.dataset.settingsTab;
+        if (!nextTab) return;
+        state.settingsTab = nextTab;
+        const cached = state.lastData.settingsBundle;
+        if (cached) {
+          const content = document.getElementById("content");
+          content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state);
+          bindSettingsEvents();
+        } else {
+          renderCurrentView();
+        }
+      };
+    });
+
     const secForm = document.getElementById("sections-toggle-form");
     if (secForm) {
       secForm.onsubmit = async (e) => {
@@ -3636,6 +3670,7 @@
             method: "POST",
             body: JSON.stringify({ disabled_sections: disabled.join(",") }),
           });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
           updateChrome();
           toast(disabled.length ? `Saved! ${disabled.length} section(s) hidden (data preserved).` : "All sections enabled!");
           renderCurrentView();
@@ -3663,6 +3698,7 @@
         e.preventDefault();
         try {
           state.meta.settings = await api("/api/settings", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
           if (state.meta.settings.mode) state.mode = state.meta.settings.mode;
           updateChrome();
           toast("Settings saved!");
@@ -3678,6 +3714,7 @@
         e.preventDefault();
         try {
           state.meta.settings = await api("/api/settings", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
           if (state.meta.settings.mode) state.mode = state.meta.settings.mode;
           updateChrome();
           toast("Advanced settings applied!");
@@ -3879,10 +3916,17 @@
       return;
     }
 
-    const setTabBtn = e.target.closest("[data-settings-tab]");
+    const setTabBtn = e.target && e.target.closest ? e.target.closest("[data-settings-tab]") : null;
     if (setTabBtn) {
+      e.preventDefault();
       state.settingsTab = setTabBtn.dataset.settingsTab;
-      renderCurrentView();
+      const cached = state.lastData.settingsBundle;
+      if (state.view === "settings" && cached) {
+        document.getElementById("content").innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state);
+        bindSettingsEvents();
+      } else {
+        renderCurrentView();
+      }
       return;
     }
 

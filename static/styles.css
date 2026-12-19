@@ -952,10 +952,12 @@ input:focus, select:focus, textarea:focus {
 /* Sub-tabs */
 .subtabs {
   display: inline-flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 5px;
   background: var(--surface-2);
   padding: 4px;
-  border-radius: var(--radius-pill);
+  border-radius: 14px;
   border: 1px solid var(--border);
 }
 
@@ -966,9 +968,13 @@ input:focus, select:focus, textarea:focus {
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 600;
-  padding: 6px 14px;
+  padding: 6px 13px;
   border-radius: var(--radius-pill);
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 1;
 }
 
 .subtab-btn.active {
