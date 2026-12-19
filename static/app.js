@@ -75,7 +75,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.14.0"],
+    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.14.3"],
   };
 
   async function api(url, opts = {}) {
@@ -477,6 +477,8 @@
       }
     } catch (err) {
       content.innerHTML = `<div class="card"><div class="neg"><strong>Error loading view:</strong> ${V.esc(err.message)}</div></div>`;
+    } finally {
+      bindDirectContentButtons();
     }
   }
 
@@ -3890,11 +3892,65 @@
     }
   }
 
-  /* ---------- Global Delegated Events ---------- */
-  document.addEventListener("click", async (rawEvent) => {
+  /* ---------- Global Delegated Events + Direct Button Binding ---------- */
+  const DIRECT_BTN_SELECTOR = [
+    "[data-action]",
+    "[data-settings-tab]",
+    "[data-dg-tab]",
+    "[data-dg-bag-filter]",
+    "[data-run-tab]",
+    "[data-run-filter]",
+    "[data-well-tab]",
+    "[data-well-metric]",
+    "[data-sub-tab]",
+    "[data-sub-filter]",
+    "[data-veh-tab]",
+    "[data-sched-tab]",
+    "[data-credit-bureau]",
+    "[data-tx-tab]",
+    "[data-range]",
+    "[data-edit-disc]",
+    "[data-edit-run]",
+    "[data-view-run]",
+    "[data-edit-shoe]",
+    "[data-toggle-shoe]",
+    "[data-edit-vehicle]",
+    "[data-select-vehicle]",
+    "[data-complete-maint]",
+    "[data-add-maint]",
+    "[data-add-vrec]",
+    "[data-update-odo]",
+    "[data-make-payment]",
+    "[data-pay-installment]",
+    "[data-edit-sub]",
+    "[data-charge-sub]",
+    "[data-toggle-sub]",
+    "[data-quick-pay-sub]",
+    "[data-edit-credit]",
+    "[data-toggle-assign]",
+    "[data-edit-assign]",
+    "[data-assign-course-pill]",
+    "[data-complete-upkeep]",
+    "[data-appt-status]",
+    "[data-cal-nav]",
+    "[data-cal-day]",
+    "[data-cal-kind]",
+  ].join(", ");
+
+  function bindDirectContentButtons() {
+    const content = document.getElementById("content");
+    if (!content) return;
+    content.querySelectorAll(DIRECT_BTN_SELECTOR).forEach((btn) => {
+      if (!btn.onclick) btn.onclick = handleDelegatedClick;
+    });
+  }
+
+  async function handleDelegatedClick(rawEvent) {
+    if (rawEvent && rawEvent.__pulseHandled) return;
     const rawTarget = rawEvent && rawEvent.target;
     const targetEl = rawTarget && typeof rawTarget.closest === "function" ? rawTarget : (rawTarget && rawTarget.parentElement) || null;
     if (!targetEl) return;
+    if (rawEvent) rawEvent.__pulseHandled = true;
     const e = {
       target: targetEl,
       preventDefault: () => rawEvent.preventDefault && rawEvent.preventDefault(),
@@ -4478,7 +4534,9 @@
       reportClientError("click", err);
       toast(`Button error: ${err && err.message ? err.message : err}`, true);
     }
-  });
+  }
+
+  document.addEventListener("click", handleDelegatedClick);
 
   // Topbar controls
   document.getElementById("btn-quick-add").onclick = () => {

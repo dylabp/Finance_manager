@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "1.14.3",
+        "date": "2026-12-19",
+        "title": "Button & Settings Tab Click Reliability Fix + Client Error Logging",
+        "highlights": [
+            "Fixed Settings tabs overflow by wrapping .subtabs cleanly with explicit type=\"button\" and instant cached tab switching.",
+            "Attached direct .onclick handlers to all page buttons & tabs inside the main content area (matching how the top-bar Import & Add Entry buttons work) with a shared dedup guard so clicks never get missed.",
+            "Fixed openModal() Basic/Advanced heuristic so dynamic modal sections (like Disc Golf Players & Scores) are never hidden in Basic mode.",
+            "Added visible client error toasts and POST /api/system/client-error logging to data/pulse-finance.log.",
+            "Switched static assets to Cache-Control: no-store and bumped cache-busting query string to ?v=1.14.3.",
+        ],
+    },
+    {
         "version": "1.14.0",
         "date": "2026-12-19",
         "title": "Data Analyst Mode, Credit Monitoring, My Day, Daily Check-In & Settings Revamp",
