@@ -68,6 +68,8 @@ from .db import (
 from .garmin import connect_garmin, disconnect_garmin, get_garmin_status, sync_garmin
 from .gps import parse_gps_file
 from .importer import commit_import, preview_import
+from .auto_backup import delete_backup_file, list_backups, read_backup_payload, resolve_backup_file, run_auto_backup
+from .git_updater import checkout_commit, get_git_status, pull_latest, switch_branch
 from .prices import record_price_snapshot, refresh_daily_prices, sync_investment_account_balances
 from .shortcuts import create_desktop_shortcut
 from .stride_import import commit_stride_import, preview_stride_import
@@ -415,6 +417,31 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/calendar":
                     self._send_json(compute_calendar(conn, year=_to_int(qs.get("year")), month=_to_int(qs.get("month"))))
+                    return
+
+                if path == "/api/backups":
+                    self._send_json(list_backups())
+                    return
+
+                m_bdl = re.fullmatch(r"/api/backups/download/([a-zA-Z0-9._-]+\.json)", path)
+                if m_bdl:
+                    try:
+                        fpath = resolve_backup_file(m_bdl.group(1))
+                        data = fpath.read_bytes()
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json; charset=utf-8")
+                        self.send_header("Content-Disposition", f'attachment; filename="{fpath.name}"')
+                        self.send_header("Content-Length", str(len(data)))
+                        self.send_header("Cache-Control", "no-store")
+                        self.end_headers()
+                        self.wfile.write(data)
+                    except Exception as exc:
+                        self._send_error(str(exc), 404)
+                    return
+
+                if path == "/api/updates/git-status":
+                    do_fetch = (qs.get("fetch") or "").lower() in ("1", "true", "yes")
+                    self._send_json(get_git_status(fetch=do_fetch))
                     return
 
                 if path == "/api/calendar/feeds":
@@ -802,6 +829,44 @@ class PulseHandler(BaseHTTPRequestHandler):
                     cur = conn.execute("DELETE FROM reminders WHERE is_completed = 1")
                     conn.commit()
                     self._send_json({"ok": True, "deleted": cur.rowcount})
+                    return
+
+                if path == "/api/backups/run":
+                    try:
+                        res = run_auto_backup(reason=body.get("reason") or "manual", force=True)
+                        self._send_json(res)
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
+                    return
+
+                m_bres = re.fullmatch(r"/api/backups/restore/([a-zA-Z0-9._-]+\.json)", path)
+                if m_bres:
+                    try:
+                        payload = read_backup_payload(m_bres.group(1))
+                        self._send_json(restore_full_backup(payload))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/updates/git-pull":
+                    try:
+                        self._send_json(pull_latest(branch=body.get("branch")))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/updates/git-switch":
+                    try:
+                        self._send_json(switch_branch(body.get("branch") or "", allow_beta=bool(body.get("allow_beta"))))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/updates/git-checkout":
+                    try:
+                        self._send_json(checkout_commit(body.get("sha") or ""))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
                     return
 
                 if path == "/api/system/create-shortcut":
@@ -3565,6 +3630,14 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/rules/(\d+)", "category_rules"),
                     (r"/api/budgets/(\d+)", "budgets"),
                 ]
+                m_bdel = re.fullmatch(r"/api/backups/([a-zA-Z0-9._-]+\.json)", path)
+                if m_bdel:
+                    try:
+                        self._send_json(delete_backup_file(m_bdel.group(1)))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
                 for pat, table in patterns:
                     m = re.fullmatch(pat, path)
                     if m:

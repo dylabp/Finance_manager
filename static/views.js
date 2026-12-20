@@ -2037,15 +2037,209 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "integrations" ? "active" : ""}" data-settings-tab="integrations">Integrations</button>
             <button type="button" class="subtab-btn ${tab === "imports" ? "active" : ""}" data-settings-tab="imports">Imports</button>
             <button type="button" class="subtab-btn ${tab === "vault" ? "active" : ""}" data-settings-tab="vault">Safe &amp; Vault</button>
-            <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Backups</button>
+            <button type="button" class="subtab-btn ${tab === "backups" ? "active" : ""}" data-settings-tab="backups">Backups</button>
+            <button type="button" class="subtab-btn ${tab === "updates" ? "active" : ""}" data-settings-tab="updates">Updates</button>
+            <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Data</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.C-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.D-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
         </div>
       </div>
 
       ${
-        tab === "vault"
+        tab === "backups"
+          ? (() => {
+            const bData = (state && state.lastData && state.lastData.backups) || {};
+            const bList = bData.backups || [];
+            const enabled = bData.auto_backup_enabled !== undefined ? bData.auto_backup_enabled : (settings.auto_backup_enabled !== "false");
+            const ivHrs = String(bData.auto_backup_interval_hours ?? settings.auto_backup_interval_hours ?? "24");
+            const keepN = String(bData.auto_backup_keep_count ?? settings.auto_backup_keep_count ?? "10");
+            return `
+        <div class="grid g-2 mb-16">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Manual Backup &amp; Restore</div>
+                <div class="card-subtitle">Portable <code>.json</code> snapshot covering all ${Object.keys(tableCounts).length || 48} tables (including encrypted Vault ciphertext)</div>
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px">
+              <a class="btn btn-primary btn-sm" href="/api/export/backup.json">⇩ Export Full Backup (.json)</a>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-restore-backup">⇪ Restore Backup (.json)</button>
+              <input type="file" id="restore-backup-input" accept=".json" class="hidden" />
+              <a class="btn btn-ghost btn-sm" href="/api/export/transactions.csv">⇩ Transactions CSV</a>
+              <a class="btn btn-ghost btn-sm" href="/api/vault/export-encrypted" download>⇩ Encrypted Vault (.json)</a>
+            </div>
+            <div class="muted mt-12" style="font-size:11.5px">Automatic safety backups are also created right before any GitHub update, branch switch, or commit rollback.</div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Automatic Backup Settings</div>
+                <div class="card-subtitle">Runs quietly on startup &amp; keeps your latest N snapshots</div>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-run-backup-now">↻ Backup Now</button>
+            </div>
+            <form id="auto-backup-form" class="form-grid">
+              <div class="form-field full">
+                <label class="checkbox-row"><input type="checkbox" name="auto_backup_enabled" ${enabled ? "checked" : ""} /> Enable automatic backups</label>
+              </div>
+              <div class="form-field">
+                <label>Backup Frequency</label>
+                <select name="auto_backup_interval_hours">
+                  ${[["6", "Every 6 hours"], ["12", "Every 12 hours"], ["24", "Daily (24h)"], ["72", "Every 3 days"], ["168", "Weekly (7 days)"]].map(([v, l]) => `<option value="${v}" ${ivHrs === v ? "selected" : ""}>${l}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-field">
+                <label>Keep Last N Backups</label>
+                <select name="auto_backup_keep_count">
+                  ${["3", "5", "10", "20", "30"].map((v) => `<option value="${v}" ${keepN === v ? "selected" : ""}>Keep last ${v}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-field full">
+                <label>Custom Folder Path (optional — blank uses <code>data/backups/</code>)</label>
+                <input name="auto_backup_dir" value="${esc(settings.auto_backup_dir || "")}" placeholder="${esc(bData.backup_dir || "data/backups/")}" />
+              </div>
+              <div class="form-field full" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                <span class="muted" style="font-size:11.5px">${settings.auto_backup_last_status ? `Last: ${esc(settings.auto_backup_last_status)}` : "No auto-backup recorded yet."}</span>
+                <button type="submit" class="btn btn-primary btn-sm">Save Auto-Backup Settings</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Saved Local Backups (${bList.length})</div>
+              <div class="card-subtitle">Folder: <code>${esc(bData.backup_dir || "data/backups/")}</code></div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-backups">↻ Refresh</button>
+          </div>
+          ${bList.length
+            ? `<div class="table-wrap"><table>
+                <thead><tr><th>Filename</th><th>Type</th><th>Created</th><th class="right">Size</th><th class="right">Actions</th></tr></thead>
+                <tbody>
+                  ${bList.map((b) => `<tr>
+                    <td><code style="font-size:11.5px">${esc(b.filename)}</code></td>
+                    <td><span class="badge ${b.reason.startsWith("pre-") ? "badge-amber" : b.reason === "auto" ? "badge-blue" : "badge-green"}" style="font-size:10px">${esc(b.reason)}</span></td>
+                    <td class="muted num" style="font-size:11.5px">${esc(b.created_at.replace("T", " "))}</td>
+                    <td class="right num">${b.size_kb} KB</td>
+                    <td class="right" style="white-space:nowrap">
+                      <a class="link-btn" href="/api/backups/download/${encodeURIComponent(b.filename)}" style="margin-right:8px">Download</a>
+                      <button type="button" class="link-btn" data-restore-local-backup="${esc(b.filename)}" style="margin-right:8px">Restore</button>
+                      <button type="button" class="link-btn danger" data-del-local-backup="${esc(b.filename)}">×</button>
+                    </td>
+                  </tr>`).join("")}
+                </tbody>
+              </table></div>`
+            : `<div class="empty-state">No saved local backups yet. Click <strong>↻ Backup Now</strong> above to create your first snapshot.</div>`}
+        </div>
+        `;
+          })()
+          : tab === "updates"
+          ? (() => {
+            const g = (state && state.lastData && state.lastData.gitStatus) || null;
+            const brs = (g && g.branches) || {};
+            const mainB = brs.main || {};
+            const betaB = brs.Beta || {};
+            const commits = (g && g.commits) || [];
+            return `
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🔄 GitHub Sync &amp; Updater <span class="badge badge-neutral" style="font-size:10px">github.com/dylabp/Finance_Manager</span></div>
+              <div class="card-subtitle">Update from GitHub, switch between <strong>main</strong> (stable) &amp; <strong>Beta</strong> (unstable), or backtrack to any commit</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-git-check">↻ Check for Updates</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-restart-server">↻ Restart Server</button>
+            </div>
+          </div>
+
+          ${!g ? `<div class="muted" style="padding:14px">Loading repository status…</div>`
+            : !g.git_available || !g.is_git_repo
+              ? `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div>${esc(g.message || "Git updater unavailable.")}</div></div>`
+              : `
+                ${g.is_beta ? `<div class="vault-security-banner warn" style="margin-top:0;margin-bottom:12px"><span>⚠️</span><div><strong>You are on the unstable <code>Beta</code> branch.</strong> Features here may change or have bugs. Switch to <strong><code>main</code></strong> anytime for the stable release.</div></div>` : ""}
+                ${g.detached ? `<div class="vault-security-banner warn" style="margin-top:0;margin-bottom:12px"><span>⏪</span><div><strong>Backtracked (Detached HEAD at <code>${esc(g.head_short)}</code>).</strong> You're running an older commit. Click <strong>Return to Latest main</strong> or <strong>Beta</strong> below to jump back up!</div></div>` : ""}
+                ${g.dirty ? `<div class="vault-security-banner danger" style="margin-top:0;margin-bottom:12px"><span>⚠️</span><div><strong>Uncommitted local edits detected:</strong> ${esc((g.dirty_files || []).slice(0, 4).join(", "))}. Updates/branch switches are paused safely so your edits won't be overwritten.</div></div>` : ""}
+                ${g.fetch_error ? `<div class="vault-security-banner danger" style="margin-top:0;margin-bottom:12px"><span>⚠️</span><div>Fetch error: ${esc(g.fetch_error)}</div></div>` : ""}
+
+                <div class="grid g-2 mb-16">
+                  <div style="background:var(--surface-2);border:1px solid ${g.branch === "main" ? "var(--green)" : "var(--border-subtle)"};border-radius:11px;padding:12px">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                      <strong><code>main</code> <span class="badge badge-green" style="font-size:9.5px">Stable</span></strong>
+                      ${g.branch === "main" ? `<span class="badge badge-green">Current (${esc(g.head_short)})</span>` : ""}
+                    </div>
+                    ${mainB.exists ? `<div class="muted" style="font-size:11.5px;margin-bottom:8px">Latest: <code>${esc(mainB.tip_short)}</code> — ${esc(mainB.tip_subject)} (${esc(mainB.tip_date)})${g.branch === "main" ? (mainB.behind > 0 ? ` • <strong style="color:#f5b942">${mainB.behind} update(s) available!</strong>` : ` • <strong>Up to date</strong>`) : ""}</div>` : `<div class="muted" style="font-size:11.5px;margin-bottom:8px">Run Check for Updates to fetch remote tip.</div>`}
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                      ${g.branch === "main"
+                        ? `<button type="button" class="btn btn-primary btn-sm" data-git-pull="main">⬇ Update main</button>`
+                        : `<button type="button" class="btn btn-ghost btn-sm" data-git-switch="main">Switch to main</button>`}
+                    </div>
+                  </div>
+
+                  <div style="background:var(--surface-2);border:1px solid ${g.is_beta ? "#f5b942" : "var(--border-subtle)"};border-radius:11px;padding:12px">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                      <strong><code>Beta</code> <span class="beta-pill">Unstable</span></strong>
+                      ${g.is_beta ? `<span class="badge badge-amber">Current (${esc(g.head_short)})</span>` : ""}
+                    </div>
+                    ${betaB.exists ? `<div class="muted" style="font-size:11.5px;margin-bottom:8px">Latest: <code>${esc(betaB.tip_short)}</code> — ${esc(betaB.tip_subject)} (${esc(betaB.tip_date)})${g.is_beta ? (betaB.behind > 0 ? ` • <strong style="color:#f5b942">${betaB.behind} update(s) available!</strong>` : ` • <strong>Up to date</strong>`) : ""}</div>` : `<div class="muted" style="font-size:11.5px;margin-bottom:8px">Run Check for Updates to fetch remote tip.</div>`}
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                      ${g.is_beta
+                        ? `<button type="button" class="btn btn-primary btn-sm" data-git-pull="Beta">⬇ Update Beta</button>`
+                        : `<button type="button" class="btn btn-ghost btn-sm" style="border-color:rgba(245,185,66,0.5);color:#f5b942" data-git-switch="Beta">⚠ Switch to Beta</button>`}
+                    </div>
+                  </div>
+                </div>
+
+                ${commits.length ? `
+                  <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px">Commit History &amp; Rollback (auto-backs up before backtracking)</div>
+                  <div class="table-wrap" style="max-height:280px;overflow:auto;border:1px solid var(--border-subtle);border-radius:10px">
+                    <table>
+                      <thead><tr><th>Commit</th><th>Message</th><th>Date</th><th class="right">Action</th></tr></thead>
+                      <tbody>
+                        ${commits.map((cm) => `<tr>
+                          <td style="white-space:nowrap"><code>${esc(cm.short)}</code> ${cm.is_head ? `<span class="badge badge-green" style="font-size:9px">HEAD</span>` : ""}</td>
+                          <td>
+                            <div style="font-weight:600;font-size:12.5px">${esc(cm.subject)}</div>
+                            ${cm.refs ? `<div class="muted" style="font-size:10.5px">${esc(cm.refs)}</div>` : ""}
+                          </td>
+                          <td class="muted num" style="font-size:11px;white-space:nowrap">${esc(cm.date)}</td>
+                          <td class="right">
+                            ${cm.is_head ? `<span class="muted" style="font-size:11px">Current</span>` : `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-git-rollback="${esc(cm.sha)}" data-git-short="${esc(cm.short)}">↩ Rollback</button>`}
+                          </td>
+                        </tr>`).join("")}
+                      </tbody>
+                    </table>
+                  </div>
+                ` : ""}
+              `}
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Legacy Drop-In ZIP Updater</div>
+              <div class="card-subtitle">Updates app code from <code>lifeledger-portable.zip</code> without touching your data!</div>
+            </div>
+            <span class="badge badge-neutral">Legacy</span>
+          </div>
+          <div class="dropzone" id="update-dropzone" style="padding:20px">
+            <div style="font-size:24px;margin-bottom:4px">⇪</div>
+            <div style="font-weight:700">Drop new LifeLedger .zip here</div>
+            <div class="muted" style="font-size:12px;margin-top:3px">Automatically skips <code>data/</code>, <code>*.db</code>, and <code>*.log</code> — then offers a 1-click restart</div>
+            <input type="file" id="update-zip-input" accept=".zip" class="hidden" />
+          </div>
+          <div class="muted mt-12" style="font-size:11.5px">
+            Your <code>data/</code> folder is always excluded. You can also update manually by copying everything <em>except</em> <code>data/</code> over your existing folder.
+          </div>
+        </div>
+        `;
+          })()
+          : tab === "vault"
           ? `
         <!-- SAFE & VAULT SETTINGS TAB -->
         <div class="grid g-2 mb-16">
@@ -2617,15 +2811,17 @@ window.PulseViews = (function () {
           : tab === "rules"
           ? `
         <div class="card mb-16">
-          <div class="card-header"><div class="card-title">Cloud Backup &amp; Data Management</div></div>
-          <div style="display:flex;flex-wrap:wrap;gap:10px">
-            <a class="btn btn-primary btn-sm" href="/api/export/backup.json">⇩ Export Full Backup (.json)</a>
-            <button class="btn btn-ghost btn-sm" id="btn-restore-backup">⇪ Restore Backup (.json)</button>
-            <input type="file" id="restore-backup-input" accept=".json" class="hidden" />
-            <a class="btn btn-ghost btn-sm" href="/api/export/transactions.csv">⇩ Export Transactions CSV</a>
+          <div class="card-header">
+            <div>
+              <div class="card-title">Data Management &amp; Quick Links</div>
+              <div class="card-subtitle">Backups and updates now have their own dedicated tabs!</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="backups">Open Backups Tab →</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="updates">Open Updates Tab →</button>
+            </div>
           </div>
-          <div class="muted mt-12" style="font-size:12px">Your <code>.json</code> backup saves <strong>all ${Object.keys(tableCounts).length || 43} tables</strong> (settings, categories, personal best overrides, calendar feeds &amp; events, accounts, subscriptions, credit scores, daily check-ins, jobs, goals, school, assignments, shifts, notes, vehicles, upkeep, appointments, disc golf, wellness, running, Spark logs, paystubs, stock history, transactions, rules &amp; budgets).</div>
-          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle)">
+          <div style="display:flex;flex-wrap:wrap;gap:10px">
             <button class="btn btn-ghost btn-sm" id="btn-load-demo" ${diag.has_sample_data === false ? "disabled title=\"sample_data/ has been permanently deleted\"" : ""}>${diag.has_sample_data === false ? "Sample Data Removed" : "↻ Load Sample Data"}</button>
             <button class="btn btn-danger btn-sm" id="btn-wipe-data">✕ Clear All Data &amp; Start Fresh</button>
           </div>
@@ -2704,7 +2900,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.C-beta")} (schema v${esc(diag.schema_version || 16)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.D-beta")} (schema v${esc(diag.schema_version || 16)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -2728,19 +2924,15 @@ window.PulseViews = (function () {
           <div class="card">
             <div class="card-header">
               <div>
-                <div class="card-title">Safe Drop-In ZIP Updater</div>
-                <div class="card-subtitle">Updates app code from <code>lifeledger-portable.zip</code> without touching your data!</div>
+                <div class="card-title">Updates &amp; Backups Moved</div>
+                <div class="card-subtitle">Now organized in their own dedicated Settings tabs</div>
               </div>
             </div>
-            <div class="dropzone" id="update-dropzone" style="padding:20px">
-              <div style="font-size:24px;margin-bottom:4px">⇪</div>
-              <div style="font-weight:700">Drop new LifeLedger .zip here</div>
-              <div class="muted" style="font-size:12px;margin-top:3px">Automatically skips <code>data/</code>, <code>*.db</code>, and <code>*.log</code> — then offers a 1-click restart</div>
-              <input type="file" id="update-zip-input" accept=".zip" class="hidden" />
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary btn-sm" data-settings-tab="updates">🔄 Open Updates Tab →</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="backups">💾 Open Backups Tab →</button>
             </div>
-            <div class="muted mt-12" style="font-size:11.5px">
-              Tip: Always grab a quick <strong>Export Full Backup (.json)</strong> before major updates. You can also update manually by copying everything <em>except</em> the <code>data/</code> folder over your existing directory.
-            </div>
+            <div class="muted mt-12" style="font-size:12px">Use <strong>Updates</strong> for GitHub sync (<code>main</code> / <code>Beta</code>), commit rollbacks, and the Legacy ZIP Updater. Use <strong>Backups</strong> for manual exports, restores, and automatic scheduled backups.</div>
           </div>
         </div>
 

@@ -98,7 +98,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger update from v1.0.0 to Beta 1.23.C"],
+    changelog: ["Changelog", () => "Every LifeLedger update from v1.0.0 to Beta 1.23.D"],
   };
 
   async function api(url, opts = {}) {
@@ -401,14 +401,18 @@
           content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
           bindSettingsEvents();
         }
-        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes] = await Promise.all([
+        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes] = await Promise.all([
           api("/api/settings"),
           api("/api/rules"),
           api("/api/budgets"),
           api("/api/import/logs"),
           api("/api/system/diagnostics"),
           api("/api/categories"),
+          api("/api/backups").catch(() => null),
+          api("/api/updates/git-status").catch(() => null),
         ]);
+        if (backupsRes) state.lastData.backups = backupsRes;
+        if (gitRes) state.lastData.gitStatus = gitRes;
         const categoryObjs = (catsRes && catsRes.categories) || [];
         state.meta.settings = settings;
         state.meta.categories = categoryObjs.map((c) => c.name);
@@ -5384,6 +5388,188 @@
         triggerServerRestart();
       };
     }
+
+    // Dedicated Backups Tab Handlers
+    const abForm = document.getElementById("auto-backup-form");
+    if (abForm) {
+      abForm.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const f = formToObj(abForm);
+          const enabled = Boolean(abForm.querySelector('[name="auto_backup_enabled"]').checked);
+          const payload = {
+            auto_backup_enabled: enabled ? "true" : "false",
+            auto_backup_interval_hours: String(f.auto_backup_interval_hours || "24"),
+            auto_backup_keep_count: String(f.auto_backup_keep_count || "10"),
+            auto_backup_dir: String(f.auto_backup_dir || "").trim(),
+          };
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(payload) });
+          state.lastData.backups = await api("/api/backups");
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          toast("Auto-backup settings saved!");
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+
+    const runBkBtn = document.getElementById("btn-run-backup-now");
+    if (runBkBtn) {
+      runBkBtn.onclick = async () => {
+        runBkBtn.disabled = true;
+        runBkBtn.textContent = "Backing up...";
+        try {
+          const res = await api("/api/backups/run", { method: "POST", body: JSON.stringify({ reason: "manual" }) });
+          state.lastData.backups = await api("/api/backups");
+          toast(res.status || "Backup saved!");
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+          runBkBtn.disabled = false;
+          runBkBtn.textContent = "↻ Backup Now";
+        }
+      };
+    }
+
+    const refBkBtn = document.getElementById("btn-refresh-backups");
+    if (refBkBtn) {
+      refBkBtn.onclick = async () => {
+        state.lastData.backups = await api("/api/backups");
+        const cached = state.lastData.settingsBundle;
+        if (cached) {
+          document.getElementById("content").innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
+          bindSettingsEvents();
+          bindDirectContentButtons();
+        }
+      };
+    }
+
+    document.querySelectorAll("[data-restore-local-backup]").forEach((btn) => {
+      btn.onclick = async () => {
+        const fname = btn.dataset.restoreLocalBackup;
+        if (!confirm(`Restore backup "${fname}"? Current data will be replaced with this snapshot.`)) return;
+        try {
+          const res = await api(`/api/backups/restore/${encodeURIComponent(fname)}`, { method: "POST", body: "{}" });
+          await loadMeta();
+          toast(`Restored ${res.total_records || 0} records from ${fname}!`);
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    });
+
+    document.querySelectorAll("[data-del-local-backup]").forEach((btn) => {
+      btn.onclick = async () => {
+        const fname = btn.dataset.delLocalBackup;
+        if (!confirm(`Delete backup "${fname}"?`)) return;
+        try {
+          await api(`/api/backups/${encodeURIComponent(fname)}`, { method: "DELETE" });
+          state.lastData.backups = await api("/api/backups");
+          toast(`Deleted ${fname}`);
+          const cached = state.lastData.settingsBundle;
+          if (cached) {
+            document.getElementById("content").innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
+            bindSettingsEvents();
+            bindDirectContentButtons();
+          }
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    });
+
+    // Dedicated Updates Tab (GitHub main/Beta sync & commit rollback)
+    const rerenderSettingsCached = () => {
+      const cached = state.lastData.settingsBundle;
+      if (cached) {
+        document.getElementById("content").innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
+        bindSettingsEvents();
+        bindDirectContentButtons();
+      }
+    };
+
+    const gitCheckBtn = document.getElementById("btn-git-check");
+    if (gitCheckBtn) {
+      gitCheckBtn.onclick = async () => {
+        gitCheckBtn.disabled = true;
+        gitCheckBtn.textContent = "Checking GitHub...";
+        try {
+          state.lastData.gitStatus = await api("/api/updates/git-status?fetch=1");
+          toast(state.lastData.gitStatus.fetch_error ? `Fetch issue: ${state.lastData.gitStatus.fetch_error}` : "Checked github.com/dylabp/Finance_Manager!");
+          rerenderSettingsCached();
+        } catch (err) {
+          toast(err.message, true);
+          gitCheckBtn.disabled = false;
+          gitCheckBtn.textContent = "↻ Check for Updates";
+        }
+      };
+    }
+
+    document.querySelectorAll("[data-git-pull]").forEach((btn) => {
+      btn.onclick = async () => {
+        const br = btn.dataset.gitPull;
+        if (!confirm(`Update "${br}" to the latest commit from GitHub?\n\nAn automatic safety backup will be saved first. Your data/ folder will NOT be touched.`)) return;
+        btn.disabled = true;
+        btn.textContent = "Updating...";
+        try {
+          const res = await api("/api/updates/git-pull", { method: "POST", body: JSON.stringify({ branch: br }) });
+          toast(res.message || "Updated!");
+          state.lastData.gitStatus = await api("/api/updates/git-status");
+          rerenderSettingsCached();
+          if (confirm(`${res.message}\n\nRestart the server now to apply updates?`)) triggerServerRestart();
+        } catch (err) {
+          toast(err.message, true);
+          btn.disabled = false;
+          btn.textContent = `⬇ Update ${br}`;
+        }
+      };
+    });
+
+    document.querySelectorAll("[data-git-switch]").forEach((btn) => {
+      btn.onclick = async () => {
+        const br = btn.dataset.gitSwitch;
+        const msg = br === "Beta"
+          ? "⚠️ UNSTABLE BETA WARNING\n\nYou are switching to the Beta branch, which may contain unfinished features or bugs.\n\nAn automatic backup will be saved first and your data/ folder stays untouched. Switch to Beta?"
+          : "Switch to the stable \"main\" branch?\n\nAn automatic backup will be saved first and your data/ folder stays untouched.";
+        if (!confirm(msg)) return;
+        btn.disabled = true;
+        btn.textContent = `Switching to ${br}...`;
+        try {
+          const res = await api("/api/updates/git-switch", { method: "POST", body: JSON.stringify({ branch: br, allow_beta: br === "Beta" }) });
+          toast(res.message || `Switched to ${br}`);
+          state.lastData.gitStatus = await api("/api/updates/git-status");
+          rerenderSettingsCached();
+          if (confirm(`${res.message}\n\nRestart the server now?`)) triggerServerRestart();
+        } catch (err) {
+          toast(err.message, true);
+          btn.disabled = false;
+          btn.textContent = br === "Beta" ? "⚠ Switch to Beta" : "Switch to main";
+        }
+      };
+    });
+
+    document.querySelectorAll("[data-git-rollback]").forEach((btn) => {
+      btn.onclick = async () => {
+        const sha = btn.dataset.gitRollback;
+        const shortSha = btn.dataset.gitShort || sha.slice(0, 7);
+        if (!confirm(`Backtrack app code to commit ${shortSha}?\n\nAn automatic safety backup will be saved first and your data/ folder stays untouched.`)) return;
+        btn.disabled = true;
+        btn.textContent = "Rolling back...";
+        try {
+          const res = await api("/api/updates/git-checkout", { method: "POST", body: JSON.stringify({ sha }) });
+          toast(res.message || `Backtracked to ${shortSha}`);
+          state.lastData.gitStatus = await api("/api/updates/git-status");
+          rerenderSettingsCached();
+          if (confirm(`${res.message}\n\nRestart the server now?`)) triggerServerRestart();
+        } catch (err) {
+          toast(err.message, true);
+          btn.disabled = false;
+          btn.textContent = "↩ Rollback";
+        }
+      };
+    });
 
     const resetSetBtn = document.getElementById("btn-reset-settings");
     if (resetSetBtn) {

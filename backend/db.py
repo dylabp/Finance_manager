@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.23.C-beta"
+APP_VERSION = "1.23.D-beta"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -101,6 +101,12 @@ DEFAULT_SETTINGS = {
     "rem_show_goals": "false",
     "rem_show_calendar": "true",
     "rem_show_spark_odo": "true",
+    "auto_backup_enabled": "true",
+    "auto_backup_interval_hours": "24",
+    "auto_backup_keep_count": "10",
+    "auto_backup_dir": "",
+    "auto_backup_last_at": "",
+    "auto_backup_last_status": "",
     "date_format": "YYYY-MM-DD",
     "disabled_sections": "",
     "is_demo_active": "false",

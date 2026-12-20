@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `Beta 1.23.C` (`1.23.C-beta`, Database Schema `v16`, `Beta` branch)
+**Current Version:** `Beta 1.23.D` (`1.23.D-beta`, Database Schema `v16`, `Beta` branch)
 
 A modern, local-first **Personal Life Hub** covering finance, work, taxes, school, vehicles, upkeep, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, and an interactive calendar — built for **Linux** and **Windows** with **zero external dependencies** (Python stdlib + SQLite + HTML/CSS/Canvas + zero-npm system Electron wrapper).
 
@@ -129,6 +129,7 @@ Creates `lifeledger-portable.zip` containing the full Linux + Windows app (and o
 
 For the complete release-by-release history, open the **Changelog** tab in the sidebar.
 
+- **Beta 1.23.D** — Added dedicated **`Settings → Updates`** tab (GitHub sync with `github.com/dylabp/Finance_Manager`, `main` / unstable `Beta` branch switching, commit rollback, plus the **Legacy Drop-In ZIP Updater**) and dedicated **`Settings → Backups`** tab (manual export/restore, configurable auto-backups, local backup manager & automatic pre-update safety backups).
 - **Beta 1.23.C** — Added optional unintrusive **Actual Shift Time Worked** in **Daily Check-In** (falls back to scheduled shift data when blank), **orange blinking Daily Check-In sidebar button** until completed or overridden for the day, and added the personal-project / AI-assisted disclaimer at the top of `README.md`.
 - **Beta 1.23.B** — Added **[BETA]** full-featured **Reminders** tab (Apple Reminders / Todoist-style with Basic/Advanced/Analyst modes, smart & custom lists, subtasks, recurring auto-spawn, quick-add parser, and 10 individual toggleable hub source feeds) and **[BETA]** **Stride Mileage Tracker / Spark CSV Importer** (auto-groups drives by Mon–Sun week with Add/Replace/Skip merge modes).
 - **v1.23.A** — Added annual Dec 31 **Spark Odometer Photo** reminder (Spark page + Calendar + My Day), upgraded **Start Fresh** modal to ask to permanently delete `sample_data/` and prompt to import existing data, and ensured full server restarts never switch back to sample data.

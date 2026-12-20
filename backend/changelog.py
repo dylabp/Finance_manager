@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "1.23.D-beta",
+        "date": "2026-12-20",
+        "title": "[BETA] Dedicated Updates & Backups Settings Tabs + GitHub Sync & Auto-Backup",
+        "highlights": [
+            "Added a dedicated 'Updates' tab in Settings connecting to github.com/dylabp/Finance_Manager: check for updates, fast-forward update, switch between stable 'main' and unstable 'Beta' (with clear warnings), and backtrack to any commit with 1-click Rollback.",
+            "Kept the Drop-In ZIP Updater inside the Updates tab labeled 'Legacy Drop-In ZIP Updater'.",
+            "Added a dedicated 'Backups' tab separate from Updates with manual export/restore options, configurable automatic backups (enabled, frequency 6h–weekly, keep last N snapshots, custom folder), Backup Now, and local backup list with Download / Restore / Delete.",
+            "Automatic safety backups run before any GitHub update, branch switch, or commit rollback — plus quiet startup auto-backup checking.",
+        ],
+    },
+    {
         "version": "1.23.C-beta",
         "date": "2026-12-20",
         "title": "[BETA] Actual Shift Time in Daily Check-In, Orange Blink Reminder & README Disclaimer",
