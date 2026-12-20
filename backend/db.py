@@ -11,7 +11,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.18.0"
+APP_VERSION = "1.19.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -676,6 +676,39 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 UNIQUE(domain, metric_key)
             );
 
+            CREATE TABLE IF NOT EXISTS calendar_feeds (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                provider TEXT NOT NULL DEFAULT 'ical',
+                feed_url TEXT DEFAULT '',
+                color_hex TEXT DEFAULT '#38bdf8',
+                is_enabled INTEGER NOT NULL DEFAULT 1,
+                last_synced_at TEXT DEFAULT '',
+                last_status TEXT DEFAULT '',
+                event_count INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS external_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                feed_id INTEGER NOT NULL,
+                uid TEXT NOT NULL,
+                title TEXT NOT NULL,
+                start_date TEXT NOT NULL,
+                end_date TEXT NOT NULL,
+                start_time TEXT DEFAULT '',
+                end_time TEXT DEFAULT '',
+                is_all_day INTEGER NOT NULL DEFAULT 0,
+                location TEXT DEFAULT '',
+                description TEXT DEFAULT '',
+                color_hex TEXT DEFAULT '#38bdf8',
+                provider TEXT DEFAULT 'ical',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE(feed_id, uid, start_date),
+                FOREIGN KEY (feed_id) REFERENCES calendar_feeds(id) ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS idx_ext_ev_date ON external_events(start_date);
+
             CREATE TABLE IF NOT EXISTS wellness_workouts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 date TEXT NOT NULL,
@@ -1004,6 +1037,8 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "disc_golf_rounds",
             "disc_golf_discs",
             "personal_best_overrides",
+            "external_events",
+            "calendar_feeds",
             "work_shifts",
             "assignments",
             "appointments",
@@ -1063,6 +1098,8 @@ BACKUP_TABLES = [
     "disc_golf_rounds",
     "disc_golf_scores",
     "personal_best_overrides",
+    "calendar_feeds",
+    "external_events",
     "wellness_workouts",
     "wellness_daily",
     "running_shoes",
@@ -1121,7 +1158,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 13,
+        "schema_version": 14,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1144,7 +1181,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "Dylan's super awesome amazing tracker",
-            "schema_version": 13,
+            "schema_version": 14,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }

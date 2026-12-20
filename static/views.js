@@ -388,6 +388,7 @@ window.PulseViews = (function () {
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <a class="btn btn-ghost btn-sm" href="/api/export/transactions.csv">⇩ Export CSV</a>
+            <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-finance">⇪ Import</button>
             <button class="btn btn-primary btn-sm" data-action="add-tx">+ Add Transaction</button>
           </div>
         </div>
@@ -1891,15 +1892,95 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "finance" ? "active" : ""}" data-settings-tab="finance">Finance, Subs &amp; Credit</button>
             <button type="button" class="subtab-btn ${tab === "income" ? "active" : ""}" data-settings-tab="income">Taxes &amp; Work</button>
             <button type="button" class="subtab-btn ${tab === "integrations" ? "active" : ""}" data-settings-tab="integrations">Integrations</button>
+            <button type="button" class="subtab-btn ${tab === "imports" ? "active" : ""}" data-settings-tab="imports">Imports</button>
             <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Backups</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.18.0")} • Schema v${esc(diag.schema_version || 13)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.19.0")} • Schema v${esc(diag.schema_version || 14)}</span>
         </div>
       </div>
 
       ${
-        tab === "categories"
+        tab === "imports"
+          ? `
+        <div class="grid g-2 mb-16">
+          <div class="card" id="imp-sec-finance" style="border-left:3px solid var(--green)">
+            <div class="card-header">
+              <div>
+                <div class="card-title">⇄ Bank, Card &amp; Loan Statements</div>
+                <div class="card-subtitle">Import CSV, OFX, QFX, or JSON statements with duplicate detection &amp; auto-categorization rules</div>
+              </div>
+              <span class="badge badge-green">Finance</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn btn-primary btn-sm" data-open-importer="finance">⇪ Open Statement Importer</button>
+              <a class="btn btn-ghost btn-sm" href="/api/export/transactions.csv">⇩ Export CSV</a>
+            </div>
+          </div>
+
+          <div class="card" id="imp-sec-running" style="border-left:3px solid #ff5000">
+            <div class="card-header">
+              <div>
+                <div class="card-title">🏃 Running GPS (.GPX / .TCX) &amp; Garmin</div>
+                <div class="card-subtitle">Parse GPX/TCX offline (route map, splits, HR, cadence) or sync directly from Garmin Connect</div>
+              </div>
+              <span class="badge" style="background:rgba(255,80,0,0.16);color:#ff5000">Running</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn btn-primary btn-sm" data-open-importer="running">⇪ Open GPS &amp; Garmin Importer</button>
+            </div>
+          </div>
+
+          <div class="card" id="imp-sec-discgolf" style="border-left:3px solid #a78bfa">
+            <div class="card-header">
+              <div>
+                <div class="card-title">🥏 Disc Golf — UDisc CSV Scorecards</div>
+                <div class="card-subtitle">Auto-imports multi-player rounds, exact Par 4/5 rows, aces, birdies &amp; hole-by-hole scores</div>
+              </div>
+              <span class="badge badge-purple">Disc Golf</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn btn-primary btn-sm" data-action="import-udisc">⇪ Import UDisc CSV</button>
+            </div>
+          </div>
+
+          <div class="card" id="imp-sec-calendar" style="border-left:3px solid #38bdf8">
+            <div class="card-header">
+              <div>
+                <div class="card-title">📅 Calendars (iCloud / Google / Outlook / .ics)</div>
+                <div class="card-subtitle">Subscribe to private .ics / webcal:// feeds or upload .ics files so events appear in Calendar &amp; My Day</div>
+              </div>
+              <span class="badge badge-blue">Calendar</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn btn-primary btn-sm" data-open-importer="calendar">⇪ Manage Calendar Feeds &amp; .ics</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-settings-sync-cals">↻ Sync All Feeds</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Recent Statement Import Logs</div></div>
+          ${
+            importLogs && importLogs.length
+              ? `<div class="table-wrap"><table>
+                  <thead><tr><th>When</th><th>File</th><th>Format</th><th>Account</th><th class="right">Imported</th><th class="right">Skipped</th></tr></thead>
+                  <tbody>
+                    ${importLogs.map((l) => `<tr>
+                      <td class="muted num">${esc((l.created_at || "").slice(0, 16))}</td>
+                      <td><strong>${esc(l.filename)}</strong></td>
+                      <td><span class="badge badge-blue">${esc(l.format)}</span></td>
+                      <td class="secondary">${esc(l.account_name || "—")}</td>
+                      <td class="right num pos">${l.imported_count}</td>
+                      <td class="right num muted">${l.skipped_duplicates}</td>
+                    </tr>`).join("")}
+                  </tbody>
+                </table></div>`
+              : `<div class="muted" style="font-size:12.5px">No CSV/OFX/JSON imports run yet.</div>`
+          }
+        </div>
+        `
+          : tab === "categories"
           ? `
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
@@ -2333,7 +2414,7 @@ window.PulseViews = (function () {
             <input type="file" id="restore-backup-input" accept=".json" class="hidden" />
             <a class="btn btn-ghost btn-sm" href="/api/export/transactions.csv">⇩ Export Transactions CSV</a>
           </div>
-          <div class="muted mt-12" style="font-size:12px">Your <code>.json</code> backup saves <strong>all ${Object.keys(tableCounts).length || 41} tables</strong> (settings, categories, personal best overrides, accounts, subscriptions, credit scores, daily check-ins, jobs, goals, school, assignments, shifts, notes, vehicles, upkeep, appointments, disc golf, wellness, running, Spark logs, paystubs, stock history, transactions, rules &amp; budgets).</div>
+          <div class="muted mt-12" style="font-size:12px">Your <code>.json</code> backup saves <strong>all ${Object.keys(tableCounts).length || 43} tables</strong> (settings, categories, personal best overrides, calendar feeds &amp; events, accounts, subscriptions, credit scores, daily check-ins, jobs, goals, school, assignments, shifts, notes, vehicles, upkeep, appointments, disc golf, wellness, running, Spark logs, paystubs, stock history, transactions, rules &amp; budgets).</div>
           <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle)">
             <button class="btn btn-ghost btn-sm" id="btn-load-demo">↻ Load Sample Data</button>
             <button class="btn btn-danger btn-sm" id="btn-wipe-data">✕ Clear All Data &amp; Start Fresh</button>
@@ -2413,7 +2494,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.18.0")} (schema v${esc(diag.schema_version || 13)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.19.0")} (schema v${esc(diag.schema_version || 14)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -3263,12 +3344,16 @@ window.PulseViews = (function () {
     ["wellness", "Wellness", "#14b8a6"],
     ["running", "Running", "#ff5000"],
     ["credit", "Credit Scores", "#38bdf8"],
+    ["external", "iCloud / Google / .ics", "#60a5fa"],
   ];
 
   function renderCalendar(data, state) {
+    const calTab = state.calTab || "month";
     const activeKinds = state.calFilterKinds; // null = all
     const selectedDay = state.calSelectedDay || data.today;
     const isShown = (k) => !activeKinds || activeKinds.includes(k);
+    const feeds = data.feeds || [];
+    const agenda = (data.agenda || []).filter((ev) => isShown(ev.kind));
 
     const cells = [];
     for (let i = 0; i < data.first_weekday; i++) {
@@ -3293,63 +3378,189 @@ window.PulseViews = (function () {
 
     return `
       <div class="card mb-16">
-        <div class="card-header" style="flex-wrap:wrap;margin-bottom:10px">
-          <div style="display:flex;align-items:center;gap:10px">
-            <button class="btn btn-ghost btn-sm" data-cal-nav="-1">‹ Prev</button>
-            <h2 style="font-size:18px;font-weight:700;min-width:155px;text-align:center">${esc(data.month_name)} ${data.year}</h2>
-            <button class="btn btn-ghost btn-sm" data-cal-nav="1">Next ›</button>
-            <button class="btn btn-ghost btn-sm" data-cal-nav="0">Today</button>
+        <div class="card-header" style="margin-bottom:10px;flex-wrap:wrap;gap:10px">
+          <div class="subtabs">
+            <button type="button" class="subtab-btn ${calTab === "month" ? "active" : ""}" data-cal-tab="month">Month Grid</button>
+            <button type="button" class="subtab-btn ${calTab === "agenda" ? "active" : ""}" data-cal-tab="agenda">Upcoming 30 Days (${agenda.length})</button>
+            <button type="button" class="subtab-btn ${calTab === "feeds" ? "active" : ""}" data-cal-tab="feeds">Feeds &amp; Sync (${feeds.length})</button>
           </div>
-          <span class="badge badge-green">${data.total_events} events this month</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            ${feeds.some((f) => f.feed_url && f.is_enabled) ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-cal-sync-all">↻ Sync All</button>` : ""}
+            <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-calendar">⇪ Import</button>
+            <button type="button" class="btn btn-primary btn-sm" data-action="add-cal-feed">+ Add Feed</button>
+          </div>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px">
-          <button class="btn ${!activeKinds ? "btn-primary" : "btn-ghost"} btn-sm" data-cal-kind="ALL">All</button>
-          ${CAL_KINDS.map(([k, lbl, col]) => {
-            const cnt = (data.counts_by_kind || {})[k] || 0;
-            const on = activeKinds && activeKinds.includes(k);
-            return `<button class="btn ${on ? "btn-primary" : "btn-ghost"} btn-sm" data-cal-kind="${k}" style="font-size:11.5px;padding:4px 10px">
-              <span style="width:7px;height:7px;border-radius:50%;background:${col};display:inline-block"></span>
-              ${esc(lbl)} (${cnt})
-            </button>`;
-          }).join("")}
-        </div>
+
+        ${calTab !== "feeds" ? `
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+            ${calTab === "month" ? `
+              <div style="display:flex;align-items:center;gap:10px">
+                <button class="btn btn-ghost btn-sm" data-cal-nav="-1">‹ Prev</button>
+                <h2 style="font-size:18px;font-weight:700;min-width:155px;text-align:center">${esc(data.month_name)} ${data.year}</h2>
+                <button class="btn btn-ghost btn-sm" data-cal-nav="1">Next ›</button>
+                <button class="btn btn-ghost btn-sm" data-cal-nav="0">Today</button>
+              </div>
+            ` : `<div class="card-subtitle">All scheduled items &amp; synced external events for the next 30 days</div>`}
+            <span class="badge badge-green">${data.total_events} events this month</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px">
+            <button class="btn ${!activeKinds ? "btn-primary" : "btn-ghost"} btn-sm" data-cal-kind="ALL">All</button>
+            ${CAL_KINDS.map(([k, lbl, col]) => {
+              const cnt = (data.counts_by_kind || {})[k] || 0;
+              const on = activeKinds && activeKinds.includes(k);
+              return `<button class="btn ${on ? "btn-primary" : "btn-ghost"} btn-sm" data-cal-kind="${k}" style="font-size:11.5px;padding:4px 10px">
+                <span style="width:7px;height:7px;border-radius:50%;background:${col};display:inline-block"></span>
+                ${esc(lbl)} (${cnt})
+              </button>`;
+            }).join("")}
+          </div>
+        ` : ""}
       </div>
 
-      <div class="grid g-main-side">
-        <div class="card" style="padding:14px">
-          <div class="cal-grid">
-            ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((dw) => `<div class="cal-dow">${dw}</div>`).join("")}
-            ${cells.join("")}
-          </div>
-        </div>
-
-        <div class="card" style="align-content:start">
-          <div class="card-header">
-            <div>
-              <div class="card-title">${esc(selectedDay)}</div>
-              <div class="card-subtitle">${selEvents.length} event${selEvents.length === 1 ? "" : "s"}</div>
+      ${calTab === "month" ? `
+        <div class="grid g-main-side">
+          <div class="card" style="padding:14px">
+            <div class="cal-grid">
+              ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((dw) => `<div class="cal-dow">${dw}</div>`).join("")}
+              ${cells.join("")}
             </div>
           </div>
-          ${
-            selEvents.length
-              ? selEvents
-                  .map(
-                    (ev) => `<div class="list-row">
-                      <div class="list-left">
-                        <span style="width:10px;height:10px;border-radius:50%;background:${esc(ev.color)};flex-shrink:0"></span>
-                        <div style="min-width:0">
-                          <div class="list-title">${esc(ev.title)}</div>
-                          <div class="list-sub">${esc(ev.kind)}${ev.subtitle ? ` • ${esc(ev.subtitle)}` : ""}</div>
+
+          <div class="card" style="align-content:start">
+            <div class="card-header">
+              <div>
+                <div class="card-title">${esc(selectedDay)}</div>
+                <div class="card-subtitle">${selEvents.length} event${selEvents.length === 1 ? "" : "s"}</div>
+              </div>
+            </div>
+            ${
+              selEvents.length
+                ? selEvents
+                    .map(
+                      (ev) => `<div class="list-row">
+                        <div class="list-left">
+                          <span style="width:10px;height:10px;border-radius:50%;background:${esc(ev.color)};flex-shrink:0"></span>
+                          <div style="min-width:0">
+                            <div class="list-title">${esc(ev.title)}</div>
+                            <div class="list-sub">${esc(ev.kind)}${ev.subtitle ? ` • ${esc(ev.subtitle)}` : ""}</div>
+                          </div>
                         </div>
-                      </div>
-                      <button class="link-btn" data-nav="${esc(ev.nav === "schedule_work" ? "work_schedule" : ev.nav)}">Open →</button>
-                    </div>`
-                  )
-                  .join("")
-              : `<div class="empty-state" style="padding:30px 10px">Nothing scheduled on this day.</div>`
-          }
+                        ${ev.kind !== "external" ? `<button class="link-btn" data-nav="${esc(ev.nav === "schedule_work" ? "work_schedule" : ev.nav)}">Open →</button>` : `<span class="badge badge-blue" style="font-size:10px">Synced</span>`}
+                      </div>`
+                    )
+                    .join("")
+                : `<div class="empty-state" style="padding:30px 10px">Nothing scheduled on this day.</div>`
+            }
+          </div>
         </div>
-      </div>
+      ` : calTab === "agenda" ? `
+        <div class="card">
+          ${agenda.length
+            ? agenda.map((ev) => `<div class="list-row">
+                <div class="list-left">
+                  <span class="num muted" style="min-width:86px;font-size:12px">${esc(ev.date)}</span>
+                  <span style="width:9px;height:9px;border-radius:50%;background:${esc(ev.color)};flex-shrink:0"></span>
+                  <div style="min-width:0">
+                    <div class="list-title">${esc(ev.title)}</div>
+                    <div class="list-sub">${esc(ev.kind)}${ev.subtitle ? ` • ${esc(ev.subtitle)}` : ""}</div>
+                  </div>
+                </div>
+                ${ev.kind !== "external" ? `<button class="link-btn" data-nav="${esc(ev.nav === "schedule_work" ? "work_schedule" : ev.nav)}">Open →</button>` : `<span class="badge badge-blue" style="font-size:10px">Synced</span>`}
+              </div>`).join("")
+            : `<div class="empty-state">Nothing upcoming in the next 30 days matching your filters.</div>`}
+        </div>
+      ` : `
+        <div class="grid g-2 mb-16">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Subscribe via iCloud / Google / Outlook / .ics URL</div>
+                <div class="card-subtitle">Paste any private <code>.ics</code> or <code>webcal://</code> link — zero OAuth or API keys required!</div>
+              </div>
+            </div>
+            <form id="cal-feed-add-form" class="form-grid">
+              <div class="form-field">
+                <label>Calendar Name</label>
+                <input name="name" placeholder="e.g. Personal iCloud, School Canvas" required />
+              </div>
+              <div class="form-field">
+                <label>Provider</label>
+                <select name="provider">
+                  <option value="icloud">iCloud Calendar</option>
+                  <option value="google">Google Calendar</option>
+                  <option value="outlook">Outlook / Microsoft 365</option>
+                  <option value="canvas">Canvas / School LMS</option>
+                  <option value="ical">Other .ics / webcal://</option>
+                </select>
+              </div>
+              <div class="form-field full">
+                <label>Private Feed URL (.ics or webcal://)</label>
+                <input name="feed_url" placeholder="webcal://p123-caldav.icloud.com/... or https://calendar.google.com/calendar/ical/..." required />
+              </div>
+              <div class="form-field">
+                <label>Color Tag</label>
+                <input type="color" name="color_hex" value="#38bdf8" style="height:38px;padding:2px" />
+              </div>
+              <div class="form-field" style="align-self:end">
+                <button type="submit" class="btn btn-primary">+ Add &amp; Sync Feed</button>
+              </div>
+            </form>
+            <div class="muted mt-12" style="font-size:11.5px;line-height:1.5">
+              • <strong>iCloud:</strong> iCloud.com → Calendar → Share icon → toggle <em>Public Calendar</em> → Copy Link.<br/>
+              • <strong>Google:</strong> Calendar Settings → your calendar → <em>Secret address in iCal format</em>.<br/>
+              • <strong>Canvas:</strong> Calendar → <em>Calendar Feed</em> link at bottom right.
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Upload Local .ics Calendar File</div>
+                <div class="card-subtitle">Import a one-time snapshot from Apple Calendar, Google, Outlook, or Thunderbird — 100% offline</div>
+              </div>
+            </div>
+            <div class="dropzone" id="ics-dropzone" style="padding:28px;text-align:center;border:2px dashed var(--border);border-radius:12px;cursor:pointer">
+              <div style="font-size:26px;margin-bottom:6px">📅</div>
+              <div style="font-weight:700;margin-bottom:4px">Drop an .ics file here, or click to browse</div>
+              <div class="muted" style="font-size:12px">Parses events &amp; recurring rules into your local SQLite Calendar &amp; My Day</div>
+              <input type="file" id="ics-file-input" accept=".ics,text/calendar" class="hidden" />
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Connected Calendars (${feeds.length})</div>
+            ${feeds.some((f) => f.feed_url && f.is_enabled) ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-cal-sync-all-2">↻ Sync All URLs</button>` : ""}
+          </div>
+          ${feeds.length
+            ? `<div class="table-wrap"><table>
+                <thead><tr><th>Calendar</th><th>Provider</th><th>Status</th><th class="right">Events</th><th>Last Synced</th><th></th></tr></thead>
+                <tbody>
+                  ${feeds.map((f) => `<tr>
+                    <td>
+                      <div style="display:flex;align-items:center;gap:8px">
+                        <span style="width:9px;height:9px;border-radius:50%;background:${esc(f.color_hex || "#38bdf8")}"></span>
+                        <strong>${esc(f.name)}</strong>
+                        ${!f.is_enabled ? `<span class="badge badge-neutral">Paused</span>` : ""}
+                      </div>
+                      ${f.feed_url ? `<div class="muted" style="font-size:11px;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.feed_url)}</div>` : `<div class="muted" style="font-size:11px">Uploaded .ics file</div>`}
+                    </td>
+                    <td><span class="badge badge-blue" style="text-transform:uppercase;font-size:10px">${esc(f.provider || "ical")}</span></td>
+                    <td class="muted" style="font-size:12px">${esc(f.last_status || "Not synced yet")}</td>
+                    <td class="right num"><strong>${f.event_count || 0}</strong></td>
+                    <td class="muted num" style="font-size:11.5px">${esc((f.last_synced_at || "—").slice(0, 16))}</td>
+                    <td class="right" style="white-space:nowrap">
+                      ${f.feed_url ? `<button type="button" class="btn btn-ghost btn-sm" data-sync-cal-feed="${f.id}" style="margin-right:4px">↻ Sync</button>` : ""}
+                      <button type="button" class="link-btn" data-toggle-cal-feed="${f.id}" style="margin-right:6px">${f.is_enabled ? "Hide" : "Show"}</button>
+                      <button type="button" class="link-btn danger" data-del-cal-feed="${f.id}">×</button>
+                    </td>
+                  </tr>`).join("")}
+                </tbody>
+              </table></div>`
+            : `<div class="empty-state">No external calendars added yet. Paste an iCloud/Google link above or drop an <code>.ics</code> file!</div>`}
+        </div>
+      `}
     `;
   }
 
@@ -3836,7 +4047,7 @@ window.PulseViews = (function () {
             <button class="subtab-btn ${tab === "bag" ? "active" : ""}" data-dg-tab="bag">My Bag (${bag.in_bag_count})</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn btn-ghost btn-sm" data-action="import-udisc">⇪ Import UDisc CSV</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-discgolf">⇪ Import</button>
             <button class="btn btn-ghost btn-sm" data-action="add-disc">+ Add Disc</button>
             <button class="btn btn-primary btn-sm" data-action="add-dg-round">+ Log Round</button>
           </div>
@@ -4390,12 +4601,11 @@ window.PulseViews = (function () {
             <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-run-tab="metrics">Overview &amp; Metrics</button>
             <button class="subtab-btn ${tab === "activities" ? "active" : ""}" data-run-tab="activities">Activities (${s.total_runs || 0})</button>
             <button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-run-tab="pbs">Personal Bests</button>
-            <button class="subtab-btn ${tab === "import" ? "active" : ""}" data-run-tab="import">Import GPS</button>
             <button class="subtab-btn ${tab === "shoes" ? "active" : ""}" data-run-tab="shoes">My Shoes (${shoes.length})</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             ${data.garmin && data.garmin.connected ? `<button class="btn btn-ghost btn-sm" id="btn-garmin-sync-top">⟳ Sync Garmin</button>` : ""}
-            <button class="btn btn-ghost btn-sm" data-run-tab="import">⇪ Import / Sync</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-running">⇪ Import</button>
             <button class="btn btn-ghost btn-sm" data-action="add-shoe">+ Add Shoe</button>
             <button class="btn btn-primary btn-sm" data-action="add-run">+ Log Run</button>
           </div>

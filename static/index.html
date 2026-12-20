@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Dylan's super awesome amazing tracker</title>
-  <link rel="stylesheet" href="/styles.css?v=1.18.0" />
+  <link rel="stylesheet" href="/styles.css?v=1.19.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -37,6 +37,10 @@
           <span class="nav-icon">✓</span>
           <span>Daily Check-In</span>
         </button>
+        <button class="nav-item" data-view="calendar" data-section-key="calendar">
+          <span class="nav-icon">📅</span>
+          <span>Calendar</span>
+        </button>
         <button class="nav-item" data-view="overview">
           <span class="nav-icon">◈</span>
           <span>Finance Dashboard</span>
@@ -51,7 +55,6 @@
         <button class="nav-item" data-view="transactions">
           <span class="nav-icon">⇄</span>
           <span>Transactions</span>
-          <span class="nav-pill" id="nav-tx-pill">Import</span>
         </button>
         <button class="nav-item" data-view="subscriptions" data-section-key="subscriptions">
           <span class="nav-icon">↻</span>
@@ -153,7 +156,6 @@
             <button class="nav-tree-child" data-view="running" data-subtab="metrics">Overview &amp; Metrics</button>
             <button class="nav-tree-child" data-view="running" data-subtab="activities">Activities</button>
             <button class="nav-tree-child" data-view="running" data-subtab="pbs">Personal Bests</button>
-            <button class="nav-tree-child" data-view="running" data-subtab="import">Import GPS (GPX/TCX)</button>
             <button class="nav-tree-child" data-view="running" data-subtab="shoes">My Shoes</button>
           </div>
         </div>
@@ -170,7 +172,6 @@
       </nav>
 
       <div class="sidebar-footer">
-        <button class="btn btn-primary btn-sm" data-view="calendar" data-section-key="calendar" id="btn-sidebar-calendar" style="width:100%;justify-content:center">📅 Calendar Summary</button>
         <a class="btn btn-ghost btn-sm" href="/api/export/backup.json" style="width:100%" title="Download full portable JSON backup to save to cloud">⇩ Export Backup (.json)</a>
         <div class="demo-chip hidden" id="demo-badge">
           <span>● Sample data active</span>
@@ -223,8 +224,8 @@
   <!-- Toasts -->
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="/charts.js?v=1.18.0"></script>
-  <script src="/views.js?v=1.18.0"></script>
-  <script src="/app.js?v=1.18.0"></script>
+  <script src="/charts.js?v=1.19.0"></script>
+  <script src="/views.js?v=1.19.0"></script>
+  <script src="/app.js?v=1.19.0"></script>
 </body>
 </html>

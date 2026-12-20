@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "1.19.0",
+        "date": "2026-12-19",
+        "title": "Unified Settings → Imports Hub, Promoted Calendar & iCloud / Google / .ics Calendar Sync",
+        "highlights": [
+            "Moved all data import tools out of the main sidebar into a dedicated Settings → Imports tab covering Bank/Card Statements (CSV/OFX/JSON), Running GPS (.GPX/.TCX) & Garmin, Disc Golf UDisc CSV, and External Calendars (.ics / webcal://) plus Recent Statement Import Logs.",
+            "Removed the 'Import' pill from Transactions and 'Import GPS' from the Running Log sidebar tree; added compact '⇪ Import' shortcut buttons right beside the Add buttons on Transactions, Running Log, Disc Golf, and Calendar that jump directly to their matching Settings → Imports section (and highlight it!).",
+            "Promoted Calendar into the top Hub sidebar section (alongside My Day & Daily Check-In) and expanded it with Month Grid | Upcoming 30 Days Agenda | Feeds & Sync tabs.",
+            "Added zero-dependency RFC 5545 iCalendar (.ics) parser & feed sync (backend/ical.py + calendar_feeds & external_events SQLite tables, schema v14, 43 tables): subscribe to iCloud, Google Calendar, Outlook, Canvas LMS, or any .ics / webcal:// URL, or drop in local .ics files.",
+            "Synced external calendar events automatically appear in both the master Calendar and My Day at a Glance (with Hide/Show, per-feed Sync, and Sync All).",
+        ],
+    },
+    {
         "version": "1.18.0",
         "date": "2026-12-19",
         "title": "UDisc CSV Importer, Disc Stability Override & Full Personal Bests Pages",

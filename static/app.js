@@ -27,6 +27,7 @@
     calMonth: new Date().getMonth() + 1,
     calSelectedDay: "",
     calFilterKinds: null,
+    calTab: "month",
     dgTab: "metrics",
     dgBagFilter: "in_bag",
     wellnessTab: "metrics",
@@ -71,11 +72,11 @@
     notes: ["Notes", () => "Simple notes with folders, tags & linked accounts"],
     vehicles: ["Vehicles & Maintenance", () => "Multi-vehicle garage, repeating maintenance & AutoZone-style service records"],
     schedule: ["Schedule & Upkeep", () => "Recurring deep-cleaning & renewals plus upcoming appointments"],
-    calendar: ["Calendar Summary", () => "Master monthly view of shifts, paydays, bills, school, upkeep & goals"],
+    calendar: ["Calendar", () => "Master schedule combining shifts, paydays, bills, school, hobbies & synced iCloud/Google/.ics calendars"],
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.18.0"],
+    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.19.0"],
   };
 
   async function api(url, opts = {}) {
@@ -436,6 +437,7 @@
         state.calMonth = data.month;
         state.lastData.calendar = data;
         content.innerHTML = V.renderCalendar(data, state);
+        bindCalendarEvents();
       } else if (state.view === "disc_golf") {
         const data = await api("/api/disc-golf");
         state.lastData.disc_golf = data;
@@ -5121,6 +5123,23 @@
       };
     }
 
+    const syncAllCalsBtn = document.getElementById("btn-settings-sync-cals");
+    if (syncAllCalsBtn) {
+      syncAllCalsBtn.onclick = async () => {
+        syncAllCalsBtn.disabled = true;
+        syncAllCalsBtn.textContent = "↻ Syncing...";
+        try {
+          const res = await api("/api/calendar/feeds/sync-all", { method: "POST", body: "{}" });
+          toast(`Synced ${res.synced_feeds} feed(s) (${res.total_events} events)${res.failed_feeds ? `, ${res.failed_feeds} failed` : ""}!`);
+        } catch (err) {
+          toast(err.message, true);
+        } finally {
+          syncAllCalsBtn.disabled = false;
+          syncAllCalsBtn.textContent = "↻ Sync All Feeds";
+        }
+      };
+    }
+
     const bForm = document.getElementById("budget-add-form");
     if (bForm) {
       bForm.onsubmit = async (e) => {
@@ -5259,6 +5278,65 @@
     }
   }
 
+  function bindCalendarEvents() {
+    const syncAll = async (btn) => {
+      if (btn) { btn.disabled = true; btn.textContent = "↻ Syncing..."; }
+      try {
+        const res = await api("/api/calendar/feeds/sync-all", { method: "POST", body: "{}" });
+        toast(`Synced ${res.synced_feeds} calendar(s) (${res.total_events} events)${res.failed_feeds ? `, ${res.failed_feeds} failed` : ""}`);
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+        if (btn) { btn.disabled = false; btn.textContent = "↻ Sync All"; }
+      }
+    };
+    const s1 = document.getElementById("btn-cal-sync-all");
+    if (s1) s1.onclick = () => syncAll(s1);
+    const s2 = document.getElementById("btn-cal-sync-all-2");
+    if (s2) s2.onclick = () => syncAll(s2);
+
+    const fForm = document.getElementById("cal-feed-add-form");
+    if (fForm) {
+      fForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = fForm.querySelector('button[type="submit"]');
+        if (btn) { btn.disabled = true; btn.textContent = "Syncing..."; }
+        try {
+          const res = await api("/api/calendar/feeds", { method: "POST", body: JSON.stringify(formToObj(fForm)) });
+          toast(res.status || "Calendar feed added!");
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+          if (btn) { btn.disabled = false; btn.textContent = "+ Add & Sync Feed"; }
+        }
+      };
+    }
+
+    const dz = document.getElementById("ics-dropzone");
+    const inp = document.getElementById("ics-file-input");
+    const handleIcs = async (file) => {
+      if (!file) return;
+      try {
+        const content = await file.text();
+        const res = await api("/api/calendar/feeds/import-ics", {
+          method: "POST",
+          body: JSON.stringify({ content, name: file.name.replace(/\.ics$/i, "") }),
+        });
+        toast(`Imported ${res.event_count} event(s) from ${res.name}!`);
+        renderCurrentView();
+      } catch (err) {
+        toast(`ICS import failed: ${err.message}`, true);
+      }
+    };
+    if (dz && inp) {
+      dz.onclick = () => inp.click();
+      inp.onchange = () => handleIcs(inp.files[0]);
+      dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("dragover"); };
+      dz.ondragleave = () => dz.classList.remove("dragover");
+      dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("dragover"); handleIcs(e.dataTransfer.files[0]); };
+    }
+  }
+
   /* ---------- Global Delegated Events + Direct Button Binding ---------- */
   const DIRECT_BTN_SELECTOR = [
     "[data-action]",
@@ -5306,8 +5384,14 @@
     "[data-complete-upkeep]",
     "[data-appt-status]",
     "[data-cal-nav]",
+    "[data-cal-tab]",
     "[data-cal-day]",
     "[data-cal-kind]",
+    "[data-goto-import]",
+    "[data-open-importer]",
+    "[data-sync-cal-feed]",
+    "[data-toggle-cal-feed]",
+    "[data-del-cal-feed]",
     "[data-chart-setting]",
     "[data-edit-cat]",
     "[data-del-cat]",
@@ -5436,6 +5520,85 @@
       return;
     }
 
+    const gotoImp = e.target.closest("[data-goto-import]");
+    if (gotoImp) {
+      const targetId = gotoImp.dataset.gotoImport;
+      state.view = "settings";
+      state.settingsTab = "imports";
+      await renderCurrentView();
+      if (targetId) {
+        requestAnimationFrame(() => {
+          const el = document.getElementById(targetId);
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+            el.style.boxShadow = "0 0 0 2px var(--green)";
+            setTimeout(() => { el.style.boxShadow = ""; }, 1800);
+          }
+        });
+      }
+      return;
+    }
+
+    const openImp = e.target.closest("[data-open-importer]");
+    if (openImp) {
+      const kind = openImp.dataset.openImporter;
+      if (kind === "finance") { state.view = "transactions"; state.txTab = "import"; renderCurrentView(); }
+      else if (kind === "running") { state.view = "running"; state.runTab = "import"; renderCurrentView(); }
+      else if (kind === "calendar") { state.view = "calendar"; state.calTab = "feeds"; renderCurrentView(); }
+      return;
+    }
+
+    const calTabBtn = e.target.closest("[data-cal-tab]");
+    if (calTabBtn) {
+      state.calTab = calTabBtn.dataset.calTab;
+      if (state.lastData.calendar) {
+        document.getElementById("content").innerHTML = V.renderCalendar(state.lastData.calendar, state);
+        bindCalendarEvents();
+        bindDirectContentButtons();
+      } else {
+        renderCurrentView();
+      }
+      return;
+    }
+
+    const syncFeedBtn = e.target.closest("[data-sync-cal-feed]");
+    if (syncFeedBtn) {
+      const fid = syncFeedBtn.dataset.syncCalFeed;
+      syncFeedBtn.disabled = true;
+      syncFeedBtn.textContent = "↻ ...";
+      try {
+        const res = await api(`/api/calendar/feeds/${fid}/sync`, { method: "POST", body: "{}" });
+        toast(res.status || `Synced ${res.event_count} events`);
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+        syncFeedBtn.disabled = false;
+        syncFeedBtn.textContent = "↻ Sync";
+      }
+      return;
+    }
+
+    const togFeedBtn = e.target.closest("[data-toggle-cal-feed]");
+    if (togFeedBtn) {
+      const fid = Number(togFeedBtn.dataset.toggleCalFeed);
+      const fd = ((state.lastData.calendar && state.lastData.calendar.feeds) || []).find((x) => x.id === fid);
+      if (fd) {
+        await api(`/api/calendar/feeds/${fid}`, { method: "PUT", body: JSON.stringify({ ...fd, is_enabled: !fd.is_enabled }) });
+        toast(fd.is_enabled ? "Calendar hidden" : "Calendar visible");
+        renderCurrentView();
+      }
+      return;
+    }
+
+    const delFeedBtn = e.target.closest("[data-del-cal-feed]");
+    if (delFeedBtn) {
+      if (!confirm("Remove this calendar feed and its synced events?")) return;
+      await api(`/api/calendar/feeds/${delFeedBtn.dataset.delCalFeed}`, { method: "DELETE" });
+      toast("Calendar feed removed");
+      renderCurrentView();
+      return;
+    }
+
     const setTabBtn = e.target && e.target.closest ? e.target.closest("[data-settings-tab]") : null;
     if (setTabBtn) {
       e.preventDefault();
@@ -5469,6 +5632,7 @@
       else if (a === "add-shift") openShiftModal();
       else if (a === "add-disc") openDiscModal();
       else if (a === "import-udisc") openUdiscImportModal();
+      else if (a === "add-cal-feed") { state.view = "calendar"; state.calTab = "feeds"; renderCurrentView(); }
       else if (a === "add-category") openCategoryModal();
       else if (a === "add-dg-round") openDiscRoundModal();
       else if (a === "add-workout") openWorkoutModal();
@@ -6036,9 +6200,14 @@
     else openTransactionModal();
   };
   document.getElementById("btn-quick-import").onclick = () => {
-    state.view = "transactions";
-    state.txTab = "import";
-    renderCurrentView();
+    const map = { running: "imp-sec-running", disc_golf: "imp-sec-discgolf", calendar: "imp-sec-calendar" };
+    const secId = map[state.view] || "imp-sec-finance";
+    state.view = "settings";
+    state.settingsTab = "imports";
+    renderCurrentView().then(() => {
+      const el = document.getElementById(secId);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
   };
   document.getElementById("btn-theme").onclick = async () => {
     const next = state.meta.settings.theme === "light" ? "dark" : "light";

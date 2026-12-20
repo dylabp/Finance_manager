@@ -42,6 +42,7 @@ from .analytics import (
     fetch_accounts_summary,
 )
 from .changelog import CHANGELOG
+from .ical import fetch_ics_url, normalize_feed_url, parse_ics_events
 from .udisc import parse_udisc_csv
 from .db import (
     ACCOUNT_TYPES,
@@ -401,6 +402,11 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/calendar":
                     self._send_json(compute_calendar(conn, year=_to_int(qs.get("year")), month=_to_int(qs.get("month"))))
+                    return
+
+                if path == "/api/calendar/feeds":
+                    rows = [dict(r) for r in conn.execute("SELECT * FROM calendar_feeds ORDER BY name ASC").fetchall()]
+                    self._send_json({"feeds": rows})
                     return
 
                 if path == "/api/disc-golf":
@@ -956,6 +962,153 @@ class PulseHandler(BaseHTTPRequestHandler):
                         imported += 1
                     conn.commit()
                     self._send_json({"ok": True, "imported_rounds": imported, "skipped_duplicates": skipped}, 201)
+                    return
+
+                if path == "/api/calendar/feeds":
+                    name = (body.get("name") or "").strip()
+                    provider = (body.get("provider") or "ical").strip().lower()
+                    url = normalize_feed_url(body.get("feed_url") or "")
+                    color = body.get("color_hex") or "#38bdf8"
+                    if not name:
+                        self._send_error("Calendar feed name is required")
+                        return
+                    if not url:
+                        self._send_error("Feed URL (iCloud / Google / Outlook / .ics link) is required")
+                        return
+                    cur = conn.execute(
+                        "INSERT INTO calendar_feeds (name, provider, feed_url, color_hex, is_enabled) VALUES (?, ?, ?, ?, 1)",
+                        (name, provider, url, color),
+                    )
+                    fid = cur.lastrowid
+                    conn.commit()
+                    sync_msg = "Added feed"
+                    ev_cnt = 0
+                    if body.get("sync_now", True):
+                        try:
+                            ics_txt = fetch_ics_url(url)
+                            parsed = parse_ics_events(ics_txt)
+                            conn.execute("DELETE FROM external_events WHERE feed_id=?", (fid,))
+                            for ev in parsed["events"]:
+                                conn.execute(
+                                    """INSERT OR IGNORE INTO external_events (
+                                        feed_id, uid, title, start_date, end_date, start_time, end_time,
+                                        is_all_day, location, description, color_hex, provider
+                                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                    (fid, ev["uid"], ev["title"], ev["start_date"], ev["end_date"], ev["start_time"], ev["end_time"], ev["is_all_day"], ev["location"], ev["description"], color, provider),
+                                )
+                            ev_cnt = len(parsed["events"])
+                            sync_msg = f"Synced {ev_cnt} event(s)"
+                            conn.execute(
+                                "UPDATE calendar_feeds SET last_synced_at=datetime('now'), last_status=?, event_count=? WHERE id=?",
+                                (sync_msg, ev_cnt, fid),
+                            )
+                            conn.commit()
+                        except Exception as exc:
+                            sync_msg = f"Saved, sync pending: {exc}"
+                            conn.execute("UPDATE calendar_feeds SET last_status=? WHERE id=?", (sync_msg[:200], fid))
+                            conn.commit()
+                    self._send_json({"ok": True, "id": fid, "event_count": ev_cnt, "status": sync_msg}, 201)
+                    return
+
+                if path == "/api/calendar/feeds/import-ics":
+                    content = body.get("content") or ""
+                    if not content.strip():
+                        self._send_error("ICS file content is empty")
+                        return
+                    try:
+                        parsed = parse_ics_events(content)
+                    except Exception as exc:
+                        self._send_error(f"Could not parse .ics file: {exc}", 400)
+                        return
+                    name = (body.get("name") or parsed.get("calendar_name") or "Imported .ics Calendar").strip()
+                    provider = (body.get("provider") or "ics_file").strip().lower()
+                    color = body.get("color_hex") or "#38bdf8"
+                    cur = conn.execute(
+                        "INSERT INTO calendar_feeds (name, provider, feed_url, color_hex, is_enabled, last_synced_at, last_status, event_count) VALUES (?, ?, '', ?, 1, datetime('now'), ?, ?)",
+                        (name, provider, color, f"Imported {len(parsed['events'])} event(s) from file", len(parsed["events"])),
+                    )
+                    fid = cur.lastrowid
+                    for ev in parsed["events"]:
+                        conn.execute(
+                            """INSERT OR IGNORE INTO external_events (
+                                feed_id, uid, title, start_date, end_date, start_time, end_time,
+                                is_all_day, location, description, color_hex, provider
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                            (fid, ev["uid"], ev["title"], ev["start_date"], ev["end_date"], ev["start_time"], ev["end_time"], ev["is_all_day"], ev["location"], ev["description"], color, provider),
+                        )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": fid, "name": name, "event_count": len(parsed["events"])}, 201)
+                    return
+
+                m_sync = re.fullmatch(r"/api/calendar/feeds/(\d+)/sync", path)
+                if m_sync:
+                    fid = int(m_sync.group(1))
+                    row = conn.execute("SELECT * FROM calendar_feeds WHERE id=?", (fid,)).fetchone()
+                    if not row:
+                        self._send_error("Feed not found", 404)
+                        return
+                    feed = dict(row)
+                    if not feed.get("feed_url"):
+                        self._send_error("File-imported calendars have no URL to re-sync; upload a newer .ics file instead.", 400)
+                        return
+                    try:
+                        ics_txt = fetch_ics_url(feed["feed_url"])
+                        parsed = parse_ics_events(ics_txt)
+                        conn.execute("DELETE FROM external_events WHERE feed_id=?", (fid,))
+                        for ev in parsed["events"]:
+                            conn.execute(
+                                """INSERT OR IGNORE INTO external_events (
+                                    feed_id, uid, title, start_date, end_date, start_time, end_time,
+                                    is_all_day, location, description, color_hex, provider
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                (fid, ev["uid"], ev["title"], ev["start_date"], ev["end_date"], ev["start_time"], ev["end_time"], ev["is_all_day"], ev["location"], ev["description"], feed["color_hex"], feed["provider"]),
+                            )
+                        msg = f"Synced {len(parsed['events'])} event(s)"
+                        conn.execute(
+                            "UPDATE calendar_feeds SET last_synced_at=datetime('now'), last_status=?, event_count=? WHERE id=?",
+                            (msg, len(parsed["events"]), fid),
+                        )
+                        conn.commit()
+                        self._send_json({"ok": True, "event_count": len(parsed["events"]), "status": msg})
+                    except Exception as exc:
+                        err_msg = f"Sync error: {exc}"[:200]
+                        conn.execute("UPDATE calendar_feeds SET last_status=? WHERE id=?", (err_msg, fid))
+                        conn.commit()
+                        self._send_error(err_msg, 502)
+                    return
+
+                if path == "/api/calendar/feeds/sync-all":
+                    rows = conn.execute("SELECT * FROM calendar_feeds WHERE is_enabled=1 AND feed_url != ''").fetchall()
+                    synced = failed = total_ev = 0
+                    errors = []
+                    for r in rows:
+                        feed = dict(r)
+                        try:
+                            ics_txt = fetch_ics_url(feed["feed_url"])
+                            parsed = parse_ics_events(ics_txt)
+                            conn.execute("DELETE FROM external_events WHERE feed_id=?", (feed["id"],))
+                            for ev in parsed["events"]:
+                                conn.execute(
+                                    """INSERT OR IGNORE INTO external_events (
+                                        feed_id, uid, title, start_date, end_date, start_time, end_time,
+                                        is_all_day, location, description, color_hex, provider
+                                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                    (feed["id"], ev["uid"], ev["title"], ev["start_date"], ev["end_date"], ev["start_time"], ev["end_time"], ev["is_all_day"], ev["location"], ev["description"], feed["color_hex"], feed["provider"]),
+                                )
+                            cnt = len(parsed["events"])
+                            conn.execute(
+                                "UPDATE calendar_feeds SET last_synced_at=datetime('now'), last_status=?, event_count=? WHERE id=?",
+                                (f"Synced {cnt} event(s)", cnt, feed["id"]),
+                            )
+                            synced += 1
+                            total_ev += cnt
+                        except Exception as exc:
+                            failed += 1
+                            em = f"{feed['name']}: {exc}"[:160]
+                            errors.append(em)
+                            conn.execute("UPDATE calendar_feeds SET last_status=? WHERE id=?", (f"Sync error: {exc}"[:200], feed["id"]))
+                    conn.commit()
+                    self._send_json({"ok": True, "synced_feeds": synced, "failed_feeds": failed, "total_events": total_ev, "errors": errors})
                     return
 
                 if path == "/api/personal-bests":
@@ -2471,6 +2624,29 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                m = re.fullmatch(r"/api/calendar/feeds/(\d+)", path)
+                if m:
+                    fid = int(m.group(1))
+                    row = conn.execute("SELECT * FROM calendar_feeds WHERE id=?", (fid,)).fetchone()
+                    if not row:
+                        self._send_error("Feed not found", 404)
+                        return
+                    cur_f = dict(row)
+                    conn.execute(
+                        "UPDATE calendar_feeds SET name=?, provider=?, feed_url=?, color_hex=?, is_enabled=? WHERE id=?",
+                        (
+                            (body.get("name") or cur_f["name"]).strip(),
+                            (body.get("provider") or cur_f["provider"]).strip().lower(),
+                            normalize_feed_url(body.get("feed_url") if "feed_url" in body else cur_f["feed_url"]),
+                            body.get("color_hex") or cur_f["color_hex"],
+                            1 if (body.get("is_enabled") if "is_enabled" in body else cur_f["is_enabled"]) in (True, 1, "1", "true", "on") else 0,
+                            fid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m = re.fullmatch(r"/api/disc-golf/discs/(\d+)", path)
                 if m:
                     did = int(m.group(1))
@@ -2910,6 +3086,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/disc-golf/discs/(\d+)", "disc_golf_discs"),
                     (r"/api/disc-golf/rounds/(\d+)", "disc_golf_rounds"),
                     (r"/api/personal-bests/(\d+)", "personal_best_overrides"),
+                    (r"/api/calendar/feeds/(\d+)", "calendar_feeds"),
                     (r"/api/wellness/workouts/(\d+)", "wellness_workouts"),
                     (r"/api/wellness/daily/(\d+)", "wellness_daily"),
                     (r"/api/running/runs/(\d+)", "runs"),

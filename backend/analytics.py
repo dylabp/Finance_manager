@@ -2140,6 +2140,50 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
         for r in conn.execute("SELECT date, bureau, score FROM credit_scores WHERE date BETWEEN ? AND ?", (start_s, end_s)).fetchall():
             _add(r["date"], "credit", f"Credit ({r['bureau'].title()}): {r['score']}", "#38bdf8", "Score snapshot", "credit")
 
+    # 15. External Synced Calendars (iCloud, Google, Outlook, Canvas, .ics)
+    feeds = [dict(r) for r in conn.execute("SELECT * FROM calendar_feeds ORDER BY name ASC").fetchall()]
+    enabled_feed_ids = {f["id"]: f for f in feeds if f.get("is_enabled")}
+    if enabled_feed_ids:
+        placeholders = ",".join("?" * len(enabled_feed_ids))
+        ext_rows = conn.execute(
+            f"""SELECT * FROM external_events
+            WHERE feed_id IN ({placeholders})
+              AND ((start_date BETWEEN ? AND ?) OR (end_date BETWEEN ? AND ?))
+            ORDER BY start_date ASC, start_time ASC""",
+            (*enabled_feed_ids.keys(), start_s, end_s, start_s, end_s),
+        ).fetchall()
+        for er in ext_rows:
+            finfo = enabled_feed_ids.get(er["feed_id"], {})
+            d_cur = max(month_start_d, _parse_date(er["start_date"]))
+            d_end = min(month_end_d, _parse_date(er["end_date"] or er["start_date"]))
+            sub_parts = [finfo.get("name") or (er["provider"] or "iCal").title()]
+            if er["start_time"]:
+                sub_parts.append(er["start_time"] + (f"–{er['end_time']}" if er["end_time"] else ""))
+            if er["location"]:
+                sub_parts.append(er["location"])
+            span_guard = 0
+            while d_cur <= d_end and span_guard < 32:
+                _add(d_cur.isoformat(), "external", er["title"], er["color_hex"] or finfo.get("color_hex") or "#38bdf8", " • ".join(sub_parts), "calendar")
+                d_cur += dt.timedelta(days=1)
+                span_guard += 1
+
+    # Upcoming 30-day agenda (all enabled sources including synced calendars)
+    agenda_end_s = (today + dt.timedelta(days=30)).isoformat()
+    agenda_items: list[dict[str, Any]] = []
+    for ev in events:
+        if today.isoformat() <= ev["date"] <= agenda_end_s:
+            agenda_items.append(ev)
+    if enabled_feed_ids and month_end_d.isoformat() < agenda_end_s:
+        placeholders = ",".join("?" * len(enabled_feed_ids))
+        for er in conn.execute(
+            f"SELECT * FROM external_events WHERE feed_id IN ({placeholders}) AND start_date > ? AND start_date <= ? ORDER BY start_date ASC, start_time ASC",
+            (*enabled_feed_ids.keys(), month_end_d.isoformat(), agenda_end_s),
+        ).fetchall():
+            finfo = enabled_feed_ids.get(er["feed_id"], {})
+            sub = (finfo.get("name") or (er["provider"] or "iCal").title()) + (f" • {er['start_time']}" if er["start_time"] else "")
+            agenda_items.append({"date": er["start_date"], "kind": "external", "title": er["title"], "color": er["color_hex"] or "#38bdf8", "subtitle": sub, "nav": "calendar"})
+    agenda_items.sort(key=lambda e: (e["date"], e["kind"], e["title"]))
+
     events.sort(key=lambda e: (e["date"], e["kind"], e["title"]))
 
     by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -2156,6 +2200,8 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
         "days_in_month": last_day,
         "today": today.isoformat(),
         "events": events,
+        "agenda": agenda_items[:120],
+        "feeds": feeds,
         "by_day": dict(by_day),
         "counts_by_kind": dict(counts_by_kind),
         "total_events": len(events),
@@ -3616,12 +3662,33 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
             elif d == tomorrow_s:
                 assign_tomorrow.append(a)
 
-    # Appointments today or next 3d
+    # Appointments today or next 3d + synced external calendar events (iCloud / Google / .ics)
     appts = []
     if "schedule" not in disabled:
         for ap in compute_schedule(conn)["upcoming_appointments"]:
             if today_s <= ap["date"] <= plus3_s:
                 appts.append(ap)
+    ext_today = [
+        dict(r)
+        for r in conn.execute(
+            """SELECT e.*, f.name AS feed_name FROM external_events e
+            JOIN calendar_feeds f ON e.feed_id = f.id
+            WHERE f.is_enabled = 1 AND e.start_date <= ? AND e.end_date >= ?
+            ORDER BY e.is_all_day DESC, e.start_time ASC""",
+            (today_s, today_s),
+        ).fetchall()
+    ]
+    for ex in ext_today:
+        appts.append({
+            "id": ex["id"],
+            "title": ex["title"],
+            "date": ex["start_date"],
+            "time": ex["start_time"] or "All day",
+            "location": ex["location"] or ex["feed_name"],
+            "days_until": 0,
+            "is_external": True,
+            "color": ex["color_hex"] or "#38bdf8",
+        })
 
     # Upkeep due/overdue
     upkeep_due = []
