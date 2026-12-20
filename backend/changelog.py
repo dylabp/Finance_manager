@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "2.0.B-beta",
+        "date": "2026-12-20",
+        "channel": "beta",
+        "title": "[BETA] Simplified Accessible Mode & Full UI Clutter / Chrome Customizer",
+        "highlights": [
+            "Added a 4th global depth mode — 'Simple' (alongside Basic, Advanced & Analyst): larger readable typography, generous spacing, 44px+ accessible touch targets, high-contrast clarity, calm plain-English page hints, and optional chart hiding.",
+            "Added dedicated Settings → Customize UI tab giving you complete control over how cluttered or uncluttered LifeLedger looks.",
+            "Toggle individual depth modes (Simple, Basic, Advanced, Analyst) ON/OFF independently with automatic safety fallback so at least one mode always stays active.",
+            "Individually show/hide topbar buttons (Mode Switcher, Themes 🎨, Theme Cycle ◐, Import, + Add Entry, Page Subtitle) and sidebar chrome (Section Headers, Zone Labels, Footer Backup Button, Privacy Note, Simple Mode Greeting).",
+            "Added Accessibility & Readability controls: Font Scale slider (90%–130%), High-Contrast Focus Rings, Reduce Motion, Simple Plain-English Hints, and Hide Charts in Simple Mode.",
+            "Added 4 one-click UI Presets: Ultra Clean, Balanced, Power User / Max Info, and Accessible / Simple.",
+        ],
+    },
+    {
         "version": "2.0.A-beta",
         "date": "2026-12-20",
         "channel": "beta",

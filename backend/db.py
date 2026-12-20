@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "2.0.A-beta"
+APP_VERSION = "2.0.B-beta"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -138,6 +138,26 @@ DEFAULT_SETTINGS = {
     "theme_density": "normal",
     "layout_mode": "sidebar",
     "simple_hidden_apps": "",
+    "mode_show_simple": "true",
+    "mode_show_basic": "true",
+    "mode_show_advanced": "true",
+    "mode_show_analyst": "true",
+    "ui_show_mode_toggle": "true",
+    "ui_show_themes_btn": "true",
+    "ui_show_theme_cycle_btn": "true",
+    "ui_show_import_btn": "true",
+    "ui_show_add_btn": "true",
+    "ui_show_subtitle": "true",
+    "ui_show_nav_sections": "true",
+    "ui_show_nav_zones": "true",
+    "ui_show_footer_backup": "true",
+    "ui_show_footer_privacy": "true",
+    "ui_show_simple_greeting": "true",
+    "ui_font_scale": "100",
+    "ui_high_contrast_focus": "false",
+    "ui_reduce_motion": "false",
+    "ui_simple_hints": "true",
+    "ui_simple_hide_charts": "false",
     "date_format": "YYYY-MM-DD",
     "disabled_sections": "",
     "is_demo_active": "false",

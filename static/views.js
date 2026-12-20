@@ -2031,6 +2031,7 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "general" ? "active" : ""}" data-settings-tab="general">General &amp; Hub</button>
             <button type="button" class="subtab-btn ${tab === "themes" ? "active" : ""}" data-settings-tab="themes">🎨 Themes</button>
             <button type="button" class="subtab-btn ${tab === "layouts" ? "active" : ""}" data-settings-tab="layouts">🧩 Layouts</button>
+            <button type="button" class="subtab-btn ${tab === "customize" ? "active" : ""}" data-settings-tab="customize">🎛 Customize UI</button>
             <button type="button" class="subtab-btn ${tab === "sections" ? "active" : ""}" data-settings-tab="sections">Sections</button>
             <button type="button" class="subtab-btn ${tab === "categories" ? "active" : ""}" data-settings-tab="categories">Categories</button>
             <button type="button" class="subtab-btn ${tab === "graphs" ? "active" : ""}" data-settings-tab="graphs">Graphs</button>
@@ -2047,7 +2048,7 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
             <button type="button" class="subtab-btn ${tab === "developer" ? "active" : ""}" data-settings-tab="developer">Developer Mode</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "2.0.A-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "2.0.B-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
         </div>
       </div>
 
@@ -2234,6 +2235,115 @@ window.PulseViews = (function () {
             <div><strong>Tip:</strong> Try <strong>Simplified / Kid Mode</strong> for friends, parents, or quick mobile-like checks — it replaces the sidebar with big colorful iPhone-style app tiles and puts a huge <strong>← Home Apps</strong> button at the top left of every screen.</div>
           </div>
         </div>
+        `;
+          })()
+          : tab === "customize"
+          ? (() => {
+            const on = (k, def = true) => (def ? settings[k] !== "false" : settings[k] === "true");
+            const scale = String(settings.ui_font_scale || "100");
+            const modeCards = [
+              ["mode_show_simple", "simple", "Simple Mode", "Largest readable text, big 44px+ buttons, calm plain-English hints & zero clutter."],
+              ["mode_show_basic", "basic", "Basic Mode", "Everyday balanced view for quick tracking without overwhelming tables."],
+              ["mode_show_advanced", "advanced", "Advanced Mode", "Full metrics, deeper fields, granular filters & advanced form controls."],
+              ["mode_show_analyst", "analyst", "Analyst Mode", "Every chart, ratio, projection & data-analyst telemetry panel enabled."],
+            ];
+            const topbarToggles = [
+              ["ui_show_mode_toggle", "Show Mode Switcher (Simple / Basic / Advanced / Analyst)"],
+              ["ui_show_themes_btn", "Show Quick Themes Button (🎨)"],
+              ["ui_show_theme_cycle_btn", "Show Theme Cycle Button (◐)"],
+              ["ui_show_import_btn", "Show Quick Import Button (⇪ Import)"],
+              ["ui_show_add_btn", "Show Primary Action Button (+ Add Entry)"],
+              ["ui_show_subtitle", "Show Page Subtitle Under Header Title"],
+            ];
+            const chromeToggles = [
+              ["ui_show_nav_sections", "Show Sidebar Section Headers (Finance, School, System…)"],
+              ["ui_show_nav_zones", "Show Sidebar Zone Dividers (Finance & Wealth / School & Life)"],
+              ["ui_show_footer_backup", "Show Sidebar Export Backup (.json) Button"],
+              ["ui_show_footer_privacy", "Show Local-Only SQLite Privacy Footer Note"],
+              ["ui_show_simple_greeting", "Show Greeting Header on Simple Mode Home Grid"],
+            ];
+            return `
+        <div class="card mb-16" style="border-left:4px solid var(--green)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🎛 Clutter &amp; Accessibility Presets <span class="beta-pill">v2.0</span></div>
+              <div class="card-subtitle">Instantly tune LifeLedger from ultra-minimalist and accessible to full power-user density</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-customize">↺ Reset Defaults</button>
+          </div>
+          <div class="clutter-preset-grid">
+            <button type="button" class="clutter-preset-card" data-clutter-preset="accessible">
+              <strong>♿ Accessible / Simple</strong>
+              <span class="muted" style="font-size:11.5px">Enables Simple mode, 115% text, high-contrast focus rings, reduce motion &amp; calm UI.</span>
+            </button>
+            <button type="button" class="clutter-preset-card" data-clutter-preset="minimal">
+              <strong>🧼 Ultra Clean</strong>
+              <span class="muted" style="font-size:11.5px">Hides subtitles, extra toolbar icons, sidebar labels &amp; footer clutter.</span>
+            </button>
+            <button type="button" class="clutter-preset-card" data-clutter-preset="balanced">
+              <strong>⚖️ Balanced (Default)</strong>
+              <span class="muted" style="font-size:11.5px">All 4 modes, standard spacing, helpful topbar actions &amp; clean hierarchy.</span>
+            </button>
+            <button type="button" class="clutter-preset-card" data-clutter-preset="power">
+              <strong>🚀 Power User / Max Info</strong>
+              <span class="muted" style="font-size:11.5px">Every button, label &amp; metric visible in compact Analyst density.</span>
+            </button>
+          </div>
+        </div>
+
+        <form id="customize-ui-form">
+          <div class="card mb-16">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Visible Depth Modes (Topbar Switcher)</div>
+                <div class="card-subtitle">Turn off any modes you don't use — at least one mode always stays active</div>
+              </div>
+            </div>
+            <div class="grid g-2">
+              ${modeCards.map(([k, mid, lbl, desc]) => `
+                <label class="mode-toggle-card">
+                  <input type="checkbox" name="${k}" data-mode-toggle-key="${mid}" ${on(k, true) ? "checked" : ""} />
+                  <div>
+                    <div style="font-weight:700;font-size:13.5px">${esc(lbl)} ${state.mode === mid ? `<span class="badge badge-green" style="font-size:9px;margin-left:4px">Current</span>` : ""}</div>
+                    <div class="muted" style="font-size:11.5px;margin-top:2px">${esc(desc)}</div>
+                  </div>
+                </label>
+              `).join("")}
+            </div>
+          </div>
+
+          <div class="grid g-2 mb-16">
+            <div class="card">
+              <div class="card-header"><div class="card-title">Topbar &amp; Header Controls</div></div>
+              <div style="display:grid;gap:10px">
+                ${topbarToggles.map(([k, lbl]) => `<label class="checkbox-row"><input type="checkbox" name="${k}" ${on(k, true) ? "checked" : ""} /> ${esc(lbl)}</label>`).join("")}
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><div class="card-title">Sidebar &amp; Shell Chrome</div></div>
+              <div style="display:grid;gap:10px">
+                ${chromeToggles.map(([k, lbl]) => `<label class="checkbox-row"><input type="checkbox" name="${k}" ${on(k, true) ? "checked" : ""} /> ${esc(lbl)}</label>`).join("")}
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">Accessibility &amp; Simple Mode Options</div></div>
+            <div class="grid g-2" style="align-items:center">
+              <div class="form-field">
+                <label>Global Text Size / Scale: <strong id="lbl-font-scale">${esc(scale)}%</strong></label>
+                <input type="range" min="90" max="130" step="5" name="ui_font_scale" id="rng-font-scale" value="${esc(scale)}" />
+              </div>
+              <div style="display:grid;gap:9px">
+                <label class="checkbox-row"><input type="checkbox" name="ui_high_contrast_focus" ${on("ui_high_contrast_focus", false) ? "checked" : ""} /> High-contrast keyboard focus outlines</label>
+                <label class="checkbox-row"><input type="checkbox" name="ui_reduce_motion" ${on("ui_reduce_motion", false) ? "checked" : ""} /> Reduce motion &amp; blinking animations</label>
+                <label class="checkbox-row"><input type="checkbox" name="ui_simple_hints" ${on("ui_simple_hints", true) ? "checked" : ""} /> Show plain-English helper banners in Simple Mode</label>
+                <label class="checkbox-row"><input type="checkbox" name="ui_simple_hide_charts" ${on("ui_simple_hide_charts", false) ? "checked" : ""} /> Hide charts in Simple Mode for ultra-clean text</label>
+              </div>
+            </div>
+          </div>
+        </form>
         `;
           })()
           : tab === "notifications"
@@ -3272,7 +3382,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.0.A-beta")} (schema v${esc(diag.schema_version || 16)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.0.B-beta")} (schema v${esc(diag.schema_version || 16)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -3364,7 +3474,7 @@ window.PulseViews = (function () {
               <div class="card-title">🧪 Developer Mode &amp; Feature Testing Lab</div>
               <div class="card-subtitle">Quick one-click tools to test notifications, autostart, previews, backups &amp; live backend health — safe to run anytime</div>
             </div>
-            <span class="badge badge-blue">v${esc(diag.app_version || "2.0.A-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
+            <span class="badge badge-blue">v${esc(diag.app_version || "2.0.B-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
           </div>
           <div class="grid g-2">
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px">
@@ -7146,6 +7256,31 @@ window.PulseViews = (function () {
   function renderModuleModeStrip(view, data, state) {
     const mode = (state && state.mode) || "basic";
     if (!data || mode === "basic") return "";
+    if (mode === "simple") {
+      const hints = {
+        running: "Track your runs, miles, and personal bests here. Tap + Add Entry whenever you finish a run.",
+        disc_golf: "Log your disc golf rounds and discs in your bag — green means under par!",
+        wellness: "Check your daily steps, workouts, sleep, and mood at a glance.",
+        spark: "Keep track of weekly Walmart Spark pay, tips, and tax-deductible miles.",
+        paystubs: "Record your paychecks from each job to see how much you bring home.",
+        taxes: "See your estimated taxes and key filing dates in plain numbers.",
+        school: "Track your classes, tuition costs, scholarships, and loans by semester.",
+        assignments: "Check off your upcoming homework and projects as you finish them.",
+        vehicles: "Keep an eye on your car's mileage, oil changes, and service history.",
+        schedule: "Keep track of appointments and repeating home or license reminders.",
+        notes: "Jot down quick notes organized into folders.",
+        subscriptions: "See recurring bills and subscriptions before they charge your account.",
+        credit: "Log your credit scores over time to watch them climb.",
+        investments: "Track your savings, IRA, and stock investments simply.",
+        goals: "Watch your progress toward things you are saving for.",
+        accounts: "See all your bank balances, cards, and loans in one clean list.",
+        transactions: "Review money coming in and going out.",
+        reminders: "Check off your to-do list for today and upcoming days.",
+      };
+      const txt = hints[view];
+      if (!txt) return "";
+      return `<div class="mode-strip simple-hint-strip"><span class="simple-hint-icon">💡</span><span>${esc(txt)}</span></div>`;
+    }
     const isAnalyst = mode === "analyst";
     const stat = (k, v, cls = "") => `<div class="analyst-stat"><div class="k">${esc(k)}</div><div class="v ${cls}">${esc(v)}</div></div>`;
     const wrap = (title, stats, extra = "") => `

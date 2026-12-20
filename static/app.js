@@ -103,7 +103,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to Beta 2.0.A"],
+    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to Beta 2.0.B"],
   };
 
   async function api(url, opts = {}) {
@@ -312,6 +312,29 @@
     root.style.setProperty("--radius-sm", `${Math.max(2, Math.round(cardRadius * 0.65))}px`);
     root.style.setProperty("--ui-blur", `${uiBlur}px`);
 
+    // UI Clutter, Chrome & Accessibility attributes (v2.0.B-beta)
+    const fScale = Math.max(90, Math.min(130, Number(s.ui_font_scale || 100))) / 100;
+    root.style.setProperty("--ui-font-scale", String(fScale));
+    const attrBool = (attr, key, defTrue = true) => {
+      const val = defTrue ? s[key] !== "false" : s[key] === "true";
+      root.setAttribute(attr, val ? "true" : "false");
+    };
+    attrBool("data-show-mode-toggle", "ui_show_mode_toggle", true);
+    attrBool("data-show-themes-btn", "ui_show_themes_btn", true);
+    attrBool("data-show-theme-cycle", "ui_show_theme_cycle_btn", true);
+    attrBool("data-show-import-btn", "ui_show_import_btn", true);
+    attrBool("data-show-add-btn", "ui_show_add_btn", true);
+    attrBool("data-show-subtitle", "ui_show_subtitle", true);
+    attrBool("data-show-nav-sections", "ui_show_nav_sections", true);
+    attrBool("data-show-nav-zones", "ui_show_nav_zones", true);
+    attrBool("data-show-footer-backup", "ui_show_footer_backup", true);
+    attrBool("data-show-footer-privacy", "ui_show_footer_privacy", true);
+    attrBool("data-show-simple-greeting", "ui_show_simple_greeting", true);
+    attrBool("data-high-contrast-focus", "ui_high_contrast_focus", false);
+    attrBool("data-reduce-motion", "ui_reduce_motion", false);
+    attrBool("data-simple-hints", "ui_simple_hints", true);
+    attrBool("data-simple-hide-charts", "ui_simple_hide_charts", false);
+
     if (theme === "custom") {
       const bg = /^#[0-9a-f]{6}$/i.test(s.theme_custom_bg || "") ? s.theme_custom_bg : "#0b0f14";
       const surf = /^#[0-9a-f]{6}$/i.test(s.theme_custom_surface || "") ? s.theme_custom_surface : "#141a22";
@@ -443,8 +466,25 @@
         (c.dataset.view === "running" && state.view === "running" && c.dataset.subtab === state.runTab);
       c.classList.toggle("active", subMatch);
     });
-    document.querySelectorAll(".mode-btn").forEach((b) => {
-      b.classList.toggle("active", b.dataset.mode === state.mode);
+    // Show/hide individual depth modes & ensure active mode is always enabled (v2.0.B-beta)
+    const modeKeys = {
+      simple: state.meta.settings.mode_show_simple !== "false",
+      basic: state.meta.settings.mode_show_basic !== "false",
+      advanced: state.meta.settings.mode_show_advanced !== "false",
+      analyst: state.meta.settings.mode_show_analyst !== "false",
+    };
+    const enabledModes = Object.keys(modeKeys).filter((k) => modeKeys[k]);
+    if (!enabledModes.length) {
+      modeKeys.basic = true;
+      enabledModes.push("basic");
+    }
+    if (!enabledModes.includes(state.mode)) {
+      state.mode = enabledModes[0];
+    }
+    document.querySelectorAll(".mode-btn[data-mode]").forEach((b) => {
+      const m = b.dataset.mode;
+      b.classList.toggle("hidden", !modeKeys[m]);
+      b.classList.toggle("active", m === state.mode);
     });
     const tDef = TITLES[state.view] || ["LifeLedger", () => ""];
     const inSimpleHome = (state.meta.settings.layout_mode || "sidebar") === "simple" && state.simpleHome;
@@ -6076,6 +6116,94 @@
         updateChrome();
         toast("Simple Mode Home opened!");
       };
+    }
+
+    // Customize UI & Accessibility controls (v2.0.B-beta)
+    const CLUTTER_PRESETS = {
+      accessible: {
+        mode: "simple",
+        mode_show_simple: "true", mode_show_basic: "true", mode_show_advanced: "false", mode_show_analyst: "false",
+        ui_show_mode_toggle: "true", ui_show_themes_btn: "false", ui_show_theme_cycle_btn: "false",
+        ui_show_import_btn: "false", ui_show_add_btn: "true", ui_show_subtitle: "true",
+        ui_show_nav_sections: "false", ui_show_nav_zones: "false", ui_show_footer_backup: "false", ui_show_footer_privacy: "false",
+        ui_show_simple_greeting: "true", ui_font_scale: "115", ui_high_contrast_focus: "true",
+        ui_reduce_motion: "true", ui_simple_hints: "true", ui_simple_hide_charts: "false", theme_density: "cozy",
+      },
+      minimal: {
+        mode: "basic",
+        mode_show_simple: "true", mode_show_basic: "true", mode_show_advanced: "false", mode_show_analyst: "false",
+        ui_show_mode_toggle: "false", ui_show_themes_btn: "true", ui_show_theme_cycle_btn: "false",
+        ui_show_import_btn: "false", ui_show_add_btn: "true", ui_show_subtitle: "false",
+        ui_show_nav_sections: "false", ui_show_nav_zones: "false", ui_show_footer_backup: "false", ui_show_footer_privacy: "false",
+        ui_show_simple_greeting: "false", ui_font_scale: "100", ui_high_contrast_focus: "false",
+        ui_reduce_motion: "false", ui_simple_hints: "false", ui_simple_hide_charts: "false", theme_density: "normal",
+      },
+      balanced: {
+        mode_show_simple: "true", mode_show_basic: "true", mode_show_advanced: "true", mode_show_analyst: "true",
+        ui_show_mode_toggle: "true", ui_show_themes_btn: "true", ui_show_theme_cycle_btn: "true",
+        ui_show_import_btn: "true", ui_show_add_btn: "true", ui_show_subtitle: "true",
+        ui_show_nav_sections: "true", ui_show_nav_zones: "true", ui_show_footer_backup: "true", ui_show_footer_privacy: "true",
+        ui_show_simple_greeting: "true", ui_font_scale: "100", ui_high_contrast_focus: "false",
+        ui_reduce_motion: "false", ui_simple_hints: "true", ui_simple_hide_charts: "false", theme_density: "normal",
+      },
+      power: {
+        mode: "analyst",
+        mode_show_simple: "true", mode_show_basic: "true", mode_show_advanced: "true", mode_show_analyst: "true",
+        ui_show_mode_toggle: "true", ui_show_themes_btn: "true", ui_show_theme_cycle_btn: "true",
+        ui_show_import_btn: "true", ui_show_add_btn: "true", ui_show_subtitle: "true",
+        ui_show_nav_sections: "true", ui_show_nav_zones: "true", ui_show_footer_backup: "true", ui_show_footer_privacy: "true",
+        ui_show_simple_greeting: "true", ui_font_scale: "95", ui_high_contrast_focus: "false",
+        ui_reduce_motion: "false", ui_simple_hints: "false", ui_simple_hide_charts: "false", theme_density: "compact",
+      },
+    };
+    document.querySelectorAll("[data-clutter-preset]").forEach((btn) => {
+      btn.onclick = async () => {
+        const p = CLUTTER_PRESETS[btn.dataset.clutterPreset];
+        if (!p) return;
+        if (p.mode) state.mode = p.mode;
+        await saveThemePrefs(p);
+        updateChrome();
+        rerenderSettingsCached();
+        toast(`Applied "${btn.querySelector("strong")?.textContent || btn.dataset.clutterPreset}" preset!`);
+      };
+    });
+    const resetCustBtn = document.getElementById("btn-reset-customize");
+    if (resetCustBtn) {
+      resetCustBtn.onclick = async () => {
+        await saveThemePrefs(CLUTTER_PRESETS.balanced);
+        updateChrome();
+        rerenderSettingsCached();
+        toast("UI customization reset to Balanced defaults.");
+      };
+    }
+    const custForm = document.getElementById("customize-ui-form");
+    if (custForm) {
+      custForm.querySelectorAll('input[type="checkbox"]').forEach((chk) => {
+        chk.onchange = async () => {
+          // Guard: prevent disabling ALL 4 depth modes
+          if (chk.dataset.modeToggleKey && !chk.checked) {
+            const others = [...custForm.querySelectorAll("input[data-mode-toggle-key]")].filter((c) => c !== chk && c.checked);
+            if (!others.length) {
+              chk.checked = true;
+              toast("Keep at least one depth mode enabled!", true);
+              return;
+            }
+          }
+          await saveThemePrefs({ [chk.name]: chk.checked ? "true" : "false" });
+          updateChrome();
+          if (chk.dataset.modeToggleKey) rerenderSettingsCached();
+        };
+      });
+      const scaleRng = document.getElementById("rng-font-scale");
+      if (scaleRng) {
+        scaleRng.oninput = () => {
+          const lbl = document.getElementById("lbl-font-scale");
+          if (lbl) lbl.textContent = `${scaleRng.value}%`;
+          state.meta.settings.ui_font_scale = scaleRng.value;
+          applyThemeAndLayout(state.meta.settings);
+        };
+        scaleRng.onchange = () => saveThemePrefs({ ui_font_scale: scaleRng.value });
+      }
     }
 
     const devNotifTest = document.getElementById("btn-dev-notif-test");
