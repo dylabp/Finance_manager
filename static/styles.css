@@ -2722,6 +2722,9 @@ html[data-btn-shape="squircle"] .icon-btn { border-radius: 12px; }
 
 /* --- Topbar Navigation Ribbon (layout=topbar) --- */
 .topbar-nav {
+  position: sticky;
+  top: 63px;
+  z-index: 28;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2754,6 +2757,8 @@ html[data-btn-shape="squircle"] .icon-btn { border-radius: 12px; }
 html[data-layout="topbar"] .sidebar { display: none; }
 html[data-layout="topbar"] .topbar-nav { display: flex !important; }
 html[data-layout="topbar"] .content { max-width: 1560px; }
+html[data-layout="topbar"] .settings-nav { top: 124px; max-height: calc(100vh - 150px); }
+html[data-layout="dock"] .settings-nav { max-height: calc(100vh - 180px); }
 
 /* --- Compact Icon Rail (layout=compact_rail) --- */
 html[data-layout="compact_rail"] .sidebar {

@@ -24,6 +24,8 @@
     scheduleTab: "upkeep",
     settingsTab: "general",
     settingsSearch: "",
+    devModeAcknowledged: false,
+    devDbTable: "accounts",
     changelogFilter: "all",
     themeAdvancedOpen: false,
     simpleHome: true,
@@ -104,7 +106,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to Beta 2.0.C"],
+    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to Pre-Release v2.0.0"],
   };
 
   async function api(url, opts = {}) {
@@ -5444,24 +5446,59 @@
       applySettingsFilter();
     }
 
-    // Direct click binding on Settings tabs (instant switch + guaranteed fallback)
+    // Direct click binding on Settings tabs (instant switch + guaranteed fallback + Developer Mode warning gate)
+    const openDevModeWithWarning = (proceed) => {
+      if (state.devModeAcknowledged) return proceed();
+      const html = `
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="vault-security-banner danger" style="margin:0">
+            <span style="font-size:22px">⚠️</span>
+            <div>
+              <strong>Enter Developer Mode?</strong><br/>
+              Developer Mode exposes low-level tools including the live SQLite Database Inspector, SQL query runner, important file paths, notification overrides, and system utilities.
+            </div>
+          </div>
+          <div style="font-size:13px;line-height:1.55;color:var(--text-secondary)">
+            • Features in this section are intended for debugging and testing and <strong>could break app behavior or settings</strong> if misused.<br/>
+            • The Database Inspector and SQL Runner are strictly <strong>read-only</strong>, so they cannot delete your records.<br/>
+            • Consider saving a quick backup in <strong>Security &amp; Data → Backups</strong> before testing system toggles.
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" id="dev-warn-cancel">Cancel</button>
+            <button type="button" class="btn btn-danger btn-sm" id="dev-warn-enter">⚠️ I Understand — Open Developer Mode</button>
+          </div>
+        </div>
+      `;
+      openModal("Developer Mode Warning", html, false);
+      document.getElementById("dev-warn-cancel").onclick = closeModal;
+      document.getElementById("dev-warn-enter").onclick = () => {
+        state.devModeAcknowledged = true;
+        closeModal();
+        proceed();
+      };
+    };
+
     document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
       btn.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
         const nextTab = btn.dataset.settingsTab;
         if (!nextTab) return;
-        state.view = "settings";
-        state.settingsTab = nextTab;
-        const cached = state.lastData.settingsBundle;
-        if (cached) {
-          const content = document.getElementById("content");
-          content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
-          bindSettingsEvents();
-          bindDirectContentButtons();
-        } else {
-          renderCurrentView();
-        }
+        const doSwitch = () => {
+          state.view = "settings";
+          state.settingsTab = nextTab;
+          const cached = state.lastData.settingsBundle;
+          if (cached) {
+            const content = document.getElementById("content");
+            content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
+            bindSettingsEvents();
+            bindDirectContentButtons();
+          } else {
+            renderCurrentView();
+          }
+        };
+        if (nextTab === "developer" && !state.devModeAcknowledged) openDevModeWithWarning(doSwitch);
+        else doSwitch();
       };
     });
 
@@ -5928,12 +5965,12 @@
               <div class="vault-security-banner danger" style="margin:0">
                 <span style="font-size:20px">⚠️</span>
                 <div>
-                  <strong>Pre-2.0 / Early 2.0 <code>main</code> Rollback Warning</strong><br/>
+                  <strong>Pre-1.23 Rollback Warning</strong><br/>
                   Backtracking to <strong><code>${esc(shortSha)}</code></strong> ${subject ? `(${esc(subject)})` : ""} may leave the built-in GitHub updater unstable or missing newer recovery fixes.
                 </div>
               </div>
               <div style="font-size:13px;line-height:1.55;color:var(--text-secondary)">
-                • To return to the newest version later, you may need to apply a <strong><code>lifeledger-portable.zip</code></strong> update or do a clean reinstall.<br/>
+                • To return to the newest version later, you may need to apply a <strong><code>lifeledger-portable.zip</code></strong> update from GitHub Releases or do a clean reinstall.<br/>
                 • Your <strong><code>data/</code> folder, database, and backups remain completely safe</strong> (an automatic safety backup runs before rolling back).
                 ${isDirty ? `<br/>• Local code edits were detected and will be reset cleanly.` : ""}
               </div>
@@ -6449,6 +6486,122 @@
         } catch (err) { toast(err.message, true); }
         finally { devSelfCheck.disabled = false; devSelfCheck.textContent = "▶ Run Self-Check"; }
       };
+    }
+
+    // Expanded Developer Mode tools: DB Inspector, Read-Only SQL, Files, Settings JSON, Re-Lock
+    const devRelockBtn = document.getElementById("btn-dev-relock");
+    if (devRelockBtn) {
+      devRelockBtn.onclick = () => {
+        state.devModeAcknowledged = false;
+        state.settingsTab = "general";
+        rerenderSettingsCached();
+        toast("Developer Mode warning re-locked.");
+      };
+    }
+    const devSettingsJson = document.getElementById("btn-dev-settings-json");
+    if (devSettingsJson) {
+      devSettingsJson.onclick = () => {
+        const raw = JSON.stringify(state.meta.settings || {}, null, 2);
+        openModal("Active Settings JSON", `<pre style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;font-family:var(--mono);font-size:11.5px;max-height:60vh;overflow:auto;white-space:pre-wrap">${esc(raw)}</pre>`, true);
+      };
+    }
+    const devDbRef = document.getElementById("btn-dev-db-refresh");
+    const devDbSel = document.getElementById("dev-db-table-select");
+    const devDbOut = document.getElementById("dev-db-output");
+    const devFilesOut = document.getElementById("dev-files-output");
+    const loadDevTables = async () => {
+      try {
+        const res = await api("/api/dev/db-tables");
+        state.lastData.devDbTables = res.tables || [];
+        if (devDbSel) {
+          devDbSel.innerHTML = (res.tables || []).map((t) => `<option value="${esc(t.name)}" ${(state.devDbTable || "accounts") === t.name ? "selected" : ""}>${esc(t.name)} (${t.rows} rows, ${t.cols} cols)</option>`).join("");
+        }
+        toast(`Loaded ${res.total_tables} tables (${res.total_rows} total rows)`);
+      } catch (err) { toast(err.message, true); }
+    };
+    const browseDevTable = async (offset = 0) => {
+      const tname = (devDbSel && devDbSel.value) || state.devDbTable || "accounts";
+      state.devDbTable = tname;
+      if (!devDbOut) return;
+      devDbOut.innerHTML = `<div class="muted" style="font-size:12px">Loading ${esc(tname)}…</div>`;
+      try {
+        const res = await api(`/api/dev/db-table/${encodeURIComponent(tname)}?limit=25&offset=${offset}`);
+        const cols = (res.columns || []).map((c) => c.name);
+        const rows = res.rows || [];
+        devDbOut.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;font-size:12px">
+            <span><strong><code>${esc(res.table)}</code></strong> — showing ${rows.length ? offset + 1 : 0}–${offset + rows.length} of ${res.total} rows</span>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="btn btn-ghost btn-sm" id="dev-db-prev" ${offset <= 0 ? "disabled" : ""}>‹ Prev</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="dev-db-next" ${offset + res.limit >= res.total ? "disabled" : ""}>Next ›</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="max-height:320px;overflow:auto;border:1px solid var(--border-subtle);border-radius:10px">
+            <table>
+              <thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+              <tbody>${rows.length ? rows.map((r) => `<tr>${cols.map((c) => `<td style="font-size:11.5px;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r[c] === null || r[c] === undefined ? "NULL" : String(r[c]))}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${cols.length}" class="muted">Table is empty.</td></tr>`}</tbody>
+            </table>
+          </div>
+        `;
+        const prev = document.getElementById("dev-db-prev");
+        const next = document.getElementById("dev-db-next");
+        if (prev) prev.onclick = () => browseDevTable(Math.max(0, offset - 25));
+        if (next) next.onclick = () => browseDevTable(offset + 25);
+      } catch (err) { devDbOut.innerHTML = `<div class="neg" style="font-size:12px">${esc(err.message)}</div>`; }
+    };
+    if (devDbRef) devDbRef.onclick = loadDevTables;
+    if (devDbSel) devDbSel.onchange = () => { state.devDbTable = devDbSel.value; };
+    const devDbBrowse = document.getElementById("btn-dev-db-browse");
+    if (devDbBrowse) devDbBrowse.onclick = () => browseDevTable(0);
+    const devDbSchema = document.getElementById("btn-dev-db-schema");
+    if (devDbSchema && devDbOut) {
+      devDbSchema.onclick = async () => {
+        const tname = (devDbSel && devDbSel.value) || state.devDbTable || "accounts";
+        state.devDbTable = tname;
+        try {
+          const res = await api(`/api/dev/db-table/${encodeURIComponent(tname)}?limit=1&offset=0`);
+          devDbOut.innerHTML = `<div class="table-wrap"><table><thead><tr><th>CID</th><th>Column</th><th>Type</th><th>NotNull</th><th>Default</th><th>PK</th></tr></thead><tbody>${(res.columns || []).map((c) => `<tr><td class="num">${c.cid}</td><td><code>${esc(c.name)}</code></td><td>${esc(c.type || "")}</td><td>${c.notnull ? "YES" : "NO"}</td><td><code>${esc(c.dflt_value === null ? "—" : String(c.dflt_value))}</code></td><td>${c.pk ? "★" : ""}</td></tr>`).join("")}</tbody></table></div>`;
+        } catch (err) { devDbOut.innerHTML = `<div class="neg">${esc(err.message)}</div>`; }
+      };
+    }
+    const devSqlInp = document.getElementById("dev-sql-input");
+    const devSqlOut = document.getElementById("dev-sql-output");
+    const devSqlRun = document.getElementById("btn-dev-sql-run");
+    document.querySelectorAll("[data-dev-sql-preset]").forEach((b) => {
+      b.onclick = () => { if (devSqlInp) devSqlInp.value = b.dataset.devSqlPreset; };
+    });
+    if (devSqlRun && devSqlInp && devSqlOut) {
+      devSqlRun.onclick = async () => {
+        devSqlRun.disabled = true;
+        try {
+          const res = await api("/api/dev/sql", { method: "POST", body: JSON.stringify({ sql: devSqlInp.value }) });
+          devSqlOut.innerHTML = `
+            <div class="muted" style="font-size:11.5px;margin-bottom:6px">${res.row_count} row(s)${res.capped ? " (capped at 200)" : ""} • ${res.elapsed_ms} ms</div>
+            <div class="table-wrap" style="max-height:280px;overflow:auto;border:1px solid var(--border-subtle);border-radius:10px">
+              <table>
+                <thead><tr>${(res.columns || []).map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+                <tbody>${(res.rows || []).map((r) => `<tr>${r.map((v) => `<td style="font-size:11.5px;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(v === null || v === undefined ? "NULL" : String(v))}</td>`).join("")}</tr>`).join("")}</tbody>
+              </table>
+            </div>
+          `;
+        } catch (err) {
+          devSqlOut.innerHTML = `<div class="neg" style="font-size:12px">${esc(err.message)}</div>`;
+        } finally { devSqlRun.disabled = false; }
+      };
+    }
+    const devFilesBtn = document.getElementById("btn-dev-files-refresh");
+    if (devFilesBtn && devFilesOut) {
+      devFilesBtn.onclick = async () => {
+        try {
+          const res = await api("/api/dev/important-files");
+          state.lastData.devFiles = res.files || [];
+          rerenderSettingsCached();
+          toast("Important files refreshed!");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    if (state.settingsTab === "developer" && !(state.lastData.devDbTables || []).length) {
+      loadDevTables();
     }
 
     const resetSetBtn = document.getElementById("btn-reset-settings");

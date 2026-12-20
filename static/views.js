@@ -2107,7 +2107,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "2.0.C-beta")} • Schema v${esc(diag.schema_version || 17)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "2.0.0-pre")} • Schema v${esc(diag.schema_version || 17)}</span>
           </div>
 
       ${
@@ -2775,7 +2775,7 @@ window.PulseViews = (function () {
                 ${commits.length ? `
                   <div class="vault-security-banner warn" style="margin-top:0;margin-bottom:8px">
                     <span>⚠️</span>
-                    <div><strong>Rollback Caution:</strong> Rolling back to any <strong>pre-2.0 Beta</strong> or early <strong>2.0 on <code>main</code></strong> commit may leave the built-in updater unstable and could require a <code>lifeledger-portable.zip</code> update or complete reinstall to recover. Your <code>data/</code> folder and backups always stay safe.</div>
+                    <div><strong>Rollback Caution:</strong> Rolling back to any <strong>pre-1.23 commit on <code>main</code> (or <code>Beta</code>)</strong> may leave the built-in updater unstable and could require a <code>lifeledger-portable.zip</code> update from GitHub Releases or a complete reinstall to recover. Your <code>data/</code> folder and backups always stay safe.</div>
                   </div>
                   <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px">Commit History &amp; Rollback (auto-backs up before backtracking)</div>
                   <div class="table-wrap" style="max-height:280px;overflow:auto;border:1px solid var(--border-subtle);border-radius:10px">
@@ -2783,18 +2783,17 @@ window.PulseViews = (function () {
                       <thead><tr><th>Commit</th><th>Message</th><th>Date</th><th class="right">Action</th></tr></thead>
                       <tbody>
                         ${commits.map((cm) => {
-                          const isPre20 = /(?:^|[\s(\[])v?1\.\d+/i.test(cm.subject) || /^repo\s*init/i.test((cm.subject || "").trim());
-                          const isMain20 = /\bmain\b/i.test(cm.refs || "") && /(?:^|[\s(\[])v?2\.0(?:\.|\b|$)/i.test(cm.subject);
-                          const isPre20OrMain = isPre20 || isMain20;
+                          const m1 = /(?:^|[\s(\[])v?1\.(\d+)/i.exec(cm.subject || "");
+                          const isPre123 = (m1 && Number(m1[1]) < 23) || /^repo\s*init/i.test((cm.subject || "").trim());
                           return `<tr>
                           <td style="white-space:nowrap"><code>${esc(cm.short)}</code> ${cm.is_head ? `<span class="badge badge-green" style="font-size:9px">HEAD</span>` : ""}</td>
                           <td>
-                            <div style="font-weight:600;font-size:12.5px">${esc(cm.subject)} ${!cm.is_head && isPre20OrMain ? `<span class="badge badge-amber" style="font-size:9px;margin-left:3px" title="Pre-2.0 or early 2.0 main commit — updater may be unstable after rollback">⚠ Updater</span>` : ""}</div>
+                            <div style="font-weight:600;font-size:12.5px">${esc(cm.subject)} ${!cm.is_head && isPre123 ? `<span class="badge badge-amber" style="font-size:9px;margin-left:3px" title="Pre-1.23 commit — built-in updater may be unstable after rollback">⚠ Updater</span>` : ""}</div>
                             ${cm.refs ? `<div class="muted" style="font-size:10.5px">${esc(cm.refs)}</div>` : ""}
                           </td>
                           <td class="muted num" style="font-size:11px;white-space:nowrap">${esc(cm.date)}</td>
                           <td class="right">
-                            ${cm.is_head ? `<span class="muted" style="font-size:11px">Current</span>` : `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-git-rollback="${esc(cm.sha)}" data-git-short="${esc(cm.short)}" data-git-subject="${esc(cm.subject)}" data-git-warn="${isPre20OrMain ? "1" : "0"}">↩ Rollback</button>`}
+                            ${cm.is_head ? `<span class="muted" style="font-size:11px">Current</span>` : `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-git-rollback="${esc(cm.sha)}" data-git-short="${esc(cm.short)}" data-git-subject="${esc(cm.subject)}" data-git-warn="${isPre123 ? "1" : "0"}">↩ Rollback</button>`}
                           </td>
                         </tr>`;
                         }).join("")}
@@ -3493,7 +3492,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.0.C-beta")} (schema v${esc(diag.schema_version || 17)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.0.0-pre")} (schema v${esc(diag.schema_version || 17)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -3582,10 +3581,14 @@ window.PulseViews = (function () {
         <div class="card mb-16" style="border-left:4px solid var(--blue)">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
-              <div class="card-title">🧪 Developer Mode &amp; Feature Testing Lab</div>
-              <div class="card-subtitle">Quick one-click tools to test notifications, autostart, previews, backups &amp; live backend health — safe to run anytime</div>
+              <div class="card-title">🧪 Developer Mode &amp; Database Inspector</div>
+              <div class="card-subtitle">Inspect all SQLite tables, run read-only SQL queries, check important files, test notifications, autostart &amp; live health</div>
             </div>
-            <span class="badge badge-blue">v${esc(diag.app_version || "2.0.C-beta")} • Schema v${esc(diag.schema_version || 17)}</span>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
+              <span class="badge badge-blue">v${esc(diag.app_version || "2.0.0-pre")} • Schema v${esc(diag.schema_version || 17)}</span>
+            </div>
           </div>
           <div class="grid g-2">
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px">
@@ -3646,7 +3649,75 @@ window.PulseViews = (function () {
             : `<div class="empty-state">Click <strong>▶ Run Self-Check</strong> to verify all subsystems live.</div>`}
         </div>
 
-        <div class="card">
+        <div class="card mt-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">🗄 Live SQLite Database Inspector</div>
+              <div class="card-subtitle">Browse every table, column schema &amp; row — strictly read-only inspection</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-db-refresh">↻ Refresh Tables</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+            <select id="dev-db-table-select" style="min-width:220px;flex:1;max-width:340px">
+              ${((state && state.lastData && state.lastData.devDbTables) || []).map((t) => `<option value="${esc(t.name)}" ${(state.devDbTable || "accounts") === t.name ? "selected" : ""}>${esc(t.name)} (${t.rows} rows, ${t.cols} cols)</option>`).join("") || `<option value="">Click Refresh Tables…</option>`}
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-dev-db-browse">Browse Rows</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-db-schema">View Schema</button>
+          </div>
+          <div id="dev-db-output"><div class="muted" style="font-size:12px">Select a table and click <strong>Browse Rows</strong> or <strong>View Schema</strong>.</div></div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">⌨️ Read-Only SQL Query Runner</div>
+              <div class="card-subtitle">Strictly read-only SQLite URI connection (<code>SELECT</code>, <code>PRAGMA</code>, <code>WITH</code>, <code>EXPLAIN</code> only — max 200 rows)</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+            <button type="button" class="btn btn-ghost btn-sm" data-dev-sql-preset="SELECT date, description, category, amount FROM transactions ORDER BY date DESC LIMIT 20">Recent Tx</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-dev-sql-preset="SELECT key, value FROM settings ORDER BY key ASC">All Settings</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-dev-sql-preset="SELECT name, type, balance FROM accounts ORDER BY balance DESC">Accounts</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-dev-sql-preset="SELECT * FROM work_time_off ORDER BY start_date DESC LIMIT 20">Time Off</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-dev-sql-preset="PRAGMA integrity_check">Integrity Check</button>
+          </div>
+          <textarea id="dev-sql-input" rows="3" placeholder="SELECT * FROM accounts LIMIT 10" style="width:100%;font-family:var(--mono);font-size:12px;margin-bottom:8px">SELECT key, value FROM settings ORDER BY key ASC LIMIT 25</textarea>
+          <div style="display:flex;justify-content:flex-end;margin-bottom:10px">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-dev-sql-run">▶ Run Read-Only Query</button>
+          </div>
+          <div id="dev-sql-output"></div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div class="card-title">📁 Important Files &amp; Folders Inspector</div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-files-refresh">↻ Refresh</button>
+          </div>
+          <div id="dev-files-output">
+            ${((state && state.lastData && state.lastData.devFiles) || []).length
+              ? `<div class="table-wrap"><table><thead><tr><th>Item</th><th>Status</th><th>Path</th><th class="right">Items</th><th class="right">Size</th><th>Modified</th></tr></thead><tbody>
+                  ${state.lastData.devFiles.map((f) => `<tr>
+                    <td><strong>${esc(f.label)}</strong></td>
+                    <td><span class="badge ${f.exists ? "badge-green" : "badge-neutral"}">${f.exists ? "Present" : "Absent"}</span></td>
+                    <td><code style="font-size:10.5px;word-break:break-all">${esc(f.path)}</code></td>
+                    <td class="right num">${f.exists ? esc(f.items) : "—"}</td>
+                    <td class="right num">${f.exists ? `${esc(f.size_kb)} KB` : "—"}</td>
+                    <td class="muted num" style="font-size:11px;white-space:nowrap">${esc(f.modified || "—")}</td>
+                  </tr>`).join("")}
+                </tbody></table></div>`
+              : `<div class="muted" style="font-size:12px">Click <strong>↻ Refresh</strong> to inspect DB, WAL, logs, lockdown blob, backups, icons &amp; sample data.</div>`}
+          </div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-header">
+            <div class="card-title">📜 Recent Server Log Tail</div>
+            <a class="btn btn-ghost btn-sm" href="/api/system/log">⇩ Download Full Log</a>
+          </div>
+          <pre style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;font-family:var(--mono);font-size:11px;max-height:220px;overflow:auto;white-space:pre-wrap;color:var(--text-secondary)">${esc(diag.log_tail || "No log output yet.")}</pre>
+        </div>
+
+        <div class="card mt-16">
           <div class="card-header"><div class="card-title">Environment Snapshot</div></div>
           <div class="list-row"><span class="secondary">Git Branch / Dirty</span><code>${esc(g.branch || "n/a")} • dirty=${esc(String(Boolean(g.dirty)))}</code></div>
           <div class="list-row"><span class="secondary">Lockdown Ledger</span><code>active=${esc(String(Boolean(ld.active)))}</code></div>

@@ -691,6 +691,71 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(get_diagnostics(str(host), int(port)))
                     return
 
+                if path == "/api/dev/db-tables":
+                    tables = []
+                    for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC").fetchall():
+                        tname = row["name"]
+                        try:
+                            rc = int(conn.execute(f'SELECT COUNT(*) FROM "{tname}"').fetchone()[0])
+                            cc = len(conn.execute(f'PRAGMA table_info("{tname}")').fetchall())
+                        except Exception:
+                            rc, cc = 0, 0
+                        tables.append({"name": tname, "rows": rc, "cols": cc})
+                    self._send_json({"tables": tables, "total_tables": len(tables), "total_rows": sum(t["rows"] for t in tables)})
+                    return
+
+                m_dbt = re.fullmatch(r"/api/dev/db-table/([a-zA-Z0-9_]+)", path)
+                if m_dbt:
+                    tname = m_dbt.group(1)
+                    exists = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (tname,)).fetchone()
+                    if not exists:
+                        self._send_error(f"Table '{tname}' not found.", 404)
+                        return
+                    limit = max(1, min(200, _to_int(qs.get("limit")) or 50))
+                    offset = max(0, _to_int(qs.get("offset")) or 0)
+                    cols = [dict(r) for r in conn.execute(f'PRAGMA table_info("{tname}")').fetchall()]
+                    total = int(conn.execute(f'SELECT COUNT(*) FROM "{tname}"').fetchone()[0])
+                    raw_rows = conn.execute(f'SELECT * FROM "{tname}" LIMIT ? OFFSET ?', (limit, offset)).fetchall()
+                    rows = []
+                    for r in raw_rows:
+                        d = {}
+                        for k in r.keys():
+                            v = r[k]
+                            if isinstance(v, (bytes, bytearray)):
+                                d[k] = f"<BLOB {len(v)}B>"
+                            elif isinstance(v, str) and len(v) > 220:
+                                d[k] = v[:220] + "…"
+                            else:
+                                d[k] = v
+                        rows.append(d)
+                    self._send_json({"table": tname, "columns": cols, "total": total, "limit": limit, "offset": offset, "rows": rows})
+                    return
+
+                if path == "/api/dev/important-files":
+                    from .db import DB_PATH, SAMPLE_DATA_DIR
+                    def _info(label: str, p: Path, is_dir: bool = False):
+                        if not p.exists():
+                            return {"label": label, "path": str(p), "exists": False, "size_kb": 0, "items": 0, "modified": ""}
+                        mtime = dt.datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+                        if is_dir and p.is_dir():
+                            files = [f for f in p.rglob("*") if f.is_file()]
+                            sz = sum(f.stat().st_size for f in files)
+                            return {"label": label, "path": str(p), "exists": True, "size_kb": round(sz / 1024.0, 1), "items": len(files), "modified": mtime}
+                        return {"label": label, "path": str(p), "exists": True, "size_kb": round(p.stat().st_size / 1024.0, 1), "items": 1, "modified": mtime}
+                    files_out = [
+                        _info("Primary SQLite DB", DB_PATH),
+                        _info("SQLite WAL Journal", Path(str(DB_PATH) + "-wal")),
+                        _info("Server Log File", DATA_DIR / "pulse-finance.log"),
+                        _info("Lockdown Encrypted Blob", DATA_DIR / "lockdown_ledger.enc"),
+                        _info("Auto-Backups Folder", DATA_DIR / "backups", True),
+                        _info("Custom Icons Folder", DATA_DIR / "custom_icons", True),
+                        _info("Garmin Session Tokens", DATA_DIR / "garmin_tokens", True),
+                        _info("Sample Data Folder", SAMPLE_DATA_DIR, True),
+                        _info("Electron Manifest", PROJECT_ROOT / "electron" / "package.json"),
+                    ]
+                    self._send_json({"files": files_out, "app_version": APP_VERSION, "data_dir": str(DATA_DIR)})
+                    return
+
                 if path == "/api/system/self-check":
                     import time as _time
                     checks = []
@@ -977,6 +1042,42 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/notifications/check-now":
                     self._send_json(check_and_send_notifications(force=True))
+                    return
+
+                if path == "/api/dev/sql":
+                    import sqlite3 as _sq, time as _time
+                    from .db import DB_PATH
+                    sql = str(body.get("sql") or "").strip()
+                    if not sql:
+                        self._send_error("Enter a SQL query.", 400)
+                        return
+                    first_tok = sql.lstrip("(\n\t ").split()[0].upper() if sql.strip() else ""
+                    if first_tok not in ("SELECT", "PRAGMA", "WITH", "EXPLAIN"):
+                        self._send_error("Developer SQL Runner is strictly read-only (SELECT / PRAGMA / WITH / EXPLAIN only).", 400)
+                        return
+                    t0 = _time.perf_counter()
+                    ro_uri = f"file:{DB_PATH.resolve()}?mode=ro"
+                    ro_conn = _sq.connect(ro_uri, uri=True, timeout=5)
+                    ro_conn.row_factory = _sq.Row
+                    try:
+                        cur = ro_conn.execute(sql)
+                        cols = [d[0] for d in (cur.description or [])]
+                        raw_rows = cur.fetchmany(200)
+                        rows = []
+                        for r in raw_rows:
+                            vals = []
+                            for v in r:
+                                if isinstance(v, (bytes, bytearray)):
+                                    vals.append(f"<BLOB {len(v)}B>")
+                                elif isinstance(v, str) and len(v) > 220:
+                                    vals.append(v[:220] + "…")
+                                else:
+                                    vals.append(v)
+                            rows.append(vals)
+                        ms = round((_time.perf_counter() - t0) * 1000, 2)
+                        self._send_json({"ok": True, "columns": cols, "rows": rows, "row_count": len(rows), "capped": len(rows) == 200, "elapsed_ms": ms})
+                    finally:
+                        ro_conn.close()
                     return
 
                 if path == "/api/notifications/clear-dedup":

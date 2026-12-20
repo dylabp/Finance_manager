@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "2.0.0-pre",
+        "date": "2026-12-20",
+        "channel": "beta",
+        "title": "[PRE-RELEASE] v2.0.0 — Final Beta Before Merging to main (DB Inspector, Dev Warning, Pre-1.23 Updater Rule & README Overhaul)",
+        "highlights": [
+            "Final Pre-Release of LifeLedger v2.0.0 on the Beta branch before merging to stable main.",
+            "Expanded Settings → System → Developer Mode with an entry warning popup modal before opening, a live 49-table SQLite Database Inspector (schema + paginated rows), a strictly read-only SQL Query Runner (preset queries + timing), Important Files & Sizes Inspector, Live Server Log Viewer, Settings JSON Inspector, and Re-Lock Warning button.",
+            "Updated the Updater Rollback Warning rule in Settings → Updates so it flags pre-1.23 commits (on main or Beta) as potentially unstable for the built-in updater rather than 2.0.",
+            "Polished CSS layout layering: fixed sticky .settings-nav offset under Topbar Navigation layout, made .topbar-nav sticky below .topbar, and ensured clean spacing with Floating Dock and modals.",
+            "Completely revamped README.md for v2.0.0 (keeping the personal-project/AI disclaimer and step-by-step Linux/Windows guides, updated for downloading lifeledger-portable.zip from GitHub Releases).",
+        ],
+    },
+    {
         "version": "2.0.C-beta",
         "date": "2026-12-20",
         "channel": "beta",
