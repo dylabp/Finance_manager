@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.23.0"
+APP_VERSION = "2.0.A-beta"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -124,6 +124,20 @@ DEFAULT_SETTINGS = {
     "notif_spark_odo": "true",
     "notif_vehicles": "true",
     "notif_sent_keys": "{}",
+    "theme_custom_bg": "#0b0f14",
+    "theme_custom_surface": "#141a22",
+    "theme_custom_text": "#f3f6fa",
+    "theme_custom_accent": "#00c805",
+    "theme_custom_danger": "#ff5000",
+    "theme_custom_border": "#25303d",
+    "theme_btn_shape": "pill",
+    "theme_card_radius": "14",
+    "theme_font_family": "system",
+    "theme_blur_strength": "16",
+    "theme_border_style": "subtle",
+    "theme_density": "normal",
+    "layout_mode": "sidebar",
+    "simple_hidden_apps": "",
     "date_format": "YYYY-MM-DD",
     "disabled_sections": "",
     "is_demo_active": "false",

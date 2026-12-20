@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `v1.23` (`1.23.0`, Database Schema `v16`, `main` release)
+**Current Version:** `Beta 2.0.A` (`2.0.A-beta`, Database Schema `v16`, `Beta` branch)
 
 A modern, local-first **Personal Life Hub** covering finance, work, taxes, school, vehicles, upkeep, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, and an interactive calendar — built for **Linux** and **Windows** with **zero external dependencies** (Python stdlib + SQLite + HTML/CSS/Canvas + zero-npm system Electron wrapper).
 
@@ -129,6 +129,7 @@ Creates `lifeledger-portable.zip` containing the full Linux + Windows app (and o
 
 For the complete release-by-release history, open the **Changelog** tab in the sidebar.
 
+- **Beta 2.0.A** — Started the 2.0 UI overhaul on `Beta`: added **`Settings → Themes`** (Obsidian Dark, Clean Light, **Robinhood**, **Apple Frosted Light & Dark**, **Windows Vista Aero**, Midnight Slate, Nord Calm + **Advanced Custom Theme Builder** with live hex color wheels, button shapes, radius, blur, fonts, border style & density) and **`Settings → Layouts`** (**Classic Sidebar**, **Simplified / Kid Mode** giant app icon grid, **Top Navigation Bar**, **Floating Bottom Dock**, **Compact Icon Rail**, and **Zen Focus Mode**).
 - **v1.23.0 (Release)** — Merged all `1.23` beta features to stable **`main`**: **Reminders Hub** (with section headers & 10 hub feeds), **Tax Center** & Tax Season indicator, **Lockdown Ledger** (full-app AES-256-GCM encryption), **Desktop Notifications & Background Autostart** (KDE Plasma / Windows), **Dedicated Updates & Backups Tabs** (GitHub sync + Rollback Caution warnings), **Daily Check-In shift time & blink override**, **Stride/Spark CSV Importer**, upgraded **Start Fresh**, **Changelog Release/Beta filter**, and **Settings → Developer Mode** testing tab.
 - **Beta 1.23.F** — Added **Desktop Push Notifications** (`Settings → Notifications` using native Linux/Windows/macOS tools with quiet hours, interval, per-category toggles & test/check buttons), **Background Mode & Autostart** (`--no-browser` + toggleable KDE Plasma / Windows login autostart), **Reminders section headers** (`Overdue`, `Today`, `Tomorrow`, `Next 7 Days`, `Later`, `No Due Date`), **Rollback Caution warnings** for pre-2.0 Beta / early 2.0 `main` commits, and fixed Reminders `title` + `__pycache__` rollback errors.
 - **Beta 1.23.E** — Added **Lockdown Ledger** (`Settings → Lockdown Ledger` to AES-256-GCM encrypt & scrub ALL personal data or customized sections from SQLite while locked) and **Tax Center** (one-stop filing hub inside the new collapsible **Taxes** dropdown with flashing **` - Tax Season!`** indicator during Jan 1 – Apr 15, disableable in Settings).

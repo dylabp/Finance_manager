@@ -2029,6 +2029,8 @@ window.PulseViews = (function () {
         <div class="card-header" style="margin-bottom:0;flex-wrap:wrap;gap:10px">
           <div class="subtabs">
             <button type="button" class="subtab-btn ${tab === "general" ? "active" : ""}" data-settings-tab="general">General &amp; Hub</button>
+            <button type="button" class="subtab-btn ${tab === "themes" ? "active" : ""}" data-settings-tab="themes">🎨 Themes</button>
+            <button type="button" class="subtab-btn ${tab === "layouts" ? "active" : ""}" data-settings-tab="layouts">🧩 Layouts</button>
             <button type="button" class="subtab-btn ${tab === "sections" ? "active" : ""}" data-settings-tab="sections">Sections</button>
             <button type="button" class="subtab-btn ${tab === "categories" ? "active" : ""}" data-settings-tab="categories">Categories</button>
             <button type="button" class="subtab-btn ${tab === "graphs" ? "active" : ""}" data-settings-tab="graphs">Graphs</button>
@@ -2045,12 +2047,196 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
             <button type="button" class="subtab-btn ${tab === "developer" ? "active" : ""}" data-settings-tab="developer">Developer Mode</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.0")} • Schema v${esc(diag.schema_version || 16)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "2.0.A-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
         </div>
       </div>
 
       ${
-        tab === "notifications"
+        tab === "themes"
+          ? (() => {
+            const curTheme = settings.theme || "dark";
+            const advOpen = Boolean(state && state.themeAdvancedOpen);
+            const curShape = settings.theme_btn_shape || "pill";
+            const curRadius = settings.theme_card_radius || "14";
+            const curBlur = settings.theme_blur_strength || "16";
+            const curFont = settings.theme_font_family || "system";
+            const curBorder = settings.theme_border_style || "subtle";
+            const curDensity = settings.theme_density || "normal";
+            const colorRow = (key, label, fallback) => {
+              const val = /^#[0-9a-fA-F]{6}$/.test(settings[key] || "") ? settings[key] : fallback;
+              return `<div class="form-field">
+                <label>${esc(label)}</label>
+                <div class="color-wheel-row">
+                  <input type="color" data-custom-color="${key}" value="${val}" />
+                  <input type="text" data-custom-hex="${key}" value="${val}" maxlength="7" placeholder="${fallback}" />
+                </div>
+              </div>`;
+            };
+            return `
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🎨 Themes Gallery <span class="beta-pill">v2.0</span></div>
+              <div class="card-subtitle">Pick a complete visual identity — changes apply live across cards, sidebars, topbars, buttons &amp; modals</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn ${advOpen ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-toggle-theme-adv">${advOpen ? "Hide Advanced Builder" : "⚙ Advanced Theme Builder"}</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-theme">↺ Reset Defaults</button>
+            </div>
+          </div>
+
+          <div class="theme-gallery">
+            ${THEME_PRESETS.map((t) => `
+              <button type="button" class="theme-card ${curTheme === t.id ? "active" : ""}" data-select-theme="${t.id}">
+                <div class="theme-preview" style="background:${t.previewBg}">
+                  <div class="theme-preview-side" style="background:${t.previewSide}"></div>
+                  <div class="theme-preview-main" style="background:${t.previewCard};border:1px solid rgba(255,255,255,0.2)">
+                    <div style="height:6px;width:58%;border-radius:4px;background:${t.previewText};opacity:0.82"></div>
+                    <div style="display:flex;gap:5px;align-items:center">
+                      <span style="height:10px;width:36%;border-radius:999px;background:${t.accent}"></span>
+                      <span style="height:10px;width:20%;border-radius:999px;background:${t.danger};opacity:0.88"></span>
+                    </div>
+                  </div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                  <strong style="font-size:13.5px">${esc(t.name)}</strong>
+                  ${curTheme === t.id ? `<span class="badge badge-green" style="font-size:9.5px">Active</span>` : t.badge ? `<span class="badge badge-neutral" style="font-size:9.5px">${esc(t.badge)}</span>` : ""}
+                </div>
+                <div class="muted" style="font-size:11.5px;line-height:1.35">${esc(t.desc)}</div>
+                <div class="theme-swatch-row">
+                  <span class="theme-swatch" style="background:${t.swatchBg}"></span>
+                  <span class="theme-swatch" style="background:${t.accent}"></span>
+                  <span class="theme-swatch" style="background:${t.danger}"></span>
+                  <span class="theme-swatch" style="background:${t.previewCard}"></span>
+                </div>
+              </button>
+            `).join("")}
+          </div>
+        </div>
+
+        <div class="card mb-16 ${advOpen ? "" : "hidden"}" id="theme-advanced-card" style="border-left:4px solid var(--green)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🛠 Advanced Theme Builder</div>
+              <div class="card-subtitle">Customize hex color wheels (switches to <strong>Custom Theme</strong>), button shape, corner radius, blur, fonts, border style &amp; spacing</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-apply-custom-theme">Activate Custom Palette</button>
+          </div>
+
+          <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.06em">Hex Color Wheels (Custom Theme)</div>
+          <div class="grid g-3 mb-16">
+            ${colorRow("theme_custom_bg", "Background Canvas", "#0b0f14")}
+            ${colorRow("theme_custom_surface", "Cards & Surfaces", "#141a22")}
+            ${colorRow("theme_custom_text", "Primary Text", "#f3f6fa")}
+            ${colorRow("theme_custom_accent", "Accent (Buttons / Gains)", "#00c805")}
+            ${colorRow("theme_custom_danger", "Danger / Losses", "#ff5000")}
+            ${colorRow("theme_custom_border", "Borders & Dividers", "#25303d")}
+          </div>
+
+          <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.06em">Button Shape (Applies to Any Theme)</div>
+          <div class="shape-picker mb-16">
+            ${[
+              ["pill", "Pill", "999px"],
+              ["squircle", "Squircle", "14px"],
+              ["rounded", "Rounded", "9px"],
+              ["soft", "Soft", "5px"],
+              ["sharp", "Sharp", "0px"],
+            ].map(([id, lbl, r]) => `<button type="button" class="shape-btn ${curShape === id ? "active" : ""}" data-btn-shape="${id}" style="border-radius:${r}">${lbl}</button>`).join("")}
+          </div>
+
+          <div class="grid g-3 mb-16">
+            <div class="form-field">
+              <label>Card Corner Radius: <strong id="lbl-card-radius">${esc(curRadius)}px</strong></label>
+              <input type="range" min="0" max="28" step="1" id="rng-card-radius" value="${esc(curRadius)}" />
+            </div>
+            <div class="form-field">
+              <label>Glass Blur Strength: <strong id="lbl-ui-blur">${esc(curBlur)}px</strong></label>
+              <input type="range" min="0" max="32" step="1" id="rng-ui-blur" value="${esc(curBlur)}" />
+            </div>
+            <div class="form-field">
+              <label>Font Family</label>
+              <select id="sel-ui-font">
+                ${[
+                  ["system", "System Sans (Inter / SF)"],
+                  ["rounded", "Rounded Friendly"],
+                  ["vista", "Segoe UI / Vista Classic"],
+                  ["serif", "Editorial Serif"],
+                  ["mono", "Developer Monospace"],
+                ].map(([v, l]) => `<option value="${v}" ${curFont === v ? "selected" : ""}>${l}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Border Style</label>
+              <select id="sel-border-style">
+                ${[
+                  ["subtle", "Subtle Hairline"],
+                  ["bold", "Bold Frame (2px)"],
+                  ["glass", "Specular Glass Rim"],
+                  ["none", "Borderless Flat"],
+                ].map(([v, l]) => `<option value="${v}" ${curBorder === v ? "selected" : ""}>${l}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field">
+              <label>UI Spacing Density</label>
+              <select id="sel-ui-density">
+                ${[
+                  ["cozy", "Cozy (Spacious)"],
+                  ["normal", "Normal (Balanced)"],
+                  ["compact", "Compact (High Info)"],
+                ].map(([v, l]) => `<option value="${v}" ${curDensity === v ? "selected" : ""}>${l}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
+          <div class="live-preview-strip">
+            <div>
+              <div style="font-weight:700;font-size:14px">Live Component Preview</div>
+              <div class="muted" style="font-size:12px">Active theme: <code>${esc(curTheme)}</code> • Button shape: <code>${esc(curShape)}</code> • Radius: <code>${esc(curRadius)}px</code></div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <span class="badge badge-green">+$420.00</span>
+              <span class="badge badge-red">-$48.50</span>
+              <button type="button" class="btn btn-ghost btn-sm">Secondary</button>
+              <button type="button" class="btn btn-primary btn-sm">Primary Action</button>
+            </div>
+          </div>
+        </div>
+        `;
+          })()
+          : tab === "layouts"
+          ? (() => {
+            const curLayout = settings.layout_mode || "sidebar";
+            return `
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🧩 App Layouts <span class="beta-pill">v2.0</span></div>
+              <div class="card-subtitle">Completely change how you navigate LifeLedger — every layout honors your disabled sections and theme</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-launch-simple-home">📱 Open Simple Mode Home</button>
+          </div>
+
+          <div class="layout-gallery">
+            ${LAYOUT_PRESETS.map((l) => `
+              <button type="button" class="layout-card ${curLayout === l.id ? "active" : ""}" data-select-layout="${l.id}">
+                <div class="layout-wire">${l.wire}</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                  <strong style="font-size:14px">${esc(l.name)}</strong>
+                  ${curLayout === l.id ? `<span class="badge badge-green" style="font-size:9.5px">Active</span>` : l.badge ? `<span class="badge badge-blue" style="font-size:9.5px">${esc(l.badge)}</span>` : ""}
+                </div>
+                <div class="muted" style="font-size:12px;line-height:1.4">${esc(l.desc)}</div>
+              </button>
+            `).join("")}
+          </div>
+
+          <div class="vault-security-banner" style="margin-top:16px">
+            <span>💡</span>
+            <div><strong>Tip:</strong> Try <strong>Simplified / Kid Mode</strong> for friends, parents, or quick mobile-like checks — it replaces the sidebar with big colorful iPhone-style app tiles and puts a huge <strong>← Home Apps</strong> button at the top left of every screen.</div>
+          </div>
+        </div>
+        `;
+          })()
+          : tab === "notifications"
           ? (() => {
             const ns = (state && state.lastData && state.lastData.notifStatus) || {};
             const caps = ns.capabilities || {};
@@ -3086,7 +3272,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.0")} (schema v${esc(diag.schema_version || 16)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.0.A-beta")} (schema v${esc(diag.schema_version || 16)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -3178,7 +3364,7 @@ window.PulseViews = (function () {
               <div class="card-title">🧪 Developer Mode &amp; Feature Testing Lab</div>
               <div class="card-subtitle">Quick one-click tools to test notifications, autostart, previews, backups &amp; live backend health — safe to run anytime</div>
             </div>
-            <span class="badge badge-blue">v${esc(diag.app_version || "1.23.0")} • Schema v${esc(diag.schema_version || 16)}</span>
+            <span class="badge badge-blue">v${esc(diag.app_version || "2.0.A-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
           </div>
           <div class="grid g-2">
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px">
@@ -8192,7 +8378,152 @@ window.PulseViews = (function () {
     `;
   }
 
+  /* =====================================================
+   * v2.0.A-beta — THEME PRESETS, LAYOUT PRESETS & SIMPLE LAUNCHER
+   * ===================================================== */
+  const THEME_PRESETS = [
+    {
+      id: "robinhood", name: "Robinhood", badge: "Signature",
+      desc: "Pure OLED black canvas, tight typography, electric green & crisp hairline cards.",
+      previewBg: "#000000", previewSide: "#080b09", previewCard: "#101412", previewText: "#f7faf8",
+      swatchBg: "#000000", accent: "#00c805", danger: "#ff5000",
+    },
+    {
+      id: "apple_frosted", name: "Apple Frosted", badge: "Glass",
+      desc: "Translucent iOS/macOS frosted glass over soft pastel mesh glow with Apple Blue.",
+      previewBg: "linear-gradient(135deg,#cde4ff,#e8d9ff,#c5f4e6)", previewSide: "rgba(255,255,255,0.62)", previewCard: "rgba(255,255,255,0.78)", previewText: "#141923",
+      swatchBg: "#e8eef7", accent: "#0071e3", danger: "#ff3b30",
+    },
+    {
+      id: "apple_frosted_dark", name: "Apple Frosted Dark", badge: "Glass",
+      desc: "Smoked dark twilight glass cards with specular rim light & vivid aurora glow.",
+      previewBg: "linear-gradient(135deg,#0f2648,#2b1745,#0e2d25)", previewSide: "rgba(20,25,38,0.62)", previewCard: "rgba(40,46,66,0.72)", previewText: "#f5f7ff",
+      swatchBg: "#0b0e18", accent: "#30d158", danger: "#ff453a",
+    },
+    {
+      id: "vista", name: "Windows Vista Aero", badge: "Retro",
+      desc: "Classic 2007 Frutiger Aero glass wallpaper, glossy blue orb buttons & Segoe UI.",
+      previewBg: "linear-gradient(155deg,#07304d,#1b7ea1,#35b39e,#0b3754)", previewSide: "rgba(18,74,112,0.72)", previewCard: "linear-gradient(180deg,#f0faff,#cbe7f7)", previewText: "#0b2234",
+      swatchBg: "#10557c", accent: "#1d8ee6", danger: "#cc2929",
+    },
+    {
+      id: "dark", name: "Obsidian Dark", badge: "Classic",
+      desc: "Balanced dark charcoal workspace built for long sessions & crisp readability.",
+      previewBg: "#000000", previewSide: "#0d1012", previewCard: "#181d22", previewText: "#f5f7f8",
+      swatchBg: "#0d1012", accent: "#00c805", danger: "#ff5000",
+    },
+    {
+      id: "light", name: "Clean Light", badge: "Classic",
+      desc: "Bright, high-contrast neutral workspace tailored for daytime clarity.",
+      previewBg: "#f2f5f8", previewSide: "#ffffff", previewCard: "#ffffff", previewText: "#0f1419",
+      swatchBg: "#f6f8fa", accent: "#00a804", danger: "#e04400",
+    },
+    {
+      id: "midnight", name: "Midnight Slate", badge: "",
+      desc: "Deep sapphire slate paired with sky-blue highlights & soft coral alerts.",
+      previewBg: "#080d1a", previewSide: "#0e1629", previewCard: "#16233f", previewText: "#eef3ff",
+      swatchBg: "#080d1a", accent: "#38bdf8", danger: "#fb7185",
+    },
+    {
+      id: "nord", name: "Nord Calm", badge: "",
+      desc: "Muted Arctic palette with frost-blue accents & low eye-strain contrast.",
+      previewBg: "#242933", previewSide: "#2e3440", previewCard: "#3b4252", previewText: "#eceff4",
+      swatchBg: "#2e3440", accent: "#88c0d0", danger: "#bf616a",
+    },
+    {
+      id: "custom", name: "Custom Palette", badge: "Builder",
+      desc: "Your personalized hex colors from the Advanced Theme Builder below.",
+      previewBg: "linear-gradient(135deg,#0b0f14,#1a222d)", previewSide: "rgba(255,255,255,0.08)", previewCard: "var(--surface)", previewText: "var(--text)",
+      swatchBg: "var(--bg)", accent: "var(--green)", danger: "var(--red)",
+    },
+  ];
+
+  const LAYOUT_PRESETS = [
+    {
+      id: "sidebar", name: "Classic Sidebar", badge: "Default",
+      desc: "Full persistent navigation tree on the left with spacious multi-column content.",
+      wire: `<div style="width:24%;background:var(--surface-2);border-radius:6px"></div><div style="flex:1;display:flex;flex-direction:column;gap:5px"><div style="height:16%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;background:var(--green-soft);border:1px solid var(--green);border-radius:6px"></div></div>`,
+    },
+    {
+      id: "simple", name: "Simplified / Kid Mode", badge: "New",
+      desc: "iPhone-style big vibrant app tiles with zero clutter and a 1-tap ← Home Apps button.",
+      wire: `<div style="flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px;align-content:center">${["#00c805","#0a84ff","#ff9500","#af52de","#ff3b30","#30d158","#14b8a6","#f5b942"].map((c) => `<div style="height:26px;border-radius:8px;background:${c}"></div>`).join("")}</div>`,
+    },
+    {
+      id: "topbar", name: "Top Navigation Bar", badge: "",
+      desc: "Replaces the left sidebar with a sleek horizontal ribbon for wide full-screen pages.",
+      wire: `<div style="flex:1;display:flex;flex-direction:column;gap:5px"><div style="height:18%;background:var(--surface-2);border-radius:5px"></div><div style="height:14%;background:var(--green-soft);border:1px solid var(--green);border-radius:5px"></div><div style="flex:1;background:var(--surface-2);border-radius:6px"></div></div>`,
+    },
+    {
+      id: "dock", name: "Floating Bottom Dock", badge: "macOS",
+      desc: "Full-width workspace with a translucent hovering icon dock pinned at the bottom.",
+      wire: `<div style="flex:1;display:flex;flex-direction:column;gap:6px;align-items:center"><div style="width:100%;flex:1;background:var(--surface-2);border-radius:6px"></div><div style="width:68%;height:20%;background:var(--green-soft);border:1px solid var(--green);border-radius:999px"></div></div>`,
+    },
+    {
+      id: "compact_rail", name: "Compact Icon Rail", badge: "",
+      desc: "Slim 72px icon-only rail on the left — maximum width for wide charts & tables.",
+      wire: `<div style="width:11%;background:var(--green-soft);border:1px solid var(--green);border-radius:6px"></div><div style="flex:1;display:flex;flex-direction:column;gap:5px"><div style="height:16%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;background:var(--surface-2);border-radius:6px"></div></div>`,
+    },
+    {
+      id: "focus", name: "Zen Focus Mode", badge: "",
+      desc: "Hides the sidebar into a slide-out ☰ menu for calm, distraction-free reading & budgeting.",
+      wire: `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px"><div style="width:100%;height:14%;background:var(--surface-2);border-radius:5px"></div><div style="width:74%;flex:1;background:var(--green-soft);border:1px solid var(--green);border-radius:6px"></div></div>`,
+    },
+  ];
+
+  const SIMPLE_APPS = [
+    { view: "complete_overview", label: "Life Hub", icon: "✦", grad: "linear-gradient(135deg,#00c805,#009944)" },
+    { view: "my_day", label: "My Day", icon: "☀", grad: "linear-gradient(135deg,#ffb703,#fb8500)", sec: "my_day" },
+    { view: "daily_checkin", label: "Check-In", icon: "✓", grad: "linear-gradient(135deg,#10b981,#047857)", sec: "daily_checkin" },
+    { view: "calendar", label: "Calendar", icon: "📅", grad: "linear-gradient(135deg,#ff453a,#d70015)", sec: "calendar" },
+    { view: "reminders", label: "Reminders", icon: "☑", grad: "linear-gradient(135deg,#0a84ff,#0051c7)", sec: "reminders" },
+    { view: "overview", label: "Money", icon: "◈", grad: "linear-gradient(135deg,#22c55e,#15803d)" },
+    { view: "transactions", label: "Spending", icon: "⇄", grad: "linear-gradient(135deg,#3b82f6,#1d4ed8)" },
+    { view: "subscriptions", label: "Bills", icon: "↻", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)", sec: "subscriptions" },
+    { view: "accounts", label: "Accounts", icon: "▤", grad: "linear-gradient(135deg,#06b6d4,#0e7490)" },
+    { view: "goals", label: "Goals", icon: "◎", grad: "linear-gradient(135deg,#ec4899,#be185d)", sec: "goals" },
+    { view: "spark", label: "Spark", icon: "⚡", grad: "linear-gradient(135deg,#f59e0b,#d97706)", sec: "spark" },
+    { view: "paystubs", label: "Work Pay", icon: "◫", grad: "linear-gradient(135deg,#14b8a6,#0f766e)", sec: "paystubs" },
+    { view: "tax_center", label: "Taxes", icon: "§", grad: "linear-gradient(135deg,#64748b,#334155)", sec: "taxes" },
+    { view: "school", label: "School", icon: "🎓", grad: "linear-gradient(135deg,#6366f1,#4338ca)", sec: "school" },
+    { view: "assignments", label: "Homework", icon: "📝", grad: "linear-gradient(135deg,#f97316,#c2410c)", sec: "assignments" },
+    { view: "vehicles", label: "Cars", icon: "🚗", grad: "linear-gradient(135deg,#ef4444,#b91c1c)", sec: "vehicles" },
+    { view: "notes", label: "Notes", icon: "✎", grad: "linear-gradient(135deg,#eab308,#ca8a04)", sec: "notes" },
+    { view: "safe_vault", label: "Safe", icon: "🔐", grad: "linear-gradient(135deg,#0f766e,#115e59)", sec: "safe_vault" },
+    { view: "passwords", label: "Passwords", icon: "🔑", grad: "linear-gradient(135deg,#475569,#1e293b)", sec: "passwords" },
+    { view: "disc_golf", label: "Disc Golf", icon: "🥏", grad: "linear-gradient(135deg,#84cc16,#4d7c0f)", sec: "disc_golf" },
+    { view: "wellness", label: "Health", icon: "♥", grad: "linear-gradient(135deg,#f43f5e,#be123c)", sec: "wellness" },
+    { view: "running", label: "Running", icon: "🏃", grad: "linear-gradient(135deg,#fc4c02,#c23b00)", sec: "running" },
+    { view: "settings", label: "Themes", icon: "🎨", grad: "linear-gradient(135deg,#a855f7,#7e22ce)", settingsTab: "themes" },
+    { view: "settings", label: "Settings", icon: "⚙", grad: "linear-gradient(135deg,#6b7280,#374151)", settingsTab: "general" },
+  ];
+
+  function renderSimpleLauncher(state, disabledSet) {
+    const dis = disabledSet || new Set();
+    const apps = SIMPLE_APPS.filter((a) => !a.sec || !dis.has(a.sec));
+    const h = new Date().getHours();
+    const greet = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+    return `
+      <div class="simple-hero">
+        <h2>${greet} 👋</h2>
+        <div class="muted" style="font-size:14px">Tap any app below to open it — switch layouts anytime inside <strong>Themes</strong> or <strong>Settings</strong></div>
+      </div>
+      <div class="simple-grid">
+        ${apps.map((a) => `
+          <button type="button" class="simple-app-tile" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""}>
+            <div class="simple-app-icon" style="background:${a.grad}">${a.icon}</div>
+            <div class="simple-app-label">${esc(a.label)}</div>
+          </button>
+        `).join("")}
+      </div>
+    `;
+  }
+
   return {
+    THEME_PRESETS,
+    LAYOUT_PRESETS,
+    SIMPLE_APPS,
+    renderSimpleLauncher,
     setChartPrefs,
     renderModuleModeStrip,
     renderCompleteOverview,

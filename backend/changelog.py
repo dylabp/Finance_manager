@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "2.0.A-beta",
+        "date": "2026-12-20",
+        "channel": "beta",
+        "title": "[BETA] 2.0 UI Overhaul — Theme Gallery, Vista/Frosted/Robinhood Themes, Custom Theme Builder & 6 Layouts",
+        "highlights": [
+            "First 2.0 UI overhaul milestone on the Beta branch — pure frontend & styling upgrade with zero breaking backend or schema changes (still Schema v16).",
+            "Added dedicated Settings → Themes tab with 8 built-in presets: Obsidian Dark, Clean Light, Robinhood, Apple Frosted (Light), Apple Frosted (Dark), Windows Vista Aero (classic glossy Frutiger Aero glass & blue orb buttons), Midnight Slate, and Nord Calm.",
+            "Added Advanced Theme Builder inside Settings → Themes with live Hex Color Wheels (Background, Surface, Text, Accent, Danger, Border), Button Shape picker (Pill, Squircle, Rounded, Soft, Sharp), Card Corner Radius slider, Glass Blur slider, Font Family, Border Style, and Spacing Density with live preview.",
+            "Added dedicated Settings → Layouts tab with 6 completely distinct shell layouts: Classic Sidebar, Simplified / Kid Mode (iPhone-style big vibrant app icon grid with 1-tap Home return), Top Navigation Bar, Floating Bottom Dock, Compact Icon Rail, and Zen Focus Mode.",
+            "Added a quick palette button (🎨) in the topbar jumping straight to Settings → Themes, plus dynamic CSS variable theming across cards, buttons, topbars, modals, and charts.",
+            "Bugfix: Added PUT /api/settings support in backend/server.py so saving themes, layouts, notifications, auto-backups, lockdown scopes, Tax Season preview, reminders toggles, Spark Dec 31 status, and PB overrides all persist properly without 404 errors.",
+        ],
+    },
+    {
         "version": "1.23.0",
         "date": "2026-12-20",
         "channel": "release",

@@ -2693,6 +2693,10 @@ class PulseHandler(BaseHTTPRequestHandler):
         try:
             body = self._read_json()
             with get_conn() as conn:
+                if path == "/api/settings":
+                    self._send_json(update_settings(body))
+                    return
+
                 m = re.fullmatch(r"/api/accounts/(\d+)", path)
                 if m:
                     aid = int(m.group(1))

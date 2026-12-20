@@ -24,6 +24,8 @@
     scheduleTab: "upkeep",
     settingsTab: "general",
     changelogFilter: "all",
+    themeAdvancedOpen: false,
+    simpleHome: true,
     assignFilters: { sort: "due_date", status: "active", course: "", priority: "", search: "" },
     assignGroupByClass: false,
     calYear: new Date().getFullYear(),
@@ -101,7 +103,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to v1.23.0"],
+    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to Beta 2.0.A"],
   };
 
   async function api(url, opts = {}) {
@@ -248,6 +250,163 @@
     return new Set(raw.split(",").map((x) => x.trim()).filter(Boolean));
   }
 
+  function _hexToRgb(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "").trim());
+    if (!m) return null;
+    const n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function _mixHex(hexA, hexB, t) {
+    const a = _hexToRgb(hexA), b = _hexToRgb(hexB);
+    if (!a || !b) return hexA;
+    const ch = (i) => Math.round(a[i] + (b[i] - a[i]) * t);
+    return "#" + [ch(0), ch(1), ch(2)].map((x) => x.toString(16).padStart(2, "0")).join("");
+  }
+  function _isLightHex(hex) {
+    const rgb = _hexToRgb(hex);
+    if (!rgb) return false;
+    return (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) > 150;
+  }
+
+  function redrawCurrentCharts() {
+    if (state.view === "complete_overview" && state.lastData.complete_overview) drawCompleteOverviewCharts(state.lastData.complete_overview);
+    if (state.view === "overview" && state.lastData.overview) drawOverviewCharts(state.lastData.overview);
+    if (state.view === "metrics" && state.lastData.metrics) drawMetricsCharts(state.lastData.metrics);
+    if (state.view === "spark" && state.lastData.spark) drawSparkCharts(state.lastData.spark);
+    if (state.view === "paystubs" && state.lastData.paystubs) drawPaystubCharts(state.lastData.paystubs);
+    if (state.view === "school" && state.lastData.school) drawSchoolCharts(state.lastData.school);
+    if (state.view === "investments" && state.lastData.investments) drawInvestmentCharts(state.lastData.investments);
+    if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
+    if (state.view === "wellness" && state.lastData.wellness) drawWellnessCharts(state.lastData.wellness);
+    if (state.view === "disc_golf" && state.lastData.disc_golf) drawDiscGolfCharts(state.lastData.disc_golf);
+    if (state.view === "subscriptions" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
+    if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
+  }
+
+  const CUSTOM_VAR_KEYS = [
+    "--bg", "--bg-elevated", "--surface", "--surface-2", "--surface-hover",
+    "--border", "--border-subtle", "--text", "--text-secondary", "--text-muted",
+    "--green", "--green-soft", "--green-glow", "--red", "--red-soft",
+    "--accent-fg", "--custom-topbar-bg", "--custom-sidebar-bg", "--custom-card-bg",
+  ];
+
+  function applyThemeAndLayout(s, disabled) {
+    const root = document.documentElement;
+    const theme = s.theme || "dark";
+    const layout = s.layout_mode || "sidebar";
+    const btnShape = s.theme_btn_shape || "pill";
+    const cardRadius = Math.max(0, Math.min(28, Number(s.theme_card_radius || 14)));
+    const uiBlur = Math.max(0, Math.min(32, Number(s.theme_blur_strength || 16)));
+    const fontFam = s.theme_font_family || "system";
+    const borderStyle = s.theme_border_style || "subtle";
+    const density = s.theme_density || "normal";
+
+    root.setAttribute("data-theme", theme);
+    root.setAttribute("data-layout", layout);
+    root.setAttribute("data-simple-home", state.simpleHome ? "true" : "false");
+    root.setAttribute("data-btn-shape", btnShape);
+    root.setAttribute("data-ui-font", fontFam);
+    root.setAttribute("data-border-style", borderStyle);
+    root.setAttribute("data-ui-density", density);
+    root.style.setProperty("--radius", `${cardRadius}px`);
+    root.style.setProperty("--radius-sm", `${Math.max(2, Math.round(cardRadius * 0.65))}px`);
+    root.style.setProperty("--ui-blur", `${uiBlur}px`);
+
+    if (theme === "custom") {
+      const bg = /^#[0-9a-f]{6}$/i.test(s.theme_custom_bg || "") ? s.theme_custom_bg : "#0b0f14";
+      const surf = /^#[0-9a-f]{6}$/i.test(s.theme_custom_surface || "") ? s.theme_custom_surface : "#141a22";
+      const txt = /^#[0-9a-f]{6}$/i.test(s.theme_custom_text || "") ? s.theme_custom_text : "#f3f6fa";
+      const acc = /^#[0-9a-f]{6}$/i.test(s.theme_custom_accent || "") ? s.theme_custom_accent : "#00c805";
+      const dng = /^#[0-9a-f]{6}$/i.test(s.theme_custom_danger || "") ? s.theme_custom_danger : "#ff5000";
+      const brd = /^#[0-9a-f]{6}$/i.test(s.theme_custom_border || "") ? s.theme_custom_border : "#25303d";
+      const bgRgb = _hexToRgb(bg) || [11, 15, 20];
+      const accRgb = _hexToRgb(acc) || [0, 200, 5];
+      const dngRgb = _hexToRgb(dng) || [255, 80, 0];
+      const lightCanvas = _isLightHex(bg);
+      const elev = _mixHex(bg, surf, 0.55);
+      root.style.setProperty("--bg", bg);
+      root.style.setProperty("--bg-elevated", elev);
+      root.style.setProperty("--surface", surf);
+      root.style.setProperty("--surface-2", _mixHex(surf, txt, lightCanvas ? 0.06 : 0.08));
+      root.style.setProperty("--surface-hover", _mixHex(surf, txt, lightCanvas ? 0.11 : 0.14));
+      root.style.setProperty("--border", brd);
+      root.style.setProperty("--border-subtle", _mixHex(brd, bg, 0.45));
+      root.style.setProperty("--text", txt);
+      root.style.setProperty("--text-secondary", _mixHex(txt, bg, 0.34));
+      root.style.setProperty("--text-muted", _mixHex(txt, bg, 0.55));
+      root.style.setProperty("--green", acc);
+      root.style.setProperty("--green-soft", `rgba(${accRgb[0]},${accRgb[1]},${accRgb[2]},0.16)`);
+      root.style.setProperty("--green-glow", `rgba(${accRgb[0]},${accRgb[1]},${accRgb[2]},0.32)`);
+      root.style.setProperty("--red", dng);
+      root.style.setProperty("--red-soft", `rgba(${dngRgb[0]},${dngRgb[1]},${dngRgb[2]},0.16)`);
+      root.style.setProperty("--accent-fg", _isLightHex(acc) ? "#041104" : "#ffffff");
+      root.style.setProperty("--custom-topbar-bg", `rgba(${bgRgb[0]},${bgRgb[1]},${bgRgb[2]},0.82)`);
+      root.style.setProperty("--custom-sidebar-bg", elev);
+      root.style.setProperty("--custom-card-bg", surf);
+    } else {
+      CUSTOM_VAR_KEYS.forEach((k) => root.style.removeProperty(k));
+    }
+
+    // Build Topbar Ribbon & Floating Dock & Simple Mode Home Grid
+    const dis = disabled || getDisabledSections();
+    const navItems = (V.SIMPLE_APPS || []).filter((a) => !a.sec || !dis.has(a.sec));
+    const topNav = document.getElementById("topbar-nav");
+    if (topNav) {
+      topNav.classList.toggle("hidden", layout !== "topbar");
+      if (layout === "topbar") {
+        topNav.innerHTML = navItems.map((a) => {
+          const isAct = a.view === state.view && (!a.settingsTab || a.settingsTab === state.settingsTab);
+          return `<button type="button" class="topbar-nav-pill ${isAct ? "active" : ""}" data-alt-nav="${esc(a.view)}" ${a.settingsTab ? `data-alt-stab="${esc(a.settingsTab)}"` : ""}><span>${a.icon}</span><span>${esc(a.label)}</span></button>`;
+        }).join("");
+        topNav.querySelectorAll("[data-alt-nav]").forEach((b) => {
+          b.onclick = () => {
+            state.view = b.dataset.altNav;
+            if (b.dataset.altStab) state.settingsTab = b.dataset.altStab;
+            state.simpleHome = false;
+            renderCurrentView();
+          };
+        });
+      }
+    }
+    const dockBar = document.getElementById("dock-bar");
+    if (dockBar) {
+      dockBar.classList.toggle("hidden", layout !== "dock");
+      if (layout === "dock") {
+        const dockItems = navItems.slice(0, 14).concat(navItems.filter((x) => x.label === "Themes" || x.label === "Settings"));
+        const seen = new Set();
+        const uniq = dockItems.filter((x) => { const k = `${x.view}:${x.settingsTab || ""}`; if (seen.has(k)) return false; seen.add(k); return true; });
+        dockBar.innerHTML = uniq.map((a, idx) => {
+          const isAct = a.view === state.view && (!a.settingsTab || a.settingsTab === state.settingsTab);
+          const sep = idx === 12 ? `<div class="dock-sep"></div>` : "";
+          return `${sep}<button type="button" class="dock-btn ${isAct ? "active" : ""}" title="${esc(a.label)}" data-alt-nav="${esc(a.view)}" ${a.settingsTab ? `data-alt-stab="${esc(a.settingsTab)}"` : ""}>${a.icon}</button>`;
+        }).join("");
+        dockBar.querySelectorAll("[data-alt-nav]").forEach((b) => {
+          b.onclick = () => {
+            state.view = b.dataset.altNav;
+            if (b.dataset.altStab) state.settingsTab = b.dataset.altStab;
+            renderCurrentView();
+          };
+        });
+      }
+    }
+    const launcher = document.getElementById("simple-launcher");
+    if (launcher && V.renderSimpleLauncher) {
+      const showLauncher = layout === "simple" && state.simpleHome;
+      launcher.classList.toggle("hidden", !showLauncher);
+      if (showLauncher) {
+        launcher.innerHTML = V.renderSimpleLauncher(state, dis);
+        launcher.querySelectorAll("[data-simple-open]").forEach((tile) => {
+          tile.onclick = () => {
+            state.simpleHome = false;
+            state.view = tile.dataset.simpleOpen;
+            if (tile.dataset.simpleStab) state.settingsTab = tile.dataset.simpleStab;
+            renderCurrentView();
+          };
+        });
+      }
+    }
+  }
+
   function updateChrome() {
     const disabled = getDisabledSections();
     // Redirect gracefully if current view was disabled
@@ -288,11 +447,12 @@
       b.classList.toggle("active", b.dataset.mode === state.mode);
     });
     const tDef = TITLES[state.view] || ["LifeLedger", () => ""];
-    const title = typeof tDef[0] === "function" ? tDef[0]() : tDef[0];
+    const inSimpleHome = (state.meta.settings.layout_mode || "sidebar") === "simple" && state.simpleHome;
+    const title = inSimpleHome ? "Home Apps" : (typeof tDef[0] === "function" ? tDef[0]() : tDef[0]);
     document.getElementById("page-title").textContent = title;
-    document.getElementById("page-subtitle").textContent = tDef[1]();
+    document.getElementById("page-subtitle").textContent = inSimpleHome ? "Tap any big app tile to open it" : tDef[1]();
     document.getElementById("nav-job-label").textContent = "Jobs & Paystubs";
-    document.documentElement.setAttribute("data-theme", state.meta.settings.theme || "dark");
+    applyThemeAndLayout(state.meta.settings, disabled);
     document.documentElement.setAttribute("data-mode", state.mode || "basic");
     document.body.classList.toggle("analyst-compact", state.mode === "analyst" && (state.meta.settings.analyst_density || "compact") !== "comfortable");
     if (C && C.setGlobalPrefs) C.setGlobalPrefs(state.meta.settings);
@@ -2149,7 +2309,8 @@
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const isLight = document.documentElement.getAttribute("data-theme") === "light";
+    const curThemeAttr = document.documentElement.getAttribute("data-theme") || "dark";
+    const isLight = curThemeAttr === "light" || curThemeAttr === "apple_frosted" || curThemeAttr === "vista" || (curThemeAttr === "custom" && _isLightHex(state.meta.settings.theme_custom_bg));
     if (rawPts.length < 2) {
       if (C && C.attachZoomToolbar) C.attachZoomToolbar(canvas, false);
       ctx.fillStyle = isLight ? "#f4f6f8" : "#11161a";
@@ -5769,6 +5930,154 @@
     }
 
     // Developer Mode Testing Lab controls
+    // Themes & Layouts tab controls (v2.0.A-beta)
+    const saveThemePrefs = async (patch, redrawCharts = false) => {
+      Object.assign(state.meta.settings, patch);
+      if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+      applyThemeAndLayout(state.meta.settings);
+      try {
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        applyThemeAndLayout(state.meta.settings);
+        if (redrawCharts) redrawCurrentCharts();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+
+    document.querySelectorAll("[data-select-theme]").forEach((btn) => {
+      btn.onclick = async () => {
+        const tid = btn.dataset.selectTheme;
+        await saveThemePrefs({ theme: tid }, true);
+        rerenderSettingsCached();
+        toast(`Theme switched to ${btn.querySelector("strong")?.textContent || tid}!`);
+      };
+    });
+
+    const toggleAdvTheme = document.getElementById("btn-toggle-theme-adv");
+    if (toggleAdvTheme) {
+      toggleAdvTheme.onclick = () => {
+        state.themeAdvancedOpen = !state.themeAdvancedOpen;
+        rerenderSettingsCached();
+      };
+    }
+
+    const applyCustomBtn = document.getElementById("btn-apply-custom-theme");
+    if (applyCustomBtn) {
+      applyCustomBtn.onclick = async () => {
+        const patch = { theme: "custom" };
+        document.querySelectorAll("[data-custom-hex]").forEach((inp) => {
+          if (/^#[0-9a-f]{6}$/i.test(inp.value.trim())) patch[inp.dataset.customHex] = inp.value.trim();
+        });
+        await saveThemePrefs(patch, true);
+        rerenderSettingsCached();
+        toast("Custom theme palette activated!");
+      };
+    }
+
+    const resetThemeBtn = document.getElementById("btn-reset-theme");
+    if (resetThemeBtn) {
+      resetThemeBtn.onclick = async () => {
+        await saveThemePrefs({
+          theme: "dark",
+          theme_custom_bg: "#0b0f14",
+          theme_custom_surface: "#141a22",
+          theme_custom_text: "#f3f6fa",
+          theme_custom_accent: "#00c805",
+          theme_custom_danger: "#ff5000",
+          theme_custom_border: "#25303d",
+          theme_btn_shape: "pill",
+          theme_card_radius: "14",
+          theme_font_family: "system",
+          theme_blur_strength: "16",
+          theme_border_style: "subtle",
+          theme_density: "normal",
+        }, true);
+        rerenderSettingsCached();
+        toast("Theme & styling reset to defaults.");
+      };
+    }
+
+    document.querySelectorAll("[data-custom-color]").forEach((inp) => {
+      const key = inp.dataset.customColor;
+      const hexInp = document.querySelector(`[data-custom-hex="${key}"]`);
+      inp.oninput = () => {
+        if (hexInp) hexInp.value = inp.value;
+        state.meta.settings.theme = "custom";
+        state.meta.settings[key] = inp.value;
+        applyThemeAndLayout(state.meta.settings);
+      };
+      inp.onchange = () => saveThemePrefs({ theme: "custom", [key]: inp.value });
+    });
+    document.querySelectorAll("[data-custom-hex]").forEach((inp) => {
+      const key = inp.dataset.customHex;
+      const colInp = document.querySelector(`[data-custom-color="${key}"]`);
+      inp.onchange = () => {
+        let v = inp.value.trim();
+        if (!v.startsWith("#")) v = "#" + v;
+        if (/^#[0-9a-f]{6}$/i.test(v)) {
+          inp.value = v;
+          if (colInp) colInp.value = v;
+          saveThemePrefs({ theme: "custom", [key]: v });
+        } else {
+          toast("Enter a valid 6-digit hex color like #00c805", true);
+        }
+      };
+    });
+
+    document.querySelectorAll("[data-btn-shape]").forEach((btn) => {
+      btn.onclick = async () => {
+        await saveThemePrefs({ theme_btn_shape: btn.dataset.btnShape });
+        rerenderSettingsCached();
+      };
+    });
+
+    const rngRad = document.getElementById("rng-card-radius");
+    if (rngRad) {
+      rngRad.oninput = () => {
+        const lbl = document.getElementById("lbl-card-radius");
+        if (lbl) lbl.textContent = `${rngRad.value}px`;
+        state.meta.settings.theme_card_radius = rngRad.value;
+        applyThemeAndLayout(state.meta.settings);
+      };
+      rngRad.onchange = () => saveThemePrefs({ theme_card_radius: rngRad.value });
+    }
+    const rngBlur = document.getElementById("rng-ui-blur");
+    if (rngBlur) {
+      rngBlur.oninput = () => {
+        const lbl = document.getElementById("lbl-ui-blur");
+        if (lbl) lbl.textContent = `${rngBlur.value}px`;
+        state.meta.settings.theme_blur_strength = rngBlur.value;
+        applyThemeAndLayout(state.meta.settings);
+      };
+      rngBlur.onchange = () => saveThemePrefs({ theme_blur_strength: rngBlur.value });
+    }
+    const selFont = document.getElementById("sel-ui-font");
+    if (selFont) selFont.onchange = () => saveThemePrefs({ theme_font_family: selFont.value });
+    const selBorder = document.getElementById("sel-border-style");
+    if (selBorder) selBorder.onchange = () => saveThemePrefs({ theme_border_style: selBorder.value });
+    const selDens = document.getElementById("sel-ui-density");
+    if (selDens) selDens.onchange = () => saveThemePrefs({ theme_density: selDens.value });
+
+    document.querySelectorAll("[data-select-layout]").forEach((btn) => {
+      btn.onclick = async () => {
+        const lm = btn.dataset.selectLayout;
+        state.simpleHome = false;
+        await saveThemePrefs({ layout_mode: lm });
+        rerenderSettingsCached();
+        toast(`Layout switched to ${btn.querySelector("strong")?.textContent || lm}!`);
+      };
+    });
+    const launchSimpleBtn = document.getElementById("btn-launch-simple-home");
+    if (launchSimpleBtn) {
+      launchSimpleBtn.onclick = async () => {
+        state.simpleHome = true;
+        await saveThemePrefs({ layout_mode: "simple" });
+        updateChrome();
+        toast("Simple Mode Home opened!");
+      };
+    }
+
     const devNotifTest = document.getElementById("btn-dev-notif-test");
     if (devNotifTest && notifTestBtn !== devNotifTest) {
       devNotifTest.onclick = async () => {
@@ -8876,23 +9185,31 @@
       if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
     });
   };
+  const btnOpenThemes = document.getElementById("btn-open-themes");
+  if (btnOpenThemes) {
+    btnOpenThemes.onclick = () => {
+      state.simpleHome = false;
+      state.view = "settings";
+      state.settingsTab = "themes";
+      renderCurrentView();
+    };
+  }
+  const btnSimpleHome = document.getElementById("btn-simple-home");
+  if (btnSimpleHome) {
+    btnSimpleHome.onclick = () => {
+      state.simpleHome = true;
+      updateChrome();
+    };
+  }
   document.getElementById("btn-theme").onclick = async () => {
-    const next = state.meta.settings.theme === "light" ? "dark" : "light";
+    const cycle = ["dark", "light", "robinhood", "apple_frosted", "apple_frosted_dark", "vista"];
+    const curIdx = cycle.indexOf(state.meta.settings.theme || "dark");
+    const next = cycle[(curIdx + 1) % cycle.length];
     state.meta.settings.theme = next;
-    await api("/api/settings", { method: "POST", body: JSON.stringify({ theme: next }) });
+    await api("/api/settings", { method: "PUT", body: JSON.stringify({ theme: next }) });
     updateChrome();
-    if (state.view === "complete_overview" && state.lastData.complete_overview) drawCompleteOverviewCharts(state.lastData.complete_overview);
-    if (state.view === "overview" && state.lastData.overview) drawOverviewCharts(state.lastData.overview);
-    if (state.view === "metrics" && state.lastData.metrics) drawMetricsCharts(state.lastData.metrics);
-    if (state.view === "spark" && state.lastData.spark) drawSparkCharts(state.lastData.spark);
-    if (state.view === "paystubs" && state.lastData.paystubs) drawPaystubCharts(state.lastData.paystubs);
-    if (state.view === "school" && state.lastData.school) drawSchoolCharts(state.lastData.school);
-    if (state.view === "investments" && state.lastData.investments) drawInvestmentCharts(state.lastData.investments);
-    if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
-    if (state.view === "wellness" && state.lastData.wellness) drawWellnessCharts(state.lastData.wellness);
-    if (state.view === "disc_golf" && state.lastData.disc_golf) drawDiscGolfCharts(state.lastData.disc_golf);
-    if (state.view === "subscriptions" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
-    if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
+    redrawCurrentCharts();
+    toast(`Theme: ${next.replace(/_/g, " ")}`);
   };
   bindLockdownUnlockForm();
   document.getElementById("btn-clear-demo").onclick = () => {
