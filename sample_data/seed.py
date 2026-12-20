@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
+import random
 
 from backend.db import clear_all_data, get_conn, snapshot_account_balance
 
@@ -831,8 +832,256 @@ def seed_demo_data() -> None:
                 (ds, refl, hlight, f"{ds} 21:15"),
             )
 
+        _expand_to_one_year(conn, today, acc_ids)
+
         conn.execute(
             "INSERT INTO settings (key, value) VALUES ('is_demo_active', 'true') "
             "ON CONFLICT(key) DO UPDATE SET value='true'"
         )
         conn.commit()
+
+
+def _expand_to_one_year(conn, today: dt.date, acc_ids: dict[str, int]) -> None:
+    """Backfill ~13 months (400 days) of realistic deterministic history so every 1Y/ALL
+    chart, trend, and metric looks like a full year+ of real everyday usage."""
+    rng = random.Random(20261219)
+    checking = acc_ids["Main Checking"]
+    savings = acc_ids["High-Yield Savings"]
+    cc = acc_ids["Cashback Credit Card"]
+    auto_loan = acc_ids["Auto Loan"]
+    stu_loan = acc_ids["Federal Student Loan"]
+
+    # 1. Backfill ~10.5 months of transactions (days 95..395 ago)
+    tx_templates = [
+        (checking, "WALMART SUPERCENTER", "Walmart", "Groceries", "expense", 68.0, 118.0, 0),
+        (checking, "ALDI GROCERY", "Aldi", "Groceries", "expense", 42.0, 78.0, 0),
+        (cc, "SHELL OIL GAS", "Shell", "Gas & Fuel", "expense", 29.0, 48.0, 1),
+        (cc, "EXXONMOBIL FUEL", "Exxon", "Gas & Fuel", "expense", 31.0, 46.0, 1),
+        (cc, "CHIPOTLE ONLINE", "Chipotle", "Dining & Fast Food", "expense", 11.5, 19.0, 0),
+        (cc, "CULVERS DRIVE THRU", "Culver's", "Dining & Fast Food", "expense", 10.0, 17.5, 0),
+        (cc, "AMAZON MARKETPLACE", "Amazon", "Shopping & Retail", "expense", 18.0, 74.0, 0),
+        (cc, "SPOTIFY USA", "Spotify", "Phone & Subscriptions", "expense", 11.99, 11.99, 0),
+    ]
+    tx_rows = []
+    for d_ago in range(395, 95, -1):
+        d_str = (today - dt.timedelta(days=d_ago)).isoformat()
+        # Weekly groceries / gas / dining cadence
+        if d_ago % 7 == 1:
+            t = rng.choice(tx_templates[:2])
+            amt = round(rng.uniform(t[5], t[6]), 2)
+            tx_rows.append((d_str, t[0], t[1], t[2], t[3], t[4], amt, "manual", t[7], "Spark Fuel" if t[7] else ""))
+        if d_ago % 6 == 2:
+            t = rng.choice(tx_templates[2:4])
+            amt = round(rng.uniform(t[5], t[6]), 2)
+            tx_rows.append((d_str, t[0], t[1], t[2], t[3], t[4], amt, "manual", t[7], "mileage" if t[7] else ""))
+        if d_ago % 5 == 0:
+            t = rng.choice(tx_templates[4:7])
+            amt = round(rng.uniform(t[5], t[6]), 2)
+            tx_rows.append((d_str, t[0], t[1], t[2], t[3], t[4], amt, "manual", 0, ""))
+        # Monthly fixed bills & loan payments
+        if d_ago % 30 == 1:
+            tx_rows.append((d_str, checking, "CITY APARTMENTS RENT", "Rent", "Rent & Housing", "expense", 825.00, "manual", 0, ""))
+            tx_rows.append((d_str, checking, "MIDWEST ELECTRIC & FIBER", "Utilities", "Utilities & Internet", "expense", round(rng.uniform(118.0, 162.0), 2), "manual", 0, ""))
+            tx_rows.append((d_str, checking, "CAPITAL ONE AUTO PMT", "Capital One Auto", "Car Payment", "expense", 294.00, "manual", 0, ""))
+            tx_rows.append((d_str, checking, "NELNET STUDENT LOAN", "Nelnet", "Student Loan", "expense", 138.00, "manual", 0, ""))
+            tx_rows.append((d_str, checking, "DISCOVER CARD PAYMENT", "Discover", "Credit Card Payment", "transfer", round(rng.uniform(220.0, 380.0), 2), "manual", 0, ""))
+            tx_rows.append((d_str, checking, "SPOTIFY USA", "Spotify", "Phone & Subscriptions", "expense", 11.99, "manual", 0, ""))
+            tx_rows.append((d_str, savings, "HIGH-YIELD SAVINGS TRANSFER", "SoFi", "Savings", "transfer", 150.00, "manual", 0, ""))
+        # Biweekly paycheck deposit
+        if d_ago % 14 == 3:
+            net = round(rng.uniform(790.0, 960.0), 2)
+            tx_rows.append((d_str, checking, "MCDONALDS DIRECT DEPOSIT", "McDonald's", "McDonald's Paycheck", "income", net, "manual", 0, ""))
+    conn.executemany(
+        """INSERT INTO transactions (
+            date, account_id, description, merchant, category, type, amount, source, is_tax_deductible, tax_category, is_demo
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""",
+        tx_rows,
+    )
+
+    # 2. Extend Walmart Spark back to 54 weeks (weeks 16..53 ago)
+    for w in range(16, 54):
+        ws = today - dt.timedelta(days=today.weekday() + 7 * w)
+        we = ws + dt.timedelta(days=6)
+        base = round(rng.uniform(165.0, 265.0), 2)
+        tips = round(rng.uniform(55.0, 118.0), 2)
+        incent = round(rng.choice([0.0, 0.0, 15.0, 20.0, 35.0]), 2)
+        miles = round(rng.uniform(130.0, 215.0), 1)
+        hrs = round(rng.uniform(9.5, 16.5), 1)
+        trips = rng.randint(11, 20)
+        gas = round(miles * rng.uniform(0.14, 0.19), 2)
+        conn.execute(
+            """INSERT INTO spark_entries (
+                week_start, week_end, base_pay, tips, incentives, mileage, hours_worked, trips_count, gas_expense, other_expenses, notes, is_demo
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'Historical Spark week', 1)""",
+            (ws.isoformat(), we.isoformat(), base, tips, incent, miles, hrs, trips, gas),
+        )
+
+    # 3. Extend W-2 McDonald's paystubs back ~13 months
+    job_row = conn.execute("SELECT id, name FROM jobs ORDER BY id ASC LIMIT 1").fetchone()
+    job_id = job_row["id"] if job_row else None
+    emp_name = job_row["name"] if job_row else "McDonald's"
+    oldest_ps = conn.execute("SELECT MIN(pay_date) FROM paystubs").fetchone()[0]
+    if oldest_ps:
+        base_d = dt.date.fromisoformat(oldest_ps)
+        for p in range(1, 22):
+            pd = base_d - dt.timedelta(days=14 * p)
+            if (today - pd).days > 400:
+                break
+            ps_start = pd - dt.timedelta(days=14)
+            ps_end = pd - dt.timedelta(days=1)
+            reg_h = round(rng.uniform(52.0, 68.0), 1)
+            ot_h = round(rng.choice([0.0, 0.0, 2.0, 4.5]), 1)
+            rate = 16.0 if p > 10 else 16.5
+            gross = round(reg_h * rate + ot_h * rate * 1.5, 2)
+            fed = round(gross * 0.085, 2)
+            state = round(gross * 0.0, 2)
+            ss = round(gross * 0.062, 2)
+            med = round(gross * 0.0145, 2)
+            net = round(gross - fed - state - ss - med, 2)
+            conn.execute(
+                """INSERT INTO paystubs (
+                    job_id, employer, pay_date, pay_period_start, pay_period_end, regular_hours, overtime_hours,
+                    regular_rate, overtime_rate, gross_pay, federal_tax, state_tax, social_security,
+                    medicare, other_deductions, net_pay, deposit_account_id, notes, is_demo
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'Historical biweekly paystub', 1)""",
+                (job_id, emp_name, pd.isoformat(), ps_start.isoformat(), ps_end.isoformat(), reg_h, ot_h, rate, round(rate * 1.5, 2), gross, fed, state, ss, med, net, checking),
+            )
+
+    # 4. Extend balance_snapshots back from 183 to 400 days ago (every 3 days)
+    for days_ago in range(399, 182, -3):
+        d = today - dt.timedelta(days=days_ago)
+        prog = 1.0 - (days_ago / 400.0)
+        wave = math.sin(days_ago / 14.0) * 140.0
+        vals = {
+            checking: 1180.0 + prog * 1250.0 + wave,
+            savings: 1850.0 + prog * 2750.0,
+            cc: 1120.0 - prog * 480.0 + abs(math.cos(days_ago / 10.0)) * 120.0,
+            stu_loan: 12950.0 - prog * 1500.0,
+            auto_loan: 11650.0 - prog * 2700.0,
+        }
+        for aid, bal in vals.items():
+            snapshot_account_balance(conn, aid, round(max(0.0, bal), 2), d.isoformat())
+
+    # 5. Extend holding_price_history back from 30 to 395 days ago
+    holdings = conn.execute("SELECT id, symbol, avg_cost, current_price FROM holdings").fetchall()
+    for h in holdings:
+        hid = h["id"]
+        sym = str(h["symbol"] or "").upper()
+        if not sym:
+            continue
+        cur_p = float(h["current_price"] or h["avg_cost"] or 100.0)
+        start_p = cur_p * rng.uniform(0.76, 0.90)
+        prev_p = start_p
+        for days_ago in range(395, 30, -2):
+            d = (today - dt.timedelta(days=days_ago)).isoformat()
+            prog = 1.0 - (days_ago / 395.0)
+            noise = math.sin(days_ago / 11.0 + hid) * 0.025 + rng.uniform(-0.012, 0.012)
+            p = round(max(1.0, (start_p + (cur_p - start_p) * prog) * (1.0 + noise)), 2)
+            conn.execute(
+                "INSERT OR IGNORE INTO holding_price_history (symbol, date, price, prev_close, source) VALUES (?, ?, ?, ?, 'demo')",
+                (sym, d, p, round(prev_p, 2)),
+            )
+            prev_p = p
+
+    # 6. Extend Wellness daily logs back 380 days & add ~75 historical workouts
+    for days_ago in range(380, 13, -1):
+        d = (today - dt.timedelta(days=days_ago)).isoformat()
+        prog = 1.0 - (days_ago / 380.0)
+        wt = round(184.5 - prog * 7.2 + math.sin(days_ago / 9.0) * 0.9 + rng.uniform(-0.4, 0.4), 1)
+        slp = round(rng.uniform(6.2, 8.6), 1)
+        water = rng.randint(56, 108)
+        steps = rng.randint(5200, 13800)
+        energy = rng.randint(5, 9)
+        mood = rng.randint(6, 9)
+        sore = rng.randint(1, 5)
+        conn.execute(
+            """INSERT OR IGNORE INTO wellness_daily (
+                date, weight_lbs, sleep_hours, water_oz, steps, energy, mood, soreness, notes, is_demo
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', 1)""",
+            (d, wt, slp, water, steps, energy, mood, sore),
+        )
+    w_types = [("strength", "Push Day", 55), ("strength", "Pull Day", 50), ("strength", "Leg Day", 60), ("cardio", "Zone 2 Bike", 40), ("mobility", "Stretching & Core", 25)]
+    for days_ago in range(380, 14, -5):
+        wt_k, title, dur = rng.choice(w_types)
+        d = (today - dt.timedelta(days=days_ago)).isoformat()
+        conn.execute(
+            """INSERT INTO wellness_workouts (
+                date, workout_type, title, duration_mins, intensity, calories, mood_after, notes, is_demo
+            ) VALUES (?, ?, ?, ?, 'moderate', ?, ?, 'Historical workout', 1)""",
+            (d, wt_k, title, dur + rng.randint(-5, 10), dur * 7 + rng.randint(-20, 60), rng.randint(7, 10)),
+        )
+
+    # 7. Extend Running Log with ~65 runs across the past year
+    shoe_row = conn.execute("SELECT id FROM running_shoes ORDER BY id ASC LIMIT 1").fetchone()
+    shoe_id = shoe_row["id"] if shoe_row else None
+    run_types = [("easy", "Easy Neighborhood Loop", 3.2, 5.0, 560), ("tempo", "Tempo Out & Back", 4.0, 6.2, 485), ("long", "Sunday Long Run", 6.5, 11.0, 550), ("intervals", "Track Repeats", 3.5, 5.0, 470)]
+    for days_ago in range(375, 15, -6):
+        rt, title, lo, hi, base_pace = rng.choice(run_types)
+        dist = round(rng.uniform(lo, hi), 2)
+        pace = base_pace + rng.uniform(-22, 22)
+        dur = int(dist * pace)
+        d = (today - dt.timedelta(days=days_ago)).isoformat()
+        conn.execute(
+            """INSERT INTO runs (
+                date, start_time, title, run_type, distance_mi, duration_sec, elapsed_sec,
+                pace_sec_per_mi, elevation_gain_ft, avg_hr, max_hr, avg_cadence, calories,
+                shoe_id, effort_rpe, surface, source, notes, is_demo
+            ) VALUES (?, '07:15', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'road', 'manual_basic', 'Historical run', 1)""",
+            (d, title, rt, dist, dur, dur + rng.randint(10, 90), round(pace, 1), round(dist * rng.uniform(22, 55), 0), rng.randint(142, 168), rng.randint(172, 190), rng.randint(166, 178), int(dist * 108), shoe_id, rng.randint(5, 8)),
+        )
+
+    # 8. Extend Disc Golf with ~16 historical multi-player rounds across the year
+    courses = [("Tuthill Park", 18, 54), ("Spencer Park", 18, 55), ("Sertoma Park", 18, 54), ("Tomar Park", 9, 27)]
+    for days_ago in range(365, 25, -22):
+        cname, holes, par = rng.choice(courses)
+        d = (today - dt.timedelta(days=days_ago)).isoformat()
+        cur = conn.execute(
+            """INSERT INTO disc_golf_rounds (
+                date, course_name, layout, holes_count, course_par, weather, wind, notes, is_demo
+            ) VALUES (?, ?, 'Main', ?, ?, 'Partly Cloudy', 'Light', 'Historical round', 1)""",
+            (d, cname, holes, par),
+        )
+        rid = cur.lastrowid
+        my_score = par + rng.randint(-3, 5)
+        fr_score = par + rng.randint(-1, 7)
+        for pname, is_me, tot in [("Me", 1, my_score), ("Alex", 0, fr_score)]:
+            birdies = rng.randint(1, 5)
+            bogeys = max(0, tot - par + birdies)
+            pars = max(0, holes - birdies - bogeys)
+            conn.execute(
+                """INSERT INTO disc_golf_scores (
+                    round_id, player_name, is_me, total_score, aces, birdies, pars, bogeys, ob_strokes, is_demo
+                ) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, 1)""",
+                (rid, pname, is_me, tot, birdies, pars, bogeys, rng.randint(0, 2)),
+            )
+
+    # 9. Extend Credit Score History back months 7..13 ago
+    for m_idx, d_ago in enumerate(range(390, 180, -30)):
+        ds = (today - dt.timedelta(days=d_ago)).isoformat()
+        base_s = 648 + m_idx * 5
+        util_p = round(38.0 - m_idx * 1.4, 1)
+        for bureau, off, model, src in [("experian", 0, "FICO 8", "Experian Free"), ("equifax", -7, "VantageScore 3.0", "Credit Karma"), ("transunion", -3, "VantageScore 3.0", "Credit Karma")]:
+            conn.execute(
+                """INSERT INTO credit_scores (
+                    date, bureau, score, model, source, utilization_pct, hard_inquiries,
+                    open_accounts, oldest_age_months, payment_history_pct, derogatory_marks, is_demo
+                ) VALUES (?, ?, ?, ?, ?, ?, 2, 4, ?, 100.0, 0, 1)""",
+                (ds, bureau, base_s + off, model, src, util_p, 26 + m_idx),
+            )
+
+    # 10. Backfill ~55 historical Daily Check-Ins across the past year
+    refls = [
+        "Stayed on budget and logged every expense.",
+        "Good shift, saved extra from Spark tips.",
+        "Solid workout and got to bed on time.",
+        "Caught up on school assignments early.",
+        "Low-spend day, cooked dinner at home.",
+    ]
+    for days_ago in range(365, 6, -6):
+        ds = (today - dt.timedelta(days=days_ago)).isoformat()
+        conn.execute(
+            """INSERT OR IGNORE INTO daily_checkins (
+                date, reflection, mood_label, highlight, tx_reviewed, bills_reviewed, assignments_reviewed, completed_at, is_demo
+            ) VALUES (?, ?, 'good', 'Daily check-in complete', 1, 1, 1, ?, 1)""",
+            (ds, rng.choice(refls), f"{ds} 21:00"),
+        )

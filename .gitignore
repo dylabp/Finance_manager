@@ -10,7 +10,7 @@ data/
 __pycache__/
 *.py[cod]
 
-# Generated portable bundle
-pulse-finance-portable.zip
-.DS_Store
-Thumbs.db
+# Generated portable bundle - not excluded at this time
+# pulse-finance-portable.zip
+# .DS_Store
+# Thumbs.db
