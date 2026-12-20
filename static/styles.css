@@ -3426,13 +3426,20 @@ html[data-reduce-motion="true"] *::after {
  * v2.0.C-beta — INPUT FOCUS FIX, DEEPER SIMPLE MODE & CUSTOM ICONS
  * ===================================================== */
 
-/* Ensure inputs never lose focus on mouseup inside backdrop-filter cards (Electron/Wayland) */
+/* Ensure inputs stay rock-solid & focused on mouseup in Electron/Wayland:
+ * avoid nesting inputs inside backdrop-filter or isolation:isolate stacking contexts */
 input, select, textarea {
-  position: relative;
-  z-index: 2;
-  isolation: isolate;
   user-select: text !important;
   -webkit-user-select: text !important;
+  pointer-events: auto !important;
+}
+.settings-nav,
+.settings-pane .card,
+.settings-pane-hdr,
+.card:has(input, textarea, select),
+.modal:has(input, textarea, select) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 .settings-nav input[type="search"] {
   user-select: text !important;

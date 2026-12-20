@@ -530,8 +530,18 @@
   }
 
   let _renderSeq = 0;
+  let _contentInteractSeq = 0;
+  document.addEventListener("pointerdown", (ev) => {
+    const c = document.getElementById("content");
+    if (c && ev.target && c.contains(ev.target)) _contentInteractSeq++;
+  }, true);
+  document.addEventListener("focusin", (ev) => {
+    const c = document.getElementById("content");
+    if (c && ev.target && c.contains(ev.target) && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) _contentInteractSeq++;
+  }, true);
   async function renderCurrentView() {
     const _mySeq = ++_renderSeq;
+    const _myInteract = _contentInteractSeq;
     updateChrome();
     const content = document.getElementById("content");
     try {
@@ -658,7 +668,8 @@
         updateChrome();
         const _ae = document.activeElement;
         const _editingInside = Boolean(_ae && content.contains(_ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(_ae.tagName));
-        if (_mySeq === _renderSeq && state.view === "settings" && !_editingInside) {
+        const _userTouched = _contentInteractSeq !== _myInteract;
+        if (_mySeq === _renderSeq && state.view === "settings" && !_editingInside && !_userTouched) {
           content.innerHTML = V.renderSettings(settings, rulesRes.rules || [], budgetsRes.budgets || [], state.meta.categories, logsRes.logs || [], diagRes || {}, state, categoryObjs);
           bindSettingsEvents();
         }
@@ -8700,9 +8711,9 @@
     const rawTarget = rawEvent && rawEvent.target;
     const targetEl = rawTarget && typeof rawTarget.closest === "function" ? rawTarget : (rawTarget && rawTarget.parentElement) || null;
     if (!targetEl) return;
-    // Never hijack clicks inside form text controls (prevents focus loss on mouseup in Electron/Wayland)
+    // Never hijack clicks inside form text controls or their labels (prevents focus loss on mouseup in Electron/Wayland)
     const _tag = targetEl.tagName;
-    if (_tag === "TEXTAREA" || _tag === "SELECT" || _tag === "OPTION") return;
+    if (_tag === "TEXTAREA" || _tag === "SELECT" || _tag === "OPTION" || _tag === "LABEL") return;
     if (_tag === "INPUT") {
       const _it = (targetEl.type || "text").toLowerCase();
       if (_it !== "checkbox" && _it !== "radio" && _it !== "button" && _it !== "submit") return;
