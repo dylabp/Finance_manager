@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dylan's super awesome amazing tracker — Personal finance & life tracker for CachyOS Linux, Windows, and macOS.
+"""LifeLedger — Personal finance & life tracker for CachyOS Linux, Windows, and macOS.
 
 Zero external dependencies (uses Python stdlib + SQLite).
 Run: python3 app.py
@@ -93,7 +93,7 @@ def _find_app_mode_browser() -> list[str] | None:
 
 
 def _open_standalone(url: str, force_browser: bool = False) -> None:
-    """Launch Dylan's super awesome amazing tracker as a standalone window (Electron -> Chromium --app -> browser tab)."""
+    """Launch LifeLedger as a standalone window (Electron -> Chromium --app -> browser tab)."""
     root = Path(__file__).resolve().parent
     electron_dir = root / "electron"
     if not force_browser and (electron_dir / "main.js").is_file():
@@ -161,7 +161,7 @@ def _is_pulse_running(url: str) -> bool:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Dylan's super awesome amazing tracker local web app")
+    parser = argparse.ArgumentParser(description="LifeLedger local web app")
     parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8742, help="Port to listen on (default: 8742)")
     parser.add_argument("--no-browser", action="store_true", help="Do not automatically open the app window or browser")
@@ -172,10 +172,10 @@ def main() -> None:
 
     init_db(seed_demo_if_new=True)
 
-    # Check if Dylan's super awesome amazing tracker is already running on the target port
+    # Check if LifeLedger is already running on the target port
     primary_url = f"http://{args.host}:{args.port}"
     if _is_pulse_running(primary_url):
-        msg = f"Dylan's super awesome amazing tracker is already running at {primary_url}"
+        msg = f"LifeLedger is already running at {primary_url}"
         print(msg)
         _log(msg)
         if should_open:
@@ -199,10 +199,10 @@ def main() -> None:
         port = server.server_address[1]
 
     url = f"http://{args.host}:{port}"
-    print(f"Dylan's super awesome amazing tracker running at {url}")
+    print(f"LifeLedger running at {url}")
     print(f"Local SQLite database: {DB_PATH}")
     print("Press Ctrl+C to stop.")
-    _log(f"Started Dylan's super awesome amazing tracker at {url} (DB: {DB_PATH})")
+    _log(f"Started LifeLedger at {url} (DB: {DB_PATH})")
 
     if should_open:
         threading.Timer(0.45, lambda: _open_standalone(url, force_browser=args.browser)).start()
@@ -266,7 +266,7 @@ def main() -> None:
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nShutting down Dylan's super awesome amazing tracker...")
+        print("\nShutting down LifeLedger...")
     finally:
         server.server_close()
 

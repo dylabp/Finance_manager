@@ -1,4 +1,4 @@
-// Zero-dependency Electron shell for Dylan's super awesome amazing tracker.
+// Zero-dependency Electron shell for LifeLedger.
 // Uses system Electron directly (e.g. /usr/lib/electron44/electron on CachyOS) — no npm install needed!
 
 const { app, BrowserWindow, shell, dialog } = require("electron");
@@ -7,7 +7,7 @@ const http = require("http");
 const path = require("path");
 const fs = require("fs");
 
-const APP_TITLE = "Dylan's super awesome amazing tracker";
+const APP_TITLE = "LifeLedger";
 const ROOT_DIR = path.resolve(__dirname, "..");
 const HOST = process.env.PULSE_HOST || "127.0.0.1";
 const PORT = parseInt(process.env.PULSE_PORT || "8742", 10);

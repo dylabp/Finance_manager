@@ -1,4 +1,4 @@
-# Dylan's super awesome amazing tracker — Git ignore rules
+# LifeLedger — Git ignore rules
 # Personal user data (auto-rebuilt as a blank template if deleted!)
 data/
 *.db

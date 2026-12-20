@@ -1,4 +1,4 @@
-/* Dylan's super awesome amazing tracker SPA Controller */
+/* LifeLedger SPA Controller */
 
 (function () {
   const V = window.PulseViews;
@@ -93,7 +93,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.22.4"],
+    changelog: ["Changelog", () => "Every LifeLedger update from v1.0.0 to v1.22.5"],
   };
 
   async function api(url, opts = {}) {
@@ -279,7 +279,7 @@
     document.querySelectorAll(".mode-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.mode === state.mode);
     });
-    const tDef = TITLES[state.view] || ["Dylan's super awesome amazing tracker", () => ""];
+    const tDef = TITLES[state.view] || ["LifeLedger", () => ""];
     const title = typeof tDef[0] === "function" ? tDef[0]() : tDef[0];
     document.getElementById("page-title").textContent = title;
     document.getElementById("page-subtitle").textContent = tDef[1]();
@@ -5070,7 +5070,7 @@
   }
 
   function triggerServerRestart() {
-    toast("Restarting Dylan's super awesome amazing tracker server...");
+    toast("Restarting LifeLedger server...");
     api("/api/system/restart", { method: "POST", body: "{}" }).catch(() => {});
     let attempts = 0;
     const poll = setInterval(async () => {
@@ -5368,7 +5368,7 @@
     const restartBtn = document.getElementById("btn-restart-server");
     if (restartBtn) {
       restartBtn.onclick = () => {
-        if (!confirm("Restart the local Dylan's super awesome amazing tracker server now?")) return;
+        if (!confirm("Restart the local LifeLedger server now?")) return;
         triggerServerRestart();
       };
     }

@@ -1,4 +1,4 @@
-"""Safe drop-in ZIP updater for Dylan's super awesome amazing tracker.
+"""Safe drop-in ZIP updater for LifeLedger.
 
 Strictly protects the user's private data/ directory, SQLite databases, and logs,
 and blocks path traversal or arbitrary file writes outside the project directory.
@@ -68,7 +68,7 @@ def apply_update_zip_bytes(zip_bytes: bytes) -> dict[str, Any]:
 
         # Sanity check: make sure this is actually a valid update archive!
         if "app.py" not in rel_names or not any(r.startswith("backend/") for r in rel_names) or not any(r.startswith("static/") for r in rel_names):
-            raise ValueError("This ZIP does not look like a Dylan's super awesome amazing tracker update (missing app.py, backend/, or static/).")
+            raise ValueError("This ZIP does not look like a LifeLedger update (missing app.py, backend/, or static/).")
 
         updated_files: list[str] = []
         for target, rel_str, data in staged:

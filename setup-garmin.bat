@@ -1,6 +1,6 @@
 @echo off
 title Install Garmin Connect Sync Support
-echo Installing optional 'garminconnect' Python package for Dylan's super awesome amazing tracker...
+echo Installing optional 'garminconnect' Python package for LifeLedger...
 echo.
 
 where py >nul 2>nul
@@ -22,7 +22,7 @@ exit /b 1
 :done
 echo.
 if %errorlevel%==0 (
-    echo Done! Restart Dylan's super awesome amazing tracker and open:
+    echo Done! Restart LifeLedger and open:
     echo   Running Log -^> Import GPS -^> Garmin Connect Direct Sync
 ) else (
     echo Install failed. Check your internet connection or try running as administrator.

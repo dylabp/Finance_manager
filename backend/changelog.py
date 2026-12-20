@@ -1,6 +1,14 @@
-"""Release changelog covering every Dylan's super awesome amazing tracker update."""
+"""Release changelog covering every LifeLedger update."""
 
 CHANGELOG = [
+    {
+        "version": "1.22.5",
+        "date": "2026-12-19",
+        "title": "Rebrand to LifeLedger",
+        "highlights": [
+            "Renamed the app everywhere across all 25 files (UI title, sidebar, Electron wrapper, desktop shortcuts, Windows/Linux launchers, backups, changelog, and README) to LifeLedger.",
+        ],
+    },
     {
         "version": "1.22.4",
         "date": "2026-12-19",

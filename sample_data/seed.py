@@ -1,4 +1,4 @@
-"""Optional sample/demo dataset for Dylan's super awesome amazing tracker.
+"""Optional sample/demo dataset for LifeLedger.
 
 You can permanently delete the entire sample_data/ folder from
 Settings -> Advanced & Server -> Permanently Delete Sample Data (or manually).

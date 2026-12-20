@@ -18,12 +18,12 @@ fi
 cat >"$OUT_FILE" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Dylan's super awesome amazing tracker
+Name=LifeLedger
 Comment=Personal Life Hub — Finance, Work, School, Health & Hobbies
 Path=$APP_DIR
 Exec=$APP_DIR/run.sh
 Icon=$ICON_PATH
-StartupWMClass=Dylan's super awesome amazing tracker
+StartupWMClass=LifeLedger
 Terminal=false
 Categories=Office;Finance;
 EOF
@@ -35,4 +35,4 @@ fi
 
 echo "Installed menu shortcut: $OUT_FILE"
 echo "Pointing to: $APP_DIR"
-echo "You can now launch \"Dylan's super awesome amazing tracker\" from your app launcher!"
+echo "You can now launch \"LifeLedger\" from your app launcher!"

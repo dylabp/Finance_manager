@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a clean shareable zip of Dylan's super awesome amazing tracker (excluding your private data/ folder)."""
+"""Create a clean shareable zip of LifeLedger (excluding your private data/ folder)."""
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Dylan's super awesome amazing tracker
+Name=LifeLedger
 Comment=Personal Life Hub — Finance, Work, School, Health & Hobbies
 Exec=python3 -c "import os,sys,urllib.parse,subprocess; u=sys.argv[1]; p=urllib.parse.unquote(urllib.parse.urlparse(u).path) if u.startswith(\"file://\") else u; d=os.path.dirname(os.path.abspath(p)); subprocess.Popen([os.path.join(d, \"run.sh\")])" %k
 Icon=utilities-system-monitor

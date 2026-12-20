@@ -7,14 +7,14 @@ APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
 
 show_error() {
   local msg="$1"
-  echo "Dylan's super awesome amazing tracker error: $msg" >&2
+  echo "LifeLedger error: $msg" >&2
   if [ ! -t 1 ]; then
     if command -v kdialog >/dev/null 2>&1; then
-      kdialog --title "Dylan's super awesome amazing tracker" --error "$msg" >/dev/null 2>&1 || true
+      kdialog --title "LifeLedger" --error "$msg" >/dev/null 2>&1 || true
     elif command -v zenity >/dev/null 2>&1; then
-      zenity --error --title="Dylan's super awesome amazing tracker" --text="$msg" >/dev/null 2>&1 || true
+      zenity --error --title="LifeLedger" --text="$msg" >/dev/null 2>&1 || true
     elif command -v notify-send >/dev/null 2>&1; then
-      notify-send -u critical "Dylan's super awesome amazing tracker" "$msg" >/dev/null 2>&1 || true
+      notify-send -u critical "LifeLedger" "$msg" >/dev/null 2>&1 || true
     fi
   fi
 }

@@ -1,4 +1,4 @@
-"""Threaded local HTTP server & REST API for Dylan's super awesome amazing tracker."""
+"""Threaded local HTTP server & REST API for LifeLedger."""
 
 from __future__ import annotations
 
@@ -459,7 +459,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     items = [dict(r) for r in conn.execute("SELECT * FROM vault_items ORDER BY id ASC").fetchall()]
                     files = [dict(r) for r in conn.execute("SELECT * FROM vault_files ORDER BY id ASC").fetchall()]
                     bundle = {
-                        "app": "Dylan's super awesome amazing tracker",
+                        "app": "LifeLedger",
                         "type": "encrypted_vault_backup",
                         "schema_version": 15,
                         "exported_at": dt.datetime.now().isoformat(timespec="seconds"),

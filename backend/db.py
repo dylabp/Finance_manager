@@ -1,4 +1,4 @@
-"""SQLite database layer, schema, defaults, and demo dataset for Dylan's super awesome amazing tracker."""
+"""SQLite database layer, schema, defaults, and demo dataset for LifeLedger."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.22.4"
+APP_VERSION = "1.22.5"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -1222,14 +1222,14 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
 
 def export_full_backup() -> dict[str, Any]:
-    """Export the entire Dylan's super awesome amazing tracker database as a portable cloud-ready JSON dict."""
+    """Export the entire LifeLedger database as a portable cloud-ready JSON dict."""
     with get_conn() as conn:
         tables: dict[str, list[dict[str, Any]]] = {}
         for tbl in BACKUP_TABLES:
             rows = conn.execute(f"SELECT * FROM {tbl}").fetchall()
             tables[tbl] = [dict(r) for r in rows]
         return {
-            "app": "Dylan's super awesome amazing tracker",
+            "app": "LifeLedger",
             "schema_version": 15,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
@@ -1237,7 +1237,7 @@ def export_full_backup() -> dict[str, Any]:
 
 
 def restore_full_backup(payload: dict[str, Any]) -> dict[str, Any]:
-    """Restore a portable Dylan's super awesome amazing tracker JSON backup, replacing current data cleanly."""
+    """Restore a portable LifeLedger JSON backup, replacing current data cleanly."""
     if not isinstance(payload, dict) or "tables" not in payload or not isinstance(payload["tables"], dict):
         raise ValueError("Invalid backup file (missing 'tables' object).")
     tables = payload["tables"]

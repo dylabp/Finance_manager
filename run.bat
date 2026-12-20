@@ -1,5 +1,5 @@
 @echo off
-title Dylan's super awesome amazing tracker
+title LifeLedger
 cd /d "%~dp0"
 
 where py >nul 2>nul

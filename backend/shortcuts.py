@@ -1,4 +1,4 @@
-"""Cross-platform Desktop & App Menu shortcut creator for Dylan's super awesome amazing tracker.
+"""Cross-platform Desktop & App Menu shortcut creator for LifeLedger.
 
 Zero external dependencies — works on Linux (KDE Plasma / GNOME / CachyOS), Windows, and macOS.
 """
@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-APP_NAME = "Dylan's super awesome amazing tracker"
+APP_NAME = "LifeLedger"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -119,7 +119,7 @@ def _create_windows_shortcut() -> list[str]:
 
 def _create_macos_shortcut() -> list[str]:
     app_dir = PROJECT_ROOT.resolve()
-    target = Path.home() / "Desktop" / "Dylan's Tracker.command"
+    target = Path.home() / "Desktop" / "LifeLedger.command"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(f"#!/usr/bin/env bash\ncd \"{app_dir}\"\n./run.sh\n", encoding="utf-8")
     try:

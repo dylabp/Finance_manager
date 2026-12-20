@@ -1,4 +1,4 @@
-/* View renderers for Dylan's super awesome amazing tracker */
+/* View renderers for LifeLedger */
 
 window.PulseViews = (function () {
   const esc = (s) =>
@@ -2009,7 +2009,7 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Backups</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.22.4")} • Schema v${esc(diag.schema_version || 15)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.22.5")} • Schema v${esc(diag.schema_version || 15)}</span>
         </div>
       </div>
 
@@ -2658,7 +2658,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.22.4")} (schema v${esc(diag.schema_version || 15)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.22.5")} (schema v${esc(diag.schema_version || 15)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -2688,7 +2688,7 @@ window.PulseViews = (function () {
             </div>
             <div class="dropzone" id="update-dropzone" style="padding:20px">
               <div style="font-size:24px;margin-bottom:4px">⇪</div>
-              <div style="font-weight:700">Drop new Dylan's super awesome amazing tracker .zip here</div>
+              <div style="font-weight:700">Drop new LifeLedger .zip here</div>
               <div class="muted" style="font-size:12px;margin-top:3px">Automatically skips <code>data/</code>, <code>*.db</code>, and <code>*.log</code> — then offers a 1-click restart</div>
               <input type="file" id="update-zip-input" accept=".zip" class="hidden" />
             </div>
@@ -6376,7 +6376,7 @@ window.PulseViews = (function () {
       <div class="card mb-16">
         <div class="card-header" style="margin-bottom:0">
           <div>
-            <div class="card-title">Dylan's super awesome amazing tracker Release History</div>
+            <div class="card-title">LifeLedger Release History</div>
             <div class="card-subtitle">Every major update &amp; feature requested, from initial launch through v${esc(data.app_version)}</div>
           </div>
           <span class="badge badge-green">Current: v${esc(data.app_version)}</span>

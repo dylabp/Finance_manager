@@ -1,5 +1,5 @@
 @echo off
-title Create Desktop Shortcut - Dylan's Tracker
+title Create Desktop Shortcut - LifeLedger
 cd /d "%~dp0"
 
 where py >nul 2>nul

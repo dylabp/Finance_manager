@@ -1,5 +1,5 @@
 /* =========================================================================
- * Dylan's super awesome amazing tracker — Zero-Knowledge Vault Crypto
+ * LifeLedger — Zero-Knowledge Vault Crypto
  * Uses native Web Crypto API (AES-256-GCM + PBKDF2-SHA256, 210,000 iters).
  * Zero external dependencies. Secret/PIN & derived key live ONLY in RAM.
  * ========================================================================= */

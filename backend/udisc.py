@@ -1,4 +1,4 @@
-"""Offline UDisc CSV scorecard importer for Dylan's super awesome amazing tracker.
+"""Offline UDisc CSV scorecard importer for LifeLedger.
 
 Supports classic and modern UDisc CSV exports:
 - Classic: PlayerName, CourseName, LayoutName, Date, Total, +/-, Hole1..HoleN
