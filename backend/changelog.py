@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "1.23.E-beta",
+        "date": "2026-12-20",
+        "title": "[BETA] Lockdown Ledger (Full-App Encryption) & Tax Center Filing Hub",
+        "highlights": [
+            "Added 'Lockdown Ledger' in Settings → Lockdown Ledger: encrypt ALL personal data (or customize exact sections in the Advanced menu: Finance, Income/Spark, School, Life/Vehicles/Notes, Hobbies/Health, Calendar) using native AES-256-GCM + PBKDF2-SHA256 (210k iterations). Scrubs plaintext rows from SQLite while locked and restores seamlessly on unlock.",
+            "Added a full-app Lockdown unlock overlay if locked on restart — your passphrase never leaves RAM and is never stored on disk.",
+            "Converted 'Taxes' in the sidebar into a collapsible dropdown tree (matching Disc Golf & Running Log) with 'Tax Center (Beta)' and 'Tax Estimator', plus a flashing ' - Tax Season!' indicator active Jan 1 – Apr 15 (disableable + previewable in Settings → Taxes & Work).",
+            "Added the one-stop 'Tax Center' filing hub uniting W-2 jobs/paystubs, Walmart Spark/1099-NEC + Dec 31 odometer photo status, School 1098-T/scholarships/qualified out-of-pocket costs, Investments/IRA totals, tax-deductible transactions, key tax dates, a persistent per-year filing checklist, return status tracker, Print/Save PDF, and Filing Summary JSON export.",
+        ],
+    },
+    {
         "version": "1.23.DA-beta",
         "date": "2026-12-20",
         "title": "[BETA] Fix False 'Uncommitted Local Edits' & Commit History Ordering",

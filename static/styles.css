@@ -2340,3 +2340,45 @@ html[data-mode="analyst"] .analyst-compact .card {
   border: 1px solid rgba(255, 136, 0, 0.55);
   animation: checkinBlinkOrange 1.6s ease-in-out infinite;
 }
+
+/* Tax Season flashing indicator on Taxes sidebar tree */
+@keyframes taxSeasonFlash {
+  0%, 100% {
+    color: #f5b942;
+    opacity: 1;
+    text-shadow: 0 0 8px rgba(245, 185, 66, 0.5);
+  }
+  50% {
+    color: var(--green);
+    opacity: 0.72;
+    text-shadow: 0 0 10px rgba(0, 200, 5, 0.55);
+  }
+}
+
+.tax-season-flash {
+  font-size: 10.5px;
+  font-weight: 800;
+  animation: taxSeasonFlash 1.4s ease-in-out infinite;
+  white-space: nowrap;
+}
+
+/* Full-app Lockdown Ledger overlay */
+.lockdown-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: radial-gradient(circle at top, rgba(0, 200, 5, 0.08), rgba(11, 14, 17, 0.97) 55%);
+  backdrop-filter: blur(10px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.lockdown-overlay.hidden {
+  display: none;
+}
+
+@media print {
+  .sidebar, .topbar, .lockdown-overlay, .toast-container, button { display: none !important; }
+  .main { margin-left: 0 !important; }
+}

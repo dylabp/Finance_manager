@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `Beta 1.23.DA` (`1.23.DA-beta`, Database Schema `v16`, `Beta` branch)
+**Current Version:** `Beta 1.23.E` (`1.23.E-beta`, Database Schema `v16`, `Beta` branch)
 
 A modern, local-first **Personal Life Hub** covering finance, work, taxes, school, vehicles, upkeep, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, and an interactive calendar — built for **Linux** and **Windows** with **zero external dependencies** (Python stdlib + SQLite + HTML/CSS/Canvas + zero-npm system Electron wrapper).
 
@@ -129,6 +129,7 @@ Creates `lifeledger-portable.zip` containing the full Linux + Windows app (and o
 
 For the complete release-by-release history, open the **Changelog** tab in the sidebar.
 
+- **Beta 1.23.E** — Added **Lockdown Ledger** (`Settings → Lockdown Ledger` to AES-256-GCM encrypt & scrub ALL personal data or customized sections from SQLite while locked) and **Tax Center** (one-stop filing hub inside the new collapsible **Taxes** dropdown with flashing **` - Tax Season!`** indicator during Jan 1 – Apr 15, disableable in Settings).
 - **Beta 1.23.D** — Added dedicated **`Settings → Updates`** tab (GitHub sync with `github.com/dylabp/Finance_Manager`, `main` / unstable `Beta` branch switching, commit rollback, plus the **Legacy Drop-In ZIP Updater**) and dedicated **`Settings → Backups`** tab (manual export/restore, configurable auto-backups, local backup manager & automatic pre-update safety backups).
 - **Beta 1.23.C** — Added optional unintrusive **Actual Shift Time Worked** in **Daily Check-In** (falls back to scheduled shift data when blank), **orange blinking Daily Check-In sidebar button** until completed or overridden for the day, and added the personal-project / AI-assisted disclaimer at the top of `README.md`.
 - **Beta 1.23.B** — Added **[BETA]** full-featured **Reminders** tab (Apple Reminders / Todoist-style with Basic/Advanced/Analyst modes, smart & custom lists, subtasks, recurring auto-spawn, quick-add parser, and 10 individual toggleable hub source feeds) and **[BETA]** **Stride Mileage Tracker / Spark CSV Importer** (auto-groups drives by Mon–Sun week with Add/Replace/Skip merge modes).

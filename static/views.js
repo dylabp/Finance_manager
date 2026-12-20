@@ -2037,17 +2037,90 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "integrations" ? "active" : ""}" data-settings-tab="integrations">Integrations</button>
             <button type="button" class="subtab-btn ${tab === "imports" ? "active" : ""}" data-settings-tab="imports">Imports</button>
             <button type="button" class="subtab-btn ${tab === "vault" ? "active" : ""}" data-settings-tab="vault">Safe &amp; Vault</button>
+            <button type="button" class="subtab-btn ${tab === "lockdown" ? "active" : ""}" data-settings-tab="lockdown">Lockdown Ledger</button>
             <button type="button" class="subtab-btn ${tab === "backups" ? "active" : ""}" data-settings-tab="backups">Backups</button>
             <button type="button" class="subtab-btn ${tab === "updates" ? "active" : ""}" data-settings-tab="updates">Updates</button>
             <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Data</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.DA-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.E-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
         </div>
       </div>
 
       ${
-        tab === "backups"
+        tab === "lockdown"
+          ? (() => {
+            const ld = (state && state.lastData && state.lastData.lockdown) || {};
+            const groups = ld.groups || {
+              finance: { label: "Finance & Wealth", desc: "Accounts, transactions, snapshots, budgets, goals, credit & subs", table_count: 12 },
+              income: { label: "Income, Jobs & Spark", desc: "Jobs, W-2 paystubs, work shifts & Walmart Spark", table_count: 4 },
+              school: { label: "School & Assignments", desc: "Semesters, courses, costs, aid & assignments", table_count: 5 },
+              life: { label: "Life, Vehicles & Notes", desc: "Vehicles, maintenance, records, upkeep, appointments, notes & reminders", table_count: 10 },
+              hobbies: { label: "Hobbies & Health", desc: "Disc golf, wellness, running log & daily check-ins", table_count: 9 },
+              calendar: { label: "Synced External Calendars", desc: "iCloud/Google/Outlook/Canvas .ics feeds & events", table_count: 2 },
+            };
+            const curScopes = new Set(ld.scopes || (settings.lockdown_scopes || "finance,income,school,life,hobbies,calendar").split(",").map((x) => x.trim()).filter(Boolean));
+            return `
+        <div class="grid g-2 mb-16">
+          <div class="card" style="border-left:4px solid var(--green)">
+            <div class="card-header">
+              <div>
+                <div class="card-title">🛡️ Lockdown Ledger <span class="beta-pill">Beta</span></div>
+                <div class="card-subtitle">Encrypts selected personal data with <strong>AES-256-GCM + PBKDF2-SHA256 (210k iters)</strong> and scrubs plaintext rows from SQLite while locked</div>
+              </div>
+              <span class="badge ${ld.active ? "badge-amber" : "badge-green"}">${ld.active ? "Locked" : "Unlocked"}</span>
+            </div>
+            <form id="lockdown-engage-form" style="display:flex;flex-direction:column;gap:11px">
+              <div class="form-field">
+                <label>Lockdown Passphrase (recommended) or PIN (min 4 chars)</label>
+                <input type="password" name="secret" id="ld-secret-inp" placeholder="e.g. Summit-Quartz-Cedar-88!" minlength="4" required autocomplete="new-password" />
+                <div class="vault-strength-bar"><div class="vault-strength-fill weak" id="ld-secret-meter" style="width:0%"></div></div>
+                <div class="muted" id="ld-secret-fb" style="font-size:11px;margin-top:3px">Enter a passphrase to see strength. Never stored anywhere on disk.</div>
+              </div>
+              <div class="form-field">
+                <label>Confirm Passphrase / PIN</label>
+                <input type="password" name="confirm" minlength="4" required autocomplete="new-password" />
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+                <button type="submit" class="btn btn-primary" id="btn-engage-lockdown">🔒 Encrypt &amp; Engage Lockdown</button>
+              </div>
+            </form>
+            <div class="vault-security-banner warn" style="margin-top:12px">
+              <span>⚠️</span>
+              <div><strong>Zero-Knowledge Warning:</strong> Your passphrase lives only in RAM during encryption/decryption. If you forget it, locked data in <code>data/lockdown_ledger.enc</code> <strong>cannot be recovered</strong>. Safe &amp; Vault + Passwords stay independently encrypted.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Advanced: Customize Encrypted Data</div>
+                <div class="card-subtitle">Pick exactly which sections get encrypted &amp; scrubbed on Lockdown</div>
+              </div>
+              <div style="display:flex;gap:6px">
+                <button type="button" class="btn btn-ghost btn-sm" id="ld-preset-all">All Data</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="ld-preset-money">Finance Only</button>
+              </div>
+            </div>
+            <form id="lockdown-scopes-form" style="display:flex;flex-direction:column;gap:8px">
+              ${Object.entries(groups).map(([gk, gv]) => `
+                <label style="display:flex;align-items:flex-start;gap:9px;padding:9px 11px;background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:9px;cursor:pointer">
+                  <input type="checkbox" class="ld-scope-cb" value="${gk}" ${curScopes.has(gk) ? "checked" : ""} style="margin-top:3px;accent-color:var(--green)" />
+                  <div>
+                    <div style="font-weight:700;font-size:13px">${esc(gv.label)} <span class="muted" style="font-weight:400;font-size:11px">(${gv.table_count} tables)</span></div>
+                    <div class="muted" style="font-size:11.5px">${esc(gv.desc)}</div>
+                  </div>
+                </label>
+              `).join("")}
+              <div style="display:flex;justify-content:flex-end;margin-top:6px">
+                <button type="submit" class="btn btn-ghost btn-sm">Save Scope Selection</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        `;
+          })()
+          : tab === "backups"
           ? (() => {
             const bData = (state && state.lastData && state.lastData.backups) || {};
             const bList = bData.backups || [];
@@ -2808,6 +2881,12 @@ window.PulseViews = (function () {
             <div class="form-field">
               <label class="checkbox-row"><input type="checkbox" name="auto_log_paystub_tx" ${settings.auto_log_paystub_tx !== "false" ? "checked" : ""} /> Default: auto-log paystubs to ledger</label>
             </div>
+            <div class="form-field">
+              <label class="checkbox-row"><input type="checkbox" name="tax_season_flash_enabled" ${settings.tax_season_flash_enabled !== "false" ? "checked" : ""} /> Flash <strong>&ldquo; - Tax Season!&rdquo;</strong> on Taxes dropdown (Jan 1 – Apr 15)</label>
+            </div>
+            <div class="form-field">
+              <label class="checkbox-row"><input type="checkbox" name="tax_season_force_show" ${settings.tax_season_force_show === "true" ? "checked" : ""} /> Always preview &ldquo; - Tax Season!&rdquo; flash (for testing)</label>
+            </div>
             <div class="form-field full" style="align-items:flex-end">
               <button type="submit" class="btn btn-primary">Save Income &amp; Tax Settings</button>
             </div>
@@ -2906,7 +2985,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.DA-beta")} (schema v${esc(diag.schema_version || 16)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.E-beta")} (schema v${esc(diag.schema_version || 16)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -7717,6 +7796,168 @@ window.PulseViews = (function () {
     `;
   }
 
+  /* =====================================================
+   * 18. TAX CENTER (One-Stop Tax Filing Hub — BETA)
+   * ===================================================== */
+  function renderTaxCenter(data, state) {
+    const yr = data.tax_year;
+    const est = data.tax_estimate || {};
+    const sp = data.spark_summary || {};
+    const sch = data.school || {};
+    const inv = data.investments || {};
+    const ded = data.deductible_transactions || {};
+    const rm = data.return_meta || {};
+    const dlTxt = data.days_to_deadline > 0
+      ? `${data.days_to_deadline}d until Apr 15, ${yr + 1}`
+      : data.days_to_deadline === 0 ? "Deadline Today!" : `${Math.abs(data.days_to_deadline)}d past Apr 15, ${yr + 1}`;
+
+    // Group checklist by category
+    const grouped = {};
+    (data.checklist || []).forEach((it) => {
+      if (!grouped[it.group]) grouped[it.group] = [];
+      grouped[it.group].push(it);
+    });
+
+    return `
+      <div class="card mb-16" style="border-left:4px solid ${data.is_tax_season ? "#f5b942" : "var(--green)"}">
+        <div class="card-header" style="flex-wrap:wrap;gap:10px;margin-bottom:10px">
+          <div>
+            <div class="card-title">🗂 Tax Center — ${yr} Filing Hub <span class="beta-pill">Beta</span>${data.is_tax_season ? ` <span class="tax-season-flash" style="margin-left:6px">Tax Season!</span>` : ""}</div>
+            <div class="card-subtitle">One-stop checklist &amp; numbers for actually filing your ${yr} return (W-2, Spark 1099-NEC, School 1098-T, Investments &amp; Deductions)</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <select id="tc-year-sel" style="padding:5px 9px;font-size:12px">
+              ${[yr - 1, yr, yr + 1].map((y) => `<option value="${y}" ${y === yr ? "selected" : ""}>Tax Year ${y}</option>`).join("")}
+            </select>
+            <button type="button" class="btn btn-ghost btn-sm" id="tc-print-btn">🖨 Print / Save PDF</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="tc-export-json">⇩ Filing Summary (.json)</button>
+            <button type="button" class="btn btn-primary btn-sm" data-nav="taxes">📊 Tax Estimator</button>
+          </div>
+        </div>
+        <div class="progress-bar" style="height:9px;margin-bottom:6px"><div class="progress-fill" style="width:${data.readiness_pct || 0}%;background:${data.readiness_pct === 100 ? "var(--green)" : "var(--blue)"}"></div></div>
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px">
+          <span><strong>${data.done_count || 0} / ${data.total_count || 0}</strong> filing steps complete (<strong>${data.readiness_pct || 0}%</strong> ready)</span>
+          <span class="muted num">${esc(dlTxt)}</span>
+        </div>
+      </div>
+
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>W-2 Gross Logged</span><span class="badge badge-blue">${(data.w2_jobs || []).length} job(s)</span></div>
+          <div class="kpi-value num">${money((data.w2_summary || {}).ytd_gross || 0)}</div>
+          <div class="kpi-meta">Taxes withheld: ${money((data.w2_summary || {}).ytd_total_taxes || 0)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Spark 1099-NEC Gross</span><span class="badge badge-amber">Sch. C</span></div>
+          <div class="kpi-value num">${money(sp.gross_pay || 0)}</div>
+          <div class="kpi-meta">${(sp.mileage || 0).toLocaleString()} mi • Best: ${esc(sp.better_deduction_method || "mileage")}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>School Qualified (1098-T)</span><span class="badge badge-purple">${(sch.semesters || []).length} term(s)</span></div>
+          <div class="kpi-value num">${money(sch.qualified_out_of_pocket || 0)}</div>
+          <div class="kpi-meta">Tuition/books minus aid</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Est. Federal Position</span></div>
+          <div class="kpi-value num ${(est.federal_refund_or_owed || 0) >= 0 ? "pos" : "neg"}">${money(Math.abs(est.federal_refund_or_owed || 0))}</div>
+          <div class="kpi-meta">${(est.federal_refund_or_owed || 0) >= 0 ? "Est. Refund" : "Est. Owed"} (see Estimator)</div>
+        </div>
+      </div>
+
+      <div class="grid g-main-side mb-16">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">✅ Filing Action Checklist (${yr})</div>
+            <button type="button" class="btn btn-ghost btn-sm" data-nav="safe_vault">🔐 Store PDFs in Safe &amp; Vault</button>
+          </div>
+          ${Object.entries(grouped).map(([grp, list]) => `
+            <div style="margin-bottom:14px">
+              <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin-bottom:6px">${esc(grp)}</div>
+              ${list.map((it) => `
+                <div class="list-row" style="padding:8px 0">
+                  <div class="list-left" style="align-items:flex-start">
+                    <input type="checkbox" data-tc-check="${esc(it.id)}" ${it.done ? "checked" : ""} ${it.auto_done ? "disabled" : ""} style="width:17px;height:17px;margin-top:2px;accent-color:var(--green);cursor:pointer" />
+                    <div style="min-width:0">
+                      <div class="list-title" style="${it.done ? "text-decoration:line-through;opacity:0.65" : ""}">${esc(it.label)}</div>
+                      <div class="list-sub">${esc(it.sub || "")}</div>
+                    </div>
+                  </div>
+                  <button type="button" class="link-btn" data-nav="${esc(it.nav || "overview")}">Open →</button>
+                </div>
+              `).join("")}
+            </div>
+          `).join("")}
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Return Status Tracker (${yr})</div></div>
+            <form id="tc-meta-form" class="form-grid">
+              <div class="form-field full">
+                <label>Filing Status</label>
+                <select name="status">
+                  ${["Not Started", "Gathering Docs", "Ready to File", "Filed", "Accepted", "Extension Filed"].map((st) => `<option value="${st}" ${rm.status === st ? "selected" : ""}>${st}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-field">
+                <label>Federal Refund / Owed</label>
+                <input name="fed_result" value="${esc(rm.fed_result || "")}" placeholder="+$420" />
+              </div>
+              <div class="form-field">
+                <label>State Refund / Owed</label>
+                <input name="state_result" value="${esc(rm.state_result || "")}" placeholder="$0" />
+              </div>
+              <div class="form-field">
+                <label>Date Filed</label>
+                <input type="date" name="filed_date" value="${esc(rm.filed_date || "")}" />
+              </div>
+              <div class="form-field">
+                <label>Tax Service / CPA</label>
+                <input name="provider" value="${esc(rm.provider || "")}" placeholder="FreeTaxUSA, IRS..." />
+              </div>
+              <div class="form-field full">
+                <label>Filing Notes / Confirmation #</label>
+                <textarea name="notes" rows="2" placeholder="Optional e-file confirmation #...">${esc(rm.notes || "")}</textarea>
+              </div>
+              <div class="form-field full" style="display:flex;justify-content:flex-end">
+                <button type="submit" class="btn btn-primary btn-sm">Save Status</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">Key Tax Dates (${yr + 1})</div></div>
+            ${(data.key_dates || []).map((kd) => `<div class="list-row" style="padding:6px 0"><span class="num muted" style="min-width:86px;font-size:11.5px">${esc(kd.date)}</span><span style="font-size:12px">${esc(kd.label)}</span></div>`).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g-2">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">School / 1098-T &amp; Investments Summary</div>
+          </div>
+          <div class="list-row"><span class="secondary">Tuition &amp; Required Fees</span><strong class="num">${money(sch.tuition_fees || 0)}</strong></div>
+          <div class="list-row"><span class="secondary">Books &amp; Course Supplies</span><strong class="num">${money(sch.books_supplies || 0)}</strong></div>
+          <div class="list-row"><span class="secondary">Scholarships &amp; Grants</span><strong class="num pos">-${money(sch.grants_scholarships || 0)}</strong></div>
+          <div class="list-row"><span class="secondary">Qualified Out-of-Pocket</span><strong class="num">${money(sch.qualified_out_of_pocket || 0)}</strong></div>
+          <div class="list-row"><span class="secondary">Roth IRA Contributions (${yr})</span><strong class="num">${money(inv.roth_ira || 0)}</strong></div>
+          <div class="list-row"><span class="secondary">Traditional IRA Contributions (${yr})</span><strong class="num">${money(inv.traditional_ira || 0)}</strong></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Tax-Deductible Transactions (${ded.count || 0})</div>
+            <strong class="num pos">${money(ded.total || 0)}</strong>
+          </div>
+          ${(ded.by_category || []).length
+            ? (ded.by_category || []).map((c) => `<div class="list-row" style="padding:6px 0"><span class="secondary">${esc(c.category)} (${c.count})</span><strong class="num">${money(c.total)}</strong></div>`).join("")
+            : `<div class="muted" style="font-size:12px;padding:12px 0">No transactions tagged as tax-deductible for ${yr}. Tag expenses on the Transactions page to gather them here automatically.</div>`}
+        </div>
+      </div>
+    `;
+  }
+
   return {
     setChartPrefs,
     renderModuleModeStrip,
@@ -7751,6 +7992,7 @@ window.PulseViews = (function () {
     renderPasswords,
     renderVaultSecurityFooter,
     renderReminders,
+    renderTaxCenter,
     money,
     pct,
     esc,

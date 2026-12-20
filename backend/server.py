@@ -36,6 +36,7 @@ from .analytics import (
     compute_school,
     compute_spark_analytics,
     compute_subscriptions,
+    compute_tax_center,
     compute_tax_summary,
     compute_vehicles,
     compute_wellness,
@@ -70,6 +71,7 @@ from .gps import parse_gps_file
 from .importer import commit_import, preview_import
 from .auto_backup import delete_backup_file, list_backups, read_backup_payload, resolve_backup_file, run_auto_backup
 from .git_updater import checkout_commit, get_git_status, pull_latest, reset_local_code, switch_branch
+from .lockdown import engage_lockdown, export_scopes_plaintext, get_lockdown_status, read_lockdown_blob, unlock_lockdown
 from .prices import record_price_snapshot, refresh_daily_prices, sync_investment_account_balances
 from .shortcuts import create_desktop_shortcut
 from .stride_import import commit_stride_import, preview_stride_import
@@ -196,17 +198,24 @@ class PulseHandler(BaseHTTPRequestHandler):
                     ci_row = conn.execute("SELECT completed_at, blink_overridden FROM daily_checkins WHERE date = ?", (today_s,)).fetchone()
                     ci_done = bool(ci_row and ci_row["completed_at"])
                     ci_muted = bool(ci_row and ci_row["blink_overridden"])
+                    td_obj = dt.date.today()
+                    s_cur = get_settings(conn)
+                    in_tax_season = (td_obj.month in (1, 2, 3)) or (td_obj.month == 4 and td_obj.day <= 15)
+                    tax_flash = (s_cur.get("tax_season_flash_enabled", "true") != "false") and (in_tax_season or s_cur.get("tax_season_force_show", "false") == "true")
+                    ld_st = get_lockdown_status()
                     self._send_json(
                         {
                             "app_version": APP_VERSION,
                             "account_types": ACCOUNT_TYPES,
                             "categories": cat_names,
                             "category_objects": cat_rows,
-                            "settings": get_settings(conn),
+                            "settings": s_cur,
                             "has_sample_data": has_sample_data(),
                             "checkin_needs_attention": (not ci_done) and (not ci_muted),
                             "checkin_completed_today": ci_done,
                             "checkin_blink_overridden": ci_muted,
+                            "tax_season_flash": tax_flash,
+                            "lockdown_active": ld_st["active"],
                         }
                     )
                     return
@@ -435,6 +444,30 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self.send_header("Cache-Control", "no-store")
                         self.end_headers()
                         self.wfile.write(data)
+                    except Exception as exc:
+                        self._send_error(str(exc), 404)
+                    return
+
+                if path == "/api/tax-center":
+                    yr = _to_int(qs.get("year"))
+                    self._send_json(compute_tax_center(conn, yr))
+                    return
+
+                if path == "/api/lockdown/status":
+                    self._send_json(get_lockdown_status())
+                    return
+
+                if path == "/api/lockdown/export":
+                    scopes_raw = qs.get("scopes") or ""
+                    try:
+                        self._send_json(export_scopes_plaintext(scopes_raw.split(",") if scopes_raw else []))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/lockdown/blob":
+                    try:
+                        self._send_json(read_lockdown_blob())
                     except Exception as exc:
                         self._send_error(str(exc), 404)
                     return
@@ -844,6 +877,20 @@ class PulseHandler(BaseHTTPRequestHandler):
                     try:
                         payload = read_backup_payload(m_bres.group(1))
                         self._send_json(restore_full_backup(payload))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/lockdown/engage":
+                    try:
+                        self._send_json(engage_lockdown(body))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/lockdown/unlock":
+                    try:
+                        self._send_json(unlock_lockdown(body.get("payload") or {}, keep_enabled=True))
                     except Exception as exc:
                         self._send_error(str(exc), 400)
                     return

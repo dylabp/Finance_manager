@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.23.DA-beta"
+APP_VERSION = "1.23.E-beta"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -107,6 +107,12 @@ DEFAULT_SETTINGS = {
     "auto_backup_dir": "",
     "auto_backup_last_at": "",
     "auto_backup_last_status": "",
+    "lockdown_active": "false",
+    "lockdown_scopes": "finance,income,school,life,hobbies,calendar",
+    "lockdown_locked_at": "",
+    "lockdown_secret_kind": "passphrase",
+    "tax_season_flash_enabled": "true",
+    "tax_season_force_show": "false",
     "date_format": "YYYY-MM-DD",
     "disabled_sections": "",
     "is_demo_active": "false",

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LifeLedger (Beta)</title>
-  <link rel="stylesheet" href="/styles.css?v=1.23.DA-beta" />
+  <link rel="stylesheet" href="/styles.css?v=1.23.E-beta" />
 </head>
 <body>
   <div class="app-shell">
@@ -94,10 +94,17 @@
           <span class="nav-icon">◴</span>
           <span>Work Schedule</span>
         </button>
-        <button class="nav-item" data-view="taxes" data-section-key="taxes">
-          <span class="nav-icon">§</span>
-          <span>Taxes</span>
-        </button>
+        <div data-section-key="taxes">
+          <button class="nav-tree-toggle" data-tree-toggle="taxes">
+            <span class="nav-icon">§</span>
+            <span>Taxes<span id="tax-season-flash" class="tax-season-flash hidden"> - Tax Season!</span></span>
+            <span class="nav-tree-caret">▸</span>
+          </button>
+          <div class="nav-tree-children" data-tree-children="taxes">
+            <button class="nav-tree-child" data-view="tax_center">Tax Center <span class="beta-pill" style="margin-left:3px">Beta</span></button>
+            <button class="nav-tree-child" data-view="taxes">Tax Estimator</button>
+          </div>
+        </div>
 
         <div class="nav-zone-divider"></div>
         <div class="nav-zone-label nav-zone-life">School, Life &amp; Hobbies</div>
@@ -233,12 +240,30 @@
     </div>
   </div>
 
+  <!-- Lockdown Ledger Full-App Unlock Overlay -->
+  <div class="lockdown-overlay hidden" id="lockdown-overlay">
+    <div class="vault-lock-card" style="margin:0;width:100%;max-width:480px">
+      <div class="vault-lock-icon">🛡️</div>
+      <h2 style="font-size:22px;font-weight:800;margin-bottom:6px">Lockdown Ledger Active</h2>
+      <p class="muted" style="font-size:12.5px;margin-bottom:16px" id="lockdown-ov-meta">Your selected personal data is encrypted at rest with AES-256-GCM inside <code>data/lockdown_ledger.enc</code>.</p>
+      <form id="lockdown-unlock-form" style="text-align:left;display:flex;flex-direction:column;gap:10px">
+        <div class="form-field">
+          <label>Enter Lockdown Passphrase / PIN</label>
+          <input type="password" id="lockdown-unlock-secret" name="secret" placeholder="Enter passphrase or PIN" autocomplete="current-password" required />
+        </div>
+        <div id="lockdown-unlock-err" class="neg" style="font-size:12px;display:none"></div>
+        <button type="submit" class="btn btn-primary" id="btn-lockdown-unlock" style="width:100%;justify-content:center">🔓 Decrypt &amp; Unlock Ledger</button>
+      </form>
+      <div class="muted" style="font-size:11px;margin-top:14px;line-height:1.45">Zero-knowledge encryption: your passphrase never leaves RAM and is never saved on disk. Forgotten passphrases cannot be recovered.</div>
+    </div>
+  </div>
+
   <!-- Toasts -->
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="/vault_crypto.js?v=1.23.DA-beta"></script>
-  <script src="/charts.js?v=1.23.DA-beta"></script>
-  <script src="/views.js?v=1.23.DA-beta"></script>
-  <script src="/app.js?v=1.23.DA-beta"></script>
+  <script src="/vault_crypto.js?v=1.23.E-beta"></script>
+  <script src="/charts.js?v=1.23.E-beta"></script>
+  <script src="/views.js?v=1.23.E-beta"></script>
+  <script src="/app.js?v=1.23.E-beta"></script>
 </body>
 </html>

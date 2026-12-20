@@ -605,6 +605,197 @@ def _calc_federal_brackets(taxable_income: float, filing_status: str) -> tuple[f
     return round(total_tax, 2), breakdown, round(marginal_rate * 100.0, 1)
 
 
+def compute_tax_center(conn: sqlite3.Connection, tax_year: int | None = None) -> dict[str, Any]:
+    """One-stop Tax Filing Center aggregating W-2 work, Walmart Spark/1099-NEC,
+    School/1098-T, Investments/IRA, tax-deductible transactions, key dates, and
+    a persistent filing checklist + return tracker."""
+    settings = get_settings(conn)
+    today = dt.date.today()
+    default_yr = today.year - 1 if (today.month <= 4 and today.day <= 15) else today.year
+    year = int(tax_year or settings.get("tax_year") or default_yr)
+    year_s = str(year)
+
+    tax_sum = compute_tax_summary(conn, year, settings)
+    spark = compute_spark_analytics(conn, year, settings)
+    paystubs = compute_paystub_analytics(conn, year)
+    school = compute_school(conn)
+
+    # School semesters overlapping the selected tax year (1098-T helper)
+    yr_sems = []
+    tot_tuition_fees = 0.0
+    tot_books_supplies = 0.0
+    tot_aid = 0.0
+    for sem in school.get("semesters") or []:
+        s_yr = _parse_date(sem.get("start_date") or "").year if sem.get("start_date") else None
+        e_yr = _parse_date(sem.get("end_date") or "").year if sem.get("end_date") else None
+        label_has_yr = year_s in str(sem.get("name") or "")
+        if s_yr == year or e_yr == year or label_has_yr:
+            items = sem.get("items") or []
+            tuition_fees = sum(_safe_float(it.get("amount")) for it in items if str(it.get("category") or "").lower() in ("tuition", "fees"))
+            books_sup = sum(_safe_float(it.get("amount")) for it in items if str(it.get("category") or "").lower() in ("books", "supplies", "software"))
+            grants = sum(_safe_float(a.get("amount")) for a in (sem.get("aid") or []) if str(a.get("aid_type") or "").lower() in ("grant", "scholarship"))
+            tot_tuition_fees += tuition_fees
+            tot_books_supplies += books_sup
+            tot_aid += grants
+            yr_sems.append({
+                "id": sem.get("id"),
+                "name": sem.get("name"),
+                "tuition_fees": round(tuition_fees, 2),
+                "books_supplies": round(books_sup, 2),
+                "grants_scholarships": round(grants, 2),
+                "qualified_out_of_pocket": round(max(0.0, tuition_fees + books_sup - grants), 2),
+            })
+
+    # Tax-deductible transactions for this year
+    ded_txs = [
+        dict(r)
+        for r in conn.execute(
+            """SELECT id, date, merchant, description, category, tax_category, amount
+               FROM transactions
+               WHERE is_tax_deductible = 1 AND date >= ? AND date <= ?
+               ORDER BY date DESC""",
+            (f"{year}-01-01", f"{year}-12-31"),
+        ).fetchall()
+    ]
+    ded_by_cat: dict[str, dict[str, Any]] = {}
+    for t in ded_txs:
+        k = (t.get("tax_category") or t.get("category") or "General Deduction").strip()
+        if k not in ded_by_cat:
+            ded_by_cat[k] = {"category": k, "count": 0, "total": 0.0}
+        ded_by_cat[k]["count"] += 1
+        ded_by_cat[k]["total"] = round(ded_by_cat[k]["total"] + _safe_float(t.get("amount")), 2)
+
+    # Investments & IRA contributions for this year
+    ira_rows = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT contribution_type, COALESCE(SUM(amount), 0) AS total FROM ira_contributions WHERE tax_year = ? GROUP BY contribution_type",
+            (year,),
+        ).fetchall()
+    ]
+    ira_map = {str(r["contribution_type"]).lower(): round(_safe_float(r["total"]), 2) for r in ira_rows}
+    holdings_cnt = int(conn.execute("SELECT COUNT(*) FROM holdings").fetchone()[0])
+
+    # Jobs & W-2 summary
+    w2_jobs = []
+    for j in paystubs.get("jobs") or []:
+        if _safe_float(j.get("ytd_gross")) > 0 or int(j.get("paystub_count") or 0) > 0:
+            w2_jobs.append({
+                "id": j.get("id"),
+                "name": j.get("name"),
+                "paystub_count": int(j.get("paystub_count") or 0),
+                "ytd_gross": round(_safe_float(j.get("ytd_gross")), 2),
+                "ytd_taxes": round(_safe_float(j.get("ytd_taxes")), 2),
+            })
+
+    # Dynamic checklist tailored to what this user actually has in LifeLedger
+    checked_raw = settings.get(f"tax_center_checked_{year}") or "[]"
+    try:
+        checked_set = set(json.loads(checked_raw))
+    except Exception:
+        checked_set = set()
+
+    checklist: list[dict[str, Any]] = []
+    for j in w2_jobs:
+        checklist.append({"id": f"w2-{j['id']}", "group": "W-2 Work", "label": f"Download W-2 from {j['name']}", "sub": f"{j['paystub_count']} paystubs • ${j['ytd_gross']:,.2f} gross logged", "nav": "paystubs"})
+    if not w2_jobs:
+        checklist.append({"id": "w2-none", "group": "W-2 Work", "label": "Collect all employer W-2 forms (due Jan 31)", "sub": "No W-2 paystubs logged yet for this year", "nav": "paystubs"})
+
+    if spark["summary"]["weeks_logged"] > 0 or spark["summary"]["gross_pay"] > 0:
+        checklist.append({"id": "spark-1099", "group": "Walmart Spark / 1099", "label": "Download 1099-NEC / annual earnings summary from Spark / ONE", "sub": f"${spark['summary']['gross_pay']:,.2f} gross • {spark['summary']['mileage']:,.1f} mi logged", "nav": "spark"})
+        checklist.append({"id": "spark-odo", "group": "Walmart Spark / 1099", "label": f"Save Dec 31, {year} odometer photo to Safe & Vault", "sub": "IRS mileage proof for Schedule C", "nav": "safe_vault", "auto_done": str(settings.get("spark_odo_reminder_done_year") or "") == year_s})
+        checklist.append({"id": "spark-method", "group": "Walmart Spark / 1099", "label": f"Confirm deduction method ({spark['summary']['better_deduction_method'].title()} looks best)", "sub": f"Mileage ${spark['summary']['mileage_deduction']:,.2f} vs Actual ${spark['summary']['actual_expenses']:,.2f}", "nav": "taxes"})
+
+    if yr_sems:
+        checklist.append({"id": "school-1098t", "group": "School & Education", "label": "Download Form 1098-T from university portal", "sub": f"Est. out-of-pocket qualified: ${max(0.0, tot_tuition_fees + tot_books_supplies - tot_aid):,.2f}", "nav": "school"})
+        checklist.append({"id": "school-1098e", "group": "School & Education", "label": "Check for Form 1098-E (student loan interest paid)", "sub": "Check Nelnet / loan servicer portal", "nav": "accounts"})
+    if holdings_cnt > 0:
+        checklist.append({"id": "inv-1099b", "group": "Investments & Retirement", "label": "Download 1099-B & 1099-DIV from brokerage(s)", "sub": f"{holdings_cnt} active holding(s) tracked", "nav": "investments"})
+    if sum(ira_map.values()) > 0:
+        checklist.append({"id": "inv-5498", "group": "Investments & Retirement", "label": "Save IRA contribution totals (Form 5498 arrives May)", "sub": f"Roth ${ira_map.get('roth', 0):,.2f} • Trad ${ira_map.get('traditional', 0):,.2f}", "nav": "investments"})
+    if ded_txs:
+        checklist.append({"id": "tx-ded", "group": "Deductions & Records", "label": f"Review {len(ded_txs)} tax-deductible transaction(s)", "sub": f"Total: ${sum(_safe_float(t['amount']) for t in ded_txs):,.2f}", "nav": "transactions"})
+
+    checklist.extend([
+        {"id": "bank-1099int", "group": "Final Filing", "label": "Check savings/HYSA for Form 1099-INT (interest >= $10)", "sub": "SoFi / credit union / bank statements", "nav": "accounts"},
+        {"id": "file-return", "group": "Final Filing", "label": f"File {year} Federal & State tax return (by Apr 15, {year + 1})", "sub": "IRS Free File, FreeTaxUSA, or CPA", "nav": "taxes"},
+        {"id": "vault-pdf", "group": "Final Filing", "label": f"Archive signed {year} tax return PDF in Safe & Vault", "sub": "Keep encrypted copy for 7 years", "nav": "safe_vault"},
+    ])
+
+    for it in checklist:
+        it["done"] = bool(it.get("auto_done")) or (it["id"] in checked_set)
+    done_cnt = sum(1 for it in checklist if it["done"])
+    readiness_pct = round(done_cnt / len(checklist) * 100.0) if checklist else 0
+
+    # Return tracker metadata stored in settings
+    meta_raw = settings.get(f"tax_center_meta_{year}") or "{}"
+    try:
+        return_meta = json.loads(meta_raw)
+    except Exception:
+        return_meta = {}
+
+    deadline = dt.date(year + 1, 4, 15)
+    days_to_deadline = (deadline - today).days
+
+    # Tax Season flash banner logic: Jan 1 – Apr 15 (or forced in settings)
+    is_in_season = (today.month in (1, 2, 3)) or (today.month == 4 and today.day <= 15)
+    flash_enabled = settings.get("tax_season_flash_enabled", "true") != "false"
+    flash_forced = settings.get("tax_season_force_show", "false") == "true"
+
+    return {
+        "tax_year": year,
+        "filing_deadline": deadline.isoformat(),
+        "days_to_deadline": days_to_deadline,
+        "is_tax_season": is_in_season,
+        "flash_active": flash_enabled and (is_in_season or flash_forced),
+        "readiness_pct": readiness_pct,
+        "done_count": done_cnt,
+        "total_count": len(checklist),
+        "checklist": checklist,
+        "w2_jobs": w2_jobs,
+        "w2_summary": paystubs.get("summary") or {},
+        "spark_summary": spark.get("summary") or {},
+        "spark_odo_reminder": spark.get("odo_reminder") or {},
+        "school": {
+            "semesters": yr_sems,
+            "tuition_fees": round(tot_tuition_fees, 2),
+            "books_supplies": round(tot_books_supplies, 2),
+            "grants_scholarships": round(tot_aid, 2),
+            "qualified_out_of_pocket": round(max(0.0, tot_tuition_fees + tot_books_supplies - tot_aid), 2),
+        },
+        "investments": {
+            "holdings_count": holdings_cnt,
+            "roth_ira": ira_map.get("roth", 0.0),
+            "traditional_ira": ira_map.get("traditional", 0.0),
+            "ira_total": round(sum(ira_map.values()), 2),
+        },
+        "deductible_transactions": {
+            "count": len(ded_txs),
+            "total": round(sum(_safe_float(t.get("amount")) for t in ded_txs), 2),
+            "by_category": sorted(ded_by_cat.values(), key=lambda x: x["total"], reverse=True),
+            "items": ded_txs[:50],
+        },
+        "tax_estimate": tax_sum.get("totals") or {},
+        "key_dates": [
+            {"date": f"{year + 1}-01-15", "label": f"Q4 {year} Estimated Tax Payment Due"},
+            {"date": f"{year + 1}-01-31", "label": "Employers/Spark Deadline to Send W-2 & 1099-NEC"},
+            {"date": f"{year + 1}-02-15", "label": "Brokerage 1099-B / 1099-DIV Usually Available"},
+            {"date": f"{year + 1}-04-15", "label": f"Federal & State Filing Deadline (+ Q1 {year + 1} Est.)"},
+            {"date": f"{year + 1}-06-15", "label": f"Q2 {year + 1} Estimated Tax Payment Due"},
+            {"date": f"{year + 1}-09-15", "label": f"Q3 {year + 1} Estimated Tax Payment Due"},
+            {"date": f"{year + 1}-10-15", "label": "Extension Filing Deadline"},
+        ],
+        "return_meta": {
+            "status": return_meta.get("status") or "Not Started",
+            "fed_result": return_meta.get("fed_result") or "",
+            "state_result": return_meta.get("state_result") or "",
+            "filed_date": return_meta.get("filed_date") or "",
+            "provider": return_meta.get("provider") or "",
+            "notes": return_meta.get("notes") or "",
+        },
+    }
+
+
 def compute_tax_summary(conn: sqlite3.Connection, tax_year: int | None = None, settings: dict[str, str] | None = None) -> dict[str, Any]:
     if settings is None:
         settings = get_settings(conn)

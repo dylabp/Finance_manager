@@ -60,7 +60,8 @@
     creditBureau: "average",
     checkinDate: "",
     garminMfaPending: null,
-    openTrees: { disc_golf: false, wellness: false, running: false },
+    openTrees: { disc_golf: false, wellness: false, running: false, taxes: false },
+    taxCenterYear: "",
     txFilters: { search: "", account_id: "", category: "", type: "", date_from: "", date_to: "" },
     meta: { account_types: {}, categories: [], settings: {} },
     accounts: [],
@@ -86,7 +87,8 @@
     spark: ["Walmart Spark", () => "Weekly gross pay, tips, mileage & tax deduction tracker"],
     paystubs: ["Jobs & Paystubs", () => "Manage multiple jobs, hourly/salary pay rates & W-2 paystubs"],
     work_schedule: ["Work Schedule", () => "Assign shifts, build repeating schedules & preview estimated pay"],
-    taxes: ["Taxes", () => "In-depth 2026 federal, self-employment & state tax estimate"],
+    taxes: ["Tax Estimator", () => "In-depth 2026 federal, self-employment & state tax estimate"],
+    tax_center: ["Tax Center (Beta)", () => "One-stop filing hub for W-2, Spark 1099-NEC, School 1098-T, Investments & Deductions"],
     settings: ["Settings & Rules", () => "Cloud JSON backup, goals, budgets, tax profile & auto-rules"],
     notes: ["Notes", () => "Simple notes with folders, tags & linked accounts"],
     safe_vault: ["Safe & Vault", () => "Zero-knowledge encrypted virtual safe for PDFs, warranties, IDs & recovery notes"],
@@ -98,7 +100,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger update from v1.0.0 to Beta 1.23.DA"],
+    changelog: ["Changelog", () => "Every LifeLedger update from v1.0.0 to Beta 1.23.E"],
   };
 
   async function api(url, opts = {}) {
@@ -300,6 +302,14 @@
     if (ciNavBtn) {
       ciNavBtn.classList.toggle("checkin-blink", Boolean(state.meta && state.meta.checkin_needs_attention));
     }
+    const taxFlashEl = document.getElementById("tax-season-flash");
+    if (taxFlashEl) {
+      taxFlashEl.classList.toggle("hidden", !(state.meta && state.meta.tax_season_flash));
+    }
+    const ldOv = document.getElementById("lockdown-overlay");
+    if (ldOv) {
+      ldOv.classList.toggle("hidden", !(state.meta && state.meta.lockdown_active));
+    }
   }
 
   async function loadMeta() {
@@ -401,7 +411,7 @@
           content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
           bindSettingsEvents();
         }
-        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes] = await Promise.all([
+        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, ldRes] = await Promise.all([
           api("/api/settings"),
           api("/api/rules"),
           api("/api/budgets"),
@@ -410,9 +420,11 @@
           api("/api/categories"),
           api("/api/backups").catch(() => null),
           api("/api/updates/git-status").catch(() => null),
+          api("/api/lockdown/status").catch(() => null),
         ]);
         if (backupsRes) state.lastData.backups = backupsRes;
         if (gitRes) state.lastData.gitStatus = gitRes;
+        if (ldRes) state.lastData.lockdown = ldRes;
         const categoryObjs = (catsRes && catsRes.categories) || [];
         state.meta.settings = settings;
         state.meta.categories = categoryObjs.map((c) => c.name);
@@ -465,6 +477,13 @@
         await loadVaultView("safe_vault", content);
       } else if (state.view === "passwords") {
         await loadVaultView("passwords", content);
+      } else if (state.view === "tax_center") {
+        const yq = state.taxCenterYear ? `?year=${encodeURIComponent(state.taxCenterYear)}` : "";
+        const data = await api(`/api/tax-center${yq}`);
+        state.taxCenterYear = String(data.tax_year);
+        state.lastData.tax_center = data;
+        content.innerHTML = V.renderTaxCenter(data, state);
+        bindTaxCenterEvents(data);
       } else if (state.view === "reminders") {
         const data = await api("/api/reminders");
         state.lastData.reminders = data;
@@ -5277,6 +5296,7 @@
         e.preventDefault();
         try {
           state.meta.settings = await api("/api/settings", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+          await loadMeta();
           if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
           if (state.meta.settings.mode) state.mode = state.meta.settings.mode;
           updateChrome();
@@ -5386,6 +5406,62 @@
       restartBtn.onclick = () => {
         if (!confirm("Restart the local LifeLedger server now?")) return;
         triggerServerRestart();
+      };
+    }
+
+    // Dedicated Lockdown Ledger Tab Handlers
+    const ldSecret = document.getElementById("ld-secret-inp");
+    if (ldSecret) {
+      ldSecret.oninput = () => updateStrengthUi(ldSecret.value, "ld-secret-meter", "ld-secret-fb");
+    }
+    const ldPresetAll = document.getElementById("ld-preset-all");
+    if (ldPresetAll) {
+      ldPresetAll.onclick = () => document.querySelectorAll(".ld-scope-cb").forEach((cb) => { cb.checked = true; });
+    }
+    const ldPresetMoney = document.getElementById("ld-preset-money");
+    if (ldPresetMoney) {
+      ldPresetMoney.onclick = () => {
+        const moneyOnly = new Set(["finance", "income"]);
+        document.querySelectorAll(".ld-scope-cb").forEach((cb) => { cb.checked = moneyOnly.has(cb.value); });
+      };
+    }
+    const ldScopesForm = document.getElementById("lockdown-scopes-form");
+    if (ldScopesForm) {
+      ldScopesForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const picked = Array.from(ldScopesForm.querySelectorAll(".ld-scope-cb")).filter((cb) => cb.checked).map((cb) => cb.value);
+        if (!picked.length) { toast("Select at least one data group to encrypt.", true); return; }
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ lockdown_scopes: picked.join(",") }) });
+        if (state.lastData.lockdown) state.lastData.lockdown.scopes = picked;
+        toast(`Saved lockdown scope (${picked.length} groups).`);
+      };
+    }
+    const ldEngageForm = document.getElementById("lockdown-engage-form");
+    if (ldEngageForm) {
+      ldEngageForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const VC = window.PulseVaultCrypto;
+        if (!VC || !VC.isSupported()) { toast("Web Crypto is unavailable in this context.", true); return; }
+        const f = formToObj(ldEngageForm);
+        if (f.secret !== f.confirm) { toast("Passphrase / PIN entries do not match.", true); return; }
+        const picked = Array.from(document.querySelectorAll(".ld-scope-cb")).filter((cb) => cb.checked).map((cb) => cb.value);
+        if (!picked.length) { toast("Select at least one data group to lock down.", true); return; }
+        if (!confirm(`Encrypt & lock down ${picked.length} data group(s) now?\n\nPlaintext rows for selected sections will be scrubbed from SQLite until unlocked with your passphrase. Forgotten passphrases CANNOT be recovered!`)) return;
+        const btn = document.getElementById("btn-engage-lockdown");
+        btn.disabled = true;
+        btn.textContent = "Encrypting ledger...";
+        try {
+          const pt = await api(`/api/lockdown/export?scopes=${encodeURIComponent(picked.join(","))}`);
+          const enc = await VC.encryptLockdownPayload(f.secret, pt, picked);
+          const res = await api("/api/lockdown/engage", { method: "POST", body: JSON.stringify(enc) });
+          await loadMeta();
+          toast(`Lockdown engaged! Encrypted ${res.scrubbed_rows} rows (${res.size_kb} KB).`);
+          bindLockdownUnlockForm();
+        } catch (err) {
+          toast(err.message, true);
+          btn.disabled = false;
+          btn.textContent = "🔒 Encrypt & Engage Lockdown";
+        }
       };
     }
 
@@ -6859,6 +6935,81 @@
     };
   }
 
+  function bindLockdownUnlockForm() {
+    const form = document.getElementById("lockdown-unlock-form");
+    if (!form) return;
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const VC = window.PulseVaultCrypto;
+      const errEl = document.getElementById("lockdown-unlock-err");
+      const btn = document.getElementById("btn-lockdown-unlock");
+      if (errEl) errEl.style.display = "none";
+      btn.disabled = true;
+      btn.textContent = "Decrypting ledger...";
+      try {
+        const blob = await api("/api/lockdown/blob");
+        const secret = form.querySelector('[name="secret"]').value;
+        const pt = await VC.decryptLockdownPayload(secret, blob);
+        const res = await api("/api/lockdown/unlock", { method: "POST", body: JSON.stringify({ payload: pt }) });
+        form.reset();
+        await loadMeta();
+        toast(`Ledger unlocked! Restored ${res.restored_rows} rows.`);
+        renderCurrentView();
+      } catch (err) {
+        if (errEl) { errEl.textContent = err.message; errEl.style.display = "block"; }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🔓 Decrypt & Unlock Ledger";
+      }
+    };
+  }
+
+  function bindTaxCenterEvents(data) {
+    const yrSel = document.getElementById("tc-year-sel");
+    if (yrSel) {
+      yrSel.onchange = () => {
+        state.taxCenterYear = yrSel.value;
+        renderCurrentView();
+      };
+    }
+    const prBtn = document.getElementById("tc-print-btn");
+    if (prBtn) prBtn.onclick = () => window.print();
+    const expBtn = document.getElementById("tc-export-json");
+    if (expBtn) {
+      expBtn.onclick = () => {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `lifeledger-tax-filing-summary-${data.tax_year}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+    }
+    document.querySelectorAll("[data-tc-check]").forEach((cb) => {
+      cb.onchange = async () => {
+        const key = `tax_center_checked_${data.tax_year}`;
+        const ids = Array.from(document.querySelectorAll("[data-tc-check]")).filter((el) => el.checked).map((el) => el.dataset.tcCheck);
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ [key]: JSON.stringify(ids) }) });
+        state.meta.settings[key] = JSON.stringify(ids);
+        renderCurrentView();
+      };
+    });
+    const mForm = document.getElementById("tc-meta-form");
+    if (mForm) {
+      mForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const key = `tax_center_meta_${data.tax_year}`;
+        const f = formToObj(mForm);
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ [key]: JSON.stringify(f) }) });
+        state.meta.settings[key] = JSON.stringify(f);
+        toast(`Saved ${data.tax_year} return status!`);
+      };
+    }
+  }
+
   /* ---------- Reminders (Beta) & Stride Mileage Importer ---------- */
   function rerenderRemindersCached() {
     if (state.lastData.reminders) {
@@ -7481,6 +7632,9 @@
     const navBtn = e.target.closest("[data-view], [data-nav]");
     if (navBtn) {
       state.view = navBtn.dataset.view || navBtn.dataset.nav;
+      if (state.view === "tax_center" || state.view === "taxes") {
+        state.openTrees.taxes = true;
+      }
       if (navBtn.dataset.subtab) {
         if (state.view === "disc_golf") {
           state.dgTab = navBtn.dataset.subtab;
@@ -8516,6 +8670,7 @@
     if (state.view === "subscriptions" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
     if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
   };
+  bindLockdownUnlockForm();
   document.getElementById("btn-clear-demo").onclick = () => {
     openStartFreshModal();
   };
