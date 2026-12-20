@@ -2028,6 +2028,8 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
     last_day = cal_mod.monthrange(yr, mo)[1]
     start_s = f"{yr:04d}-{mo:02d}-01"
     end_s = f"{yr:04d}-{mo:02d}-{last_day:02d}"
+    month_start_d = dt.date(yr, mo, 1)
+    month_end_d = dt.date(yr, mo, last_day)
 
     events: list[dict[str, Any]] = []
 
@@ -2037,7 +2039,17 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
 
     disabled = _disabled_set()
 
-    def _add(date_s: str | None, kind: str, title: str, color: str, subtitle: str = "", nav: str = "overview", amount: float | None = None):
+    def _add(
+        date_s: str | None,
+        kind: str,
+        title: str,
+        color: str,
+        subtitle: str = "",
+        nav: str = "overview",
+        amount: float | None = None,
+        start_time: str = "",
+        end_time: str = "",
+    ):
         if not date_s:
             return
         nav_check = "work_schedule" if nav == "schedule_work" else nav
@@ -2045,13 +2057,27 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
             return
         ds = str(date_s)[:10]
         if start_s <= ds <= end_s:
-            events.append({"date": ds, "kind": kind, "title": title, "color": color, "subtitle": subtitle, "nav": nav, "amount": amount})
+            events.append({
+                "date": ds,
+                "kind": kind,
+                "title": title,
+                "color": color,
+                "subtitle": subtitle,
+                "nav": nav,
+                "amount": amount,
+                "start_time": (start_time or "").strip(),
+                "end_time": (end_time or "").strip(),
+            })
 
     # 1. Work shifts
     for s in compute_work_schedule(conn)["shifts"]:
         if s["status"] == "called_off":
             continue
-        _add(s["date"], "shift", f"{s['job_name']} ({s['hours']:.1f}h)", s["job_color"], f"{s['start_time']}–{s['end_time']} • Est ${s['est_gross']:.0f}", "schedule_work", s["est_gross"])
+        _add(
+            s["date"], "shift", f"{s['job_name']} ({s['hours']:.1f}h)", s["job_color"],
+            f"{s['start_time']}–{s['end_time']} • Est ${s['est_gross']:.0f}",
+            "schedule_work", s["est_gross"], s.get("start_time") or "", s.get("end_time") or "",
+        )
 
     # 2. Paystubs / paydays
     for r in conn.execute("SELECT employer, pay_date, net_pay FROM paystubs WHERE pay_date BETWEEN ? AND ?", (start_s, end_s)).fetchall():
@@ -2077,7 +2103,8 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
     for r in conn.execute("SELECT title, date, time, location, status FROM appointments WHERE date BETWEEN ? AND ?", (start_s, end_s)).fetchall():
         if r["status"] == "cancelled":
             continue
-        _add(r["date"], "appointment", r["title"], "#14b8a6", f"{r['time'] or ''} {r['location'] or ''}".strip(), "schedule")
+        ap_t = (r["time"] or "").strip()
+        _add(r["date"], "appointment", r["title"], "#14b8a6", f"{ap_t} {r['location'] or ''}".strip(), "schedule", None, ap_t, "")
 
     # 6. Recurring Upkeep
     for u in compute_schedule(conn)["upkeep"]:
@@ -2107,8 +2134,10 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
         _add(r["date"], "wellness", f"Workout: {r['title']}", "#14b8a6", f"{r['duration_mins']} min", "wellness")
 
     # 12. Runs
+    month_run_miles = 0.0
     for r in conn.execute("SELECT date, title, distance_mi, duration_sec FROM runs WHERE date BETWEEN ? AND ?", (start_s, end_s)).fetchall():
         dm = float(r["distance_mi"] or 0)
+        month_run_miles += dm
         ds = int(r["duration_sec"] or 0)
         pace_s = int(round(ds / dm)) if dm > 0 and ds > 0 else 0
         sub = f"{dm:.2f} mi • {pace_s // 60}:{pace_s % 60:02d}/mi" if pace_s else f"{dm:.2f} mi"
@@ -2116,8 +2145,6 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
 
     # 13. Subscriptions, Auto-Renewals & Recurring Bills (projected inside viewed month)
     if "subscriptions" not in disabled:
-        month_start_d = dt.date(yr, mo, 1)
-        month_end_d = dt.date(yr, mo, last_day)
         for sb in conn.execute(
             "SELECT name, amount, split_count, charge_mode, frequency, custom_days, next_due_date, auto_deduct, status, color_hex FROM subscriptions WHERE status IN ('active', 'trial')"
         ).fetchall():
@@ -2163,7 +2190,9 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
                 sub_parts.append(er["location"])
             span_guard = 0
             while d_cur <= d_end and span_guard < 32:
-                _add(d_cur.isoformat(), "external", er["title"], er["color_hex"] or finfo.get("color_hex") or "#38bdf8", " • ".join(sub_parts), "calendar")
+                ev_st = "" if er["is_all_day"] else (er["start_time"] or "")
+                ev_et = "" if er["is_all_day"] else (er["end_time"] or "")
+                _add(d_cur.isoformat(), "external", er["title"], er["color_hex"] or finfo.get("color_hex") or "#38bdf8", " • ".join(sub_parts), "calendar", None, ev_st, ev_et)
                 d_cur += dt.timedelta(days=1)
                 span_guard += 1
 
@@ -2192,18 +2221,85 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
         by_day[ev["date"]].append(ev)
         counts_by_kind[ev["kind"]] += 1
 
+    # Read-only Daily Cash Flow & Projected Checking Balance overlay
+    chk_row = conn.execute("SELECT COALESCE(SUM(balance), 0) FROM accounts WHERE is_active = 1 AND type = 'checking'").fetchone()
+    checking_balance = round(float(chk_row[0] or 0.0), 2)
+    if checking_balance == 0.0:
+        cash_cnt = conn.execute("SELECT COUNT(*) FROM accounts WHERE is_active = 1 AND type = 'checking'").fetchone()[0]
+        if cash_cnt == 0:
+            c_row = conn.execute("SELECT COALESCE(SUM(balance), 0) FROM accounts WHERE is_active = 1 AND type = 'cash'").fetchone()
+            checking_balance = round(float(c_row[0] or 0.0), 2)
+
+    daily_cashflow: dict[str, dict[str, float]] = {}
+    running_bal = checking_balance
+    today_s = today.isoformat()
+    shift_est_total = 0.0
+    payday_net_total = 0.0
+    bills_total = 0.0
+    subs_total = 0.0
+
+    for d_num in range(1, last_day + 1):
+        ds = f"{yr:04d}-{mo:02d}-{d_num:02d}"
+        in_d = 0.0
+        out_d = 0.0
+        for ev in by_day.get(ds, []):
+            amt = float(ev.get("amount") or 0.0)
+            if amt <= 0:
+                continue
+            if ev["kind"] == "payday":
+                in_d += amt
+                payday_net_total += amt
+            elif ev["kind"] == "shift":
+                in_d += amt
+                shift_est_total += amt
+            elif ev["kind"] == "bill":
+                out_d += amt
+                bills_total += amt
+            elif ev["kind"] == "subscription":
+                out_d += amt
+                subs_total += amt
+        net_d = round(in_d - out_d, 2)
+        if ds >= today_s:
+            running_bal = round(running_bal + net_d, 2)
+            proj_b = running_bal
+        else:
+            proj_b = checking_balance
+        daily_cashflow[ds] = {
+            "inflow": round(in_d, 2),
+            "outflow": round(out_d, 2),
+            "net": net_d,
+            "projected_balance": proj_b,
+        }
+
+    rollup = {
+        "shift_est": round(shift_est_total, 2),
+        "payday_net": round(payday_net_total, 2),
+        "income_total": round(shift_est_total + payday_net_total, 2),
+        "bills_total": round(bills_total, 2),
+        "subs_total": round(subs_total, 2),
+        "bills_subs_total": round(bills_total + subs_total, 2),
+        "assignments_count": counts_by_kind.get("assignment", 0),
+        "runs_count": counts_by_kind.get("running", 0),
+        "workouts_count": counts_by_kind.get("wellness", 0),
+        "runs_workouts_count": counts_by_kind.get("running", 0) + counts_by_kind.get("wellness", 0),
+        "run_miles": round(month_run_miles, 1),
+    }
+
     return {
         "year": yr,
         "month": mo,
         "month_name": cal_mod.month_name[mo],
         "first_weekday": (cal_mod.monthrange(yr, mo)[0] + 1) % 7,  # 0=Sun..6=Sat
         "days_in_month": last_day,
-        "today": today.isoformat(),
+        "today": today_s,
         "events": events,
         "agenda": agenda_items[:120],
         "feeds": feeds,
         "by_day": dict(by_day),
         "counts_by_kind": dict(counts_by_kind),
+        "checking_balance": checking_balance,
+        "daily_cashflow": daily_cashflow,
+        "rollup": rollup,
         "total_events": len(events),
     }
 

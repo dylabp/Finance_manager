@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "1.21.0",
+        "date": "2026-12-19",
+        "title": "Calendar Week & Hourly Day Views, Cash Flow Overlay, Filter Presets & Monthly Rollup",
+        "highlights": [
+            "Added Week View (7-day Sun–Sat grid with all-day row + 6:00 AM–11:00 PM hourly slots positioning work shifts, appointments & timed synced events by actual start/end times) and Hourly Day View (full event cards clickable into the right-hand inspector).",
+            "Made < Prev, Next >, and Today dynamically step by Month, Week, or Day depending on the active tab (auto-fetching new months seamlessly when crossing a boundary).",
+            "Added a strictly read-only Cash Flow toggle switch (off by default) overlaying compact daily net cash flow (+$124 / -$45) and projected end-of-day checking balance on Month and Week day cells.",
+            "Added quick filter preset buttons (All, Money, Fitness & Hobbies, School & Life) plus a compact Hide (0) toggle to hide empty categories in the current view.",
+            "Added a Monthly Rollup Strip showing Est. Shift Pay / Income, Bills & Subs Due, Assignments, and Runs / Workouts — updating dynamically as you navigate months.",
+        ],
+    },
+    {
         "version": "1.20.0",
         "date": "2026-12-19",
         "title": "Smart Finance CSV Importer (BHFCU Auto-Header Detection, Name Cleaner & Basic/Advanced Tools)",

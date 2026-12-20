@@ -2006,7 +2006,7 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Backups</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.20.0")} • Schema v${esc(diag.schema_version || 14)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.21.0")} • Schema v${esc(diag.schema_version || 14)}</span>
         </div>
       </div>
 
@@ -2604,7 +2604,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.20.0")} (schema v${esc(diag.schema_version || 14)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.21.0")} (schema v${esc(diag.schema_version || 14)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -3457,44 +3457,432 @@ window.PulseViews = (function () {
     ["external", "iCloud / Google / .ics", "#60a5fa"],
   ];
 
+  const CAL_PRESETS = [
+    ["ALL", "All", null],
+    ["money", "Money", ["shift", "payday", "bill", "subscription", "credit"]],
+    ["fitness", "Fitness & Hobbies", ["running", "wellness", "disc_golf"]],
+    ["life", "School & Life", ["assignment", "school", "appointment", "upkeep", "vehicle", "goal", "external"]],
+  ];
+
+  const CAL_KIND_LABEL = Object.fromEntries(CAL_KINDS.map(([k, lbl]) => [k, lbl]));
+  const CAL_START_HOUR = 6;
+  const CAL_END_HOUR = 23;
+  const CAL_HOUR_PX = 48;
+  const CAL_MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const CAL_DOW_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const CAL_DOW_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+  function _calParseDate(iso) {
+    const p = String(iso || "").split("-").map(Number);
+    if (p.length !== 3 || !p[0] || !p[1] || !p[2]) return null;
+    return new Date(p[0], p[1] - 1, p[2]);
+  }
+
+  function _calToISO(dt) {
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  }
+
+  function _calAddDays(iso, delta) {
+    const dt = _calParseDate(iso) || new Date();
+    dt.setDate(dt.getDate() + delta);
+    return _calToISO(dt);
+  }
+
+  function _calParseMinutes(hhmm) {
+    const m = String(hhmm || "").trim().match(/^(\d{1,2}):(\d{2})/);
+    if (!m) return null;
+    const h = Number(m[1]);
+    const mm = Number(m[2]);
+    if (h < 0 || h > 23 || mm < 0 || mm > 59) return null;
+    return h * 60 + mm;
+  }
+
+  function _calFmtHour(h) {
+    if (h === 0) return "12 AM";
+    if (h < 12) return `${h} AM`;
+    if (h === 12) return "12 PM";
+    return `${h - 12} PM`;
+  }
+
+  function _calFmtTime(hhmm) {
+    const mins = _calParseMinutes(hhmm);
+    if (mins === null) return "";
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    const suf = h >= 12 ? "PM" : "AM";
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${String(m).padStart(2, "0")} ${suf}`;
+  }
+
+  function _calFmtRange(ev) {
+    const st = _calFmtTime(ev.start_time);
+    if (!st) return "";
+    const en = _calFmtTime(ev.end_time);
+    return en ? `${st}–${en}` : st;
+  }
+
+  function _calFmtDelta(val) {
+    const r = Math.round(Number(val) || 0);
+    if (r === 0) return "";
+    return `${r > 0 ? "+" : "-"}$${Math.abs(r).toLocaleString()}`;
+  }
+
+  function _calFmtBal(val) {
+    const r = Math.round(Number(val) || 0);
+    return `${r < 0 ? "-" : ""}$${Math.abs(r).toLocaleString()}`;
+  }
+
+  function _calLayoutTimedEvents(items) {
+    // items: [{ ev, idx, startMin, endMin }]
+    const minStart = CAL_START_HOUR * 60;
+    const maxEnd = (CAL_END_HOUR + 1) * 60;
+    const norm = items
+      .map((it) => {
+        const s = _calParseMinutes(it.ev.start_time);
+        const eRaw = _calParseMinutes(it.ev.end_time);
+        const e = eRaw !== null && eRaw > s ? eRaw : s + 60;
+        const cs = Math.max(minStart, Math.min(maxEnd - 20, s));
+        const ce = Math.max(cs + 22, Math.min(maxEnd, e));
+        return { ...it, startMin: cs, endMin: ce };
+      })
+      .sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin);
+
+    // Cluster overlapping events so side-by-side widths stay crisp
+    const placed = [];
+    let cluster = [];
+    let clusterEnd = -1;
+    const flushCluster = () => {
+      if (!cluster.length) return;
+      const colEnds = [];
+      for (const item of cluster) {
+        let col = colEnds.findIndex((endT) => endT <= item.startMin);
+        if (col < 0) {
+          col = colEnds.length;
+          colEnds.push(item.endMin);
+        } else {
+          colEnds[col] = item.endMin;
+        }
+        item._col = col;
+      }
+      const totalCols = Math.max(1, colEnds.length);
+      for (const item of cluster) {
+        placed.push({ ...item, _cols: totalCols });
+      }
+      cluster = [];
+      clusterEnd = -1;
+    };
+
+    for (const item of norm) {
+      if (!cluster.length || item.startMin < clusterEnd) {
+        cluster.push(item);
+        if (item.endMin > clusterEnd) clusterEnd = item.endMin;
+      } else {
+        flushCluster();
+        cluster.push(item);
+        clusterEnd = item.endMin;
+      }
+    }
+    flushCluster();
+    return placed;
+  }
+
   function renderCalendar(data, state) {
     const calTab = state.calTab || "month";
     const activeKinds = state.calFilterKinds; // null = all
-    const selectedDay = state.calSelectedDay || data.today;
+    const activePreset = state.calPreset || (!activeKinds ? "ALL" : "custom");
+    const hideEmpty = Boolean(state.calHideEmpty);
+    const showCF = Boolean(state.calShowCashflow);
+    const monthPrefix = `${data.year}-${String(data.month).padStart(2, "0")}`;
+    const defaultDay = String(data.today || "").startsWith(monthPrefix) ? data.today : `${monthPrefix}-01`;
+    const selectedDay = state.calSelectedDay || defaultDay;
+    const selEventKey = state.calSelectedEvent || "";
     const isShown = (k) => !activeKinds || activeKinds.includes(k);
     const feeds = data.feeds || [];
     const agenda = (data.agenda || []).filter((ev) => isShown(ev.kind));
+    const cfMap = data.daily_cashflow || {};
+    const rollup = data.rollup || {};
+    const totalHours = CAL_END_HOUR - CAL_START_HOUR + 1;
+    const gridHeight = totalHours * CAL_HOUR_PX;
 
+    const getDayEvents = (ds) => {
+      const raw = (data.by_day && data.by_day[ds]) || [];
+      return raw
+        .map((ev, idx) => ({ ev, idx, key: `${ds}::${idx}` }))
+        .filter(({ ev }) => isShown(ev.kind));
+    };
+
+    const renderCFMini = (ds, showBal = true) => {
+      if (!showCF) return "";
+      const cf = cfMap[ds];
+      if (!cf) return "";
+      const deltaTxt = _calFmtDelta(cf.net);
+      const isFutureOrToday = ds >= data.today;
+      if (!deltaTxt && !(showBal && isFutureOrToday)) return "";
+      const cls = cf.net >= 0 ? "pos" : "neg";
+      return `<div class="cal-cf-row">
+        ${deltaTxt ? `<span class="cal-cf-badge ${cls}">${deltaTxt}</span>` : `<span></span>`}
+        ${showBal && isFutureOrToday ? `<span class="cal-cf-bal" title="Projected end-of-day checking balance (read-only)">${_calFmtBal(cf.projected_balance)}</span>` : ""}
+      </div>`;
+    };
+
+    const renderCFHeaderBadge = (ds) => {
+      if (!showCF) return "";
+      const cf = cfMap[ds];
+      if (!cf || !cf.net) return "";
+      return `<span class="cal-cf-badge ${cf.net >= 0 ? "pos" : "neg"}" title="Net daily cash flow (read-only)">${_calFmtDelta(cf.net)}</span>`;
+    };
+
+    // Dynamic nav title & week/day bounds
+    const selDateObj = _calParseDate(selectedDay) || _calParseDate(defaultDay) || new Date();
+    const weekStartObj = new Date(selDateObj.getFullYear(), selDateObj.getMonth(), selDateObj.getDate() - selDateObj.getDay());
+    const weekDays = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(weekStartObj.getFullYear(), weekStartObj.getMonth(), weekStartObj.getDate() + i);
+      return { iso: _calToISO(d), dt: d, inMonth: d.getFullYear() === data.year && d.getMonth() + 1 === data.month };
+    });
+
+    let navTitle = `${esc(data.month_name)} ${data.year}`;
+    if (calTab === "week") {
+      const w0 = weekDays[0].dt;
+      const w6 = weekDays[6].dt;
+      const sameYear = w0.getFullYear() === w6.getFullYear();
+      const sLabel = `${CAL_MONTH_SHORT[w0.getMonth()]} ${w0.getDate()}${sameYear ? "" : `, ${w0.getFullYear()}`}`;
+      const eLabel = `${CAL_MONTH_SHORT[w6.getMonth()]} ${w6.getDate()}, ${w6.getFullYear()}`;
+      navTitle = `${sLabel} – ${eLabel}`;
+    } else if (calTab === "day") {
+      navTitle = `${CAL_DOW_LONG[selDateObj.getDay()]}, ${CAL_MONTH_SHORT[selDateObj.getMonth()]} ${selDateObj.getDate()}, ${selDateObj.getFullYear()}`;
+    }
+
+    // Month Grid Cells
     const cells = [];
     for (let i = 0; i < data.first_weekday; i++) {
       cells.push(`<div class="cal-cell empty"></div>`);
     }
     for (let d = 1; d <= data.days_in_month; d++) {
-      const ds = `${data.year}-${String(data.month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-      const dayEvs = (data.by_day[ds] || []).filter((ev) => isShown(ev.kind));
+      const ds = `${monthPrefix}-${String(d).padStart(2, "0")}`;
+      const dayEvs = getDayEvents(ds);
       const isToday = ds === data.today;
       const isSel = ds === selectedDay;
+      const cf = cfMap[ds];
+      const showBalLine = showCF && cf && ds >= data.today;
       cells.push(`<div class="cal-cell ${isToday ? "today" : ""} ${isSel ? "selected" : ""}" data-cal-day="${ds}">
-        <div class="cal-day-num">${d}</div>
+        <div class="cal-day-hdr-row">
+          <div class="cal-day-num">${d}</div>
+          ${renderCFHeaderBadge(ds)}
+        </div>
+        ${showBalLine ? `<div class="cal-cf-bal" style="font-family:var(--mono);font-size:9.5px;margin-bottom:2px" title="Projected end-of-day checking balance (read-only)">Bal ${_calFmtBal(cf.projected_balance)}</div>` : ""}
         ${dayEvs
           .slice(0, 3)
-          .map((ev) => `<div class="cal-ev" style="border-left-color:${esc(ev.color)}" title="${esc(ev.title)}">${esc(ev.title)}</div>`)
+          .map(({ ev, key }) => {
+            const tr = _calFmtTime(ev.start_time);
+            return `<div class="cal-ev" data-cal-ev-key="${esc(key)}" style="border-left-color:${esc(ev.color)}" title="${esc((tr ? tr + " " : "") + ev.title)}">${tr ? `<span class="muted" style="font-size:9.5px;margin-right:3px">${esc(tr.replace(":00 ", ""))}</span>` : ""}${esc(ev.title)}</div>`;
+          })
           .join("")}
         ${dayEvs.length > 3 ? `<div class="muted" style="font-size:10px;padding-left:4px">+${dayEvs.length - 3} more</div>` : ""}
       </div>`);
     }
 
-    const selEvents = (data.by_day[selectedDay] || []).filter((ev) => isShown(ev.kind));
+    // Hour rail markup (reused in Week & Day views)
+    const hourLabelsHtml = Array.from({ length: totalHours }, (_, i) => {
+      const h = CAL_START_HOUR + i;
+      return `<div class="cal-hour-label">${_calFmtHour(h)}</div>`;
+    }).join("");
+    const hourLinesHtml = Array.from({ length: totalHours }, () => `<div class="cal-hour-line"></div>`).join("");
+
+    // Week View HTML
+    const renderWeekView = () => {
+      const hdrCols = weekDays
+        .map(({ iso, dt, inMonth }) => {
+          const isToday = iso === data.today;
+          const isSel = iso === selectedDay;
+          return `<div class="cal-week-day-hdr ${isToday ? "today" : ""} ${isSel ? "selected" : ""} ${inMonth ? "" : "cal-out-month"}" data-cal-day="${iso}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:4px">
+              <span style="font-size:10.5px;font-weight:700;color:${isToday ? "var(--green)" : "var(--text-muted)"}">${CAL_DOW_SHORT[dt.getDay()]}</span>
+              <span style="font-size:13px;font-weight:800;color:${isToday ? "var(--green)" : "var(--text)"}">${dt.getDate()}</span>
+            </div>
+            ${inMonth ? renderCFMini(iso, true) : `<div class="muted" style="font-size:9.5px;margin-top:2px">Outside month</div>`}
+          </div>`;
+        })
+        .join("");
+
+      const allDayCols = weekDays
+        .map(({ iso, inMonth }) => {
+          const allDayEvs = getDayEvents(iso).filter(({ ev }) => _calParseMinutes(ev.start_time) === null);
+          return `<div class="cal-week-col-allday ${inMonth ? "" : "cal-out-month"}" data-cal-day="${iso}">
+            ${allDayEvs
+              .slice(0, 4)
+              .map(({ ev, key }) => `<div class="cal-ev" data-cal-ev-key="${esc(key)}" style="border-left-color:${esc(ev.color)}" title="${esc(ev.title)}">${esc(ev.title)}</div>`)
+              .join("")}
+            ${allDayEvs.length > 4 ? `<div class="muted" style="font-size:10px;padding-left:4px">+${allDayEvs.length - 4} more</div>` : ""}
+          </div>`;
+        })
+        .join("");
+
+      const dayCols = weekDays
+        .map(({ iso, inMonth }) => {
+          const timed = getDayEvents(iso).filter(({ ev }) => _calParseMinutes(ev.start_time) !== null);
+          const placed = _calLayoutTimedEvents(timed);
+          const isToday = iso === data.today;
+          const evBlocks = placed
+            .map((it) => {
+              const top = ((it.startMin - CAL_START_HOUR * 60) / 60) * CAL_HOUR_PX;
+              const height = Math.max(22, ((it.endMin - it.startMin) / 60) * CAL_HOUR_PX - 2);
+              const wPct = 100 / it._cols;
+              const lPct = it._col * wPct;
+              const isActive = selEventKey === it.key;
+              const tRange = _calFmtRange(it.ev);
+              return `<div class="cal-timed-ev ${isActive ? "active" : ""}" data-cal-ev-key="${esc(it.key)}"
+                style="top:${top.toFixed(1)}px;height:${height.toFixed(1)}px;left:calc(${lPct.toFixed(2)}% + 2px);width:calc(${wPct.toFixed(2)}% - 4px);right:auto;border-left-color:${esc(it.ev.color)}"
+                title="${esc((tRange ? tRange + " — " : "") + it.ev.title)}">
+                <div class="tev-time">${esc(tRange)}</div>
+                <div class="tev-title">${esc(it.ev.title)}</div>
+                ${height >= 50 && it.ev.amount > 0 ? `<div class="tev-time" style="color:var(--green)">${esc(money(it.ev.amount))}</div>` : ""}
+              </div>`;
+            })
+            .join("");
+          return `<div class="cal-day-col ${isToday ? "today" : ""} ${inMonth ? "" : "cal-out-month"}" style="height:${gridHeight}px" data-cal-day="${iso}">
+            ${hourLinesHtml}
+            ${evBlocks}
+          </div>`;
+        })
+        .join("");
+
+      return `<div class="cal-week-wrap">
+        <div class="cal-week-header"><div></div>${hdrCols}</div>
+        <div class="cal-week-allday">
+          <div class="muted" style="font-size:10px;text-align:right;padding-right:6px;padding-top:4px;font-weight:700">ALL DAY</div>
+          ${allDayCols}
+        </div>
+        <div class="cal-week-body">
+          <div class="cal-time-col" style="height:${gridHeight}px">${hourLabelsHtml}</div>
+          ${dayCols}
+        </div>
+      </div>`;
+    };
+
+    // Day View HTML
+    const renderDayView = () => {
+      const dayItems = getDayEvents(selectedDay);
+      const allDayEvs = dayItems.filter(({ ev }) => _calParseMinutes(ev.start_time) === null);
+      const timedEvs = dayItems.filter(({ ev }) => _calParseMinutes(ev.start_time) !== null);
+      const placed = _calLayoutTimedEvents(timedEvs);
+      const isToday = selectedDay === data.today;
+      const cf = cfMap[selectedDay];
+
+      const blocks = placed
+        .map((it) => {
+          const top = ((it.startMin - CAL_START_HOUR * 60) / 60) * CAL_HOUR_PX;
+          const height = Math.max(36, ((it.endMin - it.startMin) / 60) * CAL_HOUR_PX - 2);
+          const wPct = 100 / it._cols;
+          const lPct = it._col * wPct;
+          const isActive = selEventKey === it.key;
+          const tRange = _calFmtRange(it.ev);
+          const amt = Number(it.ev.amount || 0);
+          return `<div class="cal-timed-ev ${isActive ? "active" : ""}" data-cal-ev-key="${esc(it.key)}"
+            style="top:${top.toFixed(1)}px;height:${height.toFixed(1)}px;left:calc(${lPct.toFixed(2)}% + 4px);width:calc(${wPct.toFixed(2)}% - 8px);right:auto;border-left-color:${esc(it.ev.color)};padding:5px 10px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <div style="min-width:0;display:flex;align-items:center;gap:6px">
+                <span class="tev-time">${esc(tRange)}</span>
+                <span class="badge badge-neutral" style="font-size:9.5px;padding:1px 6px">${esc(CAL_KIND_LABEL[it.ev.kind] || it.ev.kind)}</span>
+              </div>
+              ${amt > 0 ? `<strong class="num" style="font-size:11px;color:${it.ev.kind === "bill" || it.ev.kind === "subscription" ? "var(--red)" : "var(--green)"}">${money(amt)}</strong>` : ""}
+            </div>
+            <div class="tev-title" style="font-size:12.5px;margin-top:2px">${esc(it.ev.title)}</div>
+            ${height >= 58 && it.ev.subtitle ? `<div class="muted" style="font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(it.ev.subtitle)}</div>` : ""}
+          </div>`;
+        })
+        .join("");
+
+      return `
+        ${showCF && cf ? `
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px;padding:7px 11px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border-subtle);font-size:12px">
+            <strong class="muted" style="font-size:10.5px;text-transform:uppercase;letter-spacing:0.04em">Cash Flow (Read-Only)</strong>
+            <span class="num pos">+${money(cf.inflow || 0)}</span>
+            <span class="num neg">-${money(cf.outflow || 0)}</span>
+            <span class="cal-cf-badge ${cf.net >= 0 ? "pos" : "neg"}">Net ${_calFmtDelta(cf.net) || "$0"}</span>
+            ${selectedDay >= data.today ? `<span class="num muted">Proj. EOD Bal: <strong style="color:var(--text)">${money(cf.projected_balance)}</strong></span>` : ""}
+          </div>
+        ` : ""}
+        <div class="cal-day-allday-strip">
+          <span class="muted" style="font-size:10.5px;font-weight:700;text-transform:uppercase;margin-right:4px">All-Day (${allDayEvs.length})</span>
+          ${allDayEvs.length
+            ? allDayEvs.map(({ ev, key }) => {
+                const amt = Number(ev.amount || 0);
+                return `<button type="button" class="cal-ev ${selEventKey === key ? "selected" : ""}" data-cal-ev-key="${esc(key)}" style="border:1px solid var(--border);border-left:3px solid ${esc(ev.color)};cursor:pointer;padding:4px 9px;font-size:11.5px">
+                  ${esc(ev.title)}${amt > 0 ? ` <span class="num muted">(${money(amt)})</span>` : ""}
+                </button>`;
+              }).join("")
+            : `<span class="muted" style="font-size:11.5px">No all-day items</span>`}
+        </div>
+        <div class="cal-day-body">
+          <div class="cal-time-col" style="height:${gridHeight}px">${hourLabelsHtml}</div>
+          <div class="cal-day-col ${isToday ? "today" : ""}" style="height:${gridHeight}px">
+            ${hourLinesHtml}
+            ${blocks || `<div class="muted" style="position:absolute;top:24px;left:16px;font-size:12px">No timed events scheduled for this day.</div>`}
+          </div>
+        </div>
+      `;
+    };
+
+    // Right-hand Inspector (reused across Month, Week, Day)
+    const selItems = getDayEvents(selectedDay);
+    const selCF = showCF ? cfMap[selectedDay] : null;
+    const renderInspector = () => `
+      <div class="card" style="align-content:start">
+        <div class="card-header">
+          <div>
+            <div class="card-title">${esc(selectedDay)}</div>
+            <div class="card-subtitle">${selItems.length} event${selItems.length === 1 ? "" : "s"}${!selectedDay.startsWith(monthPrefix) ? " (outside loaded month)" : ""}</div>
+          </div>
+          ${selectedDay === data.today ? `<span class="badge badge-green">Today</span>` : ""}
+        </div>
+        ${selCF ? `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border-subtle);margin-bottom:10px;font-size:11.5px">
+            <span class="num ${selCF.net >= 0 ? "pos" : "neg"}"><strong>${_calFmtDelta(selCF.net) || "$0"}</strong> net</span>
+            ${selectedDay >= data.today ? `<span class="num muted">Bal <strong style="color:var(--text)">${money(selCF.projected_balance)}</strong></span>` : `<span class="muted">Past day</span>`}
+          </div>
+        ` : ""}
+        ${
+          selItems.length
+            ? selItems
+                .map(({ ev, key }) => {
+                  const tRange = _calFmtRange(ev);
+                  const amt = Number(ev.amount || 0);
+                  const isSelEv = selEventKey === key;
+                  return `<div class="list-row cal-ev-detail ${isSelEv ? "selected" : ""}" data-cal-ev-key="${esc(key)}" style="cursor:pointer">
+                    <div class="list-left">
+                      <span style="width:10px;height:10px;border-radius:50%;background:${esc(ev.color)};flex-shrink:0"></span>
+                      <div style="min-width:0">
+                        <div class="list-title">${esc(ev.title)}</div>
+                        <div class="list-sub">${esc(CAL_KIND_LABEL[ev.kind] || ev.kind)}${tRange ? ` • ${esc(tRange)}` : ""}${ev.subtitle ? ` • ${esc(ev.subtitle)}` : ""}</div>
+                        ${amt > 0 ? `<div class="num" style="font-size:11.5px;font-weight:700;margin-top:2px;color:${ev.kind === "bill" || ev.kind === "subscription" ? "var(--red)" : "var(--green)"}">${money(amt)}</div>` : ""}
+                      </div>
+                    </div>
+                    ${ev.kind !== "external" ? `<button class="link-btn" data-nav="${esc(ev.nav === "schedule_work" ? "work_schedule" : ev.nav)}">Open →</button>` : `<span class="badge badge-blue" style="font-size:10px">Synced</span>`}
+                  </div>`;
+                })
+                .join("")
+            : `<div class="empty-state" style="padding:30px 10px">Nothing scheduled on this day.</div>`
+        }
+      </div>
+    `;
 
     return `
       <div class="card mb-16">
         <div class="card-header" style="margin-bottom:10px;flex-wrap:wrap;gap:10px">
           <div class="subtabs">
             <button type="button" class="subtab-btn ${calTab === "month" ? "active" : ""}" data-cal-tab="month">Month Grid</button>
+            <button type="button" class="subtab-btn ${calTab === "week" ? "active" : ""}" data-cal-tab="week">Week</button>
+            <button type="button" class="subtab-btn ${calTab === "day" ? "active" : ""}" data-cal-tab="day">Day</button>
             <button type="button" class="subtab-btn ${calTab === "agenda" ? "active" : ""}" data-cal-tab="agenda">Upcoming 30 Days (${agenda.length})</button>
             <button type="button" class="subtab-btn ${calTab === "feeds" ? "active" : ""}" data-cal-tab="feeds">Feeds &amp; Sync (${feeds.length})</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            ${calTab !== "feeds" ? `
+              <label class="cal-toggle-pill ${showCF ? "active" : ""}" title="Toggle read-only daily net cash flow & projected end-of-day checking balance">
+                <input type="checkbox" id="cal-cashflow-toggle" ${showCF ? "checked" : ""} />
+                <span>Cash Flow</span>
+              </label>
+            ` : ""}
             ${feeds.some((f) => f.feed_url && f.is_enabled) ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-cal-sync-all">↻ Sync All</button>` : ""}
             <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-calendar">⇪ Import</button>
             <button type="button" class="btn btn-primary btn-sm" data-action="add-cal-feed">+ Add Feed</button>
@@ -3502,22 +3890,50 @@ window.PulseViews = (function () {
         </div>
 
         ${calTab !== "feeds" ? `
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
-            ${calTab === "month" ? `
-              <div style="display:flex;align-items:center;gap:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:4px">
+            ${calTab !== "agenda" ? `
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
                 <button class="btn btn-ghost btn-sm" data-cal-nav="-1">‹ Prev</button>
-                <h2 style="font-size:18px;font-weight:700;min-width:155px;text-align:center">${esc(data.month_name)} ${data.year}</h2>
+                <h2 style="font-size:18px;font-weight:700;min-width:190px;text-align:center">${navTitle}</h2>
                 <button class="btn btn-ghost btn-sm" data-cal-nav="1">Next ›</button>
                 <button class="btn btn-ghost btn-sm" data-cal-nav="0">Today</button>
               </div>
             ` : `<div class="card-subtitle">All scheduled items &amp; synced external events for the next 30 days</div>`}
             <span class="badge badge-green">${data.total_events} events this month</span>
           </div>
+
+          <div class="cal-rollup-strip">
+            <div class="cal-rollup-item">
+              <span class="rk">Est. Shift Pay / Income</span>
+              <span class="rv num pos">${money(rollup.income_total || 0)}</span>
+              <span class="rs">Shifts ${money(rollup.shift_est || 0)} • Pay ${money(rollup.payday_net || 0)}</span>
+            </div>
+            <div class="cal-rollup-item">
+              <span class="rk">Bills &amp; Subs Due</span>
+              <span class="rv num neg">${money(rollup.bills_subs_total || 0)}</span>
+              <span class="rs">Bills ${money(rollup.bills_total || 0)} • Subs ${money(rollup.subs_total || 0)}</span>
+            </div>
+            <div class="cal-rollup-item">
+              <span class="rk">Assignments</span>
+              <span class="rv num">${rollup.assignments_count || 0}</span>
+              <span class="rs">Due in ${esc(data.month_name)}</span>
+            </div>
+            <div class="cal-rollup-item">
+              <span class="rk">Runs / Workouts</span>
+              <span class="rv num">${rollup.runs_workouts_count || 0}</span>
+              <span class="rs">${rollup.runs_count || 0} runs (${rollup.run_miles || 0} mi) • ${rollup.workouts_count || 0} workouts</span>
+            </div>
+          </div>
+
+          <div class="cal-preset-bar">
+            ${CAL_PRESETS.map(([pk, plbl]) => `<button type="button" class="cal-preset-btn ${activePreset === pk ? "active" : ""}" data-cal-preset="${pk}">${esc(plbl)}</button>`).join("")}
+            <button type="button" class="cal-preset-btn ${hideEmpty ? "active" : ""}" data-cal-hide-empty="1" style="margin-left:auto">${hideEmpty ? "Showing Active Only" : "Hide (0)"}</button>
+          </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px">
-            <button class="btn ${!activeKinds ? "btn-primary" : "btn-ghost"} btn-sm" data-cal-kind="ALL">All</button>
             ${CAL_KINDS.map(([k, lbl, col]) => {
               const cnt = (data.counts_by_kind || {})[k] || 0;
               const on = activeKinds && activeKinds.includes(k);
+              if (hideEmpty && cnt === 0 && !on) return "";
               return `<button class="btn ${on ? "btn-primary" : "btn-ghost"} btn-sm" data-cal-kind="${k}" style="font-size:11.5px;padding:4px 10px">
                 <span style="width:7px;height:7px;border-radius:50%;background:${col};display:inline-block"></span>
                 ${esc(lbl)} (${cnt})
@@ -3531,37 +3947,25 @@ window.PulseViews = (function () {
         <div class="grid g-main-side">
           <div class="card" style="padding:14px">
             <div class="cal-grid">
-              ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((dw) => `<div class="cal-dow">${dw}</div>`).join("")}
+              ${CAL_DOW_SHORT.map((dw) => `<div class="cal-dow">${dw}</div>`).join("")}
               ${cells.join("")}
             </div>
           </div>
-
-          <div class="card" style="align-content:start">
-            <div class="card-header">
-              <div>
-                <div class="card-title">${esc(selectedDay)}</div>
-                <div class="card-subtitle">${selEvents.length} event${selEvents.length === 1 ? "" : "s"}</div>
-              </div>
-            </div>
-            ${
-              selEvents.length
-                ? selEvents
-                    .map(
-                      (ev) => `<div class="list-row">
-                        <div class="list-left">
-                          <span style="width:10px;height:10px;border-radius:50%;background:${esc(ev.color)};flex-shrink:0"></span>
-                          <div style="min-width:0">
-                            <div class="list-title">${esc(ev.title)}</div>
-                            <div class="list-sub">${esc(ev.kind)}${ev.subtitle ? ` • ${esc(ev.subtitle)}` : ""}</div>
-                          </div>
-                        </div>
-                        ${ev.kind !== "external" ? `<button class="link-btn" data-nav="${esc(ev.nav === "schedule_work" ? "work_schedule" : ev.nav)}">Open →</button>` : `<span class="badge badge-blue" style="font-size:10px">Synced</span>`}
-                      </div>`
-                    )
-                    .join("")
-                : `<div class="empty-state" style="padding:30px 10px">Nothing scheduled on this day.</div>`
-            }
+          ${renderInspector()}
+        </div>
+      ` : calTab === "week" ? `
+        <div class="grid g-main-side">
+          <div class="card" style="padding:14px">
+            ${renderWeekView()}
           </div>
+          ${renderInspector()}
+        </div>
+      ` : calTab === "day" ? `
+        <div class="grid g-main-side">
+          <div class="card" style="padding:14px">
+            ${renderDayView()}
+          </div>
+          ${renderInspector()}
         </div>
       ` : calTab === "agenda" ? `
         <div class="card">
@@ -3572,7 +3976,7 @@ window.PulseViews = (function () {
                   <span style="width:9px;height:9px;border-radius:50%;background:${esc(ev.color)};flex-shrink:0"></span>
                   <div style="min-width:0">
                     <div class="list-title">${esc(ev.title)}</div>
-                    <div class="list-sub">${esc(ev.kind)}${ev.subtitle ? ` • ${esc(ev.subtitle)}` : ""}</div>
+                    <div class="list-sub">${esc(CAL_KIND_LABEL[ev.kind] || ev.kind)}${ev.subtitle ? ` • ${esc(ev.subtitle)}` : ""}</div>
                   </div>
                 </div>
                 ${ev.kind !== "external" ? `<button class="link-btn" data-nav="${esc(ev.nav === "schedule_work" ? "work_schedule" : ev.nav)}">Open →</button>` : `<span class="badge badge-blue" style="font-size:10px">Synced</span>`}

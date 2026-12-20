@@ -26,7 +26,11 @@
     calYear: new Date().getFullYear(),
     calMonth: new Date().getMonth() + 1,
     calSelectedDay: "",
+    calSelectedEvent: "",
     calFilterKinds: null,
+    calPreset: "ALL",
+    calHideEmpty: false,
+    calShowCashflow: false,
     calTab: "month",
     dgTab: "metrics",
     dgBagFilter: "in_bag",
@@ -76,7 +80,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.20.0"],
+    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.21.0"],
   };
 
   async function api(url, opts = {}) {
@@ -5388,7 +5392,39 @@
     }
   }
 
+  function rerenderCalendarCached() {
+    if (state.lastData.calendar) {
+      document.getElementById("content").innerHTML = V.renderCalendar(state.lastData.calendar, state);
+      bindCalendarEvents();
+      bindDirectContentButtons();
+    } else {
+      renderCurrentView();
+    }
+  }
+
+  function shiftIsoDate(iso, deltaDays) {
+    const p = String(iso || todayISO()).split("-").map(Number);
+    const dt = p.length === 3 && p[0] ? new Date(p[0], p[1] - 1, p[2]) : new Date();
+    dt.setDate(dt.getDate() + deltaDays);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  }
+
+  const CAL_PRESET_KINDS = {
+    ALL: null,
+    money: ["shift", "payday", "bill", "subscription", "credit"],
+    fitness: ["running", "wellness", "disc_golf"],
+    life: ["assignment", "school", "appointment", "upkeep", "vehicle", "goal", "external"],
+  };
+
   function bindCalendarEvents() {
+    const cfToggle = document.getElementById("cal-cashflow-toggle");
+    if (cfToggle) {
+      cfToggle.onchange = () => {
+        state.calShowCashflow = Boolean(cfToggle.checked);
+        rerenderCalendarCached();
+      };
+    }
+
     const syncAll = async (btn) => {
       if (btn) { btn.disabled = true; btn.textContent = "↻ Syncing..."; }
       try {
@@ -5496,7 +5532,10 @@
     "[data-cal-nav]",
     "[data-cal-tab]",
     "[data-cal-day]",
+    "[data-cal-ev-key]",
     "[data-cal-kind]",
+    "[data-cal-preset]",
+    "[data-cal-hide-empty]",
     "[data-goto-import]",
     "[data-open-importer]",
     "[data-sync-cal-feed]",
@@ -5661,13 +5700,12 @@
     const calTabBtn = e.target.closest("[data-cal-tab]");
     if (calTabBtn) {
       state.calTab = calTabBtn.dataset.calTab;
-      if (state.lastData.calendar) {
-        document.getElementById("content").innerHTML = V.renderCalendar(state.lastData.calendar, state);
-        bindCalendarEvents();
-        bindDirectContentButtons();
-      } else {
-        renderCurrentView();
+      if ((state.calTab === "week" || state.calTab === "day") && !state.calSelectedDay) {
+        const d = state.lastData.calendar;
+        const mPref = `${state.calYear}-${String(state.calMonth).padStart(2, "0")}`;
+        state.calSelectedDay = d && String(d.today || "").startsWith(mPref) ? d.today : `${mPref}-01`;
       }
+      rerenderCalendarCached();
       return;
     }
 
@@ -6026,37 +6064,104 @@
     const calNav = e.target.closest("[data-cal-nav]");
     if (calNav) {
       const delta = Number(calNav.dataset.calNav);
+      state.calSelectedEvent = "";
+      const calTab = state.calTab || "month";
       if (delta === 0) {
-        const now = new Date();
-        state.calYear = now.getFullYear();
-        state.calMonth = now.getMonth() + 1;
-        state.calSelectedDay = todayISO();
+        const t = todayISO();
+        const tp = t.split("-").map(Number);
+        const needFetch = state.calYear !== tp[0] || state.calMonth !== tp[1];
+        state.calYear = tp[0];
+        state.calMonth = tp[1];
+        state.calSelectedDay = t;
+        if (needFetch) renderCurrentView();
+        else rerenderCalendarCached();
+      } else if (calTab === "week" || calTab === "day") {
+        const step = calTab === "week" ? delta * 7 : delta;
+        const mPref = `${state.calYear}-${String(state.calMonth).padStart(2, "0")}`;
+        const d = state.lastData.calendar;
+        const baseDay = state.calSelectedDay || (d && String(d.today || "").startsWith(mPref) ? d.today : `${mPref}-01`);
+        const nextIso = shiftIsoDate(baseDay, step);
+        const np = nextIso.split("-").map(Number);
+        const needFetch = np[0] !== state.calYear || np[1] !== state.calMonth;
+        state.calSelectedDay = nextIso;
+        state.calYear = np[0];
+        state.calMonth = np[1];
+        if (needFetch) renderCurrentView();
+        else rerenderCalendarCached();
       } else {
         state.calMonth += delta;
         if (state.calMonth < 1) { state.calYear--; state.calMonth = 12; }
         if (state.calMonth > 12) { state.calYear++; state.calMonth = 1; }
+        state.calSelectedDay = `${state.calYear}-${String(state.calMonth).padStart(2, "0")}-01`;
+        renderCurrentView();
       }
-      renderCurrentView();
+      return;
+    }
+    const calEvEl = e.target.closest("[data-cal-ev-key]");
+    if (calEvEl) {
+      const key = calEvEl.dataset.calEvKey;
+      const evDay = String(key || "").split("::")[0];
+      state.calSelectedEvent = key;
+      if (evDay) {
+        const ep = evDay.split("-").map(Number);
+        const needFetch = ep.length === 3 && (ep[0] !== state.calYear || ep[1] !== state.calMonth);
+        state.calSelectedDay = evDay;
+        if (needFetch) {
+          state.calYear = ep[0];
+          state.calMonth = ep[1];
+          renderCurrentView();
+          return;
+        }
+      }
+      rerenderCalendarCached();
       return;
     }
     const calDay = e.target.closest("[data-cal-day]");
     if (calDay) {
-      state.calSelectedDay = calDay.dataset.calDay;
-      renderCurrentView();
+      const nextDay = calDay.dataset.calDay;
+      const dp = String(nextDay || "").split("-").map(Number);
+      state.calSelectedDay = nextDay;
+      state.calSelectedEvent = "";
+      if (dp.length === 3 && (dp[0] !== state.calYear || dp[1] !== state.calMonth)) {
+        state.calYear = dp[0];
+        state.calMonth = dp[1];
+        renderCurrentView();
+      } else {
+        rerenderCalendarCached();
+      }
+      return;
+    }
+    const calPresetBtn = e.target.closest("[data-cal-preset]");
+    if (calPresetBtn) {
+      const pk = calPresetBtn.dataset.calPreset;
+      state.calPreset = pk;
+      state.calFilterKinds = CAL_PRESET_KINDS[pk] ? [...CAL_PRESET_KINDS[pk]] : null;
+      state.calSelectedEvent = "";
+      rerenderCalendarCached();
+      return;
+    }
+    const calHideEmptyBtn = e.target.closest("[data-cal-hide-empty]");
+    if (calHideEmptyBtn) {
+      state.calHideEmpty = !state.calHideEmpty;
+      rerenderCalendarCached();
       return;
     }
     const calKind = e.target.closest("[data-cal-kind]");
     if (calKind) {
       const k = calKind.dataset.calKind;
-      if (k === "ALL") state.calFilterKinds = null;
-      else {
+      if (k === "ALL") {
+        state.calFilterKinds = null;
+        state.calPreset = "ALL";
+      } else {
         const cur = state.calFilterKinds ? [...state.calFilterKinds] : [];
         const idx = cur.indexOf(k);
         if (idx >= 0) cur.splice(idx, 1);
         else cur.push(k);
         state.calFilterKinds = cur.length ? cur : null;
+        state.calPreset = state.calFilterKinds ? "custom" : "ALL";
       }
-      renderCurrentView();
+      state.calSelectedEvent = "";
+      rerenderCalendarCached();
       return;
     }
 
