@@ -9,9 +9,9 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-OUT_ZIP = ROOT / "pulse-finance-portable.zip"
+OUT_ZIP = ROOT / "lifeledger-portable.zip"
 SKIP_DIRS = {"data", "__pycache__", ".git"}
-EXEC_FILES = {"run.sh", "install-shortcut.sh", "setup-garmin.sh", "app.py", "pulse-finance.desktop", "Create Shortcut (Linux KDE Plasma).sh"}
+EXEC_FILES = {"run.sh", "install-shortcut.sh", "setup-garmin.sh", "app.py", "lifeledger.desktop", "Create Shortcut (Linux KDE Plasma).sh"}
 
 
 def main() -> None:

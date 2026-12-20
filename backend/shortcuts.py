@@ -58,10 +58,10 @@ def _create_linux_shortcuts(also_menu: bool = True) -> list[str]:
     )
 
     created: list[str] = []
-    targets: list[Path] = [_linux_desktop_dir() / "pulse-finance.desktop"]
+    targets: list[Path] = [_linux_desktop_dir() / "lifeledger.desktop"]
     if also_menu:
         xdg_data = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share"))
-        targets.append(xdg_data / "applications" / "pulse-finance.desktop")
+        targets.append(xdg_data / "applications" / "lifeledger.desktop")
 
     for target in targets:
         target.parent.mkdir(parents=True, exist_ok=True)

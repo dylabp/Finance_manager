@@ -24,7 +24,7 @@ All of your personal data stays **100% private on your computer** inside `data/p
    - If you downloaded a `.zip`, right-click → **Extract Here**.
 3. **Open a terminal inside that folder** and make sure the scripts are executable (only needed once):
    ```bash
-   chmod +x run.sh install-shortcut.sh pulse-finance.desktop
+   chmod +x run.sh install-shortcut.sh lifeledger.desktop
    ```
 4. **Launch the app:**
    ```bash
@@ -45,7 +45,7 @@ All of your personal data stays **100% private on your computer** inside `data/p
    - **Important:** On the first installer screen, check the box at the bottom that says **"Add python.exe to PATH"**, then click **Install Now**.
    - *(Alternatively, open PowerShell/Terminal and run: `winget install Python.Python.3.12`)*
 2. **Unzip the `pulse-finance` folder** somewhere permanent (for example `C:\Users\YourName\Apps\pulse-finance` or `Documents\pulse-finance`).
-   - Right-click `pulse-finance-portable.zip` → **Extract All…** → choose your folder.
+   - Right-click `lifeledger-portable.zip` → **Extract All…** → choose your folder.
 3. **Launch the app:**
    - Open the extracted `pulse-finance` folder and double-click **`run.bat`**.
    - It automatically launches in a standalone **Edge / Chrome / Brave** window (no tabs or address bar!).
@@ -90,11 +90,11 @@ Click **Export Backup (.json)** in **Settings → Rules & Backups** to save your
 - **Option A — In-App Drop-In ZIP Updater (easiest):**
   1. Export a quick `.json` backup just in case.
   2. Go to **Settings & Rules → Advanced & Server**.
-  3. Drop the new `pulse-finance-portable.zip` into the **Safe Drop-In ZIP Updater** box (automatically skips `data/`, `*.db`, and `*.log`).
+  3. Drop the new `lifeledger-portable.zip` into the **Safe Drop-In ZIP Updater** box (automatically skips `data/`, `*.db`, and `*.log`).
   4. Click **Yes** to restart the server.
 - **Option B — Manual Update:**
   1. Stop the app.
-  2. Unzip the new `pulse-finance-portable.zip`.
+  2. Unzip the new `lifeledger-portable.zip`.
   3. Copy everything **except** `data/` over your existing folder.
   4. Relaunch `./run.sh` or `run.bat` (existing databases migrate safely on startup).
 
@@ -102,7 +102,7 @@ Click **Export Backup (.json)** in **Settings → Rules & Backups** to save your
 ```bash
 python3 package_clean.py
 ```
-Creates `pulse-finance-portable.zip` containing the full Linux + Windows app (and optional `sample_data/`) with **none** of your personal `data/` directory.
+Creates `lifeledger-portable.zip` containing the full Linux + Windows app (and optional `sample_data/`) with **none** of your personal `data/` directory.
 
 ---
 

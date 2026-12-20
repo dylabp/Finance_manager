@@ -5,7 +5,7 @@ set -euo pipefail
 SCRIPT_PATH="$(readlink -f "$0" 2>/dev/null || realpath "$0" 2>/dev/null || echo "$0")"
 APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
 TARGET_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-OUT_FILE="$TARGET_DIR/pulse-finance.desktop"
+OUT_FILE="$TARGET_DIR/lifeledger.desktop"
 
 mkdir -p "$TARGET_DIR"
 chmod +x "$APP_DIR/run.sh" "$APP_DIR/app.py" "$APP_DIR/install-shortcut.sh"

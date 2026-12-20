@@ -2683,7 +2683,7 @@ window.PulseViews = (function () {
             <div class="card-header">
               <div>
                 <div class="card-title">Safe Drop-In ZIP Updater</div>
-                <div class="card-subtitle">Updates app code from <code>pulse-finance-portable.zip</code> without touching your data!</div>
+                <div class="card-subtitle">Updates app code from <code>lifeledger-portable.zip</code> without touching your data!</div>
               </div>
             </div>
             <div class="dropzone" id="update-dropzone" style="padding:20px">

@@ -5451,7 +5451,7 @@
     const updInput = document.getElementById("update-zip-input");
     const handleZipUpdate = async (file) => {
       if (!file || !file.name.toLowerCase().endsWith(".zip")) {
-        toast("Please select a .zip file (e.g. pulse-finance-portable.zip)", true);
+        toast("Please select a .zip file (e.g. lifeledger-portable.zip)", true);
         return;
       }
       if (!confirm(`Install update from "${file.name}"?\n\nYour data/ folder, SQLite database, and logs will be KEPT SAFE and untouched.`)) {
