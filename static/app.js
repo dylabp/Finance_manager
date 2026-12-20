@@ -93,7 +93,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger update from v1.0.0 to v1.22.5"],
+    changelog: ["Changelog", () => "Every LifeLedger update from v1.0.0 to v1.23.A"],
   };
 
   async function api(url, opts = {}) {
@@ -5356,13 +5356,7 @@
 
     const wipeBtn = document.getElementById("btn-wipe-data");
     if (wipeBtn) {
-      wipeBtn.onclick = async () => {
-        if (!confirm("Clear ALL accounts, transactions, Spark logs, paystubs, notes, vehicles, school, and goals? Your settings & rules are kept.")) return;
-        await api("/api/data/clear", { method: "POST" });
-        await loadMeta();
-        toast("Cleared! Ready for your real finances.");
-        renderCurrentView();
-      };
+      wipeBtn.onclick = () => openStartFreshModal();
     }
 
     const restartBtn = document.getElementById("btn-restart-server");
@@ -6524,6 +6518,121 @@
     };
   }
 
+  async function openStartFreshModal() {
+    await loadMeta();
+    const hasSample = Boolean(state.meta && state.meta.has_sample_data !== false);
+    const html = `
+      <div id="sf-step-1" style="display:flex;flex-direction:column;gap:12px">
+        <div class="vault-security-banner warn" style="margin-top:0">
+          <span>🧹</span>
+          <div><strong>Start Fresh &amp; Clear Data:</strong> This clears all accounts, transactions, Spark logs, paystubs, goals, school, notes, vehicles, workouts, runs, and sample records. Your preferences, categories, and rules are kept — and restarting the server will <strong>never</strong> switch back to sample data.</div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-ghost btn-sm" id="sf-cancel">Cancel</button>
+          <button type="button" class="btn btn-danger btn-sm" id="sf-confirm-clear">✕ Clear All Data &amp; Start Fresh</button>
+        </div>
+      </div>
+
+      <div id="sf-step-2" class="hidden" style="display:flex;flex-direction:column;gap:14px">
+        <div class="vault-security-banner secure" style="margin-top:0">
+          <span>✅</span>
+          <div><strong>Data cleared!</strong> Your database is now clean and will stay blank even after full server restarts.</div>
+        </div>
+
+        ${hasSample ? `
+          <div id="sf-sample-box" style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px">
+            <div style="font-weight:700;font-size:13px;margin-bottom:4px">Permanently delete the <code>sample_data/</code> folder?</div>
+            <div class="muted" style="font-size:11.5px;margin-bottom:10px">Removes the optional demo dataset from disk permanently. Even if you delete <code>data/</code> later, LifeLedger will rebuild a clean blank template.</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-danger btn-sm" id="sf-del-sample">🗑 Permanently Delete sample_data/</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="sf-keep-sample">Keep for now</button>
+            </div>
+          </div>
+        ` : ""}
+
+        <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px">
+          <div style="font-weight:700;font-size:13px;margin-bottom:4px">Do you have existing data to import?</div>
+          <div class="muted" style="font-size:11.5px;margin-bottom:10px">You can jump straight into restoring a LifeLedger backup or importing bank/activity files now.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" id="sf-goto-backup">⇪ Restore Backup (.json)</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="sf-goto-imports">⇄ Import CSV / OFX / GPS / UDisc</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="sf-finish">No thanks, start blank →</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    openModal("Start Fresh", html, false);
+    const step1 = document.getElementById("sf-step-1");
+    const step2 = document.getElementById("sf-step-2");
+    step2.style.display = "none";
+
+    document.getElementById("sf-cancel").onclick = closeModal;
+    document.getElementById("sf-confirm-clear").onclick = async () => {
+      const btn = document.getElementById("sf-confirm-clear");
+      btn.disabled = true;
+      btn.textContent = "Clearing...";
+      try {
+        await api("/api/data/clear", { method: "POST" });
+        await loadMeta();
+        step1.style.display = "none";
+        step2.classList.remove("hidden");
+        step2.style.display = "flex";
+        toast("All data cleared!");
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+        btn.disabled = false;
+        btn.textContent = "✕ Clear All Data & Start Fresh";
+      }
+    };
+
+    const delBtn = document.getElementById("sf-del-sample");
+    const keepBtn = document.getElementById("sf-keep-sample");
+    const sampleBox = document.getElementById("sf-sample-box");
+    if (delBtn && sampleBox) {
+      delBtn.onclick = async () => {
+        delBtn.disabled = true;
+        delBtn.textContent = "Deleting...";
+        try {
+          const res = await api("/api/system/delete-sample-data", {
+            method: "POST",
+            body: JSON.stringify({ confirm: "DELETE_SAMPLE_DATA" }),
+          });
+          await loadMeta();
+          sampleBox.innerHTML = `<div class="pos" style="font-size:12.5px;font-weight:700">✓ ${esc(res.message || "sample_data/ permanently deleted.")}</div>`;
+          toast("sample_data/ permanently deleted!");
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+          delBtn.disabled = false;
+          delBtn.textContent = "🗑 Permanently Delete sample_data/";
+        }
+      };
+    }
+    if (keepBtn && sampleBox) {
+      keepBtn.onclick = () => { sampleBox.style.display = "none"; };
+    }
+
+    document.getElementById("sf-goto-backup").onclick = () => {
+      closeModal();
+      state.view = "settings";
+      state.settingsTab = "rules";
+      renderCurrentView();
+    };
+    document.getElementById("sf-goto-imports").onclick = () => {
+      closeModal();
+      state.view = "settings";
+      state.settingsTab = "imports";
+      renderCurrentView();
+    };
+    document.getElementById("sf-finish").onclick = () => {
+      closeModal();
+      state.view = "complete_overview";
+      renderCurrentView();
+    };
+  }
+
   function openNoteFolderModal() {
     const html = `
       <form id="note-folder-form" class="form-grid">
@@ -6737,6 +6846,7 @@
     "[data-cal-kind]",
     "[data-cal-preset]",
     "[data-cal-hide-empty]",
+    "[data-spark-odo-toggle]",
     "[data-vault-tab]",
     "[data-vault-filter]",
     "[data-view-vault-item]",
@@ -7276,6 +7386,15 @@
     }
 
     // Calendar Summary actions
+    const sparkOdoBtn = e.target.closest("[data-spark-odo-toggle]");
+    if (sparkOdoBtn) {
+      const val = String(sparkOdoBtn.dataset.sparkOdoToggle || "");
+      await api("/api/settings", { method: "PUT", body: JSON.stringify({ spark_odo_reminder_done_year: val }) });
+      state.meta.settings.spark_odo_reminder_done_year = val;
+      toast(val ? `Marked Dec 31, ${val} odometer photo recorded!` : "Odometer reminder re-enabled.");
+      renderCurrentView();
+      return;
+    }
     const vTabBtn = e.target.closest("[data-vault-tab]");
     if (vTabBtn) {
       vaultTouchTimer();
@@ -7732,12 +7851,8 @@
     if (state.view === "subscriptions" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
     if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
   };
-  document.getElementById("btn-clear-demo").onclick = async () => {
-    if (!confirm("Clear sample data and start tracking your real finances?")) return;
-    await api("/api/data/clear", { method: "POST" });
-    await loadMeta();
-    toast("Sample data cleared — add your real accounts!");
-    renderCurrentView();
+  document.getElementById("btn-clear-demo").onclick = () => {
+    openStartFreshModal();
   };
   document.getElementById("mobile-menu-btn").onclick = () => {
     document.getElementById("sidebar").classList.toggle("open");

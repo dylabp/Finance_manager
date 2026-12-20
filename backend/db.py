@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.22.5"
+APP_VERSION = "1.23.A"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -90,9 +90,11 @@ DEFAULT_SETTINGS = {
     "upkeep_due_soon_days": "14",
     "vault_warn_days": "60",
     "vault_clip_clear_sec": "30",
+    "spark_odo_reminder_done_year": "",
     "date_format": "YYYY-MM-DD",
     "disabled_sections": "",
-    "is_demo_active": "true",
+    "is_demo_active": "false",
+    "has_started_fresh": "false",
     "currency": "USD",
 }
 
@@ -182,7 +184,7 @@ def get_conn() -> sqlite3.Connection:
 
 
 def init_db(seed_demo_if_new: bool = True) -> None:
-    is_new = not DB_PATH.exists()
+    is_new = (not DB_PATH.exists()) or (DB_PATH.stat().st_size == 0)
     with get_conn() as conn:
         conn.executescript(
             """
@@ -1016,7 +1018,11 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         conn.commit()
 
     if is_new and seed_demo_if_new and has_sample_data():
-        seed_demo_data()
+        with get_conn() as conn:
+            sf_row = conn.execute("SELECT value FROM settings WHERE key='has_started_fresh'").fetchone()
+            already_cleared = bool(sf_row and sf_row["value"] == "true")
+        if not already_cleared:
+            seed_demo_data()
 
 
 def get_settings(conn: sqlite3.Connection | None = None) -> dict[str, str]:
@@ -1114,6 +1120,10 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             conn.execute(
                 "INSERT INTO settings (key, value) VALUES ('is_demo_active', 'false') "
                 "ON CONFLICT(key) DO UPDATE SET value='false'"
+            )
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES ('has_started_fresh', 'true') "
+                "ON CONFLICT(key) DO UPDATE SET value='true'"
             )
         conn.commit()
 

@@ -1,6 +1,6 @@
 # LifeLedger
 
-**Current Version:** `v1.22.5` (Database Schema `v15`)
+**Current Version:** `v1.23.A` (Database Schema `v15`)
 
 A modern, local-first **Personal Life Hub** covering finance, work, taxes, school, vehicles, upkeep, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, and an interactive calendar — built for **Linux** and **Windows** with **zero external dependencies** (Python stdlib + SQLite + HTML/CSS/Canvas + zero-npm system Electron wrapper).
 
@@ -127,6 +127,7 @@ Creates `lifeledger-portable.zip` containing the full Linux + Windows app (and o
 
 For the complete release-by-release history, open the **Changelog** tab in the sidebar.
 
+- **v1.23.A** — Added annual Dec 31 **Spark Odometer Photo** reminder (Spark page + Calendar + My Day), upgraded **Start Fresh** modal to ask to permanently delete `sample_data/` and prompt to import existing data, and ensured full server restarts never switch back to sample data.
 - **v1.22.5** — Renamed the app everywhere to **LifeLedger** across UI, Electron wrapper, shortcuts, launchers, backups, and docs.
 - **v1.22.4** — Added one-click **`📌 Create Desktop Shortcut`** button in `Settings → Advanced & Server`, plus standalone **`Create Shortcut (Linux KDE Plasma).sh`** and **`Create Shortcut (Windows).bat`** files for creating shortcuts before first launch.
 - **v1.22.3** — Revamped `README.md` with beginner-friendly Linux & Windows step-by-step install + desktop shortcut guides, detailed feature overview, and simplified changelog.

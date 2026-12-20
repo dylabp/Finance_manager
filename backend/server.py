@@ -56,6 +56,7 @@ from .db import (
     get_conn,
     get_diagnostics,
     get_settings,
+    has_sample_data,
     is_liability_type,
     reset_default_settings,
     restore_full_backup,
@@ -194,6 +195,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             "categories": cat_names,
                             "category_objects": cat_rows,
                             "settings": get_settings(conn),
+                            "has_sample_data": has_sample_data(),
                         }
                     )
                     return

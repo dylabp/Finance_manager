@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "1.23.A",
+        "date": "2026-12-20",
+        "title": "Spark Dec 31 Odometer Reminder, Upgraded Start Fresh Flow & Restart Persistence",
+        "highlights": [
+            "Added an annual December 31st Walmart Spark odometer photo reminder banner on the Spark page (with per-year Mark Recorded / Undo, Vehicles & Safe & Vault shortcuts), plus automatic entries on Calendar (Dec 31) and My Day at a Glance (Dec 1–31 & early Jan until marked done).",
+            "Upgraded the Start Fresh flow (both sidebar and Settings → Rules & Backups) to a two-step modal that clears data, asks if you want to permanently delete sample_data/, and prompts you to restore a backup or import existing CSV/OFX/GPS/UDisc data.",
+            "Hardened database startup so restarting the server never switches back to sample data: changed DEFAULT_SETTINGS['is_demo_active'] to 'false', persisted 'has_started_fresh' = 'true' on Start Fresh, and checked DB size & has_started_fresh before auto-seeding.",
+        ],
+    },
+    {
         "version": "1.22.5",
         "date": "2026-12-19",
         "title": "Rebrand to LifeLedger",

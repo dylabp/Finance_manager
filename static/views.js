@@ -1001,7 +1001,36 @@ window.PulseViews = (function () {
    * ===================================================== */
   function renderSpark(data) {
     const s = data.summary;
+    const rem = data.odo_reminder || null;
+    const remBanner = rem
+      ? `<div class="card mb-16" style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;border-left:4px solid ${rem.is_done ? "var(--green)" : rem.is_urgent ? "#f5b942" : "var(--blue)"};background:${rem.is_done ? "rgba(0,200,5,0.06)" : rem.is_urgent ? "rgba(245,185,66,0.09)" : "var(--surface)"}">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="font-size:20px">${rem.is_done ? "✅" : "📸"}</span>
+            <div>
+              <div style="font-weight:700;font-size:13.5px">
+                ${rem.is_done
+                  ? `Dec 31, ${rem.year} Odometer Photo Recorded`
+                  : `Year-End Spark Reminder: Record Odometer Picture on Dec 31, ${rem.year}`}
+                ${!rem.is_done && rem.days_until === 0 ? `<span class="badge badge-amber" style="margin-left:6px">Due Today!</span>` : !rem.is_done && rem.days_until < 0 ? `<span class="badge badge-red" style="margin-left:6px">${Math.abs(rem.days_until)}d Overdue</span>` : !rem.is_done && rem.days_until <= 31 ? `<span class="badge badge-amber" style="margin-left:6px">In ${rem.days_until} day${rem.days_until === 1 ? "" : "s"}</span>` : ""}
+              </div>
+              <div class="muted" style="font-size:11.5px">
+                ${rem.is_done
+                  ? `Tax mileage proof marked done for ${rem.year}. This reminder will automatically re-arm next December 31st.`
+                  : "Snap a timestamped photo of your car's odometer on December 31st for Schedule C / IRS mileage tax proof."}
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="btn btn-ghost btn-sm" data-nav="vehicles">🚗 Vehicles</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nav="safe_vault">🔐 Safe &amp; Vault</button>
+            <button type="button" class="btn ${rem.is_done ? "btn-ghost" : "btn-primary"} btn-sm" data-spark-odo-toggle="${rem.is_done ? "" : rem.year}">
+              ${rem.is_done ? "Undo" : `✓ Mark Recorded (${rem.year})`}
+            </button>
+          </div>
+        </div>`
+      : "";
     return `
+      ${remBanner}
       <div class="grid g-4">
         <div class="kpi-card">
           <div class="kpi-label"><span>${data.tax_year} Gross Spark Pay</span><span class="badge badge-amber">1099</span></div>
@@ -2009,7 +2038,7 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Backups</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.22.5")} • Schema v${esc(diag.schema_version || 15)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.A")} • Schema v${esc(diag.schema_version || 15)}</span>
         </div>
       </div>
 
@@ -2580,7 +2609,7 @@ window.PulseViews = (function () {
           </div>
           <div class="muted mt-12" style="font-size:12px">Your <code>.json</code> backup saves <strong>all ${Object.keys(tableCounts).length || 43} tables</strong> (settings, categories, personal best overrides, calendar feeds &amp; events, accounts, subscriptions, credit scores, daily check-ins, jobs, goals, school, assignments, shifts, notes, vehicles, upkeep, appointments, disc golf, wellness, running, Spark logs, paystubs, stock history, transactions, rules &amp; budgets).</div>
           <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle)">
-            <button class="btn btn-ghost btn-sm" id="btn-load-demo">↻ Load Sample Data</button>
+            <button class="btn btn-ghost btn-sm" id="btn-load-demo" ${diag.has_sample_data === false ? "disabled title=\"sample_data/ has been permanently deleted\"" : ""}>${diag.has_sample_data === false ? "Sample Data Removed" : "↻ Load Sample Data"}</button>
             <button class="btn btn-danger btn-sm" id="btn-wipe-data">✕ Clear All Data &amp; Start Fresh</button>
           </div>
         </div>
@@ -2658,7 +2687,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.22.5")} (schema v${esc(diag.schema_version || 15)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.A")} (schema v${esc(diag.schema_version || 15)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>

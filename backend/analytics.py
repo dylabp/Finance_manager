@@ -258,6 +258,31 @@ def build_net_worth_series(conn: sqlite3.Connection, range_key: str = "3M") -> l
     return series
 
 
+def _spark_odo_reminder(settings: dict[str, str], today: dt.date | None = None) -> dict[str, Any]:
+    """Annual December 31st Spark odometer photo reminder (tax mileage proof)."""
+    t = today or dt.date.today()
+    done_year = str(settings.get("spark_odo_reminder_done_year") or "").strip()
+    # In early January (1st–7th), keep reminding for the prior year if not yet marked done
+    if t.month == 1 and t.day <= 7 and done_year != str(t.year - 1):
+        rem_year = t.year - 1
+    else:
+        rem_year = t.year
+    due_d = dt.date(rem_year, 12, 31)
+    days_until = (due_d - t).days
+    is_done = done_year == str(rem_year)
+    is_active_window = (t.month == 12) or (t.month == 1 and t.day <= 7 and rem_year == t.year - 1)
+    is_urgent = (not is_done) and (days_until <= 11)
+    return {
+        "year": rem_year,
+        "due_date": due_d.isoformat(),
+        "days_until": days_until,
+        "is_done": is_done,
+        "is_active_window": is_active_window,
+        "is_urgent": is_urgent,
+        "title": f"Spark: Record Dec 31 {rem_year} Odometer Photo",
+    }
+
+
 def compute_spark_analytics(conn: sqlite3.Connection, tax_year: int | None = None, settings: dict[str, str] | None = None) -> dict[str, Any]:
     if settings is None:
         settings = get_settings(conn)
@@ -354,6 +379,7 @@ def compute_spark_analytics(conn: sqlite3.Connection, tax_year: int | None = Non
 
     return {
         "tax_year": year,
+        "odo_reminder": _spark_odo_reminder(settings, dt.date.today()),
         "entries": enriched,
         "summary": {
             "weeks_logged": len(ytd_entries),
@@ -2033,8 +2059,10 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
 
     events: list[dict[str, Any]] = []
 
+    settings = get_settings(conn)
+
     def _disabled_set() -> set[str]:
-        raw = get_settings(conn).get("disabled_sections") or ""
+        raw = settings.get("disabled_sections") or ""
         return {x.strip() for x in raw.split(",") if x.strip()}
 
     disabled = _disabled_set()
@@ -2195,6 +2223,14 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
                 _add(d_cur.isoformat(), "external", er["title"], er["color_hex"] or finfo.get("color_hex") or "#38bdf8", " • ".join(sub_parts), "calendar", None, ev_st, ev_et)
                 d_cur += dt.timedelta(days=1)
                 span_guard += 1
+
+    # Annual December 31st Spark odometer photo reminder
+    if "spark" not in disabled:
+        done_yr = str(settings.get("spark_odo_reminder_done_year") or "").strip()
+        if mo == 12:
+            ds_dec31 = f"{yr:04d}-12-31"
+            sub_txt = f"Recorded for {yr} ✓" if done_yr == str(yr) else "Annual tax mileage proof — snap odometer photo"
+            _add(ds_dec31, "upkeep", "📸 Spark: Odometer Photo", "#f5b942", sub_txt, "spark")
 
     # Upcoming 30-day agenda (all enabled sources including synced calendars)
     agenda_end_s = (today + dt.timedelta(days=30)).isoformat()
@@ -3792,6 +3828,18 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
         for u in compute_schedule(conn)["upkeep"]:
             if u["status"] == "overdue" or u["days_left"] <= 0:
                 upkeep_due.append(u)
+
+    if "spark" not in disabled:
+        rem = _spark_odo_reminder(settings, today)
+        if rem["is_active_window"] and not rem["is_done"]:
+            upkeep_due.append({
+                "id": "spark-odo-dec31",
+                "title": rem["title"],
+                "interval_label": "Annual tax mileage record (Dec 31)",
+                "days_left": rem["days_until"],
+                "status": "overdue" if rem["days_until"] < 0 else "due_soon",
+                "nav": "spark",
+            })
 
     # Vehicle maintenance overdue
     veh_alerts = []
