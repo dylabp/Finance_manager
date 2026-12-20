@@ -2,8 +2,26 @@
 
 CHANGELOG = [
     {
+        "version": "1.23.0",
+        "date": "2026-12-20",
+        "channel": "release",
+        "title": "Release v1.23 — Reminders, Tax Center, Lockdown Ledger, Notifications, Autostart & GitHub Updater",
+        "highlights": [
+            "Promoted all v1.23 Beta features (1.23.A – 1.23.F-beta) to stable main release v1.23.0 with full verification across all 48 database tables (Schema v16).",
+            "Reminders Hub: Full-featured Apple Reminders / Todoist-style workspace with Smart & Custom Lists, quick-add parser, subtasks, recurrence, section headers (Overdue, Today, Tomorrow, Next 7 Days, Later, No Due Date), 10 toggleable hub feeds, and Basic/Advanced/Analyst modes.",
+            "Tax Center & Tax Season Indicator: One-stop filing hub uniting W-2 jobs, Walmart Spark 1099-NEC + Dec 31 odometer photo status, School 1098-T, investments, deductions, checklist & exports, inside the collapsible Taxes dropdown.",
+            "Lockdown Ledger: Zero-knowledge AES-256-GCM at-rest encryption + SQLite scrub for all personal data or 6 customizable section groups, plus full-app unlock overlay.",
+            "Desktop Notifications & Background Autostart: Zero-dependency OS push alerts (Linux notify-send/kdialog, Windows WinRT Toast, macOS osascript) with quiet hours, dedup, --no-browser background mode, and KDE Plasma / Windows login autostart.",
+            "Dedicated Updates & Backups Tabs: GitHub sync (main / Beta branch switch, commit rollback with Rollback Caution warnings for pre-2.0 Beta / early 2.0 main commits, Legacy ZIP Updater) and configurable automatic backups.",
+            "Daily Check-In Upgrades: Optional actual shift time worked (falls back to scheduled shift) and orange blinking sidebar indicator with per-day override.",
+            "Stride Mileage Tracker / Spark CSV Importer, Upgraded Start Fresh flow & restart persistence.",
+            "Changelog Filter & Developer Mode: Filter changelog entries by All, Releases, or Betas, plus a new Settings → Developer Mode tab with 1-click self-check, notification testing, autostart toggle, Tax Season flash preview, and blink reset.",
+        ],
+    },
+    {
         "version": "1.23.F-beta",
         "date": "2026-12-20",
+        "channel": "beta",
         "title": "[BETA] Desktop Notifications, Background Autostart, Reminders Sections & Rollback Warnings",
         "highlights": [
             "Added a zero-dependency Desktop Notification System in Settings → Notifications (native notify-send / kdialog on Linux, PowerShell WinRT Toast on Windows, osascript on macOS) with quiet hours, configurable check interval, per-category toggles (Bills & Subs, Assignments, Reminders, Daily Check-In, Spark Dec 31 Odo, Vehicle Maint.), Send Test, Check Now, and session history log.",
@@ -16,6 +34,7 @@ CHANGELOG = [
     {
         "version": "1.23.E-beta",
         "date": "2026-12-20",
+        "channel": "beta",
         "title": "[BETA] Lockdown Ledger (Full-App Encryption) & Tax Center Filing Hub",
         "highlights": [
             "Added 'Lockdown Ledger' in Settings → Lockdown Ledger: encrypt ALL personal data (or customize exact sections in the Advanced menu: Finance, Income/Spark, School, Life/Vehicles/Notes, Hobbies/Health, Calendar) using native AES-256-GCM + PBKDF2-SHA256 (210k iterations). Scrubs plaintext rows from SQLite while locked and restores seamlessly on unlock.",
@@ -27,6 +46,7 @@ CHANGELOG = [
     {
         "version": "1.23.DA-beta",
         "date": "2026-12-20",
+        "channel": "beta",
         "title": "[BETA] Fix False 'Uncommitted Local Edits' & Commit History Ordering",
         "highlights": [
             "Fixed false 'Uncommitted local edits detected' warnings caused by copying/unzipping files over a git clone: git checks now ignore file-mode (chmod) flips, CRLF/LF differences, data/, and __pycache__/.",
@@ -37,6 +57,7 @@ CHANGELOG = [
     {
         "version": "1.23.D-beta",
         "date": "2026-12-20",
+        "channel": "beta",
         "title": "[BETA] Dedicated Updates & Backups Settings Tabs + GitHub Sync & Auto-Backup",
         "highlights": [
             "Added a dedicated 'Updates' tab in Settings connecting to github.com/dylabp/Finance_Manager: check for updates, fast-forward update, switch between stable 'main' and unstable 'Beta' (with clear warnings), and backtrack to any commit with 1-click Rollback.",
@@ -48,6 +69,7 @@ CHANGELOG = [
     {
         "version": "1.23.C-beta",
         "date": "2026-12-20",
+        "channel": "beta",
         "title": "[BETA] Actual Shift Time in Daily Check-In, Orange Blink Reminder & README Disclaimer",
         "highlights": [
             "Added an unintrusive optional 'Actual Shift Time Worked' row inside Daily Check-In (start time, end time, or hours override) — leaves it blank to automatically fall back to your known scheduled shift data.",
@@ -58,6 +80,7 @@ CHANGELOG = [
     {
         "version": "1.23.B-beta",
         "date": "2026-12-20",
+        "channel": "beta",
         "title": "[BETA] Full-Featured Reminders Hub & Stride Mileage / Spark CSV Importer",
         "highlights": [
             "BETA branch release — clearly labeled BETA across sidebar, app title, Reminders, Stride importer, and changelog.",
@@ -70,6 +93,7 @@ CHANGELOG = [
     {
         "version": "1.23.A",
         "date": "2026-12-20",
+        "channel": "beta",
         "title": "Spark Dec 31 Odometer Reminder, Upgraded Start Fresh Flow & Restart Persistence",
         "highlights": [
             "Added an annual December 31st Walmart Spark odometer photo reminder banner on the Spark page (with per-year Mark Recorded / Undo, Vehicles & Safe & Vault shortcuts), plus automatic entries on Calendar (Dec 31) and My Day at a Glance (Dec 1–31 & early Jan until marked done).",
@@ -80,6 +104,7 @@ CHANGELOG = [
     {
         "version": "1.22.5",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "Rebrand to LifeLedger",
         "highlights": [
             "Renamed the app everywhere across all 25 files (UI title, sidebar, Electron wrapper, desktop shortcuts, Windows/Linux launchers, backups, changelog, and README) to LifeLedger.",
@@ -88,6 +113,7 @@ CHANGELOG = [
     {
         "version": "1.22.4",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "One-Click Desktop Shortcut Button & Standalone Linux/Windows Shortcut Helpers",
         "highlights": [
             "Added a '📌 Create Desktop Shortcut' button in Settings → Advanced & Server (backed by cross-platform backend/shortcuts.py and POST /api/system/create-shortcut).",
@@ -98,6 +124,7 @@ CHANGELOG = [
     {
         "version": "1.22.3",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "README Revamp & Beginner-Friendly Linux/Windows Install Guides",
         "highlights": [
             "Revamped README.md with current version header, step-by-step Linux (CachyOS/Arch/Ubuntu/Fedora) and Windows 10/11 install + desktop shortcut instructions, detailed feature overview, and simplified changelog.",
@@ -107,6 +134,7 @@ CHANGELOG = [
     {
         "version": "1.22.2",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "Separate sample_data/ Folder, Permanent Removal Setting & Blank Data Auto-Rebuild",
         "highlights": [
             "Moved the entire optional demo/sample dataset out of backend/db.py into its own standalone sample_data/ folder (sample_data/seed.py + README.md).",
@@ -118,6 +146,7 @@ CHANGELOG = [
     {
         "version": "1.22.1",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "Password Importer, Missing-Field Warnings, Safe & Vault Settings + Modal Bug Fixes",
         "highlights": [
             "Fixed 'Button error: esc is not defined' when opening Add/Edit Login, Add/Edit Safe Item, View Item, and Vault Settings modals (and qualified money()).",
@@ -130,6 +159,7 @@ CHANGELOG = [
     {
         "version": "1.22.0",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "Zero-Knowledge Safe & Vault (Encrypted PDFs, Warranties, Secure Notes) & Password Manager",
         "highlights": [
             "Added Safe & Vault — a virtual fireproof safe encrypted client-side with native Web Crypto API (AES-256-GCM + PBKDF2-SHA256 at 210,000 iterations, random salt & per-item IV). Even titles, filenames, notes, and attached PDFs/images are stored as opaque ciphertext in SQLite.",
@@ -142,6 +172,7 @@ CHANGELOG = [
     {
         "version": "1.21.0",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "Calendar Week & Hourly Day Views, Cash Flow Overlay, Filter Presets & Monthly Rollup",
         "highlights": [
             "Added Week View (7-day Sun–Sat grid with all-day row + 6:00 AM–11:00 PM hourly slots positioning work shifts, appointments & timed synced events by actual start/end times) and Hourly Day View (full event cards clickable into the right-hand inspector).",
@@ -154,6 +185,7 @@ CHANGELOG = [
     {
         "version": "1.20.0",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "Smart Finance CSV Importer (BHFCU Auto-Header Detection, Name Cleaner & Basic/Advanced Tools)",
         "highlights": [
             "Auto-detects the true CSV column header row (scans first 25 rows), automatically skipping BHFCU and credit-union metadata preamble lines and footer summary rows — plus shows skipped lines and lets you override the header row manually.",
@@ -165,6 +197,7 @@ CHANGELOG = [
     {
         "version": "1.19.0",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "Unified Settings → Imports Hub, Promoted Calendar & iCloud / Google / .ics Calendar Sync",
         "highlights": [
             "Moved all data import tools out of the main sidebar into a dedicated Settings → Imports tab covering Bank/Card Statements (CSV/OFX/JSON), Running GPS (.GPX/.TCX) & Garmin, Disc Golf UDisc CSV, and External Calendars (.ics / webcal://) plus Recent Statement Import Logs.",
@@ -177,6 +210,7 @@ CHANGELOG = [
     {
         "version": "1.18.0",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "UDisc CSV Importer, Disc Stability Override & Full Personal Bests Pages",
         "highlights": [
             "Added Stability Override selector on discs (Auto from Turn + Fade, Overstable, Stable / Neutral, or Understable) backed by disc_golf_discs.stability_override so beat-in or mis-rated discs categorize accurately in Bag Analytics.",
@@ -190,6 +224,7 @@ CHANGELOG = [
     {
         "version": "1.17.1",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "Adjustable Running Weekly Mileage Range (Up to 1 Year)",
         "highlights": [
             "Added 4W | 8W | 12W | 26W | 1Y range selector pills on the Running Log Weekly Mileage chart (clamped to 52 weeks / 1 year max on the backend).",
@@ -200,6 +235,7 @@ CHANGELOG = [
     {
         "version": "1.17.0",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "Universal Chart Pan & Zoom, Full-Width GPS Telemetry & Strava/Garmin Detail Views",
         "highlights": [
             "Added universal mouse-wheel zoom, click-drag pan, double-click reset, and + / − / ↺ toolbar controls to every interactive Line, Area, and Bar chart across the entire hub (Running, Wellness, Disc Golf, Finance, Metrics, Spark, Paystubs, School, Investments, Subscriptions & Credit).",
@@ -212,6 +248,7 @@ CHANGELOG = [
     {
         "version": "1.16.0",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "Custom Categories, Graph Styles, Unit Fixes, Disc Golf Par Checkbox & Full Mode Coverage",
         "highlights": [
             "Fixed dollar signs ($) appearing on non-money charts: Wellness Active Minutes now shows 'min', Running mileage shows 'mi', Pace shows 'm:ss/mi', Disc Golf & Credit show plain scores, and Wellness metrics show exact units (lb, h, oz, steps).",
@@ -225,6 +262,7 @@ CHANGELOG = [
     {
         "version": "1.15.0",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "Disc Golf Hole-by-Hole Scorecard & Round Editing",
         "highlights": [
             "Added a Quick Totals | By Hole toggle in the Log / Edit Disc Golf Round modal so you can score rounds either with the original totals method or hole-by-hole.",
@@ -236,6 +274,7 @@ CHANGELOG = [
     {
         "version": "1.14.4",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "Fix Click Interceptor Caused by html[data-mode]",
         "highlights": [
             "Fixed the root cause blocking clicks on Settings tabs, Disc Golf, Running Log, Vehicles, and all page buttons: v1.14.0 set data-mode on <html>, causing e.target.closest('[data-mode]') to match <html> and return early on every click.",
@@ -245,6 +284,7 @@ CHANGELOG = [
     {
         "version": "1.14.3",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "Button & Settings Tab Click Reliability Fix + Client Error Logging",
         "highlights": [
             "Fixed Settings tabs overflow by wrapping .subtabs cleanly with explicit type=\"button\" and instant cached tab switching.",
@@ -257,6 +297,7 @@ CHANGELOG = [
     {
         "version": "1.14.0",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "Data Analyst Mode, Credit Monitoring, My Day, Daily Check-In & Settings Revamp",
         "highlights": [
             "Added 3-way top-bar mode toggle: Basic | Advanced | Data Analyst — exposing mean/median/IQR/P75/P90/P95/StdDev, zero-spend %, cash runway, savings rate, income CV%, merchant HHI, statistical outliers, weekday spending bars, 6-month velocity, debt avalanche/snowball matrix, subscription drag %, and cross-hub correlations.",
@@ -270,6 +311,7 @@ CHANGELOG = [
     {
         "version": "1.13.0",
         "date": "2026-12-19",
+        "channel": "release",
         "title": "Subscriptions & Auto-Bills, Life Hub Theme & Universal Basic/Advanced Modals",
         "highlights": [
             "Added Finance → Subscriptions & Bills (backend/subscriptions.py) supporting subscriptions, recurring bills, auto-renewals, memberships, free/intro trials, variable bills, split/share costs, custom frequencies, pause/resume, cancel URLs, and color tags.",
@@ -283,6 +325,7 @@ CHANGELOG = [
     {
         "version": "1.12.0",
         "date": "2026-12-18",
+        "channel": "release",
         "title": "Direct Garmin Connect Sync (Windows/Linux, Auto-Daily + Manual)",
         "highlights": [
             "Added optional garminconnect integration (backend/garmin.py) keeping the core app 100% zero-dependency when not installed.",
@@ -295,6 +338,7 @@ CHANGELOG = [
     {
         "version": "1.11.0",
         "date": "2026-12-18",
+        "channel": "release",
         "title": "Standalone Desktop App (Electron + App-Mode Fallback)",
         "highlights": [
             "Added zero-npm Electron desktop wrapper (electron/main.js, package.json, icon.svg, icon.png) that uses your system Electron directly (e.g. /usr/lib/electron44/electron on CachyOS).",
@@ -307,6 +351,7 @@ CHANGELOG = [
     {
         "version": "1.10.0",
         "date": "2026-12-18",
+        "channel": "release",
         "title": "Offline Strava-Style Running Log + GPX/TCX Garmin Import",
         "highlights": [
             "Added Running Log tree under Hobbies & Health with Overview & Metrics, Activities, Import GPS (GPX/TCX), and My Shoes.",
@@ -319,6 +364,7 @@ CHANGELOG = [
     {
         "version": "1.9.1",
         "date": "2026-12-18",
+        "channel": "release",
         "title": "Rebrand to Dylan's super awesome amazing tracker",
         "highlights": [
             "Renamed the app everywhere user-facing (title, sidebar, desktop shortcut, Windows/Linux launchers, changelog, backups, and docs) to Dylan's super awesome amazing tracker.",
@@ -328,6 +374,7 @@ CHANGELOG = [
     {
         "version": "1.9.0",
         "date": "2026-12-18",
+        "channel": "release",
         "title": "Collapsible Tree Sidebar, Changelog, Disc Golf & Wellness",
         "highlights": [
             "Added collapsible downward tree sub-tabs in the sidebar for Disc Golf and Wellness (and System / Hobbies).",
@@ -340,6 +387,7 @@ CHANGELOG = [
     {
         "version": "1.8.0",
         "date": "2026-12-18",
+        "channel": "release",
         "title": "Complete Overview Hub, Sidebar Revamp & Disable Sections",
         "highlights": [
             "Renamed Dashboard to Finance Dashboard and grouped all finance items at the top and School/Misc/System at the bottom.",
@@ -350,6 +398,7 @@ CHANGELOG = [
     {
         "version": "1.7.0",
         "date": "2026-12-18",
+        "channel": "release",
         "title": "Assignments, Work Schedule & Master Calendar Summary",
         "highlights": [
             "Added Assignments tracker linked to School classes with 6 sort modes, filters, Group by Class view, per-class progress bars, and one-click checkboxes.",
@@ -360,6 +409,7 @@ CHANGELOG = [
     {
         "version": "1.6.5",
         "date": "2026-12-18",
+        "channel": "release",
         "title": "Smart Statement Import Account Auto-Matching",
         "highlights": [
             "Importer now auto-detects the target account using OFX/QFX <ACCTID> & <ORG> tags, filename last-4/institution clues, and Discover/Chase CSV fingerprints.",
@@ -369,6 +419,7 @@ CHANGELOG = [
     {
         "version": "1.6.0",
         "date": "2026-12-18",
+        "channel": "release",
         "title": "Full Tabbed Settings, One-Click Restart & Safe ZIP Updater",
         "highlights": [
             "Moved System → Settings & Rules to the bottom of the sidebar with 4 organized tabs (later 5 with Sections).",
@@ -379,6 +430,7 @@ CHANGELOG = [
     {
         "version": "1.5.0",
         "date": "2026-12-18",
+        "channel": "release",
         "title": "Schedule & Upkeep (Long-Term Reminders + Appointments)",
         "highlights": [
             "Combined long-term recurring upkeep (deep cleaning, renewals, tech backups) and one-time appointments into one Misc → Schedule & Upkeep tab.",
@@ -388,6 +440,7 @@ CHANGELOG = [
     {
         "version": "1.4.0",
         "date": "2026-12-18",
+        "channel": "release",
         "title": "Auto Daily Stock/Crypto Prices & Weekly Check-In",
         "highlights": [
             "Added free Yahoo Finance daily quote fetcher (stocks, ETFs & crypto) running once per day in the background plus manual Refresh Live Prices button.",
@@ -397,6 +450,7 @@ CHANGELOG = [
     {
         "version": "1.3.0",
         "date": "2026-12-18",
+        "channel": "release",
         "title": "Notes Tab & Multi-Vehicle Garage (AutoZone-Style)",
         "highlights": [
             "Added Misc → Notes with folders, pinning, tags, search, and account linking.",
@@ -406,6 +460,7 @@ CHANGELOG = [
     {
         "version": "1.2.0",
         "date": "2026-12-18",
+        "channel": "release",
         "title": "School & Semesters Linked to Student/Private Loans",
         "highlights": [
             "Added School section for past, current, and future semesters with itemized costs, paid/unpaid toggles, scholarships/grants, courses & GPA tracking.",
@@ -415,6 +470,7 @@ CHANGELOG = [
     {
         "version": "1.1.0",
         "date": "2026-12-18",
+        "channel": "release",
         "title": "Portable Launchers, Cloud JSON Backups, Multi-Job, Payments & Goals",
         "highlights": [
             "Added portable Full Backup Export/Restore (.json), Windows run.bat launcher, clean shareable zip packager, and portable %k .desktop + install-shortcut.sh.",
@@ -426,6 +482,7 @@ CHANGELOG = [
     {
         "version": "1.0.0",
         "date": "2026-12-18",
+        "channel": "release",
         "title": "Initial Pulse Finance Launch",
         "highlights": [
             "Built zero-dependency Python stdlib + SQLite + Robinhood-inspired dark UI for CachyOS Linux.",

@@ -1065,7 +1065,7 @@ window.PulseViews = (function () {
                 <span class="rh-delta-label">Hover to inspect weekly gross, tips &amp; $/hr</span>
               </div>
             </div>
-            <button class="btn btn-ghost btn-sm" data-action="import-stride">⇪ Import Stride / CSV <span class="beta-pill" style="margin-left:3px">Beta</span></button>
+            <button class="btn btn-ghost btn-sm" data-action="import-stride">⇪ Import Stride / CSV</button>
             <button class="btn btn-primary btn-sm" data-action="add-spark">+ Log Spark Week</button>
           </div>
           <div class="chart-box"><canvas id="spark-trend-chart"></canvas></div>
@@ -2006,7 +2006,7 @@ window.PulseViews = (function () {
     ["wellness", "Wellness", "Health", "Workouts, streaks, weight, sleep, water, steps & mood trends"],
     ["running", "Running Log", "Hobbies", "Offline Strava-style runs, GPS import (GPX/TCX), splits, PRs & shoes"],
     ["calendar", "Calendar Summary", "Footer", "Bottom sidebar button aggregating every date into one calendar"],
-    ["reminders", "Reminders (Beta)", "Hub", "Apple Reminders / Todoist-style tasks with toggleable hub due feeds"],
+    ["reminders", "Reminders", "Hub", "Apple Reminders / Todoist-style tasks with toggleable hub due feeds"],
   ];
 
   function renderSettings(settings, rules, budgets, categories, importLogs, diagnostics, state, categoryObjs = []) {
@@ -2043,8 +2043,9 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "updates" ? "active" : ""}" data-settings-tab="updates">Updates</button>
             <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Data</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
+            <button type="button" class="subtab-btn ${tab === "developer" ? "active" : ""}" data-settings-tab="developer">Developer Mode</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.F-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.0")} • Schema v${esc(diag.schema_version || 16)}</span>
         </div>
       </div>
 
@@ -2060,7 +2061,7 @@ window.PulseViews = (function () {
           <div class="card">
             <div class="card-header">
               <div>
-                <div class="card-title">🔔 Desktop Push Notifications <span class="beta-pill">Beta</span></div>
+                <div class="card-title">🔔 Desktop Push Notifications</div>
                 <div class="card-subtitle">Native OS alerts via <code>${esc(caps.backend || "detecting…")}</code> (zero external dependencies)</div>
               </div>
               <span class="badge ${caps.supported ? "badge-green" : "badge-amber"}">${caps.supported ? "Ready" : "Unavailable"}</span>
@@ -2157,7 +2158,7 @@ window.PulseViews = (function () {
           <div class="card" style="border-left:4px solid var(--green)">
             <div class="card-header">
               <div>
-                <div class="card-title">🛡️ Lockdown Ledger <span class="beta-pill">Beta</span></div>
+                <div class="card-title">🛡️ Lockdown Ledger</div>
                 <div class="card-subtitle">Encrypts selected personal data with <strong>AES-256-GCM + PBKDF2-SHA256 (210k iters)</strong> and scrubs plaintext rows from SQLite while locked</div>
               </div>
               <span class="badge ${ld.active ? "badge-amber" : "badge-green"}">${ld.active ? "Locked" : "Unlocked"}</span>
@@ -2528,7 +2529,7 @@ window.PulseViews = (function () {
           <div class="card" id="imp-sec-stride" style="border-left:3px solid #f5b942">
             <div class="card-header">
               <div>
-                <div class="card-title">⚡ Stride Mileage Tracker &amp; Spark Earnings CSV <span class="beta-pill">Beta</span></div>
+                <div class="card-title">⚡ Stride Mileage Tracker &amp; Spark Earnings CSV</div>
                 <div class="card-subtitle">Import Stride drive logs (auto-grouped by Mon–Sun week into Walmart Spark) or any Spark / ONE Pay / gig earnings CSV</div>
               </div>
               <span class="badge badge-amber">Spark</span>
@@ -3073,7 +3074,8 @@ window.PulseViews = (function () {
           }
         </div>
         `
-          : `
+          : tab === "advanced"
+          ? `
         <!-- ADVANCED & SERVER TAB -->
         <div class="grid g-2">
           <div class="card">
@@ -3084,7 +3086,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.F-beta")} (schema v${esc(diag.schema_version || 16)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.0")} (schema v${esc(diag.schema_version || 16)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -3161,6 +3163,93 @@ window.PulseViews = (function () {
           <pre style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;font-family:var(--mono);font-size:11.5px;max-height:220px;overflow:auto;white-space:pre-wrap;color:var(--text-secondary)">${esc(diag.log_tail || "No log output yet.")}</pre>
         </div>
         `
+          : tab === "developer"
+          ? (() => {
+            const ns = (state && state.lastData && state.lastData.notifStatus) || {};
+            const caps = ns.capabilities || {};
+            const auto = ns.autostart || {};
+            const ld = (state && state.lastData && state.lastData.lockdown) || {};
+            const g = (state && state.lastData && state.lastData.gitStatus) || {};
+            const sc = (state && state.lastData && state.lastData.selfCheck) || null;
+            return `
+        <div class="card mb-16" style="border-left:4px solid var(--blue)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🧪 Developer Mode &amp; Feature Testing Lab</div>
+              <div class="card-subtitle">Quick one-click tools to test notifications, autostart, previews, backups &amp; live backend health — safe to run anytime</div>
+            </div>
+            <span class="badge badge-blue">v${esc(diag.app_version || "1.23.0")} • Schema v${esc(diag.schema_version || 16)}</span>
+          </div>
+          <div class="grid g-2">
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🔔 Desktop Notifications Test</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">Backend: <code>${esc(caps.backend || "detecting…")}</code> • Status: <strong>${caps.supported ? "Ready" : "Unavailable"}</strong></div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-dev-notif-test">🔔 Send Test Alert</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-notif-check">↻ Run Scan Now</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-notif-clear">🧹 Reset Dedup Keys</button>
+              </div>
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🚀 Background Autostart Test</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">Platform: <code>${esc(auto.platform || diag.platform || "")}</code> • State: <strong>${auto.enabled ? "Enabled" : "Disabled"}</strong></div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px">
+                <button type="button" class="btn ${auto.enabled ? "btn-danger" : "btn-primary"} btn-sm" id="btn-dev-autostart" data-next-autostart="${auto.enabled ? "false" : "true"}">${auto.enabled ? "Disable Autostart" : "Enable Autostart"}</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="notifications">Open Notifications →</button>
+              </div>
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">✨ UI Indicator Previews</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">Test the Tax Season flash on the sidebar or reset today's Daily Check-In blink mute</div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-tax-flash" data-next-val="${settings.tax_season_force_show === "true" ? "false" : "true"}">${settings.tax_season_force_show === "true" ? "🛑 Stop Tax Season Preview" : "⚡ Preview Tax Season Flash"}</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-reset-blink">🟠 Reset Check-In Blink</button>
+              </div>
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">💾 Quick Utilities</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">Snapshot DB, copy diagnostics JSON, or force a fresh reload</div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-backup-now">💾 Backup Now</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-copy-diag">📋 Copy Diagnostics</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-hard-reload">↻ Hard Reload UI</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">🩺 Live Backend Self-Check</div>
+              <div class="card-subtitle">Runs read-only checks on SQLite integrity, core engines, notifications, autostart, Lockdown &amp; Git updater</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-dev-self-check">▶ Run Self-Check</button>
+          </div>
+          ${sc
+            ? `<div style="margin-bottom:10px"><span class="badge ${sc.ok ? "badge-green" : "badge-amber"}">${sc.passed}/${sc.total} Checks Passed</span></div>
+               <div class="table-wrap"><table><thead><tr><th>Check</th><th>Status</th><th>Details</th><th class="right">Time</th></tr></thead><tbody>
+                 ${(sc.checks || []).map((c) => `<tr>
+                   <td><strong>${esc(c.name)}</strong></td>
+                   <td><span class="badge ${c.ok ? "badge-green" : "badge-red"}">${c.ok ? "PASS" : "FAIL"}</span></td>
+                   <td class="muted" style="font-size:12px">${esc(c.detail)}</td>
+                   <td class="right num muted" style="font-size:11.5px">${esc(c.ms)} ms</td>
+                 </tr>`).join("")}
+               </tbody></table></div>`
+            : `<div class="empty-state">Click <strong>▶ Run Self-Check</strong> to verify all subsystems live.</div>`}
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Environment Snapshot</div></div>
+          <div class="list-row"><span class="secondary">Git Branch / Dirty</span><code>${esc(g.branch || "n/a")} • dirty=${esc(String(Boolean(g.dirty)))}</code></div>
+          <div class="list-row"><span class="secondary">Lockdown Ledger</span><code>active=${esc(String(Boolean(ld.active)))}</code></div>
+          <div class="list-row"><span class="secondary">Sample Data Folder</span><code>${diag.has_sample_data !== false ? `present (${esc(diag.sample_data_size_kb || 0)} KB)` : "deleted"}</code></div>
+          <div class="list-row"><span class="secondary">Autostart Entry</span><code style="font-size:11px;word-break:break-all">${esc(auto.path || "—")}</code></div>
+          <div class="list-row"><span class="secondary">Database Path / Size</span><code style="font-size:11px;word-break:break-all">${esc(diag.db_path || "")} (${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows)</code></div>
+        </div>
+        `;
+          })()
+          : ""
       }
     `;
   }
@@ -6816,35 +6905,52 @@ window.PulseViews = (function () {
   /* =====================================================
    * 24. CHANGELOG (All Previous Updates)
    * ===================================================== */
-  function renderChangelog(data) {
-    const entries = data.entries || [];
+  function renderChangelog(data, state) {
+    const allEntries = data.entries || [];
+    const normChannel = (e) => e.channel || (/-beta/i.test(e.version || "") || e.version === "1.23.A" || /^\[BETA\]/i.test(e.title || "") ? "beta" : "release");
+    const filter = (state && state.changelogFilter) || "all";
+    const relCount = allEntries.filter((e) => normChannel(e) === "release").length;
+    const betaCount = allEntries.filter((e) => normChannel(e) === "beta").length;
+    const entries = filter === "all" ? allEntries : allEntries.filter((e) => normChannel(e) === filter);
     return `
       <div class="card mb-16">
-        <div class="card-header" style="margin-bottom:0">
+        <div class="card-header" style="margin-bottom:0;flex-wrap:wrap;gap:10px">
           <div>
             <div class="card-title">LifeLedger Release History</div>
-            <div class="card-subtitle">Every major update &amp; feature requested, from initial launch through v${esc(data.app_version)}</div>
+            <div class="card-subtitle">Every major release &amp; beta milestone, from initial launch through v${esc(data.app_version)}</div>
           </div>
-          <span class="badge badge-green">Current: v${esc(data.app_version)}</span>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <div class="subtabs" style="gap:4px">
+              <button type="button" class="subtab-btn ${filter === "all" ? "active" : ""}" data-cl-filter="all">All (${allEntries.length})</button>
+              <button type="button" class="subtab-btn ${filter === "release" ? "active" : ""}" data-cl-filter="release">Releases (${relCount})</button>
+              <button type="button" class="subtab-btn ${filter === "beta" ? "active" : ""}" data-cl-filter="beta">Betas (${betaCount})</button>
+            </div>
+            <span class="badge badge-green">Current: v${esc(data.app_version)}</span>
+          </div>
         </div>
       </div>
 
-      ${entries
-        .map(
-          (e, i) => `<div class="card mb-16" style="border-left:3px solid ${i === 0 ? "var(--green)" : "var(--border)"}">
-            <div class="card-header" style="margin-bottom:8px">
-              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-                <span class="badge ${i === 0 ? "badge-green" : "badge-blue"}" style="font-family:var(--mono)">v${esc(e.version)}</span>
-                <strong style="font-size:15px">${esc(e.title)}</strong>
-              </div>
-              <span class="muted num" style="font-size:12px">${esc(e.date)}</span>
-            </div>
-            <ul style="padding-left:18px;display:grid;gap:5px;font-size:13px;color:var(--text-secondary)">
-              ${e.highlights.map((h) => `<li>${esc(h)}</li>`).join("")}
-            </ul>
-          </div>`
-        )
-        .join("")}
+      ${entries.length
+        ? entries
+            .map((e, i) => {
+              const ch = normChannel(e);
+              const isLatest = filter === "all" ? i === 0 : e.version === data.app_version;
+              return `<div class="card mb-16" style="border-left:3px solid ${isLatest ? "var(--green)" : ch === "beta" ? "#f5b942" : "var(--border)"}">
+                <div class="card-header" style="margin-bottom:8px">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                    <span class="badge ${isLatest ? "badge-green" : ch === "beta" ? "badge-amber" : "badge-blue"}" style="font-family:var(--mono)">v${esc(e.version)}</span>
+                    <span class="badge ${ch === "beta" ? "badge-amber" : "badge-neutral"}" style="font-size:10px;text-transform:uppercase">${ch === "beta" ? "Beta" : "Release"}</span>
+                    <strong style="font-size:15px">${esc(e.title)}</strong>
+                  </div>
+                  <span class="muted num" style="font-size:12px">${esc(e.date)}</span>
+                </div>
+                <ul style="padding-left:18px;display:grid;gap:5px;font-size:13px;color:var(--text-secondary)">
+                  ${e.highlights.map((h) => `<li>${esc(h)}</li>`).join("")}
+                </ul>
+              </div>`;
+            })
+            .join("")
+        : `<div class="card"><div class="empty-state">No changelog entries match this filter.</div></div>`}
     `;
   }
 
@@ -7632,7 +7738,7 @@ window.PulseViews = (function () {
   }
 
   /* =====================================================
-   * 17. FULL-FEATURED REMINDERS HUB (BETA)
+   * 17. FULL-FEATURED REMINDERS HUB
    * ===================================================== */
   const REM_SOURCES = [
     ["assignments", "rem_show_assignments", "📚 Assignments"],
@@ -7752,7 +7858,7 @@ window.PulseViews = (function () {
       <div class="card mb-16" style="border-left:3px solid var(--blue)">
         <div class="card-header">
           <div>
-            <div class="card-title">📊 Reminders Productivity Telemetry <span class="beta-pill">Beta</span></div>
+            <div class="card-title">📊 Reminders Productivity Telemetry</div>
             <div class="card-subtitle">Completion rate, velocity, overdue risk &amp; 7-day workload distribution</div>
           </div>
         </div>
@@ -7810,7 +7916,6 @@ window.PulseViews = (function () {
           <div class="card" style="padding:12px">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
               <strong style="font-size:12px;text-transform:uppercase;color:var(--text-muted)">Smart Lists</strong>
-              <span class="beta-pill">Beta</span>
             </div>
             <div class="rem-smart-grid">
               ${[
@@ -7951,7 +8056,7 @@ window.PulseViews = (function () {
       <div class="card mb-16" style="border-left:4px solid ${data.is_tax_season ? "#f5b942" : "var(--green)"}">
         <div class="card-header" style="flex-wrap:wrap;gap:10px;margin-bottom:10px">
           <div>
-            <div class="card-title">🗂 Tax Center — ${yr} Filing Hub <span class="beta-pill">Beta</span>${data.is_tax_season ? ` <span class="tax-season-flash" style="margin-left:6px">Tax Season!</span>` : ""}</div>
+            <div class="card-title">🗂 Tax Center — ${yr} Filing Hub${data.is_tax_season ? ` <span class="tax-season-flash" style="margin-left:6px">Tax Season!</span>` : ""}</div>
             <div class="card-subtitle">One-stop checklist &amp; numbers for actually filing your ${yr} return (W-2, Spark 1099-NEC, School 1098-T, Investments &amp; Deductions)</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">

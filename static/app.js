@@ -23,6 +23,7 @@
     vehicleRecCat: "",
     scheduleTab: "upkeep",
     settingsTab: "general",
+    changelogFilter: "all",
     assignFilters: { sort: "due_date", status: "active", course: "", priority: "", search: "" },
     assignGroupByClass: false,
     calYear: new Date().getFullYear(),
@@ -88,7 +89,7 @@
     paystubs: ["Jobs & Paystubs", () => "Manage multiple jobs, hourly/salary pay rates & W-2 paystubs"],
     work_schedule: ["Work Schedule", () => "Assign shifts, build repeating schedules & preview estimated pay"],
     taxes: ["Tax Estimator", () => "In-depth 2026 federal, self-employment & state tax estimate"],
-    tax_center: ["Tax Center (Beta)", () => "One-stop filing hub for W-2, Spark 1099-NEC, School 1098-T, Investments & Deductions"],
+    tax_center: ["Tax Center", () => "One-stop filing hub for W-2, Spark 1099-NEC, School 1098-T, Investments & Deductions"],
     settings: ["Settings & Rules", () => "Cloud JSON backup, goals, budgets, tax profile & auto-rules"],
     notes: ["Notes", () => "Simple notes with folders, tags & linked accounts"],
     safe_vault: ["Safe & Vault", () => "Zero-knowledge encrypted virtual safe for PDFs, warranties, IDs & recovery notes"],
@@ -96,11 +97,11 @@
     vehicles: ["Vehicles & Maintenance", () => "Multi-vehicle garage, repeating maintenance & AutoZone-style service records"],
     schedule: ["Schedule & Upkeep", () => "Recurring deep-cleaning & renewals plus upcoming appointments"],
     calendar: ["Calendar", () => "Master schedule combining shifts, paydays, bills, school, hobbies & synced iCloud/Google/.ics calendars"],
-    reminders: ["Reminders (Beta)", () => "Apple Reminders & Todoist-style tasks with toggleable hub due feeds"],
+    reminders: ["Reminders", () => "Apple Reminders & Todoist-style tasks with toggleable hub due feeds"],
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger update from v1.0.0 to Beta 1.23.F"],
+    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to v1.23.0"],
   };
 
   async function api(url, opts = {}) {
@@ -543,7 +544,17 @@
         requestAnimationFrame(() => wireDailyCheckinUI(data));
       } else if (state.view === "changelog") {
         const data = await api("/api/changelog");
-        content.innerHTML = V.renderChangelog(data);
+        state.lastData.changelog = data;
+        const paintChangelog = () => {
+          content.innerHTML = V.renderChangelog(state.lastData.changelog, state);
+          document.querySelectorAll("[data-cl-filter]").forEach((btn) => {
+            btn.onclick = () => {
+              state.changelogFilter = btn.dataset.clFilter || "all";
+              paintChangelog();
+            };
+          });
+        };
+        paintChangelog();
       }
     } catch (err) {
       content.innerHTML = `<div class="card"><div class="neg"><strong>Error loading view:</strong> ${V.esc(err.message)}</div></div>`;
@@ -5757,6 +5768,131 @@
       };
     }
 
+    // Developer Mode Testing Lab controls
+    const devNotifTest = document.getElementById("btn-dev-notif-test");
+    if (devNotifTest && notifTestBtn !== devNotifTest) {
+      devNotifTest.onclick = async () => {
+        devNotifTest.disabled = true;
+        try {
+          const res = await api("/api/notifications/test", { method: "POST", body: "{}" });
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          rerenderSettingsCached();
+          if (res.ok) toast(`Test notification sent via ${res.method || "OS"}!`);
+          else toast(res.error || `Notification logged (backend: ${res.method || "unavailable"}).`, true);
+        } catch (err) { toast(err.message, true); }
+        finally { devNotifTest.disabled = false; }
+      };
+    }
+    const devNotifCheck = document.getElementById("btn-dev-notif-check");
+    if (devNotifCheck) {
+      devNotifCheck.onclick = async () => {
+        devNotifCheck.disabled = true;
+        try {
+          const res = await api("/api/notifications/check-now", { method: "POST", body: "{}" });
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          rerenderSettingsCached();
+          toast(`Scan complete — ${res.sent || 0} alert(s) sent (queued: ${res.queued_total || 0}).`);
+        } catch (err) { toast(err.message, true); }
+        finally { devNotifCheck.disabled = false; }
+      };
+    }
+    const devNotifClear = document.getElementById("btn-dev-notif-clear");
+    if (devNotifClear) {
+      devNotifClear.onclick = async () => {
+        try {
+          const res = await api("/api/notifications/clear-dedup", { method: "POST", body: "{}" });
+          toast(res.message || "Cleared today's dedup keys.");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const devAutoBtn = document.getElementById("btn-dev-autostart");
+    if (devAutoBtn) {
+      devAutoBtn.onclick = async () => {
+        const nextEnabled = devAutoBtn.dataset.nextAutostart === "true";
+        devAutoBtn.disabled = true;
+        try {
+          const res = await api("/api/system/autostart", { method: "POST", body: JSON.stringify({ enabled: nextEnabled }) });
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          rerenderSettingsCached();
+          toast(res.message || (nextEnabled ? "Autostart enabled!" : "Autostart disabled."));
+        } catch (err) { toast(err.message, true); }
+        finally { devAutoBtn.disabled = false; }
+      };
+    }
+    const devTaxFlash = document.getElementById("btn-dev-tax-flash");
+    if (devTaxFlash) {
+      devTaxFlash.onclick = async () => {
+        const nv = devTaxFlash.dataset.nextVal || "true";
+        try {
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ tax_season_force_show: nv }) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          updateChrome();
+          rerenderSettingsCached();
+          toast(nv === "true" ? "Tax Season flash preview ON!" : "Tax Season flash preview OFF.");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const devResetBlink = document.getElementById("btn-dev-reset-blink");
+    if (devResetBlink) {
+      devResetBlink.onclick = async () => {
+        try {
+          const now = new Date();
+          const localDay = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+          await api("/api/daily-checkin", { method: "POST", body: JSON.stringify({ date: localDay, blink_overridden: false }) });
+          if (state.lastData.daily_checkin) state.lastData.daily_checkin.blink_overridden = false;
+          state.meta = await api("/api/meta");
+          updateChrome();
+          toast("Today's Daily Check-In blink override reset!");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const devBackupBtn = document.getElementById("btn-dev-backup-now");
+    if (devBackupBtn) {
+      devBackupBtn.onclick = async () => {
+        devBackupBtn.disabled = true;
+        try {
+          const res = await api("/api/backups/run", { method: "POST", body: JSON.stringify({ reason: "dev-test" }) });
+          state.lastData.backups = await api("/api/backups").catch(() => state.lastData.backups);
+          toast(res.filename ? `Backup created: ${res.filename}` : "Backup snapshot created!");
+        } catch (err) { toast(err.message, true); }
+        finally { devBackupBtn.disabled = false; }
+      };
+    }
+    const devCopyDiag = document.getElementById("btn-dev-copy-diag");
+    if (devCopyDiag) {
+      devCopyDiag.onclick = async () => {
+        try {
+          const payload = JSON.stringify({
+            diagnostics: (state.lastData.settingsBundle && state.lastData.settingsBundle.diag) || {},
+            notifications: state.lastData.notifStatus || {},
+            lockdown: state.lastData.lockdown || {},
+            git: state.lastData.gitStatus || {},
+            selfCheck: state.lastData.selfCheck || null,
+          }, null, 2);
+          await navigator.clipboard.writeText(payload);
+          toast("Diagnostics JSON copied to clipboard!");
+        } catch (err) { toast(`Copy failed: ${err.message}`, true); }
+      };
+    }
+    const devHardReload = document.getElementById("btn-dev-hard-reload");
+    if (devHardReload) {
+      devHardReload.onclick = () => window.location.reload();
+    }
+    const devSelfCheck = document.getElementById("btn-dev-self-check");
+    if (devSelfCheck) {
+      devSelfCheck.onclick = async () => {
+        devSelfCheck.disabled = true;
+        devSelfCheck.textContent = "Running…";
+        try {
+          const res = await api("/api/system/self-check");
+          state.lastData.selfCheck = res;
+          rerenderSettingsCached();
+          toast(`Self-check: ${res.passed}/${res.total} passed`, !res.ok);
+        } catch (err) { toast(err.message, true); }
+        finally { devSelfCheck.disabled = false; devSelfCheck.textContent = "▶ Run Self-Check"; }
+      };
+    }
+
     const resetSetBtn = document.getElementById("btn-reset-settings");
     if (resetSetBtn) {
       resetSetBtn.onclick = async () => {
@@ -7098,7 +7234,7 @@
     }
   }
 
-  /* ---------- Reminders (Beta) & Stride Mileage Importer ---------- */
+  /* ---------- Reminders & Stride Mileage Importer ---------- */
   function rerenderRemindersCached() {
     if (state.lastData.reminders) {
       document.getElementById("content").innerHTML = V.renderReminders(state.lastData.reminders, state);
@@ -7184,7 +7320,7 @@
         </div>
       </form>
     `;
-    openModal("New Reminder List (Beta)", html, false);
+    openModal("New Reminder List", html, false);
     document.getElementById("rl-cancel").onclick = closeModal;
     document.getElementById("rem-list-form").onsubmit = async (e) => {
       e.preventDefault();
@@ -7277,7 +7413,7 @@
         </div>
       </form>
     `;
-    openModal(existing ? "Edit Reminder (Beta)" : "New Reminder (Beta)", html, true, { modes: true, defaultMode: "basic" });
+    openModal(existing ? "Edit Reminder" : "New Reminder", html, true, { modes: true, defaultMode: "basic" });
     document.getElementById("rm-cancel").onclick = closeModal;
 
     const stWrap = document.getElementById("rem-subtasks-wrap");
@@ -7360,7 +7496,7 @@
         </div>
       </div>
     `;
-    openModal("⇪ Import Stride Mileage / Spark CSV (Beta)", html, true);
+    openModal("⇪ Import Stride Mileage / Spark CSV", html, true);
     document.getElementById("stride-cancel").onclick = closeModal;
 
     const prevEl = document.getElementById("stride-preview");

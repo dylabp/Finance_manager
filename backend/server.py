@@ -654,6 +654,34 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(get_diagnostics(str(host), int(port)))
                     return
 
+                if path == "/api/system/self-check":
+                    import time as _time
+                    checks = []
+                    def _run_chk(name, fn):
+                        t0 = _time.perf_counter()
+                        try:
+                            detail = fn()
+                            ms = round((_time.perf_counter() - t0) * 1000, 1)
+                            checks.append({"name": name, "ok": True, "detail": str(detail), "ms": ms})
+                        except Exception as exc:
+                            ms = round((_time.perf_counter() - t0) * 1000, 1)
+                            checks.append({"name": name, "ok": False, "detail": str(exc)[:180], "ms": ms})
+                    _run_chk("SQLite PRAGMA integrity_check", lambda: conn.execute("PRAGMA integrity_check").fetchone()[0])
+                    from .db import BACKUP_TABLES as _BT
+                    _run_chk("Schema Tables", lambda: f"{len(_BT)} backup tables configured")
+                    _run_chk("Reminders Engine", lambda: f"{len(compute_reminders(conn).get('items') or [])} items computed")
+                    _run_chk("Calendar Engine", lambda: f"{len(compute_calendar(conn).get('events') or [])} events this month")
+                    _run_chk("Tax Center Engine", lambda: f"Year {compute_tax_center(conn).get('tax_year')} OK")
+                    _run_chk("My Day Engine", lambda: f"{len(compute_my_day(conn).get('bills_due') or [])} bills due today")
+                    _run_chk("Daily Check-In Engine", lambda: f"needs_attention={compute_daily_checkin(conn).get('needs_attention')}")
+                    _run_chk("Notifications Backend", lambda: get_notification_capabilities().get("backend"))
+                    _run_chk("Background Autostart", lambda: f"enabled={get_autostart_status().get('enabled')} ({get_autostart_status().get('platform')})")
+                    _run_chk("Lockdown Status", lambda: f"active={get_lockdown_status().get('active')}")
+                    _run_chk("Git Updater", lambda: f"branch={get_git_status(fetch=False).get('branch') or 'n/a'} dirty={get_git_status(fetch=False).get('dirty')}")
+                    passed = sum(1 for c in checks if c["ok"])
+                    self._send_json({"ok": passed == len(checks), "passed": passed, "total": len(checks), "app_version": APP_VERSION, "checks": checks})
+                    return
+
                 if path == "/api/system/log":
                     log_path = DATA_DIR / "pulse-finance.log"
                     data = log_path.read_bytes() if log_path.exists() else b"No log entries yet.\n"
@@ -912,6 +940,11 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/notifications/check-now":
                     self._send_json(check_and_send_notifications(force=True))
+                    return
+
+                if path == "/api/notifications/clear-dedup":
+                    update_settings({"notif_sent_keys": "{}"})
+                    self._send_json({"ok": True, "message": "Cleared today's notification dedup keys."})
                     return
 
                 if path == "/api/system/autostart":
