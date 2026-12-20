@@ -2024,33 +2024,86 @@ window.PulseViews = (function () {
       life: ["Life & Misc", "badge-neutral"],
     };
 
+    const SETTINGS_GROUPS = [
+      {
+        label: "Appearance",
+        items: [
+          ["themes", "🎨", "Themes"],
+          ["layouts", "🧩", "Layouts"],
+          ["customize", "🎛", "Customize UI"],
+        ],
+      },
+      {
+        label: "Workspace",
+        items: [
+          ["general", "⚙", "General & Hub"],
+          ["sections", "🗂", "Sections"],
+          ["categories", "🏷", "Categories"],
+          ["graphs", "📈", "Graphs"],
+        ],
+      },
+      {
+        label: "Finance & Tools",
+        items: [
+          ["finance", "💳", "Finance, Subs & Credit"],
+          ["income", "💼", "Taxes & Work"],
+          ["notifications", "🔔", "Notifications"],
+          ["integrations", "🔗", "Integrations"],
+          ["imports", "⇪", "Imports"],
+        ],
+      },
+      {
+        label: "Security & Data",
+        items: [
+          ["vault", "🔐", "Safe & Vault"],
+          ["lockdown", "🛡️", "Lockdown Ledger"],
+          ["backups", "💾", "Backups"],
+          ["rules", "📋", "Rules & Data"],
+        ],
+      },
+      {
+        label: "System",
+        items: [
+          ["updates", "🔄", "Updates"],
+          ["advanced", "🛠", "Advanced & Server"],
+          ["developer", "🧪", "Developer Mode"],
+        ],
+      },
+    ];
+    let activeGroupLabel = "Settings";
+    let activeTabLabel = tab;
+    let activeTabIcon = "⚙";
+    SETTINGS_GROUPS.forEach((grp) => {
+      grp.items.forEach(([id, ico, lbl]) => {
+        if (id === tab) { activeGroupLabel = grp.label; activeTabLabel = lbl; activeTabIcon = ico; }
+      });
+    });
+
     return `
-      <div class="card mb-16">
-        <div class="card-header" style="margin-bottom:0;flex-wrap:wrap;gap:10px">
-          <div class="subtabs">
-            <button type="button" class="subtab-btn ${tab === "general" ? "active" : ""}" data-settings-tab="general">General &amp; Hub</button>
-            <button type="button" class="subtab-btn ${tab === "themes" ? "active" : ""}" data-settings-tab="themes">🎨 Themes</button>
-            <button type="button" class="subtab-btn ${tab === "layouts" ? "active" : ""}" data-settings-tab="layouts">🧩 Layouts</button>
-            <button type="button" class="subtab-btn ${tab === "customize" ? "active" : ""}" data-settings-tab="customize">🎛 Customize UI</button>
-            <button type="button" class="subtab-btn ${tab === "sections" ? "active" : ""}" data-settings-tab="sections">Sections</button>
-            <button type="button" class="subtab-btn ${tab === "categories" ? "active" : ""}" data-settings-tab="categories">Categories</button>
-            <button type="button" class="subtab-btn ${tab === "graphs" ? "active" : ""}" data-settings-tab="graphs">Graphs</button>
-            <button type="button" class="subtab-btn ${tab === "finance" ? "active" : ""}" data-settings-tab="finance">Finance, Subs &amp; Credit</button>
-            <button type="button" class="subtab-btn ${tab === "income" ? "active" : ""}" data-settings-tab="income">Taxes &amp; Work</button>
-            <button type="button" class="subtab-btn ${tab === "integrations" ? "active" : ""}" data-settings-tab="integrations">Integrations</button>
-            <button type="button" class="subtab-btn ${tab === "notifications" ? "active" : ""}" data-settings-tab="notifications">Notifications</button>
-            <button type="button" class="subtab-btn ${tab === "imports" ? "active" : ""}" data-settings-tab="imports">Imports</button>
-            <button type="button" class="subtab-btn ${tab === "vault" ? "active" : ""}" data-settings-tab="vault">Safe &amp; Vault</button>
-            <button type="button" class="subtab-btn ${tab === "lockdown" ? "active" : ""}" data-settings-tab="lockdown">Lockdown Ledger</button>
-            <button type="button" class="subtab-btn ${tab === "backups" ? "active" : ""}" data-settings-tab="backups">Backups</button>
-            <button type="button" class="subtab-btn ${tab === "updates" ? "active" : ""}" data-settings-tab="updates">Updates</button>
-            <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Data</button>
-            <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
-            <button type="button" class="subtab-btn ${tab === "developer" ? "active" : ""}" data-settings-tab="developer">Developer Mode</button>
+      <div class="settings-shell">
+        <aside class="settings-nav" aria-label="Settings categories">
+          <input type="search" class="settings-nav-search" id="settings-nav-search" placeholder="Search settings…" value="${esc((state && state.settingsSearch) || "")}" autocomplete="off" />
+          ${SETTINGS_GROUPS.map((grp) => `
+            <div class="settings-nav-group" data-settings-group="${esc(grp.label)}">
+              <div class="settings-nav-group-label">${esc(grp.label)}</div>
+              ${grp.items.map(([id, ico, lbl]) => `
+                <button type="button" class="settings-nav-btn ${tab === id ? "active" : ""}" data-settings-tab="${id}" data-settings-label="${esc((lbl + " " + grp.label).toLowerCase())}">
+                  <span class="settings-nav-ico">${ico}</span>
+                  <span>${esc(lbl)}</span>
+                </button>
+              `).join("")}
+            </div>
+          `).join("")}
+        </aside>
+        <div class="settings-pane">
+          <div class="settings-pane-hdr">
+            <div class="settings-crumb">
+              <span class="muted">${esc(activeGroupLabel)}</span>
+              <span class="muted">›</span>
+              <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
+            </div>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "2.0.B-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "2.0.B-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
-        </div>
-      </div>
 
       ${
         tab === "themes"
@@ -3547,6 +3600,8 @@ window.PulseViews = (function () {
           })()
           : ""
       }
+        </div>
+      </div>
     `;
   }
 

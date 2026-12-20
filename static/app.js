@@ -23,6 +23,7 @@
     vehicleRecCat: "",
     scheduleTab: "upkeep",
     settingsTab: "general",
+    settingsSearch: "",
     changelogFilter: "all",
     themeAdvancedOpen: false,
     simpleHome: true,
@@ -382,7 +383,9 @@
           return `<button type="button" class="topbar-nav-pill ${isAct ? "active" : ""}" data-alt-nav="${esc(a.view)}" ${a.settingsTab ? `data-alt-stab="${esc(a.settingsTab)}"` : ""}><span>${a.icon}</span><span>${esc(a.label)}</span></button>`;
         }).join("");
         topNav.querySelectorAll("[data-alt-nav]").forEach((b) => {
-          b.onclick = () => {
+          b.onclick = (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
             state.view = b.dataset.altNav;
             if (b.dataset.altStab) state.settingsTab = b.dataset.altStab;
             state.simpleHome = false;
@@ -404,9 +407,12 @@
           return `${sep}<button type="button" class="dock-btn ${isAct ? "active" : ""}" title="${esc(a.label)}" data-alt-nav="${esc(a.view)}" ${a.settingsTab ? `data-alt-stab="${esc(a.settingsTab)}"` : ""}>${a.icon}</button>`;
         }).join("");
         dockBar.querySelectorAll("[data-alt-nav]").forEach((b) => {
-          b.onclick = () => {
+          b.onclick = (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
             state.view = b.dataset.altNav;
             if (b.dataset.altStab) state.settingsTab = b.dataset.altStab;
+            state.simpleHome = false;
             renderCurrentView();
           };
         });
@@ -521,7 +527,9 @@
     updateChrome();
   }
 
+  let _renderSeq = 0;
   async function renderCurrentView() {
+    const _mySeq = ++_renderSeq;
     updateChrome();
     const content = document.getElementById("content");
     try {
@@ -624,6 +632,7 @@
           api("/api/lockdown/status").catch(() => null),
           api("/api/notifications/status").catch(() => null),
         ]);
+        if (_mySeq !== _renderSeq || state.view !== "settings") return;
         if (backupsRes) state.lastData.backups = backupsRes;
         if (gitRes) state.lastData.gitStatus = gitRes;
         if (ldRes) state.lastData.lockdown = ldRes;
@@ -640,7 +649,7 @@
           categoryObjs,
         };
         updateChrome();
-        if (state.view === "settings") {
+        if (_mySeq === _renderSeq && state.view === "settings") {
           content.innerHTML = V.renderSettings(settings, rulesRes.rules || [], budgetsRes.budgets || [], state.meta.categories, logsRes.logs || [], diagRes || {}, state, categoryObjs);
           bindSettingsEvents();
         }
@@ -5407,6 +5416,29 @@
   }
 
   function bindSettingsEvents() {
+    // Live search filter for the grouped Settings sidebar
+    const setSearch = document.getElementById("settings-nav-search");
+    const applySettingsFilter = () => {
+      const q = (state.settingsSearch || "").trim().toLowerCase();
+      document.querySelectorAll(".settings-nav-group").forEach((grp) => {
+        let any = false;
+        grp.querySelectorAll("[data-settings-tab]").forEach((btn) => {
+          const hay = (btn.dataset.settingsLabel || btn.textContent || "").toLowerCase();
+          const show = !q || hay.includes(q);
+          btn.classList.toggle("hidden", !show);
+          if (show) any = true;
+        });
+        grp.classList.toggle("hidden", !any);
+      });
+    };
+    if (setSearch) {
+      setSearch.oninput = () => {
+        state.settingsSearch = setSearch.value;
+        applySettingsFilter();
+      };
+      applySettingsFilter();
+    }
+
     // Direct click binding on Settings tabs (instant switch + guaranteed fallback)
     document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
       btn.onclick = (e) => {
@@ -5414,6 +5446,7 @@
         e.stopPropagation();
         const nextTab = btn.dataset.settingsTab;
         if (!nextTab) return;
+        state.view = "settings";
         state.settingsTab = nextTab;
         const cached = state.lastData.settingsBundle;
         if (cached) {
@@ -5772,6 +5805,7 @@
 
     // Dedicated Updates Tab (GitHub main/Beta sync & commit rollback)
     const rerenderSettingsCached = () => {
+      if (state.view !== "settings") return;
       const cached = state.lastData.settingsBundle;
       if (cached) {
         document.getElementById("content").innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
@@ -8292,7 +8326,12 @@
 
     const navBtn = e.target.closest("[data-view], [data-nav]");
     if (navBtn) {
+      e.preventDefault();
+      state.simpleHome = false;
       state.view = navBtn.dataset.view || navBtn.dataset.nav;
+      if (state.view === "settings" && navBtn.dataset.settingsTab) {
+        state.settingsTab = navBtn.dataset.settingsTab;
+      }
       if (state.view === "tax_center" || state.view === "taxes") {
         state.openTrees.taxes = true;
       }
@@ -9282,6 +9321,9 @@
   }
 
   document.addEventListener("click", handleDelegatedClick);
+  document.querySelectorAll("#sidebar [data-view], #sidebar [data-tree-toggle]").forEach((btn) => {
+    btn.onclick = handleDelegatedClick;
+  });
 
   // Topbar controls
   document.getElementById("btn-quick-add").onclick = () => {
