@@ -30,6 +30,7 @@ from .analytics import (
     compute_my_day,
     compute_notes,
     compute_paystub_analytics,
+    compute_reminders,
     compute_running,
     compute_schedule,
     compute_school,
@@ -69,6 +70,7 @@ from .gps import parse_gps_file
 from .importer import commit_import, preview_import
 from .prices import record_price_snapshot, refresh_daily_prices, sync_investment_account_balances
 from .shortcuts import create_desktop_shortcut
+from .stride_import import commit_stride_import, preview_stride_import
 from .subscriptions import charge_subscription_now, process_due_subscriptions
 from .updater import apply_update_zip_base64
 
@@ -413,6 +415,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"feeds": rows})
                     return
 
+                if path == "/api/reminders":
+                    self._send_json(compute_reminders(conn))
+                    return
+
                 if path == "/api/vault/status":
                     cfg = conn.execute("SELECT * FROM vault_config WHERE id=1").fetchone()
                     safe_cnt = int(conn.execute("SELECT COUNT(*) FROM vault_items WHERE vault_scope='safe'").fetchone()[0])
@@ -716,6 +722,79 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_json({"ok": True})
                     except FileNotFoundError as exc:
                         self._send_error(str(exc), 404)
+                    return
+
+                if path == "/api/spark/import-stride-preview":
+                    raw = body.get("content") or ""
+                    filt = body.get("filter_purpose") or "all"
+                    try:
+                        self._send_json(preview_stride_import(conn, raw, filter_purpose=filt))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/spark/import-stride-commit":
+                    try:
+                        res = commit_stride_import(
+                            conn,
+                            body.get("weeks") or [],
+                            mode=body.get("mode") or "add",
+                            source_label=body.get("source_label") or "Stride import",
+                        )
+                        self._send_json(res)
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/reminder-lists":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("List name is required")
+                        return
+                    cur = conn.execute(
+                        "INSERT INTO reminder_lists (name, icon, color_hex, sort_order) VALUES (?, ?, ?, ?)",
+                        (name[:60], (body.get("icon") or "📋")[:8], (body.get("color_hex") or "#3b82f6")[:16], _to_int(body.get("sort_order"), 99) or 99),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/reminders":
+                    title = (body.get("title") or "").strip()
+                    if not title:
+                        self._send_error("Reminder title is required")
+                        return
+                    subtasks = body.get("subtasks") if isinstance(body.get("subtasks"), list) else []
+                    cur = conn.execute(
+                        """INSERT INTO reminders (
+                            list_id, title, notes, due_date, due_time, priority, is_flagged,
+                            repeat_rule, tags, subtasks_json, url, location, est_minutes, snoozed_until, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            _to_int(body.get("list_id")),
+                            title[:200],
+                            (body.get("notes") or "").strip(),
+                            (body.get("due_date") or "").strip(),
+                            (body.get("due_time") or "").strip(),
+                            max(0, min(4, _to_int(body.get("priority"), 0) or 0)),
+                            1 if body.get("is_flagged") in (True, 1, "1", "true", "on") else 0,
+                            (body.get("repeat_rule") or "").strip().lower(),
+                            (body.get("tags") or "").strip(),
+                            json.dumps(subtasks),
+                            (body.get("url") or "").strip(),
+                            (body.get("location") or "").strip(),
+                            _to_int(body.get("est_minutes")),
+                            (body.get("snoozed_until") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/reminders/clear-completed":
+                    cur = conn.execute("DELETE FROM reminders WHERE is_completed = 1")
+                    conn.commit()
+                    self._send_json({"ok": True, "deleted": cur.rowcount})
                     return
 
                 if path == "/api/system/create-shortcut":
@@ -2880,6 +2959,106 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                m_rl = re.fullmatch(r"/api/reminder-lists/(\d+)", path)
+                if m_rl:
+                    lid = int(m_rl.group(1))
+                    row = conn.execute("SELECT * FROM reminder_lists WHERE id=?", (lid,)).fetchone()
+                    if not row:
+                        self._send_error("List not found", 404)
+                        return
+                    conn.execute(
+                        "UPDATE reminder_lists SET name=?, icon=?, color_hex=? WHERE id=?",
+                        (
+                            (body.get("name") or row["name"]).strip()[:60],
+                            (body.get("icon") or row["icon"])[:8],
+                            (body.get("color_hex") or row["color_hex"])[:16],
+                            lid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m_rt = re.fullmatch(r"/api/reminders/(\d+)/toggle", path)
+                if m_rt:
+                    rid = int(m_rt.group(1))
+                    row = conn.execute("SELECT * FROM reminders WHERE id=?", (rid,)).fetchone()
+                    if not row:
+                        self._send_error("Reminder not found", 404)
+                        return
+                    r = dict(row)
+                    new_done = 0 if r["is_completed"] else 1
+                    comp_at = dt.datetime.now().isoformat(timespec="seconds") if new_done else ""
+                    conn.execute(
+                        "UPDATE reminders SET is_completed=?, completed_at=?, updated_at=datetime('now') WHERE id=?",
+                        (new_done, comp_at, rid),
+                    )
+                    spawned_id = None
+                    if new_done and (r.get("repeat_rule") or "").strip():
+                        from .analytics import _next_repeat_date
+                        nxt_due = _next_repeat_date(r.get("due_date") or dt.date.today().isoformat(), r["repeat_rule"])
+                        if nxt_due:
+                            try:
+                                subs = json.loads(r.get("subtasks_json") or "[]")
+                                if isinstance(subs, list):
+                                    subs = [{**s, "done": False} for s in subs if isinstance(s, dict)]
+                            except Exception:
+                                subs = []
+                            cur = conn.execute(
+                                """INSERT INTO reminders (
+                                    list_id, title, notes, due_date, due_time, priority, is_flagged,
+                                    repeat_rule, tags, subtasks_json, url, location, est_minutes, is_demo
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                                (
+                                    r["list_id"], r["title"], r["notes"], nxt_due, r["due_time"],
+                                    r["priority"], r["is_flagged"], r["repeat_rule"], r["tags"],
+                                    json.dumps(subs), r["url"], r["location"], r["est_minutes"],
+                                ),
+                            )
+                            spawned_id = cur.lastrowid
+                    conn.commit()
+                    self._send_json({"ok": True, "is_completed": new_done, "spawned_id": spawned_id})
+                    return
+
+                m_rem = re.fullmatch(r"/api/reminders/(\d+)", path)
+                if m_rem:
+                    rid = int(m_rem.group(1))
+                    row = conn.execute("SELECT * FROM reminders WHERE id=?", (rid,)).fetchone()
+                    if not row:
+                        self._send_error("Reminder not found", 404)
+                        return
+                    cur_r = dict(row)
+                    subtasks_json = cur_r.get("subtasks_json") or "[]"
+                    if "subtasks" in body and isinstance(body["subtasks"], list):
+                        subtasks_json = json.dumps(body["subtasks"])
+                    conn.execute(
+                        """UPDATE reminders SET
+                            list_id=?, title=?, notes=?, due_date=?, due_time=?, priority=?,
+                            is_flagged=?, repeat_rule=?, tags=?, subtasks_json=?, url=?,
+                            location=?, est_minutes=?, snoozed_until=?, updated_at=datetime('now')
+                           WHERE id=?""",
+                        (
+                            _to_int(body["list_id"]) if "list_id" in body else cur_r["list_id"],
+                            (body.get("title") if "title" in body else cur_r["title"]).strip()[:200],
+                            (body.get("notes") if "notes" in body else cur_r["notes"]) or "",
+                            (body.get("due_date") if "due_date" in body else cur_r["due_date"]) or "",
+                            (body.get("due_time") if "due_time" in body else cur_r["due_time"]) or "",
+                            max(0, min(4, _to_int(body["priority"], cur_r["priority"]) or 0)) if "priority" in body else cur_r["priority"],
+                            (1 if body["is_flagged"] in (True, 1, "1", "true", "on") else 0) if "is_flagged" in body else cur_r["is_flagged"],
+                            ((body.get("repeat_rule") if "repeat_rule" in body else cur_r["repeat_rule"]) or "").strip().lower(),
+                            (body.get("tags") if "tags" in body else cur_r["tags"]) or "",
+                            subtasks_json,
+                            (body.get("url") if "url" in body else cur_r["url"]) or "",
+                            (body.get("location") if "location" in body else cur_r["location"]) or "",
+                            _to_int(body["est_minutes"]) if "est_minutes" in body else cur_r["est_minutes"],
+                            (body.get("snoozed_until") if "snoozed_until" in body else cur_r["snoozed_until"]) or "",
+                            rid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m = re.fullmatch(r"/api/calendar/feeds/(\d+)", path)
                 if m:
                     fid = int(m.group(1))
@@ -3344,6 +3523,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/personal-bests/(\d+)", "personal_best_overrides"),
                     (r"/api/calendar/feeds/(\d+)", "calendar_feeds"),
                     (r"/api/vault/items/(\d+)", "vault_items"),
+                    (r"/api/reminders/(\d+)", "reminders"),
+                    (r"/api/reminder-lists/(\d+)", "reminder_lists"),
                     (r"/api/wellness/workouts/(\d+)", "wellness_workouts"),
                     (r"/api/wellness/daily/(\d+)", "wellness_daily"),
                     (r"/api/running/runs/(\d+)", "runs"),

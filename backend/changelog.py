@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "1.23.B-beta",
+        "date": "2026-12-20",
+        "title": "[BETA] Full-Featured Reminders Hub & Stride Mileage / Spark CSV Importer",
+        "highlights": [
+            "BETA branch release — clearly labeled BETA across sidebar, app title, Reminders, Stride importer, and changelog.",
+            "Added a full-featured Reminders tab (Apple Reminders / Todoist-style) with Smart Lists (Today, Scheduled, Flagged, All, Inbox, Done), Custom Lists with emojis/colors, quick-add natural-language bar ('tomorrow', '!high', '#tag'), priorities, flags, recurring auto-spawning reminders, checkable subtasks, tags, snooze (+1d / +1w), search, sort, URL/location, and est. minutes.",
+            "Added 10 individual toggleable hub source feeds inside Reminders: Assignments, Bills / Pay-in-4, Subscriptions, Upkeep, Appointments, Vehicle Maintenance, Work Shifts, Savings Goals, Synced Calendar Feeds, and Spark Dec 31 Odometer Photo.",
+            "Full Basic, Advanced, and Data Analyst modes on Reminders (including completion rate %, 7d/30d done count, avg days to complete, overdue risk, est. focus minutes today, 7-day workload bar chart, and breakdown by list).",
+            "Added Stride Mileage Tracker & Spark/Gig Earnings CSV Importer (auto-detects Stride Mileage CSV, Stride Income/Expenses CSV, and Spark/ONE Pay earnings CSV; groups drives into Mon–Sun weeks; supports business-only filter and Add/Replace/Skip merge modes). Note: Walmart Spark does not offer a built-in CSV export button yet, so Stride or custom/ONE Pay CSVs are supported.",
+        ],
+    },
+    {
         "version": "1.23.A",
         "date": "2026-12-20",
         "title": "Spark Dec 31 Odometer Reminder, Upgraded Start Fresh Flow & Restart Persistence",

@@ -1065,6 +1065,7 @@ window.PulseViews = (function () {
                 <span class="rh-delta-label">Hover to inspect weekly gross, tips &amp; $/hr</span>
               </div>
             </div>
+            <button class="btn btn-ghost btn-sm" data-action="import-stride">⇪ Import Stride / CSV <span class="beta-pill" style="margin-left:3px">Beta</span></button>
             <button class="btn btn-primary btn-sm" data-action="add-spark">+ Log Spark Week</button>
           </div>
           <div class="chart-box"><canvas id="spark-trend-chart"></canvas></div>
@@ -2005,6 +2006,7 @@ window.PulseViews = (function () {
     ["wellness", "Wellness", "Health", "Workouts, streaks, weight, sleep, water, steps & mood trends"],
     ["running", "Running Log", "Hobbies", "Offline Strava-style runs, GPS import (GPX/TCX), splits, PRs & shoes"],
     ["calendar", "Calendar Summary", "Footer", "Bottom sidebar button aggregating every date into one calendar"],
+    ["reminders", "Reminders (Beta)", "Hub", "Apple Reminders / Todoist-style tasks with toggleable hub due feeds"],
   ];
 
   function renderSettings(settings, rules, budgets, categories, importLogs, diagnostics, state, categoryObjs = []) {
@@ -2038,7 +2040,7 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Backups</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.A")} • Schema v${esc(diag.schema_version || 15)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.B-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
         </div>
       </div>
 
@@ -2149,6 +2151,21 @@ window.PulseViews = (function () {
               <button type="button" class="btn btn-primary btn-sm" data-open-importer="calendar">⇪ Manage Calendar Feeds &amp; .ics</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-settings-sync-cals">↻ Sync All Feeds</button>
             </div>
+          </div>
+
+          <div class="card" id="imp-sec-stride" style="border-left:3px solid #f5b942">
+            <div class="card-header">
+              <div>
+                <div class="card-title">⚡ Stride Mileage Tracker &amp; Spark Earnings CSV <span class="beta-pill">Beta</span></div>
+                <div class="card-subtitle">Import Stride drive logs (auto-grouped by Mon–Sun week into Walmart Spark) or any Spark / ONE Pay / gig earnings CSV</div>
+              </div>
+              <span class="badge badge-amber">Spark</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn btn-primary btn-sm" data-action="import-stride">⇪ Import Stride / Spark CSV</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-nav="spark">Open Spark →</button>
+            </div>
+            <div class="muted mt-12" style="font-size:11px">Note: Walmart Spark doesn't offer a built-in CSV export button yet, so this supports Stride Mileage CSVs, Stride Income/Expense CSVs, and custom/ONE Pay earnings CSVs.</div>
           </div>
         </div>
 
@@ -2687,7 +2704,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.A")} (schema v${esc(diag.schema_version || 15)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.B-beta")} (schema v${esc(diag.schema_version || 16)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -7214,6 +7231,270 @@ window.PulseViews = (function () {
     `;
   }
 
+  /* =====================================================
+   * 17. FULL-FEATURED REMINDERS HUB (BETA)
+   * ===================================================== */
+  const REM_SOURCES = [
+    ["assignments", "rem_show_assignments", "📚 Assignments"],
+    ["bills", "rem_show_bills", "💳 Bills / Pay-in-4"],
+    ["subscriptions", "rem_show_subscriptions", "↻ Subscriptions"],
+    ["upkeep", "rem_show_upkeep", "🧹 Upkeep"],
+    ["appointments", "rem_show_appointments", "◷ Appointments"],
+    ["vehicles", "rem_show_vehicles", "🚗 Vehicle Maint."],
+    ["shifts", "rem_show_shifts", "💼 Work Shifts"],
+    ["goals", "rem_show_goals", "◎ Goals"],
+    ["calendar", "rem_show_calendar", "📅 Calendar Feeds"],
+    ["spark_odo", "rem_show_spark_odo", "📸 Spark Dec 31"],
+  ];
+
+  const REM_PRIO_META = {
+    0: { label: "None", cls: "badge-neutral", sym: "" },
+    1: { label: "Low", cls: "badge-neutral", sym: "!" },
+    2: { label: "Medium", cls: "badge-blue", sym: "!!" },
+    3: { label: "High", cls: "badge-amber", sym: "!!!" },
+    4: { label: "Urgent", cls: "badge-red", sym: "!!!!" },
+  };
+
+  function renderReminders(data, state) {
+    const mode = state.mode || "basic";
+    const smart = state.remSmart || "today"; // today | scheduled | flagged | all | inbox | completed | list:<id>
+    const search = (state.remSearch || "").trim().toLowerCase();
+    const tagFilter = state.remTag || "";
+    const sortBy = state.remSort || "due_date";
+    const sc = data.smart_counts || {};
+    const srcCounts = data.source_counts || {};
+    const toggles = data.toggles || {};
+    const lists = data.lists || [];
+    const analyst = data.analyst || {};
+
+    const pool = smart === "completed"
+      ? (data.items || []).filter((x) => x.is_completed)
+      : [
+          ...(data.items || []).filter((x) => !x.is_completed),
+          ...(data.external_items || []),
+        ];
+
+    const filtered = pool.filter((it) => {
+      if (smart === "today") {
+        if (!it.due_date || it.due_date > data.today) return false;
+      } else if (smart === "scheduled") {
+        if (!it.due_date) return false;
+      } else if (smart === "flagged") {
+        if (!it.is_flagged) return false;
+      } else if (smart === "inbox") {
+        if (it.is_external || it.due_date) return false;
+      } else if (String(smart).startsWith("list:")) {
+        const lid = Number(String(smart).slice(5));
+        if (it.is_external || Number(it.list_id) !== lid) return false;
+      }
+      if (tagFilter && !(it.tags_list || []).includes(tagFilter)) return false;
+      if (search) {
+        const blob = `${it.title || ""} ${it.notes || ""} ${(it.tags_list || []).join(" ")} ${it.location || ""} ${it.source_label || ""}`.toLowerCase();
+        if (!blob.includes(search)) return false;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      if (sortBy === "priority") return (Number(b.priority) - Number(a.priority)) || String(a.due_date || "9999").localeCompare(String(b.due_date || "9999"));
+      if (sortBy === "title") return String(a.title || "").localeCompare(String(b.title || ""));
+      if (sortBy === "list") return String(a.source_label || "").localeCompare(String(b.source_label || ""));
+      if (sortBy === "newest") return String(b.created_at || "").localeCompare(String(a.created_at || ""));
+      return String(a.due_date || "9999-99-99").localeCompare(String(b.due_date || "9999-99-99")) || (Number(b.priority) - Number(a.priority));
+    });
+
+    const renderRow = (it) => {
+      const pr = REM_PRIO_META[Number(it.priority) || 0] || REM_PRIO_META[0];
+      const dueTxt = it.due_date
+        ? (it.due_date === data.today ? "Today" : it.due_date === data.tomorrow ? "Tomorrow" : it.is_overdue ? `${Math.abs(it.days_left)}d late` : it.due_date)
+        : "";
+      const safeUrl = it.url && /^https?:\/\//i.test(it.url) ? it.url : "";
+      return `<div class="rem-row ${it.is_completed ? "done" : ""}">
+        <div style="display:flex;gap:10px;align-items:flex-start;min-width:0;flex:1">
+          ${it.is_external
+            ? `<span style="width:20px;height:20px;display:grid;place-items:center;font-size:13px;flex-shrink:0;margin-top:2px" title="Synced from ${esc(it.source_label)}">${esc(it.source_icon || "📌")}</span>`
+            : `<button type="button" class="rem-check ${it.is_completed ? "checked" : `p${it.priority || 0}`}" data-rem-toggle="${it.id}" title="Complete reminder">${it.is_completed ? "✓" : ""}</button>`}
+          <div style="min-width:0;flex:1">
+            <div style="font-weight:700;font-size:13.5px;${it.is_completed ? "text-decoration:line-through;" : ""}display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <span>${esc(it.title)}</span>
+              ${pr.sym && !it.is_completed ? `<span class="badge ${pr.cls}" style="font-size:9.5px;padding:1px 5px">${pr.sym} ${esc(pr.label)}</span>` : ""}
+              ${it.is_flagged && !it.is_completed ? `<span style="color:#f59e0b;font-size:12px" title="Flagged">⚑</span>` : ""}
+              ${it.is_external ? `<span class="badge badge-neutral" style="font-size:9.5px;padding:1px 6px;border-left:2px solid ${esc(it.source_color || "#60a5fa")}">${esc(it.source_label)}</span>` : `<span class="badge badge-neutral" style="font-size:9.5px;padding:1px 6px;border-left:2px solid ${esc(it.source_color || "#3b82f6")}">${esc(it.source_icon || "")} ${esc(it.source_label)}</span>`}
+            </div>
+            ${it.notes ? `<div class="muted" style="font-size:11.5px;margin-top:2px">${esc(it.notes)}</div>` : ""}
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px;font-size:11px">
+              ${dueTxt ? `<span class="${it.is_overdue && !it.is_completed ? "neg" : it.due_date === data.today ? "pos" : "muted"} num" style="font-weight:700">📅 ${esc(dueTxt)}${it.due_time ? ` ${esc(it.due_time)}` : ""}</span>` : ""}
+              ${it.repeat_rule ? `<span class="muted">↻ ${esc(it.repeat_rule)}</span>` : ""}
+              ${it.subtasks_total > 0 ? `<span class="badge badge-neutral" style="font-size:10px;padding:1px 6px">✓ ${it.subtasks_done}/${it.subtasks_total} subtasks</span>` : ""}
+              ${mode !== "basic" && it.est_minutes ? `<span class="muted">⏱ ${it.est_minutes}m</span>` : ""}
+              ${mode !== "basic" && it.location ? `<span class="muted">📍 ${esc(it.location)}</span>` : ""}
+              ${mode !== "basic" && safeUrl ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" class="link-btn" style="font-size:11px">🔗 Link</a>` : ""}
+              ${(it.tags_list || []).map((t) => `<button type="button" class="badge badge-neutral" style="font-size:9.5px;padding:1px 5px;cursor:pointer;border:1px solid var(--border)" data-rem-tag="${esc(t)}">#${esc(t)}</button>`).join("")}
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;flex-wrap:wrap">
+          ${it.is_external
+            ? `<button type="button" class="link-btn" data-nav="${esc(it.nav || "overview")}">Open →</button>`
+            : `
+              <button type="button" class="link-btn" style="color:${it.is_flagged ? "#f59e0b" : "var(--text-muted)"}" data-rem-flag="${it.id}" title="Flag / Unflag">⚑</button>
+              ${mode !== "basic" && !it.is_completed ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px" data-rem-snooze="${it.id}" data-snooze-days="1" title="Snooze to tomorrow">+1d</button>` : ""}
+              ${mode !== "basic" && !it.is_completed ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px" data-rem-snooze="${it.id}" data-snooze-days="7" title="Snooze 1 week">+1w</button>` : ""}
+              <button type="button" class="link-btn" data-rem-edit="${it.id}">Edit</button>
+              <button type="button" class="link-btn danger" data-rem-del="${it.id}">×</button>
+            `}
+        </div>
+      </div>`;
+    };
+
+    const maxLoad = Math.max(1, ...(analyst.upcoming_7d || []).map((d) => d.count || 0));
+    const analystPanel = mode === "analyst" ? `
+      <div class="card mb-16" style="border-left:3px solid var(--blue)">
+        <div class="card-header">
+          <div>
+            <div class="card-title">📊 Reminders Productivity Telemetry <span class="beta-pill">Beta</span></div>
+            <div class="card-subtitle">Completion rate, velocity, overdue risk &amp; 7-day workload distribution</div>
+          </div>
+        </div>
+        <div class="grid g-4 mb-16">
+          <div class="kpi-card" style="background:var(--surface-2)">
+            <div class="kpi-label">Completion Rate</div>
+            <div class="kpi-value num pos">${analyst.completion_rate_pct || 0}%</div>
+            <div class="kpi-meta">${analyst.completed_total || 0} of ${analyst.total_native || 0} reminders</div>
+          </div>
+          <div class="kpi-card" style="background:var(--surface-2)">
+            <div class="kpi-label">Done (7d / 30d)</div>
+            <div class="kpi-value num">${analyst.completed_7d || 0} / ${analyst.completed_30d || 0}</div>
+            <div class="kpi-meta">Avg ${analyst.avg_days_to_complete || 0}d to complete</div>
+          </div>
+          <div class="kpi-card" style="background:var(--surface-2)">
+            <div class="kpi-label">Overdue Now</div>
+            <div class="kpi-value num ${(analyst.overdue_count || 0) > 0 ? "neg" : "pos"}">${analyst.overdue_count || 0}</div>
+            <div class="kpi-meta">Across all enabled sources</div>
+          </div>
+          <div class="kpi-card" style="background:var(--surface-2)">
+            <div class="kpi-label">Est. Focus Today</div>
+            <div class="kpi-value num">${analyst.est_minutes_today || 0} min</div>
+            <div class="kpi-meta">${((analyst.est_minutes_today || 0) / 60).toFixed(1)} hrs scheduled</div>
+          </div>
+        </div>
+        <div class="grid g-2">
+          <div>
+            <div style="font-size:11.5px;font-weight:700;color:var(--text-muted);margin-bottom:8px;text-transform:uppercase">7-Day Due Workload</div>
+            <div style="display:flex;align-items:flex-end;gap:8px;height:110px;padding:8px;background:var(--surface-2);border-radius:10px;border:1px solid var(--border-subtle)">
+              ${(analyst.upcoming_7d || []).map((d) => `
+                <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end">
+                  <span class="num muted" style="font-size:10px">${d.count}</span>
+                  <div style="width:100%;height:${Math.max(4, Math.round((d.count / maxLoad) * 72))}px;background:var(--green);border-radius:5px 5px 2px 2px;opacity:${d.count ? "0.9" : "0.2"}" title="${d.label}: ${d.count} item(s), ${d.minutes}m"></div>
+                  <span class="muted" style="font-size:9.5px;white-space:nowrap">${esc(d.label)}</span>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+          <div>
+            <div style="font-size:11.5px;font-weight:700;color:var(--text-muted);margin-bottom:8px;text-transform:uppercase">Active Tasks by List</div>
+            <div style="background:var(--surface-2);border-radius:10px;border:1px solid var(--border-subtle);padding:8px 12px">
+              ${Object.entries(analyst.by_list || {}).length
+                ? Object.entries(analyst.by_list).map(([k, v]) => `<div class="list-row" style="padding:5px 0"><span class="secondary">${esc(k)}</span><strong class="num">${v}</strong></div>`).join("")
+                : `<div class="muted" style="font-size:12px;padding:10px 0">No active native tasks yet.</div>`}
+            </div>
+          </div>
+        </div>
+      </div>
+    ` : "";
+
+    return `
+      ${analystPanel}
+      <div class="rem-layout">
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div class="card" style="padding:12px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <strong style="font-size:12px;text-transform:uppercase;color:var(--text-muted)">Smart Lists</strong>
+              <span class="beta-pill">Beta</span>
+            </div>
+            <div class="rem-smart-grid">
+              ${[
+                ["today", "📅", "Today", sc.today || 0],
+                ["scheduled", "🗓", "Scheduled", sc.scheduled || 0],
+                ["flagged", "⚑", "Flagged", sc.flagged || 0],
+                ["all", "📋", "All", sc.all || 0],
+                ["inbox", "📥", "Inbox", sc.inbox || 0],
+                ["completed", "✓", "Done", sc.completed || 0],
+              ].map(([k, ic, lbl, cnt]) => `
+                <button type="button" class="rem-smart-btn ${smart === k ? "active" : ""}" data-rem-smart="${k}">
+                  <div class="top"><span>${ic}</span><span class="cnt">${cnt}</span></div>
+                  <div class="lbl">${lbl}</div>
+                </button>
+              `).join("")}
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 6px">
+              <strong style="font-size:11.5px;text-transform:uppercase;color:var(--text-muted)">My Lists</strong>
+              <button type="button" class="link-btn" style="font-size:11px" data-action="add-rem-list">+ New List</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:3px">
+              ${lists.map((l) => `
+                <button type="button" class="nav-item ${smart === `list:${l.id}` ? "active" : ""}" style="padding:6px 8px;font-size:12.5px;justify-content:space-between" data-rem-smart="list:${l.id}">
+                  <span style="display:flex;align-items:center;gap:7px"><span>${esc(l.icon || "📋")}</span><span>${esc(l.name)}</span></span>
+                  <span class="num muted" style="font-size:11.5px">${l.active_count || 0}</span>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+
+          <div class="card" style="padding:12px">
+            <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;color:var(--text-muted);margin-bottom:8px">Include Hub Sources</div>
+            <div style="display:flex;flex-wrap:wrap;gap:5px">
+              ${REM_SOURCES.map(([sk, prefKey, lbl]) => {
+                const on = Boolean(toggles[sk]);
+                const cnt = srcCounts[sk] || 0;
+                return `<button type="button" class="rem-src-chip ${on ? "on" : ""}" data-rem-src-toggle="${prefKey}" data-rem-src-next="${on ? "false" : "true"}" title="Toggle ${esc(lbl)} in Reminders">
+                  <span>${esc(lbl)}</span>
+                  <span class="num muted" style="font-size:10px">${cnt}</span>
+                </button>`;
+              }).join("")}
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+          <div class="card" style="padding:12px 14px">
+            <form id="rem-quick-add-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+              <input name="quick" id="rem-quick-input" placeholder="Quick add (e.g. Call dentist tomorrow !high #health)..." style="flex:1;min-width:220px" required autocomplete="off" />
+              <select name="list_id" style="max-width:140px">
+                <option value="">Inbox</option>
+                ${lists.map((l) => `<option value="${l.id}" ${smart === `list:${l.id}` ? "selected" : ""}>${esc(l.icon)} ${esc(l.name)}</option>`).join("")}
+              </select>
+              <button type="submit" class="btn btn-primary btn-sm">+ Add</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-action="add-reminder">Detailed…</button>
+            </form>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <input id="rem-search-input" value="${esc(state.remSearch || "")}" placeholder="Search reminders..." style="max-width:210px;padding:5px 10px;font-size:12px" />
+                <select id="rem-sort-sel" style="padding:5px 9px;font-size:12px">
+                  ${[["due_date", "Sort: Due Date"], ["priority", "Sort: Priority"], ["list", "Sort: Source/List"], ["title", "Sort: Title"], ["newest", "Sort: Newest"]].map(([v, l]) => `<option value="${v}" ${sortBy === v ? "selected" : ""}>${l}</option>`).join("")}
+                </select>
+                ${tagFilter ? `<button type="button" class="btn btn-ghost btn-sm" data-rem-tag="">#${esc(tagFilter)} ×</button>` : ""}
+              </div>
+              ${smart === "completed" && (sc.completed || 0) > 0 ? `<button type="button" class="btn btn-danger btn-sm" data-action="rem-clear-completed">Clear Completed</button>` : `<span class="muted" style="font-size:11.5px">${filtered.length} item${filtered.length === 1 ? "" : "s"}</span>`}
+            </div>
+            ${(data.tags || []).length && mode !== "basic" ? `
+              <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px">
+                ${(data.tags || []).map((t) => `<button type="button" class="badge ${tagFilter === t ? "badge-green" : "badge-neutral"}" style="font-size:10px;cursor:pointer;border:1px solid var(--border)" data-rem-tag="${tagFilter === t ? "" : esc(t)}">#${esc(t)}</button>`).join("")}
+              </div>
+            ` : ""}
+          </div>
+
+          <div class="card" style="padding:0;overflow:hidden">
+            ${filtered.length
+              ? filtered.map(renderRow).join("")
+              : `<div class="empty-state" style="padding:36px 16px">No reminders in this view. Use the quick-add bar above or toggle Hub Sources on the left.</div>`}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   return {
     setChartPrefs,
     renderModuleModeStrip,
@@ -7247,6 +7528,7 @@ window.PulseViews = (function () {
     renderSafeVault,
     renderPasswords,
     renderVaultSecurityFooter,
+    renderReminders,
     money,
     pct,
     esc,

@@ -3738,6 +3738,286 @@ def compute_credit(conn: sqlite3.Connection) -> dict[str, Any]:
     }
 
 
+def _next_repeat_date(iso_date: str, repeat_rule: str) -> str:
+    """Compute the next due date for a recurring reminder."""
+    import calendar as cal_mod
+    base = _parse_date(iso_date) if iso_date else dt.date.today()
+    r = (repeat_rule or "").strip().lower()
+    if r == "daily":
+        return (base + dt.timedelta(days=1)).isoformat()
+    if r == "weekdays":
+        nxt = base + dt.timedelta(days=1)
+        while nxt.weekday() >= 5:
+            nxt += dt.timedelta(days=1)
+        return nxt.isoformat()
+    if r == "weekly":
+        return (base + dt.timedelta(days=7)).isoformat()
+    if r == "biweekly":
+        return (base + dt.timedelta(days=14)).isoformat()
+    if r == "monthly":
+        mo = base.month + 1
+        yr = base.year + (1 if mo > 12 else 0)
+        mo = 1 if mo > 12 else mo
+        day = min(base.day, cal_mod.monthrange(yr, mo)[1])
+        return dt.date(yr, mo, day).isoformat()
+    if r == "yearly":
+        yr = base.year + 1
+        day = min(base.day, cal_mod.monthrange(yr, base.month)[1])
+        return dt.date(yr, base.month, day).isoformat()
+    return ""
+
+
+def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
+    """Full-featured Reminders hub combining native Apple Reminders/Todoist-style tasks
+    with toggleable read-only feeds from Assignments, Bills/BNPL, Subscriptions, Upkeep,
+    Appointments, Vehicles, Work Shifts, Goals, Synced Calendars, and Spark Dec 31."""
+    import calendar as cal_mod
+    settings = get_settings(conn)
+    disabled = {x.strip() for x in (settings.get("disabled_sections") or "").split(",") if x.strip()}
+    today = dt.date.today()
+    today_s = today.isoformat()
+    tomorrow_s = (today + dt.timedelta(days=1)).isoformat()
+    plus7_s = (today + dt.timedelta(days=7)).isoformat()
+    minus7_s = (today - dt.timedelta(days=7)).isoformat()
+    minus30_s = (today - dt.timedelta(days=30)).isoformat()
+
+    toggles = {
+        "assignments": settings.get("rem_show_assignments", "true") == "true",
+        "bills": settings.get("rem_show_bills", "true") == "true",
+        "subscriptions": settings.get("rem_show_subscriptions", "true") == "true",
+        "upkeep": settings.get("rem_show_upkeep", "true") == "true",
+        "appointments": settings.get("rem_show_appointments", "true") == "true",
+        "vehicles": settings.get("rem_show_vehicles", "true") == "true",
+        "shifts": settings.get("rem_show_shifts", "false") == "true",
+        "goals": settings.get("rem_show_goals", "false") == "true",
+        "calendar": settings.get("rem_show_calendar", "true") == "true",
+        "spark_odo": settings.get("rem_show_spark_odo", "true") == "true",
+    }
+
+    lists = [dict(r) for r in conn.execute("SELECT * FROM reminder_lists ORDER BY sort_order ASC, id ASC").fetchall()]
+    list_map = {int(l["id"]): l for l in lists}
+
+    raw_rems = [dict(r) for r in conn.execute("SELECT * FROM reminders ORDER BY is_completed ASC, due_date ASC, priority DESC, id DESC").fetchall()]
+    items: list[dict[str, Any]] = []
+    tags_set: set[str] = set()
+    completed_7d = 0
+    completed_30d = 0
+    comp_durations_days: list[float] = []
+    active_by_list: dict[str, int] = defaultdict(int)
+    active_by_priority: dict[int, int] = defaultdict(int)
+    total_est_mins_today = 0
+
+    for r in raw_rems:
+        try:
+            subtasks = json.loads(r.get("subtasks_json") or "[]")
+            if not isinstance(subtasks, list):
+                subtasks = []
+        except Exception:
+            subtasks = []
+        st_total = len(subtasks)
+        st_done = sum(1 for st in subtasks if isinstance(st, dict) and st.get("done"))
+        tlist = [t.strip() for t in str(r.get("tags") or "").split(",") if t.strip()]
+        for t in tlist:
+            tags_set.add(t)
+        linfo = list_map.get(int(r["list_id"])) if r.get("list_id") else None
+        due_d = str(r.get("due_date") or "").strip()
+        is_done = bool(r.get("is_completed"))
+        is_overdue = (not is_done) and bool(due_d) and due_d < today_s
+        days_left = (_parse_date(due_d) - today).days if due_d else None
+
+        if is_done:
+            ca = str(r.get("completed_at") or "")[:10]
+            if ca >= minus7_s:
+                completed_7d += 1
+            if ca >= minus30_s:
+                completed_30d += 1
+            if ca and r.get("created_at"):
+                try:
+                    c_dt = _parse_date(str(r["created_at"])[:10])
+                    f_dt = _parse_date(ca)
+                    comp_durations_days.append(max(0.0, float((f_dt - c_dt).days)))
+                except Exception:
+                    pass
+        else:
+            active_by_list[linfo["name"] if linfo else "Inbox"] += 1
+            active_by_priority[int(r.get("priority") or 0)] += 1
+            if due_d and due_d <= today_s:
+                total_est_mins_today += int(r.get("est_minutes") or 0)
+
+        items.append({
+            **r,
+            "source": "reminder",
+            "source_label": linfo["name"] if linfo else "Inbox",
+            "source_icon": linfo["icon"] if linfo else "📥",
+            "source_color": linfo["color_hex"] if linfo else "#3b82f6",
+            "is_external": False,
+            "nav": "reminders",
+            "subtasks": subtasks,
+            "subtasks_total": st_total,
+            "subtasks_done": st_done,
+            "tags_list": tlist,
+            "is_overdue": is_overdue,
+            "days_left": days_left,
+        })
+
+    # External read-only items from every hub module (individually toggleable!)
+    external_items: list[dict[str, Any]] = []
+    source_counts: dict[str, int] = defaultdict(int)
+
+    def _ext(src: str, ext_id: str, title: str, due_date: str, due_time: str = "", subtitle: str = "", color: str = "#60a5fa", icon: str = "📌", priority: int = 1, nav: str = "overview", amount: float | None = None):
+        is_od = bool(due_date) and due_date < today_s
+        dl = (_parse_date(due_date) - today).days if due_date else None
+        source_counts[src] += 1
+        if not toggles.get(src, False):
+            return
+        external_items.append({
+            "id": f"ext-{src}-{ext_id}",
+            "source": src,
+            "source_label": src.replace("_", " ").title(),
+            "source_icon": icon,
+            "source_color": color,
+            "is_external": True,
+            "is_completed": 0,
+            "is_flagged": 1 if is_od or priority >= 3 else 0,
+            "priority": priority,
+            "title": title,
+            "notes": subtitle,
+            "due_date": due_date or "",
+            "due_time": due_time or "",
+            "is_overdue": is_od,
+            "days_left": dl,
+            "nav": nav,
+            "amount": amount,
+            "tags_list": [],
+            "subtasks": [],
+            "subtasks_total": 0,
+            "subtasks_done": 0,
+            "repeat_rule": "",
+        })
+
+    # 1. School Assignments
+    if "assignments" not in disabled:
+        for r in conn.execute("SELECT id, title, course_label, due_date, due_time, priority, status FROM assignments WHERE status != 'done' AND due_date IS NOT NULL AND due_date != ''").fetchall():
+            pr = {"urgent": 4, "high": 3, "medium": 2, "low": 1}.get(str(r["priority"] or "").lower(), 2)
+            _ext("assignments", str(r["id"]), r["title"], r["due_date"], r["due_time"] or "", r["course_label"] or "Assignment", "#a78bfa", "📚", pr, "assignments")
+
+    # 2. Finance Bills & Pay-in-4
+    for r in conn.execute("SELECT id, name, type, next_due_date, monthly_payment, original_amount, installments_total, due_day FROM accounts WHERE is_active=1 AND type IN ('credit_card','pay_in_4','car_loan','student_loan','personal_loan')").fetchall():
+        due_s = str(r["next_due_date"] or "").strip()
+        if not due_s and r["due_day"]:
+            dd = min(int(r["due_day"]), cal_mod.monthrange(today.year, today.month)[1])
+            cand = dt.date(today.year, today.month, dd)
+            if cand < today - dt.timedelta(days=5):
+                mo = today.month + 1
+                yr = today.year + (1 if mo > 12 else 0)
+                mo = 1 if mo > 12 else mo
+                cand = dt.date(yr, mo, min(int(r["due_day"]), cal_mod.monthrange(yr, mo)[1]))
+            due_s = cand.isoformat()
+        if due_s and due_s <= (today + dt.timedelta(days=45)).isoformat():
+            amt = _safe_float(r["monthly_payment"])
+            if amt <= 0 and r["type"] == "pay_in_4" and r["installments_total"]:
+                amt = _safe_float(r["original_amount"]) / max(1, int(r["installments_total"]))
+            _ext("bills", str(r["id"]), f"Pay {r['name']}", due_s, "", f"{r['type'].replace('_', ' ').title()}{f' • ${amt:,.2f}' if amt > 0 else ''}", "#ff5000", "💳", 3, "accounts", amt)
+
+    # 3. Subscriptions & Auto-Pay
+    if "subscriptions" not in disabled:
+        for sb in compute_subscriptions(conn)["subscriptions"]:
+            if sb["status"] in ("active", "trial") and sb.get("days_until") is not None and sb["days_until"] <= 30:
+                _ext("subscriptions", str(sb["id"]), f"{sb['name']} renewal", sb["next_due_date"], "", f"${sb['effective_charge']:,.2f} • {'Auto-pay' if sb['auto_deduct'] else 'Manual'}", "#ec4899", "↻", 2, "subscriptions", sb["effective_charge"])
+
+    # 4. Schedule & Upkeep
+    if "schedule" not in disabled:
+        for u in compute_schedule(conn)["upkeep"]:
+            if u.get("days_left") is not None and u["days_left"] <= 30:
+                _ext("upkeep", str(u["id"]), u["title"], u["next_due_date"], "", u.get("interval_label") or "Recurring upkeep", "#f5b942", "🧹", 3 if u["status"] == "overdue" else 1, "schedule")
+        for ap in conn.execute("SELECT id, title, date, time, location FROM appointments WHERE status='upcoming' AND date >= ? AND date <= ?", (minus7_s, (today + dt.timedelta(days=45)).isoformat())).fetchall():
+            _ext("appointments", str(ap["id"]), ap["title"], ap["date"], ap["time"] or "", ap["location"] or "Appointment", "#14b8a6", "◷", 2, "schedule")
+
+    # 5. Vehicle Maintenance Due Soon / Overdue
+    if "vehicles" not in disabled:
+        for v in compute_vehicles(conn)["vehicles"]:
+            for m in v["maintenance"]:
+                if m["status"] in ("overdue", "due_soon"):
+                    sub = f"{v['name']} • {m['status'].replace('_', ' ').title()}"
+                    due_d = m.get("next_due_date") or today_s
+                    _ext("vehicles", str(m["id"]), f"{v['name']}: {m['title']}", due_d, "", sub, "#f59e0b", "🚗", 3 if m["status"] == "overdue" else 2, "vehicles")
+
+    # 6. Work Shifts (next 14 days)
+    if "work_schedule" not in disabled:
+        for sh in conn.execute("SELECT id, job_name, date, start_time, end_time FROM work_shifts WHERE status='scheduled' AND date >= ? AND date <= ?", (today_s, (today + dt.timedelta(days=14)).isoformat())).fetchall():
+            _ext("shifts", str(sh["id"]), f"Shift: {sh['job_name'] or 'Work'}", sh["date"], sh["start_time"] or "", f"{sh['start_time']}–{sh['end_time']}", "#3b82f6", "💼", 1, "work_schedule")
+
+    # 7. Savings Goals with target date
+    if "goals" not in disabled:
+        for g in conn.execute("SELECT id, name, target_date, target_amount, current_amount FROM goals WHERE target_date IS NOT NULL AND target_date != '' AND current_amount < target_amount").fetchall():
+            _ext("goals", str(g["id"]), f"Goal: {g['name']}", g["target_date"], "", f"${_safe_float(g['current_amount']):,.0f} / ${_safe_float(g['target_amount']):,.0f}", "#22c55e", "◎", 1, "goals")
+
+    # 8. Synced External Calendars (.ics / iCloud / Google)
+    if "calendar" not in disabled:
+        for er in conn.execute("SELECT id, title, start_date, start_time, location, color_hex FROM external_events WHERE start_date >= ? AND start_date <= ? ORDER BY start_date ASC LIMIT 60", (today_s, (today + dt.timedelta(days=30)).isoformat())).fetchall():
+            _ext("calendar", str(er["id"]), er["title"], er["start_date"], er["start_time"] or "", er["location"] or "Synced calendar event", er["color_hex"] or "#38bdf8", "📅", 1, "calendar")
+
+    # 9. Spark Dec 31 Odometer Photo
+    if "spark" not in disabled:
+        srem = _spark_odo_reminder(settings, today)
+        if not srem["is_done"] and srem["is_active_window"]:
+            _ext("spark_odo", str(srem["year"]), srem["title"], srem["due_date"], "", "Annual Schedule C tax mileage proof", "#f5b942", "📸", 4 if srem["days_until"] <= 3 else 3, "spark")
+
+    all_active = [x for x in items if not x["is_completed"]] + external_items
+    smart_counts = {
+        "today": sum(1 for x in all_active if x.get("due_date") and x["due_date"] <= today_s),
+        "overdue": sum(1 for x in all_active if x.get("is_overdue")),
+        "scheduled": sum(1 for x in all_active if x.get("due_date")),
+        "flagged": sum(1 for x in all_active if x.get("is_flagged")),
+        "all": len(all_active),
+        "inbox": sum(1 for x in items if not x["is_completed"] and not x.get("due_date")),
+        "completed": sum(1 for x in items if x["is_completed"]),
+    }
+
+    # Analyst: workload minutes over next 7 days + completion rate
+    upcoming_load = []
+    for i in range(7):
+        d_s = (today + dt.timedelta(days=i)).isoformat()
+        day_label = (today + dt.timedelta(days=i)).strftime("%a %d")
+        cnt = sum(1 for x in all_active if x.get("due_date") == d_s)
+        mins = sum(int(x.get("est_minutes") or 0) for x in items if not x["is_completed"] and x.get("due_date") == d_s)
+        upcoming_load.append({"date": d_s, "label": day_label, "count": cnt, "minutes": mins})
+
+    total_native = len(items)
+    comp_rate = round(sum(1 for x in items if x["is_completed"]) / total_native * 100.0, 1) if total_native else 0.0
+    avg_days_to_done = round(sum(comp_durations_days) / len(comp_durations_days), 1) if comp_durations_days else 0.0
+
+    # Counts per list
+    for l in lists:
+        lid = int(l["id"])
+        l["active_count"] = sum(1 for x in items if not x["is_completed"] and x.get("list_id") == lid)
+
+    return {
+        "today": today_s,
+        "tomorrow": tomorrow_s,
+        "lists": lists,
+        "items": items,
+        "external_items": external_items,
+        "tags": sorted(tags_set),
+        "toggles": toggles,
+        "source_counts": dict(source_counts),
+        "smart_counts": smart_counts,
+        "analyst": {
+            "total_native": total_native,
+            "completed_total": sum(1 for x in items if x["is_completed"]),
+            "completed_7d": completed_7d,
+            "completed_30d": completed_30d,
+            "completion_rate_pct": comp_rate,
+            "avg_days_to_complete": avg_days_to_done,
+            "overdue_count": smart_counts["overdue"],
+            "est_minutes_today": total_est_mins_today,
+            "by_list": dict(active_by_list),
+            "by_priority": {str(k): v for k, v in active_by_priority.items()},
+            "upcoming_7d": upcoming_load,
+        },
+    }
+
+
 def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> dict[str, Any]:
     today = _parse_date(target_date) if target_date else dt.date.today()
     today_s = today.isoformat()
