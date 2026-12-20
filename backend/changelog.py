@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "1.23.F-beta",
+        "date": "2026-12-20",
+        "title": "[BETA] Desktop Notifications, Background Autostart, Reminders Sections & Rollback Warnings",
+        "highlights": [
+            "Added a zero-dependency Desktop Notification System in Settings → Notifications (native notify-send / kdialog on Linux, PowerShell WinRT Toast on Windows, osascript on macOS) with quiet hours, configurable check interval, per-category toggles (Bills & Subs, Assignments, Reminders, Daily Check-In, Spark Dec 31 Odo, Vehicle Maint.), Send Test, Check Now, and session history log.",
+            "Added quiet background polling inside app.py (--no-browser mode) plus toggleable Background Autostart on Linux KDE Plasma / CachyOS (~/.config/autostart/lifeledger-background.desktop) and Windows (Startup/LifeLedger Background.vbs using pythonw).",
+            "Added clean section headers in Reminders (Overdue, Today, Tomorrow, Next 7 Days, Later, No Due Date — or grouped by Priority, Source/List, or Completed).",
+            "Added Rollback Caution warnings & '⚠ Updater' badges when rolling back to a pre-2.0 Beta or early 2.0 'main' commit so you know the built-in updater may be unstable and require a ZIP update or reinstall (data/ stays safe).",
+            "Fixed Reminders crashing with 'Error loading view: title' when vehicle maintenance rows were enabled, and fixed git rollbacks failing on cached backend/__pycache__/*.pyc files.",
+        ],
+    },
+    {
         "version": "1.23.E-beta",
         "date": "2026-12-20",
         "title": "[BETA] Lockdown Ledger (Full-App Encryption) & Tax Center Filing Hub",

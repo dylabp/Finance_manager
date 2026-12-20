@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.23.E-beta"
+APP_VERSION = "1.23.F-beta"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -113,6 +113,17 @@ DEFAULT_SETTINGS = {
     "lockdown_secret_kind": "passphrase",
     "tax_season_flash_enabled": "true",
     "tax_season_force_show": "false",
+    "notif_enabled": "true",
+    "notif_quiet_start": "22:00",
+    "notif_quiet_end": "07:30",
+    "notif_check_interval_mins": "30",
+    "notif_bills": "true",
+    "notif_assignments": "true",
+    "notif_reminders": "true",
+    "notif_checkin": "true",
+    "notif_spark_odo": "true",
+    "notif_vehicles": "true",
+    "notif_sent_keys": "{}",
     "date_format": "YYYY-MM-DD",
     "disabled_sections": "",
     "is_demo_active": "false",

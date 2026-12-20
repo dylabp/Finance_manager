@@ -2320,6 +2320,29 @@ html[data-mode="analyst"] .analyst-compact .card {
   color: var(--text);
 }
 
+.rem-sec-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 12px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.rem-sec-hdr:first-child {
+  border-top: none;
+}
+
+.rem-sec-hdr.overdue { color: var(--red); background: rgba(255, 80, 0, 0.06); }
+.rem-sec-hdr.today { color: var(--green); background: rgba(0, 200, 5, 0.06); }
+.rem-sec-hdr.tomorrow { color: var(--blue); }
+
 /* Daily Check-In orange blink until complete or overridden */
 @keyframes checkinBlinkOrange {
   0%, 100% {

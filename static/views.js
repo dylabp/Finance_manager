@@ -2035,6 +2035,7 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "finance" ? "active" : ""}" data-settings-tab="finance">Finance, Subs &amp; Credit</button>
             <button type="button" class="subtab-btn ${tab === "income" ? "active" : ""}" data-settings-tab="income">Taxes &amp; Work</button>
             <button type="button" class="subtab-btn ${tab === "integrations" ? "active" : ""}" data-settings-tab="integrations">Integrations</button>
+            <button type="button" class="subtab-btn ${tab === "notifications" ? "active" : ""}" data-settings-tab="notifications">Notifications</button>
             <button type="button" class="subtab-btn ${tab === "imports" ? "active" : ""}" data-settings-tab="imports">Imports</button>
             <button type="button" class="subtab-btn ${tab === "vault" ? "active" : ""}" data-settings-tab="vault">Safe &amp; Vault</button>
             <button type="button" class="subtab-btn ${tab === "lockdown" ? "active" : ""}" data-settings-tab="lockdown">Lockdown Ledger</button>
@@ -2043,12 +2044,103 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Data</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.E-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.F-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
         </div>
       </div>
 
       ${
-        tab === "lockdown"
+        tab === "notifications"
+          ? (() => {
+            const ns = (state && state.lastData && state.lastData.notifStatus) || {};
+            const caps = ns.capabilities || {};
+            const auto = ns.autostart || {};
+            const recent = ns.recent || [];
+            return `
+        <div class="grid g-2 mb-16">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">🔔 Desktop Push Notifications <span class="beta-pill">Beta</span></div>
+                <div class="card-subtitle">Native OS alerts via <code>${esc(caps.backend || "detecting…")}</code> (zero external dependencies)</div>
+              </div>
+              <span class="badge ${caps.supported ? "badge-green" : "badge-amber"}">${caps.supported ? "Ready" : "Unavailable"}</span>
+            </div>
+            <form id="notif-settings-form" class="form-grid">
+              <div class="form-field full">
+                <label class="checkbox-row"><input type="checkbox" name="notif_enabled" ${settings.notif_enabled !== "false" ? "checked" : ""} /> Enable desktop push notifications</label>
+              </div>
+              <div class="form-field">
+                <label>Quiet Hours Start</label>
+                <input type="time" name="notif_quiet_start" value="${esc(settings.notif_quiet_start || "22:00")}" />
+              </div>
+              <div class="form-field">
+                <label>Quiet Hours End</label>
+                <input type="time" name="notif_quiet_end" value="${esc(settings.notif_quiet_end || "07:30")}" />
+              </div>
+              <div class="form-field full">
+                <label>Check Interval</label>
+                <select name="notif_check_interval_mins">
+                  ${[["15", "Every 15 minutes"], ["30", "Every 30 minutes"], ["60", "Every hour"], ["120", "Every 2 hours"]].map(([v, l]) => `<option value="${v}" ${String(settings.notif_check_interval_mins || "30") === v ? "selected" : ""}>${l}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-field full" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">
+                <label class="checkbox-row"><input type="checkbox" name="notif_bills" ${settings.notif_bills !== "false" ? "checked" : ""} /> Bills &amp; Subs Due</label>
+                <label class="checkbox-row"><input type="checkbox" name="notif_assignments" ${settings.notif_assignments !== "false" ? "checked" : ""} /> Assignments Due</label>
+                <label class="checkbox-row"><input type="checkbox" name="notif_reminders" ${settings.notif_reminders !== "false" ? "checked" : ""} /> Reminders Due</label>
+                <label class="checkbox-row"><input type="checkbox" name="notif_checkin" ${settings.notif_checkin !== "false" ? "checked" : ""} /> Daily Check-In</label>
+                <label class="checkbox-row"><input type="checkbox" name="notif_spark_odo" ${settings.notif_spark_odo !== "false" ? "checked" : ""} /> Spark Dec 31 Odo</label>
+                <label class="checkbox-row"><input type="checkbox" name="notif_vehicles" ${settings.notif_vehicles !== "false" ? "checked" : ""} /> Vehicle Maint.</label>
+              </div>
+              <div class="form-field full" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px">
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-notif-test">🔔 Send Test</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-notif-check">↻ Check Now</button>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Save Notification Settings</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Background Service &amp; Autostart</div>
+                <div class="card-subtitle">Start silently on login (KDE Plasma / CachyOS &amp; Windows) so notifications &amp; auto-backups run even with the window closed</div>
+              </div>
+              <span class="badge ${auto.enabled ? "badge-green" : "badge-neutral"}">${auto.enabled ? "Enabled" : "Disabled"}</span>
+            </div>
+            <div class="list-row"><span class="secondary">Platform</span><strong>${esc(auto.platform || "")}</strong></div>
+            <div class="list-row"><span class="secondary">Autostart Entry</span><code style="font-size:10.5px;word-break:break-all">${esc(auto.path || "—")}</code></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+              <button type="button" class="btn ${auto.enabled ? "btn-danger" : "btn-primary"} btn-sm" id="btn-toggle-autostart" data-next-autostart="${auto.enabled ? "false" : "true"}">
+                ${auto.enabled ? "Disable Background Autostart" : "Enable Background Autostart"}
+              </button>
+            </div>
+            <div class="muted mt-12" style="font-size:11.5px;line-height:1.5">
+              • Runs <code>python3 app.py --no-browser</code> silently on login (on Windows uses <code>pythonw</code> with zero popup console).<br/>
+              • Opening the normal Desktop shortcut simply attaches straight to the already-running background server.
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Recent Notification History (Session)</div></div>
+          ${recent.length
+            ? recent.map((n) => `<div class="list-row">
+                <div>
+                  <div class="list-title">${esc(n.title)}</div>
+                  <div class="list-sub">${esc(n.body)}</div>
+                </div>
+                <div style="text-align:right;white-space:nowrap">
+                  <span class="badge ${n.delivered === "yes" ? "badge-green" : "badge-amber"}" style="font-size:10px">${n.delivered === "yes" ? "Sent" : "Logged"}</span>
+                  <div class="muted num" style="font-size:10px;margin-top:2px">${esc(n.ts.slice(11, 19))}</div>
+                </div>
+              </div>`).join("")
+            : `<div class="muted" style="font-size:12px;padding:10px 0">No notifications sent in this session yet. Click <strong>🔔 Send Test</strong> above to verify!</div>`}
+        </div>
+        `;
+          })()
+          : tab === "lockdown"
           ? (() => {
             const ld = (state && state.lastData && state.lastData.lockdown) || {};
             const groups = ld.groups || {
@@ -2275,22 +2367,29 @@ window.PulseViews = (function () {
                 </div>
 
                 ${commits.length ? `
+                  <div class="vault-security-banner warn" style="margin-top:0;margin-bottom:8px">
+                    <span>⚠️</span>
+                    <div><strong>Rollback Caution:</strong> Rolling back to any <strong>pre-2.0 Beta</strong> or early <strong>2.0 on <code>main</code></strong> commit may leave the built-in updater unstable and could require a <code>lifeledger-portable.zip</code> update or complete reinstall to recover. Your <code>data/</code> folder and backups always stay safe.</div>
+                  </div>
                   <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px">Commit History &amp; Rollback (auto-backs up before backtracking)</div>
                   <div class="table-wrap" style="max-height:280px;overflow:auto;border:1px solid var(--border-subtle);border-radius:10px">
                     <table>
                       <thead><tr><th>Commit</th><th>Message</th><th>Date</th><th class="right">Action</th></tr></thead>
                       <tbody>
-                        ${commits.map((cm) => `<tr>
+                        ${commits.map((cm) => {
+                          const isPre20OrMain = /(?:^|[\s(\[])v?1\.\d+/i.test(cm.subject) || /(?:^|[\s(\[])v?2\.0(?:\.|\b|$)/i.test(cm.subject) || /\bmain\b/i.test(cm.refs || "");
+                          return `<tr>
                           <td style="white-space:nowrap"><code>${esc(cm.short)}</code> ${cm.is_head ? `<span class="badge badge-green" style="font-size:9px">HEAD</span>` : ""}</td>
                           <td>
-                            <div style="font-weight:600;font-size:12.5px">${esc(cm.subject)}</div>
+                            <div style="font-weight:600;font-size:12.5px">${esc(cm.subject)} ${!cm.is_head && isPre20OrMain ? `<span class="badge badge-amber" style="font-size:9px;margin-left:3px" title="Pre-2.0 Beta or 2.0 main commit — updater may be unstable after rollback">⚠ Updater</span>` : ""}</div>
                             ${cm.refs ? `<div class="muted" style="font-size:10.5px">${esc(cm.refs)}</div>` : ""}
                           </td>
                           <td class="muted num" style="font-size:11px;white-space:nowrap">${esc(cm.date)}</td>
                           <td class="right">
-                            ${cm.is_head ? `<span class="muted" style="font-size:11px">Current</span>` : `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-git-rollback="${esc(cm.sha)}" data-git-short="${esc(cm.short)}">↩ Rollback</button>`}
+                            ${cm.is_head ? `<span class="muted" style="font-size:11px">Current</span>` : `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-git-rollback="${esc(cm.sha)}" data-git-short="${esc(cm.short)}" data-git-warn="${isPre20OrMain ? "1" : "0"}">↩ Rollback</button>`}
                           </td>
-                        </tr>`).join("")}
+                        </tr>`;
+                        }).join("")}
                       </tbody>
                     </table>
                   </div>
@@ -2985,7 +3084,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.E-beta")} (schema v${esc(diag.schema_version || 16)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.F-beta")} (schema v${esc(diag.schema_version || 16)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -7788,7 +7887,37 @@ window.PulseViews = (function () {
 
           <div class="card" style="padding:0;overflow:hidden">
             ${filtered.length
-              ? filtered.map(renderRow).join("")
+              ? (() => {
+                const groups = [];
+                const map = new Map();
+                const pushTo = (key, label, cls, item) => {
+                  if (!map.has(key)) { const g = { key, label, cls, items: [] }; map.set(key, g); groups.push(g); }
+                  map.get(key).items.push(item);
+                };
+                filtered.forEach((it) => {
+                  if (smart === "completed") {
+                    pushTo("done", "Completed", "", it);
+                  } else if (sortBy === "priority") {
+                    const pr = Number(it.priority) || 0;
+                    const labels = { 4: ["urgent", "Urgent", "overdue"], 3: ["high", "High Priority", ""], 2: ["med", "Medium Priority", ""], 1: ["low", "Low Priority", ""], 0: ["none", "No Priority", ""] };
+                    const [k, l, c] = labels[pr] || labels[0];
+                    pushTo(k, l, c, it);
+                  } else if (sortBy === "list") {
+                    const lbl = it.source_label || "Inbox";
+                    pushTo(lbl, `${it.source_icon || ""} ${lbl}`.trim(), "", it);
+                  } else {
+                    if (!it.due_date) pushTo("nodue", "No Due Date", "", it);
+                    else if (it.is_overdue) pushTo("overdue", "Overdue", "overdue", it);
+                    else if (it.due_date === data.today) pushTo("today", "Today", "today", it);
+                    else if (it.due_date === data.tomorrow) pushTo("tomorrow", "Tomorrow", "tomorrow", it);
+                    else if (it.days_left !== null && it.days_left <= 7) pushTo("week", "Next 7 Days", "", it);
+                    else pushTo("later", "Later", "", it);
+                  }
+                });
+                const order = { overdue: 0, today: 1, tomorrow: 2, week: 3, later: 4, nodue: 5, urgent: 0, high: 1, med: 2, low: 3, none: 4 };
+                groups.sort((a, b) => (order[a.key] ?? 50) - (order[b.key] ?? 50) || a.label.localeCompare(b.label));
+                return groups.map((g) => `<div class="rem-sec-hdr ${g.cls}"><span>${esc(g.label)}</span><span class="num">${g.items.length}</span></div>${g.items.map(renderRow).join("")}`).join("");
+              })()
               : `<div class="empty-state" style="padding:36px 16px">No reminders in this view. Use the quick-add bar above or toggle Hub Sources on the left.</div>`}
           </div>
         </div>

@@ -100,7 +100,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger update from v1.0.0 to Beta 1.23.E"],
+    changelog: ["Changelog", () => "Every LifeLedger update from v1.0.0 to Beta 1.23.F"],
   };
 
   async function api(url, opts = {}) {
@@ -411,7 +411,7 @@
           content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
           bindSettingsEvents();
         }
-        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, ldRes] = await Promise.all([
+        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, ldRes, notifRes] = await Promise.all([
           api("/api/settings"),
           api("/api/rules"),
           api("/api/budgets"),
@@ -421,10 +421,12 @@
           api("/api/backups").catch(() => null),
           api("/api/updates/git-status").catch(() => null),
           api("/api/lockdown/status").catch(() => null),
+          api("/api/notifications/status").catch(() => null),
         ]);
         if (backupsRes) state.lastData.backups = backupsRes;
         if (gitRes) state.lastData.gitStatus = gitRes;
         if (ldRes) state.lastData.lockdown = ldRes;
+        if (notifRes) state.lastData.notifStatus = notifRes;
         const categoryObjs = (catsRes && catsRes.categories) || [];
         state.meta.settings = settings;
         state.meta.categories = categoryObjs.map((c) => c.name);
@@ -5652,7 +5654,10 @@
         const sha = btn.dataset.gitRollback;
         const shortSha = btn.dataset.gitShort || sha.slice(0, 7);
         const isDirty = Boolean(state.lastData.gitStatus && state.lastData.gitStatus.dirty);
-        if (!confirm(`Backtrack app code to commit ${shortSha}?\n\n${isDirty ? "Local code differences detected — they will be reset cleanly.\n" : ""}An automatic safety backup will be saved first and your data/ folder stays untouched.`)) return;
+        const warnPrefix = btn.dataset.gitWarn === "1"
+          ? "⚠️ ROLLBACK WARNING: Rolling back to a pre-2.0 Beta or early 2.0 'main' commit may make the built-in updater unstable and require a lifeledger-portable.zip update or complete reinstall to recover. Your data/ folder and backups remain safe.\n\n"
+          : "";
+        if (!confirm(`${warnPrefix}Backtrack app code to commit ${shortSha}?\n\n${isDirty ? "Local code differences detected — they will be reset cleanly.\n" : ""}An automatic safety backup will be saved first and your data/ folder stays untouched.`)) return;
         btn.disabled = true;
         btn.textContent = "Rolling back...";
         try {
@@ -5668,6 +5673,89 @@
         }
       };
     });
+
+    const notifForm = document.getElementById("notif-settings-form");
+    if (notifForm) {
+      notifForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const els = e.target.elements;
+        const payload = {
+          notif_enabled: els.notif_enabled?.checked ? "true" : "false",
+          notif_bills: els.notif_bills?.checked ? "true" : "false",
+          notif_assignments: els.notif_assignments?.checked ? "true" : "false",
+          notif_reminders: els.notif_reminders?.checked ? "true" : "false",
+          notif_checkin: els.notif_checkin?.checked ? "true" : "false",
+          notif_spark_odo: els.notif_spark_odo?.checked ? "true" : "false",
+          notif_vehicles: els.notif_vehicles?.checked ? "true" : "false",
+          notif_quiet_start: els.notif_quiet_start?.value || "22:00",
+          notif_quiet_end: els.notif_quiet_end?.value || "07:30",
+          notif_check_interval_mins: els.notif_check_interval_mins?.value || "30",
+        };
+        try {
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(payload) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          toast("Notification settings saved!");
+          rerenderSettingsCached();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+
+    const notifTestBtn = document.getElementById("btn-notif-test");
+    if (notifTestBtn) {
+      notifTestBtn.onclick = async () => {
+        notifTestBtn.disabled = true;
+        try {
+          const res = await api("/api/notifications/test", { method: "POST", body: "{}" });
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          rerenderSettingsCached();
+          if (res.ok) toast(`Test notification sent via ${res.method || "OS"}!`);
+          else toast(res.error || `Notification logged (backend: ${res.method || "unavailable"}).`, true);
+        } catch (err) {
+          toast(err.message, true);
+        } finally {
+          notifTestBtn.disabled = false;
+        }
+      };
+    }
+
+    const notifCheckBtn = document.getElementById("btn-notif-check");
+    if (notifCheckBtn) {
+      notifCheckBtn.onclick = async () => {
+        notifCheckBtn.disabled = true;
+        try {
+          const res = await api("/api/notifications/check-now", { method: "POST", body: "{}" });
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          rerenderSettingsCached();
+          const sentCount = typeof res.sent === "number" ? res.sent : (Array.isArray(res.sent) ? res.sent.length : 0);
+          toast(res.message || `Checked notifications — ${sentCount} alert${sentCount === 1 ? "" : "s"} sent.`);
+        } catch (err) {
+          toast(err.message, true);
+        } finally {
+          notifCheckBtn.disabled = false;
+        }
+      };
+    }
+
+    const autostartBtn = document.getElementById("btn-toggle-autostart");
+    if (autostartBtn) {
+      autostartBtn.onclick = async () => {
+        const nextEnabled = autostartBtn.dataset.nextAutostart === "true";
+        autostartBtn.disabled = true;
+        try {
+          const res = await api("/api/system/autostart", { method: "POST", body: JSON.stringify({ enabled: nextEnabled }) });
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          rerenderSettingsCached();
+          toast(res.message || (nextEnabled ? "Background autostart enabled!" : "Background autostart disabled."));
+        } catch (err) {
+          toast(err.message, true);
+        } finally {
+          autostartBtn.disabled = false;
+        }
+      };
+    }
 
     const resetSetBtn = document.getElementById("btn-reset-settings");
     if (resetSetBtn) {
