@@ -2327,15 +2327,25 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
     total_disc_aces = 0
     weights = []
 
+    valid_overrides = {"Overstable", "Stable / Neutral", "Understable"}
     for d in discs:
         net_stab = _safe_float(d["turn"]) + _safe_float(d["fade"])
         if net_stab >= 2.0:
-            stab = "Overstable"
+            auto_stab = "Overstable"
         elif net_stab <= -0.5:
-            stab = "Understable"
+            auto_stab = "Understable"
         else:
-            stab = "Stable / Neutral"
+            auto_stab = "Stable / Neutral"
+        ov = (d.get("stability_override") or "").strip()
+        if ov in valid_overrides:
+            stab = ov
+            is_ov = True
+        else:
+            stab = auto_stab
+            is_ov = False
+        d["auto_stability"] = auto_stab
         d["stability"] = stab
+        d["stability_is_override"] = is_ov
         d["net_stability"] = round(net_stab, 1)
         total_disc_aces += int(d.get("aces") or 0)
         if d["status"] == "in_bag":
@@ -2444,11 +2454,175 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
         for k, v in sorted(cat_counts.items(), key=lambda kv: -kv[1])
     ]
 
+    # Disc Golf Personal Bests (auto-calculated + manual overrides)
+    dg_auto: dict[str, dict[str, Any] | None] = {
+        "best_18": None,
+        "best_to_par": None,
+        "best_9": None,
+        "best_front9": None,
+        "best_back9": None,
+        "most_birdies": None,
+        "most_aces_round": None,
+        "career_aces": None,
+        "bogey_free_streak": None,
+        "lowest_ob_18": None,
+        "best_par_or_better_pct": None,
+        "biggest_win_margin": None,
+    }
+    def _fmt_par(v: int) -> str:
+        return "E" if v == 0 else (f"+{v}" if v > 0 else str(v))
+
+    for rd in rounds:
+        sc_list = rd.get("scores") or []
+        me = next((x for x in sc_list if x["is_me"]), sc_list[0] if sc_list else None)
+        if not me:
+            continue
+        hc = int(rd.get("holes_count") or 18)
+        tot = int(me["total_score"])
+        tp = int(me["to_par"])
+        birds = int(me.get("birdies") or 0)
+        aces_r = int(me.get("aces") or 0)
+        obs = int(me.get("ob_strokes") or 0)
+        cname = rd["course_name"]
+        rdate = rd["date"]
+
+        if hc >= 18 and (dg_auto["best_18"] is None or tot < dg_auto["best_18"]["value"]):
+            dg_auto["best_18"] = {"value": tot, "label": f"{tot} ({_fmt_par(tp)})", "date": rdate, "title": cname, "round_id": rd["id"]}
+        if dg_auto["best_to_par"] is None or tp < dg_auto["best_to_par"]["value"]:
+            dg_auto["best_to_par"] = {"value": tp, "label": f"{_fmt_par(tp)} ({tot})", "date": rdate, "title": f"{cname} ({hc}h)", "round_id": rd["id"]}
+        if hc <= 9 and (dg_auto["best_9"] is None or tot < dg_auto["best_9"]["value"]):
+            dg_auto["best_9"] = {"value": tot, "label": f"{tot} ({_fmt_par(tp)})", "date": rdate, "title": cname, "round_id": rd["id"]}
+        if birds > 0 and (dg_auto["most_birdies"] is None or birds > dg_auto["most_birdies"]["value"]):
+            dg_auto["most_birdies"] = {"value": birds, "label": f"{birds} birdies", "date": rdate, "title": cname, "round_id": rd["id"]}
+        if aces_r > 0 and (dg_auto["most_aces_round"] is None or aces_r > dg_auto["most_aces_round"]["value"]):
+            dg_auto["most_aces_round"] = {"value": aces_r, "label": f"{aces_r} ace{'s' if aces_r != 1 else ''}", "date": rdate, "title": cname, "round_id": rd["id"]}
+        if hc >= 18 and (dg_auto["lowest_ob_18"] is None or obs < dg_auto["lowest_ob_18"]["value"]):
+            dg_auto["lowest_ob_18"] = {"value": obs, "label": f"{obs} OB", "date": rdate, "title": cname, "round_id": rd["id"]}
+
+        # Multi-player win margin
+        if len(sc_list) > 1:
+            others = [int(x["total_score"]) for x in sc_list if x is not me]
+            if others:
+                margin = min(others) - tot
+                if margin > 0 and (dg_auto["biggest_win_margin"] is None or margin > dg_auto["biggest_win_margin"]["value"]):
+                    dg_auto["biggest_win_margin"] = {"value": margin, "label": f"+{margin} strokes", "date": rdate, "title": cname, "round_id": rd["id"]}
+
+        # Hole-by-hole derived PBs
+        raw_hs = (me.get("hole_scores") or "").strip()
+        if raw_hs:
+            hs_vals = [int(x.strip()) for x in raw_hs.split(",") if x.strip().isdigit() and int(x.strip()) > 0]
+            raw_ps = (rd.get("hole_pars") or "").strip()
+            ps_vals = [int(x.strip()) for x in raw_ps.split(",") if x.strip().isdigit() and int(x.strip()) > 0] if raw_ps else []
+            par_of = lambda idx: ps_vals[idx] if idx < len(ps_vals) else 3
+            if len(hs_vals) >= 9:
+                f9 = sum(hs_vals[:9])
+                f9p = f9 - sum(par_of(i) for i in range(9))
+                if dg_auto["best_front9"] is None or f9 < dg_auto["best_front9"]["value"]:
+                    dg_auto["best_front9"] = {"value": f9, "label": f"{f9} ({_fmt_par(f9p)})", "date": rdate, "title": cname, "round_id": rd["id"]}
+            if len(hs_vals) >= 18:
+                b9 = sum(hs_vals[9:18])
+                b9p = b9 - sum(par_of(i) for i in range(9, 18))
+                if dg_auto["best_back9"] is None or b9 < dg_auto["best_back9"]["value"]:
+                    dg_auto["best_back9"] = {"value": b9, "label": f"{b9} ({_fmt_par(b9p)})", "date": rdate, "title": cname, "round_id": rd["id"]}
+            if hs_vals:
+                cur_bf = max_bf = par_or_better = 0
+                for idx, v in enumerate(hs_vals):
+                    if v <= par_of(idx):
+                        cur_bf += 1
+                        par_or_better += 1
+                        max_bf = max(max_bf, cur_bf)
+                    else:
+                        cur_bf = 0
+                if max_bf > 0 and (dg_auto["bogey_free_streak"] is None or max_bf > dg_auto["bogey_free_streak"]["value"]):
+                    dg_auto["bogey_free_streak"] = {"value": max_bf, "label": f"{max_bf} holes", "date": rdate, "title": cname, "round_id": rd["id"]}
+                pob_pct = round(par_or_better / len(hs_vals) * 100.0, 1)
+                if dg_auto["best_par_or_better_pct"] is None or pob_pct > dg_auto["best_par_or_better_pct"]["value"]:
+                    dg_auto["best_par_or_better_pct"] = {"value": pob_pct, "label": f"{pob_pct}%", "date": rdate, "title": cname, "round_id": rd["id"]}
+        elif hc > 0:
+            pob_cnt = int(me.get("aces") or 0) + int(me.get("birdies") or 0) + int(me.get("pars") or 0)
+            if pob_cnt > 0:
+                pob_pct = round(min(100.0, pob_cnt / hc * 100.0), 1)
+                if dg_auto["best_par_or_better_pct"] is None or pob_pct > dg_auto["best_par_or_better_pct"]["value"]:
+                    dg_auto["best_par_or_better_pct"] = {"value": pob_pct, "label": f"{pob_pct}%", "date": rdate, "title": cname, "round_id": rd["id"]}
+
+    career_aces_val = max(total_aces, total_disc_aces)
+    if career_aces_val > 0:
+        dg_auto["career_aces"] = {"value": career_aces_val, "label": f"{career_aces_val} ace{'s' if career_aces_val != 1 else ''}", "date": "", "title": "All Rounds / Bag"}
+
+    dg_ov_rows = [dict(r) for r in conn.execute("SELECT * FROM personal_best_overrides WHERE domain='disc_golf'").fetchall()]
+    dg_ov_map = {r["metric_key"]: r for r in dg_ov_rows}
+
+    dg_pb_defs = [
+        ("best_18", "Best 18-Hole Score", "scoring"),
+        ("best_to_par", "Best Round vs. Par", "scoring"),
+        ("best_9", "Best 9-Hole Round", "scoring"),
+        ("best_front9", "Best Front 9", "holes"),
+        ("best_back9", "Best Back 9", "holes"),
+        ("most_birdies", "Most Birdies (Round)", "scoring"),
+        ("most_aces_round", "Most Aces (Round)", "scoring"),
+        ("career_aces", "Career Aces", "career"),
+        ("bogey_free_streak", "Bogey-Free Streak", "holes"),
+        ("best_par_or_better_pct", "Best Par or Better %", "scoring"),
+        ("lowest_ob_18", "Fewest OBs (18 Holes)", "scoring"),
+        ("biggest_win_margin", "Biggest Win Margin", "career"),
+    ]
+    personal_bests = []
+    for key, label, grp in dg_pb_defs:
+        auto_item = dg_auto.get(key)
+        ov = dg_ov_map.get(key)
+        if ov:
+            personal_bests.append({
+                "key": key, "label": label, "group": grp,
+                "display_value": ov["display_value"],
+                "value": ov["value_num"],
+                "date": ov.get("date") or "",
+                "title": ov.get("title") or "Manual override",
+                "notes": ov.get("notes") or "",
+                "is_override": True,
+                "override_id": ov["id"],
+                "auto_label": auto_item["label"] if auto_item else "",
+                "round_id": auto_item.get("round_id") if auto_item else None,
+            })
+        elif auto_item:
+            personal_bests.append({
+                "key": key, "label": label, "group": grp,
+                "display_value": auto_item["label"],
+                "value": auto_item["value"],
+                "date": auto_item.get("date") or "",
+                "title": auto_item.get("title") or "",
+                "notes": "",
+                "is_override": False,
+                "override_id": None,
+                "auto_label": auto_item["label"],
+                "round_id": auto_item.get("round_id"),
+            })
+        else:
+            personal_bests.append({
+                "key": key, "label": label, "group": grp,
+                "display_value": "",
+                "value": None, "date": "", "title": "", "notes": "",
+                "is_override": False, "override_id": None, "auto_label": "", "round_id": None,
+            })
+
+    course_bests = []
+    for cname, cm in course_map.items():
+        course_bests.append({
+            "course": cname,
+            "rounds": cm["rounds"],
+            "best_score": min(cm["scores"]),
+            "best_to_par": min(cm["to_pars"]),
+            "avg_score": round(sum(cm["scores"]) / len(cm["scores"]), 1),
+            "avg_to_par": round(sum(cm["to_pars"]) / len(cm["to_pars"]), 1),
+        })
+    course_bests.sort(key=lambda x: (x["best_to_par"], x["best_score"]))
+
     return {
         "discs": discs,
         "rounds": rounds,
         "trend": trend,
         "courses": courses,
+        "course_bests": course_bests,
+        "personal_bests": personal_bests,
         "leaderboard": leaderboard,
         "bag_analytics": {
             "in_bag_count": len(in_bag),
@@ -2622,14 +2796,90 @@ def compute_running(conn: sqlite3.Connection, weekly_weeks: int = 12) -> dict[st
     type_counts: dict[str, int] = defaultdict(int)
     active_weeks: set[str] = set()
 
-    # PR trackers
+    # PR trackers (18 distances + 6 volume/effort PBs)
+    RUN_PB_DISTS = [
+        ("400m", "400m", 0.248548, "speed"),
+        ("800m", "800m", 0.497097, "speed"),
+        ("1k", "1K", 0.621371, "speed"),
+        ("1500m", "1,500m", 0.932057, "speed"),
+        ("1mi", "1 Mile", 1.0, "speed"),
+        ("2k", "2K", 1.24274, "middle"),
+        ("3k", "3K", 1.86411, "middle"),
+        ("2mi", "2 Mile", 2.0, "middle"),
+        ("5k", "5K", 3.10686, "distance"),
+        ("4mi", "4 Mile", 4.0, "distance"),
+        ("5mi", "5 Mile", 5.0, "distance"),
+        ("10k", "10K", 6.21371, "distance"),
+        ("15k", "15K", 9.32057, "distance"),
+        ("10mi", "10 Mile", 10.0, "distance"),
+        ("half", "Half Marathon", 13.1094, "endurance"),
+        ("20mi", "20 Mile", 20.0, "endurance"),
+        ("marathon", "Marathon", 26.2188, "endurance"),
+        ("50k", "50K", 31.0686, "endurance"),
+    ]
+    dist_pbs: dict[str, dict[str, Any] | None] = {k: None for k, _, _, _ in RUN_PB_DISTS}
     best_1mi: dict[str, Any] | None = None
     best_5k: dict[str, Any] | None = None
     best_10k: dict[str, Any] | None = None
     best_half: dict[str, Any] | None = None
     longest_run: dict[str, Any] | None = None
+    longest_dur: dict[str, Any] | None = None
     most_elev: dict[str, Any] | None = None
     fastest_avg: dict[str, Any] | None = None
+
+    def _consider_pb(key: str, sec: float, r_date: str, r_title: str, r_id: int, exact: bool = False) -> None:
+        if sec <= 0:
+            return
+        cur = dist_pbs.get(key)
+        if cur is None or sec < cur["value"]:
+            dist_pbs[key] = {
+                "value": round(sec, 1),
+                "label": _fmt_duration(sec),
+                "date": r_date,
+                "title": r_title,
+                "run_id": r_id,
+                "source_kind": "exact" if exact else "est",
+            }
+
+    def _track_best_segment(track_pts: list[Any], target_mi: float, fallback_pace: float) -> float | None:
+        if len(track_pts) < 3 or target_mi <= 0:
+            return None
+        cd: list[float] = [0.0]
+        ct: list[float] = [0.0]
+        prev_d = _safe_float(track_pts[0][3] if len(track_pts[0]) > 3 else 0.0)
+        for pt in track_pts[1:]:
+            if not isinstance(pt, list) or len(pt) < 4:
+                continue
+            d_now = _safe_float(pt[3], prev_d)
+            dd = d_now - prev_d
+            if dd <= 0:
+                continue
+            inst_p = _safe_float(pt[5] if len(pt) > 5 else 0.0)
+            seg_p = inst_p if 180.0 <= inst_p <= 1500.0 else fallback_pace
+            if seg_p <= 0:
+                return None
+            cd.append(cd[-1] + dd)
+            ct.append(ct[-1] + dd * seg_p)
+            prev_d = d_now
+        if cd[-1] < target_mi:
+            return None
+        best_t: float | None = None
+        j = 0
+        for i in range(len(cd)):
+            need = cd[i] + target_mi
+            while j < len(cd) and cd[j] < need:
+                j += 1
+            if j >= len(cd):
+                break
+            if j > 0 and cd[j] > cd[j - 1]:
+                frac = (need - cd[j - 1]) / (cd[j] - cd[j - 1])
+                t_end = ct[j - 1] + frac * (ct[j] - ct[j - 1])
+            else:
+                t_end = ct[j]
+            seg_t = t_end - ct[i]
+            if seg_t > 0 and (best_t is None or seg_t < best_t):
+                best_t = seg_t
+        return best_t
 
     runs: list[dict[str, Any]] = []
     for r in runs_raw:
@@ -2694,32 +2944,38 @@ def compute_running(conn: sqlite3.Connection, weekly_weeks: int = 12) -> dict[st
         # PR updates
         if longest_run is None or dist > longest_run["value"]:
             longest_run = {"value": dist, "label": f"{dist:.2f} mi", "date": r["date"], "title": r["title"], "run_id": r["id"]}
+        if dur > 0 and (longest_dur is None or dur > longest_dur["value"]):
+            longest_dur = {"value": dur, "label": _fmt_duration(dur), "date": r["date"], "title": r["title"], "run_id": r["id"]}
         if elev > 0 and (most_elev is None or elev > most_elev["value"]):
             most_elev = {"value": elev, "label": f"{int(elev):,} ft", "date": r["date"], "title": r["title"], "run_id": r["id"]}
         if dist >= 1.0 and pace > 0 and (fastest_avg is None or pace < fastest_avg["value"]):
             fastest_avg = {"value": pace, "label": _fmt_pace(pace), "date": r["date"], "title": r["title"], "run_id": r["id"]}
 
-        # Best 1-mile split (or ~1mi run)
+        # Best 1-mile split
         for sp in splits:
             if _safe_float(sp.get("distance_mi")) >= 0.99 and _safe_float(sp.get("pace_sec")) > 0:
                 sp_sec = float(sp["pace_sec"])
-                if best_1mi is None or sp_sec < best_1mi["value"]:
-                    best_1mi = {"value": sp_sec, "label": _fmt_duration(sp_sec), "date": r["date"], "title": f"{r['title']} (Mi {sp.get('mile', 1)})", "run_id": r["id"]}
-        if 0.98 <= dist <= 1.25 and pace > 0 and (best_1mi is None or pace < best_1mi["value"]):
-            best_1mi = {"value": pace, "label": _fmt_duration(pace), "date": r["date"], "title": r["title"], "run_id": r["id"]}
+                _consider_pb("1mi", sp_sec, r["date"], f"{r['title']} (Mi {sp.get('mile', 1)})", r["id"], exact=True)
 
-        if dist >= 3.05 and pace > 0:
-            est_5k = pace * 3.10686
-            if best_5k is None or est_5k < best_5k["value"]:
-                best_5k = {"value": est_5k, "label": _fmt_duration(est_5k), "date": r["date"], "title": r["title"], "run_id": r["id"]}
-        if dist >= 6.15 and pace > 0:
-            est_10k = pace * 6.21371
-            if best_10k is None or est_10k < best_10k["value"]:
-                best_10k = {"value": est_10k, "label": _fmt_duration(est_10k), "date": r["date"], "title": r["title"], "run_id": r["id"]}
-        if dist >= 13.0 and pace > 0:
-            est_hm = pace * 13.1094
-            if best_half is None or est_hm < best_half["value"]:
-                best_half = {"value": est_hm, "label": _fmt_duration(est_hm), "date": r["date"], "title": r["title"], "run_id": r["id"]}
+        # Sliding-window track segment detection + exact race distance checks for all 18 distances
+        has_trk = len(track) >= 4
+        for pkey, _, tmi, _ in RUN_PB_DISTS:
+            if pace <= 0:
+                continue
+            if 0.97 * tmi <= dist <= 1.04 * tmi and dur > 0:
+                adj = dur * (tmi / dist)
+                _consider_pb(pkey, adj, r["date"], r["title"], r["id"], exact=True)
+            elif dist >= tmi:
+                seg_t = _track_best_segment(track, tmi, pace) if has_trk else None
+                if seg_t is not None:
+                    _consider_pb(pkey, seg_t, r["date"], f"{r['title']} (GPS segment)", r["id"], exact=False)
+                elif tmi >= 0.98:
+                    _consider_pb(pkey, pace * tmi, r["date"], f"{r['title']} (est.)", r["id"], exact=False)
+
+        best_1mi = dist_pbs.get("1mi")
+        best_5k = dist_pbs.get("5k")
+        best_10k = dist_pbs.get("10k")
+        best_half = dist_pbs.get("half")
 
         r_out = dict(r)
         r_out.update({
@@ -2881,6 +3137,85 @@ def compute_running(conn: sqlite3.Connection, weekly_weeks: int = 12) -> dict[st
     prev_4w = sum(weekly_miles_map.get((this_monday - dt.timedelta(days=7 * i)).isoformat(), 0.0) for i in range(4, 8))
     vol_delta_pct = round(((last_4w - prev_4w) / prev_4w) * 100.0, 1) if prev_4w > 0 else 0.0
 
+    # Highest weekly & monthly mileage PBs
+    best_week = None
+    if weekly_miles_map:
+        wk_k, wk_v = max(weekly_miles_map.items(), key=lambda kv: kv[1])
+        if wk_v > 0:
+            best_week = {"value": round(wk_v, 1), "label": f"{wk_v:.1f} mi", "date": wk_k, "title": f"Week of {wk_k}", "run_id": None}
+    best_month = None
+    if monthly_miles_map:
+        mo_k, mo_v = max(monthly_miles_map.items(), key=lambda kv: kv[1])
+        if mo_v > 0:
+            best_month = {"value": round(mo_v, 1), "label": f"{mo_v:.1f} mi", "date": mo_k, "title": f"Month {mo_k}", "run_id": None}
+
+    run_ov_rows = [dict(r) for r in conn.execute("SELECT * FROM personal_best_overrides WHERE domain='running'").fetchall()]
+    run_ov_map = {r["metric_key"]: r for r in run_ov_rows}
+
+    def _build_run_pb(key: str, label: str, group: str, auto_item: dict[str, Any] | None, target_mi: float | None = None) -> dict[str, Any]:
+        ov = run_ov_map.get(key)
+        if ov:
+            pace_str = ""
+            if target_mi and ov.get("value_num") and float(ov["value_num"]) > 0:
+                pace_str = _fmt_pace(float(ov["value_num"]) / target_mi)
+            return {
+                "key": key, "label": label, "group": group, "target_mi": target_mi,
+                "display_value": ov["display_value"],
+                "value": ov["value_num"],
+                "pace_str": pace_str,
+                "date": ov.get("date") or "",
+                "title": ov.get("title") or "Manual override",
+                "notes": ov.get("notes") or "",
+                "is_override": True,
+                "override_id": ov["id"],
+                "auto_label": auto_item["label"] if auto_item else "",
+                "run_id": auto_item.get("run_id") if auto_item else None,
+                "source_kind": "manual",
+            }
+        if auto_item:
+            pace_str = ""
+            if target_mi and auto_item.get("value") and float(auto_item["value"]) > 0:
+                pace_str = _fmt_pace(float(auto_item["value"]) / target_mi)
+            return {
+                "key": key, "label": label, "group": group, "target_mi": target_mi,
+                "display_value": auto_item["label"],
+                "value": auto_item["value"],
+                "pace_str": pace_str,
+                "date": auto_item.get("date") or "",
+                "title": auto_item.get("title") or "",
+                "notes": "",
+                "is_override": False,
+                "override_id": None,
+                "auto_label": auto_item["label"],
+                "run_id": auto_item.get("run_id"),
+                "source_kind": auto_item.get("source_kind", "auto"),
+            }
+        return {
+            "key": key, "label": label, "group": group, "target_mi": target_mi,
+            "display_value": "", "value": None, "pace_str": "", "date": "", "title": "",
+            "notes": "", "is_override": False, "override_id": None, "auto_label": "",
+            "run_id": None, "source_kind": "none",
+        }
+
+    personal_bests = [
+        _build_run_pb(k, lbl, grp, dist_pbs.get(k), tmi)
+        for k, lbl, tmi, grp in RUN_PB_DISTS
+    ] + [
+        _build_run_pb("longest_run", "Longest Run", "volume", longest_run),
+        _build_run_pb("longest_dur", "Longest Time on Feet", "volume", longest_dur),
+        _build_run_pb("most_elev", "Most Elevation Gain", "volume", most_elev),
+        _build_run_pb("fastest_avg_pace", "Best Avg Run Pace", "volume", fastest_avg),
+        _build_run_pb("best_week", "Best Week Mileage", "volume", best_week),
+        _build_run_pb("best_month", "Best Month Mileage", "volume", best_month),
+    ]
+
+    pb_lookup = {x["key"]: x for x in personal_bests}
+    def _to_pr_card(key: str, fallback: dict[str, Any] | None) -> dict[str, Any] | None:
+        item = pb_lookup.get(key)
+        if item and item["display_value"]:
+            return {"value": item["value"], "label": item["display_value"], "date": item["date"], "title": item["title"], "run_id": item.get("run_id"), "is_override": item["is_override"]}
+        return fallback
+
     return {
         "runs": runs,
         "shoes": shoes,
@@ -2891,6 +3226,7 @@ def compute_running(conn: sqlite3.Connection, weekly_weeks: int = 12) -> dict[st
         "type_breakdown": type_breakdown,
         "surface_breakdown": surface_breakdown,
         "riegel": riegel,
+        "personal_bests": personal_bests,
         "analyst": {
             "miles_7d": round(mi_7d, 1),
             "miles_28d": round(mi_28d, 1),
@@ -2904,13 +3240,14 @@ def compute_running(conn: sqlite3.Connection, weekly_weeks: int = 12) -> dict[st
             "avg_calories_per_mi": round(total_cals / max(0.01, total_miles), 0) if total_miles > 0 else 0,
         },
         "prs": {
-            "fastest_1mi": best_1mi,
-            "fastest_5k": best_5k,
-            "fastest_10k": best_10k,
-            "fastest_half": best_half,
-            "longest_run": longest_run,
-            "most_elev": most_elev,
-            "fastest_avg_pace": fastest_avg,
+            "fastest_1mi": _to_pr_card("1mi", best_1mi),
+            "fastest_5k": _to_pr_card("5k", best_5k),
+            "fastest_10k": _to_pr_card("10k", best_10k),
+            "fastest_half": _to_pr_card("half", best_half),
+            "fastest_marathon": _to_pr_card("marathon", dist_pbs.get("marathon")),
+            "longest_run": _to_pr_card("longest_run", longest_run),
+            "most_elev": _to_pr_card("most_elev", most_elev),
+            "fastest_avg_pace": _to_pr_card("fastest_avg_pace", fastest_avg),
         },
         "summary": {
             "total_runs": len(runs),

@@ -42,6 +42,7 @@ from .analytics import (
     fetch_accounts_summary,
 )
 from .changelog import CHANGELOG
+from .udisc import parse_udisc_csv
 from .db import (
     ACCOUNT_TYPES,
     APP_VERSION,
@@ -842,11 +843,14 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if not name:
                         self._send_error("Disc name/mold is required")
                         return
+                    stab_ov = (body.get("stability_override") or "").strip()
+                    if stab_ov not in ("Overstable", "Stable / Neutral", "Understable"):
+                        stab_ov = ""
                     cur = conn.execute(
                         """INSERT INTO disc_golf_discs (
                             name, brand, plastic, category, weight_g, speed, glide, turn, fade,
-                            color_hex, color_name, status, aces, price, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            color_hex, color_name, stability_override, status, aces, price, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             name,
                             (body.get("brand") or "").strip(),
@@ -859,6 +863,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             _to_float(body.get("fade"), 1),
                             body.get("color_hex") or "#3b82f6",
                             (body.get("color_name") or "").strip(),
+                            stab_ov,
                             body.get("status") or "in_bag",
                             _to_int(body.get("aces"), 0) or 0,
                             _to_float(body.get("price")) if body.get("price") not in (None, "") else None,
@@ -867,6 +872,136 @@ class PulseHandler(BaseHTTPRequestHandler):
                     )
                     conn.commit()
                     self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/disc-golf/import-udisc-preview":
+                    content = body.get("content") or ""
+                    pref = (body.get("preferred_player") or "").strip()
+                    if not pref:
+                        row = conn.execute("SELECT value FROM settings WHERE key='user_name'").fetchone()
+                        pref = row["value"] if row else ""
+                    try:
+                        parsed = parse_udisc_csv(content, preferred_player=pref)
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    existing_keys = {
+                        (r["date"], (r["course_name"] or "").strip().lower(), (r["layout"] or "").strip().lower())
+                        for r in conn.execute("SELECT date, course_name, layout FROM disc_golf_rounds").fetchall()
+                    }
+                    dup_count = 0
+                    for rd in parsed["rounds"]:
+                        k = (rd["date"], rd["course_name"].strip().lower(), rd["layout"].strip().lower())
+                        rd["is_duplicate"] = k in existing_keys
+                        if rd["is_duplicate"]:
+                            dup_count += 1
+                    parsed["duplicate_count"] = dup_count
+                    self._send_json(parsed)
+                    return
+
+                if path == "/api/disc-golf/import-udisc-commit":
+                    rounds_in = body.get("rounds") or []
+                    if not isinstance(rounds_in, list) or not rounds_in:
+                        self._send_error("No rounds to import.")
+                        return
+                    allow_dup = bool(body.get("allow_duplicates"))
+                    me_player = (body.get("me_player") or "").strip().lower()
+                    existing_keys = {
+                        (r["date"], (r["course_name"] or "").strip().lower(), (r["layout"] or "").strip().lower())
+                        for r in conn.execute("SELECT date, course_name, layout FROM disc_golf_rounds").fetchall()
+                    }
+                    imported = skipped = 0
+                    for rd in rounds_in:
+                        cname = (rd.get("course_name") or "").strip()
+                        layout = (rd.get("layout") or "Main").strip()
+                        rdate = (rd.get("date") or dt.date.today().isoformat()).strip()
+                        if not cname:
+                            continue
+                        k = (rdate, cname.lower(), layout.lower())
+                        if k in existing_keys and not allow_dup:
+                            skipped += 1
+                            continue
+                        holes_cnt = max(1, _to_int(rd.get("holes_count"), 18) or 18)
+                        cpar = _to_int(rd.get("course_par"), holes_cnt * 3) or holes_cnt * 3
+                        hpars = (rd.get("hole_pars") or "").strip()
+                        cur = conn.execute(
+                            """INSERT INTO disc_golf_rounds (
+                                date, course_name, layout, holes_count, course_par, hole_pars, weather, wind, notes, is_demo
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            (rdate, cname, layout, holes_cnt, cpar, hpars, (rd.get("weather") or "").strip(), (rd.get("wind") or "").strip(), (rd.get("notes") or "Imported from UDisc CSV").strip()),
+                        )
+                        rid = cur.lastrowid
+                        for sc in (rd.get("scores") or []):
+                            pname = (sc.get("player_name") or "").strip()
+                            if not pname:
+                                continue
+                            is_me = 1 if (me_player and pname.lower() == me_player) or (not me_player and sc.get("is_me")) else 0
+                            conn.execute(
+                                """INSERT INTO disc_golf_scores (
+                                    round_id, player_name, is_me, total_score, hole_scores, aces, birdies, pars, bogeys, ob_strokes, notes, is_demo
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                                (
+                                    rid, pname, is_me,
+                                    _to_int(sc.get("total_score"), cpar) or cpar,
+                                    (sc.get("hole_scores") or "").strip(),
+                                    _to_int(sc.get("aces"), 0) or 0,
+                                    _to_int(sc.get("birdies"), 0) or 0,
+                                    _to_int(sc.get("pars"), 0) or 0,
+                                    _to_int(sc.get("bogeys"), 0) or 0,
+                                    _to_int(sc.get("ob_strokes"), 0) or 0,
+                                    (sc.get("notes") or "").strip(),
+                                ),
+                            )
+                        existing_keys.add(k)
+                        imported += 1
+                    conn.commit()
+                    self._send_json({"ok": True, "imported_rounds": imported, "skipped_duplicates": skipped}, 201)
+                    return
+
+                if path == "/api/personal-bests":
+                    domain = (body.get("domain") or "").strip().lower()
+                    mkey = (body.get("metric_key") or "").strip()
+                    dval = (body.get("display_value") or "").strip()
+                    if domain not in ("running", "disc_golf") or not mkey or not dval:
+                        self._send_error("domain ('running'|'disc_golf'), metric_key, and display_value are required")
+                        return
+                    vnum = _to_float(body.get("value_num")) if body.get("value_num") not in (None, "") else None
+                    # Smart-parse time strings like "5:18", "19:42", "1:32:15" for running pace/time PBs
+                    if vnum is None:
+                        if ":" in dval:
+                            parts = dval.replace("/mi", "").strip().split(":")
+                            try:
+                                nums = [float(p) for p in parts]
+                                if len(nums) == 2:
+                                    vnum = nums[0] * 60 + nums[1]
+                                elif len(nums) == 3:
+                                    vnum = nums[0] * 3600 + nums[1] * 60 + nums[2]
+                            except ValueError:
+                                vnum = None
+                        else:
+                            m_num = re.search(r"-?\d+(?:\.\d+)?", dval)
+                            if m_num:
+                                vnum = float(m_num.group(0))
+                    conn.execute(
+                        """INSERT INTO personal_best_overrides (domain, metric_key, value_num, display_value, date, title, notes, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+                        ON CONFLICT(domain, metric_key) DO UPDATE SET
+                            value_num=excluded.value_num,
+                            display_value=excluded.display_value,
+                            date=excluded.date,
+                            title=excluded.title,
+                            notes=excluded.notes,
+                            updated_at=datetime('now')""",
+                        (
+                            domain, mkey, vnum, dval,
+                            (body.get("date") or "").strip(),
+                            (body.get("title") or "").strip(),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    row = conn.execute("SELECT id FROM personal_best_overrides WHERE domain=? AND metric_key=?", (domain, mkey)).fetchone()
+                    conn.commit()
+                    self._send_json({"ok": True, "id": row["id"] if row else None})
                     return
 
                 if path == "/api/disc-golf/rounds":
@@ -2339,10 +2474,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                 m = re.fullmatch(r"/api/disc-golf/discs/(\d+)", path)
                 if m:
                     did = int(m.group(1))
+                    stab_ov = (body.get("stability_override") or "").strip()
+                    if stab_ov not in ("Overstable", "Stable / Neutral", "Understable"):
+                        stab_ov = ""
                     conn.execute(
                         """UPDATE disc_golf_discs SET
                             name=?, brand=?, plastic=?, category=?, weight_g=?, speed=?, glide=?, turn=?, fade=?,
-                            color_hex=?, color_name=?, status=?, aces=?, price=?, notes=?
+                            color_hex=?, color_name=?, stability_override=?, status=?, aces=?, price=?, notes=?
                         WHERE id=?""",
                         (
                             (body.get("name") or "").strip(),
@@ -2356,6 +2494,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             _to_float(body.get("fade"), 1),
                             body.get("color_hex") or "#3b82f6",
                             (body.get("color_name") or "").strip(),
+                            stab_ov,
                             body.get("status") or "in_bag",
                             _to_int(body.get("aces"), 0) or 0,
                             _to_float(body.get("price")) if body.get("price") not in (None, "") else None,
@@ -2770,6 +2909,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/appointments/(\d+)", "appointments"),
                     (r"/api/disc-golf/discs/(\d+)", "disc_golf_discs"),
                     (r"/api/disc-golf/rounds/(\d+)", "disc_golf_rounds"),
+                    (r"/api/personal-bests/(\d+)", "personal_best_overrides"),
                     (r"/api/wellness/workouts/(\d+)", "wellness_workouts"),
                     (r"/api/wellness/daily/(\d+)", "wellness_daily"),
                     (r"/api/running/runs/(\d+)", "runs"),

@@ -11,7 +11,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.17.1"
+APP_VERSION = "1.18.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -622,6 +622,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 fade REAL NOT NULL DEFAULT 1,
                 color_hex TEXT DEFAULT '#3b82f6',
                 color_name TEXT DEFAULT '',
+                stability_override TEXT DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'in_bag',
                 aces INTEGER NOT NULL DEFAULT 0,
                 price REAL,
@@ -660,6 +661,19 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 notes TEXT DEFAULT '',
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 FOREIGN KEY (round_id) REFERENCES disc_golf_rounds(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS personal_best_overrides (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                domain TEXT NOT NULL,
+                metric_key TEXT NOT NULL,
+                value_num REAL,
+                display_value TEXT NOT NULL,
+                date TEXT DEFAULT '',
+                title TEXT DEFAULT '',
+                notes TEXT DEFAULT '',
+                updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE(domain, metric_key)
             );
 
             CREATE TABLE IF NOT EXISTS wellness_workouts (
@@ -854,6 +868,9 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         dg_cols = [r["name"] for r in conn.execute("PRAGMA table_info(disc_golf_rounds)").fetchall()]
         if "hole_pars" not in dg_cols:
             conn.execute("ALTER TABLE disc_golf_rounds ADD COLUMN hole_pars TEXT DEFAULT ''")
+        disc_cols = [r["name"] for r in conn.execute("PRAGMA table_info(disc_golf_discs)").fetchall()]
+        if "stability_override" not in disc_cols:
+            conn.execute("ALTER TABLE disc_golf_discs ADD COLUMN stability_override TEXT DEFAULT ''")
 
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():
@@ -986,6 +1003,7 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "disc_golf_scores",
             "disc_golf_rounds",
             "disc_golf_discs",
+            "personal_best_overrides",
             "work_shifts",
             "assignments",
             "appointments",
@@ -1044,6 +1062,7 @@ BACKUP_TABLES = [
     "disc_golf_discs",
     "disc_golf_rounds",
     "disc_golf_scores",
+    "personal_best_overrides",
     "wellness_workouts",
     "wellness_daily",
     "running_shoes",
@@ -1102,7 +1121,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 12,
+        "schema_version": 13,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1125,7 +1144,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "Dylan's super awesome amazing tracker",
-            "schema_version": 12,
+            "schema_version": 13,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }

@@ -1894,7 +1894,7 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Backups</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.17.1")} • Schema v${esc(diag.schema_version || 12)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.18.0")} • Schema v${esc(diag.schema_version || 13)}</span>
         </div>
       </div>
 
@@ -2333,7 +2333,7 @@ window.PulseViews = (function () {
             <input type="file" id="restore-backup-input" accept=".json" class="hidden" />
             <a class="btn btn-ghost btn-sm" href="/api/export/transactions.csv">⇩ Export Transactions CSV</a>
           </div>
-          <div class="muted mt-12" style="font-size:12px">Your <code>.json</code> backup saves <strong>all ${Object.keys(tableCounts).length || 40} tables</strong> (settings, categories, accounts, subscriptions, credit scores, daily check-ins, jobs, goals, school, assignments, shifts, notes, vehicles, upkeep, appointments, disc golf, wellness, running, Spark logs, paystubs, stock history, transactions, rules &amp; budgets).</div>
+          <div class="muted mt-12" style="font-size:12px">Your <code>.json</code> backup saves <strong>all ${Object.keys(tableCounts).length || 41} tables</strong> (settings, categories, personal best overrides, accounts, subscriptions, credit scores, daily check-ins, jobs, goals, school, assignments, shifts, notes, vehicles, upkeep, appointments, disc golf, wellness, running, Spark logs, paystubs, stock history, transactions, rules &amp; budgets).</div>
           <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle)">
             <button class="btn btn-ghost btn-sm" id="btn-load-demo">↻ Load Sample Data</button>
             <button class="btn btn-danger btn-sm" id="btn-wipe-data">✕ Clear All Data &amp; Start Fresh</button>
@@ -2413,7 +2413,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.17.1")} (schema v${esc(diag.schema_version || 12)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.18.0")} (schema v${esc(diag.schema_version || 13)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -3832,9 +3832,11 @@ window.PulseViews = (function () {
           <div class="subtabs">
             <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-dg-tab="metrics">Overview &amp; Metrics</button>
             <button class="subtab-btn ${tab === "rounds" ? "active" : ""}" data-dg-tab="rounds">Rounds &amp; Scores (${s.rounds_played})</button>
+            <button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-dg-tab="pbs">Personal Bests</button>
             <button class="subtab-btn ${tab === "bag" ? "active" : ""}" data-dg-tab="bag">My Bag (${bag.in_bag_count})</button>
           </div>
-          <div style="display:flex;gap:8px">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-ghost btn-sm" data-action="import-udisc">⇪ Import UDisc CSV</button>
             <button class="btn btn-ghost btn-sm" data-action="add-disc">+ Add Disc</button>
             <button class="btn btn-primary btn-sm" data-action="add-dg-round">+ Log Round</button>
           </div>
@@ -4086,6 +4088,58 @@ window.PulseViews = (function () {
           }
         </div>
         `
+          : tab === "pbs"
+          ? `
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🏆 Disc Golf Personal Bests</div>
+              <div class="card-subtitle">Auto-calculated from all logged &amp; UDisc-imported rounds — click <strong>Override</strong> on any card to set a historic personal best manually</div>
+            </div>
+          </div>
+          <div class="grid g-3" style="gap:12px">
+            ${(data.personal_bests || [])
+              .map((pb) => {
+                const badge = pb.is_override
+                  ? `<span class="badge badge-amber" style="font-size:9.5px">Manual Override</span>`
+                  : pb.display_value
+                  ? `<span class="badge badge-green" style="font-size:9.5px">Auto</span>`
+                  : `<span class="badge badge-neutral" style="font-size:9.5px">Unset</span>`;
+                return `<div class="kpi-card" style="padding:14px;border-left:3px solid ${pb.is_override ? "#f5b942" : pb.display_value ? "var(--green)" : "var(--border)"}">
+                  <div class="kpi-label" style="margin-bottom:4px"><span>${esc(pb.label)}</span>${badge}</div>
+                  <div class="kpi-value num" style="font-size:22px;margin:2px 0">${pb.display_value ? esc(pb.display_value) : "—"}</div>
+                  <div class="kpi-meta" style="min-height:16px">${pb.title ? `${esc(pb.title)}${pb.date ? ` • ${esc(pb.date)}` : ""}` : "Log rounds or set manually"}</div>
+                  ${pb.is_override && pb.auto_label ? `<div class="muted" style="font-size:10.5px;margin-top:3px">Auto detected: ${esc(pb.auto_label)}</div>` : ""}
+                  <div style="display:flex;gap:8px;margin-top:10px;align-items:center">
+                    <button type="button" class="btn btn-ghost btn-sm" data-edit-pb="disc_golf:${esc(pb.key)}">${pb.is_override ? "Edit Override" : "Override"}</button>
+                    ${pb.is_override && pb.override_id ? `<button type="button" class="link-btn danger" data-revert-pb="${pb.override_id}">Revert to Auto</button>` : ""}
+                    ${pb.round_id ? `<button type="button" class="link-btn" data-view-dg-round="${pb.round_id}" style="margin-left:auto">Round →</button>` : ""}
+                  </div>
+                </div>`;
+              })
+              .join("")}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Personal Bests by Course</div></div>
+          ${(data.course_bests || []).length
+            ? `<div class="table-wrap"><table>
+                <thead><tr><th>Course</th><th class="right">Rounds</th><th class="right">Best Score</th><th class="right">Best +/-</th><th class="right">Avg Score</th><th class="right">Avg +/-</th></tr></thead>
+                <tbody>
+                  ${(data.course_bests || []).map((c) => `<tr>
+                    <td><strong>${esc(c.course)}</strong></td>
+                    <td class="right num">${c.rounds}</td>
+                    <td class="right num pos"><strong>${c.best_score}</strong></td>
+                    <td class="right num ${c.best_to_par <= 0 ? "pos" : "neg"}"><strong>${parTxt(c.best_to_par)}</strong></td>
+                    <td class="right num muted">${c.avg_score}</td>
+                    <td class="right num ${c.avg_to_par <= 0 ? "pos" : "neg"}">${parTxt(c.avg_to_par)}</td>
+                  </tr>`).join("")}
+                </tbody>
+              </table></div>`
+            : `<div class="empty-state">Log a round or import a UDisc CSV to unlock per-course personal bests.</div>`}
+        </div>
+        `
           : `
         <div class="card">
           <div class="filter-bar">
@@ -4112,7 +4166,8 @@ window.PulseViews = (function () {
                         </div>
                         <div style="display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">
                           <span class="flight-pill">${d.speed} | ${d.glide} | ${d.turn} | ${d.fade}</span>
-                          <span class="badge ${d.stability.startsWith("Over") ? "badge-red" : d.stability.startsWith("Under") ? "badge-blue" : "badge-green"}">${esc(d.stability)}</span>
+                          <span class="badge ${d.stability.startsWith("Over") ? "badge-red" : d.stability.startsWith("Under") ? "badge-blue" : "badge-green"}" ${d.stability_is_override ? `title="Manual override (flight numbers suggest ${esc(d.auto_stability || "")})"` : ""}>${esc(d.stability)}${d.stability_is_override ? " *" : ""}</span>
+                          ${d.stability_is_override ? `<span class="badge badge-amber" style="font-size:9.5px">Override</span>` : ""}
                           ${d.aces > 0 ? `<span class="badge badge-amber">★ ${d.aces} Ace${d.aces === 1 ? "" : "s"}</span>` : ""}
                         </div>
                         <div class="list-sub mt-12" style="margin-top:8px">${esc(d.category.replace(/_/g, " "))} • ${esc(d.status.replace(/_/g, " "))}${d.notes ? ` • ${esc(d.notes)}` : ""}</div>
@@ -4334,6 +4389,7 @@ window.PulseViews = (function () {
           <div class="subtabs">
             <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-run-tab="metrics">Overview &amp; Metrics</button>
             <button class="subtab-btn ${tab === "activities" ? "active" : ""}" data-run-tab="activities">Activities (${s.total_runs || 0})</button>
+            <button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-run-tab="pbs">Personal Bests</button>
             <button class="subtab-btn ${tab === "import" ? "active" : ""}" data-run-tab="import">Import GPS</button>
             <button class="subtab-btn ${tab === "shoes" ? "active" : ""}" data-run-tab="shoes">My Shoes (${shoes.length})</button>
           </div>
@@ -4373,21 +4429,21 @@ window.PulseViews = (function () {
         tab === "metrics"
           ? `
         <div class="card mb-16">
-          <div class="card-header">
-            <div>
-              <div class="card-title">Personal Records (Offline)</div>
-              <div class="card-subtitle">Click any PR card to inspect splits, GPS route &amp; elevation</div>
+            <div class="card-header">
+              <div>
+                <div class="card-title">Personal Records (Highlights)</div>
+                <div class="card-subtitle">Click any PR card to inspect splits &amp; GPS, or view all 24 distances &amp; overrides on the Personal Bests page</div>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" data-run-tab="pbs">All Personal Bests →</button>
             </div>
-            <span class="badge badge-neutral">${s.gps_runs || 0} GPS tracks</span>
-          </div>
           <div class="grid g-3" style="gap:10px">
             ${prCards
               .map(
                 ([lbl, pr]) => `
-                <div class="kpi-card" style="padding:12px 14px;${pr ? "cursor:pointer" : "opacity:0.55"}" ${pr ? `data-view-run="${pr.run_id}"` : ""}>
-                  <div class="kpi-label" style="font-size:11px"><span>🏆 ${esc(lbl)}</span></div>
+                <div class="kpi-card" style="padding:12px 14px;${pr && pr.run_id ? "cursor:pointer" : pr ? "" : "opacity:0.55"}" ${pr && pr.run_id ? `data-view-run="${pr.run_id}"` : ""}>
+                  <div class="kpi-label" style="font-size:11px"><span>🏆 ${esc(lbl)}</span>${pr && pr.is_override ? `<span class="badge badge-amber" style="font-size:9px">Manual</span>` : ""}</div>
                   <div class="kpi-value num" style="font-size:20px;margin:2px 0">${pr ? esc(pr.label) : "—"}</div>
-                  <div class="kpi-meta" style="font-size:11px">${pr ? `${esc(pr.date)} • ${esc(pr.title)}` : "Not yet logged"}</div>
+                  <div class="kpi-meta" style="font-size:11px">${pr ? `${esc(pr.date || "")}${pr.date && pr.title ? " • " : ""}${esc(pr.title || "")}` : "Not yet logged"}</div>
                 </div>`
               )
               .join("")}
@@ -4544,6 +4600,78 @@ window.PulseViews = (function () {
               : `<div class="empty-state">No runs logged${tf ? ` for type "${esc(tf)}"` : ""} yet. Hit <strong>+ Log Run</strong> or <strong>Import GPX/TCX</strong> to get started!</div>`
           }
         </div>
+        `
+          : tab === "pbs"
+          ? `
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">👟 Shoe Usage &amp; Wear Bars</div>
+              <div class="card-subtitle">Track miles remaining before cushioning wears out across your shoe rotation</div>
+            </div>
+            <button class="btn btn-ghost btn-sm" data-run-tab="shoes">Manage Shoes →</button>
+          </div>
+          ${shoes.length
+            ? `<div style="display:grid;gap:12px">
+                ${shoes.map((sh) => {
+                  const fillCol = sh.status === "retired" ? "var(--text-muted)" : sh.wear_pct >= 90 ? "var(--red)" : sh.wear_pct >= 70 ? "#f5b942" : esc(sh.color_hex || "#ff5000");
+                  return `<div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:5px;flex-wrap:wrap;gap:6px">
+                      <span style="display:flex;align-items:center;gap:8px">
+                        <span style="width:10px;height:10px;border-radius:50%;background:${esc(sh.color_hex || "#ff5000")}"></span>
+                        <strong>${esc(sh.name)}</strong>
+                        ${sh.status === "retired" ? `<span class="badge badge-neutral" style="font-size:9.5px">Retired</span>` : ""}
+                        <span class="muted" style="font-size:11.5px">${sh.run_count} run(s)</span>
+                      </span>
+                      <span class="num"><strong>${sh.total_miles}</strong> / ${sh.max_miles} mi <span class="muted">(${sh.wear_pct}% • ${sh.miles_left} mi left)</span></span>
+                    </div>
+                    <div class="progress-bar" style="height:10px"><div class="progress-fill" style="width:${Math.min(100, sh.wear_pct)}%;background:${fillCol}"></div></div>
+                  </div>`;
+                }).join("")}
+              </div>`
+            : `<div class="muted" style="font-size:13px">No shoes added yet. <button type="button" class="link-btn" data-action="add-shoe">+ Add your first shoe</button></div>`}
+        </div>
+
+        ${[
+          ["speed", "⚡ Speed & Sprint (400m – 1 Mile)"],
+          ["middle", "🔥 Middle Distance (2K – 2 Mile)"],
+          ["distance", "🛣 Road & Distance (5K – 10 Mile)"],
+          ["endurance", "🏔 Endurance & Ultras (Half – 50K)"],
+          ["volume", "📈 Volume & Effort Records"],
+        ].map(([grpKey, grpTitle]) => {
+          const items = (data.personal_bests || []).filter((x) => x.group === grpKey);
+          if (!items.length) return "";
+          return `<div class="card mb-16">
+            <div class="card-header">
+              <div class="card-title">${grpTitle}</div>
+              <span class="muted" style="font-size:11.5px">Click <strong>Override</strong> on any record to correct or log a historic race PR</span>
+            </div>
+            <div class="grid g-3" style="gap:10px">
+              ${items.map((pb) => {
+                const badge = pb.is_override
+                  ? `<span class="badge badge-amber" style="font-size:9.5px">Manual</span>`
+                  : pb.source_kind === "exact"
+                  ? `<span class="badge badge-green" style="font-size:9.5px">Exact</span>`
+                  : pb.source_kind === "est"
+                  ? `<span class="badge badge-blue" style="font-size:9.5px">Est./GPS</span>`
+                  : `<span class="badge badge-neutral" style="font-size:9.5px">Unset</span>`;
+                return `<div class="kpi-card" style="padding:13px;border-left:3px solid ${pb.is_override ? "#f5b942" : pb.display_value ? "#ff5000" : "var(--border)"}">
+                  <div class="kpi-label" style="margin-bottom:3px"><span>${esc(pb.label)}</span>${badge}</div>
+                  <div class="kpi-value num" style="font-size:21px;margin:2px 0">${pb.display_value ? esc(pb.display_value) : "—"}</div>
+                  <div class="kpi-meta" style="min-height:16px">
+                    ${pb.pace_str ? `<strong style="color:#ff5000">${esc(pb.pace_str)}</strong>${pb.date ? ` • ` : ""}` : ""}${pb.date ? esc(pb.date) : ""}${pb.title ? ` • ${esc(pb.title)}` : (!pb.display_value ? "No run logged yet" : "")}
+                  </div>
+                  ${pb.is_override && pb.auto_label ? `<div class="muted" style="font-size:10.5px;margin-top:3px">Auto detected: ${esc(pb.auto_label)}</div>` : ""}
+                  <div style="display:flex;gap:8px;margin-top:9px;align-items:center">
+                    <button type="button" class="btn btn-ghost btn-sm" data-edit-pb="running:${esc(pb.key)}">${pb.is_override ? "Edit" : "Override"}</button>
+                    ${pb.is_override && pb.override_id ? `<button type="button" class="link-btn danger" data-revert-pb="${pb.override_id}">Revert</button>` : ""}
+                    ${pb.run_id ? `<button type="button" class="link-btn" data-view-run="${pb.run_id}" style="margin-left:auto">Run →</button>` : ""}
+                  </div>
+                </div>`;
+              }).join("")}
+            </div>
+          </div>`;
+        }).join("")}
         `
           : tab === "import"
           ? `

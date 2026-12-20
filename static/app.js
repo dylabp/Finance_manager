@@ -75,7 +75,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.17.1"],
+    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.18.0"],
   };
 
   async function api(url, opts = {}) {
@@ -3689,6 +3689,15 @@
           <input type="number" step="0.5" name="fade" value="${d.fade}" placeholder="Fade" />
         </div>
       </div>
+      <div class="form-field full">
+        <label>Stability Override <span class="muted" style="font-weight:400">(optional — use if beat-in or numbers don't match how it flies)</span></label>
+        <select name="stability_override">
+          <option value="" ${!d.stability_override ? "selected" : ""}>Auto (from Turn + Fade${d.auto_stability ? `: ${V.esc(d.auto_stability)}` : ""})</option>
+          <option value="Overstable" ${d.stability_override === "Overstable" ? "selected" : ""}>Overstable</option>
+          <option value="Stable / Neutral" ${d.stability_override === "Stable / Neutral" ? "selected" : ""}>Stable / Neutral</option>
+          <option value="Understable" ${d.stability_override === "Understable" ? "selected" : ""}>Understable</option>
+        </select>
+      </div>
       <div class="form-field"><label>Disc Color</label><input type="color" name="color_hex" value="${V.esc(d.color_hex || "#3b82f6")}" style="height:38px;padding:3px" /></div>
       <div class="form-field"><label>Aces with Disc / Price ($)</label>
         <div style="display:flex;gap:8px">
@@ -3711,6 +3720,172 @@
         closeModal();
         toast(existing ? "Disc updated!" : "Disc added to bag!");
         state.dgTab = "bag";
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openUdiscImportModal() {
+    let preview = null;
+    const render = () => {
+      const html = `
+        <div>
+          <div class="dropzone" id="udisc-dropzone" style="padding:24px;text-align:center;border:2px dashed var(--border);border-radius:12px;cursor:pointer;margin-bottom:14px">
+            <div style="font-size:26px;margin-bottom:6px">🥏</div>
+            <div style="font-weight:700;margin-bottom:4px">Drop your UDisc CSV export here, or click to browse</div>
+            <div class="muted" style="font-size:12px">In UDisc: <strong>Scorecards → ⋮ / Export → Export to CSV</strong>. Automatically groups multi-player rounds, exact hole pars &amp; birdies/aces/bogeys!</div>
+            <input type="file" id="udisc-file-input" accept=".csv,text/csv" class="hidden" />
+          </div>
+          ${preview ? `
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)">
+              <div style="font-size:12.5px">
+                <strong>${preview.round_count} round(s)</strong> parsed across <strong>${(preview.players || []).length} player(s)</strong>
+                ${preview.duplicate_count ? ` • <span style="color:#f5b942"><strong>${preview.duplicate_count} duplicate(s)</strong> skipped unless enabled</span>` : ""}
+              </div>
+              <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+                <label style="font-size:12px;display:flex;align-items:center;gap:6px">
+                  <span>Which player is you?</span>
+                  <select id="udisc-me-select" style="padding:4px 8px">
+                    ${(preview.players || []).map((p) => `<option value="${V.esc(p)}" ${p === preview.auto_me_player ? "selected" : ""}>${V.esc(p)}</option>`).join("")}
+                  </select>
+                </label>
+                <label class="checkbox-row" style="font-size:12px">
+                  <input type="checkbox" id="udisc-allow-dup" /> Import duplicates too
+                </label>
+              </div>
+            </div>
+            <div class="table-wrap" style="max-height:280px;overflow:auto;margin-bottom:14px">
+              <table>
+                <thead><tr><th>Date</th><th>Course</th><th>Layout</th><th class="right">Holes / Par</th><th>Players</th><th>Status</th></tr></thead>
+                <tbody>
+                  ${(preview.rounds || []).map((rd) => `<tr>
+                    <td class="muted num">${V.esc(rd.date)}</td>
+                    <td><strong>${V.esc(rd.course_name)}</strong></td>
+                    <td class="muted">${V.esc(rd.layout)}</td>
+                    <td class="right num">${rd.holes_count}h / P${rd.course_par}</td>
+                    <td style="font-size:12px">${(rd.scores || []).map((sc) => `${V.esc(sc.player_name)} (${sc.total_score})`).join(", ")}</td>
+                    <td>${rd.is_duplicate ? `<span class="badge badge-amber">Duplicate</span>` : `<span class="badge badge-green">New</span>`}</td>
+                  </tr>`).join("")}
+                </tbody>
+              </table>
+            </div>
+            <div class="modal-actions">
+              <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+              <button type="button" class="btn btn-primary" id="btn-udisc-commit">Import ${(preview.rounds || []).length - (preview.duplicate_count || 0)} New Round(s)</button>
+            </div>
+          ` : `<div class="modal-actions"><button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Close</button></div>`}
+        </div>`;
+
+      openModal("Import UDisc CSV Scorecards", html, true, { skipAutoMode: true });
+      const dz = document.getElementById("udisc-dropzone");
+      const inp = document.getElementById("udisc-file-input");
+      const handleFile = async (file) => {
+        if (!file) return;
+        try {
+          const text = await file.text();
+          preview = await api("/api/disc-golf/import-udisc-preview", { method: "POST", body: JSON.stringify({ content: text }) });
+          render();
+        } catch (err) {
+          toast(`UDisc import error: ${err.message}`, true);
+        }
+      };
+      if (dz && inp) {
+        dz.onclick = () => inp.click();
+        inp.onchange = () => handleFile(inp.files[0]);
+        dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("dragover"); };
+        dz.ondragleave = () => dz.classList.remove("dragover");
+        dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("dragover"); handleFile(e.dataTransfer.files[0]); };
+      }
+      const allowDup = document.getElementById("udisc-allow-dup");
+      const commitBtn = document.getElementById("btn-udisc-commit");
+      if (allowDup && commitBtn) {
+        allowDup.onchange = () => {
+          const cnt = allowDup.checked ? (preview.rounds || []).length : ((preview.rounds || []).length - (preview.duplicate_count || 0));
+          commitBtn.textContent = `Import ${cnt} Round(s)`;
+        };
+      }
+      if (commitBtn) {
+        commitBtn.onclick = async () => {
+          commitBtn.disabled = true;
+          commitBtn.textContent = "Importing...";
+          try {
+            const res = await api("/api/disc-golf/import-udisc-commit", {
+              method: "POST",
+              body: JSON.stringify({
+                rounds: preview.rounds || [],
+                allow_duplicates: Boolean(allowDup && allowDup.checked),
+                me_player: document.getElementById("udisc-me-select")?.value || "",
+              }),
+            });
+            closeModal();
+            toast(`Imported ${res.imported_rounds} round(s)${res.skipped_duplicates ? ` (${res.skipped_duplicates} dup skipped)` : ""}!`);
+            state.dgTab = "rounds";
+            renderCurrentView();
+          } catch (err) {
+            toast(err.message, true);
+            commitBtn.disabled = false;
+          }
+        };
+      }
+    };
+    render();
+  }
+
+  function openPbOverrideModal(domain, item) {
+    if (!item) return;
+    const isRunTime = domain === "running" && item.target_mi;
+    const placeholder = isRunTime
+      ? (item.target_mi >= 13 ? "e.g. 1:34:20" : item.target_mi >= 1 ? "e.g. 19:42" : "e.g. 1:05")
+      : (domain === "disc_golf" ? "e.g. -6 (48) or 48" : "e.g. 18.4 mi or 1,240 ft");
+    const html = `<form id="pb-override-form" class="form-grid">
+      <div class="form-field full">
+        <label>${V.esc(item.label)} — Override Value</label>
+        <input name="display_value" value="${V.esc(item.display_value || "")}" placeholder="${placeholder}" required />
+        ${isRunTime ? `<span class="muted" style="font-size:11px;margin-top:3px">Tip: enter time like <code>m:ss</code> or <code>h:mm:ss</code> to auto-calculate pace per mile!</span>` : ""}
+      </div>
+      <div class="form-field">
+        <label>Date (optional)</label>
+        <input type="date" name="date" value="${V.esc(item.date || todayISO())}" />
+      </div>
+      <div class="form-field">
+        <label>${domain === "disc_golf" ? "Course / Event" : "Race / Run Name"}</label>
+        <input name="title" value="${V.esc(item.is_override ? (item.title || "") : "")}" placeholder="${domain === "disc_golf" ? "e.g. Creekside Main 18" : "e.g. Local 5K Race"}" />
+      </div>
+      <div class="form-field full">
+        <label>Notes (optional)</label>
+        <input name="notes" value="${V.esc(item.notes || "")}" placeholder="Course conditions, shoes, wind, verified race chip time..." />
+      </div>
+      ${item.auto_label ? `<div class="form-field full"><div class="muted" style="font-size:12px">Auto-detected from your logged data: <strong>${V.esc(item.auto_label)}</strong></div></div>` : ""}
+      <div class="modal-actions full" style="justify-content:space-between">
+        <div>${item.is_override && item.override_id ? `<button type="button" class="btn btn-danger btn-sm" id="btn-pb-modal-revert">Revert to Auto</button>` : ""}</div>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Override</button>
+        </div>
+      </div>
+    </form>`;
+    openModal(`Set Personal Best: ${item.label}`, html, false, { skipAutoMode: true });
+    const revBtn = document.getElementById("btn-pb-modal-revert");
+    if (revBtn) {
+      revBtn.onclick = async () => {
+        await api(`/api/personal-bests/${item.override_id}`, { method: "DELETE" });
+        closeModal();
+        toast("Reverted to auto-detected personal best!");
+        renderCurrentView();
+      };
+    }
+    document.getElementById("pb-override-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const body = formToObj(e.target);
+        await api("/api/personal-bests", {
+          method: "POST",
+          body: JSON.stringify({ ...body, domain, metric_key: item.key }),
+        });
+        closeModal();
+        toast(`Saved manual PB for ${item.label}!`);
         renderCurrentView();
       } catch (err) {
         toast(err.message, true);
@@ -5106,6 +5281,8 @@
     "[data-edit-dg-round]",
     "[data-view-dg-round]",
     "[data-view-workout]",
+    "[data-edit-pb]",
+    "[data-revert-pb]",
     "[data-edit-run]",
     "[data-view-run]",
     "[data-edit-shoe]",
@@ -5291,6 +5468,7 @@
       else if (a === "add-assignment") openAssignmentModal();
       else if (a === "add-shift") openShiftModal();
       else if (a === "add-disc") openDiscModal();
+      else if (a === "import-udisc") openUdiscImportModal();
       else if (a === "add-category") openCategoryModal();
       else if (a === "add-dg-round") openDiscRoundModal();
       else if (a === "add-workout") openWorkoutModal();
@@ -5503,6 +5681,24 @@
     }
     const runFiltBtn = e.target.closest("[data-run-filter]");
     if (runFiltBtn) { state.runTypeFilter = runFiltBtn.dataset.runFilter; renderCurrentView(); return; }
+    const editPbBtn = e.target.closest("[data-edit-pb]");
+    if (editPbBtn) {
+      const [domain, key] = String(editPbBtn.dataset.editPb || "").split(":");
+      const list = domain === "disc_golf"
+        ? (state.lastData.disc_golf && state.lastData.disc_golf.personal_bests) || []
+        : (state.lastData.running && state.lastData.running.personal_bests) || [];
+      const item = list.find((x) => x.key === key);
+      if (item) openPbOverrideModal(domain, item);
+      return;
+    }
+    const revPbBtn = e.target.closest("[data-revert-pb]");
+    if (revPbBtn) {
+      if (!confirm("Revert this personal best back to auto-detection?")) return;
+      await api(`/api/personal-bests/${revPbBtn.dataset.revertPb}`, { method: "DELETE" });
+      toast("Reverted to auto-detected personal best!");
+      renderCurrentView();
+      return;
+    }
     const viewDgBtn = e.target.closest("[data-view-dg-round]");
     if (viewDgBtn) {
       const rid = Number(viewDgBtn.dataset.viewDgRound);

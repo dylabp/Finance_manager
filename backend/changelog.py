@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "1.18.0",
+        "date": "2026-12-19",
+        "title": "UDisc CSV Importer, Disc Stability Override & Full Personal Bests Pages",
+        "highlights": [
+            "Added Stability Override selector on discs (Auto from Turn + Fade, Overstable, Stable / Neutral, or Understable) backed by disc_golf_discs.stability_override so beat-in or mis-rated discs categorize accurately in Bag Analytics.",
+            "Added automatic offline UDisc CSV importer (backend/udisc.py + '⇪ Import UDisc CSV' button on Disc Golf): parses classic & modern UDisc exports, preserves exact Par rows and hole-by-hole scores, groups multi-player rounds, auto-selects 'Me', detects duplicates, and previews before importing.",
+            "Added a dedicated Personal Bests page in Running Log covering 18 distances (400m, 800m, 1K, 1,500m, 1 Mile, 2K, 3K, 2 Mile, 5K, 4 Mile, 5 Mile, 10K, 15K, 10 Mile, Half Marathon, 20 Mile, Marathon, 50K) plus 6 volume/effort PBs (Longest Run, Longest Duration, Most Elevation, Best Avg Pace, Best Week, Best Month) with GPS sliding-window segment detection.",
+            "Added Shoe Usage & Wear Bars right on the Running Personal Bests page showing miles used, % remaining, and wear status for every shoe in your rotation.",
+            "Added a dedicated Personal Bests page in Disc Golf covering Best 18-Hole Score, Best vs. Par, Best 9-Hole Round, Best Front/Back 9, Most Birdies, Most Aces (Round & Career), Bogey-Free Streak, Best Par-or-Better %, Fewest OBs (18h), Biggest Win Margin, and Best Score by Course.",
+            "Added manual Personal Best overrides (new SQLite table personal_best_overrides, schema v13, 41 tables) on every Running and Disc Golf PB card with smart time parsing (m:ss / h:mm:ss) and 1-click Revert to Auto.",
+        ],
+    },
+    {
         "version": "1.17.1",
         "date": "2026-12-19",
         "title": "Adjustable Running Weekly Mileage Range (Up to 1 Year)",
