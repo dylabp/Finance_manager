@@ -6282,7 +6282,7 @@
       };
     });
 
-    document.querySelectorAll("[data-btn-shape]").forEach((btn) => {
+    document.querySelectorAll("#content button[data-btn-shape]").forEach((btn) => {
       btn.onclick = async () => {
         await saveThemePrefs({ theme_btn_shape: btn.dataset.btnShape });
         rerenderSettingsCached();
