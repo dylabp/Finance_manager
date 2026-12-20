@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `Pre-Release v2.0.0` (`2.0.0-pre`, Database Schema `v17`, `49` SQLite tables — final `Beta` build before merging to `main`)
+**Current Version:** `Pre-Release v2.0.0.1` (`2.0.0.1-pre`, Database Schema `v17`, `49` SQLite tables — final `Beta` build before merging to `main`)
 
 A modern, local-first **Personal Life Hub** uniting personal finance, work schedules & PTO, taxes, school, vehicles, reminders, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, and an interactive calendar — completely customizable with **9 Themes**, **6 Layouts**, **4 Depth Modes**, and a **Custom Icon Library**.
 
@@ -117,6 +117,7 @@ You can also toggle silent **Background Autostart on Login** for **Linux KDE Pla
 
 Open the **Changelog** tab in the app to filter between **All**, **Releases**, and **Betas**.
 
+- **Pre-Release v2.0.0.1 (`2.0.0.1-pre`)** — Fixed **Settings → Sections** uncheck/auto-save flow, fixed **Settings text box focus loss** (guarded background refresh + crisp focus ring across all 9 themes), and overhauled **Settings → Categories & Auto-Rules** into Rocket Money-style cards with inline keyword rule chips, `+ Rule` input per category, and unlinked rules panel.
 - **Pre-Release v2.0.0 (`2.0.0-pre`)** — Final `Beta` pre-release before merging to `main`: expanded **Developer Mode** (entry warning modal, live 49-table DB Inspector, read-only SQL runner, important files inspector & log tail), updated **Rollback Warning** rule to **pre-1.23** commits, fixed sticky Settings nav layering under Topbar layout, and revamped `README.md`.
 - **Beta 2.0.C** — **Work Time Off** overrides, **Custom Icon Picker & `Settings → Icons`** uploader, styled Rollback Warning popup, Settings input focus fix, deeper `Simple` & `Analyst` modes.
 - **Beta 2.0.B** — 4th depth mode (**Simple**), **`Settings → Customize UI`** (disable individual modes, clutter toggles, accessibility & presets), grouped Settings sidebar with search, and nav race fix.

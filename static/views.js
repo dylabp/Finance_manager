@@ -2107,7 +2107,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "2.0.0-pre")} • Schema v${esc(diag.schema_version || 17)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "2.0.0.1-pre")} • Schema v${esc(diag.schema_version || 17)}</span>
           </div>
 
       ${
@@ -2970,75 +2970,98 @@ window.PulseViews = (function () {
         </div>
         `
           : tab === "categories"
-          ? `
-        <div class="card mb-16">
+          ? (() => {
+            const rulesByCat = {};
+            const catNamesLower = new Set(catList.map((c) => String(c.name || "").toLowerCase()));
+            const orphanRules = [];
+            (rules || []).forEach((r) => {
+              const key = String(r.category || "").toLowerCase();
+              if (!catNamesLower.has(key)) orphanRules.push(r);
+              if (!rulesByCat[key]) rulesByCat[key] = [];
+              rulesByCat[key].push(r);
+            });
+            return `
+        <div class="card mb-16" style="border-left:4px solid var(--green)">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
-              <div class="card-title">Custom Categories &amp; Spending Groups (Rocket Money-style)</div>
-              <div class="card-subtitle">Create your own categories, mark Fixed vs. Discretionary, set weekly budgets &amp; attach keyword rules directly</div>
+              <div class="card-title">🏷 Categories &amp; Auto-Rules (${catList.length} categories • ${(rules || []).length} rules)</div>
+              <div class="card-subtitle"><strong>Simple 2-step setup:</strong> ① Create a category → ② Type any keyword (like <code>costco</code> or <code>spotify</code>) right inside its card to auto-tag future imports &amp; existing transactions.</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-apply-all-rules">↻ Apply All Rules Retroactively</button>
-              <button type="button" class="btn btn-primary btn-sm" data-action="add-category">+ Add Category</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-apply-all-rules">↻ Apply All Rules (${(rules || []).length})</button>
+              <button type="button" class="btn btn-primary btn-sm" data-action="add-category">+ New Category</button>
             </div>
           </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Category</th>
-                  <th>Group</th>
-                  <th>Type</th>
-                  <th class="right">Weekly Budget</th>
-                  <th class="right">Tx Count</th>
-                  <th class="right">30d Total</th>
-                  <th class="right">Rules</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                ${catList
-                  .map((c) => {
-                    const [gLbl, gCls] = grpMeta[c.cat_group] || [c.cat_group || "spending", "badge-neutral"];
-                    return `<tr>
-                      <td>
-                        <div style="display:flex;align-items:center;gap:8px">
-                          <span style="width:10px;height:10px;border-radius:50%;background:${esc(c.color_hex || "#3b82f6")};flex-shrink:0"></span>
-                          <span>${esc(c.icon || "🏷")}</span>
-                          <strong>${esc(c.name)}</strong>
-                          ${c.is_system ? `<span class="badge badge-neutral" style="font-size:9.5px">Default</span>` : `<span class="badge badge-blue" style="font-size:9.5px">Custom</span>`}
-                        </div>
-                        ${c.notes ? `<div class="muted" style="font-size:11px;margin-top:2px">${esc(c.notes)}</div>` : ""}
-                      </td>
-                      <td><span class="badge ${gCls}">${esc(gLbl)}</span></td>
-                      <td>${c.is_fixed ? `<span class="badge badge-amber">Fixed</span>` : `<span class="badge badge-neutral">Discretionary</span>`}</td>
-                      <td class="right num">${c.weekly_budget ? `${money(c.weekly_budget)}/wk` : "—"}</td>
-                      <td class="right num">${c.tx_count || 0}</td>
-                      <td class="right num">${c.spend_30d ? money(c.spend_30d) : "—"}</td>
-                      <td class="right num">${c.rule_count || 0}</td>
-                      <td class="right" style="white-space:nowrap">
-                        <button type="button" class="btn btn-ghost btn-sm" data-rule-for-cat="${esc(c.name)}" style="margin-right:4px">+ Rule</button>
-                        <button type="button" class="link-btn" data-edit-cat="${c.id}" style="margin-right:6px">Edit</button>
-                        <button type="button" class="link-btn danger" data-del-cat="${c.id}">×</button>
-                      </td>
-                    </tr>`;
-                  })
-                  .join("") || `<tr><td colspan="8" class="muted" style="text-align:center;padding:24px">No categories yet. Click <strong>+ Add Category</strong> to create one.</td></tr>`}
-              </tbody>
-            </table>
+
+          <div class="cat-rule-grid">
+            ${catList.map((c) => {
+              const [gLbl, gCls] = grpMeta[c.cat_group] || [c.cat_group || "spending", "badge-neutral"];
+              const myRules = rulesByCat[String(c.name || "").toLowerCase()] || [];
+              return `<div class="cat-rule-card" style="border-top:3px solid ${esc(c.color_hex || "#3b82f6")}">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                  <div style="display:flex;align-items:center;gap:8px;min-width:0">
+                    <span style="width:30px;height:30px;border-radius:9px;background:var(--surface);border:1px solid var(--border);display:grid;place-items:center;font-size:15px;flex-shrink:0">${formatIcon(c.icon, "🏷")}</span>
+                    <div style="min-width:0">
+                      <div style="font-weight:700;font-size:14px;display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+                        <span>${esc(c.name)}</span>
+                        ${c.is_system ? "" : `<span class="badge badge-blue" style="font-size:9px">Custom</span>`}
+                      </div>
+                      <div class="muted" style="font-size:11px;display:flex;gap:6px;flex-wrap:wrap;margin-top:2px">
+                        <span class="badge ${gCls}" style="font-size:9.5px">${esc(gLbl)}</span>
+                        <span>${c.is_fixed ? "Fixed" : "Discretionary"}</span>
+                        ${c.weekly_budget ? `• ${money(c.weekly_budget)}/wk` : ""}
+                        ${c.spend_30d ? `• <strong>${money(c.spend_30d)}</strong>/30d` : ""}
+                      </div>
+                    </div>
+                  </div>
+                  <div style="white-space:nowrap;display:flex;gap:6px">
+                    <button type="button" class="link-btn" data-edit-cat="${c.id}">Edit</button>
+                    <button type="button" class="link-btn danger" data-del-cat="${c.id}" title="Delete category">×</button>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="muted" style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:5px">Keyword Rules (${myRules.length})</div>
+                  <div class="cat-rule-chips">
+                    ${myRules.length
+                      ? myRules.map((r) => `<span class="rule-chip" title="Matches '${esc(r.pattern)}'${r.tx_type ? ` (${esc(r.tx_type)})` : ""}${r.is_tax_deductible ? " • Tax deductible" : ""}"><span>${esc(r.pattern)}</span><button type="button" data-del-rule-chip="${r.id}" title="Remove rule">×</button></span>`).join("")
+                      : `<span class="muted" style="font-size:11.5px;font-style:italic">No keyword rules yet — add one below.</span>`}
+                  </div>
+                </div>
+
+                <form class="cat-inline-rule-form" data-inline-rule-cat="${esc(c.name)}">
+                  <input type="text" name="pattern" placeholder="Add keyword (e.g. costco, maverik)…" required autocomplete="off" />
+                  <button type="submit" class="btn btn-primary btn-sm">+ Rule</button>
+                </form>
+              </div>`;
+            }).join("") || `<div class="empty-state" style="grid-column:1/-1">No categories yet. Click <strong>+ New Category</strong> to create your first one!</div>`}
           </div>
         </div>
+
+        ${orphanRules.length ? `
+          <div class="card mb-16" style="border-left:4px solid #f59e0b">
+            <div class="card-header">
+              <div>
+                <div class="card-title">⚠️ Unlinked Rules (${orphanRules.length})</div>
+                <div class="card-subtitle">These rules point to categories that were renamed or deleted — remove them or recreate the category</div>
+              </div>
+            </div>
+            <div class="cat-rule-chips">
+              ${orphanRules.map((r) => `<span class="rule-chip"><span>${esc(r.pattern)} → <em>${esc(r.category)}</em></span><button type="button" data-del-rule-chip="${r.id}" title="Remove rule">×</button></span>`).join("")}
+            </div>
+          </div>
+        ` : ""}
+
         <div class="card">
           <div class="card-header" style="flex-wrap:wrap;gap:8px">
             <div>
-              <div class="card-title">Quick Rule Assignment (${rules.length} active)</div>
-              <div class="card-subtitle">Assign a keyword match to any category — applies to imports and retroactively when you click Apply All Rules</div>
+              <div class="card-title">Advanced Rule Builder (Optional)</div>
+              <div class="card-subtitle">Use this only if you also want to force a transaction type (expense/income/payment) or mark matches tax-deductible</div>
             </div>
-            <button type="button" class="link-btn" data-settings-tab="rules">Manage Full Rules &amp; Backups →</button>
           </div>
           <form id="rule-add-form" class="filter-bar">
-            <input name="pattern" placeholder="Keyword (e.g. spotify, maverik, costco)" required />
-            <select name="category">${categories.map((c) => `<option>${esc(c)}</option>`).join("")}</select>
+            <input name="pattern" placeholder="Keyword (e.g. walmart spark, shell)" required />
+            <select name="category">${catList.map((c) => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("")}</select>
             <select name="tx_type">
               <option value="">Auto type from +/-</option>
               <option value="expense">expense</option>
@@ -3050,7 +3073,8 @@ window.PulseViews = (function () {
             <button type="submit" class="btn btn-primary btn-sm">+ Add Rule</button>
           </form>
         </div>
-        `
+        `;
+          })()
           : tab === "graphs"
           ? `
         <div class="card">
@@ -3102,25 +3126,26 @@ window.PulseViews = (function () {
               <div class="card-subtitle">Hide sections you (or a friend!) don't need. <strong>No data is ever deleted</strong> — re-enabling brings everything right back, and core Accounts/Loans stay intact.</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button class="btn btn-ghost btn-sm" data-section-preset="all">Enable All</button>
-              <button class="btn btn-ghost btn-sm" data-section-preset="finance_only">Finance Only</button>
-              <button class="btn btn-ghost btn-sm" data-section-preset="student">Finance + School</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-section-preset="all">Enable All</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-section-preset="finance_only">Finance Only</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-section-preset="student">Finance + School</button>
             </div>
           </div>
           <form id="sections-toggle-form">
             <div class="grid g-2">
               ${OPTIONAL_SECTIONS.map(([key, title, grp, desc]) => {
                 const enabled = !disabledSet.has(key);
-                return `<label style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:11px;background:var(--surface-2);border:1px solid ${enabled ? "var(--border)" : "var(--border-subtle)"};cursor:pointer;opacity:${enabled ? "1" : "0.62"}">
-                  <div>
+                const cbId = `sec-cb-${key}`;
+                return `<div class="section-card-row ${enabled ? "" : "is-disabled"}" data-section-row="${esc(key)}">
+                  <label for="${cbId}" style="flex:1;cursor:pointer">
                     <div style="display:flex;align-items:center;gap:7px">
                       <strong style="font-size:13.5px">${esc(title)}</strong>
                       <span class="badge badge-neutral" style="font-size:10px">${esc(grp)}</span>
                     </div>
                     <div class="muted" style="font-size:11.5px;margin-top:2px">${esc(desc)}</div>
-                  </div>
-                  <input type="checkbox" class="section-enable-cb" value="${esc(key)}" ${enabled ? "checked" : ""} style="width:18px;height:18px;accent-color:var(--green);margin-top:3px;flex-shrink:0" />
-                </label>`;
+                  </label>
+                  <input type="checkbox" id="${cbId}" class="section-enable-cb" value="${esc(key)}" ${enabled ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--green);margin-top:2px;flex-shrink:0;cursor:pointer" />
+                </div>`;
               }).join("")}
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle)">
@@ -3492,7 +3517,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.0.0-pre")} (schema v${esc(diag.schema_version || 17)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.0.0.1-pre")} (schema v${esc(diag.schema_version || 17)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -3587,7 +3612,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "2.0.0-pre")} • Schema v${esc(diag.schema_version || 17)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "2.0.0.1-pre")} • Schema v${esc(diag.schema_version || 17)}</span>
             </div>
           </div>
           <div class="grid g-2">

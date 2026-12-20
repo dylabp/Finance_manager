@@ -106,7 +106,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to Pre-Release v2.0.0"],
+    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to Pre-Release 2.0.0.1"],
   };
 
   async function api(url, opts = {}) {
@@ -656,7 +656,9 @@
           categoryObjs,
         };
         updateChrome();
-        if (_mySeq === _renderSeq && state.view === "settings") {
+        const _ae = document.activeElement;
+        const _editingInside = Boolean(_ae && content.contains(_ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(_ae.tagName));
+        if (_mySeq === _renderSeq && state.view === "settings" && !_editingInside) {
           content.innerHTML = V.renderSettings(settings, rulesRes.rules || [], budgetsRes.budgets || [], state.meta.categories, logsRes.logs || [], diagRes || {}, state, categoryObjs);
           bindSettingsEvents();
         }
@@ -5547,26 +5549,35 @@
 
     const secForm = document.getElementById("sections-toggle-form");
     if (secForm) {
-      secForm.onsubmit = async (e) => {
-        e.preventDefault();
+      const saveSections = async (showToast = true) => {
         const disabled = Array.from(secForm.querySelectorAll(".section-enable-cb"))
           .filter((cb) => !cb.checked)
           .map((cb) => cb.value);
         try {
           state.meta.settings = await api("/api/settings", {
-            method: "POST",
+            method: "PUT",
             body: JSON.stringify({ disabled_sections: disabled.join(",") }),
           });
           if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
           updateChrome();
-          toast(disabled.length ? `Saved! ${disabled.length} section(s) hidden (data preserved).` : "All sections enabled!");
-          renderCurrentView();
+          if (showToast) toast(disabled.length ? `Saved! ${disabled.length} section(s) hidden (data preserved).` : "All sections enabled!");
         } catch (err) {
           toast(err.message, true);
         }
       };
+      secForm.querySelectorAll(".section-enable-cb").forEach((cb) => {
+        cb.onchange = () => {
+          const row = cb.closest(".section-card-row");
+          if (row) row.classList.toggle("is-disabled", !cb.checked);
+          saveSections(true);
+        };
+      });
+      secForm.onsubmit = async (e) => {
+        e.preventDefault();
+        await saveSections(true);
+      };
       document.querySelectorAll("[data-section-preset]").forEach((btn) => {
-        btn.onclick = () => {
+        btn.onclick = async () => {
           const preset = btn.dataset.sectionPreset;
           const financeOnlyOff = new Set(["school", "assignments", "vehicles", "schedule", "notes", "spark", "work_schedule", "disc_golf", "wellness", "running", "daily_checkin"]);
           const studentOff = new Set(["vehicles", "schedule", "notes", "spark", "disc_golf"]);
@@ -5574,7 +5585,10 @@
             if (preset === "all") cb.checked = true;
             else if (preset === "finance_only") cb.checked = !financeOnlyOff.has(cb.value);
             else if (preset === "student") cb.checked = !studentOff.has(cb.value);
+            const row = cb.closest(".section-card-row");
+            if (row) row.classList.toggle("is-disabled", !cb.checked);
           });
+          await saveSections(true);
         };
       });
     }
@@ -5643,11 +5657,45 @@
     if (rForm) {
       rForm.onsubmit = async (e) => {
         e.preventDefault();
-        await api("/api/rules", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
-        toast("Auto-categorization rule added");
-        renderCurrentView();
+        try {
+          const payload = formToObj(e.target);
+          await api("/api/rules", { method: "POST", body: JSON.stringify(payload) });
+          const rulesRes = await api("/api/rules");
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.rules = rulesRes.rules || [];
+          toast(`Rule "${payload.pattern}" → ${payload.category} added!`);
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
       };
     }
+
+    // Inline keyword rule add & chip delete inside overhauled Category Cards
+    document.querySelectorAll(".cat-inline-rule-form").forEach((fm) => {
+      fm.onsubmit = async (e) => {
+        e.preventDefault();
+        const cat = fm.dataset.inlineRuleCat;
+        const pat = (fm.querySelector('input[name="pattern"]')?.value || "").trim();
+        if (!cat || !pat) return;
+        try {
+          await api("/api/rules", { method: "POST", body: JSON.stringify({ pattern: pat, category: cat }) });
+          const rulesRes = await api("/api/rules");
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.rules = rulesRes.rules || [];
+          toast(`Added rule "${pat}" → ${cat}!`);
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-del-rule-chip]").forEach((btn) => {
+      btn.onclick = async () => {
+        const rid = btn.dataset.delRuleChip;
+        try {
+          await api(`/api/rules/${rid}`, { method: "DELETE" });
+          const rulesRes = await api("/api/rules");
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.rules = rulesRes.rules || [];
+          toast("Rule removed.");
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    });
 
     const restoreBtn = document.getElementById("btn-restore-backup");
     const restoreInput = document.getElementById("restore-backup-input");

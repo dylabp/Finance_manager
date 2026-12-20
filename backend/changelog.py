@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "2.0.0.1-pre",
+        "date": "2026-12-20",
+        "channel": "beta",
+        "title": "[PRE-RELEASE] Fix Settings Sections Toggles, Input Focus Loss & Complete Categories / Auto-Rules Overhaul",
+        "highlights": [
+            "Fixed Settings text boxes losing focus/highlight right after clicking: prevented background Settings API refreshes from wiping content.innerHTML while any input/select/textarea is actively focused, and added a crisp theme-aware focus ring across all 9 themes.",
+            "Fixed Settings → Sections uncheck/disable flow: replaced ambiguous nested label checkboxes with explicit label-for bindings, added live visual dimming on toggle, added type='button' on presets so they never prematurely submit, and switched save to instant PUT /api/settings persistence without full-page flicker.",
+            "Overhauled Settings → Categories & Auto-Rules into an intuitive Rocket Money-style card manager: every category card now displays its icon, color, budget, 30d spend, existing keyword rules as removable chips (click × to delete), AND an inline '+ Add rule keyword' box right inside the card!",
+            "Added a quick Orphan Rules warning panel if any rule targets a renamed/deleted category, plus instant live rule count updates without losing scroll position.",
+        ],
+    },
+    {
         "version": "2.0.0-pre",
         "date": "2026-12-20",
         "channel": "beta",
