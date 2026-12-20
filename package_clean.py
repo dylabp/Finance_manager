@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 OUT_ZIP = ROOT / "pulse-finance-portable.zip"
 SKIP_DIRS = {"data", "__pycache__", ".git"}
-EXEC_FILES = {"run.sh", "install-shortcut.sh", "setup-garmin.sh", "app.py", "pulse-finance.desktop"}
+EXEC_FILES = {"run.sh", "install-shortcut.sh", "setup-garmin.sh", "app.py", "pulse-finance.desktop", "Create Shortcut (Linux KDE Plasma).sh"}
 
 
 def main() -> None:

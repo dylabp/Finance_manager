@@ -93,7 +93,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.22.3"],
+    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.22.4"],
   };
 
   async function api(url, opts = {}) {
@@ -5381,6 +5381,25 @@
         updateChrome();
         toast("Preferences reset to defaults!");
         renderCurrentView();
+      };
+    }
+
+    const mkShortcutBtn = document.getElementById("btn-create-shortcut");
+    if (mkShortcutBtn) {
+      mkShortcutBtn.onclick = async () => {
+        mkShortcutBtn.disabled = true;
+        const orig = mkShortcutBtn.textContent;
+        mkShortcutBtn.textContent = "Creating...";
+        try {
+          const res = await api("/api/system/create-shortcut", { method: "POST", body: "{}" });
+          const where = (res.created || []).join(" • ");
+          toast(`${res.message || "Desktop shortcut created!"}${where ? " (" + where + ")" : ""}`);
+        } catch (err) {
+          toast(`Shortcut error: ${err.message}`, true);
+        } finally {
+          mkShortcutBtn.disabled = false;
+          mkShortcutBtn.textContent = orig;
+        }
       };
     }
 

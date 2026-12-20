@@ -1,6 +1,6 @@
 # Dylan's super awesome amazing tracker
 
-**Current Version:** `v1.22.3` (Database Schema `v15`)
+**Current Version:** `v1.22.4` (Database Schema `v15`)
 
 A modern, local-first **Personal Life Hub** covering finance, work, taxes, school, vehicles, upkeep, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, and an interactive calendar — built for **Linux** and **Windows** with **zero external dependencies** (Python stdlib + SQLite + HTML/CSS/Canvas + zero-npm system Electron wrapper).
 
@@ -32,17 +32,10 @@ All of your personal data stays **100% private on your computer** inside `data/p
    ```
    - On **CachyOS / Arch** with system Electron installed (e.g. `/usr/lib/electron44/electron`), it opens as a standalone desktop window with no browser tabs or URL bar and stops automatically when you close it.
    - Without Electron, it automatically opens in a tabless **Chrome / Chromium / Brave / Edge** app window (or your default browser).
-5. **Add an Application Menu / Desktop Shortcut:**
-   After moving the folder to its permanent location, run:
-   ```bash
-   ./install-shortcut.sh
-   ```
-   This adds **Dylan's super awesome amazing tracker** to your application menu (`~/.local/share/applications/pulse-finance.desktop`).
-   - To put it on your **Desktop**, copy it there or right-click it in your app launcher → **Add to Desktop**:
-     ```bash
-     cp ~/.local/share/applications/pulse-finance.desktop ~/Desktop/
-     chmod +x ~/Desktop/pulse-finance.desktop
-     ```
+5. **Add a Desktop & Application Menu Shortcut (Pick the Easiest Way):**
+   - **One-click file (before first launch):** Run **`Create Shortcut (Linux KDE Plasma).sh`** (or `./install-shortcut.sh`).
+   - **From inside the app:** Open **Settings & Rules → Advanced & Server** and click **`📌 Create Desktop Shortcut`**.
+   - On **KDE Plasma**, if prompted the first time you double-click the desktop icon, choose **Trust and Launch**.
    - If anything fails to start, check `data/pulse-finance.log` for details.
 
 ### Option 2: Windows 10 / 11
@@ -57,11 +50,10 @@ All of your personal data stays **100% private on your computer** inside `data/p
    - Open the extracted `pulse-finance` folder and double-click **`run.bat`**.
    - It automatically launches in a standalone **Edge / Chrome / Brave** window (no tabs or address bar!).
    - *(Keep the small terminal window minimized while using the app; closing it stops the local server.)*
-4. **Add a Desktop Shortcut:**
-   1. Right-click **`run.bat`** inside your `pulse-finance` folder.
-   2. Click **Show more options** (Windows 11) → **Send to** → **Desktop (create shortcut)**.
-   3. On your Desktop, right-click the new **`run.bat - Shortcut`** → **Rename** → type **`Dylan's Tracker`** (or whatever name you like).
-   4. *(Optional)* Right-click the shortcut → **Properties** → **Run:** `Minimized` (so the helper console stays out of your way) → **Apply**.
+4. **Add a Desktop Shortcut (Pick the Easiest Way):**
+   - **One-click file (before first launch):** Double-click **`Create Shortcut (Windows).bat`** inside the `pulse-finance` folder — it automatically creates a Desktop shortcut with a minimized helper console.
+   - **From inside the app:** Open **Settings & Rules → Advanced & Server** and click **`📌 Create Desktop Shortcut`**.
+   - *(Manual fallback: right-click `run.bat` → Show more options → Send to → Desktop (create shortcut).)*
 
 ### Optional Launch Flags
 - `python3 app.py --port 9000` — run on a custom port (default: `8742`)
@@ -135,6 +127,7 @@ Creates `pulse-finance-portable.zip` containing the full Linux + Windows app (an
 
 For the complete release-by-release history, open the **Changelog** tab in the sidebar.
 
+- **v1.22.4** — Added one-click **`📌 Create Desktop Shortcut`** button in `Settings → Advanced & Server`, plus standalone **`Create Shortcut (Linux KDE Plasma).sh`** and **`Create Shortcut (Windows).bat`** files for creating shortcuts before first launch.
 - **v1.22.3** — Revamped `README.md` with beginner-friendly Linux & Windows step-by-step install + desktop shortcut guides, detailed feature overview, and simplified changelog.
 - **v1.22.2** — Moved sample data into standalone `sample_data/` folder, expanded sample data to ~13 months of history, added **Permanently Delete Sample Data** in Advanced Settings, added `.gitignore`, and enabled clean blank DB rebuild when `data/` is deleted.
 - **v1.22.1** — Added zero-knowledge **Password Manager Importer** (Bitwarden, 1Password, Apple, Chrome, Firefox, LastPass, KeePass, Dashlane, Proton Pass), missing-field flagging & filter pill, inline & Settings **Safe & Vault Settings**, and fixed `esc`/`prompt()` modal errors.

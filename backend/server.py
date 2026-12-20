@@ -67,6 +67,7 @@ from .garmin import connect_garmin, disconnect_garmin, get_garmin_status, sync_g
 from .gps import parse_gps_file
 from .importer import commit_import, preview_import
 from .prices import record_price_snapshot, refresh_daily_prices, sync_investment_account_balances
+from .shortcuts import create_desktop_shortcut
 from .subscriptions import charge_subscription_now, process_due_subscriptions
 from .updater import apply_update_zip_base64
 
@@ -713,6 +714,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_json({"ok": True})
                     except FileNotFoundError as exc:
                         self._send_error(str(exc), 404)
+                    return
+
+                if path == "/api/system/create-shortcut":
+                    try:
+                        self._send_json(create_desktop_shortcut(also_menu=True))
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
                     return
 
                 if path == "/api/system/delete-sample-data":

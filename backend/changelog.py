@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "1.22.4",
+        "date": "2026-12-19",
+        "title": "One-Click Desktop Shortcut Button & Standalone Linux/Windows Shortcut Helpers",
+        "highlights": [
+            "Added a '📌 Create Desktop Shortcut' button in Settings → Advanced & Server (backed by cross-platform backend/shortcuts.py and POST /api/system/create-shortcut).",
+            "Added two clearly labeled first-time shortcut scripts in the app folder so anyone can create a shortcut before launching: 'Create Shortcut (Linux KDE Plasma).sh' (creates trusted Desktop + app-menu .desktop entries) and 'Create Shortcut (Windows).bat' (creates a minimized Desktop .lnk shortcut via built-in PowerShell).",
+            "Updated README.md with the one-click shortcut files and in-app button.",
+        ],
+    },
+    {
         "version": "1.22.3",
         "date": "2026-12-19",
         "title": "README Revamp & Beginner-Friendly Linux/Windows Install Guides",
