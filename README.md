@@ -1,6 +1,8 @@
 # LifeLedger
 
-**Current Version:** `v1.22.5` (Database Schema `v15`)
+> **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
+
+**Current Version:** `v1.23` (`1.23.0`, Database Schema `v16`, `main` release)
 
 A modern, local-first **Personal Life Hub** covering finance, work, taxes, school, vehicles, upkeep, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, and an interactive calendar — built for **Linux** and **Windows** with **zero external dependencies** (Python stdlib + SQLite + HTML/CSS/Canvas + zero-npm system Electron wrapper).
 
@@ -127,6 +129,13 @@ Creates `lifeledger-portable.zip` containing the full Linux + Windows app (and o
 
 For the complete release-by-release history, open the **Changelog** tab in the sidebar.
 
+- **v1.23.0 (Release)** — Merged all `1.23` beta features to stable **`main`**: **Reminders Hub** (with section headers & 10 hub feeds), **Tax Center** & Tax Season indicator, **Lockdown Ledger** (full-app AES-256-GCM encryption), **Desktop Notifications & Background Autostart** (KDE Plasma / Windows), **Dedicated Updates & Backups Tabs** (GitHub sync + Rollback Caution warnings), **Daily Check-In shift time & blink override**, **Stride/Spark CSV Importer**, upgraded **Start Fresh**, **Changelog Release/Beta filter**, and **Settings → Developer Mode** testing tab.
+- **Beta 1.23.F** — Added **Desktop Push Notifications** (`Settings → Notifications` using native Linux/Windows/macOS tools with quiet hours, interval, per-category toggles & test/check buttons), **Background Mode & Autostart** (`--no-browser` + toggleable KDE Plasma / Windows login autostart), **Reminders section headers** (`Overdue`, `Today`, `Tomorrow`, `Next 7 Days`, `Later`, `No Due Date`), **Rollback Caution warnings** for pre-2.0 Beta / early 2.0 `main` commits, and fixed Reminders `title` + `__pycache__` rollback errors.
+- **Beta 1.23.E** — Added **Lockdown Ledger** (`Settings → Lockdown Ledger` to AES-256-GCM encrypt & scrub ALL personal data or customized sections from SQLite while locked) and **Tax Center** (one-stop filing hub inside the new collapsible **Taxes** dropdown with flashing **` - Tax Season!`** indicator during Jan 1 – Apr 15, disableable in Settings).
+- **Beta 1.23.D** — Added dedicated **`Settings → Updates`** tab (GitHub sync with `github.com/dylabp/Finance_Manager`, `main` / unstable `Beta` branch switching, commit rollback, plus the **Legacy Drop-In ZIP Updater**) and dedicated **`Settings → Backups`** tab (manual export/restore, configurable auto-backups, local backup manager & automatic pre-update safety backups).
+- **Beta 1.23.C** — Added optional unintrusive **Actual Shift Time Worked** in **Daily Check-In** (falls back to scheduled shift data when blank), **orange blinking Daily Check-In sidebar button** until completed or overridden for the day, and added the personal-project / AI-assisted disclaimer at the top of `README.md`.
+- **Beta 1.23.B** — Added **[BETA]** full-featured **Reminders** tab (Apple Reminders / Todoist-style with Basic/Advanced/Analyst modes, smart & custom lists, subtasks, recurring auto-spawn, quick-add parser, and 10 individual toggleable hub source feeds) and **[BETA]** **Stride Mileage Tracker / Spark CSV Importer** (auto-groups drives by Mon–Sun week with Add/Replace/Skip merge modes).
+- **v1.23.A** — Added annual Dec 31 **Spark Odometer Photo** reminder (Spark page + Calendar + My Day), upgraded **Start Fresh** modal to ask to permanently delete `sample_data/` and prompt to import existing data, and ensured full server restarts never switch back to sample data.
 - **v1.22.5** — Renamed the app everywhere to **LifeLedger** across UI, Electron wrapper, shortcuts, launchers, backups, and docs.
 - **v1.22.4** — Added one-click **`📌 Create Desktop Shortcut`** button in `Settings → Advanced & Server`, plus standalone **`Create Shortcut (Linux KDE Plasma).sh`** and **`Create Shortcut (Windows).bat`** files for creating shortcuts before first launch.
 - **v1.22.3** — Revamped `README.md` with beginner-friendly Linux & Windows step-by-step install + desktop shortcut guides, detailed feature overview, and simplified changelog.

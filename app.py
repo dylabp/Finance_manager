@@ -208,6 +208,30 @@ def main() -> None:
         threading.Timer(0.45, lambda: _open_standalone(url, force_browser=args.browser)).start()
 
     # Run a quiet once-per-day stock/crypto price refresh in the background (non-blocking)
+    def _startup_auto_backup() -> None:
+        try:
+            from backend.auto_backup import run_auto_backup
+            run_auto_backup(reason="auto", force=False)
+        except Exception as exc:
+            _log(f"Auto-backup skipped: {exc}")
+
+    threading.Thread(target=_startup_auto_backup, daemon=True).start()
+
+    def _background_notifier_loop() -> None:
+        import time
+        from backend.db import get_settings
+        from backend.notifier import check_and_send_notifications
+        time.sleep(8)
+        while True:
+            try:
+                check_and_send_notifications(force=False)
+                mins = max(5, int(float(get_settings().get("notif_check_interval_mins") or 30)))
+            except Exception as exc:
+                _log(f"Notifier loop error: {exc}")
+                mins = 30
+            time.sleep(mins * 60)
+
+    threading.Thread(target=_background_notifier_loop, daemon=True).start()
     def _bg_price_sync() -> None:
         try:
             from backend.db import get_conn

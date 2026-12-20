@@ -258,6 +258,31 @@ def build_net_worth_series(conn: sqlite3.Connection, range_key: str = "3M") -> l
     return series
 
 
+def _spark_odo_reminder(settings: dict[str, str], today: dt.date | None = None) -> dict[str, Any]:
+    """Annual December 31st Spark odometer photo reminder (tax mileage proof)."""
+    t = today or dt.date.today()
+    done_year = str(settings.get("spark_odo_reminder_done_year") or "").strip()
+    # In early January (1st–7th), keep reminding for the prior year if not yet marked done
+    if t.month == 1 and t.day <= 7 and done_year != str(t.year - 1):
+        rem_year = t.year - 1
+    else:
+        rem_year = t.year
+    due_d = dt.date(rem_year, 12, 31)
+    days_until = (due_d - t).days
+    is_done = done_year == str(rem_year)
+    is_active_window = (t.month == 12) or (t.month == 1 and t.day <= 7 and rem_year == t.year - 1)
+    is_urgent = (not is_done) and (days_until <= 11)
+    return {
+        "year": rem_year,
+        "due_date": due_d.isoformat(),
+        "days_until": days_until,
+        "is_done": is_done,
+        "is_active_window": is_active_window,
+        "is_urgent": is_urgent,
+        "title": f"Spark: Record Dec 31 {rem_year} Odometer Photo",
+    }
+
+
 def compute_spark_analytics(conn: sqlite3.Connection, tax_year: int | None = None, settings: dict[str, str] | None = None) -> dict[str, Any]:
     if settings is None:
         settings = get_settings(conn)
@@ -354,6 +379,7 @@ def compute_spark_analytics(conn: sqlite3.Connection, tax_year: int | None = Non
 
     return {
         "tax_year": year,
+        "odo_reminder": _spark_odo_reminder(settings, dt.date.today()),
         "entries": enriched,
         "summary": {
             "weeks_logged": len(ytd_entries),
@@ -577,6 +603,197 @@ def _calc_federal_brackets(taxable_income: float, filing_status: str) -> tuple[f
             remaining = 0.0
 
     return round(total_tax, 2), breakdown, round(marginal_rate * 100.0, 1)
+
+
+def compute_tax_center(conn: sqlite3.Connection, tax_year: int | None = None) -> dict[str, Any]:
+    """One-stop Tax Filing Center aggregating W-2 work, Walmart Spark/1099-NEC,
+    School/1098-T, Investments/IRA, tax-deductible transactions, key dates, and
+    a persistent filing checklist + return tracker."""
+    settings = get_settings(conn)
+    today = dt.date.today()
+    default_yr = today.year - 1 if (today.month <= 4 and today.day <= 15) else today.year
+    year = int(tax_year or settings.get("tax_year") or default_yr)
+    year_s = str(year)
+
+    tax_sum = compute_tax_summary(conn, year, settings)
+    spark = compute_spark_analytics(conn, year, settings)
+    paystubs = compute_paystub_analytics(conn, year)
+    school = compute_school(conn)
+
+    # School semesters overlapping the selected tax year (1098-T helper)
+    yr_sems = []
+    tot_tuition_fees = 0.0
+    tot_books_supplies = 0.0
+    tot_aid = 0.0
+    for sem in school.get("semesters") or []:
+        s_yr = _parse_date(sem.get("start_date") or "").year if sem.get("start_date") else None
+        e_yr = _parse_date(sem.get("end_date") or "").year if sem.get("end_date") else None
+        label_has_yr = year_s in str(sem.get("name") or "")
+        if s_yr == year or e_yr == year or label_has_yr:
+            items = sem.get("items") or []
+            tuition_fees = sum(_safe_float(it.get("amount")) for it in items if str(it.get("category") or "").lower() in ("tuition", "fees"))
+            books_sup = sum(_safe_float(it.get("amount")) for it in items if str(it.get("category") or "").lower() in ("books", "supplies", "software"))
+            grants = sum(_safe_float(a.get("amount")) for a in (sem.get("aid") or []) if str(a.get("aid_type") or "").lower() in ("grant", "scholarship"))
+            tot_tuition_fees += tuition_fees
+            tot_books_supplies += books_sup
+            tot_aid += grants
+            yr_sems.append({
+                "id": sem.get("id"),
+                "name": sem.get("name"),
+                "tuition_fees": round(tuition_fees, 2),
+                "books_supplies": round(books_sup, 2),
+                "grants_scholarships": round(grants, 2),
+                "qualified_out_of_pocket": round(max(0.0, tuition_fees + books_sup - grants), 2),
+            })
+
+    # Tax-deductible transactions for this year
+    ded_txs = [
+        dict(r)
+        for r in conn.execute(
+            """SELECT id, date, merchant, description, category, tax_category, amount
+               FROM transactions
+               WHERE is_tax_deductible = 1 AND date >= ? AND date <= ?
+               ORDER BY date DESC""",
+            (f"{year}-01-01", f"{year}-12-31"),
+        ).fetchall()
+    ]
+    ded_by_cat: dict[str, dict[str, Any]] = {}
+    for t in ded_txs:
+        k = (t.get("tax_category") or t.get("category") or "General Deduction").strip()
+        if k not in ded_by_cat:
+            ded_by_cat[k] = {"category": k, "count": 0, "total": 0.0}
+        ded_by_cat[k]["count"] += 1
+        ded_by_cat[k]["total"] = round(ded_by_cat[k]["total"] + _safe_float(t.get("amount")), 2)
+
+    # Investments & IRA contributions for this year
+    ira_rows = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT contribution_type, COALESCE(SUM(amount), 0) AS total FROM ira_contributions WHERE tax_year = ? GROUP BY contribution_type",
+            (year,),
+        ).fetchall()
+    ]
+    ira_map = {str(r["contribution_type"]).lower(): round(_safe_float(r["total"]), 2) for r in ira_rows}
+    holdings_cnt = int(conn.execute("SELECT COUNT(*) FROM holdings").fetchone()[0])
+
+    # Jobs & W-2 summary
+    w2_jobs = []
+    for j in paystubs.get("jobs") or []:
+        if _safe_float(j.get("ytd_gross")) > 0 or int(j.get("paystub_count") or 0) > 0:
+            w2_jobs.append({
+                "id": j.get("id"),
+                "name": j.get("name"),
+                "paystub_count": int(j.get("paystub_count") or 0),
+                "ytd_gross": round(_safe_float(j.get("ytd_gross")), 2),
+                "ytd_taxes": round(_safe_float(j.get("ytd_taxes")), 2),
+            })
+
+    # Dynamic checklist tailored to what this user actually has in LifeLedger
+    checked_raw = settings.get(f"tax_center_checked_{year}") or "[]"
+    try:
+        checked_set = set(json.loads(checked_raw))
+    except Exception:
+        checked_set = set()
+
+    checklist: list[dict[str, Any]] = []
+    for j in w2_jobs:
+        checklist.append({"id": f"w2-{j['id']}", "group": "W-2 Work", "label": f"Download W-2 from {j['name']}", "sub": f"{j['paystub_count']} paystubs • ${j['ytd_gross']:,.2f} gross logged", "nav": "paystubs"})
+    if not w2_jobs:
+        checklist.append({"id": "w2-none", "group": "W-2 Work", "label": "Collect all employer W-2 forms (due Jan 31)", "sub": "No W-2 paystubs logged yet for this year", "nav": "paystubs"})
+
+    if spark["summary"]["weeks_logged"] > 0 or spark["summary"]["gross_pay"] > 0:
+        checklist.append({"id": "spark-1099", "group": "Walmart Spark / 1099", "label": "Download 1099-NEC / annual earnings summary from Spark / ONE", "sub": f"${spark['summary']['gross_pay']:,.2f} gross • {spark['summary']['mileage']:,.1f} mi logged", "nav": "spark"})
+        checklist.append({"id": "spark-odo", "group": "Walmart Spark / 1099", "label": f"Save Dec 31, {year} odometer photo to Safe & Vault", "sub": "IRS mileage proof for Schedule C", "nav": "safe_vault", "auto_done": str(settings.get("spark_odo_reminder_done_year") or "") == year_s})
+        checklist.append({"id": "spark-method", "group": "Walmart Spark / 1099", "label": f"Confirm deduction method ({spark['summary']['better_deduction_method'].title()} looks best)", "sub": f"Mileage ${spark['summary']['mileage_deduction']:,.2f} vs Actual ${spark['summary']['actual_expenses']:,.2f}", "nav": "taxes"})
+
+    if yr_sems:
+        checklist.append({"id": "school-1098t", "group": "School & Education", "label": "Download Form 1098-T from university portal", "sub": f"Est. out-of-pocket qualified: ${max(0.0, tot_tuition_fees + tot_books_supplies - tot_aid):,.2f}", "nav": "school"})
+        checklist.append({"id": "school-1098e", "group": "School & Education", "label": "Check for Form 1098-E (student loan interest paid)", "sub": "Check Nelnet / loan servicer portal", "nav": "accounts"})
+    if holdings_cnt > 0:
+        checklist.append({"id": "inv-1099b", "group": "Investments & Retirement", "label": "Download 1099-B & 1099-DIV from brokerage(s)", "sub": f"{holdings_cnt} active holding(s) tracked", "nav": "investments"})
+    if sum(ira_map.values()) > 0:
+        checklist.append({"id": "inv-5498", "group": "Investments & Retirement", "label": "Save IRA contribution totals (Form 5498 arrives May)", "sub": f"Roth ${ira_map.get('roth', 0):,.2f} • Trad ${ira_map.get('traditional', 0):,.2f}", "nav": "investments"})
+    if ded_txs:
+        checklist.append({"id": "tx-ded", "group": "Deductions & Records", "label": f"Review {len(ded_txs)} tax-deductible transaction(s)", "sub": f"Total: ${sum(_safe_float(t['amount']) for t in ded_txs):,.2f}", "nav": "transactions"})
+
+    checklist.extend([
+        {"id": "bank-1099int", "group": "Final Filing", "label": "Check savings/HYSA for Form 1099-INT (interest >= $10)", "sub": "SoFi / credit union / bank statements", "nav": "accounts"},
+        {"id": "file-return", "group": "Final Filing", "label": f"File {year} Federal & State tax return (by Apr 15, {year + 1})", "sub": "IRS Free File, FreeTaxUSA, or CPA", "nav": "taxes"},
+        {"id": "vault-pdf", "group": "Final Filing", "label": f"Archive signed {year} tax return PDF in Safe & Vault", "sub": "Keep encrypted copy for 7 years", "nav": "safe_vault"},
+    ])
+
+    for it in checklist:
+        it["done"] = bool(it.get("auto_done")) or (it["id"] in checked_set)
+    done_cnt = sum(1 for it in checklist if it["done"])
+    readiness_pct = round(done_cnt / len(checklist) * 100.0) if checklist else 0
+
+    # Return tracker metadata stored in settings
+    meta_raw = settings.get(f"tax_center_meta_{year}") or "{}"
+    try:
+        return_meta = json.loads(meta_raw)
+    except Exception:
+        return_meta = {}
+
+    deadline = dt.date(year + 1, 4, 15)
+    days_to_deadline = (deadline - today).days
+
+    # Tax Season flash banner logic: Jan 1 – Apr 15 (or forced in settings)
+    is_in_season = (today.month in (1, 2, 3)) or (today.month == 4 and today.day <= 15)
+    flash_enabled = settings.get("tax_season_flash_enabled", "true") != "false"
+    flash_forced = settings.get("tax_season_force_show", "false") == "true"
+
+    return {
+        "tax_year": year,
+        "filing_deadline": deadline.isoformat(),
+        "days_to_deadline": days_to_deadline,
+        "is_tax_season": is_in_season,
+        "flash_active": flash_enabled and (is_in_season or flash_forced),
+        "readiness_pct": readiness_pct,
+        "done_count": done_cnt,
+        "total_count": len(checklist),
+        "checklist": checklist,
+        "w2_jobs": w2_jobs,
+        "w2_summary": paystubs.get("summary") or {},
+        "spark_summary": spark.get("summary") or {},
+        "spark_odo_reminder": spark.get("odo_reminder") or {},
+        "school": {
+            "semesters": yr_sems,
+            "tuition_fees": round(tot_tuition_fees, 2),
+            "books_supplies": round(tot_books_supplies, 2),
+            "grants_scholarships": round(tot_aid, 2),
+            "qualified_out_of_pocket": round(max(0.0, tot_tuition_fees + tot_books_supplies - tot_aid), 2),
+        },
+        "investments": {
+            "holdings_count": holdings_cnt,
+            "roth_ira": ira_map.get("roth", 0.0),
+            "traditional_ira": ira_map.get("traditional", 0.0),
+            "ira_total": round(sum(ira_map.values()), 2),
+        },
+        "deductible_transactions": {
+            "count": len(ded_txs),
+            "total": round(sum(_safe_float(t.get("amount")) for t in ded_txs), 2),
+            "by_category": sorted(ded_by_cat.values(), key=lambda x: x["total"], reverse=True),
+            "items": ded_txs[:50],
+        },
+        "tax_estimate": tax_sum.get("totals") or {},
+        "key_dates": [
+            {"date": f"{year + 1}-01-15", "label": f"Q4 {year} Estimated Tax Payment Due"},
+            {"date": f"{year + 1}-01-31", "label": "Employers/Spark Deadline to Send W-2 & 1099-NEC"},
+            {"date": f"{year + 1}-02-15", "label": "Brokerage 1099-B / 1099-DIV Usually Available"},
+            {"date": f"{year + 1}-04-15", "label": f"Federal & State Filing Deadline (+ Q1 {year + 1} Est.)"},
+            {"date": f"{year + 1}-06-15", "label": f"Q2 {year + 1} Estimated Tax Payment Due"},
+            {"date": f"{year + 1}-09-15", "label": f"Q3 {year + 1} Estimated Tax Payment Due"},
+            {"date": f"{year + 1}-10-15", "label": "Extension Filing Deadline"},
+        ],
+        "return_meta": {
+            "status": return_meta.get("status") or "Not Started",
+            "fed_result": return_meta.get("fed_result") or "",
+            "state_result": return_meta.get("state_result") or "",
+            "filed_date": return_meta.get("filed_date") or "",
+            "provider": return_meta.get("provider") or "",
+            "notes": return_meta.get("notes") or "",
+        },
+    }
 
 
 def compute_tax_summary(conn: sqlite3.Connection, tax_year: int | None = None, settings: dict[str, str] | None = None) -> dict[str, Any]:
@@ -2033,8 +2250,10 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
 
     events: list[dict[str, Any]] = []
 
+    settings = get_settings(conn)
+
     def _disabled_set() -> set[str]:
-        raw = get_settings(conn).get("disabled_sections") or ""
+        raw = settings.get("disabled_sections") or ""
         return {x.strip() for x in raw.split(",") if x.strip()}
 
     disabled = _disabled_set()
@@ -2195,6 +2414,14 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
                 _add(d_cur.isoformat(), "external", er["title"], er["color_hex"] or finfo.get("color_hex") or "#38bdf8", " • ".join(sub_parts), "calendar", None, ev_st, ev_et)
                 d_cur += dt.timedelta(days=1)
                 span_guard += 1
+
+    # Annual December 31st Spark odometer photo reminder
+    if "spark" not in disabled:
+        done_yr = str(settings.get("spark_odo_reminder_done_year") or "").strip()
+        if mo == 12:
+            ds_dec31 = f"{yr:04d}-12-31"
+            sub_txt = f"Recorded for {yr} ✓" if done_yr == str(yr) else "Annual tax mileage proof — snap odometer photo"
+            _add(ds_dec31, "upkeep", "📸 Spark: Odometer Photo", "#f5b942", sub_txt, "spark")
 
     # Upcoming 30-day agenda (all enabled sources including synced calendars)
     agenda_end_s = (today + dt.timedelta(days=30)).isoformat()
@@ -3702,6 +3929,287 @@ def compute_credit(conn: sqlite3.Connection) -> dict[str, Any]:
     }
 
 
+def _next_repeat_date(iso_date: str, repeat_rule: str) -> str:
+    """Compute the next due date for a recurring reminder."""
+    import calendar as cal_mod
+    base = _parse_date(iso_date) if iso_date else dt.date.today()
+    r = (repeat_rule or "").strip().lower()
+    if r == "daily":
+        return (base + dt.timedelta(days=1)).isoformat()
+    if r == "weekdays":
+        nxt = base + dt.timedelta(days=1)
+        while nxt.weekday() >= 5:
+            nxt += dt.timedelta(days=1)
+        return nxt.isoformat()
+    if r == "weekly":
+        return (base + dt.timedelta(days=7)).isoformat()
+    if r == "biweekly":
+        return (base + dt.timedelta(days=14)).isoformat()
+    if r == "monthly":
+        mo = base.month + 1
+        yr = base.year + (1 if mo > 12 else 0)
+        mo = 1 if mo > 12 else mo
+        day = min(base.day, cal_mod.monthrange(yr, mo)[1])
+        return dt.date(yr, mo, day).isoformat()
+    if r == "yearly":
+        yr = base.year + 1
+        day = min(base.day, cal_mod.monthrange(yr, base.month)[1])
+        return dt.date(yr, base.month, day).isoformat()
+    return ""
+
+
+def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
+    """Full-featured Reminders hub combining native Apple Reminders/Todoist-style tasks
+    with toggleable read-only feeds from Assignments, Bills/BNPL, Subscriptions, Upkeep,
+    Appointments, Vehicles, Work Shifts, Goals, Synced Calendars, and Spark Dec 31."""
+    import calendar as cal_mod
+    settings = get_settings(conn)
+    disabled = {x.strip() for x in (settings.get("disabled_sections") or "").split(",") if x.strip()}
+    today = dt.date.today()
+    today_s = today.isoformat()
+    tomorrow_s = (today + dt.timedelta(days=1)).isoformat()
+    plus7_s = (today + dt.timedelta(days=7)).isoformat()
+    minus7_s = (today - dt.timedelta(days=7)).isoformat()
+    minus30_s = (today - dt.timedelta(days=30)).isoformat()
+
+    toggles = {
+        "assignments": settings.get("rem_show_assignments", "true") == "true",
+        "bills": settings.get("rem_show_bills", "true") == "true",
+        "subscriptions": settings.get("rem_show_subscriptions", "true") == "true",
+        "upkeep": settings.get("rem_show_upkeep", "true") == "true",
+        "appointments": settings.get("rem_show_appointments", "true") == "true",
+        "vehicles": settings.get("rem_show_vehicles", "true") == "true",
+        "shifts": settings.get("rem_show_shifts", "false") == "true",
+        "goals": settings.get("rem_show_goals", "false") == "true",
+        "calendar": settings.get("rem_show_calendar", "true") == "true",
+        "spark_odo": settings.get("rem_show_spark_odo", "true") == "true",
+    }
+
+    lists = [dict(r) for r in conn.execute("SELECT * FROM reminder_lists ORDER BY sort_order ASC, id ASC").fetchall()]
+    list_map = {int(l["id"]): l for l in lists}
+
+    raw_rems = [dict(r) for r in conn.execute("SELECT * FROM reminders ORDER BY is_completed ASC, due_date ASC, priority DESC, id DESC").fetchall()]
+    items: list[dict[str, Any]] = []
+    tags_set: set[str] = set()
+    completed_7d = 0
+    completed_30d = 0
+    comp_durations_days: list[float] = []
+    active_by_list: dict[str, int] = defaultdict(int)
+    active_by_priority: dict[int, int] = defaultdict(int)
+    total_est_mins_today = 0
+
+    for r in raw_rems:
+        try:
+            subtasks = json.loads(r.get("subtasks_json") or "[]")
+            if not isinstance(subtasks, list):
+                subtasks = []
+        except Exception:
+            subtasks = []
+        st_total = len(subtasks)
+        st_done = sum(1 for st in subtasks if isinstance(st, dict) and st.get("done"))
+        tlist = [t.strip() for t in str(r.get("tags") or "").split(",") if t.strip()]
+        for t in tlist:
+            tags_set.add(t)
+        linfo = list_map.get(int(r["list_id"])) if r.get("list_id") else None
+        due_d = str(r.get("due_date") or "").strip()
+        is_done = bool(r.get("is_completed"))
+        is_overdue = (not is_done) and bool(due_d) and due_d < today_s
+        days_left = (_parse_date(due_d) - today).days if due_d else None
+
+        if is_done:
+            ca = str(r.get("completed_at") or "")[:10]
+            if ca >= minus7_s:
+                completed_7d += 1
+            if ca >= minus30_s:
+                completed_30d += 1
+            if ca and r.get("created_at"):
+                try:
+                    c_dt = _parse_date(str(r["created_at"])[:10])
+                    f_dt = _parse_date(ca)
+                    comp_durations_days.append(max(0.0, float((f_dt - c_dt).days)))
+                except Exception:
+                    pass
+        else:
+            active_by_list[linfo["name"] if linfo else "Inbox"] += 1
+            active_by_priority[int(r.get("priority") or 0)] += 1
+            if due_d and due_d <= today_s:
+                total_est_mins_today += int(r.get("est_minutes") or 0)
+
+        items.append({
+            **r,
+            "source": "reminder",
+            "source_label": linfo["name"] if linfo else "Inbox",
+            "source_icon": linfo["icon"] if linfo else "📥",
+            "source_color": linfo["color_hex"] if linfo else "#3b82f6",
+            "is_external": False,
+            "nav": "reminders",
+            "subtasks": subtasks,
+            "subtasks_total": st_total,
+            "subtasks_done": st_done,
+            "tags_list": tlist,
+            "is_overdue": is_overdue,
+            "days_left": days_left,
+        })
+
+    # External read-only items from every hub module (individually toggleable!)
+    external_items: list[dict[str, Any]] = []
+    source_counts: dict[str, int] = defaultdict(int)
+
+    def _ext(src: str, ext_id: str, title: str, due_date: str, due_time: str = "", subtitle: str = "", color: str = "#60a5fa", icon: str = "📌", priority: int = 1, nav: str = "overview", amount: float | None = None):
+        is_od = bool(due_date) and due_date < today_s
+        dl = (_parse_date(due_date) - today).days if due_date else None
+        source_counts[src] += 1
+        if not toggles.get(src, False):
+            return
+        external_items.append({
+            "id": f"ext-{src}-{ext_id}",
+            "source": src,
+            "source_label": src.replace("_", " ").title(),
+            "source_icon": icon,
+            "source_color": color,
+            "is_external": True,
+            "is_completed": 0,
+            "is_flagged": 1 if is_od or priority >= 3 else 0,
+            "priority": priority,
+            "title": title,
+            "notes": subtitle,
+            "due_date": due_date or "",
+            "due_time": due_time or "",
+            "is_overdue": is_od,
+            "days_left": dl,
+            "nav": nav,
+            "amount": amount,
+            "tags_list": [],
+            "subtasks": [],
+            "subtasks_total": 0,
+            "subtasks_done": 0,
+            "repeat_rule": "",
+        })
+
+    # 1. School Assignments
+    if "assignments" not in disabled:
+        for r in conn.execute("SELECT id, title, course_label, due_date, due_time, priority, status FROM assignments WHERE status != 'done' AND due_date IS NOT NULL AND due_date != ''").fetchall():
+            pr = {"urgent": 4, "high": 3, "medium": 2, "low": 1}.get(str(r["priority"] or "").lower(), 2)
+            _ext("assignments", str(r["id"]), r["title"], r["due_date"], r["due_time"] or "", r["course_label"] or "Assignment", "#a78bfa", "📚", pr, "assignments")
+
+    # 2. Finance Bills & Pay-in-4
+    for r in conn.execute("SELECT id, name, type, next_due_date, monthly_payment, original_amount, installments_total, due_day FROM accounts WHERE is_active=1 AND type IN ('credit_card','pay_in_4','car_loan','student_loan','personal_loan')").fetchall():
+        due_s = str(r["next_due_date"] or "").strip()
+        if not due_s and r["due_day"]:
+            dd = min(int(r["due_day"]), cal_mod.monthrange(today.year, today.month)[1])
+            cand = dt.date(today.year, today.month, dd)
+            if cand < today - dt.timedelta(days=5):
+                mo = today.month + 1
+                yr = today.year + (1 if mo > 12 else 0)
+                mo = 1 if mo > 12 else mo
+                cand = dt.date(yr, mo, min(int(r["due_day"]), cal_mod.monthrange(yr, mo)[1]))
+            due_s = cand.isoformat()
+        if due_s and due_s <= (today + dt.timedelta(days=45)).isoformat():
+            amt = _safe_float(r["monthly_payment"])
+            if amt <= 0 and r["type"] == "pay_in_4" and r["installments_total"]:
+                amt = _safe_float(r["original_amount"]) / max(1, int(r["installments_total"]))
+            _ext("bills", str(r["id"]), f"Pay {r['name']}", due_s, "", f"{r['type'].replace('_', ' ').title()}{f' • ${amt:,.2f}' if amt > 0 else ''}", "#ff5000", "💳", 3, "accounts", amt)
+
+    # 3. Subscriptions & Auto-Pay
+    if "subscriptions" not in disabled:
+        for sb in compute_subscriptions(conn)["subscriptions"]:
+            if sb["status"] in ("active", "trial") and sb.get("days_until") is not None and sb["days_until"] <= 30:
+                _ext("subscriptions", str(sb["id"]), f"{sb['name']} renewal", sb["next_due_date"], "", f"${sb['effective_charge']:,.2f} • {'Auto-pay' if sb['auto_deduct'] else 'Manual'}", "#ec4899", "↻", 2, "subscriptions", sb["effective_charge"])
+
+    # 4. Schedule & Upkeep
+    if "schedule" not in disabled:
+        for u in compute_schedule(conn)["upkeep"]:
+            if u.get("days_left") is not None and u["days_left"] <= 30:
+                _ext("upkeep", str(u["id"]), u["title"], u["next_due_date"], "", u.get("interval_label") or "Recurring upkeep", "#f5b942", "🧹", 3 if u["status"] == "overdue" else 1, "schedule")
+        for ap in conn.execute("SELECT id, title, date, time, location FROM appointments WHERE status='upcoming' AND date >= ? AND date <= ?", (minus7_s, (today + dt.timedelta(days=45)).isoformat())).fetchall():
+            _ext("appointments", str(ap["id"]), ap["title"], ap["date"], ap["time"] or "", ap["location"] or "Appointment", "#14b8a6", "◷", 2, "schedule")
+
+    # 5. Vehicle Maintenance Due Soon / Overdue
+    if "vehicles" not in disabled:
+        for v in compute_vehicles(conn)["vehicles"]:
+            for m in v["maintenance"]:
+                if m["status"] in ("overdue", "due_soon"):
+                    sub = f"{v['name']} • {m['status'].replace('_', ' ').title()}"
+                    due_d = m.get("next_due_date") or today_s
+                    m_label = m.get("name") or m.get("title") or "Maintenance"
+                    _ext("vehicles", str(m["id"]), f"{v['name']}: {m_label}", due_d, "", sub, "#f59e0b", "🚗", 3 if m["status"] == "overdue" else 2, "vehicles")
+
+    # 6. Work Shifts (next 14 days)
+    if "work_schedule" not in disabled:
+        for sh in conn.execute("SELECT id, job_name, date, start_time, end_time FROM work_shifts WHERE status='scheduled' AND date >= ? AND date <= ?", (today_s, (today + dt.timedelta(days=14)).isoformat())).fetchall():
+            _ext("shifts", str(sh["id"]), f"Shift: {sh['job_name'] or 'Work'}", sh["date"], sh["start_time"] or "", f"{sh['start_time']}–{sh['end_time']}", "#3b82f6", "💼", 1, "work_schedule")
+
+    # 7. Savings Goals with target date
+    if "goals" not in disabled:
+        for g in conn.execute("SELECT id, name, target_date, target_amount, current_amount FROM goals WHERE target_date IS NOT NULL AND target_date != '' AND current_amount < target_amount").fetchall():
+            _ext("goals", str(g["id"]), f"Goal: {g['name']}", g["target_date"], "", f"${_safe_float(g['current_amount']):,.0f} / ${_safe_float(g['target_amount']):,.0f}", "#22c55e", "◎", 1, "goals")
+
+    # 8. Synced External Calendars (.ics / iCloud / Google)
+    if "calendar" not in disabled:
+        for er in conn.execute("SELECT id, title, start_date, start_time, location, color_hex FROM external_events WHERE start_date >= ? AND start_date <= ? ORDER BY start_date ASC LIMIT 60", (today_s, (today + dt.timedelta(days=30)).isoformat())).fetchall():
+            _ext("calendar", str(er["id"]), er["title"], er["start_date"], er["start_time"] or "", er["location"] or "Synced calendar event", er["color_hex"] or "#38bdf8", "📅", 1, "calendar")
+
+    # 9. Spark Dec 31 Odometer Photo
+    if "spark" not in disabled:
+        srem = _spark_odo_reminder(settings, today)
+        if not srem["is_done"] and srem["is_active_window"]:
+            _ext("spark_odo", str(srem["year"]), srem["title"], srem["due_date"], "", "Annual Schedule C tax mileage proof", "#f5b942", "📸", 4 if srem["days_until"] <= 3 else 3, "spark")
+
+    all_active = [x for x in items if not x["is_completed"]] + external_items
+    smart_counts = {
+        "today": sum(1 for x in all_active if x.get("due_date") and x["due_date"] <= today_s),
+        "overdue": sum(1 for x in all_active if x.get("is_overdue")),
+        "scheduled": sum(1 for x in all_active if x.get("due_date")),
+        "flagged": sum(1 for x in all_active if x.get("is_flagged")),
+        "all": len(all_active),
+        "inbox": sum(1 for x in items if not x["is_completed"] and not x.get("due_date")),
+        "completed": sum(1 for x in items if x["is_completed"]),
+    }
+
+    # Analyst: workload minutes over next 7 days + completion rate
+    upcoming_load = []
+    for i in range(7):
+        d_s = (today + dt.timedelta(days=i)).isoformat()
+        day_label = (today + dt.timedelta(days=i)).strftime("%a %d")
+        cnt = sum(1 for x in all_active if x.get("due_date") == d_s)
+        mins = sum(int(x.get("est_minutes") or 0) for x in items if not x["is_completed"] and x.get("due_date") == d_s)
+        upcoming_load.append({"date": d_s, "label": day_label, "count": cnt, "minutes": mins})
+
+    total_native = len(items)
+    comp_rate = round(sum(1 for x in items if x["is_completed"]) / total_native * 100.0, 1) if total_native else 0.0
+    avg_days_to_done = round(sum(comp_durations_days) / len(comp_durations_days), 1) if comp_durations_days else 0.0
+
+    # Counts per list
+    for l in lists:
+        lid = int(l["id"])
+        l["active_count"] = sum(1 for x in items if not x["is_completed"] and x.get("list_id") == lid)
+
+    return {
+        "today": today_s,
+        "tomorrow": tomorrow_s,
+        "lists": lists,
+        "items": items,
+        "external_items": external_items,
+        "tags": sorted(tags_set),
+        "toggles": toggles,
+        "source_counts": dict(source_counts),
+        "smart_counts": smart_counts,
+        "analyst": {
+            "total_native": total_native,
+            "completed_total": sum(1 for x in items if x["is_completed"]),
+            "completed_7d": completed_7d,
+            "completed_30d": completed_30d,
+            "completion_rate_pct": comp_rate,
+            "avg_days_to_complete": avg_days_to_done,
+            "overdue_count": smart_counts["overdue"],
+            "est_minutes_today": total_est_mins_today,
+            "by_list": dict(active_by_list),
+            "by_priority": {str(k): v for k, v in active_by_priority.items()},
+            "upcoming_7d": upcoming_load,
+        },
+    }
+
+
 def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> dict[str, Any]:
     today = _parse_date(target_date) if target_date else dt.date.today()
     today_s = today.isoformat()
@@ -3792,6 +4300,18 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
         for u in compute_schedule(conn)["upkeep"]:
             if u["status"] == "overdue" or u["days_left"] <= 0:
                 upkeep_due.append(u)
+
+    if "spark" not in disabled:
+        rem = _spark_odo_reminder(settings, today)
+        if rem["is_active_window"] and not rem["is_done"]:
+            upkeep_due.append({
+                "id": "spark-odo-dec31",
+                "title": rem["title"],
+                "interval_label": "Annual tax mileage record (Dec 31)",
+                "days_left": rem["days_until"],
+                "status": "overdue" if rem["days_until"] < 0 else "due_soon",
+                "nav": "spark",
+            })
 
     # Vehicle maintenance overdue
     veh_alerts = []
@@ -3903,12 +4423,55 @@ def compute_daily_checkin(conn: sqlite3.Connection, target_date: str | None = No
         if sb["status"] in ("active", "trial") and sb["next_due_date"] <= plus3_s
     ][:6]
 
+    # Actual shift time worked (unintrusive — falls back to scheduled shift data if blank)
+    shifts_today = day_data.get("shifts_today") or []
+    sched_start = shifts_today[0].get("start_time", "") if shifts_today else ""
+    sched_end = shifts_today[-1].get("end_time", "") if shifts_today else ""
+    sched_hours = round(sum(_safe_float(s.get("hours")) for s in shifts_today), 2)
+    act_start = str((checkin or {}).get("actual_shift_start") or "").strip()
+    act_end = str((checkin or {}).get("actual_shift_end") or "").strip()
+    act_hours_raw = (checkin or {}).get("actual_shift_hours")
+    act_hours = None
+    if act_hours_raw not in (None, ""):
+        act_hours = round(_safe_float(act_hours_raw), 2)
+    elif act_start and act_end:
+        try:
+            sh1, sm1 = [int(x) for x in act_start.split(":")[:2]]
+            sh2, sm2 = [int(x) for x in act_end.split(":")[:2]]
+            diff_mins = (sh2 * 60 + sm2) - (sh1 * 60 + sm1)
+            if diff_mins < 0:
+                diff_mins += 24 * 60
+            act_hours = round(diff_mins / 60.0, 2)
+        except Exception:
+            act_hours = None
+    used_fallback = act_hours is None
+    effective_hours = sched_hours if used_fallback else act_hours
+    shift_summary = {
+        "has_scheduled": bool(shifts_today),
+        "job_name": shifts_today[0].get("job_name", "") if shifts_today else "",
+        "scheduled_start": sched_start,
+        "scheduled_end": sched_end,
+        "scheduled_hours": sched_hours,
+        "actual_start": act_start,
+        "actual_end": act_end,
+        "actual_hours": act_hours,
+        "effective_hours": effective_hours,
+        "used_fallback": used_fallback,
+    }
+
+    blink_overridden = bool(checkin and checkin.get("blink_overridden"))
+    is_completed_today = bool(checkin and checkin.get("completed_at"))
+    needs_attention = (not is_completed_today) and (not blink_overridden)
+
     return {
         "date": ds,
         "day_label": d_obj.strftime("%A, %B %d, %Y"),
         "is_today": ds == today.isoformat(),
         "checkin": checkin,
         "wellness": well,
+        "shift_summary": shift_summary,
+        "blink_overridden": blink_overridden,
+        "needs_attention": needs_attention,
         "goals": {
             "water_oz": int(_safe_float(settings.get("checkin_water_goal_oz"), 80)),
             "steps": int(_safe_float(settings.get("checkin_steps_goal"), 8000)),
@@ -3917,7 +4480,7 @@ def compute_daily_checkin(conn: sqlite3.Connection, target_date: str | None = No
         },
         "checks": checks,
         "completion_pct": comp_pct,
-        "completed_today": bool(checkin and checkin.get("completed_at")),
+        "completed_today": is_completed_today,
         "streak_days": streak,
         "history": history,
         "my_day": day_data,

@@ -2209,3 +2209,199 @@ html[data-mode="analyst"] .analyst-compact .card {
   display: block;
   margin: 0 auto;
 }
+
+/* =====================================================
+ * Beta Badge & Full-Featured Reminders Hub
+ * ===================================================== */
+.beta-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: rgba(245, 185, 66, 0.16);
+  color: #f5b942;
+  border: 1px solid rgba(245, 185, 66, 0.45);
+  vertical-align: middle;
+}
+
+.rem-layout {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .rem-layout { grid-template-columns: 1fr; }
+}
+
+.rem-smart-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 12px;
+}
+
+.rem-smart-btn {
+  text-align: left;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 8px 10px;
+  cursor: pointer;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: border-color 0.14s, background 0.14s;
+}
+
+.rem-smart-btn:hover { border-color: var(--green); }
+.rem-smart-btn.active { border-color: var(--green); background: rgba(0, 200, 5, 0.10); }
+.rem-smart-btn .top { display: flex; justify-content: space-between; align-items: center; font-size: 15px; }
+.rem-smart-btn .cnt { font-family: var(--mono); font-weight: 800; font-size: 14px; }
+.rem-smart-btn .lbl { font-size: 11px; font-weight: 700; color: var(--text-secondary); }
+
+.rem-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background 0.12s;
+}
+
+.rem-row:last-child { border-bottom: none; }
+.rem-row:hover { background: var(--surface-hover); }
+.rem-row.done { opacity: 0.55; }
+.rem-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #0b0e11;
+  font-size: 11px;
+  font-weight: 900;
+}
+.rem-check:hover { border-color: var(--green); }
+.rem-check.checked { background: var(--green); border-color: var(--green); }
+.rem-check.p4 { border-color: #ef4444; }
+.rem-check.p3 { border-color: #f59e0b; }
+.rem-check.p2 { border-color: #3b82f6; }
+
+.rem-src-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+}
+.rem-src-chip.on {
+  border-color: var(--green);
+  background: rgba(0, 200, 5, 0.10);
+  color: var(--text);
+}
+
+.rem-sec-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 12px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.rem-sec-hdr:first-child {
+  border-top: none;
+}
+
+.rem-sec-hdr.overdue { color: var(--red); background: rgba(255, 80, 0, 0.06); }
+.rem-sec-hdr.today { color: var(--green); background: rgba(0, 200, 5, 0.06); }
+.rem-sec-hdr.tomorrow { color: var(--blue); }
+
+/* Daily Check-In orange blink until complete or overridden */
+@keyframes checkinBlinkOrange {
+  0%, 100% {
+    background: rgba(255, 136, 0, 0.10);
+    border-color: rgba(255, 136, 0, 0.45);
+    box-shadow: 0 0 0 0 rgba(255, 136, 0, 0.0);
+    color: #ffb052;
+  }
+  50% {
+    background: rgba(255, 136, 0, 0.28);
+    border-color: #ff8800;
+    box-shadow: 0 0 12px 1px rgba(255, 136, 0, 0.45);
+    color: #fff3e0;
+  }
+}
+
+.nav-item.checkin-blink {
+  border: 1px solid rgba(255, 136, 0, 0.55);
+  animation: checkinBlinkOrange 1.6s ease-in-out infinite;
+}
+
+/* Tax Season flashing indicator on Taxes sidebar tree */
+@keyframes taxSeasonFlash {
+  0%, 100% {
+    color: #f5b942;
+    opacity: 1;
+    text-shadow: 0 0 8px rgba(245, 185, 66, 0.5);
+  }
+  50% {
+    color: var(--green);
+    opacity: 0.72;
+    text-shadow: 0 0 10px rgba(0, 200, 5, 0.55);
+  }
+}
+
+.tax-season-flash {
+  font-size: 10.5px;
+  font-weight: 800;
+  animation: taxSeasonFlash 1.4s ease-in-out infinite;
+  white-space: nowrap;
+}
+
+/* Full-app Lockdown Ledger overlay */
+.lockdown-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: radial-gradient(circle at top, rgba(0, 200, 5, 0.08), rgba(11, 14, 17, 0.97) 55%);
+  backdrop-filter: blur(10px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.lockdown-overlay.hidden {
+  display: none;
+}
+
+@media print {
+  .sidebar, .topbar, .lockdown-overlay, .toast-container, button { display: none !important; }
+  .main { margin-left: 0 !important; }
+}

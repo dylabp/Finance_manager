@@ -30,11 +30,13 @@ from .analytics import (
     compute_my_day,
     compute_notes,
     compute_paystub_analytics,
+    compute_reminders,
     compute_running,
     compute_schedule,
     compute_school,
     compute_spark_analytics,
     compute_subscriptions,
+    compute_tax_center,
     compute_tax_summary,
     compute_vehicles,
     compute_wellness,
@@ -56,6 +58,7 @@ from .db import (
     get_conn,
     get_diagnostics,
     get_settings,
+    has_sample_data,
     is_liability_type,
     reset_default_settings,
     restore_full_backup,
@@ -66,8 +69,14 @@ from .db import (
 from .garmin import connect_garmin, disconnect_garmin, get_garmin_status, sync_garmin
 from .gps import parse_gps_file
 from .importer import commit_import, preview_import
+from .auto_backup import delete_backup_file, list_backups, read_backup_payload, resolve_backup_file, run_auto_backup
+from .autostart import get_autostart_status, set_autostart
+from .git_updater import checkout_commit, get_git_status, pull_latest, reset_local_code, switch_branch
+from .lockdown import engage_lockdown, export_scopes_plaintext, get_lockdown_status, read_lockdown_blob, unlock_lockdown
+from .notifier import check_and_send_notifications, get_notification_capabilities, get_recent_notifications, send_desktop_notification
 from .prices import record_price_snapshot, refresh_daily_prices, sync_investment_account_balances
 from .shortcuts import create_desktop_shortcut
+from .stride_import import commit_stride_import, preview_stride_import
 from .subscriptions import charge_subscription_now, process_due_subscriptions
 from .updater import apply_update_zip_base64
 
@@ -187,13 +196,28 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/meta":
                     cat_rows = [dict(r) for r in conn.execute("SELECT * FROM categories ORDER BY cat_group ASC, name ASC").fetchall()]
                     cat_names = [r["name"] for r in cat_rows] or list(DEFAULT_CATEGORIES)
+                    today_s = dt.date.today().isoformat()
+                    ci_row = conn.execute("SELECT completed_at, blink_overridden FROM daily_checkins WHERE date = ?", (today_s,)).fetchone()
+                    ci_done = bool(ci_row and ci_row["completed_at"])
+                    ci_muted = bool(ci_row and ci_row["blink_overridden"])
+                    td_obj = dt.date.today()
+                    s_cur = get_settings(conn)
+                    in_tax_season = (td_obj.month in (1, 2, 3)) or (td_obj.month == 4 and td_obj.day <= 15)
+                    tax_flash = (s_cur.get("tax_season_flash_enabled", "true") != "false") and (in_tax_season or s_cur.get("tax_season_force_show", "false") == "true")
+                    ld_st = get_lockdown_status()
                     self._send_json(
                         {
                             "app_version": APP_VERSION,
                             "account_types": ACCOUNT_TYPES,
                             "categories": cat_names,
                             "category_objects": cat_rows,
-                            "settings": get_settings(conn),
+                            "settings": s_cur,
+                            "has_sample_data": has_sample_data(),
+                            "checkin_needs_attention": (not ci_done) and (not ci_muted),
+                            "checkin_completed_today": ci_done,
+                            "checkin_blink_overridden": ci_muted,
+                            "tax_season_flash": tax_flash,
+                            "lockdown_active": ld_st["active"],
                         }
                     )
                     return
@@ -406,9 +430,70 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_calendar(conn, year=_to_int(qs.get("year")), month=_to_int(qs.get("month"))))
                     return
 
+                if path == "/api/backups":
+                    self._send_json(list_backups())
+                    return
+
+                m_bdl = re.fullmatch(r"/api/backups/download/([a-zA-Z0-9._-]+\.json)", path)
+                if m_bdl:
+                    try:
+                        fpath = resolve_backup_file(m_bdl.group(1))
+                        data = fpath.read_bytes()
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json; charset=utf-8")
+                        self.send_header("Content-Disposition", f'attachment; filename="{fpath.name}"')
+                        self.send_header("Content-Length", str(len(data)))
+                        self.send_header("Cache-Control", "no-store")
+                        self.end_headers()
+                        self.wfile.write(data)
+                    except Exception as exc:
+                        self._send_error(str(exc), 404)
+                    return
+
+                if path == "/api/tax-center":
+                    yr = _to_int(qs.get("year"))
+                    self._send_json(compute_tax_center(conn, yr))
+                    return
+
+                if path == "/api/lockdown/status":
+                    self._send_json(get_lockdown_status())
+                    return
+
+                if path == "/api/lockdown/export":
+                    scopes_raw = qs.get("scopes") or ""
+                    try:
+                        self._send_json(export_scopes_plaintext(scopes_raw.split(",") if scopes_raw else []))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/lockdown/blob":
+                    try:
+                        self._send_json(read_lockdown_blob())
+                    except Exception as exc:
+                        self._send_error(str(exc), 404)
+                    return
+
+                if path == "/api/notifications/status":
+                    self._send_json({
+                        "capabilities": get_notification_capabilities(),
+                        "autostart": get_autostart_status(),
+                        "recent": get_recent_notifications(),
+                    })
+                    return
+
+                if path == "/api/updates/git-status":
+                    do_fetch = (qs.get("fetch") or "").lower() in ("1", "true", "yes")
+                    self._send_json(get_git_status(fetch=do_fetch))
+                    return
+
                 if path == "/api/calendar/feeds":
                     rows = [dict(r) for r in conn.execute("SELECT * FROM calendar_feeds ORDER BY name ASC").fetchall()]
                     self._send_json({"feeds": rows})
+                    return
+
+                if path == "/api/reminders":
+                    self._send_json(compute_reminders(conn))
                     return
 
                 if path == "/api/vault/status":
@@ -569,6 +654,34 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(get_diagnostics(str(host), int(port)))
                     return
 
+                if path == "/api/system/self-check":
+                    import time as _time
+                    checks = []
+                    def _run_chk(name, fn):
+                        t0 = _time.perf_counter()
+                        try:
+                            detail = fn()
+                            ms = round((_time.perf_counter() - t0) * 1000, 1)
+                            checks.append({"name": name, "ok": True, "detail": str(detail), "ms": ms})
+                        except Exception as exc:
+                            ms = round((_time.perf_counter() - t0) * 1000, 1)
+                            checks.append({"name": name, "ok": False, "detail": str(exc)[:180], "ms": ms})
+                    _run_chk("SQLite PRAGMA integrity_check", lambda: conn.execute("PRAGMA integrity_check").fetchone()[0])
+                    from .db import BACKUP_TABLES as _BT
+                    _run_chk("Schema Tables", lambda: f"{len(_BT)} backup tables configured")
+                    _run_chk("Reminders Engine", lambda: f"{len(compute_reminders(conn).get('items') or [])} items computed")
+                    _run_chk("Calendar Engine", lambda: f"{len(compute_calendar(conn).get('events') or [])} events this month")
+                    _run_chk("Tax Center Engine", lambda: f"Year {compute_tax_center(conn).get('tax_year')} OK")
+                    _run_chk("My Day Engine", lambda: f"{len(compute_my_day(conn).get('bills_due') or [])} bills due today")
+                    _run_chk("Daily Check-In Engine", lambda: f"needs_attention={compute_daily_checkin(conn).get('needs_attention')}")
+                    _run_chk("Notifications Backend", lambda: get_notification_capabilities().get("backend"))
+                    _run_chk("Background Autostart", lambda: f"enabled={get_autostart_status().get('enabled')} ({get_autostart_status().get('platform')})")
+                    _run_chk("Lockdown Status", lambda: f"active={get_lockdown_status().get('active')}")
+                    _run_chk("Git Updater", lambda: f"branch={get_git_status(fetch=False).get('branch') or 'n/a'} dirty={get_git_status(fetch=False).get('dirty')}")
+                    passed = sum(1 for c in checks if c["ok"])
+                    self._send_json({"ok": passed == len(checks), "passed": passed, "total": len(checks), "app_version": APP_VERSION, "checks": checks})
+                    return
+
                 if path == "/api/system/log":
                     log_path = DATA_DIR / "pulse-finance.log"
                     data = log_path.read_bytes() if log_path.exists() else b"No log entries yet.\n"
@@ -714,6 +827,160 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_json({"ok": True})
                     except FileNotFoundError as exc:
                         self._send_error(str(exc), 404)
+                    return
+
+                if path == "/api/spark/import-stride-preview":
+                    raw = body.get("content") or ""
+                    filt = body.get("filter_purpose") or "all"
+                    try:
+                        self._send_json(preview_stride_import(conn, raw, filter_purpose=filt))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/spark/import-stride-commit":
+                    try:
+                        res = commit_stride_import(
+                            conn,
+                            body.get("weeks") or [],
+                            mode=body.get("mode") or "add",
+                            source_label=body.get("source_label") or "Stride import",
+                        )
+                        self._send_json(res)
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/reminder-lists":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("List name is required")
+                        return
+                    cur = conn.execute(
+                        "INSERT INTO reminder_lists (name, icon, color_hex, sort_order) VALUES (?, ?, ?, ?)",
+                        (name[:60], (body.get("icon") or "📋")[:8], (body.get("color_hex") or "#3b82f6")[:16], _to_int(body.get("sort_order"), 99) or 99),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/reminders":
+                    title = (body.get("title") or "").strip()
+                    if not title:
+                        self._send_error("Reminder title is required")
+                        return
+                    subtasks = body.get("subtasks") if isinstance(body.get("subtasks"), list) else []
+                    cur = conn.execute(
+                        """INSERT INTO reminders (
+                            list_id, title, notes, due_date, due_time, priority, is_flagged,
+                            repeat_rule, tags, subtasks_json, url, location, est_minutes, snoozed_until, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            _to_int(body.get("list_id")),
+                            title[:200],
+                            (body.get("notes") or "").strip(),
+                            (body.get("due_date") or "").strip(),
+                            (body.get("due_time") or "").strip(),
+                            max(0, min(4, _to_int(body.get("priority"), 0) or 0)),
+                            1 if body.get("is_flagged") in (True, 1, "1", "true", "on") else 0,
+                            (body.get("repeat_rule") or "").strip().lower(),
+                            (body.get("tags") or "").strip(),
+                            json.dumps(subtasks),
+                            (body.get("url") or "").strip(),
+                            (body.get("location") or "").strip(),
+                            _to_int(body.get("est_minutes")),
+                            (body.get("snoozed_until") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/reminders/clear-completed":
+                    cur = conn.execute("DELETE FROM reminders WHERE is_completed = 1")
+                    conn.commit()
+                    self._send_json({"ok": True, "deleted": cur.rowcount})
+                    return
+
+                if path == "/api/backups/run":
+                    try:
+                        res = run_auto_backup(reason=body.get("reason") or "manual", force=True)
+                        self._send_json(res)
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
+                    return
+
+                m_bres = re.fullmatch(r"/api/backups/restore/([a-zA-Z0-9._-]+\.json)", path)
+                if m_bres:
+                    try:
+                        payload = read_backup_payload(m_bres.group(1))
+                        self._send_json(restore_full_backup(payload))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/lockdown/engage":
+                    try:
+                        self._send_json(engage_lockdown(body))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/lockdown/unlock":
+                    try:
+                        self._send_json(unlock_lockdown(body.get("payload") or {}, keep_enabled=True))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/notifications/test":
+                    res = send_desktop_notification("LifeLedger Test Notification", "Desktop push notifications are working!")
+                    self._send_json(res)
+                    return
+
+                if path == "/api/notifications/check-now":
+                    self._send_json(check_and_send_notifications(force=True))
+                    return
+
+                if path == "/api/notifications/clear-dedup":
+                    update_settings({"notif_sent_keys": "{}"})
+                    self._send_json({"ok": True, "message": "Cleared today's notification dedup keys."})
+                    return
+
+                if path == "/api/system/autostart":
+                    try:
+                        en = body.get("enabled") in (True, 1, "1", "true", "on")
+                        self._send_json(set_autostart(en))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/updates/git-clean":
+                    try:
+                        self._send_json(reset_local_code())
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/updates/git-pull":
+                    try:
+                        self._send_json(pull_latest(branch=body.get("branch"), force_clean=bool(body.get("force_clean"))))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/updates/git-switch":
+                    try:
+                        self._send_json(switch_branch(body.get("branch") or "", allow_beta=bool(body.get("allow_beta")), force_clean=bool(body.get("force_clean"))))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/updates/git-checkout":
+                    try:
+                        self._send_json(checkout_commit(body.get("sha") or "", force_clean=bool(body.get("force_clean"))))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
                     return
 
                 if path == "/api/system/create-shortcut":
@@ -1514,28 +1781,49 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/daily-checkin":
                     d = (body.get("date") or dt.date.today().isoformat())[:10]
                     completed_at = dt.datetime.now().strftime("%Y-%m-%d %H:%M") if body.get("mark_complete") else None
+                    act_start = str(body.get("actual_shift_start") or "").strip() if "actual_shift_start" in body else None
+                    act_end = str(body.get("actual_shift_end") or "").strip() if "actual_shift_end" in body else None
+                    act_hours = None
+                    if "actual_shift_hours" in body:
+                        act_hours = _to_float(body.get("actual_shift_hours")) if body.get("actual_shift_hours") not in (None, "") else None
+                    override_in = None
+                    if "blink_overridden" in body:
+                        override_in = 1 if body.get("blink_overridden") in (True, 1, "1", "true", "on") else 0
+
+                    cur_ci = conn.execute("SELECT * FROM daily_checkins WHERE date = ?", (d,)).fetchone()
+                    cur_d = dict(cur_ci) if cur_ci else {}
+                    final_start = cur_d.get("actual_shift_start", "") if act_start is None else act_start
+                    final_end = cur_d.get("actual_shift_end", "") if act_end is None else act_end
+                    final_hours = cur_d.get("actual_shift_hours") if "actual_shift_hours" not in body else act_hours
+                    final_override = int(cur_d.get("blink_overridden") or 0) if override_in is None else override_in
+                    final_refl = (body.get("reflection") if "reflection" in body else cur_d.get("reflection", "") or "").strip()
+                    final_mood = (body.get("mood_label") if "mood_label" in body else cur_d.get("mood_label", "") or "").strip()
+                    final_hl = (body.get("highlight") if "highlight" in body else cur_d.get("highlight", "") or "").strip()
+                    final_tx_r = 1 if ("tx_reviewed" in body and body.get("tx_reviewed") in (True, 1, "1", "true", "on")) else int(cur_d.get("tx_reviewed") or 0)
+                    final_bi_r = 1 if ("bills_reviewed" in body and body.get("bills_reviewed") in (True, 1, "1", "true", "on")) else int(cur_d.get("bills_reviewed") or 0)
+                    final_as_r = 1 if ("assignments_reviewed" in body and body.get("assignments_reviewed") in (True, 1, "1", "true", "on")) else int(cur_d.get("assignments_reviewed") or 0)
+
                     conn.execute(
                         """INSERT INTO daily_checkins (
                             date, reflection, mood_label, highlight, tx_reviewed, bills_reviewed,
-                            assignments_reviewed, completed_at, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
+                            assignments_reviewed, completed_at, actual_shift_start, actual_shift_end,
+                            actual_shift_hours, blink_overridden, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
                         ON CONFLICT(date) DO UPDATE SET
                             reflection=excluded.reflection,
                             mood_label=excluded.mood_label,
                             highlight=excluded.highlight,
-                            tx_reviewed=MAX(daily_checkins.tx_reviewed, excluded.tx_reviewed),
-                            bills_reviewed=MAX(daily_checkins.bills_reviewed, excluded.bills_reviewed),
-                            assignments_reviewed=MAX(daily_checkins.assignments_reviewed, excluded.assignments_reviewed),
-                            completed_at=COALESCE(excluded.completed_at, daily_checkins.completed_at)""",
+                            tx_reviewed=excluded.tx_reviewed,
+                            bills_reviewed=excluded.bills_reviewed,
+                            assignments_reviewed=excluded.assignments_reviewed,
+                            completed_at=COALESCE(excluded.completed_at, daily_checkins.completed_at),
+                            actual_shift_start=excluded.actual_shift_start,
+                            actual_shift_end=excluded.actual_shift_end,
+                            actual_shift_hours=excluded.actual_shift_hours,
+                            blink_overridden=excluded.blink_overridden""",
                         (
-                            d,
-                            (body.get("reflection") or "").strip(),
-                            (body.get("mood_label") or "").strip(),
-                            (body.get("highlight") or "").strip(),
-                            1 if body.get("tx_reviewed") in (True, 1, "1", "true", "on") else 0,
-                            1 if body.get("bills_reviewed") in (True, 1, "1", "true", "on") else 0,
-                            1 if body.get("assignments_reviewed") in (True, 1, "1", "true", "on") else 0,
-                            completed_at,
+                            d, final_refl, final_mood, final_hl, final_tx_r, final_bi_r,
+                            final_as_r, completed_at, final_start, final_end, final_hours, final_override,
                         ),
                     )
                     # Optional inline wellness upsert
@@ -2878,6 +3166,106 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                m_rl = re.fullmatch(r"/api/reminder-lists/(\d+)", path)
+                if m_rl:
+                    lid = int(m_rl.group(1))
+                    row = conn.execute("SELECT * FROM reminder_lists WHERE id=?", (lid,)).fetchone()
+                    if not row:
+                        self._send_error("List not found", 404)
+                        return
+                    conn.execute(
+                        "UPDATE reminder_lists SET name=?, icon=?, color_hex=? WHERE id=?",
+                        (
+                            (body.get("name") or row["name"]).strip()[:60],
+                            (body.get("icon") or row["icon"])[:8],
+                            (body.get("color_hex") or row["color_hex"])[:16],
+                            lid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m_rt = re.fullmatch(r"/api/reminders/(\d+)/toggle", path)
+                if m_rt:
+                    rid = int(m_rt.group(1))
+                    row = conn.execute("SELECT * FROM reminders WHERE id=?", (rid,)).fetchone()
+                    if not row:
+                        self._send_error("Reminder not found", 404)
+                        return
+                    r = dict(row)
+                    new_done = 0 if r["is_completed"] else 1
+                    comp_at = dt.datetime.now().isoformat(timespec="seconds") if new_done else ""
+                    conn.execute(
+                        "UPDATE reminders SET is_completed=?, completed_at=?, updated_at=datetime('now') WHERE id=?",
+                        (new_done, comp_at, rid),
+                    )
+                    spawned_id = None
+                    if new_done and (r.get("repeat_rule") or "").strip():
+                        from .analytics import _next_repeat_date
+                        nxt_due = _next_repeat_date(r.get("due_date") or dt.date.today().isoformat(), r["repeat_rule"])
+                        if nxt_due:
+                            try:
+                                subs = json.loads(r.get("subtasks_json") or "[]")
+                                if isinstance(subs, list):
+                                    subs = [{**s, "done": False} for s in subs if isinstance(s, dict)]
+                            except Exception:
+                                subs = []
+                            cur = conn.execute(
+                                """INSERT INTO reminders (
+                                    list_id, title, notes, due_date, due_time, priority, is_flagged,
+                                    repeat_rule, tags, subtasks_json, url, location, est_minutes, is_demo
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                                (
+                                    r["list_id"], r["title"], r["notes"], nxt_due, r["due_time"],
+                                    r["priority"], r["is_flagged"], r["repeat_rule"], r["tags"],
+                                    json.dumps(subs), r["url"], r["location"], r["est_minutes"],
+                                ),
+                            )
+                            spawned_id = cur.lastrowid
+                    conn.commit()
+                    self._send_json({"ok": True, "is_completed": new_done, "spawned_id": spawned_id})
+                    return
+
+                m_rem = re.fullmatch(r"/api/reminders/(\d+)", path)
+                if m_rem:
+                    rid = int(m_rem.group(1))
+                    row = conn.execute("SELECT * FROM reminders WHERE id=?", (rid,)).fetchone()
+                    if not row:
+                        self._send_error("Reminder not found", 404)
+                        return
+                    cur_r = dict(row)
+                    subtasks_json = cur_r.get("subtasks_json") or "[]"
+                    if "subtasks" in body and isinstance(body["subtasks"], list):
+                        subtasks_json = json.dumps(body["subtasks"])
+                    conn.execute(
+                        """UPDATE reminders SET
+                            list_id=?, title=?, notes=?, due_date=?, due_time=?, priority=?,
+                            is_flagged=?, repeat_rule=?, tags=?, subtasks_json=?, url=?,
+                            location=?, est_minutes=?, snoozed_until=?, updated_at=datetime('now')
+                           WHERE id=?""",
+                        (
+                            _to_int(body["list_id"]) if "list_id" in body else cur_r["list_id"],
+                            (body.get("title") if "title" in body else cur_r["title"]).strip()[:200],
+                            (body.get("notes") if "notes" in body else cur_r["notes"]) or "",
+                            (body.get("due_date") if "due_date" in body else cur_r["due_date"]) or "",
+                            (body.get("due_time") if "due_time" in body else cur_r["due_time"]) or "",
+                            max(0, min(4, _to_int(body["priority"], cur_r["priority"]) or 0)) if "priority" in body else cur_r["priority"],
+                            (1 if body["is_flagged"] in (True, 1, "1", "true", "on") else 0) if "is_flagged" in body else cur_r["is_flagged"],
+                            ((body.get("repeat_rule") if "repeat_rule" in body else cur_r["repeat_rule"]) or "").strip().lower(),
+                            (body.get("tags") if "tags" in body else cur_r["tags"]) or "",
+                            subtasks_json,
+                            (body.get("url") if "url" in body else cur_r["url"]) or "",
+                            (body.get("location") if "location" in body else cur_r["location"]) or "",
+                            _to_int(body["est_minutes"]) if "est_minutes" in body else cur_r["est_minutes"],
+                            (body.get("snoozed_until") if "snoozed_until" in body else cur_r["snoozed_until"]) or "",
+                            rid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m = re.fullmatch(r"/api/calendar/feeds/(\d+)", path)
                 if m:
                     fid = int(m.group(1))
@@ -3342,6 +3730,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/personal-bests/(\d+)", "personal_best_overrides"),
                     (r"/api/calendar/feeds/(\d+)", "calendar_feeds"),
                     (r"/api/vault/items/(\d+)", "vault_items"),
+                    (r"/api/reminders/(\d+)", "reminders"),
+                    (r"/api/reminder-lists/(\d+)", "reminder_lists"),
                     (r"/api/wellness/workouts/(\d+)", "wellness_workouts"),
                     (r"/api/wellness/daily/(\d+)", "wellness_daily"),
                     (r"/api/running/runs/(\d+)", "runs"),
@@ -3354,6 +3744,14 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/rules/(\d+)", "category_rules"),
                     (r"/api/budgets/(\d+)", "budgets"),
                 ]
+                m_bdel = re.fullmatch(r"/api/backups/([a-zA-Z0-9._-]+\.json)", path)
+                if m_bdel:
+                    try:
+                        self._send_json(delete_backup_file(m_bdel.group(1)))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
                 for pat, table in patterns:
                     m = re.fullmatch(pat, path)
                     if m:

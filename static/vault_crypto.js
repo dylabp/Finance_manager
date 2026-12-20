@@ -523,6 +523,40 @@
     return { format, headers, mapping, rows };
   }
 
+  async function encryptLockdownPayload(secret, payloadObj, scopes) {
+    if (!isSupported()) throw new Error("Web Crypto API is unavailable in this browser context.");
+    const s = String(secret || "");
+    if (s.length < 4) throw new Error("Lockdown passphrase/PIN must be at least 4 characters.");
+    const salt = randomBytes(SALT_BYTES);
+    const iters = DEFAULT_ITERATIONS;
+    const key = await deriveKey(s, salt, iters);
+    const enc = await encryptJson(payloadObj, key);
+    const cls = classifySecret(s);
+    return {
+      kdf_iterations: iters,
+      kdf_salt: bytesToB64(salt),
+      iv: enc.iv,
+      ciphertext: enc.ciphertext,
+      secret_kind: cls.kind,
+      scopes,
+    };
+  }
+
+  async function decryptLockdownPayload(secret, container) {
+    if (!isSupported()) throw new Error("Web Crypto API is unavailable in this browser context.");
+    if (!container || !container.kdf_salt || !container.iv || !container.ciphertext) {
+      throw new Error("Lockdown container is corrupted or missing.");
+    }
+    const salt = b64ToBytes(container.kdf_salt);
+    const iters = Number(container.kdf_iterations || DEFAULT_ITERATIONS);
+    const key = await deriveKey(String(secret || ""), salt, iters);
+    try {
+      return await decryptJson(container.iv, container.ciphertext, key);
+    } catch {
+      throw new Error("Incorrect Lockdown passphrase or PIN.");
+    }
+  }
+
   window.PulseVaultCrypto = {
     DEFAULT_ITERATIONS,
     isSupported,
@@ -536,6 +570,8 @@
     decryptJson,
     encryptBytes,
     decryptBytes,
+    encryptLockdownPayload,
+    decryptLockdownPayload,
     prepareRekey,
     applyRekeyedKey,
     generatePassword,

@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.22.5"
+APP_VERSION = "1.23.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -90,9 +90,44 @@ DEFAULT_SETTINGS = {
     "upkeep_due_soon_days": "14",
     "vault_warn_days": "60",
     "vault_clip_clear_sec": "30",
+    "spark_odo_reminder_done_year": "",
+    "rem_show_assignments": "true",
+    "rem_show_bills": "true",
+    "rem_show_subscriptions": "true",
+    "rem_show_upkeep": "true",
+    "rem_show_appointments": "true",
+    "rem_show_vehicles": "true",
+    "rem_show_shifts": "false",
+    "rem_show_goals": "false",
+    "rem_show_calendar": "true",
+    "rem_show_spark_odo": "true",
+    "auto_backup_enabled": "true",
+    "auto_backup_interval_hours": "24",
+    "auto_backup_keep_count": "10",
+    "auto_backup_dir": "",
+    "auto_backup_last_at": "",
+    "auto_backup_last_status": "",
+    "lockdown_active": "false",
+    "lockdown_scopes": "finance,income,school,life,hobbies,calendar",
+    "lockdown_locked_at": "",
+    "lockdown_secret_kind": "passphrase",
+    "tax_season_flash_enabled": "true",
+    "tax_season_force_show": "false",
+    "notif_enabled": "true",
+    "notif_quiet_start": "22:00",
+    "notif_quiet_end": "07:30",
+    "notif_check_interval_mins": "30",
+    "notif_bills": "true",
+    "notif_assignments": "true",
+    "notif_reminders": "true",
+    "notif_checkin": "true",
+    "notif_spark_odo": "true",
+    "notif_vehicles": "true",
+    "notif_sent_keys": "{}",
     "date_format": "YYYY-MM-DD",
     "disabled_sections": "",
-    "is_demo_active": "true",
+    "is_demo_active": "false",
+    "has_started_fresh": "false",
     "currency": "USD",
 }
 
@@ -182,7 +217,7 @@ def get_conn() -> sqlite3.Connection:
 
 
 def init_db(seed_demo_if_new: bool = True) -> None:
-    is_new = not DB_PATH.exists()
+    is_new = (not DB_PATH.exists()) or (DB_PATH.stat().st_size == 0)
     with get_conn() as conn:
         conn.executescript(
             """
@@ -752,6 +787,42 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             );
             CREATE INDEX IF NOT EXISTS idx_vault_files_item ON vault_files(item_id);
 
+            CREATE TABLE IF NOT EXISTS reminder_lists (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                icon TEXT NOT NULL DEFAULT '📋',
+                color_hex TEXT NOT NULL DEFAULT '#3b82f6',
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                is_demo INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS reminders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                list_id INTEGER,
+                title TEXT NOT NULL,
+                notes TEXT DEFAULT '',
+                due_date TEXT DEFAULT '',
+                due_time TEXT DEFAULT '',
+                priority INTEGER NOT NULL DEFAULT 0,
+                is_flagged INTEGER NOT NULL DEFAULT 0,
+                is_completed INTEGER NOT NULL DEFAULT 0,
+                completed_at TEXT DEFAULT '',
+                repeat_rule TEXT DEFAULT '',
+                tags TEXT DEFAULT '',
+                subtasks_json TEXT DEFAULT '[]',
+                url TEXT DEFAULT '',
+                location TEXT DEFAULT '',
+                est_minutes INTEGER,
+                snoozed_until TEXT DEFAULT '',
+                is_demo INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (list_id) REFERENCES reminder_lists(id) ON DELETE SET NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(due_date);
+            CREATE INDEX IF NOT EXISTS idx_reminders_done ON reminders(is_completed);
+
             CREATE TABLE IF NOT EXISTS wellness_workouts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 date TEXT NOT NULL,
@@ -908,6 +979,10 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 bills_reviewed INTEGER NOT NULL DEFAULT 0,
                 assignments_reviewed INTEGER NOT NULL DEFAULT 0,
                 completed_at TEXT,
+                actual_shift_start TEXT DEFAULT '',
+                actual_shift_end TEXT DEFAULT '',
+                actual_shift_hours REAL,
+                blink_overridden INTEGER NOT NULL DEFAULT 0,
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
             );
@@ -947,6 +1022,15 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         disc_cols = [r["name"] for r in conn.execute("PRAGMA table_info(disc_golf_discs)").fetchall()]
         if "stability_override" not in disc_cols:
             conn.execute("ALTER TABLE disc_golf_discs ADD COLUMN stability_override TEXT DEFAULT ''")
+        ci_cols = [r["name"] for r in conn.execute("PRAGMA table_info(daily_checkins)").fetchall()]
+        if "actual_shift_start" not in ci_cols:
+            conn.execute("ALTER TABLE daily_checkins ADD COLUMN actual_shift_start TEXT DEFAULT ''")
+        if "actual_shift_end" not in ci_cols:
+            conn.execute("ALTER TABLE daily_checkins ADD COLUMN actual_shift_end TEXT DEFAULT ''")
+        if "actual_shift_hours" not in ci_cols:
+            conn.execute("ALTER TABLE daily_checkins ADD COLUMN actual_shift_hours REAL")
+        if "blink_overridden" not in ci_cols:
+            conn.execute("ALTER TABLE daily_checkins ADD COLUMN blink_overridden INTEGER NOT NULL DEFAULT 0")
 
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():
@@ -1013,10 +1097,28 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 (cname, ico, col, grp, is_fix),
             )
 
+        # Ensure default reminder lists exist
+        rem_list_cnt = conn.execute("SELECT COUNT(*) FROM reminder_lists").fetchone()[0]
+        if rem_list_cnt == 0:
+            conn.executemany(
+                "INSERT INTO reminder_lists (name, icon, color_hex, sort_order) VALUES (?, ?, ?, ?)",
+                [
+                    ("Personal", "👤", "#3b82f6", 1),
+                    ("Errands", "🛒", "#10b981", 2),
+                    ("Work", "💼", "#f59e0b", 3),
+                    ("School", "🎓", "#a78bfa", 4),
+                    ("Home", "🏠", "#14b8a6", 5),
+                ],
+            )
+
         conn.commit()
 
     if is_new and seed_demo_if_new and has_sample_data():
-        seed_demo_data()
+        with get_conn() as conn:
+            sf_row = conn.execute("SELECT value FROM settings WHERE key='has_started_fresh'").fetchone()
+            already_cleared = bool(sf_row and sf_row["value"] == "true")
+        if not already_cleared:
+            seed_demo_data()
 
 
 def get_settings(conn: sqlite3.Connection | None = None) -> dict[str, str]:
@@ -1069,6 +1171,8 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
     with get_conn() as conn:
         for tbl in (
             "daily_checkins",
+            "reminders",
+            "reminder_lists",
             "credit_scores",
             "subscription_charges",
             "subscriptions",
@@ -1114,6 +1218,10 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             conn.execute(
                 "INSERT INTO settings (key, value) VALUES ('is_demo_active', 'false') "
                 "ON CONFLICT(key) DO UPDATE SET value='false'"
+            )
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES ('has_started_fresh', 'true') "
+                "ON CONFLICT(key) DO UPDATE SET value='true'"
             )
         conn.commit()
 
@@ -1165,6 +1273,8 @@ BACKUP_TABLES = [
     "vault_config",
     "vault_items",
     "vault_files",
+    "reminder_lists",
+    "reminders",
 ]
 
 
@@ -1204,7 +1314,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 15,
+        "schema_version": 16,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1230,7 +1340,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "LifeLedger",
-            "schema_version": 15,
+            "schema_version": 16,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }

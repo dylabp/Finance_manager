@@ -1001,7 +1001,36 @@ window.PulseViews = (function () {
    * ===================================================== */
   function renderSpark(data) {
     const s = data.summary;
+    const rem = data.odo_reminder || null;
+    const remBanner = rem
+      ? `<div class="card mb-16" style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;border-left:4px solid ${rem.is_done ? "var(--green)" : rem.is_urgent ? "#f5b942" : "var(--blue)"};background:${rem.is_done ? "rgba(0,200,5,0.06)" : rem.is_urgent ? "rgba(245,185,66,0.09)" : "var(--surface)"}">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="font-size:20px">${rem.is_done ? "✅" : "📸"}</span>
+            <div>
+              <div style="font-weight:700;font-size:13.5px">
+                ${rem.is_done
+                  ? `Dec 31, ${rem.year} Odometer Photo Recorded`
+                  : `Year-End Spark Reminder: Record Odometer Picture on Dec 31, ${rem.year}`}
+                ${!rem.is_done && rem.days_until === 0 ? `<span class="badge badge-amber" style="margin-left:6px">Due Today!</span>` : !rem.is_done && rem.days_until < 0 ? `<span class="badge badge-red" style="margin-left:6px">${Math.abs(rem.days_until)}d Overdue</span>` : !rem.is_done && rem.days_until <= 31 ? `<span class="badge badge-amber" style="margin-left:6px">In ${rem.days_until} day${rem.days_until === 1 ? "" : "s"}</span>` : ""}
+              </div>
+              <div class="muted" style="font-size:11.5px">
+                ${rem.is_done
+                  ? `Tax mileage proof marked done for ${rem.year}. This reminder will automatically re-arm next December 31st.`
+                  : "Snap a timestamped photo of your car's odometer on December 31st for Schedule C / IRS mileage tax proof."}
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="btn btn-ghost btn-sm" data-nav="vehicles">🚗 Vehicles</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nav="safe_vault">🔐 Safe &amp; Vault</button>
+            <button type="button" class="btn ${rem.is_done ? "btn-ghost" : "btn-primary"} btn-sm" data-spark-odo-toggle="${rem.is_done ? "" : rem.year}">
+              ${rem.is_done ? "Undo" : `✓ Mark Recorded (${rem.year})`}
+            </button>
+          </div>
+        </div>`
+      : "";
     return `
+      ${remBanner}
       <div class="grid g-4">
         <div class="kpi-card">
           <div class="kpi-label"><span>${data.tax_year} Gross Spark Pay</span><span class="badge badge-amber">1099</span></div>
@@ -1036,6 +1065,7 @@ window.PulseViews = (function () {
                 <span class="rh-delta-label">Hover to inspect weekly gross, tips &amp; $/hr</span>
               </div>
             </div>
+            <button class="btn btn-ghost btn-sm" data-action="import-stride">⇪ Import Stride / CSV</button>
             <button class="btn btn-primary btn-sm" data-action="add-spark">+ Log Spark Week</button>
           </div>
           <div class="chart-box"><canvas id="spark-trend-chart"></canvas></div>
@@ -1976,6 +2006,7 @@ window.PulseViews = (function () {
     ["wellness", "Wellness", "Health", "Workouts, streaks, weight, sleep, water, steps & mood trends"],
     ["running", "Running Log", "Hobbies", "Offline Strava-style runs, GPS import (GPX/TCX), splits, PRs & shoes"],
     ["calendar", "Calendar Summary", "Footer", "Bottom sidebar button aggregating every date into one calendar"],
+    ["reminders", "Reminders", "Hub", "Apple Reminders / Todoist-style tasks with toggleable hub due feeds"],
   ];
 
   function renderSettings(settings, rules, budgets, categories, importLogs, diagnostics, state, categoryObjs = []) {
@@ -2004,17 +2035,390 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "finance" ? "active" : ""}" data-settings-tab="finance">Finance, Subs &amp; Credit</button>
             <button type="button" class="subtab-btn ${tab === "income" ? "active" : ""}" data-settings-tab="income">Taxes &amp; Work</button>
             <button type="button" class="subtab-btn ${tab === "integrations" ? "active" : ""}" data-settings-tab="integrations">Integrations</button>
+            <button type="button" class="subtab-btn ${tab === "notifications" ? "active" : ""}" data-settings-tab="notifications">Notifications</button>
             <button type="button" class="subtab-btn ${tab === "imports" ? "active" : ""}" data-settings-tab="imports">Imports</button>
             <button type="button" class="subtab-btn ${tab === "vault" ? "active" : ""}" data-settings-tab="vault">Safe &amp; Vault</button>
-            <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Backups</button>
+            <button type="button" class="subtab-btn ${tab === "lockdown" ? "active" : ""}" data-settings-tab="lockdown">Lockdown Ledger</button>
+            <button type="button" class="subtab-btn ${tab === "backups" ? "active" : ""}" data-settings-tab="backups">Backups</button>
+            <button type="button" class="subtab-btn ${tab === "updates" ? "active" : ""}" data-settings-tab="updates">Updates</button>
+            <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Data</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
+            <button type="button" class="subtab-btn ${tab === "developer" ? "active" : ""}" data-settings-tab="developer">Developer Mode</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.22.5")} • Schema v${esc(diag.schema_version || 15)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.0")} • Schema v${esc(diag.schema_version || 16)}</span>
         </div>
       </div>
 
       ${
-        tab === "vault"
+        tab === "notifications"
+          ? (() => {
+            const ns = (state && state.lastData && state.lastData.notifStatus) || {};
+            const caps = ns.capabilities || {};
+            const auto = ns.autostart || {};
+            const recent = ns.recent || [];
+            return `
+        <div class="grid g-2 mb-16">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">🔔 Desktop Push Notifications</div>
+                <div class="card-subtitle">Native OS alerts via <code>${esc(caps.backend || "detecting…")}</code> (zero external dependencies)</div>
+              </div>
+              <span class="badge ${caps.supported ? "badge-green" : "badge-amber"}">${caps.supported ? "Ready" : "Unavailable"}</span>
+            </div>
+            <form id="notif-settings-form" class="form-grid">
+              <div class="form-field full">
+                <label class="checkbox-row"><input type="checkbox" name="notif_enabled" ${settings.notif_enabled !== "false" ? "checked" : ""} /> Enable desktop push notifications</label>
+              </div>
+              <div class="form-field">
+                <label>Quiet Hours Start</label>
+                <input type="time" name="notif_quiet_start" value="${esc(settings.notif_quiet_start || "22:00")}" />
+              </div>
+              <div class="form-field">
+                <label>Quiet Hours End</label>
+                <input type="time" name="notif_quiet_end" value="${esc(settings.notif_quiet_end || "07:30")}" />
+              </div>
+              <div class="form-field full">
+                <label>Check Interval</label>
+                <select name="notif_check_interval_mins">
+                  ${[["15", "Every 15 minutes"], ["30", "Every 30 minutes"], ["60", "Every hour"], ["120", "Every 2 hours"]].map(([v, l]) => `<option value="${v}" ${String(settings.notif_check_interval_mins || "30") === v ? "selected" : ""}>${l}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-field full" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">
+                <label class="checkbox-row"><input type="checkbox" name="notif_bills" ${settings.notif_bills !== "false" ? "checked" : ""} /> Bills &amp; Subs Due</label>
+                <label class="checkbox-row"><input type="checkbox" name="notif_assignments" ${settings.notif_assignments !== "false" ? "checked" : ""} /> Assignments Due</label>
+                <label class="checkbox-row"><input type="checkbox" name="notif_reminders" ${settings.notif_reminders !== "false" ? "checked" : ""} /> Reminders Due</label>
+                <label class="checkbox-row"><input type="checkbox" name="notif_checkin" ${settings.notif_checkin !== "false" ? "checked" : ""} /> Daily Check-In</label>
+                <label class="checkbox-row"><input type="checkbox" name="notif_spark_odo" ${settings.notif_spark_odo !== "false" ? "checked" : ""} /> Spark Dec 31 Odo</label>
+                <label class="checkbox-row"><input type="checkbox" name="notif_vehicles" ${settings.notif_vehicles !== "false" ? "checked" : ""} /> Vehicle Maint.</label>
+              </div>
+              <div class="form-field full" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px">
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-notif-test">🔔 Send Test</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-notif-check">↻ Check Now</button>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Save Notification Settings</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Background Service &amp; Autostart</div>
+                <div class="card-subtitle">Start silently on login (KDE Plasma / CachyOS &amp; Windows) so notifications &amp; auto-backups run even with the window closed</div>
+              </div>
+              <span class="badge ${auto.enabled ? "badge-green" : "badge-neutral"}">${auto.enabled ? "Enabled" : "Disabled"}</span>
+            </div>
+            <div class="list-row"><span class="secondary">Platform</span><strong>${esc(auto.platform || "")}</strong></div>
+            <div class="list-row"><span class="secondary">Autostart Entry</span><code style="font-size:10.5px;word-break:break-all">${esc(auto.path || "—")}</code></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+              <button type="button" class="btn ${auto.enabled ? "btn-danger" : "btn-primary"} btn-sm" id="btn-toggle-autostart" data-next-autostart="${auto.enabled ? "false" : "true"}">
+                ${auto.enabled ? "Disable Background Autostart" : "Enable Background Autostart"}
+              </button>
+            </div>
+            <div class="muted mt-12" style="font-size:11.5px;line-height:1.5">
+              • Runs <code>python3 app.py --no-browser</code> silently on login (on Windows uses <code>pythonw</code> with zero popup console).<br/>
+              • Opening the normal Desktop shortcut simply attaches straight to the already-running background server.
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Recent Notification History (Session)</div></div>
+          ${recent.length
+            ? recent.map((n) => `<div class="list-row">
+                <div>
+                  <div class="list-title">${esc(n.title)}</div>
+                  <div class="list-sub">${esc(n.body)}</div>
+                </div>
+                <div style="text-align:right;white-space:nowrap">
+                  <span class="badge ${n.delivered === "yes" ? "badge-green" : "badge-amber"}" style="font-size:10px">${n.delivered === "yes" ? "Sent" : "Logged"}</span>
+                  <div class="muted num" style="font-size:10px;margin-top:2px">${esc(n.ts.slice(11, 19))}</div>
+                </div>
+              </div>`).join("")
+            : `<div class="muted" style="font-size:12px;padding:10px 0">No notifications sent in this session yet. Click <strong>🔔 Send Test</strong> above to verify!</div>`}
+        </div>
+        `;
+          })()
+          : tab === "lockdown"
+          ? (() => {
+            const ld = (state && state.lastData && state.lastData.lockdown) || {};
+            const groups = ld.groups || {
+              finance: { label: "Finance & Wealth", desc: "Accounts, transactions, snapshots, budgets, goals, credit & subs", table_count: 12 },
+              income: { label: "Income, Jobs & Spark", desc: "Jobs, W-2 paystubs, work shifts & Walmart Spark", table_count: 4 },
+              school: { label: "School & Assignments", desc: "Semesters, courses, costs, aid & assignments", table_count: 5 },
+              life: { label: "Life, Vehicles & Notes", desc: "Vehicles, maintenance, records, upkeep, appointments, notes & reminders", table_count: 10 },
+              hobbies: { label: "Hobbies & Health", desc: "Disc golf, wellness, running log & daily check-ins", table_count: 9 },
+              calendar: { label: "Synced External Calendars", desc: "iCloud/Google/Outlook/Canvas .ics feeds & events", table_count: 2 },
+            };
+            const curScopes = new Set(ld.scopes || (settings.lockdown_scopes || "finance,income,school,life,hobbies,calendar").split(",").map((x) => x.trim()).filter(Boolean));
+            return `
+        <div class="grid g-2 mb-16">
+          <div class="card" style="border-left:4px solid var(--green)">
+            <div class="card-header">
+              <div>
+                <div class="card-title">🛡️ Lockdown Ledger</div>
+                <div class="card-subtitle">Encrypts selected personal data with <strong>AES-256-GCM + PBKDF2-SHA256 (210k iters)</strong> and scrubs plaintext rows from SQLite while locked</div>
+              </div>
+              <span class="badge ${ld.active ? "badge-amber" : "badge-green"}">${ld.active ? "Locked" : "Unlocked"}</span>
+            </div>
+            <form id="lockdown-engage-form" style="display:flex;flex-direction:column;gap:11px">
+              <div class="form-field">
+                <label>Lockdown Passphrase (recommended) or PIN (min 4 chars)</label>
+                <input type="password" name="secret" id="ld-secret-inp" placeholder="e.g. Summit-Quartz-Cedar-88!" minlength="4" required autocomplete="new-password" />
+                <div class="vault-strength-bar"><div class="vault-strength-fill weak" id="ld-secret-meter" style="width:0%"></div></div>
+                <div class="muted" id="ld-secret-fb" style="font-size:11px;margin-top:3px">Enter a passphrase to see strength. Never stored anywhere on disk.</div>
+              </div>
+              <div class="form-field">
+                <label>Confirm Passphrase / PIN</label>
+                <input type="password" name="confirm" minlength="4" required autocomplete="new-password" />
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+                <button type="submit" class="btn btn-primary" id="btn-engage-lockdown">🔒 Encrypt &amp; Engage Lockdown</button>
+              </div>
+            </form>
+            <div class="vault-security-banner warn" style="margin-top:12px">
+              <span>⚠️</span>
+              <div><strong>Zero-Knowledge Warning:</strong> Your passphrase lives only in RAM during encryption/decryption. If you forget it, locked data in <code>data/lockdown_ledger.enc</code> <strong>cannot be recovered</strong>. Safe &amp; Vault + Passwords stay independently encrypted.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Advanced: Customize Encrypted Data</div>
+                <div class="card-subtitle">Pick exactly which sections get encrypted &amp; scrubbed on Lockdown</div>
+              </div>
+              <div style="display:flex;gap:6px">
+                <button type="button" class="btn btn-ghost btn-sm" id="ld-preset-all">All Data</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="ld-preset-money">Finance Only</button>
+              </div>
+            </div>
+            <form id="lockdown-scopes-form" style="display:flex;flex-direction:column;gap:8px">
+              ${Object.entries(groups).map(([gk, gv]) => `
+                <label style="display:flex;align-items:flex-start;gap:9px;padding:9px 11px;background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:9px;cursor:pointer">
+                  <input type="checkbox" class="ld-scope-cb" value="${gk}" ${curScopes.has(gk) ? "checked" : ""} style="margin-top:3px;accent-color:var(--green)" />
+                  <div>
+                    <div style="font-weight:700;font-size:13px">${esc(gv.label)} <span class="muted" style="font-weight:400;font-size:11px">(${gv.table_count} tables)</span></div>
+                    <div class="muted" style="font-size:11.5px">${esc(gv.desc)}</div>
+                  </div>
+                </label>
+              `).join("")}
+              <div style="display:flex;justify-content:flex-end;margin-top:6px">
+                <button type="submit" class="btn btn-ghost btn-sm">Save Scope Selection</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        `;
+          })()
+          : tab === "backups"
+          ? (() => {
+            const bData = (state && state.lastData && state.lastData.backups) || {};
+            const bList = bData.backups || [];
+            const enabled = bData.auto_backup_enabled !== undefined ? bData.auto_backup_enabled : (settings.auto_backup_enabled !== "false");
+            const ivHrs = String(bData.auto_backup_interval_hours ?? settings.auto_backup_interval_hours ?? "24");
+            const keepN = String(bData.auto_backup_keep_count ?? settings.auto_backup_keep_count ?? "10");
+            return `
+        <div class="grid g-2 mb-16">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Manual Backup &amp; Restore</div>
+                <div class="card-subtitle">Portable <code>.json</code> snapshot covering all ${Object.keys(tableCounts).length || 48} tables (including encrypted Vault ciphertext)</div>
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px">
+              <a class="btn btn-primary btn-sm" href="/api/export/backup.json">⇩ Export Full Backup (.json)</a>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-restore-backup">⇪ Restore Backup (.json)</button>
+              <input type="file" id="restore-backup-input" accept=".json" class="hidden" />
+              <a class="btn btn-ghost btn-sm" href="/api/export/transactions.csv">⇩ Transactions CSV</a>
+              <a class="btn btn-ghost btn-sm" href="/api/vault/export-encrypted" download>⇩ Encrypted Vault (.json)</a>
+            </div>
+            <div class="muted mt-12" style="font-size:11.5px">Automatic safety backups are also created right before any GitHub update, branch switch, or commit rollback.</div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Automatic Backup Settings</div>
+                <div class="card-subtitle">Runs quietly on startup &amp; keeps your latest N snapshots</div>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-run-backup-now">↻ Backup Now</button>
+            </div>
+            <form id="auto-backup-form" class="form-grid">
+              <div class="form-field full">
+                <label class="checkbox-row"><input type="checkbox" name="auto_backup_enabled" ${enabled ? "checked" : ""} /> Enable automatic backups</label>
+              </div>
+              <div class="form-field">
+                <label>Backup Frequency</label>
+                <select name="auto_backup_interval_hours">
+                  ${[["6", "Every 6 hours"], ["12", "Every 12 hours"], ["24", "Daily (24h)"], ["72", "Every 3 days"], ["168", "Weekly (7 days)"]].map(([v, l]) => `<option value="${v}" ${ivHrs === v ? "selected" : ""}>${l}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-field">
+                <label>Keep Last N Backups</label>
+                <select name="auto_backup_keep_count">
+                  ${["3", "5", "10", "20", "30"].map((v) => `<option value="${v}" ${keepN === v ? "selected" : ""}>Keep last ${v}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-field full">
+                <label>Custom Folder Path (optional — blank uses <code>data/backups/</code>)</label>
+                <input name="auto_backup_dir" value="${esc(settings.auto_backup_dir || "")}" placeholder="${esc(bData.backup_dir || "data/backups/")}" />
+              </div>
+              <div class="form-field full" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                <span class="muted" style="font-size:11.5px">${settings.auto_backup_last_status ? `Last: ${esc(settings.auto_backup_last_status)}` : "No auto-backup recorded yet."}</span>
+                <button type="submit" class="btn btn-primary btn-sm">Save Auto-Backup Settings</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Saved Local Backups (${bList.length})</div>
+              <div class="card-subtitle">Folder: <code>${esc(bData.backup_dir || "data/backups/")}</code></div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-backups">↻ Refresh</button>
+          </div>
+          ${bList.length
+            ? `<div class="table-wrap"><table>
+                <thead><tr><th>Filename</th><th>Type</th><th>Created</th><th class="right">Size</th><th class="right">Actions</th></tr></thead>
+                <tbody>
+                  ${bList.map((b) => `<tr>
+                    <td><code style="font-size:11.5px">${esc(b.filename)}</code></td>
+                    <td><span class="badge ${b.reason.startsWith("pre-") ? "badge-amber" : b.reason === "auto" ? "badge-blue" : "badge-green"}" style="font-size:10px">${esc(b.reason)}</span></td>
+                    <td class="muted num" style="font-size:11.5px">${esc(b.created_at.replace("T", " "))}</td>
+                    <td class="right num">${b.size_kb} KB</td>
+                    <td class="right" style="white-space:nowrap">
+                      <a class="link-btn" href="/api/backups/download/${encodeURIComponent(b.filename)}" style="margin-right:8px">Download</a>
+                      <button type="button" class="link-btn" data-restore-local-backup="${esc(b.filename)}" style="margin-right:8px">Restore</button>
+                      <button type="button" class="link-btn danger" data-del-local-backup="${esc(b.filename)}">×</button>
+                    </td>
+                  </tr>`).join("")}
+                </tbody>
+              </table></div>`
+            : `<div class="empty-state">No saved local backups yet. Click <strong>↻ Backup Now</strong> above to create your first snapshot.</div>`}
+        </div>
+        `;
+          })()
+          : tab === "updates"
+          ? (() => {
+            const g = (state && state.lastData && state.lastData.gitStatus) || null;
+            const brs = (g && g.branches) || {};
+            const mainB = brs.main || {};
+            const betaB = brs.Beta || {};
+            const commits = (g && g.commits) || [];
+            return `
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🔄 GitHub Sync &amp; Updater <span class="badge badge-neutral" style="font-size:10px">github.com/dylabp/Finance_Manager</span></div>
+              <div class="card-subtitle">Update from GitHub, switch between <strong>main</strong> (stable) &amp; <strong>Beta</strong> (unstable), or backtrack to any commit</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-git-check">↻ Check for Updates</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-restart-server">↻ Restart Server</button>
+            </div>
+          </div>
+
+          ${!g ? `<div class="muted" style="padding:14px">Loading repository status…</div>`
+            : !g.git_available || !g.is_git_repo
+              ? `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div>${esc(g.message || "Git updater unavailable.")}</div></div>`
+              : `
+                ${g.is_beta ? `<div class="vault-security-banner warn" style="margin-top:0;margin-bottom:12px"><span>⚠️</span><div><strong>You are on the unstable <code>Beta</code> branch.</strong> Features here may change or have bugs. Switch to <strong><code>main</code></strong> anytime for the stable release.</div></div>` : ""}
+                ${g.detached ? `<div class="vault-security-banner warn" style="margin-top:0;margin-bottom:12px"><span>⏪</span><div><strong>Backtracked (Detached HEAD at <code>${esc(g.head_short)}</code>).</strong> You're running an older commit. Click <strong>Return to Latest main</strong> or <strong>Beta</strong> below to jump back up!</div></div>` : ""}
+                ${g.dirty ? `<div class="vault-security-banner danger" style="margin-top:0;margin-bottom:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+                  <div style="display:flex;gap:10px;align-items:flex-start;flex:1;min-width:240px">
+                    <span>⚠️</span>
+                    <div><strong>Uncommitted local code edits detected:</strong> ${esc((g.dirty_files || []).slice(0, 4).join(", "))}${(g.dirty_files || []).length > 4 ? ` (+${g.dirty_files.length - 4} more)` : ""}. Copying/unzipping files over a git clone can trigger this even if the code matches! Your <code>data/</code> folder is gitignored and safe.</div>
+                  </div>
+                  <button type="button" class="btn btn-danger btn-sm" id="btn-git-clean">🔄 Reset Local Code &amp; Keep data/</button>
+                </div>` : ""}
+                ${g.fetch_error ? `<div class="vault-security-banner danger" style="margin-top:0;margin-bottom:12px"><span>⚠️</span><div>Fetch error: ${esc(g.fetch_error)}</div></div>` : ""}
+
+                <div class="grid g-2 mb-16">
+                  <div style="background:var(--surface-2);border:1px solid ${g.branch === "main" ? "var(--green)" : "var(--border-subtle)"};border-radius:11px;padding:12px">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                      <strong><code>main</code> <span class="badge badge-green" style="font-size:9.5px">Stable</span></strong>
+                      ${g.branch === "main" ? `<span class="badge badge-green">Current (${esc(g.head_short)})</span>` : ""}
+                    </div>
+                    ${mainB.exists ? `<div class="muted" style="font-size:11.5px;margin-bottom:8px">Latest: <code>${esc(mainB.tip_short)}</code> — ${esc(mainB.tip_subject)} (${esc(mainB.tip_date)})${g.branch === "main" ? (mainB.behind > 0 ? ` • <strong style="color:#f5b942">${mainB.behind} update(s) available!</strong>` : ` • <strong>Up to date</strong>`) : ""}</div>` : `<div class="muted" style="font-size:11.5px;margin-bottom:8px">Run Check for Updates to fetch remote tip.</div>`}
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                      ${g.branch === "main"
+                        ? `<button type="button" class="btn btn-primary btn-sm" data-git-pull="main">⬇ Update main</button>`
+                        : `<button type="button" class="btn btn-ghost btn-sm" data-git-switch="main">Switch to main</button>`}
+                    </div>
+                  </div>
+
+                  <div style="background:var(--surface-2);border:1px solid ${g.is_beta ? "#f5b942" : "var(--border-subtle)"};border-radius:11px;padding:12px">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                      <strong><code>Beta</code> <span class="beta-pill">Unstable</span></strong>
+                      ${g.is_beta ? `<span class="badge badge-amber">Current (${esc(g.head_short)})</span>` : ""}
+                    </div>
+                    ${betaB.exists ? `<div class="muted" style="font-size:11.5px;margin-bottom:8px">Latest: <code>${esc(betaB.tip_short)}</code> — ${esc(betaB.tip_subject)} (${esc(betaB.tip_date)})${g.is_beta ? (betaB.behind > 0 ? ` • <strong style="color:#f5b942">${betaB.behind} update(s) available!</strong>` : ` • <strong>Up to date</strong>`) : ""}</div>` : `<div class="muted" style="font-size:11.5px;margin-bottom:8px">Run Check for Updates to fetch remote tip.</div>`}
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                      ${g.is_beta
+                        ? `<button type="button" class="btn btn-primary btn-sm" data-git-pull="Beta">⬇ Update Beta</button>`
+                        : `<button type="button" class="btn btn-ghost btn-sm" style="border-color:rgba(245,185,66,0.5);color:#f5b942" data-git-switch="Beta">⚠ Switch to Beta</button>`}
+                    </div>
+                  </div>
+                </div>
+
+                ${commits.length ? `
+                  <div class="vault-security-banner warn" style="margin-top:0;margin-bottom:8px">
+                    <span>⚠️</span>
+                    <div><strong>Rollback Caution:</strong> Rolling back to any <strong>pre-2.0 Beta</strong> or early <strong>2.0 on <code>main</code></strong> commit may leave the built-in updater unstable and could require a <code>lifeledger-portable.zip</code> update or complete reinstall to recover. Your <code>data/</code> folder and backups always stay safe.</div>
+                  </div>
+                  <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px">Commit History &amp; Rollback (auto-backs up before backtracking)</div>
+                  <div class="table-wrap" style="max-height:280px;overflow:auto;border:1px solid var(--border-subtle);border-radius:10px">
+                    <table>
+                      <thead><tr><th>Commit</th><th>Message</th><th>Date</th><th class="right">Action</th></tr></thead>
+                      <tbody>
+                        ${commits.map((cm) => {
+                          const isPre20OrMain = /(?:^|[\s(\[])v?1\.\d+/i.test(cm.subject) || /(?:^|[\s(\[])v?2\.0(?:\.|\b|$)/i.test(cm.subject) || /\bmain\b/i.test(cm.refs || "");
+                          return `<tr>
+                          <td style="white-space:nowrap"><code>${esc(cm.short)}</code> ${cm.is_head ? `<span class="badge badge-green" style="font-size:9px">HEAD</span>` : ""}</td>
+                          <td>
+                            <div style="font-weight:600;font-size:12.5px">${esc(cm.subject)} ${!cm.is_head && isPre20OrMain ? `<span class="badge badge-amber" style="font-size:9px;margin-left:3px" title="Pre-2.0 Beta or 2.0 main commit — updater may be unstable after rollback">⚠ Updater</span>` : ""}</div>
+                            ${cm.refs ? `<div class="muted" style="font-size:10.5px">${esc(cm.refs)}</div>` : ""}
+                          </td>
+                          <td class="muted num" style="font-size:11px;white-space:nowrap">${esc(cm.date)}</td>
+                          <td class="right">
+                            ${cm.is_head ? `<span class="muted" style="font-size:11px">Current</span>` : `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-git-rollback="${esc(cm.sha)}" data-git-short="${esc(cm.short)}" data-git-warn="${isPre20OrMain ? "1" : "0"}">↩ Rollback</button>`}
+                          </td>
+                        </tr>`;
+                        }).join("")}
+                      </tbody>
+                    </table>
+                  </div>
+                ` : ""}
+              `}
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Legacy Drop-In ZIP Updater</div>
+              <div class="card-subtitle">Updates app code from <code>lifeledger-portable.zip</code> without touching your data!</div>
+            </div>
+            <span class="badge badge-neutral">Legacy</span>
+          </div>
+          <div class="dropzone" id="update-dropzone" style="padding:20px">
+            <div style="font-size:24px;margin-bottom:4px">⇪</div>
+            <div style="font-weight:700">Drop new LifeLedger .zip here</div>
+            <div class="muted" style="font-size:12px;margin-top:3px">Automatically skips <code>data/</code>, <code>*.db</code>, and <code>*.log</code> — then offers a 1-click restart</div>
+            <input type="file" id="update-zip-input" accept=".zip" class="hidden" />
+          </div>
+          <div class="muted mt-12" style="font-size:11.5px">
+            Your <code>data/</code> folder is always excluded. You can also update manually by copying everything <em>except</em> <code>data/</code> over your existing folder.
+          </div>
+        </div>
+        `;
+          })()
+          : tab === "vault"
           ? `
         <!-- SAFE & VAULT SETTINGS TAB -->
         <div class="grid g-2 mb-16">
@@ -2120,6 +2524,21 @@ window.PulseViews = (function () {
               <button type="button" class="btn btn-primary btn-sm" data-open-importer="calendar">⇪ Manage Calendar Feeds &amp; .ics</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-settings-sync-cals">↻ Sync All Feeds</button>
             </div>
+          </div>
+
+          <div class="card" id="imp-sec-stride" style="border-left:3px solid #f5b942">
+            <div class="card-header">
+              <div>
+                <div class="card-title">⚡ Stride Mileage Tracker &amp; Spark Earnings CSV</div>
+                <div class="card-subtitle">Import Stride drive logs (auto-grouped by Mon–Sun week into Walmart Spark) or any Spark / ONE Pay / gig earnings CSV</div>
+              </div>
+              <span class="badge badge-amber">Spark</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn btn-primary btn-sm" data-action="import-stride">⇪ Import Stride / Spark CSV</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-nav="spark">Open Spark →</button>
+            </div>
+            <div class="muted mt-12" style="font-size:11px">Note: Walmart Spark doesn't offer a built-in CSV export button yet, so this supports Stride Mileage CSVs, Stride Income/Expense CSVs, and custom/ONE Pay earnings CSVs.</div>
           </div>
         </div>
 
@@ -2562,6 +2981,12 @@ window.PulseViews = (function () {
             <div class="form-field">
               <label class="checkbox-row"><input type="checkbox" name="auto_log_paystub_tx" ${settings.auto_log_paystub_tx !== "false" ? "checked" : ""} /> Default: auto-log paystubs to ledger</label>
             </div>
+            <div class="form-field">
+              <label class="checkbox-row"><input type="checkbox" name="tax_season_flash_enabled" ${settings.tax_season_flash_enabled !== "false" ? "checked" : ""} /> Flash <strong>&ldquo; - Tax Season!&rdquo;</strong> on Taxes dropdown (Jan 1 – Apr 15)</label>
+            </div>
+            <div class="form-field">
+              <label class="checkbox-row"><input type="checkbox" name="tax_season_force_show" ${settings.tax_season_force_show === "true" ? "checked" : ""} /> Always preview &ldquo; - Tax Season!&rdquo; flash (for testing)</label>
+            </div>
             <div class="form-field full" style="align-items:flex-end">
               <button type="submit" class="btn btn-primary">Save Income &amp; Tax Settings</button>
             </div>
@@ -2571,16 +2996,18 @@ window.PulseViews = (function () {
           : tab === "rules"
           ? `
         <div class="card mb-16">
-          <div class="card-header"><div class="card-title">Cloud Backup &amp; Data Management</div></div>
-          <div style="display:flex;flex-wrap:wrap;gap:10px">
-            <a class="btn btn-primary btn-sm" href="/api/export/backup.json">⇩ Export Full Backup (.json)</a>
-            <button class="btn btn-ghost btn-sm" id="btn-restore-backup">⇪ Restore Backup (.json)</button>
-            <input type="file" id="restore-backup-input" accept=".json" class="hidden" />
-            <a class="btn btn-ghost btn-sm" href="/api/export/transactions.csv">⇩ Export Transactions CSV</a>
+          <div class="card-header">
+            <div>
+              <div class="card-title">Data Management &amp; Quick Links</div>
+              <div class="card-subtitle">Backups and updates now have their own dedicated tabs!</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="backups">Open Backups Tab →</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="updates">Open Updates Tab →</button>
+            </div>
           </div>
-          <div class="muted mt-12" style="font-size:12px">Your <code>.json</code> backup saves <strong>all ${Object.keys(tableCounts).length || 43} tables</strong> (settings, categories, personal best overrides, calendar feeds &amp; events, accounts, subscriptions, credit scores, daily check-ins, jobs, goals, school, assignments, shifts, notes, vehicles, upkeep, appointments, disc golf, wellness, running, Spark logs, paystubs, stock history, transactions, rules &amp; budgets).</div>
-          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle)">
-            <button class="btn btn-ghost btn-sm" id="btn-load-demo">↻ Load Sample Data</button>
+          <div style="display:flex;flex-wrap:wrap;gap:10px">
+            <button class="btn btn-ghost btn-sm" id="btn-load-demo" ${diag.has_sample_data === false ? "disabled title=\"sample_data/ has been permanently deleted\"" : ""}>${diag.has_sample_data === false ? "Sample Data Removed" : "↻ Load Sample Data"}</button>
             <button class="btn btn-danger btn-sm" id="btn-wipe-data">✕ Clear All Data &amp; Start Fresh</button>
           </div>
         </div>
@@ -2647,7 +3074,8 @@ window.PulseViews = (function () {
           }
         </div>
         `
-          : `
+          : tab === "advanced"
+          ? `
         <!-- ADVANCED & SERVER TAB -->
         <div class="grid g-2">
           <div class="card">
@@ -2658,7 +3086,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.22.5")} (schema v${esc(diag.schema_version || 15)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.0")} (schema v${esc(diag.schema_version || 16)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -2682,19 +3110,15 @@ window.PulseViews = (function () {
           <div class="card">
             <div class="card-header">
               <div>
-                <div class="card-title">Safe Drop-In ZIP Updater</div>
-                <div class="card-subtitle">Updates app code from <code>lifeledger-portable.zip</code> without touching your data!</div>
+                <div class="card-title">Updates &amp; Backups Moved</div>
+                <div class="card-subtitle">Now organized in their own dedicated Settings tabs</div>
               </div>
             </div>
-            <div class="dropzone" id="update-dropzone" style="padding:20px">
-              <div style="font-size:24px;margin-bottom:4px">⇪</div>
-              <div style="font-weight:700">Drop new LifeLedger .zip here</div>
-              <div class="muted" style="font-size:12px;margin-top:3px">Automatically skips <code>data/</code>, <code>*.db</code>, and <code>*.log</code> — then offers a 1-click restart</div>
-              <input type="file" id="update-zip-input" accept=".zip" class="hidden" />
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary btn-sm" data-settings-tab="updates">🔄 Open Updates Tab →</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="backups">💾 Open Backups Tab →</button>
             </div>
-            <div class="muted mt-12" style="font-size:11.5px">
-              Tip: Always grab a quick <strong>Export Full Backup (.json)</strong> before major updates. You can also update manually by copying everything <em>except</em> the <code>data/</code> folder over your existing directory.
-            </div>
+            <div class="muted mt-12" style="font-size:12px">Use <strong>Updates</strong> for GitHub sync (<code>main</code> / <code>Beta</code>), commit rollbacks, and the Legacy ZIP Updater. Use <strong>Backups</strong> for manual exports, restores, and automatic scheduled backups.</div>
           </div>
         </div>
 
@@ -2739,6 +3163,93 @@ window.PulseViews = (function () {
           <pre style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;font-family:var(--mono);font-size:11.5px;max-height:220px;overflow:auto;white-space:pre-wrap;color:var(--text-secondary)">${esc(diag.log_tail || "No log output yet.")}</pre>
         </div>
         `
+          : tab === "developer"
+          ? (() => {
+            const ns = (state && state.lastData && state.lastData.notifStatus) || {};
+            const caps = ns.capabilities || {};
+            const auto = ns.autostart || {};
+            const ld = (state && state.lastData && state.lastData.lockdown) || {};
+            const g = (state && state.lastData && state.lastData.gitStatus) || {};
+            const sc = (state && state.lastData && state.lastData.selfCheck) || null;
+            return `
+        <div class="card mb-16" style="border-left:4px solid var(--blue)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🧪 Developer Mode &amp; Feature Testing Lab</div>
+              <div class="card-subtitle">Quick one-click tools to test notifications, autostart, previews, backups &amp; live backend health — safe to run anytime</div>
+            </div>
+            <span class="badge badge-blue">v${esc(diag.app_version || "1.23.0")} • Schema v${esc(diag.schema_version || 16)}</span>
+          </div>
+          <div class="grid g-2">
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🔔 Desktop Notifications Test</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">Backend: <code>${esc(caps.backend || "detecting…")}</code> • Status: <strong>${caps.supported ? "Ready" : "Unavailable"}</strong></div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-dev-notif-test">🔔 Send Test Alert</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-notif-check">↻ Run Scan Now</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-notif-clear">🧹 Reset Dedup Keys</button>
+              </div>
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🚀 Background Autostart Test</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">Platform: <code>${esc(auto.platform || diag.platform || "")}</code> • State: <strong>${auto.enabled ? "Enabled" : "Disabled"}</strong></div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px">
+                <button type="button" class="btn ${auto.enabled ? "btn-danger" : "btn-primary"} btn-sm" id="btn-dev-autostart" data-next-autostart="${auto.enabled ? "false" : "true"}">${auto.enabled ? "Disable Autostart" : "Enable Autostart"}</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="notifications">Open Notifications →</button>
+              </div>
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">✨ UI Indicator Previews</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">Test the Tax Season flash on the sidebar or reset today's Daily Check-In blink mute</div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-tax-flash" data-next-val="${settings.tax_season_force_show === "true" ? "false" : "true"}">${settings.tax_season_force_show === "true" ? "🛑 Stop Tax Season Preview" : "⚡ Preview Tax Season Flash"}</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-reset-blink">🟠 Reset Check-In Blink</button>
+              </div>
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">💾 Quick Utilities</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">Snapshot DB, copy diagnostics JSON, or force a fresh reload</div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-backup-now">💾 Backup Now</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-copy-diag">📋 Copy Diagnostics</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-hard-reload">↻ Hard Reload UI</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">🩺 Live Backend Self-Check</div>
+              <div class="card-subtitle">Runs read-only checks on SQLite integrity, core engines, notifications, autostart, Lockdown &amp; Git updater</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-dev-self-check">▶ Run Self-Check</button>
+          </div>
+          ${sc
+            ? `<div style="margin-bottom:10px"><span class="badge ${sc.ok ? "badge-green" : "badge-amber"}">${sc.passed}/${sc.total} Checks Passed</span></div>
+               <div class="table-wrap"><table><thead><tr><th>Check</th><th>Status</th><th>Details</th><th class="right">Time</th></tr></thead><tbody>
+                 ${(sc.checks || []).map((c) => `<tr>
+                   <td><strong>${esc(c.name)}</strong></td>
+                   <td><span class="badge ${c.ok ? "badge-green" : "badge-red"}">${c.ok ? "PASS" : "FAIL"}</span></td>
+                   <td class="muted" style="font-size:12px">${esc(c.detail)}</td>
+                   <td class="right num muted" style="font-size:11.5px">${esc(c.ms)} ms</td>
+                 </tr>`).join("")}
+               </tbody></table></div>`
+            : `<div class="empty-state">Click <strong>▶ Run Self-Check</strong> to verify all subsystems live.</div>`}
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Environment Snapshot</div></div>
+          <div class="list-row"><span class="secondary">Git Branch / Dirty</span><code>${esc(g.branch || "n/a")} • dirty=${esc(String(Boolean(g.dirty)))}</code></div>
+          <div class="list-row"><span class="secondary">Lockdown Ledger</span><code>active=${esc(String(Boolean(ld.active)))}</code></div>
+          <div class="list-row"><span class="secondary">Sample Data Folder</span><code>${diag.has_sample_data !== false ? `present (${esc(diag.sample_data_size_kb || 0)} KB)` : "deleted"}</code></div>
+          <div class="list-row"><span class="secondary">Autostart Entry</span><code style="font-size:11px;word-break:break-all">${esc(auto.path || "—")}</code></div>
+          <div class="list-row"><span class="secondary">Database Path / Size</span><code style="font-size:11px;word-break:break-all">${esc(diag.db_path || "")} (${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows)</code></div>
+        </div>
+        `;
+          })()
+          : ""
       }
     `;
   }
@@ -6185,6 +6696,11 @@ window.PulseViews = (function () {
             <input type="date" id="checkin-date-picker" value="${esc(data.date)}" class="input" style="width:auto" />
             <span class="badge badge-green">🔥 ${data.streak_days}d streak</span>
             <span class="badge ${data.completion_pct === 100 ? "badge-green" : "badge-blue"}">${data.completion_pct}% complete</span>
+            ${data.completed_today
+              ? `<span class="badge badge-green">✓ Done Today</span>`
+              : data.blink_overridden
+                ? `<button type="button" class="btn btn-ghost btn-sm" data-checkin-override="0" title="Re-enable orange sidebar blink for today">🔔 Muted — Re-enable Blink</button>`
+                : `<button type="button" class="btn btn-ghost btn-sm" data-checkin-override="1" style="border-color:rgba(255,136,0,0.5);color:#ffb052" title="Stop the orange sidebar blink for today without marking complete">🔕 Override Blink Today</button>`}
           </div>
         </div>
         <div class="progress-bar" style="height:8px;margin-bottom:12px"><div class="progress-fill" style="width:${data.completion_pct}%;background:var(--green)"></div></div>
@@ -6260,6 +6776,25 @@ window.PulseViews = (function () {
           </div>
           <div class="form-field full"><label>Highlight / Win of the Day</label><input name="highlight" value="${esc(c.highlight || "")}" placeholder="What went well today?" /></div>
           <div class="form-field full"><label>Quick Reflection / Notes</label><textarea name="reflection" rows="2" placeholder="Anything to remember for tomorrow?">${esc(c.reflection || "")}</textarea></div>
+          <div class="form-field full" style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:9px;padding:9px 12px">
+            ${(() => {
+              const ss = data.shift_summary || {};
+              const knownLbl = ss.has_scheduled
+                ? `${esc(ss.job_name || "Shift")}: ${esc(ss.scheduled_start)}–${esc(ss.scheduled_end)} (${ss.scheduled_hours}h)`
+                : "No shift scheduled today";
+              return `
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+                  <span style="font-size:11.5px;font-weight:700;color:var(--text-secondary)">Actual Shift Time Worked <span class="muted" style="font-weight:400">(optional — uses known shift data if blank)</span></span>
+                  <span class="muted" style="font-size:11px">${ss.used_fallback ? `Using: <strong>${knownLbl}</strong>` : `Override active: <strong>${ss.effective_hours}h</strong>`}</span>
+                </div>
+                <div class="grid g-3" style="gap:8px">
+                  <input type="time" name="actual_shift_start" value="${esc(ss.actual_start || "")}" title="Actual start time (optional)" />
+                  <input type="time" name="actual_shift_end" value="${esc(ss.actual_end || "")}" title="Actual end time (optional)" />
+                  <input type="number" step="0.25" min="0" max="24" name="actual_shift_hours" value="${ss.actual_hours ?? ""}" placeholder="${ss.has_scheduled ? `Hours (${ss.scheduled_hours}h sched.)` : "Actual hours (opt.)"}" />
+                </div>
+              `;
+            })()}
+          </div>
           <div class="form-field full" style="display:flex;gap:18px;flex-wrap:wrap">
             <label class="checkbox-row"><input type="checkbox" name="tx_reviewed" ${c.tx_reviewed ? "checked" : ""} /> Reviewed today's spending</label>
             <label class="checkbox-row"><input type="checkbox" name="bills_reviewed" ${c.bills_reviewed ? "checked" : ""} /> Checked due bills</label>
@@ -6370,35 +6905,52 @@ window.PulseViews = (function () {
   /* =====================================================
    * 24. CHANGELOG (All Previous Updates)
    * ===================================================== */
-  function renderChangelog(data) {
-    const entries = data.entries || [];
+  function renderChangelog(data, state) {
+    const allEntries = data.entries || [];
+    const normChannel = (e) => e.channel || (/-beta/i.test(e.version || "") || e.version === "1.23.A" || /^\[BETA\]/i.test(e.title || "") ? "beta" : "release");
+    const filter = (state && state.changelogFilter) || "all";
+    const relCount = allEntries.filter((e) => normChannel(e) === "release").length;
+    const betaCount = allEntries.filter((e) => normChannel(e) === "beta").length;
+    const entries = filter === "all" ? allEntries : allEntries.filter((e) => normChannel(e) === filter);
     return `
       <div class="card mb-16">
-        <div class="card-header" style="margin-bottom:0">
+        <div class="card-header" style="margin-bottom:0;flex-wrap:wrap;gap:10px">
           <div>
             <div class="card-title">LifeLedger Release History</div>
-            <div class="card-subtitle">Every major update &amp; feature requested, from initial launch through v${esc(data.app_version)}</div>
+            <div class="card-subtitle">Every major release &amp; beta milestone, from initial launch through v${esc(data.app_version)}</div>
           </div>
-          <span class="badge badge-green">Current: v${esc(data.app_version)}</span>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <div class="subtabs" style="gap:4px">
+              <button type="button" class="subtab-btn ${filter === "all" ? "active" : ""}" data-cl-filter="all">All (${allEntries.length})</button>
+              <button type="button" class="subtab-btn ${filter === "release" ? "active" : ""}" data-cl-filter="release">Releases (${relCount})</button>
+              <button type="button" class="subtab-btn ${filter === "beta" ? "active" : ""}" data-cl-filter="beta">Betas (${betaCount})</button>
+            </div>
+            <span class="badge badge-green">Current: v${esc(data.app_version)}</span>
+          </div>
         </div>
       </div>
 
-      ${entries
-        .map(
-          (e, i) => `<div class="card mb-16" style="border-left:3px solid ${i === 0 ? "var(--green)" : "var(--border)"}">
-            <div class="card-header" style="margin-bottom:8px">
-              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-                <span class="badge ${i === 0 ? "badge-green" : "badge-blue"}" style="font-family:var(--mono)">v${esc(e.version)}</span>
-                <strong style="font-size:15px">${esc(e.title)}</strong>
-              </div>
-              <span class="muted num" style="font-size:12px">${esc(e.date)}</span>
-            </div>
-            <ul style="padding-left:18px;display:grid;gap:5px;font-size:13px;color:var(--text-secondary)">
-              ${e.highlights.map((h) => `<li>${esc(h)}</li>`).join("")}
-            </ul>
-          </div>`
-        )
-        .join("")}
+      ${entries.length
+        ? entries
+            .map((e, i) => {
+              const ch = normChannel(e);
+              const isLatest = filter === "all" ? i === 0 : e.version === data.app_version;
+              return `<div class="card mb-16" style="border-left:3px solid ${isLatest ? "var(--green)" : ch === "beta" ? "#f5b942" : "var(--border)"}">
+                <div class="card-header" style="margin-bottom:8px">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                    <span class="badge ${isLatest ? "badge-green" : ch === "beta" ? "badge-amber" : "badge-blue"}" style="font-family:var(--mono)">v${esc(e.version)}</span>
+                    <span class="badge ${ch === "beta" ? "badge-amber" : "badge-neutral"}" style="font-size:10px;text-transform:uppercase">${ch === "beta" ? "Beta" : "Release"}</span>
+                    <strong style="font-size:15px">${esc(e.title)}</strong>
+                  </div>
+                  <span class="muted num" style="font-size:12px">${esc(e.date)}</span>
+                </div>
+                <ul style="padding-left:18px;display:grid;gap:5px;font-size:13px;color:var(--text-secondary)">
+                  ${e.highlights.map((h) => `<li>${esc(h)}</li>`).join("")}
+                </ul>
+              </div>`;
+            })
+            .join("")
+        : `<div class="card"><div class="empty-state">No changelog entries match this filter.</div></div>`}
     `;
   }
 
@@ -7185,6 +7737,461 @@ window.PulseViews = (function () {
     `;
   }
 
+  /* =====================================================
+   * 17. FULL-FEATURED REMINDERS HUB
+   * ===================================================== */
+  const REM_SOURCES = [
+    ["assignments", "rem_show_assignments", "📚 Assignments"],
+    ["bills", "rem_show_bills", "💳 Bills / Pay-in-4"],
+    ["subscriptions", "rem_show_subscriptions", "↻ Subscriptions"],
+    ["upkeep", "rem_show_upkeep", "🧹 Upkeep"],
+    ["appointments", "rem_show_appointments", "◷ Appointments"],
+    ["vehicles", "rem_show_vehicles", "🚗 Vehicle Maint."],
+    ["shifts", "rem_show_shifts", "💼 Work Shifts"],
+    ["goals", "rem_show_goals", "◎ Goals"],
+    ["calendar", "rem_show_calendar", "📅 Calendar Feeds"],
+    ["spark_odo", "rem_show_spark_odo", "📸 Spark Dec 31"],
+  ];
+
+  const REM_PRIO_META = {
+    0: { label: "None", cls: "badge-neutral", sym: "" },
+    1: { label: "Low", cls: "badge-neutral", sym: "!" },
+    2: { label: "Medium", cls: "badge-blue", sym: "!!" },
+    3: { label: "High", cls: "badge-amber", sym: "!!!" },
+    4: { label: "Urgent", cls: "badge-red", sym: "!!!!" },
+  };
+
+  function renderReminders(data, state) {
+    const mode = state.mode || "basic";
+    const smart = state.remSmart || "today"; // today | scheduled | flagged | all | inbox | completed | list:<id>
+    const search = (state.remSearch || "").trim().toLowerCase();
+    const tagFilter = state.remTag || "";
+    const sortBy = state.remSort || "due_date";
+    const sc = data.smart_counts || {};
+    const srcCounts = data.source_counts || {};
+    const toggles = data.toggles || {};
+    const lists = data.lists || [];
+    const analyst = data.analyst || {};
+
+    const pool = smart === "completed"
+      ? (data.items || []).filter((x) => x.is_completed)
+      : [
+          ...(data.items || []).filter((x) => !x.is_completed),
+          ...(data.external_items || []),
+        ];
+
+    const filtered = pool.filter((it) => {
+      if (smart === "today") {
+        if (!it.due_date || it.due_date > data.today) return false;
+      } else if (smart === "scheduled") {
+        if (!it.due_date) return false;
+      } else if (smart === "flagged") {
+        if (!it.is_flagged) return false;
+      } else if (smart === "inbox") {
+        if (it.is_external || it.due_date) return false;
+      } else if (String(smart).startsWith("list:")) {
+        const lid = Number(String(smart).slice(5));
+        if (it.is_external || Number(it.list_id) !== lid) return false;
+      }
+      if (tagFilter && !(it.tags_list || []).includes(tagFilter)) return false;
+      if (search) {
+        const blob = `${it.title || ""} ${it.notes || ""} ${(it.tags_list || []).join(" ")} ${it.location || ""} ${it.source_label || ""}`.toLowerCase();
+        if (!blob.includes(search)) return false;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      if (sortBy === "priority") return (Number(b.priority) - Number(a.priority)) || String(a.due_date || "9999").localeCompare(String(b.due_date || "9999"));
+      if (sortBy === "title") return String(a.title || "").localeCompare(String(b.title || ""));
+      if (sortBy === "list") return String(a.source_label || "").localeCompare(String(b.source_label || ""));
+      if (sortBy === "newest") return String(b.created_at || "").localeCompare(String(a.created_at || ""));
+      return String(a.due_date || "9999-99-99").localeCompare(String(b.due_date || "9999-99-99")) || (Number(b.priority) - Number(a.priority));
+    });
+
+    const renderRow = (it) => {
+      const pr = REM_PRIO_META[Number(it.priority) || 0] || REM_PRIO_META[0];
+      const dueTxt = it.due_date
+        ? (it.due_date === data.today ? "Today" : it.due_date === data.tomorrow ? "Tomorrow" : it.is_overdue ? `${Math.abs(it.days_left)}d late` : it.due_date)
+        : "";
+      const safeUrl = it.url && /^https?:\/\//i.test(it.url) ? it.url : "";
+      return `<div class="rem-row ${it.is_completed ? "done" : ""}">
+        <div style="display:flex;gap:10px;align-items:flex-start;min-width:0;flex:1">
+          ${it.is_external
+            ? `<span style="width:20px;height:20px;display:grid;place-items:center;font-size:13px;flex-shrink:0;margin-top:2px" title="Synced from ${esc(it.source_label)}">${esc(it.source_icon || "📌")}</span>`
+            : `<button type="button" class="rem-check ${it.is_completed ? "checked" : `p${it.priority || 0}`}" data-rem-toggle="${it.id}" title="Complete reminder">${it.is_completed ? "✓" : ""}</button>`}
+          <div style="min-width:0;flex:1">
+            <div style="font-weight:700;font-size:13.5px;${it.is_completed ? "text-decoration:line-through;" : ""}display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <span>${esc(it.title)}</span>
+              ${pr.sym && !it.is_completed ? `<span class="badge ${pr.cls}" style="font-size:9.5px;padding:1px 5px">${pr.sym} ${esc(pr.label)}</span>` : ""}
+              ${it.is_flagged && !it.is_completed ? `<span style="color:#f59e0b;font-size:12px" title="Flagged">⚑</span>` : ""}
+              ${it.is_external ? `<span class="badge badge-neutral" style="font-size:9.5px;padding:1px 6px;border-left:2px solid ${esc(it.source_color || "#60a5fa")}">${esc(it.source_label)}</span>` : `<span class="badge badge-neutral" style="font-size:9.5px;padding:1px 6px;border-left:2px solid ${esc(it.source_color || "#3b82f6")}">${esc(it.source_icon || "")} ${esc(it.source_label)}</span>`}
+            </div>
+            ${it.notes ? `<div class="muted" style="font-size:11.5px;margin-top:2px">${esc(it.notes)}</div>` : ""}
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px;font-size:11px">
+              ${dueTxt ? `<span class="${it.is_overdue && !it.is_completed ? "neg" : it.due_date === data.today ? "pos" : "muted"} num" style="font-weight:700">📅 ${esc(dueTxt)}${it.due_time ? ` ${esc(it.due_time)}` : ""}</span>` : ""}
+              ${it.repeat_rule ? `<span class="muted">↻ ${esc(it.repeat_rule)}</span>` : ""}
+              ${it.subtasks_total > 0 ? `<span class="badge badge-neutral" style="font-size:10px;padding:1px 6px">✓ ${it.subtasks_done}/${it.subtasks_total} subtasks</span>` : ""}
+              ${mode !== "basic" && it.est_minutes ? `<span class="muted">⏱ ${it.est_minutes}m</span>` : ""}
+              ${mode !== "basic" && it.location ? `<span class="muted">📍 ${esc(it.location)}</span>` : ""}
+              ${mode !== "basic" && safeUrl ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" class="link-btn" style="font-size:11px">🔗 Link</a>` : ""}
+              ${(it.tags_list || []).map((t) => `<button type="button" class="badge badge-neutral" style="font-size:9.5px;padding:1px 5px;cursor:pointer;border:1px solid var(--border)" data-rem-tag="${esc(t)}">#${esc(t)}</button>`).join("")}
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;flex-wrap:wrap">
+          ${it.is_external
+            ? `<button type="button" class="link-btn" data-nav="${esc(it.nav || "overview")}">Open →</button>`
+            : `
+              <button type="button" class="link-btn" style="color:${it.is_flagged ? "#f59e0b" : "var(--text-muted)"}" data-rem-flag="${it.id}" title="Flag / Unflag">⚑</button>
+              ${mode !== "basic" && !it.is_completed ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px" data-rem-snooze="${it.id}" data-snooze-days="1" title="Snooze to tomorrow">+1d</button>` : ""}
+              ${mode !== "basic" && !it.is_completed ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px" data-rem-snooze="${it.id}" data-snooze-days="7" title="Snooze 1 week">+1w</button>` : ""}
+              <button type="button" class="link-btn" data-rem-edit="${it.id}">Edit</button>
+              <button type="button" class="link-btn danger" data-rem-del="${it.id}">×</button>
+            `}
+        </div>
+      </div>`;
+    };
+
+    const maxLoad = Math.max(1, ...(analyst.upcoming_7d || []).map((d) => d.count || 0));
+    const analystPanel = mode === "analyst" ? `
+      <div class="card mb-16" style="border-left:3px solid var(--blue)">
+        <div class="card-header">
+          <div>
+            <div class="card-title">📊 Reminders Productivity Telemetry</div>
+            <div class="card-subtitle">Completion rate, velocity, overdue risk &amp; 7-day workload distribution</div>
+          </div>
+        </div>
+        <div class="grid g-4 mb-16">
+          <div class="kpi-card" style="background:var(--surface-2)">
+            <div class="kpi-label">Completion Rate</div>
+            <div class="kpi-value num pos">${analyst.completion_rate_pct || 0}%</div>
+            <div class="kpi-meta">${analyst.completed_total || 0} of ${analyst.total_native || 0} reminders</div>
+          </div>
+          <div class="kpi-card" style="background:var(--surface-2)">
+            <div class="kpi-label">Done (7d / 30d)</div>
+            <div class="kpi-value num">${analyst.completed_7d || 0} / ${analyst.completed_30d || 0}</div>
+            <div class="kpi-meta">Avg ${analyst.avg_days_to_complete || 0}d to complete</div>
+          </div>
+          <div class="kpi-card" style="background:var(--surface-2)">
+            <div class="kpi-label">Overdue Now</div>
+            <div class="kpi-value num ${(analyst.overdue_count || 0) > 0 ? "neg" : "pos"}">${analyst.overdue_count || 0}</div>
+            <div class="kpi-meta">Across all enabled sources</div>
+          </div>
+          <div class="kpi-card" style="background:var(--surface-2)">
+            <div class="kpi-label">Est. Focus Today</div>
+            <div class="kpi-value num">${analyst.est_minutes_today || 0} min</div>
+            <div class="kpi-meta">${((analyst.est_minutes_today || 0) / 60).toFixed(1)} hrs scheduled</div>
+          </div>
+        </div>
+        <div class="grid g-2">
+          <div>
+            <div style="font-size:11.5px;font-weight:700;color:var(--text-muted);margin-bottom:8px;text-transform:uppercase">7-Day Due Workload</div>
+            <div style="display:flex;align-items:flex-end;gap:8px;height:110px;padding:8px;background:var(--surface-2);border-radius:10px;border:1px solid var(--border-subtle)">
+              ${(analyst.upcoming_7d || []).map((d) => `
+                <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end">
+                  <span class="num muted" style="font-size:10px">${d.count}</span>
+                  <div style="width:100%;height:${Math.max(4, Math.round((d.count / maxLoad) * 72))}px;background:var(--green);border-radius:5px 5px 2px 2px;opacity:${d.count ? "0.9" : "0.2"}" title="${d.label}: ${d.count} item(s), ${d.minutes}m"></div>
+                  <span class="muted" style="font-size:9.5px;white-space:nowrap">${esc(d.label)}</span>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+          <div>
+            <div style="font-size:11.5px;font-weight:700;color:var(--text-muted);margin-bottom:8px;text-transform:uppercase">Active Tasks by List</div>
+            <div style="background:var(--surface-2);border-radius:10px;border:1px solid var(--border-subtle);padding:8px 12px">
+              ${Object.entries(analyst.by_list || {}).length
+                ? Object.entries(analyst.by_list).map(([k, v]) => `<div class="list-row" style="padding:5px 0"><span class="secondary">${esc(k)}</span><strong class="num">${v}</strong></div>`).join("")
+                : `<div class="muted" style="font-size:12px;padding:10px 0">No active native tasks yet.</div>`}
+            </div>
+          </div>
+        </div>
+      </div>
+    ` : "";
+
+    return `
+      ${analystPanel}
+      <div class="rem-layout">
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div class="card" style="padding:12px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <strong style="font-size:12px;text-transform:uppercase;color:var(--text-muted)">Smart Lists</strong>
+            </div>
+            <div class="rem-smart-grid">
+              ${[
+                ["today", "📅", "Today", sc.today || 0],
+                ["scheduled", "🗓", "Scheduled", sc.scheduled || 0],
+                ["flagged", "⚑", "Flagged", sc.flagged || 0],
+                ["all", "📋", "All", sc.all || 0],
+                ["inbox", "📥", "Inbox", sc.inbox || 0],
+                ["completed", "✓", "Done", sc.completed || 0],
+              ].map(([k, ic, lbl, cnt]) => `
+                <button type="button" class="rem-smart-btn ${smart === k ? "active" : ""}" data-rem-smart="${k}">
+                  <div class="top"><span>${ic}</span><span class="cnt">${cnt}</span></div>
+                  <div class="lbl">${lbl}</div>
+                </button>
+              `).join("")}
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 6px">
+              <strong style="font-size:11.5px;text-transform:uppercase;color:var(--text-muted)">My Lists</strong>
+              <button type="button" class="link-btn" style="font-size:11px" data-action="add-rem-list">+ New List</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:3px">
+              ${lists.map((l) => `
+                <button type="button" class="nav-item ${smart === `list:${l.id}` ? "active" : ""}" style="padding:6px 8px;font-size:12.5px;justify-content:space-between" data-rem-smart="list:${l.id}">
+                  <span style="display:flex;align-items:center;gap:7px"><span>${esc(l.icon || "📋")}</span><span>${esc(l.name)}</span></span>
+                  <span class="num muted" style="font-size:11.5px">${l.active_count || 0}</span>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+
+          <div class="card" style="padding:12px">
+            <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;color:var(--text-muted);margin-bottom:8px">Include Hub Sources</div>
+            <div style="display:flex;flex-wrap:wrap;gap:5px">
+              ${REM_SOURCES.map(([sk, prefKey, lbl]) => {
+                const on = Boolean(toggles[sk]);
+                const cnt = srcCounts[sk] || 0;
+                return `<button type="button" class="rem-src-chip ${on ? "on" : ""}" data-rem-src-toggle="${prefKey}" data-rem-src-next="${on ? "false" : "true"}" title="Toggle ${esc(lbl)} in Reminders">
+                  <span>${esc(lbl)}</span>
+                  <span class="num muted" style="font-size:10px">${cnt}</span>
+                </button>`;
+              }).join("")}
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+          <div class="card" style="padding:12px 14px">
+            <form id="rem-quick-add-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+              <input name="quick" id="rem-quick-input" placeholder="Quick add (e.g. Call dentist tomorrow !high #health)..." style="flex:1;min-width:220px" required autocomplete="off" />
+              <select name="list_id" style="max-width:140px">
+                <option value="">Inbox</option>
+                ${lists.map((l) => `<option value="${l.id}" ${smart === `list:${l.id}` ? "selected" : ""}>${esc(l.icon)} ${esc(l.name)}</option>`).join("")}
+              </select>
+              <button type="submit" class="btn btn-primary btn-sm">+ Add</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-action="add-reminder">Detailed…</button>
+            </form>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <input id="rem-search-input" value="${esc(state.remSearch || "")}" placeholder="Search reminders..." style="max-width:210px;padding:5px 10px;font-size:12px" />
+                <select id="rem-sort-sel" style="padding:5px 9px;font-size:12px">
+                  ${[["due_date", "Sort: Due Date"], ["priority", "Sort: Priority"], ["list", "Sort: Source/List"], ["title", "Sort: Title"], ["newest", "Sort: Newest"]].map(([v, l]) => `<option value="${v}" ${sortBy === v ? "selected" : ""}>${l}</option>`).join("")}
+                </select>
+                ${tagFilter ? `<button type="button" class="btn btn-ghost btn-sm" data-rem-tag="">#${esc(tagFilter)} ×</button>` : ""}
+              </div>
+              ${smart === "completed" && (sc.completed || 0) > 0 ? `<button type="button" class="btn btn-danger btn-sm" data-action="rem-clear-completed">Clear Completed</button>` : `<span class="muted" style="font-size:11.5px">${filtered.length} item${filtered.length === 1 ? "" : "s"}</span>`}
+            </div>
+            ${(data.tags || []).length && mode !== "basic" ? `
+              <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px">
+                ${(data.tags || []).map((t) => `<button type="button" class="badge ${tagFilter === t ? "badge-green" : "badge-neutral"}" style="font-size:10px;cursor:pointer;border:1px solid var(--border)" data-rem-tag="${tagFilter === t ? "" : esc(t)}">#${esc(t)}</button>`).join("")}
+              </div>
+            ` : ""}
+          </div>
+
+          <div class="card" style="padding:0;overflow:hidden">
+            ${filtered.length
+              ? (() => {
+                const groups = [];
+                const map = new Map();
+                const pushTo = (key, label, cls, item) => {
+                  if (!map.has(key)) { const g = { key, label, cls, items: [] }; map.set(key, g); groups.push(g); }
+                  map.get(key).items.push(item);
+                };
+                filtered.forEach((it) => {
+                  if (smart === "completed") {
+                    pushTo("done", "Completed", "", it);
+                  } else if (sortBy === "priority") {
+                    const pr = Number(it.priority) || 0;
+                    const labels = { 4: ["urgent", "Urgent", "overdue"], 3: ["high", "High Priority", ""], 2: ["med", "Medium Priority", ""], 1: ["low", "Low Priority", ""], 0: ["none", "No Priority", ""] };
+                    const [k, l, c] = labels[pr] || labels[0];
+                    pushTo(k, l, c, it);
+                  } else if (sortBy === "list") {
+                    const lbl = it.source_label || "Inbox";
+                    pushTo(lbl, `${it.source_icon || ""} ${lbl}`.trim(), "", it);
+                  } else {
+                    if (!it.due_date) pushTo("nodue", "No Due Date", "", it);
+                    else if (it.is_overdue) pushTo("overdue", "Overdue", "overdue", it);
+                    else if (it.due_date === data.today) pushTo("today", "Today", "today", it);
+                    else if (it.due_date === data.tomorrow) pushTo("tomorrow", "Tomorrow", "tomorrow", it);
+                    else if (it.days_left !== null && it.days_left <= 7) pushTo("week", "Next 7 Days", "", it);
+                    else pushTo("later", "Later", "", it);
+                  }
+                });
+                const order = { overdue: 0, today: 1, tomorrow: 2, week: 3, later: 4, nodue: 5, urgent: 0, high: 1, med: 2, low: 3, none: 4 };
+                groups.sort((a, b) => (order[a.key] ?? 50) - (order[b.key] ?? 50) || a.label.localeCompare(b.label));
+                return groups.map((g) => `<div class="rem-sec-hdr ${g.cls}"><span>${esc(g.label)}</span><span class="num">${g.items.length}</span></div>${g.items.map(renderRow).join("")}`).join("");
+              })()
+              : `<div class="empty-state" style="padding:36px 16px">No reminders in this view. Use the quick-add bar above or toggle Hub Sources on the left.</div>`}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * 18. TAX CENTER (One-Stop Tax Filing Hub — BETA)
+   * ===================================================== */
+  function renderTaxCenter(data, state) {
+    const yr = data.tax_year;
+    const est = data.tax_estimate || {};
+    const sp = data.spark_summary || {};
+    const sch = data.school || {};
+    const inv = data.investments || {};
+    const ded = data.deductible_transactions || {};
+    const rm = data.return_meta || {};
+    const dlTxt = data.days_to_deadline > 0
+      ? `${data.days_to_deadline}d until Apr 15, ${yr + 1}`
+      : data.days_to_deadline === 0 ? "Deadline Today!" : `${Math.abs(data.days_to_deadline)}d past Apr 15, ${yr + 1}`;
+
+    // Group checklist by category
+    const grouped = {};
+    (data.checklist || []).forEach((it) => {
+      if (!grouped[it.group]) grouped[it.group] = [];
+      grouped[it.group].push(it);
+    });
+
+    return `
+      <div class="card mb-16" style="border-left:4px solid ${data.is_tax_season ? "#f5b942" : "var(--green)"}">
+        <div class="card-header" style="flex-wrap:wrap;gap:10px;margin-bottom:10px">
+          <div>
+            <div class="card-title">🗂 Tax Center — ${yr} Filing Hub${data.is_tax_season ? ` <span class="tax-season-flash" style="margin-left:6px">Tax Season!</span>` : ""}</div>
+            <div class="card-subtitle">One-stop checklist &amp; numbers for actually filing your ${yr} return (W-2, Spark 1099-NEC, School 1098-T, Investments &amp; Deductions)</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <select id="tc-year-sel" style="padding:5px 9px;font-size:12px">
+              ${[yr - 1, yr, yr + 1].map((y) => `<option value="${y}" ${y === yr ? "selected" : ""}>Tax Year ${y}</option>`).join("")}
+            </select>
+            <button type="button" class="btn btn-ghost btn-sm" id="tc-print-btn">🖨 Print / Save PDF</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="tc-export-json">⇩ Filing Summary (.json)</button>
+            <button type="button" class="btn btn-primary btn-sm" data-nav="taxes">📊 Tax Estimator</button>
+          </div>
+        </div>
+        <div class="progress-bar" style="height:9px;margin-bottom:6px"><div class="progress-fill" style="width:${data.readiness_pct || 0}%;background:${data.readiness_pct === 100 ? "var(--green)" : "var(--blue)"}"></div></div>
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px">
+          <span><strong>${data.done_count || 0} / ${data.total_count || 0}</strong> filing steps complete (<strong>${data.readiness_pct || 0}%</strong> ready)</span>
+          <span class="muted num">${esc(dlTxt)}</span>
+        </div>
+      </div>
+
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>W-2 Gross Logged</span><span class="badge badge-blue">${(data.w2_jobs || []).length} job(s)</span></div>
+          <div class="kpi-value num">${money((data.w2_summary || {}).ytd_gross || 0)}</div>
+          <div class="kpi-meta">Taxes withheld: ${money((data.w2_summary || {}).ytd_total_taxes || 0)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Spark 1099-NEC Gross</span><span class="badge badge-amber">Sch. C</span></div>
+          <div class="kpi-value num">${money(sp.gross_pay || 0)}</div>
+          <div class="kpi-meta">${(sp.mileage || 0).toLocaleString()} mi • Best: ${esc(sp.better_deduction_method || "mileage")}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>School Qualified (1098-T)</span><span class="badge badge-purple">${(sch.semesters || []).length} term(s)</span></div>
+          <div class="kpi-value num">${money(sch.qualified_out_of_pocket || 0)}</div>
+          <div class="kpi-meta">Tuition/books minus aid</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Est. Federal Position</span></div>
+          <div class="kpi-value num ${(est.federal_refund_or_owed || 0) >= 0 ? "pos" : "neg"}">${money(Math.abs(est.federal_refund_or_owed || 0))}</div>
+          <div class="kpi-meta">${(est.federal_refund_or_owed || 0) >= 0 ? "Est. Refund" : "Est. Owed"} (see Estimator)</div>
+        </div>
+      </div>
+
+      <div class="grid g-main-side mb-16">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">✅ Filing Action Checklist (${yr})</div>
+            <button type="button" class="btn btn-ghost btn-sm" data-nav="safe_vault">🔐 Store PDFs in Safe &amp; Vault</button>
+          </div>
+          ${Object.entries(grouped).map(([grp, list]) => `
+            <div style="margin-bottom:14px">
+              <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin-bottom:6px">${esc(grp)}</div>
+              ${list.map((it) => `
+                <div class="list-row" style="padding:8px 0">
+                  <div class="list-left" style="align-items:flex-start">
+                    <input type="checkbox" data-tc-check="${esc(it.id)}" ${it.done ? "checked" : ""} ${it.auto_done ? "disabled" : ""} style="width:17px;height:17px;margin-top:2px;accent-color:var(--green);cursor:pointer" />
+                    <div style="min-width:0">
+                      <div class="list-title" style="${it.done ? "text-decoration:line-through;opacity:0.65" : ""}">${esc(it.label)}</div>
+                      <div class="list-sub">${esc(it.sub || "")}</div>
+                    </div>
+                  </div>
+                  <button type="button" class="link-btn" data-nav="${esc(it.nav || "overview")}">Open →</button>
+                </div>
+              `).join("")}
+            </div>
+          `).join("")}
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Return Status Tracker (${yr})</div></div>
+            <form id="tc-meta-form" class="form-grid">
+              <div class="form-field full">
+                <label>Filing Status</label>
+                <select name="status">
+                  ${["Not Started", "Gathering Docs", "Ready to File", "Filed", "Accepted", "Extension Filed"].map((st) => `<option value="${st}" ${rm.status === st ? "selected" : ""}>${st}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-field">
+                <label>Federal Refund / Owed</label>
+                <input name="fed_result" value="${esc(rm.fed_result || "")}" placeholder="+$420" />
+              </div>
+              <div class="form-field">
+                <label>State Refund / Owed</label>
+                <input name="state_result" value="${esc(rm.state_result || "")}" placeholder="$0" />
+              </div>
+              <div class="form-field">
+                <label>Date Filed</label>
+                <input type="date" name="filed_date" value="${esc(rm.filed_date || "")}" />
+              </div>
+              <div class="form-field">
+                <label>Tax Service / CPA</label>
+                <input name="provider" value="${esc(rm.provider || "")}" placeholder="FreeTaxUSA, IRS..." />
+              </div>
+              <div class="form-field full">
+                <label>Filing Notes / Confirmation #</label>
+                <textarea name="notes" rows="2" placeholder="Optional e-file confirmation #...">${esc(rm.notes || "")}</textarea>
+              </div>
+              <div class="form-field full" style="display:flex;justify-content:flex-end">
+                <button type="submit" class="btn btn-primary btn-sm">Save Status</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">Key Tax Dates (${yr + 1})</div></div>
+            ${(data.key_dates || []).map((kd) => `<div class="list-row" style="padding:6px 0"><span class="num muted" style="min-width:86px;font-size:11.5px">${esc(kd.date)}</span><span style="font-size:12px">${esc(kd.label)}</span></div>`).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g-2">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">School / 1098-T &amp; Investments Summary</div>
+          </div>
+          <div class="list-row"><span class="secondary">Tuition &amp; Required Fees</span><strong class="num">${money(sch.tuition_fees || 0)}</strong></div>
+          <div class="list-row"><span class="secondary">Books &amp; Course Supplies</span><strong class="num">${money(sch.books_supplies || 0)}</strong></div>
+          <div class="list-row"><span class="secondary">Scholarships &amp; Grants</span><strong class="num pos">-${money(sch.grants_scholarships || 0)}</strong></div>
+          <div class="list-row"><span class="secondary">Qualified Out-of-Pocket</span><strong class="num">${money(sch.qualified_out_of_pocket || 0)}</strong></div>
+          <div class="list-row"><span class="secondary">Roth IRA Contributions (${yr})</span><strong class="num">${money(inv.roth_ira || 0)}</strong></div>
+          <div class="list-row"><span class="secondary">Traditional IRA Contributions (${yr})</span><strong class="num">${money(inv.traditional_ira || 0)}</strong></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Tax-Deductible Transactions (${ded.count || 0})</div>
+            <strong class="num pos">${money(ded.total || 0)}</strong>
+          </div>
+          ${(ded.by_category || []).length
+            ? (ded.by_category || []).map((c) => `<div class="list-row" style="padding:6px 0"><span class="secondary">${esc(c.category)} (${c.count})</span><strong class="num">${money(c.total)}</strong></div>`).join("")
+            : `<div class="muted" style="font-size:12px;padding:12px 0">No transactions tagged as tax-deductible for ${yr}. Tag expenses on the Transactions page to gather them here automatically.</div>`}
+        </div>
+      </div>
+    `;
+  }
+
   return {
     setChartPrefs,
     renderModuleModeStrip,
@@ -7218,6 +8225,8 @@ window.PulseViews = (function () {
     renderSafeVault,
     renderPasswords,
     renderVaultSecurityFooter,
+    renderReminders,
+    renderTaxCenter,
     money,
     pct,
     esc,

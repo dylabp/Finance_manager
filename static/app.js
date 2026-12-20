@@ -23,6 +23,7 @@
     vehicleRecCat: "",
     scheduleTab: "upkeep",
     settingsTab: "general",
+    changelogFilter: "all",
     assignFilters: { sort: "due_date", status: "active", course: "", priority: "", search: "" },
     assignGroupByClass: false,
     calYear: new Date().getFullYear(),
@@ -40,6 +41,10 @@
     vaultFilterKind: "all",
     vaultTab: "safe",
     vaultSearch: "",
+    remSmart: "today",
+    remSearch: "",
+    remTag: "",
+    remSort: "due_date",
     pwCategory: "all",
     pwSearch: "",
     pwRevealed: {},
@@ -56,7 +61,8 @@
     creditBureau: "average",
     checkinDate: "",
     garminMfaPending: null,
-    openTrees: { disc_golf: false, wellness: false, running: false },
+    openTrees: { disc_golf: false, wellness: false, running: false, taxes: false },
+    taxCenterYear: "",
     txFilters: { search: "", account_id: "", category: "", type: "", date_from: "", date_to: "" },
     meta: { account_types: {}, categories: [], settings: {} },
     accounts: [],
@@ -82,7 +88,8 @@
     spark: ["Walmart Spark", () => "Weekly gross pay, tips, mileage & tax deduction tracker"],
     paystubs: ["Jobs & Paystubs", () => "Manage multiple jobs, hourly/salary pay rates & W-2 paystubs"],
     work_schedule: ["Work Schedule", () => "Assign shifts, build repeating schedules & preview estimated pay"],
-    taxes: ["Taxes", () => "In-depth 2026 federal, self-employment & state tax estimate"],
+    taxes: ["Tax Estimator", () => "In-depth 2026 federal, self-employment & state tax estimate"],
+    tax_center: ["Tax Center", () => "One-stop filing hub for W-2, Spark 1099-NEC, School 1098-T, Investments & Deductions"],
     settings: ["Settings & Rules", () => "Cloud JSON backup, goals, budgets, tax profile & auto-rules"],
     notes: ["Notes", () => "Simple notes with folders, tags & linked accounts"],
     safe_vault: ["Safe & Vault", () => "Zero-knowledge encrypted virtual safe for PDFs, warranties, IDs & recovery notes"],
@@ -90,10 +97,11 @@
     vehicles: ["Vehicles & Maintenance", () => "Multi-vehicle garage, repeating maintenance & AutoZone-style service records"],
     schedule: ["Schedule & Upkeep", () => "Recurring deep-cleaning & renewals plus upcoming appointments"],
     calendar: ["Calendar", () => "Master schedule combining shifts, paydays, bills, school, hobbies & synced iCloud/Google/.ics calendars"],
+    reminders: ["Reminders", () => "Apple Reminders & Todoist-style tasks with toggleable hub due feeds"],
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger update from v1.0.0 to v1.22.5"],
+    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to v1.23.0"],
   };
 
   async function api(url, opts = {}) {
@@ -291,6 +299,18 @@
     if (V && V.setChartPrefs) V.setChartPrefs(state.meta.settings);
     const demoBadge = document.getElementById("demo-badge");
     demoBadge.classList.toggle("hidden", state.meta.settings.is_demo_active !== "true");
+    const ciNavBtn = document.querySelector('.nav-item[data-view="daily_checkin"]');
+    if (ciNavBtn) {
+      ciNavBtn.classList.toggle("checkin-blink", Boolean(state.meta && state.meta.checkin_needs_attention));
+    }
+    const taxFlashEl = document.getElementById("tax-season-flash");
+    if (taxFlashEl) {
+      taxFlashEl.classList.toggle("hidden", !(state.meta && state.meta.tax_season_flash));
+    }
+    const ldOv = document.getElementById("lockdown-overlay");
+    if (ldOv) {
+      ldOv.classList.toggle("hidden", !(state.meta && state.meta.lockdown_active));
+    }
   }
 
   async function loadMeta() {
@@ -392,14 +412,22 @@
           content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
           bindSettingsEvents();
         }
-        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes] = await Promise.all([
+        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, ldRes, notifRes] = await Promise.all([
           api("/api/settings"),
           api("/api/rules"),
           api("/api/budgets"),
           api("/api/import/logs"),
           api("/api/system/diagnostics"),
           api("/api/categories"),
+          api("/api/backups").catch(() => null),
+          api("/api/updates/git-status").catch(() => null),
+          api("/api/lockdown/status").catch(() => null),
+          api("/api/notifications/status").catch(() => null),
         ]);
+        if (backupsRes) state.lastData.backups = backupsRes;
+        if (gitRes) state.lastData.gitStatus = gitRes;
+        if (ldRes) state.lastData.lockdown = ldRes;
+        if (notifRes) state.lastData.notifStatus = notifRes;
         const categoryObjs = (catsRes && catsRes.categories) || [];
         state.meta.settings = settings;
         state.meta.categories = categoryObjs.map((c) => c.name);
@@ -452,6 +480,18 @@
         await loadVaultView("safe_vault", content);
       } else if (state.view === "passwords") {
         await loadVaultView("passwords", content);
+      } else if (state.view === "tax_center") {
+        const yq = state.taxCenterYear ? `?year=${encodeURIComponent(state.taxCenterYear)}` : "";
+        const data = await api(`/api/tax-center${yq}`);
+        state.taxCenterYear = String(data.tax_year);
+        state.lastData.tax_center = data;
+        content.innerHTML = V.renderTaxCenter(data, state);
+        bindTaxCenterEvents(data);
+      } else if (state.view === "reminders") {
+        const data = await api("/api/reminders");
+        state.lastData.reminders = data;
+        content.innerHTML = V.renderReminders(data, state);
+        bindRemindersEvents();
       } else if (state.view === "calendar") {
         const data = await api(`/api/calendar?year=${state.calYear}&month=${state.calMonth}`);
         state.calYear = data.year;
@@ -504,7 +544,17 @@
         requestAnimationFrame(() => wireDailyCheckinUI(data));
       } else if (state.view === "changelog") {
         const data = await api("/api/changelog");
-        content.innerHTML = V.renderChangelog(data);
+        state.lastData.changelog = data;
+        const paintChangelog = () => {
+          content.innerHTML = V.renderChangelog(state.lastData.changelog, state);
+          document.querySelectorAll("[data-cl-filter]").forEach((btn) => {
+            btn.onclick = () => {
+              state.changelogFilter = btn.dataset.clFilter || "all";
+              paintChangelog();
+            };
+          });
+        };
+        paintChangelog();
       }
     } catch (err) {
       content.innerHTML = `<div class="card"><div class="neg"><strong>Error loading view:</strong> ${V.esc(err.message)}</div></div>`;
@@ -2711,7 +2761,11 @@
         fd.date = data.date;
         fd.mark_complete = markDone;
         try {
-          await api("/api/daily-checkin", { method: "POST", body: JSON.stringify(fd) });
+          const res = await api("/api/daily-checkin", { method: "POST", body: JSON.stringify(fd) });
+          if (res.checkin && res.checkin.is_today) {
+            state.meta.checkin_needs_attention = Boolean(res.checkin.needs_attention);
+            updateChrome();
+          }
           toast(markDone ? "Daily Check-In completed! Streak updated 🔥" : "Check-in progress saved");
           renderCurrentView();
         } catch (err) {
@@ -5255,6 +5309,7 @@
         e.preventDefault();
         try {
           state.meta.settings = await api("/api/settings", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+          await loadMeta();
           if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
           if (state.meta.settings.mode) state.mode = state.meta.settings.mode;
           updateChrome();
@@ -5356,13 +5411,7 @@
 
     const wipeBtn = document.getElementById("btn-wipe-data");
     if (wipeBtn) {
-      wipeBtn.onclick = async () => {
-        if (!confirm("Clear ALL accounts, transactions, Spark logs, paystubs, notes, vehicles, school, and goals? Your settings & rules are kept.")) return;
-        await api("/api/data/clear", { method: "POST" });
-        await loadMeta();
-        toast("Cleared! Ready for your real finances.");
-        renderCurrentView();
-      };
+      wipeBtn.onclick = () => openStartFreshModal();
     }
 
     const restartBtn = document.getElementById("btn-restart-server");
@@ -5370,6 +5419,477 @@
       restartBtn.onclick = () => {
         if (!confirm("Restart the local LifeLedger server now?")) return;
         triggerServerRestart();
+      };
+    }
+
+    // Dedicated Lockdown Ledger Tab Handlers
+    const ldSecret = document.getElementById("ld-secret-inp");
+    if (ldSecret) {
+      ldSecret.oninput = () => updateStrengthUi(ldSecret.value, "ld-secret-meter", "ld-secret-fb");
+    }
+    const ldPresetAll = document.getElementById("ld-preset-all");
+    if (ldPresetAll) {
+      ldPresetAll.onclick = () => document.querySelectorAll(".ld-scope-cb").forEach((cb) => { cb.checked = true; });
+    }
+    const ldPresetMoney = document.getElementById("ld-preset-money");
+    if (ldPresetMoney) {
+      ldPresetMoney.onclick = () => {
+        const moneyOnly = new Set(["finance", "income"]);
+        document.querySelectorAll(".ld-scope-cb").forEach((cb) => { cb.checked = moneyOnly.has(cb.value); });
+      };
+    }
+    const ldScopesForm = document.getElementById("lockdown-scopes-form");
+    if (ldScopesForm) {
+      ldScopesForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const picked = Array.from(ldScopesForm.querySelectorAll(".ld-scope-cb")).filter((cb) => cb.checked).map((cb) => cb.value);
+        if (!picked.length) { toast("Select at least one data group to encrypt.", true); return; }
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ lockdown_scopes: picked.join(",") }) });
+        if (state.lastData.lockdown) state.lastData.lockdown.scopes = picked;
+        toast(`Saved lockdown scope (${picked.length} groups).`);
+      };
+    }
+    const ldEngageForm = document.getElementById("lockdown-engage-form");
+    if (ldEngageForm) {
+      ldEngageForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const VC = window.PulseVaultCrypto;
+        if (!VC || !VC.isSupported()) { toast("Web Crypto is unavailable in this context.", true); return; }
+        const f = formToObj(ldEngageForm);
+        if (f.secret !== f.confirm) { toast("Passphrase / PIN entries do not match.", true); return; }
+        const picked = Array.from(document.querySelectorAll(".ld-scope-cb")).filter((cb) => cb.checked).map((cb) => cb.value);
+        if (!picked.length) { toast("Select at least one data group to lock down.", true); return; }
+        if (!confirm(`Encrypt & lock down ${picked.length} data group(s) now?\n\nPlaintext rows for selected sections will be scrubbed from SQLite until unlocked with your passphrase. Forgotten passphrases CANNOT be recovered!`)) return;
+        const btn = document.getElementById("btn-engage-lockdown");
+        btn.disabled = true;
+        btn.textContent = "Encrypting ledger...";
+        try {
+          const pt = await api(`/api/lockdown/export?scopes=${encodeURIComponent(picked.join(","))}`);
+          const enc = await VC.encryptLockdownPayload(f.secret, pt, picked);
+          const res = await api("/api/lockdown/engage", { method: "POST", body: JSON.stringify(enc) });
+          await loadMeta();
+          toast(`Lockdown engaged! Encrypted ${res.scrubbed_rows} rows (${res.size_kb} KB).`);
+          bindLockdownUnlockForm();
+        } catch (err) {
+          toast(err.message, true);
+          btn.disabled = false;
+          btn.textContent = "🔒 Encrypt & Engage Lockdown";
+        }
+      };
+    }
+
+    // Dedicated Backups Tab Handlers
+    const abForm = document.getElementById("auto-backup-form");
+    if (abForm) {
+      abForm.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const f = formToObj(abForm);
+          const enabled = Boolean(abForm.querySelector('[name="auto_backup_enabled"]').checked);
+          const payload = {
+            auto_backup_enabled: enabled ? "true" : "false",
+            auto_backup_interval_hours: String(f.auto_backup_interval_hours || "24"),
+            auto_backup_keep_count: String(f.auto_backup_keep_count || "10"),
+            auto_backup_dir: String(f.auto_backup_dir || "").trim(),
+          };
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(payload) });
+          state.lastData.backups = await api("/api/backups");
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          toast("Auto-backup settings saved!");
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+
+    const runBkBtn = document.getElementById("btn-run-backup-now");
+    if (runBkBtn) {
+      runBkBtn.onclick = async () => {
+        runBkBtn.disabled = true;
+        runBkBtn.textContent = "Backing up...";
+        try {
+          const res = await api("/api/backups/run", { method: "POST", body: JSON.stringify({ reason: "manual" }) });
+          state.lastData.backups = await api("/api/backups");
+          toast(res.status || "Backup saved!");
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+          runBkBtn.disabled = false;
+          runBkBtn.textContent = "↻ Backup Now";
+        }
+      };
+    }
+
+    const refBkBtn = document.getElementById("btn-refresh-backups");
+    if (refBkBtn) {
+      refBkBtn.onclick = async () => {
+        state.lastData.backups = await api("/api/backups");
+        const cached = state.lastData.settingsBundle;
+        if (cached) {
+          document.getElementById("content").innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
+          bindSettingsEvents();
+          bindDirectContentButtons();
+        }
+      };
+    }
+
+    document.querySelectorAll("[data-restore-local-backup]").forEach((btn) => {
+      btn.onclick = async () => {
+        const fname = btn.dataset.restoreLocalBackup;
+        if (!confirm(`Restore backup "${fname}"? Current data will be replaced with this snapshot.`)) return;
+        try {
+          const res = await api(`/api/backups/restore/${encodeURIComponent(fname)}`, { method: "POST", body: "{}" });
+          await loadMeta();
+          toast(`Restored ${res.total_records || 0} records from ${fname}!`);
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    });
+
+    document.querySelectorAll("[data-del-local-backup]").forEach((btn) => {
+      btn.onclick = async () => {
+        const fname = btn.dataset.delLocalBackup;
+        if (!confirm(`Delete backup "${fname}"?`)) return;
+        try {
+          await api(`/api/backups/${encodeURIComponent(fname)}`, { method: "DELETE" });
+          state.lastData.backups = await api("/api/backups");
+          toast(`Deleted ${fname}`);
+          const cached = state.lastData.settingsBundle;
+          if (cached) {
+            document.getElementById("content").innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
+            bindSettingsEvents();
+            bindDirectContentButtons();
+          }
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    });
+
+    // Dedicated Updates Tab (GitHub main/Beta sync & commit rollback)
+    const rerenderSettingsCached = () => {
+      const cached = state.lastData.settingsBundle;
+      if (cached) {
+        document.getElementById("content").innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
+        bindSettingsEvents();
+        bindDirectContentButtons();
+      }
+    };
+
+    const gitCheckBtn = document.getElementById("btn-git-check");
+    if (gitCheckBtn) {
+      gitCheckBtn.onclick = async () => {
+        gitCheckBtn.disabled = true;
+        gitCheckBtn.textContent = "Checking GitHub...";
+        try {
+          state.lastData.gitStatus = await api("/api/updates/git-status?fetch=1");
+          toast(state.lastData.gitStatus.fetch_error ? `Fetch issue: ${state.lastData.gitStatus.fetch_error}` : "Checked github.com/dylabp/Finance_Manager!");
+          rerenderSettingsCached();
+        } catch (err) {
+          toast(err.message, true);
+          gitCheckBtn.disabled = false;
+          gitCheckBtn.textContent = "↻ Check for Updates";
+        }
+      };
+    }
+
+    const gitCleanBtn = document.getElementById("btn-git-clean");
+    if (gitCleanBtn) {
+      gitCleanBtn.onclick = async () => {
+        if (!confirm("Reset local tracked code files to match git HEAD?\n\nThis clears false 'uncommitted edits' warnings caused by copying files over a git clone. Your data/ folder and database will NOT be touched, and an automatic safety backup runs first.")) return;
+        gitCleanBtn.disabled = true;
+        gitCleanBtn.textContent = "Resetting...";
+        try {
+          const res = await api("/api/updates/git-clean", { method: "POST", body: "{}" });
+          toast(res.message || "Local code reset cleanly!");
+          state.lastData.gitStatus = await api("/api/updates/git-status?fetch=1");
+          rerenderSettingsCached();
+        } catch (err) {
+          toast(err.message, true);
+          gitCleanBtn.disabled = false;
+          gitCleanBtn.textContent = "🔄 Reset Local Code & Keep data/";
+        }
+      };
+    }
+
+    document.querySelectorAll("[data-git-pull]").forEach((btn) => {
+      btn.onclick = async () => {
+        const br = btn.dataset.gitPull;
+        const isDirty = Boolean(state.lastData.gitStatus && state.lastData.gitStatus.dirty);
+        if (!confirm(`Update "${br}" to the latest commit from GitHub?\n\n${isDirty ? "Local code differences detected — they will be reset to match GitHub.\n" : ""}An automatic safety backup will be saved first. Your data/ folder will NOT be touched.`)) return;
+        btn.disabled = true;
+        btn.textContent = "Updating...";
+        try {
+          const res = await api("/api/updates/git-pull", { method: "POST", body: JSON.stringify({ branch: br, force_clean: isDirty }) });
+          toast(res.message || "Updated!");
+          state.lastData.gitStatus = await api("/api/updates/git-status");
+          rerenderSettingsCached();
+          if (confirm(`${res.message}\n\nRestart the server now to apply updates?`)) triggerServerRestart();
+        } catch (err) {
+          toast(err.message, true);
+          btn.disabled = false;
+          btn.textContent = `⬇ Update ${br}`;
+        }
+      };
+    });
+
+    document.querySelectorAll("[data-git-switch]").forEach((btn) => {
+      btn.onclick = async () => {
+        const br = btn.dataset.gitSwitch;
+        const isDirty = Boolean(state.lastData.gitStatus && state.lastData.gitStatus.dirty);
+        const msg = br === "Beta"
+          ? `⚠️ UNSTABLE BETA WARNING\n\nYou are switching to the Beta branch, which may contain unfinished features or bugs.\n\n${isDirty ? "Local code differences detected — they will be reset cleanly.\n" : ""}An automatic backup will be saved first and your data/ folder stays untouched. Switch to Beta?`
+          : `Switch to the stable "main" branch?\n\n${isDirty ? "Local code differences detected — they will be reset cleanly.\n" : ""}An automatic backup will be saved first and your data/ folder stays untouched.`;
+        if (!confirm(msg)) return;
+        btn.disabled = true;
+        btn.textContent = `Switching to ${br}...`;
+        try {
+          const res = await api("/api/updates/git-switch", { method: "POST", body: JSON.stringify({ branch: br, allow_beta: br === "Beta", force_clean: isDirty }) });
+          toast(res.message || `Switched to ${br}`);
+          state.lastData.gitStatus = await api("/api/updates/git-status");
+          rerenderSettingsCached();
+          if (confirm(`${res.message}\n\nRestart the server now?`)) triggerServerRestart();
+        } catch (err) {
+          toast(err.message, true);
+          btn.disabled = false;
+          btn.textContent = br === "Beta" ? "⚠ Switch to Beta" : "Switch to main";
+        }
+      };
+    });
+
+    document.querySelectorAll("[data-git-rollback]").forEach((btn) => {
+      btn.onclick = async () => {
+        const sha = btn.dataset.gitRollback;
+        const shortSha = btn.dataset.gitShort || sha.slice(0, 7);
+        const isDirty = Boolean(state.lastData.gitStatus && state.lastData.gitStatus.dirty);
+        const warnPrefix = btn.dataset.gitWarn === "1"
+          ? "⚠️ ROLLBACK WARNING: Rolling back to a pre-2.0 Beta or early 2.0 'main' commit may make the built-in updater unstable and require a lifeledger-portable.zip update or complete reinstall to recover. Your data/ folder and backups remain safe.\n\n"
+          : "";
+        if (!confirm(`${warnPrefix}Backtrack app code to commit ${shortSha}?\n\n${isDirty ? "Local code differences detected — they will be reset cleanly.\n" : ""}An automatic safety backup will be saved first and your data/ folder stays untouched.`)) return;
+        btn.disabled = true;
+        btn.textContent = "Rolling back...";
+        try {
+          const res = await api("/api/updates/git-checkout", { method: "POST", body: JSON.stringify({ sha, force_clean: isDirty }) });
+          toast(res.message || `Backtracked to ${shortSha}`);
+          state.lastData.gitStatus = await api("/api/updates/git-status");
+          rerenderSettingsCached();
+          if (confirm(`${res.message}\n\nRestart the server now?`)) triggerServerRestart();
+        } catch (err) {
+          toast(err.message, true);
+          btn.disabled = false;
+          btn.textContent = "↩ Rollback";
+        }
+      };
+    });
+
+    const notifForm = document.getElementById("notif-settings-form");
+    if (notifForm) {
+      notifForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const els = e.target.elements;
+        const payload = {
+          notif_enabled: els.notif_enabled?.checked ? "true" : "false",
+          notif_bills: els.notif_bills?.checked ? "true" : "false",
+          notif_assignments: els.notif_assignments?.checked ? "true" : "false",
+          notif_reminders: els.notif_reminders?.checked ? "true" : "false",
+          notif_checkin: els.notif_checkin?.checked ? "true" : "false",
+          notif_spark_odo: els.notif_spark_odo?.checked ? "true" : "false",
+          notif_vehicles: els.notif_vehicles?.checked ? "true" : "false",
+          notif_quiet_start: els.notif_quiet_start?.value || "22:00",
+          notif_quiet_end: els.notif_quiet_end?.value || "07:30",
+          notif_check_interval_mins: els.notif_check_interval_mins?.value || "30",
+        };
+        try {
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(payload) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          toast("Notification settings saved!");
+          rerenderSettingsCached();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+
+    const notifTestBtn = document.getElementById("btn-notif-test");
+    if (notifTestBtn) {
+      notifTestBtn.onclick = async () => {
+        notifTestBtn.disabled = true;
+        try {
+          const res = await api("/api/notifications/test", { method: "POST", body: "{}" });
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          rerenderSettingsCached();
+          if (res.ok) toast(`Test notification sent via ${res.method || "OS"}!`);
+          else toast(res.error || `Notification logged (backend: ${res.method || "unavailable"}).`, true);
+        } catch (err) {
+          toast(err.message, true);
+        } finally {
+          notifTestBtn.disabled = false;
+        }
+      };
+    }
+
+    const notifCheckBtn = document.getElementById("btn-notif-check");
+    if (notifCheckBtn) {
+      notifCheckBtn.onclick = async () => {
+        notifCheckBtn.disabled = true;
+        try {
+          const res = await api("/api/notifications/check-now", { method: "POST", body: "{}" });
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          rerenderSettingsCached();
+          const sentCount = typeof res.sent === "number" ? res.sent : (Array.isArray(res.sent) ? res.sent.length : 0);
+          toast(res.message || `Checked notifications — ${sentCount} alert${sentCount === 1 ? "" : "s"} sent.`);
+        } catch (err) {
+          toast(err.message, true);
+        } finally {
+          notifCheckBtn.disabled = false;
+        }
+      };
+    }
+
+    const autostartBtn = document.getElementById("btn-toggle-autostart");
+    if (autostartBtn) {
+      autostartBtn.onclick = async () => {
+        const nextEnabled = autostartBtn.dataset.nextAutostart === "true";
+        autostartBtn.disabled = true;
+        try {
+          const res = await api("/api/system/autostart", { method: "POST", body: JSON.stringify({ enabled: nextEnabled }) });
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          rerenderSettingsCached();
+          toast(res.message || (nextEnabled ? "Background autostart enabled!" : "Background autostart disabled."));
+        } catch (err) {
+          toast(err.message, true);
+        } finally {
+          autostartBtn.disabled = false;
+        }
+      };
+    }
+
+    // Developer Mode Testing Lab controls
+    const devNotifTest = document.getElementById("btn-dev-notif-test");
+    if (devNotifTest && notifTestBtn !== devNotifTest) {
+      devNotifTest.onclick = async () => {
+        devNotifTest.disabled = true;
+        try {
+          const res = await api("/api/notifications/test", { method: "POST", body: "{}" });
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          rerenderSettingsCached();
+          if (res.ok) toast(`Test notification sent via ${res.method || "OS"}!`);
+          else toast(res.error || `Notification logged (backend: ${res.method || "unavailable"}).`, true);
+        } catch (err) { toast(err.message, true); }
+        finally { devNotifTest.disabled = false; }
+      };
+    }
+    const devNotifCheck = document.getElementById("btn-dev-notif-check");
+    if (devNotifCheck) {
+      devNotifCheck.onclick = async () => {
+        devNotifCheck.disabled = true;
+        try {
+          const res = await api("/api/notifications/check-now", { method: "POST", body: "{}" });
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          rerenderSettingsCached();
+          toast(`Scan complete — ${res.sent || 0} alert(s) sent (queued: ${res.queued_total || 0}).`);
+        } catch (err) { toast(err.message, true); }
+        finally { devNotifCheck.disabled = false; }
+      };
+    }
+    const devNotifClear = document.getElementById("btn-dev-notif-clear");
+    if (devNotifClear) {
+      devNotifClear.onclick = async () => {
+        try {
+          const res = await api("/api/notifications/clear-dedup", { method: "POST", body: "{}" });
+          toast(res.message || "Cleared today's dedup keys.");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const devAutoBtn = document.getElementById("btn-dev-autostart");
+    if (devAutoBtn) {
+      devAutoBtn.onclick = async () => {
+        const nextEnabled = devAutoBtn.dataset.nextAutostart === "true";
+        devAutoBtn.disabled = true;
+        try {
+          const res = await api("/api/system/autostart", { method: "POST", body: JSON.stringify({ enabled: nextEnabled }) });
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          rerenderSettingsCached();
+          toast(res.message || (nextEnabled ? "Autostart enabled!" : "Autostart disabled."));
+        } catch (err) { toast(err.message, true); }
+        finally { devAutoBtn.disabled = false; }
+      };
+    }
+    const devTaxFlash = document.getElementById("btn-dev-tax-flash");
+    if (devTaxFlash) {
+      devTaxFlash.onclick = async () => {
+        const nv = devTaxFlash.dataset.nextVal || "true";
+        try {
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ tax_season_force_show: nv }) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          updateChrome();
+          rerenderSettingsCached();
+          toast(nv === "true" ? "Tax Season flash preview ON!" : "Tax Season flash preview OFF.");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const devResetBlink = document.getElementById("btn-dev-reset-blink");
+    if (devResetBlink) {
+      devResetBlink.onclick = async () => {
+        try {
+          const now = new Date();
+          const localDay = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+          await api("/api/daily-checkin", { method: "POST", body: JSON.stringify({ date: localDay, blink_overridden: false }) });
+          if (state.lastData.daily_checkin) state.lastData.daily_checkin.blink_overridden = false;
+          state.meta = await api("/api/meta");
+          updateChrome();
+          toast("Today's Daily Check-In blink override reset!");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const devBackupBtn = document.getElementById("btn-dev-backup-now");
+    if (devBackupBtn) {
+      devBackupBtn.onclick = async () => {
+        devBackupBtn.disabled = true;
+        try {
+          const res = await api("/api/backups/run", { method: "POST", body: JSON.stringify({ reason: "dev-test" }) });
+          state.lastData.backups = await api("/api/backups").catch(() => state.lastData.backups);
+          toast(res.filename ? `Backup created: ${res.filename}` : "Backup snapshot created!");
+        } catch (err) { toast(err.message, true); }
+        finally { devBackupBtn.disabled = false; }
+      };
+    }
+    const devCopyDiag = document.getElementById("btn-dev-copy-diag");
+    if (devCopyDiag) {
+      devCopyDiag.onclick = async () => {
+        try {
+          const payload = JSON.stringify({
+            diagnostics: (state.lastData.settingsBundle && state.lastData.settingsBundle.diag) || {},
+            notifications: state.lastData.notifStatus || {},
+            lockdown: state.lastData.lockdown || {},
+            git: state.lastData.gitStatus || {},
+            selfCheck: state.lastData.selfCheck || null,
+          }, null, 2);
+          await navigator.clipboard.writeText(payload);
+          toast("Diagnostics JSON copied to clipboard!");
+        } catch (err) { toast(`Copy failed: ${err.message}`, true); }
+      };
+    }
+    const devHardReload = document.getElementById("btn-dev-hard-reload");
+    if (devHardReload) {
+      devHardReload.onclick = () => window.location.reload();
+    }
+    const devSelfCheck = document.getElementById("btn-dev-self-check");
+    if (devSelfCheck) {
+      devSelfCheck.onclick = async () => {
+        devSelfCheck.disabled = true;
+        devSelfCheck.textContent = "Running…";
+        try {
+          const res = await api("/api/system/self-check");
+          state.lastData.selfCheck = res;
+          rerenderSettingsCached();
+          toast(`Self-check: ${res.passed}/${res.total} passed`, !res.ok);
+        } catch (err) { toast(err.message, true); }
+        finally { devSelfCheck.disabled = false; devSelfCheck.textContent = "▶ Run Self-Check"; }
       };
     }
 
@@ -6524,6 +7044,541 @@
     };
   }
 
+  async function openStartFreshModal() {
+    await loadMeta();
+    const hasSample = Boolean(state.meta && state.meta.has_sample_data !== false);
+    const html = `
+      <div id="sf-step-1" style="display:flex;flex-direction:column;gap:12px">
+        <div class="vault-security-banner warn" style="margin-top:0">
+          <span>🧹</span>
+          <div><strong>Start Fresh &amp; Clear Data:</strong> This clears all accounts, transactions, Spark logs, paystubs, goals, school, notes, vehicles, workouts, runs, and sample records. Your preferences, categories, and rules are kept — and restarting the server will <strong>never</strong> switch back to sample data.</div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-ghost btn-sm" id="sf-cancel">Cancel</button>
+          <button type="button" class="btn btn-danger btn-sm" id="sf-confirm-clear">✕ Clear All Data &amp; Start Fresh</button>
+        </div>
+      </div>
+
+      <div id="sf-step-2" class="hidden" style="display:flex;flex-direction:column;gap:14px">
+        <div class="vault-security-banner secure" style="margin-top:0">
+          <span>✅</span>
+          <div><strong>Data cleared!</strong> Your database is now clean and will stay blank even after full server restarts.</div>
+        </div>
+
+        ${hasSample ? `
+          <div id="sf-sample-box" style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px">
+            <div style="font-weight:700;font-size:13px;margin-bottom:4px">Permanently delete the <code>sample_data/</code> folder?</div>
+            <div class="muted" style="font-size:11.5px;margin-bottom:10px">Removes the optional demo dataset from disk permanently. Even if you delete <code>data/</code> later, LifeLedger will rebuild a clean blank template.</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-danger btn-sm" id="sf-del-sample">🗑 Permanently Delete sample_data/</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="sf-keep-sample">Keep for now</button>
+            </div>
+          </div>
+        ` : ""}
+
+        <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px">
+          <div style="font-weight:700;font-size:13px;margin-bottom:4px">Do you have existing data to import?</div>
+          <div class="muted" style="font-size:11.5px;margin-bottom:10px">You can jump straight into restoring a LifeLedger backup or importing bank/activity files now.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" id="sf-goto-backup">⇪ Restore Backup (.json)</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="sf-goto-imports">⇄ Import CSV / OFX / GPS / UDisc</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="sf-finish">No thanks, start blank →</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    openModal("Start Fresh", html, false);
+    const step1 = document.getElementById("sf-step-1");
+    const step2 = document.getElementById("sf-step-2");
+    step2.style.display = "none";
+
+    document.getElementById("sf-cancel").onclick = closeModal;
+    document.getElementById("sf-confirm-clear").onclick = async () => {
+      const btn = document.getElementById("sf-confirm-clear");
+      btn.disabled = true;
+      btn.textContent = "Clearing...";
+      try {
+        await api("/api/data/clear", { method: "POST" });
+        await loadMeta();
+        step1.style.display = "none";
+        step2.classList.remove("hidden");
+        step2.style.display = "flex";
+        toast("All data cleared!");
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+        btn.disabled = false;
+        btn.textContent = "✕ Clear All Data & Start Fresh";
+      }
+    };
+
+    const delBtn = document.getElementById("sf-del-sample");
+    const keepBtn = document.getElementById("sf-keep-sample");
+    const sampleBox = document.getElementById("sf-sample-box");
+    if (delBtn && sampleBox) {
+      delBtn.onclick = async () => {
+        delBtn.disabled = true;
+        delBtn.textContent = "Deleting...";
+        try {
+          const res = await api("/api/system/delete-sample-data", {
+            method: "POST",
+            body: JSON.stringify({ confirm: "DELETE_SAMPLE_DATA" }),
+          });
+          await loadMeta();
+          sampleBox.innerHTML = `<div class="pos" style="font-size:12.5px;font-weight:700">✓ ${esc(res.message || "sample_data/ permanently deleted.")}</div>`;
+          toast("sample_data/ permanently deleted!");
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+          delBtn.disabled = false;
+          delBtn.textContent = "🗑 Permanently Delete sample_data/";
+        }
+      };
+    }
+    if (keepBtn && sampleBox) {
+      keepBtn.onclick = () => { sampleBox.style.display = "none"; };
+    }
+
+    document.getElementById("sf-goto-backup").onclick = () => {
+      closeModal();
+      state.view = "settings";
+      state.settingsTab = "rules";
+      renderCurrentView();
+    };
+    document.getElementById("sf-goto-imports").onclick = () => {
+      closeModal();
+      state.view = "settings";
+      state.settingsTab = "imports";
+      renderCurrentView();
+    };
+    document.getElementById("sf-finish").onclick = () => {
+      closeModal();
+      state.view = "complete_overview";
+      renderCurrentView();
+    };
+  }
+
+  function bindLockdownUnlockForm() {
+    const form = document.getElementById("lockdown-unlock-form");
+    if (!form) return;
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const VC = window.PulseVaultCrypto;
+      const errEl = document.getElementById("lockdown-unlock-err");
+      const btn = document.getElementById("btn-lockdown-unlock");
+      if (errEl) errEl.style.display = "none";
+      btn.disabled = true;
+      btn.textContent = "Decrypting ledger...";
+      try {
+        const blob = await api("/api/lockdown/blob");
+        const secret = form.querySelector('[name="secret"]').value;
+        const pt = await VC.decryptLockdownPayload(secret, blob);
+        const res = await api("/api/lockdown/unlock", { method: "POST", body: JSON.stringify({ payload: pt }) });
+        form.reset();
+        await loadMeta();
+        toast(`Ledger unlocked! Restored ${res.restored_rows} rows.`);
+        renderCurrentView();
+      } catch (err) {
+        if (errEl) { errEl.textContent = err.message; errEl.style.display = "block"; }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🔓 Decrypt & Unlock Ledger";
+      }
+    };
+  }
+
+  function bindTaxCenterEvents(data) {
+    const yrSel = document.getElementById("tc-year-sel");
+    if (yrSel) {
+      yrSel.onchange = () => {
+        state.taxCenterYear = yrSel.value;
+        renderCurrentView();
+      };
+    }
+    const prBtn = document.getElementById("tc-print-btn");
+    if (prBtn) prBtn.onclick = () => window.print();
+    const expBtn = document.getElementById("tc-export-json");
+    if (expBtn) {
+      expBtn.onclick = () => {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `lifeledger-tax-filing-summary-${data.tax_year}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+    }
+    document.querySelectorAll("[data-tc-check]").forEach((cb) => {
+      cb.onchange = async () => {
+        const key = `tax_center_checked_${data.tax_year}`;
+        const ids = Array.from(document.querySelectorAll("[data-tc-check]")).filter((el) => el.checked).map((el) => el.dataset.tcCheck);
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ [key]: JSON.stringify(ids) }) });
+        state.meta.settings[key] = JSON.stringify(ids);
+        renderCurrentView();
+      };
+    });
+    const mForm = document.getElementById("tc-meta-form");
+    if (mForm) {
+      mForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const key = `tax_center_meta_${data.tax_year}`;
+        const f = formToObj(mForm);
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ [key]: JSON.stringify(f) }) });
+        state.meta.settings[key] = JSON.stringify(f);
+        toast(`Saved ${data.tax_year} return status!`);
+      };
+    }
+  }
+
+  /* ---------- Reminders & Stride Mileage Importer ---------- */
+  function rerenderRemindersCached() {
+    if (state.lastData.reminders) {
+      document.getElementById("content").innerHTML = V.renderReminders(state.lastData.reminders, state);
+      bindRemindersEvents();
+      bindDirectContentButtons();
+    } else {
+      renderCurrentView();
+    }
+  }
+
+  function parseQuickReminder(text) {
+    let t = String(text || "").trim();
+    let due_date = "";
+    let priority = 0;
+    const tags = [];
+    // Extract #tags
+    t = t.replace(/(^|\s)#([a-zA-Z0-9_-]+)/g, (_, sp, tag) => { tags.push(tag.toLowerCase()); return sp; });
+    // Extract !priority
+    t = t.replace(/\b!(urgent|p1)\b/i, () => { priority = 4; return ""; });
+    t = t.replace(/\b!(high|p2)\b/i, () => { priority = 3; return ""; });
+    t = t.replace(/\b!(med|medium|p3)\b/i, () => { priority = 2; return ""; });
+    t = t.replace(/\b!(low|p4)\b/i, () => { priority = 1; return ""; });
+    // Extract today / tomorrow
+    if (/\btoday\b/i.test(t)) { due_date = todayISO(); t = t.replace(/\btoday\b/i, ""); }
+    else if (/\btomorrow\b/i.test(t)) { due_date = shiftIsoDate(todayISO(), 1); t = t.replace(/\btomorrow\b/i, ""); }
+    return { title: t.replace(/\s{2,}/g, " ").trim(), due_date, priority, tags: tags.join(", ") };
+  }
+
+  function bindRemindersEvents() {
+    const qForm = document.getElementById("rem-quick-add-form");
+    if (qForm) {
+      qForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const f = formToObj(qForm);
+        const parsed = parseQuickReminder(f.quick);
+        if (!parsed.title) return;
+        const body = {
+          title: parsed.title,
+          list_id: f.list_id || null,
+          due_date: parsed.due_date || (state.remSmart === "today" ? todayISO() : ""),
+          priority: parsed.priority,
+          tags: parsed.tags,
+        };
+        await api("/api/reminders", { method: "POST", body: JSON.stringify(body) });
+        toast("Reminder added!");
+        renderCurrentView();
+      };
+    }
+    const rSearch = document.getElementById("rem-search-input");
+    if (rSearch) {
+      rSearch.oninput = () => {
+        const pos = rSearch.selectionStart;
+        state.remSearch = rSearch.value;
+        rerenderRemindersCached();
+        const el = document.getElementById("rem-search-input");
+        if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
+      };
+    }
+    const rSort = document.getElementById("rem-sort-sel");
+    if (rSort) {
+      rSort.onchange = () => { state.remSort = rSort.value; rerenderRemindersCached(); };
+    }
+  }
+
+  function openRemListModal() {
+    const html = `
+      <form id="rem-list-form" class="form-grid">
+        <div class="form-field">
+          <label>List Name *</label>
+          <input name="name" placeholder="e.g. Fitness, Errands, Packing" required maxlength="50" />
+        </div>
+        <div class="form-field">
+          <label>Icon (emoji)</label>
+          <input name="icon" value="📋" maxlength="4" />
+        </div>
+        <div class="form-field full">
+          <label>Color</label>
+          <input type="color" name="color_hex" value="#3b82f6" style="height:38px;width:90px;padding:2px" />
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="rl-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Create List</button>
+        </div>
+      </form>
+    `;
+    openModal("New Reminder List", html, false);
+    document.getElementById("rl-cancel").onclick = closeModal;
+    document.getElementById("rem-list-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = formToObj(e.target);
+      await api("/api/reminder-lists", { method: "POST", body: JSON.stringify(f) });
+      closeModal();
+      toast("Reminder list created!");
+      renderCurrentView();
+    };
+  }
+
+  function openReminderModal(existing = null) {
+    const lists = (state.lastData.reminders && state.lastData.reminders.lists) || [];
+    const r = existing || {};
+    let subtasks = Array.isArray(r.subtasks) ? r.subtasks.map((s) => ({ ...s })) : [];
+
+    const html = `
+      <form id="rem-item-form" class="form-grid">
+        <div class="form-field full">
+          <label>Title *</label>
+          <input name="title" value="${esc(r.title || "")}" placeholder="What do you need to remember?" required />
+        </div>
+        <div class="form-field">
+          <label>List</label>
+          <select name="list_id">
+            <option value="">Inbox</option>
+            ${lists.map((l) => `<option value="${l.id}" ${Number(r.list_id) === Number(l.id) ? "selected" : ""}>${esc(l.icon)} ${esc(l.name)}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Priority</label>
+          <select name="priority">
+            <option value="0" ${Number(r.priority || 0) === 0 ? "selected" : ""}>None</option>
+            <option value="1" ${Number(r.priority) === 1 ? "selected" : ""}>Low (!)</option>
+            <option value="2" ${Number(r.priority) === 2 ? "selected" : ""}>Medium (!!)</option>
+            <option value="3" ${Number(r.priority) === 3 ? "selected" : ""}>High (!!!)</option>
+            <option value="4" ${Number(r.priority) === 4 ? "selected" : ""}>Urgent (!!!!)</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Due Date</label>
+          <input type="date" name="due_date" value="${esc(r.due_date || "")}" />
+        </div>
+        <div class="form-field">
+          <label>Due Time</label>
+          <input type="time" name="due_time" value="${esc(r.due_time || "")}" />
+        </div>
+        <div class="form-field">
+          <label>Repeat</label>
+          <select name="repeat_rule">
+            ${[["", "Does not repeat"], ["daily", "Daily"], ["weekdays", "Weekdays (Mon–Fri)"], ["weekly", "Weekly"], ["biweekly", "Every 2 weeks"], ["monthly", "Monthly"], ["yearly", "Yearly"]].map(([v, l]) => `<option value="${v}" ${(r.repeat_rule || "") === v ? "selected" : ""}>${l}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field" style="align-self:end">
+          <label style="display:flex;align-items:center;gap:8px;font-weight:700">
+            <input type="checkbox" name="is_flagged" ${r.is_flagged ? "checked" : ""} /> ⚑ Flagged / Starred
+          </label>
+        </div>
+        <div class="form-field adv-only">
+          <label>Tags (comma-separated)</label>
+          <input name="tags" value="${esc(r.tags || "")}" placeholder="errands, quick, phone" />
+        </div>
+        <div class="form-field adv-only">
+          <label>Est. Minutes</label>
+          <input type="number" name="est_minutes" value="${esc(r.est_minutes || "")}" placeholder="15" />
+        </div>
+        <div class="form-field adv-only">
+          <label>Location</label>
+          <input name="location" value="${esc(r.location || "")}" placeholder="Optional" />
+        </div>
+        <div class="form-field adv-only">
+          <label>Link / URL</label>
+          <input name="url" value="${esc(r.url || "")}" placeholder="https://..." />
+        </div>
+        <div class="form-field full">
+          <label>Subtasks</label>
+          <div id="rem-subtasks-wrap" style="display:flex;flex-direction:column;gap:5px;margin-bottom:6px"></div>
+          <div style="display:flex;gap:6px">
+            <input type="text" id="rem-subtask-new" placeholder="Add a subtask step..." />
+            <button type="button" class="btn btn-ghost btn-sm" id="rem-subtask-add">+ Add</button>
+          </div>
+        </div>
+        <div class="form-field full">
+          <label>Notes</label>
+          <textarea name="notes" rows="3" placeholder="Optional details...">${esc(r.notes || "")}</textarea>
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="rm-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">${existing ? "Save Changes" : "Add Reminder"}</button>
+        </div>
+      </form>
+    `;
+    openModal(existing ? "Edit Reminder" : "New Reminder", html, true, { modes: true, defaultMode: "basic" });
+    document.getElementById("rm-cancel").onclick = closeModal;
+
+    const stWrap = document.getElementById("rem-subtasks-wrap");
+    const renderSubs = () => {
+      stWrap.innerHTML = subtasks.map((st, idx) => `
+        <div style="display:flex;align-items:center;gap:8px;padding:4px 8px;background:var(--surface-2);border-radius:7px">
+          <input type="checkbox" data-st-toggle="${idx}" ${st.done ? "checked" : ""} />
+          <span style="flex:1;font-size:12.5px;${st.done ? "text-decoration:line-through;opacity:0.6" : ""}">${esc(st.title)}</span>
+          <button type="button" class="link-btn danger" data-st-del="${idx}">×</button>
+        </div>
+      `).join("");
+      stWrap.querySelectorAll("[data-st-toggle]").forEach((cb) => {
+        cb.onchange = () => { subtasks[Number(cb.dataset.stToggle)].done = cb.checked; renderSubs(); };
+      });
+      stWrap.querySelectorAll("[data-st-del]").forEach((btn) => {
+        btn.onclick = () => { subtasks.splice(Number(btn.dataset.stDel), 1); renderSubs(); };
+      });
+    };
+    renderSubs();
+    document.getElementById("rem-subtask-add").onclick = () => {
+      const inp = document.getElementById("rem-subtask-new");
+      const val = inp.value.trim();
+      if (!val) return;
+      subtasks.push({ id: String(Date.now()), title: val, done: false });
+      inp.value = "";
+      renderSubs();
+    };
+
+    document.getElementById("rem-item-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = formToObj(e.target);
+      const payload = {
+        ...f,
+        is_flagged: Boolean(e.target.querySelector('[name="is_flagged"]').checked),
+        subtasks,
+      };
+      if (existing) await api(`/api/reminders/${existing.id}`, { method: "PUT", body: JSON.stringify(payload) });
+      else await api("/api/reminders", { method: "POST", body: JSON.stringify(payload) });
+      closeModal();
+      toast(existing ? "Reminder updated!" : "Reminder added!");
+      renderCurrentView();
+    };
+  }
+
+  function openStrideImportModal() {
+    let rawText = "";
+    let preview = null;
+    const html = `
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="vault-security-banner warn" style="margin-top:0">
+          <span>🧪</span>
+          <div><strong>Beta Feature:</strong> Import <strong>Stride Mileage Tracker</strong> CSV exports (automatically grouped into Mon–Sun weeks for Walmart Spark), Stride Income/Expense CSVs, or custom Spark/ONE Pay earnings CSVs.</div>
+        </div>
+        <div id="stride-dz" style="border:2px dashed var(--border);border-radius:11px;padding:18px;text-align:center;cursor:pointer;background:var(--surface-2)">
+          <div style="font-size:20px;margin-bottom:4px">⇪</div>
+          <div id="stride-dz-lbl" style="font-weight:700;font-size:13px">Drop a Stride / Spark CSV file here, or click to browse</div>
+          <input type="file" id="stride-file-inp" accept=".csv,.txt,text/csv" class="hidden" />
+        </div>
+        <div class="grid g-2">
+          <div class="form-field">
+            <label>Filter Purpose (Stride)</label>
+            <select id="stride-purpose-filter">
+              <option value="all">All drives / rows</option>
+              <option value="business">Business only (skip Personal/Commute)</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>If Week Already Exists in Spark</label>
+            <select id="stride-merge-mode">
+              <option value="add">Add onto existing week</option>
+              <option value="replace_miles">Replace mileage only (keep pay)</option>
+              <option value="skip_existing">Skip existing weeks</option>
+            </select>
+          </div>
+        </div>
+        <div id="stride-preview"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:8px;border-top:1px solid var(--border-subtle)">
+          <button type="button" class="btn btn-ghost btn-sm" id="stride-cancel">Cancel</button>
+          <button type="button" class="btn btn-primary btn-sm" id="stride-commit" disabled>Import Weeks into Spark</button>
+        </div>
+      </div>
+    `;
+    openModal("⇪ Import Stride Mileage / Spark CSV", html, true);
+    document.getElementById("stride-cancel").onclick = closeModal;
+
+    const prevEl = document.getElementById("stride-preview");
+    const commitBtn = document.getElementById("stride-commit");
+    const runPreview = async () => {
+      if (!rawText) return;
+      try {
+        preview = await api("/api/spark/import-stride-preview", {
+          method: "POST",
+          body: JSON.stringify({ content: rawText, filter_purpose: document.getElementById("stride-purpose-filter").value }),
+        });
+        commitBtn.disabled = !(preview.weeks && preview.weeks.length);
+        commitBtn.textContent = `Import ${preview.weeks.length} Week${preview.weeks.length === 1 ? "" : "s"}`;
+        prevEl.innerHTML = `
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <span class="badge badge-blue">Detected: ${esc(preview.format)}</span>
+            <span class="badge badge-green">${preview.rows_parsed} rows → ${preview.weeks.length} week(s)</span>
+            <span class="badge badge-amber">${preview.total_miles} mi total</span>
+            ${preview.total_earnings > 0 ? `<span class="badge badge-green">${money(preview.total_earnings)} earnings</span>` : ""}
+            ${preview.existing_weeks_count > 0 ? `<span class="badge badge-neutral">${preview.existing_weeks_count} already in Spark</span>` : ""}
+          </div>
+          <div class="table-wrap" style="max-height:220px;overflow:auto;border:1px solid var(--border-subtle);border-radius:9px">
+            <table>
+              <thead><tr><th>Week (Mon–Sun)</th><th class="right">Drives</th><th class="right">Miles</th><th class="right">Earnings</th><th>Status</th></tr></thead>
+              <tbody>
+                ${preview.weeks.map((w) => `<tr>
+                  <td class="num">${esc(w.week_start)} → ${esc(w.week_end)}</td>
+                  <td class="right num">${w.row_count}</td>
+                  <td class="right num"><strong>${w.mileage}</strong> mi</td>
+                  <td class="right num">${money(w.base_pay + w.tips + w.incentives)}</td>
+                  <td>${w.exists ? `<span class="badge badge-amber" style="font-size:10px">Exists (${w.existing_miles} mi)</span>` : `<span class="badge badge-green" style="font-size:10px">New</span>`}</td>
+                </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+      } catch (err) {
+        prevEl.innerHTML = `<div class="vault-security-banner danger" style="margin-top:0"><span>⚠️</span><div>${esc(err.message)}</div></div>`;
+        commitBtn.disabled = true;
+      }
+    };
+
+    document.getElementById("stride-purpose-filter").onchange = runPreview;
+    const dz = document.getElementById("stride-dz");
+    const fi = document.getElementById("stride-file-inp");
+    const lbl = document.getElementById("stride-dz-lbl");
+    const accept = async (file) => {
+      if (!file) return;
+      rawText = await file.text();
+      lbl.textContent = `Loaded: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      runPreview();
+    };
+    dz.onclick = () => fi.click();
+    fi.onchange = () => accept(fi.files[0]);
+    dz.ondragover = (e) => { e.preventDefault(); dz.style.borderColor = "var(--green)"; };
+    dz.ondragleave = () => { dz.style.borderColor = "var(--border)"; };
+    dz.ondrop = (e) => { e.preventDefault(); dz.style.borderColor = "var(--border)"; accept(e.dataTransfer.files[0]); };
+
+    commitBtn.onclick = async () => {
+      if (!preview || !preview.weeks.length) return;
+      commitBtn.disabled = true;
+      commitBtn.textContent = "Importing...";
+      try {
+        const res = await api("/api/spark/import-stride-commit", {
+          method: "POST",
+          body: JSON.stringify({
+            weeks: preview.weeks,
+            mode: document.getElementById("stride-merge-mode").value,
+            source_label: preview.format,
+          }),
+        });
+        closeModal();
+        toast(`Imported ${res.inserted_weeks} new & updated ${res.updated_weeks} week(s) (${res.total_miles} mi)!`);
+        state.view = "spark";
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+        commitBtn.disabled = false;
+      }
+    };
+  }
+
   function openNoteFolderModal() {
     const html = `
       <form id="note-folder-form" class="form-grid">
@@ -6737,6 +7792,16 @@
     "[data-cal-kind]",
     "[data-cal-preset]",
     "[data-cal-hide-empty]",
+    "[data-spark-odo-toggle]",
+    "[data-checkin-override]",
+    "[data-rem-smart]",
+    "[data-rem-src-toggle]",
+    "[data-rem-toggle]",
+    "[data-rem-flag]",
+    "[data-rem-snooze]",
+    "[data-rem-edit]",
+    "[data-rem-del]",
+    "[data-rem-tag]",
     "[data-vault-tab]",
     "[data-vault-filter]",
     "[data-view-vault-item]",
@@ -6791,6 +7856,9 @@
     const navBtn = e.target.closest("[data-view], [data-nav]");
     if (navBtn) {
       state.view = navBtn.dataset.view || navBtn.dataset.nav;
+      if (state.view === "tax_center" || state.view === "taxes") {
+        state.openTrees.taxes = true;
+      }
       if (navBtn.dataset.subtab) {
         if (state.view === "disc_golf") {
           state.dgTab = navBtn.dataset.subtab;
@@ -6981,6 +8049,14 @@
       else if (a === "add-credit") openCreditModal();
       else if (a === "add-account") openAccountModal();
       else if (a === "add-spark") openSparkModal();
+      else if (a === "import-stride") openStrideImportModal();
+      else if (a === "add-reminder") openReminderModal(null);
+      else if (a === "add-rem-list") openRemListModal();
+      else if (a === "rem-clear-completed") {
+        await api("/api/reminders/clear-completed", { method: "POST", body: "{}" });
+        toast("Cleared completed reminders.");
+        renderCurrentView();
+      }
       else if (a === "add-paystub") openPaystubModal();
       else if (a === "add-job") openJobModal();
       else if (a === "add-goal") openGoalModal();
@@ -7276,6 +8352,92 @@
     }
 
     // Calendar Summary actions
+    const sparkOdoBtn = e.target.closest("[data-spark-odo-toggle]");
+    if (sparkOdoBtn) {
+      const val = String(sparkOdoBtn.dataset.sparkOdoToggle || "");
+      await api("/api/settings", { method: "PUT", body: JSON.stringify({ spark_odo_reminder_done_year: val }) });
+      state.meta.settings.spark_odo_reminder_done_year = val;
+      toast(val ? `Marked Dec 31, ${val} odometer photo recorded!` : "Odometer reminder re-enabled.");
+      renderCurrentView();
+      return;
+    }
+    const ciOvrBtn = e.target.closest("[data-checkin-override]");
+    if (ciOvrBtn) {
+      const curD = (state.lastData.daily_checkin && state.lastData.daily_checkin.date) || todayISO();
+      const nextVal = ciOvrBtn.dataset.checkinOverride === "1" ? 1 : 0;
+      const res = await api("/api/daily-checkin", { method: "POST", body: JSON.stringify({ date: curD, blink_overridden: nextVal }) });
+      if (res.checkin && res.checkin.is_today) {
+        state.meta.checkin_needs_attention = Boolean(res.checkin.needs_attention);
+        updateChrome();
+      }
+      toast(nextVal ? "Daily Check-In blink muted for today." : "Daily Check-In blink re-enabled.");
+      renderCurrentView();
+      return;
+    }
+    const remSmartBtn = e.target.closest("[data-rem-smart]");
+    if (remSmartBtn) {
+      state.remSmart = remSmartBtn.dataset.remSmart;
+      rerenderRemindersCached();
+      return;
+    }
+    const remSrcBtn = e.target.closest("[data-rem-src-toggle]");
+    if (remSrcBtn) {
+      const k = remSrcBtn.dataset.remSrcToggle;
+      const v = remSrcBtn.dataset.remSrcNext;
+      await api("/api/settings", { method: "PUT", body: JSON.stringify({ [k]: v }) });
+      state.meta.settings[k] = v;
+      renderCurrentView();
+      return;
+    }
+    const remTog = e.target.closest("[data-rem-toggle]");
+    if (remTog) {
+      const res = await api(`/api/reminders/${remTog.dataset.remToggle}/toggle`, { method: "PUT", body: "{}" });
+      toast(res.spawned_id ? "Completed! Next recurring occurrence scheduled." : res.is_completed ? "Reminder completed!" : "Reminder reopened.");
+      renderCurrentView();
+      return;
+    }
+    const remFlag = e.target.closest("[data-rem-flag]");
+    if (remFlag) {
+      const id = Number(remFlag.dataset.remFlag);
+      const it = ((state.lastData.reminders && state.lastData.reminders.items) || []).find((x) => Number(x.id) === id);
+      if (it) {
+        await api(`/api/reminders/${id}`, { method: "PUT", body: JSON.stringify({ is_flagged: it.is_flagged ? 0 : 1 }) });
+        renderCurrentView();
+      }
+      return;
+    }
+    const remSnz = e.target.closest("[data-rem-snooze]");
+    if (remSnz) {
+      const id = Number(remSnz.dataset.remSnooze);
+      const days = Number(remSnz.dataset.snoozeDays || 1);
+      const it = ((state.lastData.reminders && state.lastData.reminders.items) || []).find((x) => Number(x.id) === id);
+      const base = (it && it.due_date && it.due_date >= todayISO()) ? it.due_date : todayISO();
+      const nextD = shiftIsoDate(base, days);
+      await api(`/api/reminders/${id}`, { method: "PUT", body: JSON.stringify({ due_date: nextD }) });
+      toast(`Snoozed to ${nextD}`);
+      renderCurrentView();
+      return;
+    }
+    const remEdit = e.target.closest("[data-rem-edit]");
+    if (remEdit) {
+      const id = Number(remEdit.dataset.remEdit);
+      const it = ((state.lastData.reminders && state.lastData.reminders.items) || []).find((x) => Number(x.id) === id);
+      if (it) openReminderModal(it);
+      return;
+    }
+    const remDel = e.target.closest("[data-rem-del]");
+    if (remDel) {
+      await api(`/api/reminders/${remDel.dataset.remDel}`, { method: "DELETE" });
+      toast("Reminder deleted.");
+      renderCurrentView();
+      return;
+    }
+    const remTagBtn = e.target.closest("[data-rem-tag]");
+    if (remTagBtn) {
+      state.remTag = remTagBtn.dataset.remTag || "";
+      rerenderRemindersCached();
+      return;
+    }
     const vTabBtn = e.target.closest("[data-vault-tab]");
     if (vTabBtn) {
       vaultTouchTimer();
@@ -7732,12 +8894,9 @@
     if (state.view === "subscriptions" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
     if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
   };
-  document.getElementById("btn-clear-demo").onclick = async () => {
-    if (!confirm("Clear sample data and start tracking your real finances?")) return;
-    await api("/api/data/clear", { method: "POST" });
-    await loadMeta();
-    toast("Sample data cleared — add your real accounts!");
-    renderCurrentView();
+  bindLockdownUnlockForm();
+  document.getElementById("btn-clear-demo").onclick = () => {
+    openStartFreshModal();
   };
   document.getElementById("mobile-menu-btn").onclick = () => {
     document.getElementById("sidebar").classList.toggle("open");
