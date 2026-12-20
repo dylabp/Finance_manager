@@ -11,7 +11,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.22.0"
+APP_VERSION = "1.22.1"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -85,6 +85,8 @@ DEFAULT_SETTINGS = {
     "garmin_last_status": "",
     "vehicle_due_soon_miles": "600",
     "upkeep_due_soon_days": "14",
+    "vault_warn_days": "60",
+    "vault_clip_clear_sec": "30",
     "date_format": "YYYY-MM-DD",
     "disabled_sections": "",
     "is_demo_active": "true",

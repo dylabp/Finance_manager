@@ -3,6 +3,8 @@
 (function () {
   const V = window.PulseViews;
   const C = window.PulseCharts;
+  const esc = V.esc;
+  const money = V.money;
 
   const state = {
     view: "complete_overview",
@@ -36,6 +38,7 @@
     vaultSafeItems: [],
     vaultPwItems: [],
     vaultFilterKind: "all",
+    vaultTab: "safe",
     vaultSearch: "",
     pwCategory: "all",
     pwSearch: "",
@@ -90,7 +93,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.22.0"],
+    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.22.1"],
   };
 
   async function api(url, opts = {}) {
@@ -5162,11 +5165,38 @@
           const content = document.getElementById("content");
           content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
           bindSettingsEvents();
+          bindDirectContentButtons();
         } else {
           renderCurrentView();
         }
       };
     });
+
+    const svPrefs = document.getElementById("settings-vault-prefs-form");
+    if (svPrefs) {
+      svPrefs.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const f = formToObj(svPrefs);
+          await api("/api/settings", {
+            method: "PUT",
+            body: JSON.stringify({
+              vault_warn_days: String(f.vault_warn_days || "60"),
+              vault_clip_clear_sec: String(f.vault_clip_clear_sec ?? "30"),
+            }),
+          });
+          state.meta.settings.vault_warn_days = String(f.vault_warn_days || "60");
+          state.meta.settings.vault_clip_clear_sec = String(f.vault_clip_clear_sec ?? "30");
+          if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) {
+            state.lastData.settingsBundle.settings.vault_warn_days = String(f.vault_warn_days || "60");
+            state.lastData.settingsBundle.settings.vault_clip_clear_sec = String(f.vault_clip_clear_sec ?? "30");
+          }
+          toast("Safe & Vault preferences saved!");
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
 
     const applyRulesBtn = document.getElementById("btn-apply-all-rules");
     if (applyRulesBtn) {
@@ -5453,10 +5483,15 @@
     }
     if (isSecret) {
       if (_vaultClipboardTimer) clearTimeout(_vaultClipboardTimer);
-      toast(`${label} copied! Will attempt clipboard clear in 30s.`);
-      _vaultClipboardTimer = setTimeout(async () => {
-        try { await navigator.clipboard.writeText(""); } catch {}
-      }, 30000);
+      const sec = Number((state.meta && state.meta.settings && state.meta.settings.vault_clip_clear_sec) ?? 30);
+      if (sec > 0) {
+        toast(`${label} copied! Will attempt clipboard clear in ${sec}s.`);
+        _vaultClipboardTimer = setTimeout(async () => {
+          try { await navigator.clipboard.writeText(""); } catch {}
+        }, sec * 1000);
+      } else {
+        toast(`${label} copied.`);
+      }
     } else {
       toast(`${label} copied.`);
     }
@@ -5601,6 +5636,35 @@
         rerenderVaultCached();
         const el = document.getElementById("pw-search-input");
         if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
+      };
+    }
+
+    const vsInline = document.getElementById("vs-inline-prefs-form");
+    if (vsInline) {
+      vsInline.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const f = formToObj(vsInline);
+          const vRes = await api("/api/vault/settings", {
+            method: "PUT",
+            body: JSON.stringify({ auto_lock_mins: Number(f.auto_lock_mins ?? 15), hint: f.hint || "" }),
+          });
+          await api("/api/settings", {
+            method: "PUT",
+            body: JSON.stringify({
+              vault_warn_days: String(f.vault_warn_days || "60"),
+              vault_clip_clear_sec: String(f.vault_clip_clear_sec ?? "30"),
+            }),
+          });
+          state.vaultStatus.config = vRes.config;
+          state.meta.settings.vault_warn_days = String(f.vault_warn_days || "60");
+          state.meta.settings.vault_clip_clear_sec = String(f.vault_clip_clear_sec ?? "30");
+          vaultTouchTimer();
+          toast("Safe & Vault settings saved!");
+          rerenderVaultCached();
+        } catch (err) {
+          toast(err.message, true);
+        }
       };
     }
   }
@@ -6174,6 +6238,299 @@
     };
   }
 
+  function openPasswordImportModal() {
+    const VC = window.PulseVaultCrypto;
+    if (!VC || !VC.isSupported()) {
+      toast("Web Crypto is unavailable — cannot encrypt imported passwords.", true);
+      return;
+    }
+    if (!VC.isUnlocked()) {
+      toast("Please unlock your Safe & Vault / Passwords first so imported logins can be encrypted.", true);
+      state.view = "passwords";
+      renderCurrentView();
+      return;
+    }
+    vaultTouchTimer();
+
+    let rawText = "";
+    let fileName = "";
+    let parsed = null;
+    let colOverrides = null;
+
+    const existingKeys = new Set(
+      (state.vaultPwItems || []).map((it) => {
+        const d = it.data || {};
+        return `${String(d.title || "").trim().toLowerCase()}|${String(d.username || "").trim().toLowerCase()}|${String(d.url || "").trim().toLowerCase()}`;
+      })
+    );
+
+    const html = `
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="vault-security-banner secure" style="margin-top:0">
+          <span>🛡️</span>
+          <div><strong>100% Local &amp; Zero-Knowledge:</strong> Your CSV/JSON export is parsed right inside your browser, encrypted with <strong>AES-256-GCM</strong>, and sent to SQLite strictly as ciphertext. Supports <strong>Bitwarden (JSON/CSV), 1Password, Apple/iCloud Passwords, Chrome/Edge/Brave, Firefox, LastPass, KeePassXC, Dashlane, Proton Pass</strong> &amp; generic CSV.</div>
+        </div>
+
+        <div id="pwi-dropzone" style="border:2px dashed var(--border);border-radius:11px;padding:18px;text-align:center;cursor:pointer;background:var(--surface-2)">
+          <div style="font-size:20px;margin-bottom:4px">⇪</div>
+          <div id="pwi-drop-lbl" style="font-weight:700;font-size:13px">Drop a password export (.csv or .json) here, or click to browse</div>
+          <div class="muted" style="font-size:11.5px;margin-top:2px">Remember to securely delete the unencrypted export file from your Downloads folder afterward!</div>
+          <input type="file" id="pwi-file-input" accept=".csv,.json,text/csv,application/json" class="hidden" />
+        </div>
+
+        <div class="adv-only">
+          <div class="form-field">
+            <label>Or paste CSV / JSON text directly</label>
+            <textarea id="pwi-paste" rows="4" class="pw-mono" style="font-size:11.5px" placeholder="name,url,username,password,note&#10;GitHub,https://github.com,dylan,my-secret,"></textarea>
+            <div style="margin-top:6px;display:flex;justify-content:flex-end">
+              <button type="button" class="btn btn-ghost btn-sm" id="pwi-parse-paste">Preview Pasted Text</button>
+            </div>
+          </div>
+          <div id="pwi-col-map" class="hidden" style="margin-top:8px"></div>
+        </div>
+
+        <div id="pwi-preview"></div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:8px;border-top:1px solid var(--border-subtle);flex-wrap:wrap">
+          <label style="display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600">
+            <input type="checkbox" id="pwi-skip-dups" checked />
+            Skip duplicate logins already in vault
+          </label>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="btn btn-ghost btn-sm" id="pwi-cancel">Cancel</button>
+            <button type="button" class="btn btn-primary btn-sm" id="pwi-commit" disabled>🔐 Encrypt &amp; Import</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    openModal("⇪ Import Passwords from Other Managers", html, true, { modes: true, defaultMode: "basic" });
+    document.getElementById("pwi-cancel").onclick = closeModal;
+
+    const previewEl = document.getElementById("pwi-preview");
+    const commitBtn = document.getElementById("pwi-commit");
+    const colMapEl = document.getElementById("pwi-col-map");
+    const skipDupsCb = document.getElementById("pwi-skip-dups");
+
+    const rowKey = (r) => `${String(r.title || "").trim().toLowerCase()}|${String(r.username || "").trim().toLowerCase()}|${String(r.url || "").trim().toLowerCase()}`;
+
+    const renderPreview = () => {
+      if (!parsed) {
+        previewEl.innerHTML = "";
+        commitBtn.disabled = true;
+        return;
+      }
+      const skipDups = Boolean(skipDupsCb.checked);
+      let dupCount = 0;
+      let missCount = 0;
+      const toImport = [];
+      parsed.rows.forEach((r) => {
+        const isDup = existingKeys.has(rowKey(r));
+        if (isDup) dupCount++;
+        if (r.missing && r.missing.length) missCount++;
+        if (!(skipDups && isDup)) toImport.push(r);
+      });
+
+      if (parsed.headers && parsed.headers.length && colMapEl) {
+        colMapEl.classList.remove("hidden");
+        const optsHtml = (selectedIdx) =>
+          `<option value="-1" ${selectedIdx < 0 ? "selected" : ""}>(None)</option>` +
+          parsed.headers.map((h, i) => `<option value="${i}" ${selectedIdx === i ? "selected" : ""}>${esc(h || `Column ${i + 1}`)}</option>`).join("");
+        colMapEl.innerHTML = `
+          <div style="font-size:11.5px;font-weight:700;margin-bottom:6px;color:var(--text-secondary)">Column Mapping Override</div>
+          <div class="grid g-3">
+            ${[["title", "Name / Title"], ["url", "Website / URL"], ["username", "Username / Email"], ["password", "Password"], ["notes", "Notes"], ["totp", "2FA / TOTP"]].map(([k, lbl]) => `
+              <div class="form-field"><label>${lbl}</label><select data-pwi-map="${k}">${optsHtml(parsed.mapping[k] ?? -1)}</select></div>
+            `).join("")}
+          </div>`;
+        colMapEl.querySelectorAll("[data-pwi-map]").forEach((sel) => {
+          sel.onchange = () => {
+            colOverrides = { ...(colOverrides || {}) };
+            colOverrides[sel.dataset.pwiMap] = Number(sel.value);
+            try {
+              parsed = VC.parsePasswordImport(rawText, fileName, colOverrides);
+              renderPreview();
+            } catch (err) {
+              toast(err.message, true);
+            }
+          };
+        });
+      }
+
+      commitBtn.disabled = toImport.length === 0;
+      commitBtn.textContent = `🔐 Encrypt & Import ${toImport.length} Login${toImport.length === 1 ? "" : "s"}`;
+
+      previewEl.innerHTML = `
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+          <span class="badge badge-blue">Detected: ${esc(parsed.format)}</span>
+          <span class="badge badge-green">${toImport.length} to import</span>
+          ${dupCount > 0 ? `<span class="badge badge-neutral">${dupCount} duplicate${dupCount === 1 ? "" : "s"}</span>` : ""}
+          ${missCount > 0 ? `<span class="badge badge-amber">⚠ ${missCount} missing info (flagged after import)</span>` : ""}
+        </div>
+        <div class="table-wrap" style="max-height:240px;overflow:auto;border:1px solid var(--border-subtle);border-radius:9px">
+          <table>
+            <thead><tr><th>Name</th><th>Website / App</th><th>Username / Email</th><th>Password</th><th>Status</th></tr></thead>
+            <tbody>
+              ${parsed.rows.slice(0, 60).map((r) => {
+                const isDup = existingKeys.has(rowKey(r));
+                return `<tr style="${isDup && skipDups ? "opacity:0.45" : ""}">
+                  <td>${r.title ? `<strong>${esc(r.title)}</strong>` : `<span style="color:#f5b942">Missing</span>`}</td>
+                  <td class="muted" style="font-size:11.5px;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.url ? esc(r.url) : `<span style="color:#f5b942">Missing</span>`}</td>
+                  <td class="pw-mono" style="font-size:11.5px">${r.username ? esc(r.username) : `<span style="color:#f5b942">Missing</span>`}</td>
+                  <td class="pw-mono" style="font-size:11.5px">${r.password ? "••••••••" : `<span style="color:#f5b942">Missing</span>`}</td>
+                  <td>
+                    ${isDup ? `<span class="badge badge-neutral" style="font-size:10px">Dup</span>` : `<span class="badge badge-green" style="font-size:10px">New</span>`}
+                    ${r.missing && r.missing.length ? `<span class="badge badge-amber" style="font-size:10px;margin-left:3px">Missing ${r.missing.length}</span>` : ""}
+                  </td>
+                </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+        ${parsed.rows.length > 60 ? `<div class="muted" style="font-size:11px;margin-top:4px">Showing first 60 of ${parsed.rows.length} entries.</div>` : ""}
+      `;
+    };
+
+    const loadRaw = (txt, name) => {
+      rawText = txt;
+      fileName = name || "";
+      colOverrides = null;
+      try {
+        parsed = VC.parsePasswordImport(rawText, fileName, null);
+        renderPreview();
+      } catch (err) {
+        parsed = null;
+        previewEl.innerHTML = `<div class="vault-security-banner danger" style="margin-top:0"><span>⚠️</span><div>${esc(err.message)}</div></div>`;
+        commitBtn.disabled = true;
+      }
+    };
+
+    skipDupsCb.onchange = renderPreview;
+
+    const dz = document.getElementById("pwi-dropzone");
+    const fi = document.getElementById("pwi-file-input");
+    const dlbl = document.getElementById("pwi-drop-lbl");
+    const accept = async (file) => {
+      if (!file) return;
+      const content = await file.text();
+      dlbl.textContent = `Loaded: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      loadRaw(content, file.name);
+    };
+    dz.onclick = () => fi.click();
+    fi.onchange = () => accept(fi.files[0]);
+    dz.ondragover = (e) => { e.preventDefault(); dz.style.borderColor = "var(--green)"; };
+    dz.ondragleave = () => { dz.style.borderColor = "var(--border)"; };
+    dz.ondrop = (e) => { e.preventDefault(); dz.style.borderColor = "var(--border)"; accept(e.dataTransfer.files[0]); };
+
+    document.getElementById("pwi-parse-paste").onclick = () => {
+      loadRaw(document.getElementById("pwi-paste").value, "pasted.csv");
+    };
+
+    commitBtn.onclick = async () => {
+      if (!parsed) return;
+      const skipDups = Boolean(skipDupsCb.checked);
+      const batch = parsed.rows.filter((r) => !(skipDups && existingKeys.has(rowKey(r))));
+      if (!batch.length) return;
+      commitBtn.disabled = true;
+      let done = 0;
+      let failed = 0;
+      for (const r of batch) {
+        commitBtn.textContent = `Encrypting ${done + 1}/${batch.length}...`;
+        try {
+          const enc = await VC.encryptJson({
+            title: r.title || "",
+            category: r.category || "other",
+            username: r.username || "",
+            url: r.url || "",
+            password: r.password || "",
+            has_2fa: Boolean(r.has_2fa),
+            notes: r.notes || "",
+          });
+          await api("/api/vault/items", {
+            method: "POST",
+            body: JSON.stringify({ vault_scope: "password", item_kind: "password", iv: enc.iv, ciphertext: enc.ciphertext }),
+          });
+          done++;
+        } catch {
+          failed++;
+        }
+      }
+      closeModal();
+      toast(`Encrypted & imported ${done} login(s)${failed ? ` (${failed} failed)` : ""}! Remember to delete the unencrypted export file.`);
+      state.view = "passwords";
+      renderCurrentView();
+    };
+  }
+
+  function openNoteFolderModal() {
+    const html = `
+      <form id="note-folder-form" class="form-grid">
+        <div class="form-field full">
+          <label>Folder Name *</label>
+          <input name="name" id="nf-name-input" placeholder="e.g. School, Receipts, Ideas" required maxlength="60" />
+        </div>
+        <div class="form-field full">
+          <label>Color</label>
+          <input type="color" name="color" value="#3b82f6" style="height:38px;padding:2px;width:90px" />
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="nf-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Create Folder</button>
+        </div>
+      </form>
+    `;
+    openModal("New Note Folder", html, false);
+    document.getElementById("nf-cancel").onclick = closeModal;
+    setTimeout(() => { const el = document.getElementById("nf-name-input"); if (el) el.focus(); }, 30);
+    document.getElementById("note-folder-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = formToObj(e.target);
+      const name = String(f.name || "").trim();
+      if (!name) return;
+      try {
+        await api("/api/note-folders", { method: "POST", body: JSON.stringify({ name, color: f.color || "#3b82f6" }) });
+        closeModal();
+        toast("Folder created!");
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openGoalContribModal(goal, sign) {
+    const isAdd = sign > 0;
+    const html = `
+      <form id="goal-contrib-form" class="form-grid">
+        <div class="form-field full">
+          <label>${isAdd ? "Amount to Add ($)" : "Amount to Withdraw ($)"}</label>
+          <input type="number" step="0.01" min="0.01" name="amount" id="gc-amt-input" value="25" required />
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="gc-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">${isAdd ? "Add Funds" : "Withdraw"}</button>
+        </div>
+      </form>
+    `;
+    openModal(`${isAdd ? "Add Funds to" : "Withdraw from"} ${goal?.name || "Goal"}`, html, false);
+    document.getElementById("gc-cancel").onclick = closeModal;
+    setTimeout(() => { const el = document.getElementById("gc-amt-input"); if (el) { el.focus(); el.select(); } }, 30);
+    document.getElementById("goal-contrib-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = formToObj(e.target);
+      const amt = Math.abs(parseFloat(f.amount));
+      if (!amt || isNaN(amt)) return;
+      try {
+        await api(`/api/goals/${goal.id}/contribute`, { method: "PUT", body: JSON.stringify({ amount: sign * amt }) });
+        closeModal();
+        toast(isAdd ? `Added ${money(amt)} to goal!` : `Withdrew ${money(amt)} from goal`);
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
   function rerenderCalendarCached() {
     if (state.lastData.calendar) {
       document.getElementById("content").innerHTML = V.renderCalendar(state.lastData.calendar, state);
@@ -6318,6 +6675,7 @@
     "[data-cal-kind]",
     "[data-cal-preset]",
     "[data-cal-hide-empty]",
+    "[data-vault-tab]",
     "[data-vault-filter]",
     "[data-view-vault-item]",
     "[data-edit-vault-item]",
@@ -6575,6 +6933,7 @@
       else if (a === "add-cal-feed") { state.view = "calendar"; state.calTab = "feeds"; renderCurrentView(); }
       else if (a === "add-vault-item") openVaultItemModal(null);
       else if (a === "add-password") openPasswordModal(null);
+      else if (a === "import-passwords") openPasswordImportModal();
       else if (a === "pw-generator") openPasswordGeneratorModal();
       else if (a === "vault-settings") openVaultSettingsModal();
       else if (a === "vault-lock") vaultLockNow(true);
@@ -6598,11 +6957,7 @@
         state.activeNoteId = res.id;
         renderCurrentView();
       } else if (a === "add-note-folder") {
-        const name = prompt("New folder name:");
-        if (!name || !name.trim()) return;
-        await api("/api/note-folders", { method: "POST", body: JSON.stringify({ name: name.trim(), color: "#3b82f6" }) });
-        toast("Folder created!");
-        renderCurrentView();
+        openNoteFolderModal();
       }
       else if (a === "add-holding") openHoldingModal();
       else if (a === "log-price-snapshot") openPriceSnapshotModal();
@@ -6859,6 +7214,13 @@
     }
 
     // Calendar Summary actions
+    const vTabBtn = e.target.closest("[data-vault-tab]");
+    if (vTabBtn) {
+      vaultTouchTimer();
+      state.vaultTab = vTabBtn.dataset.vaultTab;
+      rerenderVaultCached();
+      return;
+    }
     const vFilter = e.target.closest("[data-vault-filter]");
     if (vFilter) {
       vaultTouchTimer();
@@ -7178,13 +7540,7 @@
       const gid = contribGoal.dataset.contribGoal;
       const sign = Number(contribGoal.dataset.contribSign || 1);
       const goal = (state.lastData.goals?.goals || []).find((x) => String(x.id) === gid);
-      const raw = prompt(sign > 0 ? `Add funds to "${goal?.name || "Goal"}" ($):` : `Withdraw from "${goal?.name || "Goal"}" ($):`, "25");
-      if (!raw) return;
-      const amt = Math.abs(parseFloat(raw));
-      if (!amt || isNaN(amt)) return;
-      await api(`/api/goals/${gid}/contribute`, { method: "PUT", body: JSON.stringify({ amount: sign * amt }) });
-      toast(sign > 0 ? `Added ${V.money(amt)} to goal!` : `Withdrew ${V.money(amt)} from goal`);
-      renderCurrentView();
+      if (goal) openGoalContribModal(goal, sign);
       return;
     }
 

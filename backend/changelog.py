@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "1.22.1",
+        "date": "2026-12-19",
+        "title": "Password Importer, Missing-Field Warnings, Safe & Vault Settings + Modal Bug Fixes",
+        "highlights": [
+            "Fixed 'Button error: esc is not defined' when opening Add/Edit Login, Add/Edit Safe Item, View Item, and Vault Settings modals (and qualified money()).",
+            "Fixed 'Button error: prompt() is not supported' when creating a new folder in Notes (and replaced Goal Add/Withdraw prompt() dialogs with clean in-app modals that work in Electron).",
+            "Added a zero-knowledge Password Manager Importer supporting Bitwarden (JSON/CSV), 1Password, Apple/iCloud Passwords, Chrome/Edge/Brave, Firefox, LastPass, KeePassXC, Dashlane, Proton Pass, and generic CSV with auto-detection, duplicate flagging, and manual column mapping — parsed and encrypted entirely in RAM before saving.",
+            "Added missing-field detection on Passwords marking entries missing Name, Username/Email, Password, or Website/App with amber badges, a Missing Info KPI counter, and a one-click Missing Info filter pill.",
+            "Added Safe & Vault Settings in two convenient spots: inside Safe & Vault (Safe | Settings subtabs) and inside Settings → Safe & Vault (auto-lock timer, clipboard clear delay, warranty expiry warning window, hint, passphrase re-keying, encrypted backup export, and wipe).",
+        ],
+    },
+    {
         "version": "1.22.0",
         "date": "2026-12-19",
         "title": "Zero-Knowledge Safe & Vault (Encrypted PDFs, Warranties, Secure Notes) & Password Manager",

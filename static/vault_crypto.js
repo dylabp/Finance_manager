@@ -339,6 +339,190 @@
     return { level: "weak", label: "Weak", entropy, pct: 26 };
   }
 
+  /* ---------- Password Manager Importer (100% Client-Side in RAM) ---------- */
+  function getMissingLoginFields(d) {
+    const obj = d || {};
+    const miss = [];
+    if (!String(obj.title || "").trim()) miss.push("Name");
+    if (!String(obj.username || "").trim()) miss.push("Username/Email");
+    if (!String(obj.password || "").trim()) miss.push("Password");
+    if (!String(obj.url || "").trim()) miss.push("Website/App");
+    return miss;
+  }
+
+  function guessLoginCategory(title, url, group) {
+    const txt = `${title || ""} ${url || ""} ${group || ""}`.toLowerCase();
+    if (/bank|credit|chase|citi|amex|capitalone|wells|discover|bhfcu|paypal|venmo|cashapp|robinhood|fidelity|vanguard|schwab|coinbase|stripe|irs|tax|loan|nelnet|sofi/.test(txt)) return "finance";
+    if (/gmail|google|icloud|apple|outlook|microsoft|proton|yahoo|dropbox|drive|onedrive|mail|email/.test(txt)) return "email";
+    if (/amazon|ebay|walmart|target|bestbuy|etsy|shopify|costco|newegg|steam|nike|shop|store/.test(txt)) return "shopping";
+    if (/canvas|blackboard|edu|school|university|college|github|gitlab|slack|zoom|notion|linkedin|workday|adp|indeed|office/.test(txt)) return "school_work";
+    if (/discord|reddit|twitter|x\.com|instagram|facebook|tiktok|snapchat|twitch|youtube|spotify|netflix|hulu|xbox|playstation|nintendo|riot|epic/.test(txt)) return "social";
+    return "other";
+  }
+
+  function hostFromUrl(u) {
+    const s = String(u || "").trim();
+    if (!s) return "";
+    try {
+      const parsed = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`);
+      return parsed.hostname.replace(/^www\./i, "");
+    } catch {
+      return "";
+    }
+  }
+
+  function parseCsvRows(text) {
+    const clean = String(text || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    const rows = [];
+    let row = [];
+    let field = "";
+    let inQuotes = false;
+    for (let i = 0; i < clean.length; i++) {
+      const ch = clean[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (clean[i + 1] === '"') { field += '"'; i++; }
+          else inQuotes = false;
+        } else {
+          field += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ",") {
+        row.push(field);
+        field = "";
+      } else if (ch === "\n") {
+        row.push(field);
+        if (row.some((c) => c.trim() !== "")) rows.push(row);
+        row = [];
+        field = "";
+      } else {
+        field += ch;
+      }
+    }
+    row.push(field);
+    if (row.some((c) => c.trim() !== "")) rows.push(row);
+    return rows;
+  }
+
+  function parsePasswordImport(rawText, fileName = "", colOverrides = null) {
+    const txt = String(rawText || "").replace(/^\uFEFF/, "").trim();
+    if (!txt) throw new Error("Import file or pasted text is empty.");
+
+    // JSON formats (Bitwarden JSON)
+    if (txt.startsWith("{") || txt.startsWith("[") || /\.json$/i.test(fileName)) {
+      let data;
+      try { data = JSON.parse(txt); } catch { throw new Error("Invalid JSON file."); }
+      const rawItems = Array.isArray(data) ? data : (data.items || data.logins || []);
+      if (!Array.isArray(rawItems) || !rawItems.length) {
+        throw new Error("No login items found in JSON export.");
+      }
+      const rows = [];
+      for (const it of rawItems) {
+        // Bitwarden type 1 = Login (skip notes/cards/identities unless they have login object)
+        const login = it.login || it;
+        if (it.type !== undefined && Number(it.type) !== 1 && !it.login) continue;
+        const url = (login.uris && login.uris[0] && login.uris[0].uri) || login.url || login.uri || "";
+        const title = String(it.name || it.title || hostFromUrl(url) || "").trim();
+        const username = String(login.username || it.username || login.email || "").trim();
+        const password = String(login.password || it.password || "");
+        const has2fa = Boolean(login.totp || it.totp || it.otp || it.has_2fa);
+        const notes = String(it.notes || it.note || "").trim();
+        const entry = {
+          title,
+          url: String(url || "").trim(),
+          username,
+          password,
+          category: guessLoginCategory(title, url, it.folder || it.category || ""),
+          has_2fa: has2fa,
+          notes,
+        };
+        entry.missing = getMissingLoginFields(entry);
+        rows.push(entry);
+      }
+      return { format: Array.isArray(data) ? "Generic JSON" : "Bitwarden JSON", headers: [], mapping: {}, rows };
+    }
+
+    // CSV formats
+    const grid = parseCsvRows(txt);
+    if (grid.length < 2) throw new Error("CSV needs a header row and at least one login row.");
+    const headers = grid[0].map((h) => String(h || "").trim());
+    const hLow = headers.map((h) => h.toLowerCase());
+
+    const findCol = (candidates, exclude = []) => {
+      for (const c of candidates) {
+        const idx = hLow.findIndex((h, i) => !exclude.includes(i) && h === c);
+        if (idx >= 0) return idx;
+      }
+      for (const c of candidates) {
+        const idx = hLow.findIndex((h, i) => !exclude.includes(i) && h.includes(c));
+        if (idx >= 0) return idx;
+      }
+      return -1;
+    };
+
+    // Detect popular password manager CSV fingerprints
+    const has = (name) => hLow.includes(name);
+    let format = "Generic CSV";
+    if (has("login_uri") && has("login_username")) format = "Bitwarden CSV";
+    else if (has("otpauth") && has("title") && has("url")) format = "Apple / 1Password CSV";
+    else if (has("httprealm") && has("formactionorigin")) format = "Firefox CSV";
+    else if (has("grouping") && has("extra") && has("fav")) format = "LastPass CSV";
+    else if (has("group") && has("title") && has("username") && has("url")) format = "KeePass / KeePassXC CSV";
+    else if (has("username2") && has("note")) format = "Dashlane CSV";
+    else if (has("name") && has("email") && has("username") && has("totp")) format = "Proton Pass CSV";
+    else if (has("name") && has("url") && has("username") && has("password")) format = "Chrome / Edge / Brave CSV";
+
+    const usernameIdx = findCol(["login_username", "username", "email", "login", "user", "userid", "username2"]);
+    const passwordIdx = findCol(["login_password", "password", "pass", "pwd", "secret"], [usernameIdx]);
+    const urlIdx = findCol(["login_uri", "url", "uri", "website", "web address", "hostname", "origin", "link"], [usernameIdx, passwordIdx]);
+    const autoMap = {
+      title: findCol(["name", "title", "site", "service", "website name", "account", "label"], [usernameIdx, passwordIdx, urlIdx]),
+      url: urlIdx,
+      username: usernameIdx,
+      password: passwordIdx,
+      notes: findCol(["notes", "note", "extra", "comments", "comment", "description"], [usernameIdx, passwordIdx, urlIdx]),
+      totp: findCol(["login_totp", "totp", "otpauth", "otp", "2fa"], [usernameIdx, passwordIdx, urlIdx]),
+      group: findCol(["folder", "grouping", "group", "category", "vault", "tags"], [usernameIdx, passwordIdx, urlIdx]),
+    };
+
+    const mapping = { ...autoMap };
+    if (colOverrides && typeof colOverrides === "object") {
+      Object.keys(colOverrides).forEach((k) => {
+        const v = Number(colOverrides[k]);
+        if (!Number.isNaN(v)) mapping[k] = v;
+      });
+    }
+
+    const pick = (r, idx) => (idx >= 0 && idx < r.length ? String(r[idx] || "").trim() : "");
+    const rows = [];
+    for (let i = 1; i < grid.length; i++) {
+      const r = grid[i];
+      if (!r.some((c) => String(c || "").trim() !== "")) continue;
+      const url = pick(r, mapping.url);
+      let title = pick(r, mapping.title);
+      const username = pick(r, mapping.username);
+      const password = mapping.password >= 0 && mapping.password < r.length ? String(r[mapping.password] || "") : "";
+      const notes = pick(r, mapping.notes);
+      const totp = pick(r, mapping.totp);
+      const group = pick(r, mapping.group);
+      // Do NOT auto-fill title if user wants missing-name warnings to be accurate; keep blank if missing!
+      if (format === "Firefox CSV" && !title && url) title = hostFromUrl(url);
+      const entry = {
+        title,
+        url,
+        username,
+        password,
+        category: guessLoginCategory(title, url, group),
+        has_2fa: Boolean(totp),
+        notes,
+      };
+      entry.missing = getMissingLoginFields(entry);
+      rows.push(entry);
+    }
+    return { format, headers, mapping, rows };
+  }
+
   window.PulseVaultCrypto = {
     DEFAULT_ITERATIONS,
     isSupported,
@@ -356,5 +540,8 @@
     applyRekeyedKey,
     generatePassword,
     scorePassword,
+    getMissingLoginFields,
+    parseCsvRows,
+    parsePasswordImport,
   };
 })();
