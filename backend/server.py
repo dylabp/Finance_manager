@@ -69,7 +69,7 @@ from .garmin import connect_garmin, disconnect_garmin, get_garmin_status, sync_g
 from .gps import parse_gps_file
 from .importer import commit_import, preview_import
 from .auto_backup import delete_backup_file, list_backups, read_backup_payload, resolve_backup_file, run_auto_backup
-from .git_updater import checkout_commit, get_git_status, pull_latest, switch_branch
+from .git_updater import checkout_commit, get_git_status, pull_latest, reset_local_code, switch_branch
 from .prices import record_price_snapshot, refresh_daily_prices, sync_investment_account_balances
 from .shortcuts import create_desktop_shortcut
 from .stride_import import commit_stride_import, preview_stride_import
@@ -848,23 +848,30 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_error(str(exc), 400)
                     return
 
+                if path == "/api/updates/git-clean":
+                    try:
+                        self._send_json(reset_local_code())
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
                 if path == "/api/updates/git-pull":
                     try:
-                        self._send_json(pull_latest(branch=body.get("branch")))
+                        self._send_json(pull_latest(branch=body.get("branch"), force_clean=bool(body.get("force_clean"))))
                     except Exception as exc:
                         self._send_error(str(exc), 400)
                     return
 
                 if path == "/api/updates/git-switch":
                     try:
-                        self._send_json(switch_branch(body.get("branch") or "", allow_beta=bool(body.get("allow_beta"))))
+                        self._send_json(switch_branch(body.get("branch") or "", allow_beta=bool(body.get("allow_beta")), force_clean=bool(body.get("force_clean"))))
                     except Exception as exc:
                         self._send_error(str(exc), 400)
                     return
 
                 if path == "/api/updates/git-checkout":
                     try:
-                        self._send_json(checkout_commit(body.get("sha") or ""))
+                        self._send_json(checkout_commit(body.get("sha") or "", force_clean=bool(body.get("force_clean"))))
                     except Exception as exc:
                         self._send_error(str(exc), 400)
                     return

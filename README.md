@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `Beta 1.23.D` (`1.23.D-beta`, Database Schema `v16`, `Beta` branch)
+**Current Version:** `Beta 1.23.DA` (`1.23.DA-beta`, Database Schema `v16`, `Beta` branch)
 
 A modern, local-first **Personal Life Hub** covering finance, work, taxes, school, vehicles, upkeep, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, and an interactive calendar — built for **Linux** and **Windows** with **zero external dependencies** (Python stdlib + SQLite + HTML/CSS/Canvas + zero-npm system Electron wrapper).
 

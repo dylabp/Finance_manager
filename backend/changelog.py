@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "1.23.DA-beta",
+        "date": "2026-12-20",
+        "title": "[BETA] Fix False 'Uncommitted Local Edits' & Commit History Ordering",
+        "highlights": [
+            "Fixed false 'Uncommitted local edits detected' warnings caused by copying/unzipping files over a git clone: git checks now ignore file-mode (chmod) flips, CRLF/LF differences, data/, and __pycache__/.",
+            "Added a 1-click '🔄 Reset Local Code & Keep data/' button inside the dirty banner (and force_clean option during Update / Switch Branch / Rollback) with automatic safety backup before resetting.",
+            "Updated commit history ordering to --date-order so latest remote commits on main and Beta always appear clearly at the top.",
+        ],
+    },
+    {
         "version": "1.23.D-beta",
         "date": "2026-12-20",
         "title": "[BETA] Dedicated Updates & Backups Settings Tabs + GitHub Sync & Auto-Backup",

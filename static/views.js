@@ -2042,7 +2042,7 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Data</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.D-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.DA-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
         </div>
       </div>
 
@@ -2164,7 +2164,13 @@ window.PulseViews = (function () {
               : `
                 ${g.is_beta ? `<div class="vault-security-banner warn" style="margin-top:0;margin-bottom:12px"><span>⚠️</span><div><strong>You are on the unstable <code>Beta</code> branch.</strong> Features here may change or have bugs. Switch to <strong><code>main</code></strong> anytime for the stable release.</div></div>` : ""}
                 ${g.detached ? `<div class="vault-security-banner warn" style="margin-top:0;margin-bottom:12px"><span>⏪</span><div><strong>Backtracked (Detached HEAD at <code>${esc(g.head_short)}</code>).</strong> You're running an older commit. Click <strong>Return to Latest main</strong> or <strong>Beta</strong> below to jump back up!</div></div>` : ""}
-                ${g.dirty ? `<div class="vault-security-banner danger" style="margin-top:0;margin-bottom:12px"><span>⚠️</span><div><strong>Uncommitted local edits detected:</strong> ${esc((g.dirty_files || []).slice(0, 4).join(", "))}. Updates/branch switches are paused safely so your edits won't be overwritten.</div></div>` : ""}
+                ${g.dirty ? `<div class="vault-security-banner danger" style="margin-top:0;margin-bottom:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+                  <div style="display:flex;gap:10px;align-items:flex-start;flex:1;min-width:240px">
+                    <span>⚠️</span>
+                    <div><strong>Uncommitted local code edits detected:</strong> ${esc((g.dirty_files || []).slice(0, 4).join(", "))}${(g.dirty_files || []).length > 4 ? ` (+${g.dirty_files.length - 4} more)` : ""}. Copying/unzipping files over a git clone can trigger this even if the code matches! Your <code>data/</code> folder is gitignored and safe.</div>
+                  </div>
+                  <button type="button" class="btn btn-danger btn-sm" id="btn-git-clean">🔄 Reset Local Code &amp; Keep data/</button>
+                </div>` : ""}
                 ${g.fetch_error ? `<div class="vault-security-banner danger" style="margin-top:0;margin-bottom:12px"><span>⚠️</span><div>Fetch error: ${esc(g.fetch_error)}</div></div>` : ""}
 
                 <div class="grid g-2 mb-16">
@@ -2900,7 +2906,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.D-beta")} (schema v${esc(diag.schema_version || 16)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.DA-beta")} (schema v${esc(diag.schema_version || 16)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>

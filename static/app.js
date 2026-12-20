@@ -98,7 +98,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger update from v1.0.0 to Beta 1.23.D"],
+    changelog: ["Changelog", () => "Every LifeLedger update from v1.0.0 to Beta 1.23.DA"],
   };
 
   async function api(url, opts = {}) {
@@ -5507,14 +5507,34 @@
       };
     }
 
+    const gitCleanBtn = document.getElementById("btn-git-clean");
+    if (gitCleanBtn) {
+      gitCleanBtn.onclick = async () => {
+        if (!confirm("Reset local tracked code files to match git HEAD?\n\nThis clears false 'uncommitted edits' warnings caused by copying files over a git clone. Your data/ folder and database will NOT be touched, and an automatic safety backup runs first.")) return;
+        gitCleanBtn.disabled = true;
+        gitCleanBtn.textContent = "Resetting...";
+        try {
+          const res = await api("/api/updates/git-clean", { method: "POST", body: "{}" });
+          toast(res.message || "Local code reset cleanly!");
+          state.lastData.gitStatus = await api("/api/updates/git-status?fetch=1");
+          rerenderSettingsCached();
+        } catch (err) {
+          toast(err.message, true);
+          gitCleanBtn.disabled = false;
+          gitCleanBtn.textContent = "🔄 Reset Local Code & Keep data/";
+        }
+      };
+    }
+
     document.querySelectorAll("[data-git-pull]").forEach((btn) => {
       btn.onclick = async () => {
         const br = btn.dataset.gitPull;
-        if (!confirm(`Update "${br}" to the latest commit from GitHub?\n\nAn automatic safety backup will be saved first. Your data/ folder will NOT be touched.`)) return;
+        const isDirty = Boolean(state.lastData.gitStatus && state.lastData.gitStatus.dirty);
+        if (!confirm(`Update "${br}" to the latest commit from GitHub?\n\n${isDirty ? "Local code differences detected — they will be reset to match GitHub.\n" : ""}An automatic safety backup will be saved first. Your data/ folder will NOT be touched.`)) return;
         btn.disabled = true;
         btn.textContent = "Updating...";
         try {
-          const res = await api("/api/updates/git-pull", { method: "POST", body: JSON.stringify({ branch: br }) });
+          const res = await api("/api/updates/git-pull", { method: "POST", body: JSON.stringify({ branch: br, force_clean: isDirty }) });
           toast(res.message || "Updated!");
           state.lastData.gitStatus = await api("/api/updates/git-status");
           rerenderSettingsCached();
@@ -5530,14 +5550,15 @@
     document.querySelectorAll("[data-git-switch]").forEach((btn) => {
       btn.onclick = async () => {
         const br = btn.dataset.gitSwitch;
+        const isDirty = Boolean(state.lastData.gitStatus && state.lastData.gitStatus.dirty);
         const msg = br === "Beta"
-          ? "⚠️ UNSTABLE BETA WARNING\n\nYou are switching to the Beta branch, which may contain unfinished features or bugs.\n\nAn automatic backup will be saved first and your data/ folder stays untouched. Switch to Beta?"
-          : "Switch to the stable \"main\" branch?\n\nAn automatic backup will be saved first and your data/ folder stays untouched.";
+          ? `⚠️ UNSTABLE BETA WARNING\n\nYou are switching to the Beta branch, which may contain unfinished features or bugs.\n\n${isDirty ? "Local code differences detected — they will be reset cleanly.\n" : ""}An automatic backup will be saved first and your data/ folder stays untouched. Switch to Beta?`
+          : `Switch to the stable "main" branch?\n\n${isDirty ? "Local code differences detected — they will be reset cleanly.\n" : ""}An automatic backup will be saved first and your data/ folder stays untouched.`;
         if (!confirm(msg)) return;
         btn.disabled = true;
         btn.textContent = `Switching to ${br}...`;
         try {
-          const res = await api("/api/updates/git-switch", { method: "POST", body: JSON.stringify({ branch: br, allow_beta: br === "Beta" }) });
+          const res = await api("/api/updates/git-switch", { method: "POST", body: JSON.stringify({ branch: br, allow_beta: br === "Beta", force_clean: isDirty }) });
           toast(res.message || `Switched to ${br}`);
           state.lastData.gitStatus = await api("/api/updates/git-status");
           rerenderSettingsCached();
@@ -5554,11 +5575,12 @@
       btn.onclick = async () => {
         const sha = btn.dataset.gitRollback;
         const shortSha = btn.dataset.gitShort || sha.slice(0, 7);
-        if (!confirm(`Backtrack app code to commit ${shortSha}?\n\nAn automatic safety backup will be saved first and your data/ folder stays untouched.`)) return;
+        const isDirty = Boolean(state.lastData.gitStatus && state.lastData.gitStatus.dirty);
+        if (!confirm(`Backtrack app code to commit ${shortSha}?\n\n${isDirty ? "Local code differences detected — they will be reset cleanly.\n" : ""}An automatic safety backup will be saved first and your data/ folder stays untouched.`)) return;
         btn.disabled = true;
         btn.textContent = "Rolling back...";
         try {
-          const res = await api("/api/updates/git-checkout", { method: "POST", body: JSON.stringify({ sha }) });
+          const res = await api("/api/updates/git-checkout", { method: "POST", body: JSON.stringify({ sha, force_clean: isDirty }) });
           toast(res.message || `Backtracked to ${shortSha}`);
           state.lastData.gitStatus = await api("/api/updates/git-status");
           rerenderSettingsCached();

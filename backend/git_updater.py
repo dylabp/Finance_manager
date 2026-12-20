@@ -23,12 +23,43 @@ SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 
 def _git(args: list[str], timeout: int = 20) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["git", *args],
+        ["git", "-c", "core.fileMode=false", *args],
         cwd=str(PROJECT_ROOT),
         capture_output=True,
         text=True,
         timeout=timeout,
     )
+
+
+def _dirty_code_files() -> list[str]:
+    """Return tracked files with real content diffs (ignoring fileMode flips & CRLF/LF)."""
+    res = _git(["diff", "--ignore-cr-at-eol", "--name-only"])
+    staged = _git(["diff", "--cached", "--ignore-cr-at-eol", "--name-only"])
+    names = set()
+    for out in (res.stdout or "", staged.stdout or ""):
+        for ln in out.splitlines():
+            p = ln.strip()
+            if not p:
+                continue
+            if p.startswith("data/") or "__pycache__" in p or p.endswith((".pyc", ".db", ".log")):
+                continue
+            names.add(p)
+    return sorted(names)
+
+
+def _prepare_clean_worktree(force_clean: bool) -> None:
+    dirty = _dirty_code_files()
+    if not dirty:
+        return
+    if not force_clean:
+        sample = ", ".join(dirty[:4])
+        more = f" (+{len(dirty) - 4} more)" if len(dirty) > 4 else ""
+        raise RuntimeError(
+            f"Uncommitted local edits detected ({sample}{more}). "
+            "Use 'Reset Local Code & Keep data/' or confirm Force Sync to overwrite local code files (your data/ stays safe)."
+        )
+    # Only resets tracked code files — gitignored data/ is never touched
+    _git(["reset", "--hard", "HEAD"])
 
 
 def _is_git_repo() -> bool:
@@ -76,9 +107,8 @@ def get_git_status(fetch: bool = False, limit: int = 35) -> dict[str, Any]:
     detached = branch_out == ""
     cur_branch = "HEAD (detached)" if detached else branch_out
 
-    # Tracked dirty files only (untracked / ignored data/ doesn't block updates)
-    st_out = (_git(["status", "--porcelain", "--untracked-files=no"]).stdout or "").strip()
-    dirty_files = [ln.strip() for ln in st_out.splitlines() if ln.strip()]
+    # Tracked dirty files only (ignores fileMode flips, CRLF/LF, and gitignored data/)
+    dirty_files = _dirty_code_files()
 
     # Remote branch tips & ahead/behind
     branch_info: dict[str, dict[str, Any]] = {}
@@ -105,8 +135,8 @@ def get_git_status(fetch: bool = False, limit: int = 35) -> dict[str, Any]:
         else:
             branch_info[br] = {"exists": False}
 
-    # Commit history (HEAD + origin/main + origin/Beta deduplicated, newest first)
-    log_res = _git(["log", f"-n{max(10, min(60, limit))}", "--format=%H|%h|%ci|%an|%s|%D", "HEAD", "--remotes=origin"])
+    # Commit history (HEAD + origin/main + origin/Beta deduplicated, date-ordered newest first)
+    log_res = _git(["log", "--date-order", f"-n{max(10, min(60, limit))}", "--format=%H|%h|%ci|%an|%s|%D", "HEAD", "--remotes=origin"])
     commits: list[dict[str, Any]] = []
     if log_res.returncode == 0:
         seen: set[str] = set()
@@ -147,7 +177,24 @@ def get_git_status(fetch: bool = False, limit: int = 35) -> dict[str, Any]:
     }
 
 
-def switch_branch(branch: str, allow_beta: bool = False) -> dict[str, Any]:
+def reset_local_code() -> dict[str, Any]:
+    """Safely discard local tracked code edits (never touches gitignored data/)."""
+    if not shutil.which("git") or not _is_git_repo():
+        raise RuntimeError("Git repository is not available in this folder.")
+    backup_file = _safe_backup("pre-code-reset")
+    res = _git(["reset", "--hard", "HEAD"])
+    if res.returncode != 0:
+        raise RuntimeError((res.stderr or res.stdout or "Reset failed.").strip())
+    short = (_git(["rev-parse", "--short", "HEAD"]).stdout or "").strip()
+    return {
+        "ok": True,
+        "head_short": short,
+        "backup_file": backup_file,
+        "message": f"Local tracked code reset cleanly to {short}. Your data/ folder was NOT touched.",
+    }
+
+
+def switch_branch(branch: str, allow_beta: bool = False, force_clean: bool = False) -> dict[str, Any]:
     br = (branch or "").strip()
     if br not in ALLOWED_BRANCHES:
         raise ValueError(f"Unsupported branch '{br}'. Choose 'main' or 'Beta'.")
@@ -156,11 +203,8 @@ def switch_branch(branch: str, allow_beta: bool = False) -> dict[str, Any]:
     if not shutil.which("git") or not _is_git_repo():
         raise RuntimeError("Git repository is not available in this folder.")
 
-    st = _git(["status", "--porcelain", "--untracked-files=no"])
-    if st.stdout.strip():
-        raise RuntimeError("Uncommitted local changes detected. Commit or stash them before switching branches.")
-
     backup_file = _safe_backup(f"pre-switch-{br.lower()}")
+    _prepare_clean_worktree(force_clean=force_clean)
     _git(["fetch", "origin", "--prune"], timeout=25)
 
     # Prefer tracking origin/<br> cleanly
@@ -182,13 +226,9 @@ def switch_branch(branch: str, allow_beta: bool = False) -> dict[str, Any]:
     }
 
 
-def pull_latest(branch: str | None = None) -> dict[str, Any]:
+def pull_latest(branch: str | None = None, force_clean: bool = False) -> dict[str, Any]:
     if not shutil.which("git") or not _is_git_repo():
         raise RuntimeError("Git repository is not available in this folder.")
-
-    st = _git(["status", "--porcelain", "--untracked-files=no"])
-    if st.stdout.strip():
-        raise RuntimeError("Uncommitted local changes detected. Commit or stash them before updating.")
 
     fr = _git(["fetch", "origin", "--prune"], timeout=25)
     if fr.returncode != 0:
@@ -202,6 +242,7 @@ def pull_latest(branch: str | None = None) -> dict[str, Any]:
         raise ValueError(f"Unsupported branch '{target}'.")
 
     backup_file = _safe_backup("pre-update")
+    _prepare_clean_worktree(force_clean=force_clean)
     chk = _git(["checkout", target])
     if chk.returncode != 0:
         chk = _git(["checkout", "-B", target, f"origin/{target}"])
@@ -223,18 +264,15 @@ def pull_latest(branch: str | None = None) -> dict[str, Any]:
     }
 
 
-def checkout_commit(sha: str) -> dict[str, Any]:
+def checkout_commit(sha: str, force_clean: bool = False) -> dict[str, Any]:
     s = (sha or "").strip()
     if not SHA_RE.match(s):
         raise ValueError("Invalid commit hash.")
     if not shutil.which("git") or not _is_git_repo():
         raise RuntimeError("Git repository is not available in this folder.")
 
-    st = _git(["status", "--porcelain", "--untracked-files=no"])
-    if st.stdout.strip():
-        raise RuntimeError("Uncommitted local changes detected. Commit or stash them before backtracking.")
-
     backup_file = _safe_backup("pre-rollback")
+    _prepare_clean_worktree(force_clean=force_clean)
     res = _git(["checkout", "--detach", s])
     if res.returncode != 0:
         raise RuntimeError((res.stderr or res.stdout or "Failed to checkout commit.").strip())
