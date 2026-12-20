@@ -4131,7 +4131,8 @@ def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
                 if m["status"] in ("overdue", "due_soon"):
                     sub = f"{v['name']} • {m['status'].replace('_', ' ').title()}"
                     due_d = m.get("next_due_date") or today_s
-                    _ext("vehicles", str(m["id"]), f"{v['name']}: {m['title']}", due_d, "", sub, "#f59e0b", "🚗", 3 if m["status"] == "overdue" else 2, "vehicles")
+                    m_label = m.get("name") or m.get("title") or "Maintenance"
+                    _ext("vehicles", str(m["id"]), f"{v['name']}: {m_label}", due_d, "", sub, "#f59e0b", "🚗", 3 if m["status"] == "overdue" else 2, "vehicles")
 
     # 6. Work Shifts (next 14 days)
     if "work_schedule" not in disabled:

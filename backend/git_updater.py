@@ -47,9 +47,21 @@ def _dirty_code_files() -> list[str]:
     return sorted(names)
 
 
+def _clear_pycache() -> None:
+    """Remove generated __pycache__ folders so older commits that tracked .pyc files never block checkout."""
+    for p in list(PROJECT_ROOT.rglob("__pycache__")):
+        if ".git" in p.parts or "data" in p.parts:
+            continue
+        try:
+            shutil.rmtree(p)
+        except OSError:
+            pass
+
+
 def _prepare_clean_worktree(force_clean: bool) -> None:
     dirty = _dirty_code_files()
     if not dirty:
+        _clear_pycache()
         return
     if not force_clean:
         sample = ", ".join(dirty[:4])
@@ -59,6 +71,7 @@ def _prepare_clean_worktree(force_clean: bool) -> None:
             "Use 'Reset Local Code & Keep data/' or confirm Force Sync to overwrite local code files (your data/ stays safe)."
         )
     # Only resets tracked code files — gitignored data/ is never touched
+    _clear_pycache()
     _git(["reset", "--hard", "HEAD"])
 
 
@@ -206,11 +219,15 @@ def switch_branch(branch: str, allow_beta: bool = False, force_clean: bool = Fal
     backup_file = _safe_backup(f"pre-switch-{br.lower()}")
     _prepare_clean_worktree(force_clean=force_clean)
     _git(["fetch", "origin", "--prune"], timeout=25)
+    _clear_pycache()
 
     # Prefer tracking origin/<br> cleanly
     chk = _git(["checkout", br])
     if chk.returncode != 0:
         chk = _git(["checkout", "-B", br, f"origin/{br}"])
+    if chk.returncode != 0:
+        # Retry once clearing regenerated .pyc conflicts if any remained
+        chk = _git(["checkout", "--force", br])
     if chk.returncode != 0:
         raise RuntimeError((chk.stderr or chk.stdout or f"Failed to switch to {br}").strip())
 
@@ -273,7 +290,11 @@ def checkout_commit(sha: str, force_clean: bool = False) -> dict[str, Any]:
 
     backup_file = _safe_backup("pre-rollback")
     _prepare_clean_worktree(force_clean=force_clean)
+    _clear_pycache()
     res = _git(["checkout", "--detach", s])
+    if res.returncode != 0:
+        # Older commits tracked __pycache__/*.pyc — safe to force after _prepare_clean_worktree verified real code is clean
+        res = _git(["checkout", "--force", "--detach", s])
     if res.returncode != 0:
         raise RuntimeError((res.stderr or res.stdout or "Failed to checkout commit.").strip())
 
