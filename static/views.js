@@ -465,8 +465,9 @@ window.PulseViews = (function () {
                           <td class="muted">${esc(t.type)}</td>
                           <td><span class="badge ${t.source.includes("import") ? "badge-blue" : t.source === "spark" ? "badge-amber" : t.source === "paystub" ? "badge-purple" : "badge-neutral"}">${esc(t.source)}</span></td>
                           <td class="right num ${isIn ? "pos" : ""}" style="font-weight:700">${isIn ? "+" : "-"}${money(t.amount)}</td>
-                          <td class="right" style="white-space:nowrap">
-                            <button class="link-btn" data-edit-tx="${t.id}">Edit</button>
+          <td class="right" style="white-space:nowrap">
+            <button type="button" class="icon-pick-btn" data-pick-icon="transactions:${t.id}" data-cur-icon="${esc(t.icon || "")}" title="Change icon" style="margin-right:4px">${formatIcon(t.icon, "⇄")}</button>
+            <button class="link-btn" data-edit-tx="${t.id}">Edit</button>
                             <span class="muted"> · </span>
                             <button class="link-btn danger" data-del-tx="${t.id}">Del</button>
                           </td>
@@ -941,6 +942,7 @@ window.PulseViews = (function () {
           <div style="text-align:right">
             <div class="num ${a.is_liability && a.balance > 0 ? "neg" : ""}" style="font-size:18px;font-weight:700">${a.is_liability ? (a.balance > 0 ? "-" : "") : ""}${money(a.balance)}</div>
             <div style="margin-top:4px;display:flex;gap:8px;justify-content:flex-end;align-items:center">
+              <button type="button" class="icon-pick-btn" data-pick-icon="accounts:${a.id}" data-cur-icon="${esc(a.icon || "")}" title="Change icon">${formatIcon(a.icon, "▤")}</button>
               ${a.is_liability && a.balance > 0 ? `<button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-make-payment="${a.id}">Pay</button>` : ""}
               <button class="link-btn" data-edit-acc="${a.id}">Edit</button>
               <button class="link-btn danger" data-del-acc="${a.id}">Del</button>
@@ -1373,7 +1375,8 @@ window.PulseViews = (function () {
                           <div class="list-sub">${esc(g.category.replace(/_/g, " "))}${g.linked_account_name ? ` • ${esc(g.linked_account_name)}` : ""}${g.target_date ? ` • By ${esc(g.target_date)}` : ""}</div>
                         </div>
                       </div>
-                      <div style="text-align:right;white-space:nowrap">
+                      <div style="text-align:right;white-space:nowrap;display:flex;align-items:center;gap:6px">
+                        <button type="button" class="icon-pick-btn" data-pick-icon="goals:${g.id}" data-cur-icon="${esc(g.icon || "")}" title="Change icon">${formatIcon(g.icon, "◎")}</button>
                         <button class="link-btn" data-edit-goal="${g.id}">Edit</button>
                         <span class="muted"> · </span>
                         <button class="link-btn danger" data-del-goal="${g.id}">Del</button>
@@ -1586,6 +1589,7 @@ window.PulseViews = (function () {
                         <span class="muted">${c.credits} cr</span>
                         ${c.grade ? `<span class="badge ${c.grade === "IP" ? "badge-neutral" : "badge-green"}">${esc(c.grade)}</span>` : ""}
                         ${c.book_cost > 0 ? `<span class="muted num">📚 ${money(c.book_cost)}</span>` : ""}
+                        <button type="button" class="icon-pick-btn" data-pick-icon="school_courses:${c.id}" data-cur-icon="${esc(c.icon || "")}" title="Change class icon">${formatIcon(c.icon, "🎓")}</button>
                         <button class="link-btn danger" data-del-course="${c.id}" style="margin-left:2px">×</button>
                       </div>`
                     )
@@ -2031,6 +2035,7 @@ window.PulseViews = (function () {
           ["themes", "🎨", "Themes"],
           ["layouts", "🧩", "Layouts"],
           ["customize", "🎛", "Customize UI"],
+          ["icons", "🖼️", "Icons"],
         ],
       },
       {
@@ -2102,7 +2107,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "2.0.B-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "2.0.C-beta")} • Schema v${esc(diag.schema_version || 17)}</span>
           </div>
 
       ${
@@ -2397,6 +2402,57 @@ window.PulseViews = (function () {
             </div>
           </div>
         </form>
+        `;
+          })()
+          : tab === "icons"
+          ? (() => {
+            const customIcons = (state && state.lastData && state.lastData.customIcons) || [];
+            const dirPath = (state && state.lastData && state.lastData.customIconsDir) || "data/custom_icons";
+            return `
+        <div class="card mb-16" style="border-left:4px solid var(--green)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🖼️ Custom Icon Library</div>
+              <div class="card-subtitle">Import your own icons into <code>${esc(dirPath)}</code> and assign them to classes, reminders, transactions, accounts, goals, vehicles &amp; more</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <input type="file" id="custom-icon-upload-input" accept=".png,.svg,.webp,.jpg,.jpeg,image/*" style="display:none" multiple />
+              <button type="button" class="btn btn-primary btn-sm" id="btn-upload-custom-icon">⇪ Upload Custom Icon(s)</button>
+            </div>
+          </div>
+          <div class="vault-security-banner" style="margin-top:0;margin-bottom:14px">
+            <span>ℹ️</span>
+            <div><strong>Ideal File Specs:</strong> <strong><code>PNG</code></strong> or <strong><code>SVG</code></strong> (also supports <code>WebP</code> &amp; <code>JPG</code>) • <strong><code>128×128 px</code> to <code>256×256 px</code> square</strong> • Transparent background recommended • Under <code>200 KB</code> (max <code>512 KB</code> per file).</div>
+          </div>
+
+          <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.06em">Your Uploaded Icons (${customIcons.length})</div>
+          ${customIcons.length
+            ? `<div class="grid g-4 mb-16" style="gap:10px">
+                ${customIcons.map((ic) => `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle)">
+                    <div style="display:flex;align-items:center;gap:9px;min-width:0">
+                      <img src="${esc(ic.url)}" alt="${esc(ic.filename)}" style="width:30px;height:30px;object-fit:contain;border-radius:6px;background:rgba(255,255,255,0.06);padding:2px" />
+                      <div style="min-width:0">
+                        <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(ic.filename)}</div>
+                        <div class="muted" style="font-size:10.5px">${esc(ic.ext.toUpperCase())} • ${esc(ic.size_kb)} KB</div>
+                      </div>
+                    </div>
+                    <button type="button" class="link-btn danger" data-del-custom-icon="${esc(ic.filename)}" title="Delete icon">×</button>
+                  </div>
+                `).join("")}
+              </div>`
+            : `<div class="empty-state mb-16" style="padding:18px">No custom icons uploaded yet. Click <strong>⇪ Upload Custom Icon(s)</strong> above to add PNG/SVG/WebP/JPG icons.</div>`}
+
+          <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.06em">Built-In Icon Library (${BUILTIN_ICONS.reduce((s, g) => s + g.icons.length, 0)} Icons)</div>
+          ${BUILTIN_ICONS.map((grp) => `
+            <div style="margin-bottom:12px">
+              <div class="muted" style="font-size:11px;font-weight:700;margin-bottom:5px">${esc(grp.name)}</div>
+              <div class="icon-grid">
+                ${grp.icons.map((emo) => `<div class="icon-choice" style="cursor:default" title="${esc(grp.name)}">${emo}</div>`).join("")}
+              </div>
+            </div>
+          `).join("")}
+        </div>
         `;
           })()
           : tab === "notifications"
@@ -2727,16 +2783,18 @@ window.PulseViews = (function () {
                       <thead><tr><th>Commit</th><th>Message</th><th>Date</th><th class="right">Action</th></tr></thead>
                       <tbody>
                         ${commits.map((cm) => {
-                          const isPre20OrMain = /(?:^|[\s(\[])v?1\.\d+/i.test(cm.subject) || /(?:^|[\s(\[])v?2\.0(?:\.|\b|$)/i.test(cm.subject) || /\bmain\b/i.test(cm.refs || "");
+                          const isPre20 = /(?:^|[\s(\[])v?1\.\d+/i.test(cm.subject) || /^repo\s*init/i.test((cm.subject || "").trim());
+                          const isMain20 = /\bmain\b/i.test(cm.refs || "") && /(?:^|[\s(\[])v?2\.0(?:\.|\b|$)/i.test(cm.subject);
+                          const isPre20OrMain = isPre20 || isMain20;
                           return `<tr>
                           <td style="white-space:nowrap"><code>${esc(cm.short)}</code> ${cm.is_head ? `<span class="badge badge-green" style="font-size:9px">HEAD</span>` : ""}</td>
                           <td>
-                            <div style="font-weight:600;font-size:12.5px">${esc(cm.subject)} ${!cm.is_head && isPre20OrMain ? `<span class="badge badge-amber" style="font-size:9px;margin-left:3px" title="Pre-2.0 Beta or 2.0 main commit — updater may be unstable after rollback">⚠ Updater</span>` : ""}</div>
+                            <div style="font-weight:600;font-size:12.5px">${esc(cm.subject)} ${!cm.is_head && isPre20OrMain ? `<span class="badge badge-amber" style="font-size:9px;margin-left:3px" title="Pre-2.0 or early 2.0 main commit — updater may be unstable after rollback">⚠ Updater</span>` : ""}</div>
                             ${cm.refs ? `<div class="muted" style="font-size:10.5px">${esc(cm.refs)}</div>` : ""}
                           </td>
                           <td class="muted num" style="font-size:11px;white-space:nowrap">${esc(cm.date)}</td>
                           <td class="right">
-                            ${cm.is_head ? `<span class="muted" style="font-size:11px">Current</span>` : `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-git-rollback="${esc(cm.sha)}" data-git-short="${esc(cm.short)}" data-git-warn="${isPre20OrMain ? "1" : "0"}">↩ Rollback</button>`}
+                            ${cm.is_head ? `<span class="muted" style="font-size:11px">Current</span>` : `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-git-rollback="${esc(cm.sha)}" data-git-short="${esc(cm.short)}" data-git-subject="${esc(cm.subject)}" data-git-warn="${isPre20OrMain ? "1" : "0"}">↩ Rollback</button>`}
                           </td>
                         </tr>`;
                         }).join("")}
@@ -3435,7 +3493,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.0.B-beta")} (schema v${esc(diag.schema_version || 16)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.0.C-beta")} (schema v${esc(diag.schema_version || 17)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -3527,7 +3585,7 @@ window.PulseViews = (function () {
               <div class="card-title">🧪 Developer Mode &amp; Feature Testing Lab</div>
               <div class="card-subtitle">Quick one-click tools to test notifications, autostart, previews, backups &amp; live backend health — safe to run anytime</div>
             </div>
-            <span class="badge badge-blue">v${esc(diag.app_version || "2.0.B-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
+            <span class="badge badge-blue">v${esc(diag.app_version || "2.0.C-beta")} • Schema v${esc(diag.schema_version || 17)}</span>
           </div>
           <div class="grid g-2">
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px">
@@ -3805,7 +3863,8 @@ window.PulseViews = (function () {
                           <div style="font-weight:700;font-size:15px">🚗 ${esc(v.name)}</div>
                           <div class="list-sub">${esc([v.year, v.make, v.model, v.trim].filter(Boolean).join(" ") || "Vehicle")}</div>
                         </div>
-                        <div style="white-space:nowrap">
+                        <div style="white-space:nowrap;display:flex;align-items:center;gap:6px">
+                          <button type="button" class="icon-pick-btn" data-pick-icon="vehicles:${v.id}" data-cur-icon="${esc(v.icon || "")}" title="Change vehicle icon">${formatIcon(v.icon, "🚗")}</button>
                           <button class="link-btn" data-edit-vehicle="${v.id}">Edit</button>
                           <span class="muted"> · </span>
                           <button class="link-btn danger" data-del-vehicle="${v.id}">Del</button>
@@ -4164,6 +4223,7 @@ window.PulseViews = (function () {
         <td>${dueLabel(r)}</td>
         <td class="right num muted">${r.weight_pct ? `${r.weight_pct}%` : "—"}${r.est_minutes ? `<div class="list-sub">${r.est_minutes}m</div>` : ""}</td>
         <td class="right" style="white-space:nowrap">
+          <button type="button" class="icon-pick-btn" data-pick-icon="assignments:${r.id}" data-cur-icon="${esc(r.icon || "")}" title="Change icon" style="margin-right:4px">${formatIcon(r.icon, "📝")}</button>
           <button class="link-btn" data-edit-assign="${r.id}">Edit</button>
           <span class="muted"> · </span>
           <button class="link-btn danger" data-del-assign="${r.id}">Del</button>
@@ -4285,6 +4345,8 @@ window.PulseViews = (function () {
     const s = data.summary;
     const shifts = data.shifts || [];
     const jobs = data.jobs || [];
+    const timeOff = data.time_off || [];
+    const tos = data.time_off_summary || { pending: 0, approved: 0, declined: 0, approved_days: 0, overridden_shifts: 0, pto_hours: 0, pto_pay: 0 };
 
     return `
       <div class="grid g-4 mb-16">
@@ -4299,13 +4361,56 @@ window.PulseViews = (function () {
           <div class="kpi-meta">${s.next_14d_hours} hrs • Est. net ~${money(s.next_14d_net_est)}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">This Month Scheduled</div>
-          <div class="kpi-value num">${money(s.this_month_gross)}</div>
-          <div class="kpi-meta">${s.this_month_hours} hrs total</div>
+          <div class="kpi-label">Time Off &amp; Overrides</div>
+          <div class="kpi-value num">${tos.approved_days}d off</div>
+          <div class="kpi-meta">${tos.approved} approved • ${tos.pending} pending • ${tos.overridden_shifts} overridden</div>
         </div>
-        <div class="kpi-card" style="justify-content:center;align-items:center">
-          <button class="btn btn-primary" style="width:100%" data-action="add-shift">+ Add Shift / Repeat</button>
-          <div class="kpi-meta" style="margin-top:6px">${s.scheduled_count} upcoming • ${s.completed_count} done</div>
+        <div class="kpi-card" style="justify-content:center;align-items:stretch;gap:6px">
+          <button class="btn btn-primary btn-sm" style="width:100%" data-action="add-shift">+ Add Shift / Repeat</button>
+          <button class="btn btn-ghost btn-sm" style="width:100%" data-action="add-time-off">🌴 Request Time Off</button>
+        </div>
+      </div>
+
+      <div class="card mb-16">
+        <div class="card-header" style="flex-wrap:wrap;gap:8px">
+          <div>
+            <div class="card-title">🌴 Time Off &amp; PTO Overrides (${timeOff.length})</div>
+            <div class="card-subtitle"><strong>Approved</strong> time off automatically overrides scheduled shifts (and counts any paid PTO hours). Pending &amp; Declined keep shifts active.</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" data-action="add-time-off">+ Request Time Off</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Dates</th><th>Job</th><th>Type</th><th class="right">Days</th><th class="right">Paid Hrs</th><th class="right">PTO Pay</th><th>Status</th><th class="right">Actions</th></tr></thead>
+            <tbody>
+              ${timeOff.length
+                ? timeOff.map((to) => {
+                    const stBadge = to.status === "approved"
+                      ? `<span class="badge badge-green">Approved</span>`
+                      : to.status === "pending"
+                      ? `<span class="badge badge-amber">Pending</span>`
+                      : to.status === "declined"
+                      ? `<span class="badge badge-red">Declined</span>`
+                      : `<span class="badge badge-neutral">Cancelled</span>`;
+                    return `<tr>
+                      <td class="num"><strong>${esc(to.start_date)}</strong>${to.end_date !== to.start_date ? ` → ${esc(to.end_date)}` : ""}</td>
+                      <td><span class="badge badge-neutral" style="border-left:3px solid ${esc(to.job_color)}">${esc(to.job_name)}</span></td>
+                      <td><strong>${esc(to.time_off_type)}</strong>${to.notes ? `<div class="list-sub">${esc(to.notes)}</div>` : ""}</td>
+                      <td class="right num">${to.days}d</td>
+                      <td class="right num">${to.paid_hours > 0 ? `${to.paid_hours}h` : "—"}</td>
+                      <td class="right num pos">${to.est_pay > 0 ? money(to.est_pay) : "—"}</td>
+                      <td>${stBadge}</td>
+                      <td class="right" style="white-space:nowrap">
+                        ${to.status !== "approved" ? `<button type="button" class="link-btn" data-to-status="${to.id}" data-status="approved">Approve</button> · ` : ""}
+                        ${to.status !== "declined" ? `<button type="button" class="link-btn danger" data-to-status="${to.id}" data-status="declined">Decline</button> · ` : ""}
+                        <button type="button" class="link-btn" data-edit-to="${to.id}">Edit</button> ·
+                        <button type="button" class="link-btn danger" data-del-to="${to.id}">Del</button>
+                      </td>
+                    </tr>`;
+                  }).join("")
+                : `<tr><td colspan="8" class="empty-state">No time off requests logged yet. Click <strong>+ Request Time Off</strong> to override a normal schedule for vacation, sick days, or PTO!</td></tr>`}
+            </tbody>
+          </table>
         </div>
       </div>
 
@@ -4330,23 +4435,29 @@ window.PulseViews = (function () {
                 shifts.length
                   ? shifts
                       .map((sh) => {
-                        const stBadge =
-                          sh.status === "completed"
-                            ? `<span class="badge badge-green">Completed</span>`
-                            : sh.status === "called_off"
-                            ? `<span class="badge badge-neutral">Called Off</span>`
-                            : `<span class="badge badge-blue">Scheduled</span>`;
-                        return `<tr style="${sh.status === "called_off" ? "opacity:0.5" : ""}">
+                        const ov = sh.time_off_override;
+                        const pend = sh.time_off_pending;
+                        const stBadge = ov
+                          ? `<span class="badge badge-amber">🌴 ${esc(ov.time_off_type)} Override</span>`
+                          : pend
+                          ? `<span class="badge badge-blue">Scheduled</span> <span class="badge badge-amber" style="font-size:9.5px">TO Pending</span>`
+                          : sh.status === "completed"
+                          ? `<span class="badge badge-green">Completed</span>`
+                          : sh.status === "called_off"
+                          ? `<span class="badge badge-neutral">Called Off</span>`
+                          : `<span class="badge badge-blue">Scheduled</span>`;
+                        const dim = sh.status === "called_off" || Boolean(ov);
+                        return `<tr style="${dim ? "opacity:0.55" : ""}">
                           <td class="num"><strong>${esc(sh.date)}</strong> <span class="muted">${esc(sh.day_name)}</span></td>
                           <td><span class="badge badge-neutral" style="border-left:3px solid ${esc(sh.job_color)}">${esc(sh.job_name)}</span></td>
                           <td class="num">${esc(sh.start_time)} – ${esc(sh.end_time)}${sh.unpaid_break_mins > 0 ? `<div class="list-sub">${sh.unpaid_break_mins}m break</div>` : ""}</td>
-                          <td class="right num">${sh.hours.toFixed(2)}</td>
+                          <td class="right num" style="${ov ? "text-decoration:line-through" : ""}">${sh.hours.toFixed(2)}</td>
                           <td class="right num muted">${money(sh.hourly_rate)}/hr</td>
-                          <td class="right num pos"><strong>${money(sh.est_gross)}</strong></td>
+                          <td class="right num ${ov ? "muted" : "pos"}" style="${ov ? "text-decoration:line-through" : ""}"><strong>${money(sh.est_gross)}</strong></td>
                           <td class="right num muted">~${money(sh.est_net)}</td>
                           <td>${stBadge}</td>
                           <td class="right" style="white-space:nowrap">
-                            ${sh.status !== "completed" ? `<button class="link-btn" data-shift-status="${sh.id}" data-status="completed">Done</button> · ` : ""}
+                            ${sh.status !== "completed" && !ov ? `<button class="link-btn" data-shift-status="${sh.id}" data-status="completed">Done</button> · ` : ""}
                             <button class="link-btn danger" data-del-shift="${sh.id}">Del</button>
                             ${sh.repeat_group ? ` <button class="link-btn danger" data-del-shift-series="${esc(sh.repeat_group)}" title="Delete all shifts in this repeating schedule">Series</button>` : ""}
                           </td>
@@ -6743,6 +6854,7 @@ window.PulseViews = (function () {
                             <td class="right num muted">${money(sb.monthly_cost)}</td>
                             <td>${stBadge}</td>
                             <td class="right" style="white-space:nowrap">
+                              <button type="button" class="icon-pick-btn" data-pick-icon="subscriptions:${sb.id}" data-cur-icon="${esc(sb.icon || "")}" title="Change icon" style="margin-right:4px">${formatIcon(sb.icon, "↻")}</button>
                               ${sb.status === "active" || sb.status === "trial" ? `<button class="btn btn-ghost btn-sm" data-charge-sub="${sb.id}" title="Charge & log transaction now" style="margin-right:4px">Pay</button>` : ""}
                               <button class="link-btn" data-toggle-sub="${sb.id}" style="margin-right:6px">${sb.status === "paused" ? "Resume" : "Pause"}</button>
                               <button class="link-btn" data-edit-sub="${sb.id}" style="margin-right:6px">Edit</button>
@@ -7545,10 +7657,15 @@ window.PulseViews = (function () {
       const s = data.summary || {};
       return wrap("Walmart Spark", isAnalyst ? [
         stat("Net Hourly (after gas)", `${money(s.avg_net_hourly || 0)}/hr`, "pos"),
+        stat("Gross / Hour", `${money((s.total_hours || 0) > 0 ? (s.total_gross || 0) / s.total_hours : 0)}/hr`),
+        stat("Gross / Mile", money(s.avg_per_mile || 0)),
         stat("Tip Share", `${s.tip_pct || 0}%`),
         stat("IRS Deduction", money(s.mileage_deduction || 0)),
         stat("Actual Expenses", money(s.actual_expenses || 0)),
+        stat("Deduct. Spread", money((s.mileage_deduction || 0) - (s.actual_expenses || 0))),
+        stat("Eff. Gas / Mi", money((s.total_miles || 0) > 0 ? (s.gas_expense || 0) / s.total_miles : 0)),
         stat("Optimal Method", s.better_deduction_method || "mileage"),
+        stat("SE Tax Reserve", money(s.estimated_se_tax || 0), "neg"),
       ] : [
         stat("Gross / Mile", money(s.avg_per_mile || 0)),
         stat("Trips Logged", `${s.trips_count || 0}`),
@@ -7589,9 +7706,12 @@ window.PulseViews = (function () {
       return wrap("IRAs & Stocks", isAnalyst ? [
         stat("Unrealized Gain", `${money(s.unrealized_gain || 0, true)} (${pct(s.unrealized_gain_pct || 0, true)})`, (s.unrealized_gain || 0) >= 0 ? "pos" : "neg"),
         stat("Cost Basis", money(s.total_cost_basis || 0)),
-        stat("Cash Uninvested", money(s.cash_uninvested || 0)),
+        stat("Total Market Val", money((s.invested_market_value || 0) + (s.cash_uninvested || 0))),
+        stat("Invested Ratio", `${Math.round(((s.invested_market_value || 0) / Math.max(1, (s.invested_market_value || 0) + (s.cash_uninvested || 0))) * 100)}%`),
+        stat("Cash Drag", money(s.cash_uninvested || 0)),
         stat("Est. Annual Divs", money(s.estimated_annual_dividends || 0)),
-        stat("Yield", `${s.dividend_yield_pct || 0}%`),
+        stat("Est. Monthly Divs", money((s.estimated_annual_dividends || 0) / 12)),
+        stat("Dividend Yield", `${s.dividend_yield_pct || 0}%`),
       ] : [
         stat("1D Change", money(s.day_change || 0, true), (s.day_change || 0) >= 0 ? "pos" : "neg"),
         stat("Invested Value", money(s.invested_market_value || 0)),
@@ -8221,6 +8341,7 @@ window.PulseViews = (function () {
             : `
               <button type="button" class="link-btn" style="color:${it.is_flagged ? "#f59e0b" : "var(--text-muted)"}" data-rem-flag="${it.id}" title="Flag / Unflag">⚑</button>
               ${mode !== "basic" && !it.is_completed ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px" data-rem-snooze="${it.id}" data-snooze-days="1" title="Snooze to tomorrow">+1d</button>` : ""}
+              ${!it.is_external ? `<button type="button" class="icon-pick-btn" data-pick-icon="reminders:${it.id}" data-cur-icon="${esc(it.icon || "")}" title="Change icon">${formatIcon(it.icon, "☑")}</button>` : ""}
               ${mode !== "basic" && !it.is_completed ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px" data-rem-snooze="${it.id}" data-snooze-days="7" title="Snooze 1 week">+1w</button>` : ""}
               <button type="button" class="link-btn" data-rem-edit="${it.id}">Edit</button>
               <button type="button" class="link-btn danger" data-rem-del="${it.id}">×</button>
@@ -8709,7 +8830,31 @@ window.PulseViews = (function () {
     `;
   }
 
+  /* =====================================================
+   * v2.0.C-beta — BUILT-IN ICON LIBRARY (100+) & RENDERER
+   * ===================================================== */
+  const BUILTIN_ICONS = [
+    { name: "Money & Finance", icons: ["💵", "💰", "💳", "🏦", "💎", "🪙", "📈", "📉", "📊", "🧾", "💸", "🤑", "🏧", "💲", "🔐", "🎯"] },
+    { name: "Work & Income", icons: ["💼", "⚡", "🍔", "🚚", "📦", "🛠", "💻", "📱", "🧑‍💻", "⏰", "🌴", "🏥", "🧾", "🏢", "🤝", "📋"] },
+    { name: "School & Study", icons: ["🎓", "📚", "📖", "📝", "✏️", "🧪", "🔬", "🧮", "🖥️", "📐", "🎨", "🎵", "🧠", "🏆", "📌", "🗓️"] },
+    { name: "Life & Home", icons: ["🏠", "🔑", "🛒", "🍕", "☕", "🍽️", "🧺", "🧹", "💡", "💧", "📶", "📺", "🐶", "🐱", "🌱", "🎁"] },
+    { name: "Fitness & Hobbies", icons: ["🏃", "🥏", "🏋️", "🚴", "🏊", "⚽", "🏀", "🎾", "🧘", "❤️", "🔥", "⏱️", "🥾", "⛰️", "🎮", "📷"] },
+    { name: "Cars & Travel", icons: ["🚗", "🚙", "🛻", "🏍️", "⛽", "🛞", "🔧", "🛢️", "🧼", "✈️", "🧳", "🗺️", "🏨", "🅿️", "🚦", "🛣️"] },
+    { name: "Reminders & Flags", icons: ["☑", "⭐", "🚩", "🔔", "❗", "✨", "💡", "📅", "🔄", "🛡️", "🔒", "📂", "🏷", "⚙️", "🧩", "❤️‍🔥"] },
+  ];
+
+  function formatIcon(icon, fallback = "•") {
+    const ic = String(icon || "").trim();
+    if (!ic) return fallback;
+    if (ic.startsWith("/api/icons/") || ic.startsWith("http://") || ic.startsWith("https://")) {
+      return `<img class="custom-icon-img" src="${esc(ic)}" alt="icon" />`;
+    }
+    return esc(ic);
+  }
+
   return {
+    BUILTIN_ICONS,
+    formatIcon,
     THEME_PRESETS,
     LAYOUT_PRESETS,
     SIMPLE_APPS,

@@ -426,6 +426,43 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_work_schedule(conn, job_id=_to_int(qs.get("job_id"))))
                     return
 
+                if path == "/api/time-off":
+                    rows = [dict(r) for r in conn.execute("SELECT * FROM work_time_off ORDER BY start_date DESC, id DESC").fetchall()]
+                    self._send_json({"time_off": rows})
+                    return
+
+                if path == "/api/icons":
+                    ic_dir = DATA_DIR / "custom_icons"
+                    icons = []
+                    if ic_dir.is_dir():
+                        for fp in sorted(ic_dir.iterdir()):
+                            if fp.is_file() and fp.suffix.lower() in (".png", ".svg", ".webp", ".jpg", ".jpeg"):
+                                icons.append({
+                                    "filename": fp.name,
+                                    "url": f"/api/icons/{fp.name}",
+                                    "size_kb": round(fp.stat().st_size / 1024.0, 1),
+                                    "ext": fp.suffix.lower().lstrip("."),
+                                })
+                    self._send_json({"icons": icons, "dir": str(ic_dir)})
+                    return
+
+                m_ic = re.fullmatch(r"/api/icons/([a-zA-Z0-9._-]+\.(?:png|svg|webp|jpg|jpeg))", path, re.IGNORECASE)
+                if m_ic:
+                    fp = (DATA_DIR / "custom_icons" / m_ic.group(1)).resolve()
+                    ic_root = (DATA_DIR / "custom_icons").resolve()
+                    if not str(fp).startswith(str(ic_root)) or not fp.is_file():
+                        self._send_error("Icon not found", 404)
+                        return
+                    mime_map = {".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
+                    raw = fp.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", mime_map.get(fp.suffix.lower(), "application/octet-stream"))
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.send_header("Cache-Control", "public, max-age=3600")
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
+
                 if path == "/api/calendar":
                     self._send_json(compute_calendar(conn, year=_to_int(qs.get("year")), month=_to_int(qs.get("month"))))
                     return
@@ -945,6 +982,77 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/notifications/clear-dedup":
                     update_settings({"notif_sent_keys": "{}"})
                     self._send_json({"ok": True, "message": "Cleared today's notification dedup keys."})
+                    return
+
+                if path == "/api/icons/upload":
+                    import base64
+                    raw_name = str(body.get("filename") or "icon.png").strip()
+                    safe_base = re.sub(r"[^a-zA-Z0-9._-]+", "_", Path(raw_name).name)
+                    ext = Path(safe_base).suffix.lower()
+                    if ext not in (".png", ".svg", ".webp", ".jpg", ".jpeg"):
+                        self._send_error("Unsupported icon format. Use PNG, SVG, WebP, or JPG.", 400)
+                        return
+                    b64 = str(body.get("data_base64") or "").strip()
+                    if "," in b64:
+                        b64 = b64.split(",", 1)[1]
+                    try:
+                        img_bytes = base64.b64decode(b64)
+                    except Exception:
+                        self._send_error("Invalid image data.", 400)
+                        return
+                    if not img_bytes or len(img_bytes) > 512 * 1024:
+                        self._send_error("Icon must be between 1 byte and 512 KB.", 400)
+                        return
+                    ic_dir = DATA_DIR / "custom_icons"
+                    ic_dir.mkdir(parents=True, exist_ok=True)
+                    out_name = safe_base
+                    out_path = ic_dir / out_name
+                    stem = Path(safe_base).stem
+                    idx = 1
+                    while out_path.exists():
+                        out_name = f"{stem}_{idx}{ext}"
+                        out_path = ic_dir / out_name
+                        idx += 1
+                    out_path.write_bytes(img_bytes)
+                    self._send_json({
+                        "ok": True,
+                        "filename": out_name,
+                        "url": f"/api/icons/{out_name}",
+                        "size_kb": round(len(img_bytes) / 1024.0, 1),
+                    }, 201)
+                    return
+
+                if path == "/api/time-off":
+                    job_id = _to_int(body.get("job_id"))
+                    jrow = conn.execute("SELECT name, hourly_rate FROM jobs WHERE id = ?", (job_id,)).fetchone() if job_id else None
+                    job_name = (body.get("job_name") or (jrow["name"] if jrow else "All Jobs")).strip()
+                    rate = _to_float(body.get("hourly_rate")) or (_to_float(jrow["hourly_rate"]) if jrow else 0.0)
+                    sd = str(body.get("start_date") or dt.date.today().isoformat())[:10]
+                    ed = str(body.get("end_date") or sd)[:10]
+                    if ed < sd:
+                        ed = sd
+                    status = str(body.get("status") or "pending").lower()
+                    if status not in ("pending", "approved", "declined", "cancelled"):
+                        status = "pending"
+                    cur = conn.execute(
+                        """INSERT INTO work_time_off (
+                            job_id, job_name, start_date, end_date, time_off_type,
+                            status, paid_hours, hourly_rate, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            job_id,
+                            job_name,
+                            sd,
+                            ed,
+                            (body.get("time_off_type") or "PTO").strip(),
+                            status,
+                            _to_float(body.get("paid_hours")),
+                            rate,
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
                     return
 
                 if path == "/api/system/autostart":
@@ -2697,6 +2805,62 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(update_settings(body))
                     return
 
+                if path == "/api/icon":
+                    allowed = {
+                        "accounts", "transactions", "reminders", "reminder_lists",
+                        "school_courses", "school_semesters", "assignments",
+                        "vehicles", "goals", "subscriptions", "categories",
+                    }
+                    tbl = str(body.get("table") or "").strip()
+                    rid = _to_int(body.get("id"))
+                    ic = str(body.get("icon") or "").strip()[:240]
+                    if tbl not in allowed or not rid:
+                        self._send_error("Invalid icon target.", 400)
+                        return
+                    conn.execute(f"UPDATE {tbl} SET icon = ? WHERE id = ?", (ic, rid))
+                    conn.commit()
+                    self._send_json({"ok": True, "table": tbl, "id": rid, "icon": ic})
+                    return
+
+                m_to = re.fullmatch(r"/api/time-off/(\d+)", path)
+                if m_to:
+                    tid = int(m_to.group(1))
+                    row = conn.execute("SELECT * FROM work_time_off WHERE id = ?", (tid,)).fetchone()
+                    if not row:
+                        self._send_error("Time off record not found", 404)
+                        return
+                    cur_d = dict(row)
+                    job_id = _to_int(body["job_id"]) if "job_id" in body else cur_d.get("job_id")
+                    jrow = conn.execute("SELECT name, hourly_rate FROM jobs WHERE id = ?", (job_id,)).fetchone() if job_id else None
+                    sd = str(body.get("start_date", cur_d["start_date"]))[:10]
+                    ed = str(body.get("end_date", cur_d["end_date"]))[:10]
+                    if ed < sd:
+                        ed = sd
+                    status = str(body.get("status", cur_d["status"])).lower()
+                    if status not in ("pending", "approved", "declined", "cancelled"):
+                        status = cur_d["status"]
+                    conn.execute(
+                        """UPDATE work_time_off SET
+                            job_id=?, job_name=?, start_date=?, end_date=?, time_off_type=?,
+                            status=?, paid_hours=?, hourly_rate=?, notes=?
+                        WHERE id=?""",
+                        (
+                            job_id,
+                            (body.get("job_name") if "job_name" in body else (jrow["name"] if jrow else "All Jobs")).strip(),
+                            sd,
+                            ed,
+                            str(body.get("time_off_type", cur_d["time_off_type"])).strip(),
+                            status,
+                            _to_float(body["paid_hours"]) if "paid_hours" in body else _to_float(cur_d["paid_hours"]),
+                            _to_float(body["hourly_rate"]) if "hourly_rate" in body else (_to_float(jrow["hourly_rate"]) if jrow else _to_float(cur_d["hourly_rate"])),
+                            str(body.get("notes", cur_d["notes"] or "")).strip(),
+                            tid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": tid, "status": status})
+                    return
+
                 m = re.fullmatch(r"/api/accounts/(\d+)", path)
                 if m:
                     aid = int(m.group(1))
@@ -3736,6 +3900,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/vault/items/(\d+)", "vault_items"),
                     (r"/api/reminders/(\d+)", "reminders"),
                     (r"/api/reminder-lists/(\d+)", "reminder_lists"),
+                    (r"/api/time-off/(\d+)", "work_time_off"),
                     (r"/api/wellness/workouts/(\d+)", "wellness_workouts"),
                     (r"/api/wellness/daily/(\d+)", "wellness_daily"),
                     (r"/api/running/runs/(\d+)", "runs"),
@@ -3748,6 +3913,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/rules/(\d+)", "category_rules"),
                     (r"/api/budgets/(\d+)", "budgets"),
                 ]
+                m_icdel = re.fullmatch(r"/api/icons/([a-zA-Z0-9._-]+\.(?:png|svg|webp|jpg|jpeg))", path, re.IGNORECASE)
+                if m_icdel:
+                    fp = (DATA_DIR / "custom_icons" / m_icdel.group(1)).resolve()
+                    ic_root = (DATA_DIR / "custom_icons").resolve()
+                    if str(fp).startswith(str(ic_root)) and fp.is_file():
+                        fp.unlink()
+                    self._send_json({"ok": True})
+                    return
+
                 m_bdel = re.fullmatch(r"/api/backups/([a-zA-Z0-9._-]+\.json)", path)
                 if m_bdel:
                     try:

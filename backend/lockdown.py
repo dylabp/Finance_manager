@@ -27,7 +27,7 @@ LOCKDOWN_GROUPS: dict[str, dict[str, Any]] = {
     "income": {
         "label": "Income, Jobs & Spark",
         "desc": "Jobs, W-2 paystubs, work shifts & Walmart Spark weekly logs",
-        "tables": ["jobs", "paystubs", "work_shifts", "spark_entries"],
+        "tables": ["jobs", "paystubs", "work_shifts", "work_time_off", "spark_entries"],
     },
     "school": {
         "label": "School & Assignments",

@@ -104,7 +104,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to Beta 2.0.B"],
+    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to Beta 2.0.C"],
   };
 
   async function api(url, opts = {}) {
@@ -620,7 +620,7 @@
           content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
           bindSettingsEvents();
         }
-        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, ldRes, notifRes] = await Promise.all([
+        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, ldRes, notifRes, iconsRes] = await Promise.all([
           api("/api/settings"),
           api("/api/rules"),
           api("/api/budgets"),
@@ -631,12 +631,17 @@
           api("/api/updates/git-status").catch(() => null),
           api("/api/lockdown/status").catch(() => null),
           api("/api/notifications/status").catch(() => null),
+          api("/api/icons").catch(() => null),
         ]);
         if (_mySeq !== _renderSeq || state.view !== "settings") return;
         if (backupsRes) state.lastData.backups = backupsRes;
         if (gitRes) state.lastData.gitStatus = gitRes;
         if (ldRes) state.lastData.lockdown = ldRes;
         if (notifRes) state.lastData.notifStatus = notifRes;
+        if (iconsRes) {
+          state.lastData.customIcons = iconsRes.icons || [];
+          state.lastData.customIconsDir = iconsRes.dir || "data/custom_icons";
+        }
         const categoryObjs = (catsRes && catsRes.categories) || [];
         state.meta.settings = settings;
         state.meta.categories = categoryObjs.map((c) => c.name);
@@ -5896,27 +5901,109 @@
     });
 
     document.querySelectorAll("[data-git-rollback]").forEach((btn) => {
-      btn.onclick = async () => {
+      btn.onclick = () => {
         const sha = btn.dataset.gitRollback;
         const shortSha = btn.dataset.gitShort || sha.slice(0, 7);
+        const subject = btn.dataset.gitSubject || "";
+        const isWarn = btn.dataset.gitWarn === "1";
         const isDirty = Boolean(state.lastData.gitStatus && state.lastData.gitStatus.dirty);
-        const warnPrefix = btn.dataset.gitWarn === "1"
-          ? "⚠️ ROLLBACK WARNING: Rolling back to a pre-2.0 Beta or early 2.0 'main' commit may make the built-in updater unstable and require a lifeledger-portable.zip update or complete reinstall to recover. Your data/ folder and backups remain safe.\n\n"
-          : "";
-        if (!confirm(`${warnPrefix}Backtrack app code to commit ${shortSha}?\n\n${isDirty ? "Local code differences detected — they will be reset cleanly.\n" : ""}An automatic safety backup will be saved first and your data/ folder stays untouched.`)) return;
-        btn.disabled = true;
-        btn.textContent = "Rolling back...";
-        try {
-          const res = await api("/api/updates/git-checkout", { method: "POST", body: JSON.stringify({ sha, force_clean: isDirty }) });
-          toast(res.message || `Backtracked to ${shortSha}`);
-          state.lastData.gitStatus = await api("/api/updates/git-status");
-          rerenderSettingsCached();
-          if (confirm(`${res.message}\n\nRestart the server now?`)) triggerServerRestart();
-        } catch (err) {
-          toast(err.message, true);
-          btn.disabled = false;
-          btn.textContent = "↩ Rollback";
+        const runRollback = async () => {
+          btn.disabled = true;
+          btn.textContent = "Rolling back...";
+          try {
+            const res = await api("/api/updates/git-checkout", { method: "POST", body: JSON.stringify({ sha, force_clean: isDirty }) });
+            toast(res.message || `Backtracked to ${shortSha}`);
+            state.lastData.gitStatus = await api("/api/updates/git-status");
+            rerenderSettingsCached();
+            if (confirm(`${res.message}\n\nRestart the server now?`)) triggerServerRestart();
+          } catch (err) {
+            toast(err.message, true);
+            btn.disabled = false;
+            btn.textContent = "↩ Rollback";
+          }
+        };
+        if (isWarn) {
+          const html = `
+            <div style="display:flex;flex-direction:column;gap:14px">
+              <div class="vault-security-banner danger" style="margin:0">
+                <span style="font-size:20px">⚠️</span>
+                <div>
+                  <strong>Pre-2.0 / Early 2.0 <code>main</code> Rollback Warning</strong><br/>
+                  Backtracking to <strong><code>${esc(shortSha)}</code></strong> ${subject ? `(${esc(subject)})` : ""} may leave the built-in GitHub updater unstable or missing newer recovery fixes.
+                </div>
+              </div>
+              <div style="font-size:13px;line-height:1.55;color:var(--text-secondary)">
+                • To return to the newest version later, you may need to apply a <strong><code>lifeledger-portable.zip</code></strong> update or do a clean reinstall.<br/>
+                • Your <strong><code>data/</code> folder, database, and backups remain completely safe</strong> (an automatic safety backup runs before rolling back).
+                ${isDirty ? `<br/>• Local code edits were detected and will be reset cleanly.` : ""}
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn btn-ghost btn-sm" id="rb-warn-cancel">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="rb-warn-go">↩ Yes, Roll Back to ${esc(shortSha)}</button>
+              </div>
+            </div>
+          `;
+          openModal("Rollback Stability Warning", html, false);
+          document.getElementById("rb-warn-cancel").onclick = closeModal;
+          document.getElementById("rb-warn-go").onclick = () => { closeModal(); runRollback(); };
+        } else {
+          if (confirm(`Backtrack app code to commit ${shortSha}${subject ? ` (${subject})` : ""}?\n\n${isDirty ? "Local code differences detected — they will be reset cleanly.\n" : ""}An automatic safety backup will be saved first and your data/ folder stays untouched.`)) {
+            runRollback();
+          }
         }
+      };
+    });
+
+    // Settings -> Icons uploader & delete (v2.0.C-beta)
+    const upIconBtn = document.getElementById("btn-upload-custom-icon");
+    const upIconInp = document.getElementById("custom-icon-upload-input");
+    if (upIconBtn && upIconInp) {
+      upIconBtn.onclick = () => upIconInp.click();
+      upIconInp.onchange = async () => {
+        const files = [...(upIconInp.files || [])];
+        if (!files.length) return;
+        let added = 0;
+        for (const f of files) {
+          if (f.size > 512 * 1024) {
+            toast(`${f.name} is over 512 KB max size.`, true);
+            continue;
+          }
+          const b64 = await new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result);
+            r.onerror = reject;
+            r.readAsDataURL(f);
+          });
+          try {
+            await api("/api/icons/upload", { method: "POST", body: JSON.stringify({ filename: f.name, data_base64: b64 }) });
+            added += 1;
+          } catch (err) {
+            toast(`${f.name}: ${err.message}`, true);
+          }
+        }
+        upIconInp.value = "";
+        if (added > 0) {
+          const icRes = await api("/api/icons").catch(() => null);
+          if (icRes) {
+            state.lastData.customIcons = icRes.icons || [];
+            state.lastData.customIconsDir = icRes.dir || "data/custom_icons";
+          }
+          rerenderSettingsCached();
+          toast(`Uploaded ${added} custom icon${added === 1 ? "" : "s"}!`);
+        }
+      };
+    }
+    document.querySelectorAll("[data-del-custom-icon]").forEach((btn) => {
+      btn.onclick = async () => {
+        const fn = btn.dataset.delCustomIcon;
+        if (!confirm(`Delete custom icon "${fn}"?`)) return;
+        try {
+          await api(`/api/icons/${encodeURIComponent(fn)}`, { method: "DELETE" });
+          const icRes = await api("/api/icons").catch(() => null);
+          if (icRes) state.lastData.customIcons = icRes.icons || [];
+          rerenderSettingsCached();
+          toast(`Deleted ${fn}`);
+        } catch (err) { toast(err.message, true); }
       };
     });
 
@@ -8210,6 +8297,106 @@
     }
   }
 
+  function openTimeOffModal(existing = null) {
+    const jobs = state.jobs || (state.lastData.work_schedule && state.lastData.work_schedule.jobs) || [];
+    const today = new Date().toISOString().slice(0, 10);
+    const to = existing || { job_id: "", start_date: today, end_date: today, time_off_type: "PTO", status: "pending", paid_hours: 0, hourly_rate: "", notes: "" };
+    const html = `
+      <form id="time-off-form" class="form-grid">
+        <div class="form-field">
+          <label>Job (or All Jobs)</label>
+          <select name="job_id">
+            <option value="">All Jobs</option>
+            ${jobs.map((j) => `<option value="${j.id}" ${String(to.job_id || "") === String(j.id) ? "selected" : ""}>${esc(j.name)} (${money(j.hourly_rate)}/hr)</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Type</label>
+          <select name="time_off_type">
+            ${["PTO", "Vacation", "Sick", "Personal", "Unpaid", "Holiday", "Requested"].map((t) => `<option value="${t}" ${to.time_off_type === t ? "selected" : ""}>${t}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Start Date</label>
+          <input type="date" name="start_date" value="${esc(to.start_date)}" required />
+        </div>
+        <div class="form-field">
+          <label>End Date</label>
+          <input type="date" name="end_date" value="${esc(to.end_date)}" required />
+        </div>
+        <div class="form-field">
+          <label>Status</label>
+          <select name="status">
+            ${[["pending", "Pending"], ["approved", "Approved (Overrides Schedule)"], ["declined", "Declined"], ["cancelled", "Cancelled"]].map(([v, l]) => `<option value="${v}" ${to.status === v ? "selected" : ""}>${l}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Paid Hours (PTO / Sick — 0 if unpaid)</label>
+          <input type="number" step="0.25" min="0" name="paid_hours" value="${esc(to.paid_hours || 0)}" />
+        </div>
+        <div class="form-field full">
+          <label>Notes</label>
+          <input type="text" name="notes" placeholder="e.g. Family trip, doctor visit..." value="${esc(to.notes || "")}" />
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="to-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">${existing ? "Save Changes" : "Save Time Off"}</button>
+        </div>
+      </form>
+    `;
+    openModal(existing ? "Edit Time Off Request" : "🌴 Request Time Off", html, false);
+    document.getElementById("to-cancel").onclick = closeModal;
+    document.getElementById("time-off-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const f = formToObj(e.target);
+        if (existing) await api(`/api/time-off/${existing.id}`, { method: "PUT", body: JSON.stringify(f) });
+        else await api("/api/time-off", { method: "POST", body: JSON.stringify(f) });
+        closeModal();
+        toast(existing ? "Time off updated!" : "Time off saved!");
+        renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+
+  async function openIconPickerModal(table, id, curIcon = "") {
+    let customIcons = state.lastData.customIcons || [];
+    try {
+      const res = await api("/api/icons");
+      customIcons = res.icons || [];
+      state.lastData.customIcons = customIcons;
+    } catch {}
+    const save = async (iconVal) => {
+      try {
+        await api("/api/icon", { method: "PUT", body: JSON.stringify({ table, id: Number(id), icon: iconVal }) });
+        closeModal();
+        toast(iconVal ? "Icon updated!" : "Icon cleared!");
+        renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+    const customHtml = customIcons.length
+      ? `<div style="margin-bottom:14px"><div class="muted" style="font-size:11px;font-weight:700;margin-bottom:6px">Your Custom Uploaded Icons</div><div class="icon-grid">${customIcons.map((ic) => `<button type="button" class="icon-choice ${curIcon === ic.url ? "active" : ""}" data-ip-val="${esc(ic.url)}" title="${esc(ic.filename)}"><img src="${esc(ic.url)}" alt="${esc(ic.filename)}" /></button>`).join("")}</div></div>`
+      : `<div class="muted" style="font-size:11.5px;margin-bottom:12px">Upload custom PNG/SVG icons anytime in <strong>Settings → Appearance → Icons</strong>.</div>`;
+    const builtHtml = (V.BUILTIN_ICONS || []).map((grp) => `
+      <div style="margin-bottom:12px">
+        <div class="muted" style="font-size:11px;font-weight:700;margin-bottom:5px">${esc(grp.name)}</div>
+        <div class="icon-grid">${grp.icons.map((emo) => `<button type="button" class="icon-choice ${curIcon === emo ? "active" : ""}" data-ip-val="${esc(emo)}">${emo}</button>`).join("")}</div>
+      </div>
+    `).join("");
+    openModal("Choose Icon", `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+        <span class="muted" style="font-size:12px">Pick a built-in emoji or custom uploaded icon</span>
+        <button type="button" class="btn btn-ghost btn-sm" id="ip-clear-btn">Clear Icon</button>
+      </div>
+      ${customHtml}
+      ${builtHtml}
+    `, true);
+    document.getElementById("ip-clear-btn").onclick = () => save("");
+    document.querySelectorAll("[data-ip-val]").forEach((b) => {
+      b.onclick = () => save(b.dataset.ipVal);
+    });
+  }
+
   /* ---------- Global Delegated Events + Direct Button Binding ---------- */
   const DIRECT_BTN_SELECTOR = [
     "[data-action]",
@@ -8293,6 +8480,10 @@
     "[data-edit-cat]",
     "[data-del-cat]",
     "[data-rule-for-cat]",
+    "[data-pick-icon]",
+    "[data-to-status]",
+    "[data-edit-to]",
+    "[data-del-to]",
   ].join(", ");
 
   function bindDirectContentButtons() {
@@ -8308,6 +8499,13 @@
     const rawTarget = rawEvent && rawEvent.target;
     const targetEl = rawTarget && typeof rawTarget.closest === "function" ? rawTarget : (rawTarget && rawTarget.parentElement) || null;
     if (!targetEl) return;
+    // Never hijack clicks inside form text controls (prevents focus loss on mouseup in Electron/Wayland)
+    const _tag = targetEl.tagName;
+    if (_tag === "TEXTAREA" || _tag === "SELECT" || _tag === "OPTION") return;
+    if (_tag === "INPUT") {
+      const _it = (targetEl.type || "text").toLowerCase();
+      if (_it !== "checkbox" && _it !== "radio" && _it !== "button" && _it !== "submit") return;
+    }
     if (rawEvent) rawEvent.__pulseHandled = true;
     const e = {
       target: targetEl,
@@ -8542,6 +8740,7 @@
       else if (a === "add-appointment") openAppointmentModal();
       else if (a === "add-assignment") openAssignmentModal();
       else if (a === "add-shift") openShiftModal();
+      else if (a === "add-time-off") openTimeOffModal();
       else if (a === "add-disc") openDiscModal();
       else if (a === "import-udisc") openUdiscImportModal();
       else if (a === "add-cal-feed") { state.view = "calendar"; state.calTab = "feeds"; renderCurrentView(); }
@@ -8655,6 +8854,35 @@
     }
 
     // Work Schedule actions
+    const pickIcBtn = e.target.closest("[data-pick-icon]");
+    if (pickIcBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const [tbl, id] = String(pickIcBtn.dataset.pickIcon || "").split(":");
+      if (tbl && id) openIconPickerModal(tbl, id, pickIcBtn.dataset.curIcon || "");
+      return;
+    }
+    const toStatBtn = e.target.closest("[data-to-status]");
+    if (toStatBtn) {
+      await api(`/api/time-off/${toStatBtn.dataset.toStatus}`, { method: "PUT", body: JSON.stringify({ status: toStatBtn.dataset.status }) });
+      toast(`Time off marked ${toStatBtn.dataset.status}!`);
+      renderCurrentView();
+      return;
+    }
+    const editToBtn = e.target.closest("[data-edit-to]");
+    if (editToBtn) {
+      const item = ((state.lastData.work_schedule && state.lastData.work_schedule.time_off) || []).find((x) => String(x.id) === editToBtn.dataset.editTo);
+      if (item) openTimeOffModal(item);
+      return;
+    }
+    const delToBtn = e.target.closest("[data-del-to]");
+    if (delToBtn) {
+      if (!confirm("Delete this time off request?")) return;
+      await api(`/api/time-off/${delToBtn.dataset.delTo}`, { method: "DELETE" });
+      toast("Time off deleted.");
+      renderCurrentView();
+      return;
+    }
     const shStat = e.target.closest("[data-shift-status]");
     if (shStat) {
       await api(`/api/shifts/${shStat.dataset.shiftStatus}/status`, { method: "PUT", body: JSON.stringify({ status: shStat.dataset.status }) });

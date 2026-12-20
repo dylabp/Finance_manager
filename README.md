@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `Beta 2.0.B` (`2.0.B-beta`, Database Schema `v16`, `Beta` branch)
+**Current Version:** `Beta 2.0.C` (`2.0.C-beta`, Database Schema `v17`, `Beta` branch)
 
 A modern, local-first **Personal Life Hub** covering finance, work, taxes, school, vehicles, upkeep, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, and an interactive calendar — built for **Linux** and **Windows** with **zero external dependencies** (Python stdlib + SQLite + HTML/CSS/Canvas + zero-npm system Electron wrapper).
 
@@ -129,6 +129,7 @@ Creates `lifeledger-portable.zip` containing the full Linux + Windows app (and o
 
 For the complete release-by-release history, open the **Changelog** tab in the sidebar.
 
+- **Beta 2.0.C** — Added **Work Time Off overrides** (`Pending`/`Approved`/`Declined`/`Cancelled`, overrides repeating shifts & adds PTO pay), **Custom Icon Picker & `Settings → Icons` uploader** (100+ built-in + custom `PNG`/`SVG`/`WebP`/`JPG` in `data/custom_icons/`), **Rollback Warning Popup** (only flags pre-2.0 & 2.0 `main`), fixed **Settings text box focus** on mouse release, made **`Simple` mode** dramatically calmer than `Basic`, and deepened **`Analyst` mode** telemetry across modules.
 - **Beta 2.0.B** — Added 4th global depth mode (**Simple** — large readable text, 44px+ buttons, calm plain-English hints, optional hidden charts), plus **`Settings → Customize UI`** to individually disable depth modes (`Simple`/`Basic`/`Advanced`/`Analyst`), show/hide every topbar button & sidebar label, adjust Font Scale (`90%–130%`), High-Contrast Focus, Reduce Motion, and switch between 4 clutter presets (**Ultra Clean**, **Balanced**, **Power User**, **Accessible / Simple**).
 - **Beta 2.0.A** — Started the 2.0 UI overhaul on `Beta`: added **`Settings → Themes`** (Obsidian Dark, Clean Light, **Robinhood**, **Apple Frosted Light & Dark**, **Windows Vista Aero**, Midnight Slate, Nord Calm + **Advanced Custom Theme Builder** with live hex color wheels, button shapes, radius, blur, fonts, border style & density) and **`Settings → Layouts`** (**Classic Sidebar**, **Simplified / Kid Mode** giant app icon grid, **Top Navigation Bar**, **Floating Bottom Dock**, **Compact Icon Rail**, and **Zen Focus Mode**).
 - **v1.23.0 (Release)** — Merged all `1.23` beta features to stable **`main`**: **Reminders Hub** (with section headers & 10 hub feeds), **Tax Center** & Tax Season indicator, **Lockdown Ledger** (full-app AES-256-GCM encryption), **Desktop Notifications & Background Autostart** (KDE Plasma / Windows), **Dedicated Updates & Backups Tabs** (GitHub sync + Rollback Caution warnings), **Daily Check-In shift time & blink override**, **Stride/Spark CSV Importer**, upgraded **Start Fresh**, **Changelog Release/Beta filter**, and **Settings → Developer Mode** testing tab.

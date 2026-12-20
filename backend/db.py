@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "2.0.B-beta"
+APP_VERSION = "2.0.C-beta"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -1066,6 +1066,41 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         if "blink_overridden" not in ci_cols:
             conn.execute("ALTER TABLE daily_checkins ADD COLUMN blink_overridden INTEGER NOT NULL DEFAULT 0")
 
+        # v2.0.C-beta: Work Time Off overrides (Schema v17)
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS work_time_off (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_id INTEGER,
+                job_name TEXT DEFAULT '',
+                start_date TEXT NOT NULL,
+                end_date TEXT NOT NULL,
+                time_off_type TEXT NOT NULL DEFAULT 'PTO',
+                status TEXT NOT NULL DEFAULT 'pending',
+                paid_hours REAL NOT NULL DEFAULT 0,
+                hourly_rate REAL NOT NULL DEFAULT 0,
+                notes TEXT DEFAULT '',
+                is_demo INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE SET NULL
+            )"""
+        )
+
+        # v2.0.C-beta: Optional custom icon column across core tables
+        for _ic_tbl in (
+            "accounts",
+            "transactions",
+            "reminders",
+            "school_courses",
+            "school_semesters",
+            "assignments",
+            "vehicles",
+            "goals",
+            "subscriptions",
+        ):
+            _ic_cols = [r["name"] for r in conn.execute(f"PRAGMA table_info({_ic_tbl})").fetchall()]
+            if _ic_cols and "icon" not in _ic_cols:
+                conn.execute(f"ALTER TABLE {_ic_tbl} ADD COLUMN icon TEXT DEFAULT ''")
+
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute(
@@ -1309,6 +1344,7 @@ BACKUP_TABLES = [
     "vault_files",
     "reminder_lists",
     "reminders",
+    "work_time_off",
 ]
 
 
@@ -1348,7 +1384,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 16,
+        "schema_version": 17,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1374,7 +1410,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "LifeLedger",
-            "schema_version": 16,
+            "schema_version": 17,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }

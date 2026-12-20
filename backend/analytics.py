@@ -2173,10 +2173,41 @@ def compute_work_schedule(conn: sqlite3.Connection, job_id: int | None = None) -
     all_shifts = [dict(r) for r in conn.execute("SELECT * FROM work_shifts ORDER BY date ASC, start_time ASC, id ASC").fetchall()]
     shifts = [s for s in all_shifts if s.get("job_id") == job_id] if job_id else all_shifts
 
+    try:
+        all_to = [dict(r) for r in conn.execute("SELECT * FROM work_time_off ORDER BY start_date DESC, id DESC").fetchall()]
+    except Exception:
+        all_to = []
+    time_off = [t for t in all_to if t.get("job_id") in (None, "", job_id)] if job_id else all_to
+    for to in time_off:
+        tj = job_map.get(to.get("job_id"))
+        to["job_name"] = tj["name"] if tj else (to.get("job_name") or "All Jobs")
+        to["job_color"] = tj["color"] if tj else "#f59e0b"
+        trate = _safe_float(to.get("hourly_rate")) or (_safe_float(tj["hourly_rate"]) if tj else 0.0)
+        to["hourly_rate"] = trate
+        to["est_pay"] = round(_safe_float(to.get("paid_hours")) * trate, 2)
+        try:
+            d0 = _parse_date(to["start_date"])
+            d1 = _parse_date(to["end_date"])
+            to["days"] = max(1, (d1 - d0).days + 1)
+        except Exception:
+            to["days"] = 1
+
+    def _find_time_off(sh_date: str, sh_job_id: Any) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        approved_match = pending_match = None
+        for to in time_off:
+            if to.get("job_id") and sh_job_id and int(to["job_id"]) != int(sh_job_id):
+                continue
+            if to["start_date"] <= sh_date <= to["end_date"]:
+                if to["status"] == "approved" and approved_match is None:
+                    approved_match = to
+                elif to["status"] == "pending" and pending_match is None:
+                    pending_match = to
+        return approved_match, pending_match
+
     week_hrs = week_pay = 0.0
     biweek_hrs = biweek_pay = 0.0
     month_hrs = month_pay = 0.0
-    completed_cnt = scheduled_cnt = 0
+    completed_cnt = scheduled_cnt = overridden_cnt = 0
 
     for s in shifts:
         j = job_map.get(s.get("job_id"))
@@ -2194,7 +2225,14 @@ def compute_work_schedule(conn: sqlite3.Connection, job_id: int | None = None) -
         s["day_name"] = sd.strftime("%a")
         s["is_past"] = sd < today
 
-        if s["status"] == "called_off":
+        approved_to, pending_to = _find_time_off(s["date"], s.get("job_id"))
+        s["time_off_override"] = approved_to
+        s["time_off_pending"] = pending_to
+        s["overridden_by_time_off"] = bool(approved_to)
+
+        if s["status"] == "called_off" or approved_to:
+            if approved_to:
+                overridden_cnt += 1
             continue
         if s["status"] == "completed":
             completed_cnt += 1
@@ -2211,9 +2249,47 @@ def compute_work_schedule(conn: sqlite3.Connection, job_id: int | None = None) -
             month_hrs += hrs
             month_pay += est_gross
 
+    # Add approved paid time off (PTO / paid sick) into period totals
+    pto_hours_total = pto_pay_total = 0.0
+    approved_days = pending_cnt = approved_cnt = declined_cnt = 0
+    for to in time_off:
+        st = to.get("status", "pending")
+        if st == "approved":
+            approved_cnt += 1
+            approved_days += int(to.get("days") or 1)
+            ph = _safe_float(to.get("paid_hours"))
+            pp = _safe_float(to.get("est_pay"))
+            pto_hours_total += ph
+            pto_pay_total += pp
+            if ph > 0 or pp > 0:
+                d0 = _parse_date(to["start_date"])
+                if this_monday <= d0 <= this_sunday:
+                    week_hrs += ph
+                    week_pay += pp
+                if today <= d0 <= two_weeks_end:
+                    biweek_hrs += ph
+                    biweek_pay += pp
+                if month_start <= d0 <= month_end:
+                    month_hrs += ph
+                    month_pay += pp
+        elif st == "pending":
+            pending_cnt += 1
+        elif st == "declined":
+            declined_cnt += 1
+
     return {
         "shifts": shifts,
         "jobs": jobs,
+        "time_off": time_off,
+        "time_off_summary": {
+            "pending": pending_cnt,
+            "approved": approved_cnt,
+            "declined": declined_cnt,
+            "approved_days": approved_days,
+            "overridden_shifts": overridden_cnt,
+            "pto_hours": round(pto_hours_total, 1),
+            "pto_pay": round(pto_pay_total, 2),
+        },
         "summary": {
             "this_week_hours": round(week_hrs, 1),
             "this_week_gross": round(week_pay, 2),
@@ -2225,6 +2301,7 @@ def compute_work_schedule(conn: sqlite3.Connection, job_id: int | None = None) -
             "this_month_gross": round(month_pay, 2),
             "scheduled_count": scheduled_cnt,
             "completed_count": completed_cnt,
+            "overridden_count": overridden_cnt,
         },
     }
 
@@ -2288,15 +2365,34 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
                 "end_time": (end_time or "").strip(),
             })
 
-    # 1. Work shifts
-    for s in compute_work_schedule(conn)["shifts"]:
-        if s["status"] == "called_off":
+    # 1. Work shifts (respecting Approved Time Off overrides)
+    _ws = compute_work_schedule(conn)
+    for s in _ws["shifts"]:
+        if s["status"] == "called_off" or s.get("overridden_by_time_off"):
             continue
+        pend_note = " • Time Off Pending" if s.get("time_off_pending") else ""
         _add(
-            s["date"], "shift", f"{s['job_name']} ({s['hours']:.1f}h)", s["job_color"],
-            f"{s['start_time']}–{s['end_time']} • Est ${s['est_gross']:.0f}",
+            s["date"], "shift", f"{s['job_name']} ({s['hours']:.1f}h){' ?' if s.get('time_off_pending') else ''}", s["job_color"],
+            f"{s['start_time']}–{s['end_time']} • Est ${s['est_gross']:.0f}{pend_note}",
             "schedule_work", s["est_gross"], s.get("start_time") or "", s.get("end_time") or "",
         )
+    for to in _ws.get("time_off") or []:
+        if to["status"] not in ("approved", "pending"):
+            continue
+        d_cur = max(_parse_date(to["start_date"]), month_start_d)
+        d_end = min(_parse_date(to["end_date"]), month_end_d)
+        col = "#22c55e" if to["status"] == "approved" else "#f59e0b"
+        while d_cur <= d_end:
+            is_first = d_cur == _parse_date(to["start_date"])
+            amt = _safe_float(to.get("est_pay")) if (to["status"] == "approved" and is_first) else None
+            _add(
+                d_cur.isoformat(), "shift",
+                f"🌴 {to['time_off_type']} ({to['status'].title()}) — {to['job_name']}",
+                col,
+                f"Overrides scheduled shifts" + (f" • PTO ${to['est_pay']:,.0f}" if amt else ""),
+                "schedule_work", amt,
+            )
+            d_cur += dt.timedelta(days=1)
 
     # 2. Paystubs / paydays
     for r in conn.execute("SELECT employer, pay_date, net_pay FROM paystubs WHERE pay_date BETWEEN ? AND ?", (start_s, end_s)).fetchall():

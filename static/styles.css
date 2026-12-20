@@ -3343,3 +3343,123 @@ html[data-reduce-motion="true"] *::after {
   .settings-shell { grid-template-columns: 1fr; }
   .settings-nav { position: static; max-height: 280px; }
 }
+
+/* =====================================================
+ * v2.0.C-beta — INPUT FOCUS FIX, DEEPER SIMPLE MODE & CUSTOM ICONS
+ * ===================================================== */
+
+/* Ensure inputs never lose focus on mouseup inside backdrop-filter cards (Electron/Wayland) */
+input, select, textarea {
+  position: relative;
+  z-index: 2;
+  isolation: isolate;
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}
+.settings-nav input[type="search"] {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}
+
+/* Much simpler, calmer Simple Mode (distinctly simpler than Basic!) */
+html[data-mode="simple"] .card-subtitle,
+html[data-mode="simple"] .page-subtitle,
+html[data-mode="simple"] .badge-neutral,
+html[data-mode="simple"] .rh-delta-label,
+html[data-mode="simple"] .chart-type-pills,
+html[data-mode="simple"] .kpi-meta:not(.keep-simple),
+html[data-mode="simple"] .simple-hide,
+html[data-mode="simple"] .table-wrap .muted,
+html[data-mode="simple"] .list-sub {
+  display: none !important;
+}
+html[data-mode="simple"] .btn,
+html[data-mode="simple"] .nav-item,
+html[data-mode="simple"] .subtab-btn,
+html[data-mode="simple"] input,
+html[data-mode="simple"] select {
+  min-height: 48px;
+  font-size: 1.02em;
+}
+html[data-mode="simple"] .grid.g-4,
+html[data-mode="simple"] .grid.g-3,
+html[data-mode="simple"] .grid.g-main-side,
+html[data-mode="simple"] .grid.g-side-main {
+  grid-template-columns: 1fr !important;
+  gap: 18px;
+}
+@media (min-width: 900px) {
+  html[data-mode="simple"] .grid.g-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+html[data-mode="simple"] .card {
+  padding: 26px 28px;
+  border-radius: calc(var(--radius) + 4px);
+}
+html[data-mode="simple"] .kpi-value,
+html[data-mode="simple"] .kpi-val {
+  font-size: 2.1em !important;
+}
+html[data-mode="simple"] .filter-bar select:not(:first-of-type) {
+  display: none;
+}
+
+/* Custom Icon Picker & Uploaded Icons */
+.custom-icon-img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  border-radius: 5px;
+  vertical-align: middle;
+  display: inline-block;
+}
+.icon-pick-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  font-size: 14px;
+  padding: 0;
+  flex-shrink: 0;
+  vertical-align: middle;
+  transition: transform 0.12s, border-color 0.12s;
+}
+.icon-pick-btn:hover {
+  transform: scale(1.08);
+  border-color: var(--green);
+}
+.icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+  gap: 8px;
+}
+.icon-choice {
+  height: 44px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 20px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.12s, background 0.12s;
+}
+.icon-choice:hover,
+.icon-choice.active {
+  border-color: var(--green);
+  background: var(--green-soft);
+  transform: scale(1.06);
+}
+.icon-choice img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  border-radius: 4px;
+}

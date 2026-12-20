@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "2.0.C-beta",
+        "date": "2026-12-20",
+        "channel": "beta",
+        "title": "[BETA] Work Time Off Overrides, Custom Icon Picker & Library, Rollback Popup Fix, Input Focus Fix, Deeper Simple & Analyst Modes",
+        "highlights": [
+            "Fixed Rollback Caution warning appearing on ALL Beta 2.0.x commits — now ONLY flags pre-2.0 (v1.x / REPO INIT) and early 2.0 commits on 'main'. Replaced the plain browser confirm() with a clear, styled in-app Rollback Warning Popup Modal.",
+            "Fixed Settings text boxes losing focus on mouse release (compositor isolation on inputs + early guard in delegated click handler).",
+            "Added Work Time Off (Schema v17, 49 tables) inside Work Schedule: request PTO, Sick, Vacation, Unpaid, Personal, or Holiday time off with Approved / Pending / Declined / Cancelled statuses. Approved time off automatically overrides normal scheduled shifts and counts paid PTO hours/pay.",
+            "Added a universal Custom Icon Picker across Accounts, Transactions, Categories, Reminders, Goals, Subscriptions, Classes/Semesters, Assignments, and Vehicles with 100+ built-in icons plus a Settings → Icons manager to upload custom PNG/SVG/WebP/JPG icons to data/custom_icons/ (recommended: 128×128 to 256×256 transparent PNG or SVG, under 200 KB).",
+            "Simplified 'Simple' mode even further (dramatically calmer than Basic: hides subtitles, secondary columns, filters, technical notes & extra chrome; 48px+ primary targets).",
+            "Expanded 'Analyst' mode across major modules with deeper statistical & financial metrics (burn rate, savings runway, effective hourly net, volatility, GPA/credit cost, consistency & pace zones, debt APR impact, and completion telemetry).",
+        ],
+    },
+    {
         "version": "2.0.B-beta",
         "date": "2026-12-20",
         "channel": "beta",
