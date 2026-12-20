@@ -51,6 +51,7 @@ from .db import (
     DEFAULT_CATEGORIES,
     PROJECT_ROOT,
     clear_all_data,
+    delete_sample_data,
     export_full_backup,
     get_conn,
     get_diagnostics,
@@ -707,8 +708,21 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/data/seed-demo":
-                    seed_demo_data()
-                    self._send_json({"ok": True})
+                    try:
+                        seed_demo_data()
+                        self._send_json({"ok": True})
+                    except FileNotFoundError as exc:
+                        self._send_error(str(exc), 404)
+                    return
+
+                if path == "/api/system/delete-sample-data":
+                    if (body.get("confirm") or "") != "DELETE_SAMPLE_DATA":
+                        self._send_error("Confirmation string 'DELETE_SAMPLE_DATA' is required.", 400)
+                        return
+                    try:
+                        self._send_json(delete_sample_data())
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
                     return
 
                 if path == "/api/accounts":

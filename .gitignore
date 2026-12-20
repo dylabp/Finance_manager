@@ -1,0 +1,16 @@
+# Dylan's super awesome amazing tracker — Git ignore rules
+# Personal user data (auto-rebuilt as a blank template if deleted!)
+data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Generated portable bundle
+pulse-finance-portable.zip
+.DS_Store
+Thumbs.db

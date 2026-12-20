@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "1.22.2",
+        "date": "2026-12-19",
+        "title": "Separate sample_data/ Folder, Permanent Removal Setting & Blank Data Auto-Rebuild",
+        "highlights": [
+            "Moved the entire optional demo/sample dataset out of backend/db.py into its own standalone sample_data/ folder (sample_data/seed.py + README.md).",
+            "Even if the entire data/ folder is completely deleted (or excluded from Git), the app now automatically rebuilds data/pulse_finance.db as a clean blank template with all 46 tables, default settings, auto-categorization rules, and categories on next launch.",
+            "Added a 'Permanently Delete Sample Data' option in Settings → Advanced & Server (with status indicator showing whether sample_data/ is present or removed) so users can strip sample data cleanly after install.",
+            "Added a root .gitignore file ignoring data/, *.db, *.log, caches, and generated portable zips so personal data never needs to be committed to Git.",
+        ],
+    },
+    {
         "version": "1.22.1",
         "date": "2026-12-19",
         "title": "Password Importer, Missing-Field Warnings, Safe & Vault Settings + Modal Bug Fixes",

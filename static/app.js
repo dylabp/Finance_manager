@@ -93,7 +93,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.22.1"],
+    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.22.2"],
   };
 
   async function api(url, opts = {}) {
@@ -5381,6 +5381,49 @@
         updateChrome();
         toast("Preferences reset to defaults!");
         renderCurrentView();
+      };
+    }
+
+    const delSampleBtn = document.getElementById("btn-delete-sample-data");
+    if (delSampleBtn) {
+      delSampleBtn.onclick = () => {
+        const html = `
+          <form id="del-sample-form" style="display:flex;flex-direction:column;gap:12px">
+            <div class="vault-security-banner warn" style="margin-top:0">
+              <span>⚠️</span>
+              <div>This permanently deletes the entire <code>sample_data/</code> folder from disk. Your real <code>data/</code> folder and records are <strong>NOT touched</strong>. Even if you delete <code>data/</code> later, the app will automatically rebuild a clean blank database template.</div>
+            </div>
+            <div class="form-field">
+              <label>Type <code>DELETE_SAMPLE_DATA</code> to confirm:</label>
+              <input name="confirm" placeholder="DELETE_SAMPLE_DATA" required autocomplete="off" />
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px">
+              <button type="button" class="btn btn-ghost btn-sm" id="ds-cancel">Cancel</button>
+              <button type="submit" class="btn btn-primary btn-sm" style="background:var(--red);border-color:var(--red)">Permanently Delete Folder</button>
+            </div>
+          </form>
+        `;
+        openModal("Permanently Delete sample_data/", html, false);
+        document.getElementById("ds-cancel").onclick = closeModal;
+        document.getElementById("del-sample-form").onsubmit = async (e) => {
+          e.preventDefault();
+          const f = formToObj(e.target);
+          if (f.confirm !== "DELETE_SAMPLE_DATA") {
+            toast("Please type DELETE_SAMPLE_DATA exactly.", true);
+            return;
+          }
+          try {
+            const res = await api("/api/system/delete-sample-data", {
+              method: "POST",
+              body: JSON.stringify({ confirm: "DELETE_SAMPLE_DATA" }),
+            });
+            closeModal();
+            toast(res.message || "sample_data/ permanently deleted.");
+            renderCurrentView();
+          } catch (err) {
+            toast(err.message, true);
+          }
+        };
       };
     }
 
