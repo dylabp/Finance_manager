@@ -465,8 +465,9 @@ window.PulseViews = (function () {
                           <td class="muted">${esc(t.type)}</td>
                           <td><span class="badge ${t.source.includes("import") ? "badge-blue" : t.source === "spark" ? "badge-amber" : t.source === "paystub" ? "badge-purple" : "badge-neutral"}">${esc(t.source)}</span></td>
                           <td class="right num ${isIn ? "pos" : ""}" style="font-weight:700">${isIn ? "+" : "-"}${money(t.amount)}</td>
-                          <td class="right" style="white-space:nowrap">
-                            <button class="link-btn" data-edit-tx="${t.id}">Edit</button>
+          <td class="right" style="white-space:nowrap">
+            <button type="button" class="icon-pick-btn" data-pick-icon="transactions:${t.id}" data-cur-icon="${esc(t.icon || "")}" title="Change icon" style="margin-right:4px">${formatIcon(t.icon, "⇄")}</button>
+            <button class="link-btn" data-edit-tx="${t.id}">Edit</button>
                             <span class="muted"> · </span>
                             <button class="link-btn danger" data-del-tx="${t.id}">Del</button>
                           </td>
@@ -941,6 +942,7 @@ window.PulseViews = (function () {
           <div style="text-align:right">
             <div class="num ${a.is_liability && a.balance > 0 ? "neg" : ""}" style="font-size:18px;font-weight:700">${a.is_liability ? (a.balance > 0 ? "-" : "") : ""}${money(a.balance)}</div>
             <div style="margin-top:4px;display:flex;gap:8px;justify-content:flex-end;align-items:center">
+              <button type="button" class="icon-pick-btn" data-pick-icon="accounts:${a.id}" data-cur-icon="${esc(a.icon || "")}" title="Change icon">${formatIcon(a.icon, "▤")}</button>
               ${a.is_liability && a.balance > 0 ? `<button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-make-payment="${a.id}">Pay</button>` : ""}
               <button class="link-btn" data-edit-acc="${a.id}">Edit</button>
               <button class="link-btn danger" data-del-acc="${a.id}">Del</button>
@@ -1373,7 +1375,8 @@ window.PulseViews = (function () {
                           <div class="list-sub">${esc(g.category.replace(/_/g, " "))}${g.linked_account_name ? ` • ${esc(g.linked_account_name)}` : ""}${g.target_date ? ` • By ${esc(g.target_date)}` : ""}</div>
                         </div>
                       </div>
-                      <div style="text-align:right;white-space:nowrap">
+                      <div style="text-align:right;white-space:nowrap;display:flex;align-items:center;gap:6px">
+                        <button type="button" class="icon-pick-btn" data-pick-icon="goals:${g.id}" data-cur-icon="${esc(g.icon || "")}" title="Change icon">${formatIcon(g.icon, "◎")}</button>
                         <button class="link-btn" data-edit-goal="${g.id}">Edit</button>
                         <span class="muted"> · </span>
                         <button class="link-btn danger" data-del-goal="${g.id}">Del</button>
@@ -1586,6 +1589,7 @@ window.PulseViews = (function () {
                         <span class="muted">${c.credits} cr</span>
                         ${c.grade ? `<span class="badge ${c.grade === "IP" ? "badge-neutral" : "badge-green"}">${esc(c.grade)}</span>` : ""}
                         ${c.book_cost > 0 ? `<span class="muted num">📚 ${money(c.book_cost)}</span>` : ""}
+                        <button type="button" class="icon-pick-btn" data-pick-icon="school_courses:${c.id}" data-cur-icon="${esc(c.icon || "")}" title="Change class icon">${formatIcon(c.icon, "🎓")}</button>
                         <button class="link-btn danger" data-del-course="${c.id}" style="margin-left:2px">×</button>
                       </div>`
                     )
@@ -2024,33 +2028,434 @@ window.PulseViews = (function () {
       life: ["Life & Misc", "badge-neutral"],
     };
 
+    const SETTINGS_GROUPS = [
+      {
+        label: "Appearance",
+        items: [
+          ["themes", "🎨", "Themes"],
+          ["layouts", "🧩", "Layouts"],
+          ["customize", "🎛", "Customize UI"],
+          ["icons", "🖼️", "Icons"],
+        ],
+      },
+      {
+        label: "Workspace",
+        items: [
+          ["general", "⚙", "General & Hub"],
+          ["sections", "🗂", "Sections"],
+          ["categories", "🏷", "Categories"],
+          ["graphs", "📈", "Graphs"],
+        ],
+      },
+      {
+        label: "Finance & Tools",
+        items: [
+          ["finance", "💳", "Finance, Subs & Credit"],
+          ["income", "💼", "Taxes & Work"],
+          ["notifications", "🔔", "Notifications"],
+          ["integrations", "🔗", "Integrations"],
+          ["imports", "⇪", "Imports"],
+        ],
+      },
+      {
+        label: "Security & Data",
+        items: [
+          ["vault", "🔐", "Safe & Vault"],
+          ["lockdown", "🛡️", "Lockdown Ledger"],
+          ["backups", "💾", "Backups"],
+          ["rules", "📋", "Rules & Data"],
+        ],
+      },
+      {
+        label: "System",
+        items: [
+          ["updates", "🔄", "Updates"],
+          ["advanced", "🛠", "Advanced & Server"],
+          ["developer", "🧪", "Developer Mode"],
+        ],
+      },
+    ];
+    let activeGroupLabel = "Settings";
+    let activeTabLabel = tab;
+    let activeTabIcon = "⚙";
+    SETTINGS_GROUPS.forEach((grp) => {
+      grp.items.forEach(([id, ico, lbl]) => {
+        if (id === tab) { activeGroupLabel = grp.label; activeTabLabel = lbl; activeTabIcon = ico; }
+      });
+    });
+
     return `
-      <div class="card mb-16">
-        <div class="card-header" style="margin-bottom:0;flex-wrap:wrap;gap:10px">
-          <div class="subtabs">
-            <button type="button" class="subtab-btn ${tab === "general" ? "active" : ""}" data-settings-tab="general">General &amp; Hub</button>
-            <button type="button" class="subtab-btn ${tab === "sections" ? "active" : ""}" data-settings-tab="sections">Sections</button>
-            <button type="button" class="subtab-btn ${tab === "categories" ? "active" : ""}" data-settings-tab="categories">Categories</button>
-            <button type="button" class="subtab-btn ${tab === "graphs" ? "active" : ""}" data-settings-tab="graphs">Graphs</button>
-            <button type="button" class="subtab-btn ${tab === "finance" ? "active" : ""}" data-settings-tab="finance">Finance, Subs &amp; Credit</button>
-            <button type="button" class="subtab-btn ${tab === "income" ? "active" : ""}" data-settings-tab="income">Taxes &amp; Work</button>
-            <button type="button" class="subtab-btn ${tab === "integrations" ? "active" : ""}" data-settings-tab="integrations">Integrations</button>
-            <button type="button" class="subtab-btn ${tab === "notifications" ? "active" : ""}" data-settings-tab="notifications">Notifications</button>
-            <button type="button" class="subtab-btn ${tab === "imports" ? "active" : ""}" data-settings-tab="imports">Imports</button>
-            <button type="button" class="subtab-btn ${tab === "vault" ? "active" : ""}" data-settings-tab="vault">Safe &amp; Vault</button>
-            <button type="button" class="subtab-btn ${tab === "lockdown" ? "active" : ""}" data-settings-tab="lockdown">Lockdown Ledger</button>
-            <button type="button" class="subtab-btn ${tab === "backups" ? "active" : ""}" data-settings-tab="backups">Backups</button>
-            <button type="button" class="subtab-btn ${tab === "updates" ? "active" : ""}" data-settings-tab="updates">Updates</button>
-            <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Data</button>
-            <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
-            <button type="button" class="subtab-btn ${tab === "developer" ? "active" : ""}" data-settings-tab="developer">Developer Mode</button>
+      <div class="settings-shell">
+        <aside class="settings-nav" aria-label="Settings categories">
+          <input type="search" class="settings-nav-search" id="settings-nav-search" placeholder="Search settings…" value="${esc((state && state.settingsSearch) || "")}" autocomplete="off" />
+          ${SETTINGS_GROUPS.map((grp) => `
+            <div class="settings-nav-group" data-settings-group="${esc(grp.label)}">
+              <div class="settings-nav-group-label">${esc(grp.label)}</div>
+              ${grp.items.map(([id, ico, lbl]) => `
+                <button type="button" class="settings-nav-btn ${tab === id ? "active" : ""}" data-settings-tab="${id}" data-settings-label="${esc((lbl + " " + grp.label).toLowerCase())}">
+                  <span class="settings-nav-ico">${ico}</span>
+                  <span>${esc(lbl)}</span>
+                </button>
+              `).join("")}
+            </div>
+          `).join("")}
+        </aside>
+        <div class="settings-pane">
+          <div class="settings-pane-hdr">
+            <div class="settings-crumb">
+              <span class="muted">${esc(activeGroupLabel)}</span>
+              <span class="muted">›</span>
+              <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
+            </div>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "2.0.0")} • Schema v${esc(diag.schema_version || 17)}</span>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.0")} • Schema v${esc(diag.schema_version || 16)}</span>
-        </div>
-      </div>
 
       ${
-        tab === "notifications"
+        tab === "themes"
+          ? (() => {
+            const curTheme = settings.theme || "dark";
+            const advOpen = Boolean(state && state.themeAdvancedOpen);
+            const curShape = settings.theme_btn_shape || "pill";
+            const curRadius = settings.theme_card_radius || "14";
+            const curBlur = settings.theme_blur_strength || "16";
+            const curFont = settings.theme_font_family || "system";
+            const curBorder = settings.theme_border_style || "subtle";
+            const curDensity = settings.theme_density || "normal";
+            const colorRow = (key, label, fallback) => {
+              const val = /^#[0-9a-fA-F]{6}$/.test(settings[key] || "") ? settings[key] : fallback;
+              return `<div class="form-field">
+                <label>${esc(label)}</label>
+                <div class="color-wheel-row">
+                  <input type="color" data-custom-color="${key}" value="${val}" />
+                  <input type="text" data-custom-hex="${key}" value="${val}" maxlength="7" placeholder="${fallback}" />
+                </div>
+              </div>`;
+            };
+            return `
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🎨 Themes Gallery <span class="beta-pill">v2.0</span></div>
+              <div class="card-subtitle">Pick a complete visual identity — changes apply live across cards, sidebars, topbars, buttons &amp; modals</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn ${advOpen ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-toggle-theme-adv">${advOpen ? "Hide Advanced Builder" : "⚙ Advanced Theme Builder"}</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-theme">↺ Reset Defaults</button>
+            </div>
+          </div>
+
+          <div class="theme-gallery">
+            ${THEME_PRESETS.map((t) => `
+              <button type="button" class="theme-card ${curTheme === t.id ? "active" : ""}" data-select-theme="${t.id}">
+                <div class="theme-preview" style="background:${t.previewBg}">
+                  <div class="theme-preview-side" style="background:${t.previewSide}"></div>
+                  <div class="theme-preview-main" style="background:${t.previewCard};border:1px solid rgba(255,255,255,0.2)">
+                    <div style="height:6px;width:58%;border-radius:4px;background:${t.previewText};opacity:0.82"></div>
+                    <div style="display:flex;gap:5px;align-items:center">
+                      <span style="height:10px;width:36%;border-radius:999px;background:${t.accent}"></span>
+                      <span style="height:10px;width:20%;border-radius:999px;background:${t.danger};opacity:0.88"></span>
+                    </div>
+                  </div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                  <strong style="font-size:13.5px">${esc(t.name)}</strong>
+                  ${curTheme === t.id ? `<span class="badge badge-green" style="font-size:9.5px">Active</span>` : t.badge ? `<span class="badge badge-neutral" style="font-size:9.5px">${esc(t.badge)}</span>` : ""}
+                </div>
+                <div class="muted" style="font-size:11.5px;line-height:1.35">${esc(t.desc)}</div>
+                <div class="theme-swatch-row">
+                  <span class="theme-swatch" style="background:${t.swatchBg}"></span>
+                  <span class="theme-swatch" style="background:${t.accent}"></span>
+                  <span class="theme-swatch" style="background:${t.danger}"></span>
+                  <span class="theme-swatch" style="background:${t.previewCard}"></span>
+                </div>
+              </button>
+            `).join("")}
+          </div>
+        </div>
+
+        <div class="card mb-16 ${advOpen ? "" : "hidden"}" id="theme-advanced-card" style="border-left:4px solid var(--green)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🛠 Advanced Theme Builder</div>
+              <div class="card-subtitle">Customize hex color wheels (switches to <strong>Custom Theme</strong>), button shape, corner radius, blur, fonts, border style &amp; spacing</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-apply-custom-theme">Activate Custom Palette</button>
+          </div>
+
+          <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.06em">Hex Color Wheels (Custom Theme)</div>
+          <div class="grid g-3 mb-16">
+            ${colorRow("theme_custom_bg", "Background Canvas", "#0b0f14")}
+            ${colorRow("theme_custom_surface", "Cards & Surfaces", "#141a22")}
+            ${colorRow("theme_custom_text", "Primary Text", "#f3f6fa")}
+            ${colorRow("theme_custom_accent", "Accent (Buttons / Gains)", "#00c805")}
+            ${colorRow("theme_custom_danger", "Danger / Losses", "#ff5000")}
+            ${colorRow("theme_custom_border", "Borders & Dividers", "#25303d")}
+          </div>
+
+          <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.06em">Button Shape (Applies to Any Theme)</div>
+          <div class="shape-picker mb-16">
+            ${[
+              ["pill", "Pill", "999px"],
+              ["squircle", "Squircle", "14px"],
+              ["rounded", "Rounded", "9px"],
+              ["soft", "Soft", "5px"],
+              ["sharp", "Sharp", "0px"],
+            ].map(([id, lbl, r]) => `<button type="button" class="shape-btn ${curShape === id ? "active" : ""}" data-btn-shape="${id}" style="border-radius:${r}">${lbl}</button>`).join("")}
+          </div>
+
+          <div class="grid g-3 mb-16">
+            <div class="form-field">
+              <label>Card Corner Radius: <strong id="lbl-card-radius">${esc(curRadius)}px</strong></label>
+              <input type="range" min="0" max="28" step="1" id="rng-card-radius" value="${esc(curRadius)}" />
+            </div>
+            <div class="form-field">
+              <label>Glass Blur Strength: <strong id="lbl-ui-blur">${esc(curBlur)}px</strong></label>
+              <input type="range" min="0" max="32" step="1" id="rng-ui-blur" value="${esc(curBlur)}" />
+            </div>
+            <div class="form-field">
+              <label>Font Family</label>
+              <select id="sel-ui-font">
+                ${[
+                  ["system", "System Sans (Inter / SF)"],
+                  ["rounded", "Rounded Friendly"],
+                  ["vista", "Segoe UI / Vista Classic"],
+                  ["serif", "Editorial Serif"],
+                  ["mono", "Developer Monospace"],
+                ].map(([v, l]) => `<option value="${v}" ${curFont === v ? "selected" : ""}>${l}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Border Style</label>
+              <select id="sel-border-style">
+                ${[
+                  ["subtle", "Subtle Hairline"],
+                  ["bold", "Bold Frame (2px)"],
+                  ["glass", "Specular Glass Rim"],
+                  ["none", "Borderless Flat"],
+                ].map(([v, l]) => `<option value="${v}" ${curBorder === v ? "selected" : ""}>${l}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field">
+              <label>UI Spacing Density</label>
+              <select id="sel-ui-density">
+                ${[
+                  ["cozy", "Cozy (Spacious)"],
+                  ["normal", "Normal (Balanced)"],
+                  ["compact", "Compact (High Info)"],
+                ].map(([v, l]) => `<option value="${v}" ${curDensity === v ? "selected" : ""}>${l}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
+          <div class="live-preview-strip">
+            <div>
+              <div style="font-weight:700;font-size:14px">Live Component Preview</div>
+              <div class="muted" style="font-size:12px">Active theme: <code>${esc(curTheme)}</code> • Button shape: <code>${esc(curShape)}</code> • Radius: <code>${esc(curRadius)}px</code></div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <span class="badge badge-green">+$420.00</span>
+              <span class="badge badge-red">-$48.50</span>
+              <button type="button" class="btn btn-ghost btn-sm">Secondary</button>
+              <button type="button" class="btn btn-primary btn-sm">Primary Action</button>
+            </div>
+          </div>
+        </div>
+        `;
+          })()
+          : tab === "layouts"
+          ? (() => {
+            const curLayout = settings.layout_mode || "sidebar";
+            return `
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🧩 App Layouts <span class="beta-pill">v2.0</span></div>
+              <div class="card-subtitle">Completely change how you navigate LifeLedger — every layout honors your disabled sections and theme</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-launch-simple-home">📱 Open Simple Mode Home</button>
+          </div>
+
+          <div class="layout-gallery">
+            ${LAYOUT_PRESETS.map((l) => `
+              <button type="button" class="layout-card ${curLayout === l.id ? "active" : ""}" data-select-layout="${l.id}">
+                <div class="layout-wire">${l.wire}</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                  <strong style="font-size:14px">${esc(l.name)}</strong>
+                  ${curLayout === l.id ? `<span class="badge badge-green" style="font-size:9.5px">Active</span>` : l.badge ? `<span class="badge badge-blue" style="font-size:9.5px">${esc(l.badge)}</span>` : ""}
+                </div>
+                <div class="muted" style="font-size:12px;line-height:1.4">${esc(l.desc)}</div>
+              </button>
+            `).join("")}
+          </div>
+
+          <div class="vault-security-banner" style="margin-top:16px">
+            <span>💡</span>
+            <div><strong>Tip:</strong> Try <strong>Simplified / Kid Mode</strong> for friends, parents, or quick mobile-like checks — it replaces the sidebar with big colorful iPhone-style app tiles and puts a huge <strong>← Home Apps</strong> button at the top left of every screen.</div>
+          </div>
+        </div>
+        `;
+          })()
+          : tab === "customize"
+          ? (() => {
+            const on = (k, def = true) => (def ? settings[k] !== "false" : settings[k] === "true");
+            const scale = String(settings.ui_font_scale || "100");
+            const modeCards = [
+              ["mode_show_simple", "simple", "Simple Mode", "Largest readable text, big 44px+ buttons, calm plain-English hints & zero clutter."],
+              ["mode_show_basic", "basic", "Basic Mode", "Everyday balanced view for quick tracking without overwhelming tables."],
+              ["mode_show_advanced", "advanced", "Advanced Mode", "Full metrics, deeper fields, granular filters & advanced form controls."],
+              ["mode_show_analyst", "analyst", "Analyst Mode", "Every chart, ratio, projection & data-analyst telemetry panel enabled."],
+            ];
+            const topbarToggles = [
+              ["ui_show_mode_toggle", "Show Mode Switcher (Simple / Basic / Advanced / Analyst)"],
+              ["ui_show_themes_btn", "Show Quick Themes Button (🎨)"],
+              ["ui_show_theme_cycle_btn", "Show Theme Cycle Button (◐)"],
+              ["ui_show_import_btn", "Show Quick Import Button (⇪ Import)"],
+              ["ui_show_add_btn", "Show Primary Action Button (+ Add Entry)"],
+              ["ui_show_subtitle", "Show Page Subtitle Under Header Title"],
+            ];
+            const chromeToggles = [
+              ["ui_show_nav_sections", "Show Sidebar Section Headers (Finance, School, System…)"],
+              ["ui_show_nav_zones", "Show Sidebar Zone Dividers (Finance & Wealth / School & Life)"],
+              ["ui_show_footer_backup", "Show Sidebar Export Backup (.json) Button"],
+              ["ui_show_footer_privacy", "Show Local-Only SQLite Privacy Footer Note"],
+              ["ui_show_simple_greeting", "Show Greeting Header on Simple Mode Home Grid"],
+            ];
+            return `
+        <div class="card mb-16" style="border-left:4px solid var(--green)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🎛 Clutter &amp; Accessibility Presets <span class="beta-pill">v2.0</span></div>
+              <div class="card-subtitle">Instantly tune LifeLedger from ultra-minimalist and accessible to full power-user density</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-customize">↺ Reset Defaults</button>
+          </div>
+          <div class="clutter-preset-grid">
+            <button type="button" class="clutter-preset-card" data-clutter-preset="accessible">
+              <strong>♿ Accessible / Simple</strong>
+              <span class="muted" style="font-size:11.5px">Enables Simple mode, 115% text, high-contrast focus rings, reduce motion &amp; calm UI.</span>
+            </button>
+            <button type="button" class="clutter-preset-card" data-clutter-preset="minimal">
+              <strong>🧼 Ultra Clean</strong>
+              <span class="muted" style="font-size:11.5px">Hides subtitles, extra toolbar icons, sidebar labels &amp; footer clutter.</span>
+            </button>
+            <button type="button" class="clutter-preset-card" data-clutter-preset="balanced">
+              <strong>⚖️ Balanced (Default)</strong>
+              <span class="muted" style="font-size:11.5px">All 4 modes, standard spacing, helpful topbar actions &amp; clean hierarchy.</span>
+            </button>
+            <button type="button" class="clutter-preset-card" data-clutter-preset="power">
+              <strong>🚀 Power User / Max Info</strong>
+              <span class="muted" style="font-size:11.5px">Every button, label &amp; metric visible in compact Analyst density.</span>
+            </button>
+          </div>
+        </div>
+
+        <form id="customize-ui-form">
+          <div class="card mb-16">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Visible Depth Modes (Topbar Switcher)</div>
+                <div class="card-subtitle">Turn off any modes you don't use — at least one mode always stays active</div>
+              </div>
+            </div>
+            <div class="grid g-2">
+              ${modeCards.map(([k, mid, lbl, desc]) => `
+                <label class="mode-toggle-card">
+                  <input type="checkbox" name="${k}" data-mode-toggle-key="${mid}" ${on(k, true) ? "checked" : ""} />
+                  <div>
+                    <div style="font-weight:700;font-size:13.5px">${esc(lbl)} ${state.mode === mid ? `<span class="badge badge-green" style="font-size:9px;margin-left:4px">Current</span>` : ""}</div>
+                    <div class="muted" style="font-size:11.5px;margin-top:2px">${esc(desc)}</div>
+                  </div>
+                </label>
+              `).join("")}
+            </div>
+          </div>
+
+          <div class="grid g-2 mb-16">
+            <div class="card">
+              <div class="card-header"><div class="card-title">Topbar &amp; Header Controls</div></div>
+              <div style="display:grid;gap:10px">
+                ${topbarToggles.map(([k, lbl]) => `<label class="checkbox-row"><input type="checkbox" name="${k}" ${on(k, true) ? "checked" : ""} /> ${esc(lbl)}</label>`).join("")}
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><div class="card-title">Sidebar &amp; Shell Chrome</div></div>
+              <div style="display:grid;gap:10px">
+                ${chromeToggles.map(([k, lbl]) => `<label class="checkbox-row"><input type="checkbox" name="${k}" ${on(k, true) ? "checked" : ""} /> ${esc(lbl)}</label>`).join("")}
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">Accessibility &amp; Simple Mode Options</div></div>
+            <div class="grid g-2" style="align-items:center">
+              <div class="form-field">
+                <label>Global Text Size / Scale: <strong id="lbl-font-scale">${esc(scale)}%</strong></label>
+                <input type="range" min="90" max="130" step="5" name="ui_font_scale" id="rng-font-scale" value="${esc(scale)}" />
+              </div>
+              <div style="display:grid;gap:9px">
+                <label class="checkbox-row"><input type="checkbox" name="ui_high_contrast_focus" ${on("ui_high_contrast_focus", false) ? "checked" : ""} /> High-contrast keyboard focus outlines</label>
+                <label class="checkbox-row"><input type="checkbox" name="ui_reduce_motion" ${on("ui_reduce_motion", false) ? "checked" : ""} /> Reduce motion &amp; blinking animations</label>
+                <label class="checkbox-row"><input type="checkbox" name="ui_simple_hints" ${on("ui_simple_hints", true) ? "checked" : ""} /> Show plain-English helper banners in Simple Mode</label>
+                <label class="checkbox-row"><input type="checkbox" name="ui_simple_hide_charts" ${on("ui_simple_hide_charts", false) ? "checked" : ""} /> Hide charts in Simple Mode for ultra-clean text</label>
+              </div>
+            </div>
+          </div>
+        </form>
+        `;
+          })()
+          : tab === "icons"
+          ? (() => {
+            const customIcons = (state && state.lastData && state.lastData.customIcons) || [];
+            const dirPath = (state && state.lastData && state.lastData.customIconsDir) || "data/custom_icons";
+            return `
+        <div class="card mb-16" style="border-left:4px solid var(--green)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🖼️ Custom Icon Library</div>
+              <div class="card-subtitle">Import your own icons into <code>${esc(dirPath)}</code> and assign them to classes, reminders, transactions, accounts, goals, vehicles &amp; more</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <input type="file" id="custom-icon-upload-input" accept=".png,.svg,.webp,.jpg,.jpeg,image/*" style="display:none" multiple />
+              <button type="button" class="btn btn-primary btn-sm" id="btn-upload-custom-icon">⇪ Upload Custom Icon(s)</button>
+            </div>
+          </div>
+          <div class="vault-security-banner" style="margin-top:0;margin-bottom:14px">
+            <span>ℹ️</span>
+            <div><strong>Ideal File Specs:</strong> <strong><code>PNG</code></strong> or <strong><code>SVG</code></strong> (also supports <code>WebP</code> &amp; <code>JPG</code>) • <strong><code>128×128 px</code> to <code>256×256 px</code> square</strong> • Transparent background recommended • Under <code>200 KB</code> (max <code>512 KB</code> per file).</div>
+          </div>
+
+          <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.06em">Your Uploaded Icons (${customIcons.length})</div>
+          ${customIcons.length
+            ? `<div class="grid g-4 mb-16" style="gap:10px">
+                ${customIcons.map((ic) => `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle)">
+                    <div style="display:flex;align-items:center;gap:9px;min-width:0">
+                      <img src="${esc(ic.url)}" alt="${esc(ic.filename)}" style="width:30px;height:30px;object-fit:contain;border-radius:6px;background:rgba(255,255,255,0.06);padding:2px" />
+                      <div style="min-width:0">
+                        <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(ic.filename)}</div>
+                        <div class="muted" style="font-size:10.5px">${esc(ic.ext.toUpperCase())} • ${esc(ic.size_kb)} KB</div>
+                      </div>
+                    </div>
+                    <button type="button" class="link-btn danger" data-del-custom-icon="${esc(ic.filename)}" title="Delete icon">×</button>
+                  </div>
+                `).join("")}
+              </div>`
+            : `<div class="empty-state mb-16" style="padding:18px">No custom icons uploaded yet. Click <strong>⇪ Upload Custom Icon(s)</strong> above to add PNG/SVG/WebP/JPG icons.</div>`}
+
+          <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.06em">Built-In Icon Library (${BUILTIN_ICONS.reduce((s, g) => s + g.icons.length, 0)} Icons)</div>
+          ${BUILTIN_ICONS.map((grp) => `
+            <div style="margin-bottom:12px">
+              <div class="muted" style="font-size:11px;font-weight:700;margin-bottom:5px">${esc(grp.name)}</div>
+              <div class="icon-grid">
+                ${grp.icons.map((emo) => `<div class="icon-choice" style="cursor:default" title="${esc(grp.name)}">${emo}</div>`).join("")}
+              </div>
+            </div>
+          `).join("")}
+        </div>
+        `;
+          })()
+          : tab === "notifications"
           ? (() => {
             const ns = (state && state.lastData && state.lastData.notifStatus) || {};
             const caps = ns.capabilities || {};
@@ -2370,7 +2775,7 @@ window.PulseViews = (function () {
                 ${commits.length ? `
                   <div class="vault-security-banner warn" style="margin-top:0;margin-bottom:8px">
                     <span>⚠️</span>
-                    <div><strong>Rollback Caution:</strong> Rolling back to any <strong>pre-2.0 Beta</strong> or early <strong>2.0 on <code>main</code></strong> commit may leave the built-in updater unstable and could require a <code>lifeledger-portable.zip</code> update or complete reinstall to recover. Your <code>data/</code> folder and backups always stay safe.</div>
+                    <div><strong>Rollback Caution:</strong> Rolling back to any <strong>pre-1.23 commit on <code>main</code> (or <code>Beta</code>)</strong> may leave the built-in updater unstable and could require a <code>lifeledger-portable.zip</code> update from GitHub Releases or a complete reinstall to recover. Your <code>data/</code> folder and backups always stay safe.</div>
                   </div>
                   <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px">Commit History &amp; Rollback (auto-backs up before backtracking)</div>
                   <div class="table-wrap" style="max-height:280px;overflow:auto;border:1px solid var(--border-subtle);border-radius:10px">
@@ -2378,16 +2783,17 @@ window.PulseViews = (function () {
                       <thead><tr><th>Commit</th><th>Message</th><th>Date</th><th class="right">Action</th></tr></thead>
                       <tbody>
                         ${commits.map((cm) => {
-                          const isPre20OrMain = /(?:^|[\s(\[])v?1\.\d+/i.test(cm.subject) || /(?:^|[\s(\[])v?2\.0(?:\.|\b|$)/i.test(cm.subject) || /\bmain\b/i.test(cm.refs || "");
+                          const m1 = /(?:^|[\s(\[])v?1\.(\d+)/i.exec(cm.subject || "");
+                          const isPre123 = (m1 && Number(m1[1]) < 23) || /^repo\s*init/i.test((cm.subject || "").trim());
                           return `<tr>
                           <td style="white-space:nowrap"><code>${esc(cm.short)}</code> ${cm.is_head ? `<span class="badge badge-green" style="font-size:9px">HEAD</span>` : ""}</td>
                           <td>
-                            <div style="font-weight:600;font-size:12.5px">${esc(cm.subject)} ${!cm.is_head && isPre20OrMain ? `<span class="badge badge-amber" style="font-size:9px;margin-left:3px" title="Pre-2.0 Beta or 2.0 main commit — updater may be unstable after rollback">⚠ Updater</span>` : ""}</div>
+                            <div style="font-weight:600;font-size:12.5px">${esc(cm.subject)} ${!cm.is_head && isPre123 ? `<span class="badge badge-amber" style="font-size:9px;margin-left:3px" title="Pre-1.23 commit — built-in updater may be unstable after rollback">⚠ Updater</span>` : ""}</div>
                             ${cm.refs ? `<div class="muted" style="font-size:10.5px">${esc(cm.refs)}</div>` : ""}
                           </td>
                           <td class="muted num" style="font-size:11px;white-space:nowrap">${esc(cm.date)}</td>
                           <td class="right">
-                            ${cm.is_head ? `<span class="muted" style="font-size:11px">Current</span>` : `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-git-rollback="${esc(cm.sha)}" data-git-short="${esc(cm.short)}" data-git-warn="${isPre20OrMain ? "1" : "0"}">↩ Rollback</button>`}
+                            ${cm.is_head ? `<span class="muted" style="font-size:11px">Current</span>` : `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-git-rollback="${esc(cm.sha)}" data-git-short="${esc(cm.short)}" data-git-subject="${esc(cm.subject)}" data-git-warn="${isPre123 ? "1" : "0"}">↩ Rollback</button>`}
                           </td>
                         </tr>`;
                         }).join("")}
@@ -2564,75 +2970,98 @@ window.PulseViews = (function () {
         </div>
         `
           : tab === "categories"
-          ? `
-        <div class="card mb-16">
+          ? (() => {
+            const rulesByCat = {};
+            const catNamesLower = new Set(catList.map((c) => String(c.name || "").toLowerCase()));
+            const orphanRules = [];
+            (rules || []).forEach((r) => {
+              const key = String(r.category || "").toLowerCase();
+              if (!catNamesLower.has(key)) orphanRules.push(r);
+              if (!rulesByCat[key]) rulesByCat[key] = [];
+              rulesByCat[key].push(r);
+            });
+            return `
+        <div class="card mb-16" style="border-left:4px solid var(--green)">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
-              <div class="card-title">Custom Categories &amp; Spending Groups (Rocket Money-style)</div>
-              <div class="card-subtitle">Create your own categories, mark Fixed vs. Discretionary, set weekly budgets &amp; attach keyword rules directly</div>
+              <div class="card-title">🏷 Categories &amp; Auto-Rules (${catList.length} categories • ${(rules || []).length} rules)</div>
+              <div class="card-subtitle"><strong>Simple 2-step setup:</strong> ① Create a category → ② Type any keyword (like <code>costco</code> or <code>spotify</code>) right inside its card to auto-tag future imports &amp; existing transactions.</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-apply-all-rules">↻ Apply All Rules Retroactively</button>
-              <button type="button" class="btn btn-primary btn-sm" data-action="add-category">+ Add Category</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-apply-all-rules">↻ Apply All Rules (${(rules || []).length})</button>
+              <button type="button" class="btn btn-primary btn-sm" data-action="add-category">+ New Category</button>
             </div>
           </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Category</th>
-                  <th>Group</th>
-                  <th>Type</th>
-                  <th class="right">Weekly Budget</th>
-                  <th class="right">Tx Count</th>
-                  <th class="right">30d Total</th>
-                  <th class="right">Rules</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                ${catList
-                  .map((c) => {
-                    const [gLbl, gCls] = grpMeta[c.cat_group] || [c.cat_group || "spending", "badge-neutral"];
-                    return `<tr>
-                      <td>
-                        <div style="display:flex;align-items:center;gap:8px">
-                          <span style="width:10px;height:10px;border-radius:50%;background:${esc(c.color_hex || "#3b82f6")};flex-shrink:0"></span>
-                          <span>${esc(c.icon || "🏷")}</span>
-                          <strong>${esc(c.name)}</strong>
-                          ${c.is_system ? `<span class="badge badge-neutral" style="font-size:9.5px">Default</span>` : `<span class="badge badge-blue" style="font-size:9.5px">Custom</span>`}
-                        </div>
-                        ${c.notes ? `<div class="muted" style="font-size:11px;margin-top:2px">${esc(c.notes)}</div>` : ""}
-                      </td>
-                      <td><span class="badge ${gCls}">${esc(gLbl)}</span></td>
-                      <td>${c.is_fixed ? `<span class="badge badge-amber">Fixed</span>` : `<span class="badge badge-neutral">Discretionary</span>`}</td>
-                      <td class="right num">${c.weekly_budget ? `${money(c.weekly_budget)}/wk` : "—"}</td>
-                      <td class="right num">${c.tx_count || 0}</td>
-                      <td class="right num">${c.spend_30d ? money(c.spend_30d) : "—"}</td>
-                      <td class="right num">${c.rule_count || 0}</td>
-                      <td class="right" style="white-space:nowrap">
-                        <button type="button" class="btn btn-ghost btn-sm" data-rule-for-cat="${esc(c.name)}" style="margin-right:4px">+ Rule</button>
-                        <button type="button" class="link-btn" data-edit-cat="${c.id}" style="margin-right:6px">Edit</button>
-                        <button type="button" class="link-btn danger" data-del-cat="${c.id}">×</button>
-                      </td>
-                    </tr>`;
-                  })
-                  .join("") || `<tr><td colspan="8" class="muted" style="text-align:center;padding:24px">No categories yet. Click <strong>+ Add Category</strong> to create one.</td></tr>`}
-              </tbody>
-            </table>
+
+          <div class="cat-rule-grid">
+            ${catList.map((c) => {
+              const [gLbl, gCls] = grpMeta[c.cat_group] || [c.cat_group || "spending", "badge-neutral"];
+              const myRules = rulesByCat[String(c.name || "").toLowerCase()] || [];
+              return `<div class="cat-rule-card" style="border-top:3px solid ${esc(c.color_hex || "#3b82f6")}">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                  <div style="display:flex;align-items:center;gap:8px;min-width:0">
+                    <span style="width:30px;height:30px;border-radius:9px;background:var(--surface);border:1px solid var(--border);display:grid;place-items:center;font-size:15px;flex-shrink:0">${formatIcon(c.icon, "🏷")}</span>
+                    <div style="min-width:0">
+                      <div style="font-weight:700;font-size:14px;display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+                        <span>${esc(c.name)}</span>
+                        ${c.is_system ? "" : `<span class="badge badge-blue" style="font-size:9px">Custom</span>`}
+                      </div>
+                      <div class="muted" style="font-size:11px;display:flex;gap:6px;flex-wrap:wrap;margin-top:2px">
+                        <span class="badge ${gCls}" style="font-size:9.5px">${esc(gLbl)}</span>
+                        <span>${c.is_fixed ? "Fixed" : "Discretionary"}</span>
+                        ${c.weekly_budget ? `• ${money(c.weekly_budget)}/wk` : ""}
+                        ${c.spend_30d ? `• <strong>${money(c.spend_30d)}</strong>/30d` : ""}
+                      </div>
+                    </div>
+                  </div>
+                  <div style="white-space:nowrap;display:flex;gap:6px">
+                    <button type="button" class="link-btn" data-edit-cat="${c.id}">Edit</button>
+                    <button type="button" class="link-btn danger" data-del-cat="${c.id}" title="Delete category">×</button>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="muted" style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:5px">Keyword Rules (${myRules.length})</div>
+                  <div class="cat-rule-chips">
+                    ${myRules.length
+                      ? myRules.map((r) => `<span class="rule-chip" title="Matches '${esc(r.pattern)}'${r.tx_type ? ` (${esc(r.tx_type)})` : ""}${r.is_tax_deductible ? " • Tax deductible" : ""}"><span>${esc(r.pattern)}</span><button type="button" data-del-rule-chip="${r.id}" title="Remove rule">×</button></span>`).join("")
+                      : `<span class="muted" style="font-size:11.5px;font-style:italic">No keyword rules yet — add one below.</span>`}
+                  </div>
+                </div>
+
+                <form class="cat-inline-rule-form" data-inline-rule-cat="${esc(c.name)}">
+                  <input type="text" name="pattern" placeholder="Add keyword (e.g. costco, maverik)…" required autocomplete="off" />
+                  <button type="submit" class="btn btn-primary btn-sm">+ Rule</button>
+                </form>
+              </div>`;
+            }).join("") || `<div class="empty-state" style="grid-column:1/-1">No categories yet. Click <strong>+ New Category</strong> to create your first one!</div>`}
           </div>
         </div>
+
+        ${orphanRules.length ? `
+          <div class="card mb-16" style="border-left:4px solid #f59e0b">
+            <div class="card-header">
+              <div>
+                <div class="card-title">⚠️ Unlinked Rules (${orphanRules.length})</div>
+                <div class="card-subtitle">These rules point to categories that were renamed or deleted — remove them or recreate the category</div>
+              </div>
+            </div>
+            <div class="cat-rule-chips">
+              ${orphanRules.map((r) => `<span class="rule-chip"><span>${esc(r.pattern)} → <em>${esc(r.category)}</em></span><button type="button" data-del-rule-chip="${r.id}" title="Remove rule">×</button></span>`).join("")}
+            </div>
+          </div>
+        ` : ""}
+
         <div class="card">
           <div class="card-header" style="flex-wrap:wrap;gap:8px">
             <div>
-              <div class="card-title">Quick Rule Assignment (${rules.length} active)</div>
-              <div class="card-subtitle">Assign a keyword match to any category — applies to imports and retroactively when you click Apply All Rules</div>
+              <div class="card-title">Advanced Rule Builder (Optional)</div>
+              <div class="card-subtitle">Use this only if you also want to force a transaction type (expense/income/payment) or mark matches tax-deductible</div>
             </div>
-            <button type="button" class="link-btn" data-settings-tab="rules">Manage Full Rules &amp; Backups →</button>
           </div>
           <form id="rule-add-form" class="filter-bar">
-            <input name="pattern" placeholder="Keyword (e.g. spotify, maverik, costco)" required />
-            <select name="category">${categories.map((c) => `<option>${esc(c)}</option>`).join("")}</select>
+            <input name="pattern" placeholder="Keyword (e.g. walmart spark, shell)" required />
+            <select name="category">${catList.map((c) => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("")}</select>
             <select name="tx_type">
               <option value="">Auto type from +/-</option>
               <option value="expense">expense</option>
@@ -2644,7 +3073,8 @@ window.PulseViews = (function () {
             <button type="submit" class="btn btn-primary btn-sm">+ Add Rule</button>
           </form>
         </div>
-        `
+        `;
+          })()
           : tab === "graphs"
           ? `
         <div class="card">
@@ -2696,25 +3126,26 @@ window.PulseViews = (function () {
               <div class="card-subtitle">Hide sections you (or a friend!) don't need. <strong>No data is ever deleted</strong> — re-enabling brings everything right back, and core Accounts/Loans stay intact.</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button class="btn btn-ghost btn-sm" data-section-preset="all">Enable All</button>
-              <button class="btn btn-ghost btn-sm" data-section-preset="finance_only">Finance Only</button>
-              <button class="btn btn-ghost btn-sm" data-section-preset="student">Finance + School</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-section-preset="all">Enable All</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-section-preset="finance_only">Finance Only</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-section-preset="student">Finance + School</button>
             </div>
           </div>
           <form id="sections-toggle-form">
             <div class="grid g-2">
               ${OPTIONAL_SECTIONS.map(([key, title, grp, desc]) => {
                 const enabled = !disabledSet.has(key);
-                return `<label style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:11px;background:var(--surface-2);border:1px solid ${enabled ? "var(--border)" : "var(--border-subtle)"};cursor:pointer;opacity:${enabled ? "1" : "0.62"}">
-                  <div>
+                const cbId = `sec-cb-${key}`;
+                return `<div class="section-card-row ${enabled ? "" : "is-disabled"}" data-section-row="${esc(key)}">
+                  <label for="${cbId}" style="flex:1;cursor:pointer">
                     <div style="display:flex;align-items:center;gap:7px">
                       <strong style="font-size:13.5px">${esc(title)}</strong>
                       <span class="badge badge-neutral" style="font-size:10px">${esc(grp)}</span>
                     </div>
                     <div class="muted" style="font-size:11.5px;margin-top:2px">${esc(desc)}</div>
-                  </div>
-                  <input type="checkbox" class="section-enable-cb" value="${esc(key)}" ${enabled ? "checked" : ""} style="width:18px;height:18px;accent-color:var(--green);margin-top:3px;flex-shrink:0" />
-                </label>`;
+                  </label>
+                  <input type="checkbox" id="${cbId}" class="section-enable-cb" value="${esc(key)}" ${enabled ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--green);margin-top:2px;flex-shrink:0;cursor:pointer" />
+                </div>`;
               }).join("")}
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle)">
@@ -3086,7 +3517,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.0")} (schema v${esc(diag.schema_version || 16)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.0.0")} (schema v${esc(diag.schema_version || 17)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -3175,10 +3606,14 @@ window.PulseViews = (function () {
         <div class="card mb-16" style="border-left:4px solid var(--blue)">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
-              <div class="card-title">🧪 Developer Mode &amp; Feature Testing Lab</div>
-              <div class="card-subtitle">Quick one-click tools to test notifications, autostart, previews, backups &amp; live backend health — safe to run anytime</div>
+              <div class="card-title">🧪 Developer Mode &amp; Database Inspector</div>
+              <div class="card-subtitle">Inspect all SQLite tables, run read-only SQL queries, check important files, test notifications, autostart &amp; live health</div>
             </div>
-            <span class="badge badge-blue">v${esc(diag.app_version || "1.23.0")} • Schema v${esc(diag.schema_version || 16)}</span>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
+              <span class="badge badge-blue">v${esc(diag.app_version || "2.0.0")} • Schema v${esc(diag.schema_version || 17)}</span>
+            </div>
           </div>
           <div class="grid g-2">
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px">
@@ -3239,7 +3674,75 @@ window.PulseViews = (function () {
             : `<div class="empty-state">Click <strong>▶ Run Self-Check</strong> to verify all subsystems live.</div>`}
         </div>
 
-        <div class="card">
+        <div class="card mt-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">🗄 Live SQLite Database Inspector</div>
+              <div class="card-subtitle">Browse every table, column schema &amp; row — strictly read-only inspection</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-db-refresh">↻ Refresh Tables</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+            <select id="dev-db-table-select" style="min-width:220px;flex:1;max-width:340px">
+              ${((state && state.lastData && state.lastData.devDbTables) || []).map((t) => `<option value="${esc(t.name)}" ${(state.devDbTable || "accounts") === t.name ? "selected" : ""}>${esc(t.name)} (${t.rows} rows, ${t.cols} cols)</option>`).join("") || `<option value="">Click Refresh Tables…</option>`}
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-dev-db-browse">Browse Rows</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-db-schema">View Schema</button>
+          </div>
+          <div id="dev-db-output"><div class="muted" style="font-size:12px">Select a table and click <strong>Browse Rows</strong> or <strong>View Schema</strong>.</div></div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">⌨️ Read-Only SQL Query Runner</div>
+              <div class="card-subtitle">Strictly read-only SQLite URI connection (<code>SELECT</code>, <code>PRAGMA</code>, <code>WITH</code>, <code>EXPLAIN</code> only — max 200 rows)</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+            <button type="button" class="btn btn-ghost btn-sm" data-dev-sql-preset="SELECT date, description, category, amount FROM transactions ORDER BY date DESC LIMIT 20">Recent Tx</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-dev-sql-preset="SELECT key, value FROM settings ORDER BY key ASC">All Settings</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-dev-sql-preset="SELECT name, type, balance FROM accounts ORDER BY balance DESC">Accounts</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-dev-sql-preset="SELECT * FROM work_time_off ORDER BY start_date DESC LIMIT 20">Time Off</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-dev-sql-preset="PRAGMA integrity_check">Integrity Check</button>
+          </div>
+          <textarea id="dev-sql-input" rows="3" placeholder="SELECT * FROM accounts LIMIT 10" style="width:100%;font-family:var(--mono);font-size:12px;margin-bottom:8px">SELECT key, value FROM settings ORDER BY key ASC LIMIT 25</textarea>
+          <div style="display:flex;justify-content:flex-end;margin-bottom:10px">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-dev-sql-run">▶ Run Read-Only Query</button>
+          </div>
+          <div id="dev-sql-output"></div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div class="card-title">📁 Important Files &amp; Folders Inspector</div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-files-refresh">↻ Refresh</button>
+          </div>
+          <div id="dev-files-output">
+            ${((state && state.lastData && state.lastData.devFiles) || []).length
+              ? `<div class="table-wrap"><table><thead><tr><th>Item</th><th>Status</th><th>Path</th><th class="right">Items</th><th class="right">Size</th><th>Modified</th></tr></thead><tbody>
+                  ${state.lastData.devFiles.map((f) => `<tr>
+                    <td><strong>${esc(f.label)}</strong></td>
+                    <td><span class="badge ${f.exists ? "badge-green" : "badge-neutral"}">${f.exists ? "Present" : "Absent"}</span></td>
+                    <td><code style="font-size:10.5px;word-break:break-all">${esc(f.path)}</code></td>
+                    <td class="right num">${f.exists ? esc(f.items) : "—"}</td>
+                    <td class="right num">${f.exists ? `${esc(f.size_kb)} KB` : "—"}</td>
+                    <td class="muted num" style="font-size:11px;white-space:nowrap">${esc(f.modified || "—")}</td>
+                  </tr>`).join("")}
+                </tbody></table></div>`
+              : `<div class="muted" style="font-size:12px">Click <strong>↻ Refresh</strong> to inspect DB, WAL, logs, lockdown blob, backups, icons &amp; sample data.</div>`}
+          </div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-header">
+            <div class="card-title">📜 Recent Server Log Tail</div>
+            <a class="btn btn-ghost btn-sm" href="/api/system/log">⇩ Download Full Log</a>
+          </div>
+          <pre style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;font-family:var(--mono);font-size:11px;max-height:220px;overflow:auto;white-space:pre-wrap;color:var(--text-secondary)">${esc(diag.log_tail || "No log output yet.")}</pre>
+        </div>
+
+        <div class="card mt-16">
           <div class="card-header"><div class="card-title">Environment Snapshot</div></div>
           <div class="list-row"><span class="secondary">Git Branch / Dirty</span><code>${esc(g.branch || "n/a")} • dirty=${esc(String(Boolean(g.dirty)))}</code></div>
           <div class="list-row"><span class="secondary">Lockdown Ledger</span><code>active=${esc(String(Boolean(ld.active)))}</code></div>
@@ -3251,6 +3754,8 @@ window.PulseViews = (function () {
           })()
           : ""
       }
+        </div>
+      </div>
     `;
   }
 
@@ -3454,7 +3959,8 @@ window.PulseViews = (function () {
                           <div style="font-weight:700;font-size:15px">🚗 ${esc(v.name)}</div>
                           <div class="list-sub">${esc([v.year, v.make, v.model, v.trim].filter(Boolean).join(" ") || "Vehicle")}</div>
                         </div>
-                        <div style="white-space:nowrap">
+                        <div style="white-space:nowrap;display:flex;align-items:center;gap:6px">
+                          <button type="button" class="icon-pick-btn" data-pick-icon="vehicles:${v.id}" data-cur-icon="${esc(v.icon || "")}" title="Change vehicle icon">${formatIcon(v.icon, "🚗")}</button>
                           <button class="link-btn" data-edit-vehicle="${v.id}">Edit</button>
                           <span class="muted"> · </span>
                           <button class="link-btn danger" data-del-vehicle="${v.id}">Del</button>
@@ -3813,6 +4319,7 @@ window.PulseViews = (function () {
         <td>${dueLabel(r)}</td>
         <td class="right num muted">${r.weight_pct ? `${r.weight_pct}%` : "—"}${r.est_minutes ? `<div class="list-sub">${r.est_minutes}m</div>` : ""}</td>
         <td class="right" style="white-space:nowrap">
+          <button type="button" class="icon-pick-btn" data-pick-icon="assignments:${r.id}" data-cur-icon="${esc(r.icon || "")}" title="Change icon" style="margin-right:4px">${formatIcon(r.icon, "📝")}</button>
           <button class="link-btn" data-edit-assign="${r.id}">Edit</button>
           <span class="muted"> · </span>
           <button class="link-btn danger" data-del-assign="${r.id}">Del</button>
@@ -3934,6 +4441,8 @@ window.PulseViews = (function () {
     const s = data.summary;
     const shifts = data.shifts || [];
     const jobs = data.jobs || [];
+    const timeOff = data.time_off || [];
+    const tos = data.time_off_summary || { pending: 0, approved: 0, declined: 0, approved_days: 0, overridden_shifts: 0, pto_hours: 0, pto_pay: 0 };
 
     return `
       <div class="grid g-4 mb-16">
@@ -3948,13 +4457,56 @@ window.PulseViews = (function () {
           <div class="kpi-meta">${s.next_14d_hours} hrs • Est. net ~${money(s.next_14d_net_est)}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">This Month Scheduled</div>
-          <div class="kpi-value num">${money(s.this_month_gross)}</div>
-          <div class="kpi-meta">${s.this_month_hours} hrs total</div>
+          <div class="kpi-label">Time Off &amp; Overrides</div>
+          <div class="kpi-value num">${tos.approved_days}d off</div>
+          <div class="kpi-meta">${tos.approved} approved • ${tos.pending} pending • ${tos.overridden_shifts} overridden</div>
         </div>
-        <div class="kpi-card" style="justify-content:center;align-items:center">
-          <button class="btn btn-primary" style="width:100%" data-action="add-shift">+ Add Shift / Repeat</button>
-          <div class="kpi-meta" style="margin-top:6px">${s.scheduled_count} upcoming • ${s.completed_count} done</div>
+        <div class="kpi-card" style="justify-content:center;align-items:stretch;gap:6px">
+          <button class="btn btn-primary btn-sm" style="width:100%" data-action="add-shift">+ Add Shift / Repeat</button>
+          <button class="btn btn-ghost btn-sm" style="width:100%" data-action="add-time-off">🌴 Request Time Off</button>
+        </div>
+      </div>
+
+      <div class="card mb-16">
+        <div class="card-header" style="flex-wrap:wrap;gap:8px">
+          <div>
+            <div class="card-title">🌴 Time Off &amp; PTO Overrides (${timeOff.length})</div>
+            <div class="card-subtitle"><strong>Approved</strong> time off automatically overrides scheduled shifts (and counts any paid PTO hours). Pending &amp; Declined keep shifts active.</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" data-action="add-time-off">+ Request Time Off</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Dates</th><th>Job</th><th>Type</th><th class="right">Days</th><th class="right">Paid Hrs</th><th class="right">PTO Pay</th><th>Status</th><th class="right">Actions</th></tr></thead>
+            <tbody>
+              ${timeOff.length
+                ? timeOff.map((to) => {
+                    const stBadge = to.status === "approved"
+                      ? `<span class="badge badge-green">Approved</span>`
+                      : to.status === "pending"
+                      ? `<span class="badge badge-amber">Pending</span>`
+                      : to.status === "declined"
+                      ? `<span class="badge badge-red">Declined</span>`
+                      : `<span class="badge badge-neutral">Cancelled</span>`;
+                    return `<tr>
+                      <td class="num"><strong>${esc(to.start_date)}</strong>${to.end_date !== to.start_date ? ` → ${esc(to.end_date)}` : ""}</td>
+                      <td><span class="badge badge-neutral" style="border-left:3px solid ${esc(to.job_color)}">${esc(to.job_name)}</span></td>
+                      <td><strong>${esc(to.time_off_type)}</strong>${to.notes ? `<div class="list-sub">${esc(to.notes)}</div>` : ""}</td>
+                      <td class="right num">${to.days}d</td>
+                      <td class="right num">${to.paid_hours > 0 ? `${to.paid_hours}h` : "—"}</td>
+                      <td class="right num pos">${to.est_pay > 0 ? money(to.est_pay) : "—"}</td>
+                      <td>${stBadge}</td>
+                      <td class="right" style="white-space:nowrap">
+                        ${to.status !== "approved" ? `<button type="button" class="link-btn" data-to-status="${to.id}" data-status="approved">Approve</button> · ` : ""}
+                        ${to.status !== "declined" ? `<button type="button" class="link-btn danger" data-to-status="${to.id}" data-status="declined">Decline</button> · ` : ""}
+                        <button type="button" class="link-btn" data-edit-to="${to.id}">Edit</button> ·
+                        <button type="button" class="link-btn danger" data-del-to="${to.id}">Del</button>
+                      </td>
+                    </tr>`;
+                  }).join("")
+                : `<tr><td colspan="8" class="empty-state">No time off requests logged yet. Click <strong>+ Request Time Off</strong> to override a normal schedule for vacation, sick days, or PTO!</td></tr>`}
+            </tbody>
+          </table>
         </div>
       </div>
 
@@ -3979,23 +4531,29 @@ window.PulseViews = (function () {
                 shifts.length
                   ? shifts
                       .map((sh) => {
-                        const stBadge =
-                          sh.status === "completed"
-                            ? `<span class="badge badge-green">Completed</span>`
-                            : sh.status === "called_off"
-                            ? `<span class="badge badge-neutral">Called Off</span>`
-                            : `<span class="badge badge-blue">Scheduled</span>`;
-                        return `<tr style="${sh.status === "called_off" ? "opacity:0.5" : ""}">
+                        const ov = sh.time_off_override;
+                        const pend = sh.time_off_pending;
+                        const stBadge = ov
+                          ? `<span class="badge badge-amber">🌴 ${esc(ov.time_off_type)} Override</span>`
+                          : pend
+                          ? `<span class="badge badge-blue">Scheduled</span> <span class="badge badge-amber" style="font-size:9.5px">TO Pending</span>`
+                          : sh.status === "completed"
+                          ? `<span class="badge badge-green">Completed</span>`
+                          : sh.status === "called_off"
+                          ? `<span class="badge badge-neutral">Called Off</span>`
+                          : `<span class="badge badge-blue">Scheduled</span>`;
+                        const dim = sh.status === "called_off" || Boolean(ov);
+                        return `<tr style="${dim ? "opacity:0.55" : ""}">
                           <td class="num"><strong>${esc(sh.date)}</strong> <span class="muted">${esc(sh.day_name)}</span></td>
                           <td><span class="badge badge-neutral" style="border-left:3px solid ${esc(sh.job_color)}">${esc(sh.job_name)}</span></td>
                           <td class="num">${esc(sh.start_time)} – ${esc(sh.end_time)}${sh.unpaid_break_mins > 0 ? `<div class="list-sub">${sh.unpaid_break_mins}m break</div>` : ""}</td>
-                          <td class="right num">${sh.hours.toFixed(2)}</td>
+                          <td class="right num" style="${ov ? "text-decoration:line-through" : ""}">${sh.hours.toFixed(2)}</td>
                           <td class="right num muted">${money(sh.hourly_rate)}/hr</td>
-                          <td class="right num pos"><strong>${money(sh.est_gross)}</strong></td>
+                          <td class="right num ${ov ? "muted" : "pos"}" style="${ov ? "text-decoration:line-through" : ""}"><strong>${money(sh.est_gross)}</strong></td>
                           <td class="right num muted">~${money(sh.est_net)}</td>
                           <td>${stBadge}</td>
                           <td class="right" style="white-space:nowrap">
-                            ${sh.status !== "completed" ? `<button class="link-btn" data-shift-status="${sh.id}" data-status="completed">Done</button> · ` : ""}
+                            ${sh.status !== "completed" && !ov ? `<button class="link-btn" data-shift-status="${sh.id}" data-status="completed">Done</button> · ` : ""}
                             <button class="link-btn danger" data-del-shift="${sh.id}">Del</button>
                             ${sh.repeat_group ? ` <button class="link-btn danger" data-del-shift-series="${esc(sh.repeat_group)}" title="Delete all shifts in this repeating schedule">Series</button>` : ""}
                           </td>
@@ -6392,6 +6950,7 @@ window.PulseViews = (function () {
                             <td class="right num muted">${money(sb.monthly_cost)}</td>
                             <td>${stBadge}</td>
                             <td class="right" style="white-space:nowrap">
+                              <button type="button" class="icon-pick-btn" data-pick-icon="subscriptions:${sb.id}" data-cur-icon="${esc(sb.icon || "")}" title="Change icon" style="margin-right:4px">${formatIcon(sb.icon, "↻")}</button>
                               ${sb.status === "active" || sb.status === "trial" ? `<button class="btn btn-ghost btn-sm" data-charge-sub="${sb.id}" title="Charge & log transaction now" style="margin-right:4px">Pay</button>` : ""}
                               <button class="link-btn" data-toggle-sub="${sb.id}" style="margin-right:6px">${sb.status === "paused" ? "Resume" : "Pause"}</button>
                               <button class="link-btn" data-edit-sub="${sb.id}" style="margin-right:6px">Edit</button>
@@ -6960,6 +7519,31 @@ window.PulseViews = (function () {
   function renderModuleModeStrip(view, data, state) {
     const mode = (state && state.mode) || "basic";
     if (!data || mode === "basic") return "";
+    if (mode === "simple") {
+      const hints = {
+        running: "Track your runs, miles, and personal bests here. Tap + Add Entry whenever you finish a run.",
+        disc_golf: "Log your disc golf rounds and discs in your bag — green means under par!",
+        wellness: "Check your daily steps, workouts, sleep, and mood at a glance.",
+        spark: "Keep track of weekly Walmart Spark pay, tips, and tax-deductible miles.",
+        paystubs: "Record your paychecks from each job to see how much you bring home.",
+        taxes: "See your estimated taxes and key filing dates in plain numbers.",
+        school: "Track your classes, tuition costs, scholarships, and loans by semester.",
+        assignments: "Check off your upcoming homework and projects as you finish them.",
+        vehicles: "Keep an eye on your car's mileage, oil changes, and service history.",
+        schedule: "Keep track of appointments and repeating home or license reminders.",
+        notes: "Jot down quick notes organized into folders.",
+        subscriptions: "See recurring bills and subscriptions before they charge your account.",
+        credit: "Log your credit scores over time to watch them climb.",
+        investments: "Track your savings, IRA, and stock investments simply.",
+        goals: "Watch your progress toward things you are saving for.",
+        accounts: "See all your bank balances, cards, and loans in one clean list.",
+        transactions: "Review money coming in and going out.",
+        reminders: "Check off your to-do list for today and upcoming days.",
+      };
+      const txt = hints[view];
+      if (!txt) return "";
+      return `<div class="mode-strip simple-hint-strip"><span class="simple-hint-icon">💡</span><span>${esc(txt)}</span></div>`;
+    }
     const isAnalyst = mode === "analyst";
     const stat = (k, v, cls = "") => `<div class="analyst-stat"><div class="k">${esc(k)}</div><div class="v ${cls}">${esc(v)}</div></div>`;
     const wrap = (title, stats, extra = "") => `
@@ -7169,10 +7753,15 @@ window.PulseViews = (function () {
       const s = data.summary || {};
       return wrap("Walmart Spark", isAnalyst ? [
         stat("Net Hourly (after gas)", `${money(s.avg_net_hourly || 0)}/hr`, "pos"),
+        stat("Gross / Hour", `${money((s.total_hours || 0) > 0 ? (s.total_gross || 0) / s.total_hours : 0)}/hr`),
+        stat("Gross / Mile", money(s.avg_per_mile || 0)),
         stat("Tip Share", `${s.tip_pct || 0}%`),
         stat("IRS Deduction", money(s.mileage_deduction || 0)),
         stat("Actual Expenses", money(s.actual_expenses || 0)),
+        stat("Deduct. Spread", money((s.mileage_deduction || 0) - (s.actual_expenses || 0))),
+        stat("Eff. Gas / Mi", money((s.total_miles || 0) > 0 ? (s.gas_expense || 0) / s.total_miles : 0)),
         stat("Optimal Method", s.better_deduction_method || "mileage"),
+        stat("SE Tax Reserve", money(s.estimated_se_tax || 0), "neg"),
       ] : [
         stat("Gross / Mile", money(s.avg_per_mile || 0)),
         stat("Trips Logged", `${s.trips_count || 0}`),
@@ -7213,9 +7802,12 @@ window.PulseViews = (function () {
       return wrap("IRAs & Stocks", isAnalyst ? [
         stat("Unrealized Gain", `${money(s.unrealized_gain || 0, true)} (${pct(s.unrealized_gain_pct || 0, true)})`, (s.unrealized_gain || 0) >= 0 ? "pos" : "neg"),
         stat("Cost Basis", money(s.total_cost_basis || 0)),
-        stat("Cash Uninvested", money(s.cash_uninvested || 0)),
+        stat("Total Market Val", money((s.invested_market_value || 0) + (s.cash_uninvested || 0))),
+        stat("Invested Ratio", `${Math.round(((s.invested_market_value || 0) / Math.max(1, (s.invested_market_value || 0) + (s.cash_uninvested || 0))) * 100)}%`),
+        stat("Cash Drag", money(s.cash_uninvested || 0)),
         stat("Est. Annual Divs", money(s.estimated_annual_dividends || 0)),
-        stat("Yield", `${s.dividend_yield_pct || 0}%`),
+        stat("Est. Monthly Divs", money((s.estimated_annual_dividends || 0) / 12)),
+        stat("Dividend Yield", `${s.dividend_yield_pct || 0}%`),
       ] : [
         stat("1D Change", money(s.day_change || 0, true), (s.day_change || 0) >= 0 ? "pos" : "neg"),
         stat("Invested Value", money(s.invested_market_value || 0)),
@@ -7845,6 +8437,7 @@ window.PulseViews = (function () {
             : `
               <button type="button" class="link-btn" style="color:${it.is_flagged ? "#f59e0b" : "var(--text-muted)"}" data-rem-flag="${it.id}" title="Flag / Unflag">⚑</button>
               ${mode !== "basic" && !it.is_completed ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px" data-rem-snooze="${it.id}" data-snooze-days="1" title="Snooze to tomorrow">+1d</button>` : ""}
+              ${!it.is_external ? `<button type="button" class="icon-pick-btn" data-pick-icon="reminders:${it.id}" data-cur-icon="${esc(it.icon || "")}" title="Change icon">${formatIcon(it.icon, "☑")}</button>` : ""}
               ${mode !== "basic" && !it.is_completed ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px" data-rem-snooze="${it.id}" data-snooze-days="7" title="Snooze 1 week">+1w</button>` : ""}
               <button type="button" class="link-btn" data-rem-edit="${it.id}">Edit</button>
               <button type="button" class="link-btn danger" data-rem-del="${it.id}">×</button>
@@ -8192,7 +8785,176 @@ window.PulseViews = (function () {
     `;
   }
 
+  /* =====================================================
+   * v2.0.A-beta — THEME PRESETS, LAYOUT PRESETS & SIMPLE LAUNCHER
+   * ===================================================== */
+  const THEME_PRESETS = [
+    {
+      id: "robinhood", name: "Robinhood", badge: "Signature",
+      desc: "Pure OLED black canvas, tight typography, electric green & crisp hairline cards.",
+      previewBg: "#000000", previewSide: "#080b09", previewCard: "#101412", previewText: "#f7faf8",
+      swatchBg: "#000000", accent: "#00c805", danger: "#ff5000",
+    },
+    {
+      id: "apple_frosted", name: "Apple Frosted", badge: "Glass",
+      desc: "Translucent iOS/macOS frosted glass over soft pastel mesh glow with Apple Blue.",
+      previewBg: "linear-gradient(135deg,#cde4ff,#e8d9ff,#c5f4e6)", previewSide: "rgba(255,255,255,0.62)", previewCard: "rgba(255,255,255,0.78)", previewText: "#141923",
+      swatchBg: "#e8eef7", accent: "#0071e3", danger: "#ff3b30",
+    },
+    {
+      id: "apple_frosted_dark", name: "Apple Frosted Dark", badge: "Glass",
+      desc: "Smoked dark twilight glass cards with specular rim light & vivid aurora glow.",
+      previewBg: "linear-gradient(135deg,#0f2648,#2b1745,#0e2d25)", previewSide: "rgba(20,25,38,0.62)", previewCard: "rgba(40,46,66,0.72)", previewText: "#f5f7ff",
+      swatchBg: "#0b0e18", accent: "#30d158", danger: "#ff453a",
+    },
+    {
+      id: "vista", name: "Windows Vista Aero", badge: "Retro",
+      desc: "Classic 2007 Frutiger Aero glass wallpaper, glossy blue orb buttons & Segoe UI.",
+      previewBg: "linear-gradient(155deg,#07304d,#1b7ea1,#35b39e,#0b3754)", previewSide: "rgba(18,74,112,0.72)", previewCard: "linear-gradient(180deg,#f0faff,#cbe7f7)", previewText: "#0b2234",
+      swatchBg: "#10557c", accent: "#1d8ee6", danger: "#cc2929",
+    },
+    {
+      id: "dark", name: "Obsidian Dark", badge: "Classic",
+      desc: "Balanced dark charcoal workspace built for long sessions & crisp readability.",
+      previewBg: "#000000", previewSide: "#0d1012", previewCard: "#181d22", previewText: "#f5f7f8",
+      swatchBg: "#0d1012", accent: "#00c805", danger: "#ff5000",
+    },
+    {
+      id: "light", name: "Clean Light", badge: "Classic",
+      desc: "Bright, high-contrast neutral workspace tailored for daytime clarity.",
+      previewBg: "#f2f5f8", previewSide: "#ffffff", previewCard: "#ffffff", previewText: "#0f1419",
+      swatchBg: "#f6f8fa", accent: "#00a804", danger: "#e04400",
+    },
+    {
+      id: "midnight", name: "Midnight Slate", badge: "",
+      desc: "Deep sapphire slate paired with sky-blue highlights & soft coral alerts.",
+      previewBg: "#080d1a", previewSide: "#0e1629", previewCard: "#16233f", previewText: "#eef3ff",
+      swatchBg: "#080d1a", accent: "#38bdf8", danger: "#fb7185",
+    },
+    {
+      id: "nord", name: "Nord Calm", badge: "",
+      desc: "Muted Arctic palette with frost-blue accents & low eye-strain contrast.",
+      previewBg: "#242933", previewSide: "#2e3440", previewCard: "#3b4252", previewText: "#eceff4",
+      swatchBg: "#2e3440", accent: "#88c0d0", danger: "#bf616a",
+    },
+    {
+      id: "custom", name: "Custom Palette", badge: "Builder",
+      desc: "Your personalized hex colors from the Advanced Theme Builder below.",
+      previewBg: "linear-gradient(135deg,#0b0f14,#1a222d)", previewSide: "rgba(255,255,255,0.08)", previewCard: "var(--surface)", previewText: "var(--text)",
+      swatchBg: "var(--bg)", accent: "var(--green)", danger: "var(--red)",
+    },
+  ];
+
+  const LAYOUT_PRESETS = [
+    {
+      id: "sidebar", name: "Classic Sidebar", badge: "Default",
+      desc: "Full persistent navigation tree on the left with spacious multi-column content.",
+      wire: `<div style="width:24%;background:var(--surface-2);border-radius:6px"></div><div style="flex:1;display:flex;flex-direction:column;gap:5px"><div style="height:16%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;background:var(--green-soft);border:1px solid var(--green);border-radius:6px"></div></div>`,
+    },
+    {
+      id: "simple", name: "Simplified / Kid Mode", badge: "New",
+      desc: "iPhone-style big vibrant app tiles with zero clutter and a 1-tap ← Home Apps button.",
+      wire: `<div style="flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px;align-content:center">${["#00c805","#0a84ff","#ff9500","#af52de","#ff3b30","#30d158","#14b8a6","#f5b942"].map((c) => `<div style="height:26px;border-radius:8px;background:${c}"></div>`).join("")}</div>`,
+    },
+    {
+      id: "topbar", name: "Top Navigation Bar", badge: "",
+      desc: "Replaces the left sidebar with a sleek horizontal ribbon for wide full-screen pages.",
+      wire: `<div style="flex:1;display:flex;flex-direction:column;gap:5px"><div style="height:18%;background:var(--surface-2);border-radius:5px"></div><div style="height:14%;background:var(--green-soft);border:1px solid var(--green);border-radius:5px"></div><div style="flex:1;background:var(--surface-2);border-radius:6px"></div></div>`,
+    },
+    {
+      id: "dock", name: "Floating Bottom Dock", badge: "macOS",
+      desc: "Full-width workspace with a translucent hovering icon dock pinned at the bottom.",
+      wire: `<div style="flex:1;display:flex;flex-direction:column;gap:6px;align-items:center"><div style="width:100%;flex:1;background:var(--surface-2);border-radius:6px"></div><div style="width:68%;height:20%;background:var(--green-soft);border:1px solid var(--green);border-radius:999px"></div></div>`,
+    },
+    {
+      id: "compact_rail", name: "Compact Icon Rail", badge: "",
+      desc: "Slim 72px icon-only rail on the left — maximum width for wide charts & tables.",
+      wire: `<div style="width:11%;background:var(--green-soft);border:1px solid var(--green);border-radius:6px"></div><div style="flex:1;display:flex;flex-direction:column;gap:5px"><div style="height:16%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;background:var(--surface-2);border-radius:6px"></div></div>`,
+    },
+    {
+      id: "focus", name: "Zen Focus Mode", badge: "",
+      desc: "Hides the sidebar into a slide-out ☰ menu for calm, distraction-free reading & budgeting.",
+      wire: `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px"><div style="width:100%;height:14%;background:var(--surface-2);border-radius:5px"></div><div style="width:74%;flex:1;background:var(--green-soft);border:1px solid var(--green);border-radius:6px"></div></div>`,
+    },
+  ];
+
+  const SIMPLE_APPS = [
+    { view: "complete_overview", label: "Life Hub", icon: "✦", grad: "linear-gradient(135deg,#00c805,#009944)" },
+    { view: "my_day", label: "My Day", icon: "☀", grad: "linear-gradient(135deg,#ffb703,#fb8500)", sec: "my_day" },
+    { view: "daily_checkin", label: "Check-In", icon: "✓", grad: "linear-gradient(135deg,#10b981,#047857)", sec: "daily_checkin" },
+    { view: "calendar", label: "Calendar", icon: "📅", grad: "linear-gradient(135deg,#ff453a,#d70015)", sec: "calendar" },
+    { view: "reminders", label: "Reminders", icon: "☑", grad: "linear-gradient(135deg,#0a84ff,#0051c7)", sec: "reminders" },
+    { view: "overview", label: "Money", icon: "◈", grad: "linear-gradient(135deg,#22c55e,#15803d)" },
+    { view: "transactions", label: "Spending", icon: "⇄", grad: "linear-gradient(135deg,#3b82f6,#1d4ed8)" },
+    { view: "subscriptions", label: "Bills", icon: "↻", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)", sec: "subscriptions" },
+    { view: "accounts", label: "Accounts", icon: "▤", grad: "linear-gradient(135deg,#06b6d4,#0e7490)" },
+    { view: "goals", label: "Goals", icon: "◎", grad: "linear-gradient(135deg,#ec4899,#be185d)", sec: "goals" },
+    { view: "spark", label: "Spark", icon: "⚡", grad: "linear-gradient(135deg,#f59e0b,#d97706)", sec: "spark" },
+    { view: "paystubs", label: "Work Pay", icon: "◫", grad: "linear-gradient(135deg,#14b8a6,#0f766e)", sec: "paystubs" },
+    { view: "tax_center", label: "Taxes", icon: "§", grad: "linear-gradient(135deg,#64748b,#334155)", sec: "taxes" },
+    { view: "school", label: "School", icon: "🎓", grad: "linear-gradient(135deg,#6366f1,#4338ca)", sec: "school" },
+    { view: "assignments", label: "Homework", icon: "📝", grad: "linear-gradient(135deg,#f97316,#c2410c)", sec: "assignments" },
+    { view: "vehicles", label: "Cars", icon: "🚗", grad: "linear-gradient(135deg,#ef4444,#b91c1c)", sec: "vehicles" },
+    { view: "notes", label: "Notes", icon: "✎", grad: "linear-gradient(135deg,#eab308,#ca8a04)", sec: "notes" },
+    { view: "safe_vault", label: "Safe", icon: "🔐", grad: "linear-gradient(135deg,#0f766e,#115e59)", sec: "safe_vault" },
+    { view: "passwords", label: "Passwords", icon: "🔑", grad: "linear-gradient(135deg,#475569,#1e293b)", sec: "passwords" },
+    { view: "disc_golf", label: "Disc Golf", icon: "🥏", grad: "linear-gradient(135deg,#84cc16,#4d7c0f)", sec: "disc_golf" },
+    { view: "wellness", label: "Health", icon: "♥", grad: "linear-gradient(135deg,#f43f5e,#be123c)", sec: "wellness" },
+    { view: "running", label: "Running", icon: "🏃", grad: "linear-gradient(135deg,#fc4c02,#c23b00)", sec: "running" },
+    { view: "settings", label: "Themes", icon: "🎨", grad: "linear-gradient(135deg,#a855f7,#7e22ce)", settingsTab: "themes" },
+    { view: "settings", label: "Settings", icon: "⚙", grad: "linear-gradient(135deg,#6b7280,#374151)", settingsTab: "general" },
+  ];
+
+  function renderSimpleLauncher(state, disabledSet) {
+    const dis = disabledSet || new Set();
+    const apps = SIMPLE_APPS.filter((a) => !a.sec || !dis.has(a.sec));
+    const h = new Date().getHours();
+    const greet = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+    return `
+      <div class="simple-hero">
+        <h2>${greet} 👋</h2>
+        <div class="muted" style="font-size:14px">Tap any app below to open it — switch layouts anytime inside <strong>Themes</strong> or <strong>Settings</strong></div>
+      </div>
+      <div class="simple-grid">
+        ${apps.map((a) => `
+          <button type="button" class="simple-app-tile" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""}>
+            <div class="simple-app-icon" style="background:${a.grad}">${a.icon}</div>
+            <div class="simple-app-label">${esc(a.label)}</div>
+          </button>
+        `).join("")}
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * v2.0.C-beta — BUILT-IN ICON LIBRARY (100+) & RENDERER
+   * ===================================================== */
+  const BUILTIN_ICONS = [
+    { name: "Money & Finance", icons: ["💵", "💰", "💳", "🏦", "💎", "🪙", "📈", "📉", "📊", "🧾", "💸", "🤑", "🏧", "💲", "🔐", "🎯"] },
+    { name: "Work & Income", icons: ["💼", "⚡", "🍔", "🚚", "📦", "🛠", "💻", "📱", "🧑‍💻", "⏰", "🌴", "🏥", "🧾", "🏢", "🤝", "📋"] },
+    { name: "School & Study", icons: ["🎓", "📚", "📖", "📝", "✏️", "🧪", "🔬", "🧮", "🖥️", "📐", "🎨", "🎵", "🧠", "🏆", "📌", "🗓️"] },
+    { name: "Life & Home", icons: ["🏠", "🔑", "🛒", "🍕", "☕", "🍽️", "🧺", "🧹", "💡", "💧", "📶", "📺", "🐶", "🐱", "🌱", "🎁"] },
+    { name: "Fitness & Hobbies", icons: ["🏃", "🥏", "🏋️", "🚴", "🏊", "⚽", "🏀", "🎾", "🧘", "❤️", "🔥", "⏱️", "🥾", "⛰️", "🎮", "📷"] },
+    { name: "Cars & Travel", icons: ["🚗", "🚙", "🛻", "🏍️", "⛽", "🛞", "🔧", "🛢️", "🧼", "✈️", "🧳", "🗺️", "🏨", "🅿️", "🚦", "🛣️"] },
+    { name: "Reminders & Flags", icons: ["☑", "⭐", "🚩", "🔔", "❗", "✨", "💡", "📅", "🔄", "🛡️", "🔒", "📂", "🏷", "⚙️", "🧩", "❤️‍🔥"] },
+  ];
+
+  function formatIcon(icon, fallback = "•") {
+    const ic = String(icon || "").trim();
+    if (!ic) return fallback;
+    if (ic.startsWith("/api/icons/") || ic.startsWith("http://") || ic.startsWith("https://")) {
+      return `<img class="custom-icon-img" src="${esc(ic)}" alt="icon" />`;
+    }
+    return esc(ic);
+  }
+
   return {
+    BUILTIN_ICONS,
+    formatIcon,
+    THEME_PRESETS,
+    LAYOUT_PRESETS,
+    SIMPLE_APPS,
+    renderSimpleLauncher,
     setChartPrefs,
     renderModuleModeStrip,
     renderCompleteOverview,

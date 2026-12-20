@@ -23,7 +23,12 @@
     vehicleRecCat: "",
     scheduleTab: "upkeep",
     settingsTab: "general",
+    settingsSearch: "",
+    devModeAcknowledged: false,
+    devDbTable: "accounts",
     changelogFilter: "all",
+    themeAdvancedOpen: false,
+    simpleHome: true,
     assignFilters: { sort: "due_date", status: "active", course: "", priority: "", search: "" },
     assignGroupByClass: false,
     calYear: new Date().getFullYear(),
@@ -101,7 +106,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to v1.23.0"],
+    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to v2.0.0"],
   };
 
   async function api(url, opts = {}) {
@@ -248,6 +253,191 @@
     return new Set(raw.split(",").map((x) => x.trim()).filter(Boolean));
   }
 
+  function _hexToRgb(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "").trim());
+    if (!m) return null;
+    const n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function _mixHex(hexA, hexB, t) {
+    const a = _hexToRgb(hexA), b = _hexToRgb(hexB);
+    if (!a || !b) return hexA;
+    const ch = (i) => Math.round(a[i] + (b[i] - a[i]) * t);
+    return "#" + [ch(0), ch(1), ch(2)].map((x) => x.toString(16).padStart(2, "0")).join("");
+  }
+  function _isLightHex(hex) {
+    const rgb = _hexToRgb(hex);
+    if (!rgb) return false;
+    return (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) > 150;
+  }
+
+  function redrawCurrentCharts() {
+    if (state.view === "complete_overview" && state.lastData.complete_overview) drawCompleteOverviewCharts(state.lastData.complete_overview);
+    if (state.view === "overview" && state.lastData.overview) drawOverviewCharts(state.lastData.overview);
+    if (state.view === "metrics" && state.lastData.metrics) drawMetricsCharts(state.lastData.metrics);
+    if (state.view === "spark" && state.lastData.spark) drawSparkCharts(state.lastData.spark);
+    if (state.view === "paystubs" && state.lastData.paystubs) drawPaystubCharts(state.lastData.paystubs);
+    if (state.view === "school" && state.lastData.school) drawSchoolCharts(state.lastData.school);
+    if (state.view === "investments" && state.lastData.investments) drawInvestmentCharts(state.lastData.investments);
+    if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
+    if (state.view === "wellness" && state.lastData.wellness) drawWellnessCharts(state.lastData.wellness);
+    if (state.view === "disc_golf" && state.lastData.disc_golf) drawDiscGolfCharts(state.lastData.disc_golf);
+    if (state.view === "subscriptions" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
+    if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
+  }
+
+  const CUSTOM_VAR_KEYS = [
+    "--bg", "--bg-elevated", "--surface", "--surface-2", "--surface-hover",
+    "--border", "--border-subtle", "--text", "--text-secondary", "--text-muted",
+    "--green", "--green-soft", "--green-glow", "--red", "--red-soft",
+    "--accent-fg", "--custom-topbar-bg", "--custom-sidebar-bg", "--custom-card-bg",
+  ];
+
+  function applyThemeAndLayout(s, disabled) {
+    const root = document.documentElement;
+    const theme = s.theme || "dark";
+    const layout = s.layout_mode || "sidebar";
+    const btnShape = s.theme_btn_shape || "pill";
+    const cardRadius = Math.max(0, Math.min(28, Number(s.theme_card_radius || 14)));
+    const uiBlur = Math.max(0, Math.min(32, Number(s.theme_blur_strength || 16)));
+    const fontFam = s.theme_font_family || "system";
+    const borderStyle = s.theme_border_style || "subtle";
+    const density = s.theme_density || "normal";
+
+    root.setAttribute("data-theme", theme);
+    root.setAttribute("data-layout", layout);
+    root.setAttribute("data-simple-home", state.simpleHome ? "true" : "false");
+    root.setAttribute("data-btn-shape", btnShape);
+    root.setAttribute("data-ui-font", fontFam);
+    root.setAttribute("data-border-style", borderStyle);
+    root.setAttribute("data-ui-density", density);
+    root.style.setProperty("--radius", `${cardRadius}px`);
+    root.style.setProperty("--radius-sm", `${Math.max(2, Math.round(cardRadius * 0.65))}px`);
+    root.style.setProperty("--ui-blur", `${uiBlur}px`);
+
+    // UI Clutter, Chrome & Accessibility attributes (v2.0.B-beta)
+    const fScale = Math.max(90, Math.min(130, Number(s.ui_font_scale || 100))) / 100;
+    root.style.setProperty("--ui-font-scale", String(fScale));
+    const attrBool = (attr, key, defTrue = true) => {
+      const val = defTrue ? s[key] !== "false" : s[key] === "true";
+      root.setAttribute(attr, val ? "true" : "false");
+    };
+    attrBool("data-show-mode-toggle", "ui_show_mode_toggle", true);
+    attrBool("data-show-themes-btn", "ui_show_themes_btn", true);
+    attrBool("data-show-theme-cycle", "ui_show_theme_cycle_btn", true);
+    attrBool("data-show-import-btn", "ui_show_import_btn", true);
+    attrBool("data-show-add-btn", "ui_show_add_btn", true);
+    attrBool("data-show-subtitle", "ui_show_subtitle", true);
+    attrBool("data-show-nav-sections", "ui_show_nav_sections", true);
+    attrBool("data-show-nav-zones", "ui_show_nav_zones", true);
+    attrBool("data-show-footer-backup", "ui_show_footer_backup", true);
+    attrBool("data-show-footer-privacy", "ui_show_footer_privacy", true);
+    attrBool("data-show-simple-greeting", "ui_show_simple_greeting", true);
+    attrBool("data-high-contrast-focus", "ui_high_contrast_focus", false);
+    attrBool("data-reduce-motion", "ui_reduce_motion", false);
+    attrBool("data-simple-hints", "ui_simple_hints", true);
+    attrBool("data-simple-hide-charts", "ui_simple_hide_charts", false);
+
+    if (theme === "custom") {
+      const bg = /^#[0-9a-f]{6}$/i.test(s.theme_custom_bg || "") ? s.theme_custom_bg : "#0b0f14";
+      const surf = /^#[0-9a-f]{6}$/i.test(s.theme_custom_surface || "") ? s.theme_custom_surface : "#141a22";
+      const txt = /^#[0-9a-f]{6}$/i.test(s.theme_custom_text || "") ? s.theme_custom_text : "#f3f6fa";
+      const acc = /^#[0-9a-f]{6}$/i.test(s.theme_custom_accent || "") ? s.theme_custom_accent : "#00c805";
+      const dng = /^#[0-9a-f]{6}$/i.test(s.theme_custom_danger || "") ? s.theme_custom_danger : "#ff5000";
+      const brd = /^#[0-9a-f]{6}$/i.test(s.theme_custom_border || "") ? s.theme_custom_border : "#25303d";
+      const bgRgb = _hexToRgb(bg) || [11, 15, 20];
+      const accRgb = _hexToRgb(acc) || [0, 200, 5];
+      const dngRgb = _hexToRgb(dng) || [255, 80, 0];
+      const lightCanvas = _isLightHex(bg);
+      const elev = _mixHex(bg, surf, 0.55);
+      root.style.setProperty("--bg", bg);
+      root.style.setProperty("--bg-elevated", elev);
+      root.style.setProperty("--surface", surf);
+      root.style.setProperty("--surface-2", _mixHex(surf, txt, lightCanvas ? 0.06 : 0.08));
+      root.style.setProperty("--surface-hover", _mixHex(surf, txt, lightCanvas ? 0.11 : 0.14));
+      root.style.setProperty("--border", brd);
+      root.style.setProperty("--border-subtle", _mixHex(brd, bg, 0.45));
+      root.style.setProperty("--text", txt);
+      root.style.setProperty("--text-secondary", _mixHex(txt, bg, 0.34));
+      root.style.setProperty("--text-muted", _mixHex(txt, bg, 0.55));
+      root.style.setProperty("--green", acc);
+      root.style.setProperty("--green-soft", `rgba(${accRgb[0]},${accRgb[1]},${accRgb[2]},0.16)`);
+      root.style.setProperty("--green-glow", `rgba(${accRgb[0]},${accRgb[1]},${accRgb[2]},0.32)`);
+      root.style.setProperty("--red", dng);
+      root.style.setProperty("--red-soft", `rgba(${dngRgb[0]},${dngRgb[1]},${dngRgb[2]},0.16)`);
+      root.style.setProperty("--accent-fg", _isLightHex(acc) ? "#041104" : "#ffffff");
+      root.style.setProperty("--custom-topbar-bg", `rgba(${bgRgb[0]},${bgRgb[1]},${bgRgb[2]},0.82)`);
+      root.style.setProperty("--custom-sidebar-bg", elev);
+      root.style.setProperty("--custom-card-bg", surf);
+    } else {
+      CUSTOM_VAR_KEYS.forEach((k) => root.style.removeProperty(k));
+    }
+
+    // Build Topbar Ribbon & Floating Dock & Simple Mode Home Grid
+    const dis = disabled || getDisabledSections();
+    const navItems = (V.SIMPLE_APPS || []).filter((a) => !a.sec || !dis.has(a.sec));
+    const topNav = document.getElementById("topbar-nav");
+    if (topNav) {
+      topNav.classList.toggle("hidden", layout !== "topbar");
+      if (layout === "topbar") {
+        topNav.innerHTML = navItems.map((a) => {
+          const isAct = a.view === state.view && (!a.settingsTab || a.settingsTab === state.settingsTab);
+          return `<button type="button" class="topbar-nav-pill ${isAct ? "active" : ""}" data-alt-nav="${esc(a.view)}" ${a.settingsTab ? `data-alt-stab="${esc(a.settingsTab)}"` : ""}><span>${a.icon}</span><span>${esc(a.label)}</span></button>`;
+        }).join("");
+        topNav.querySelectorAll("[data-alt-nav]").forEach((b) => {
+          b.onclick = (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            state.view = b.dataset.altNav;
+            if (b.dataset.altStab) state.settingsTab = b.dataset.altStab;
+            state.simpleHome = false;
+            renderCurrentView();
+          };
+        });
+      }
+    }
+    const dockBar = document.getElementById("dock-bar");
+    if (dockBar) {
+      dockBar.classList.toggle("hidden", layout !== "dock");
+      if (layout === "dock") {
+        const dockItems = navItems.slice(0, 14).concat(navItems.filter((x) => x.label === "Themes" || x.label === "Settings"));
+        const seen = new Set();
+        const uniq = dockItems.filter((x) => { const k = `${x.view}:${x.settingsTab || ""}`; if (seen.has(k)) return false; seen.add(k); return true; });
+        dockBar.innerHTML = uniq.map((a, idx) => {
+          const isAct = a.view === state.view && (!a.settingsTab || a.settingsTab === state.settingsTab);
+          const sep = idx === 12 ? `<div class="dock-sep"></div>` : "";
+          return `${sep}<button type="button" class="dock-btn ${isAct ? "active" : ""}" title="${esc(a.label)}" data-alt-nav="${esc(a.view)}" ${a.settingsTab ? `data-alt-stab="${esc(a.settingsTab)}"` : ""}>${a.icon}</button>`;
+        }).join("");
+        dockBar.querySelectorAll("[data-alt-nav]").forEach((b) => {
+          b.onclick = (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            state.view = b.dataset.altNav;
+            if (b.dataset.altStab) state.settingsTab = b.dataset.altStab;
+            state.simpleHome = false;
+            renderCurrentView();
+          };
+        });
+      }
+    }
+    const launcher = document.getElementById("simple-launcher");
+    if (launcher && V.renderSimpleLauncher) {
+      const showLauncher = layout === "simple" && state.simpleHome;
+      launcher.classList.toggle("hidden", !showLauncher);
+      if (showLauncher) {
+        launcher.innerHTML = V.renderSimpleLauncher(state, dis);
+        launcher.querySelectorAll("[data-simple-open]").forEach((tile) => {
+          tile.onclick = () => {
+            state.simpleHome = false;
+            state.view = tile.dataset.simpleOpen;
+            if (tile.dataset.simpleStab) state.settingsTab = tile.dataset.simpleStab;
+            renderCurrentView();
+          };
+        });
+      }
+    }
+  }
+
   function updateChrome() {
     const disabled = getDisabledSections();
     // Redirect gracefully if current view was disabled
@@ -284,15 +474,33 @@
         (c.dataset.view === "running" && state.view === "running" && c.dataset.subtab === state.runTab);
       c.classList.toggle("active", subMatch);
     });
-    document.querySelectorAll(".mode-btn").forEach((b) => {
-      b.classList.toggle("active", b.dataset.mode === state.mode);
+    // Show/hide individual depth modes & ensure active mode is always enabled (v2.0.B-beta)
+    const modeKeys = {
+      simple: state.meta.settings.mode_show_simple !== "false",
+      basic: state.meta.settings.mode_show_basic !== "false",
+      advanced: state.meta.settings.mode_show_advanced !== "false",
+      analyst: state.meta.settings.mode_show_analyst !== "false",
+    };
+    const enabledModes = Object.keys(modeKeys).filter((k) => modeKeys[k]);
+    if (!enabledModes.length) {
+      modeKeys.basic = true;
+      enabledModes.push("basic");
+    }
+    if (!enabledModes.includes(state.mode)) {
+      state.mode = enabledModes[0];
+    }
+    document.querySelectorAll(".mode-btn[data-mode]").forEach((b) => {
+      const m = b.dataset.mode;
+      b.classList.toggle("hidden", !modeKeys[m]);
+      b.classList.toggle("active", m === state.mode);
     });
     const tDef = TITLES[state.view] || ["LifeLedger", () => ""];
-    const title = typeof tDef[0] === "function" ? tDef[0]() : tDef[0];
+    const inSimpleHome = (state.meta.settings.layout_mode || "sidebar") === "simple" && state.simpleHome;
+    const title = inSimpleHome ? "Home Apps" : (typeof tDef[0] === "function" ? tDef[0]() : tDef[0]);
     document.getElementById("page-title").textContent = title;
-    document.getElementById("page-subtitle").textContent = tDef[1]();
+    document.getElementById("page-subtitle").textContent = inSimpleHome ? "Tap any big app tile to open it" : tDef[1]();
     document.getElementById("nav-job-label").textContent = "Jobs & Paystubs";
-    document.documentElement.setAttribute("data-theme", state.meta.settings.theme || "dark");
+    applyThemeAndLayout(state.meta.settings, disabled);
     document.documentElement.setAttribute("data-mode", state.mode || "basic");
     document.body.classList.toggle("analyst-compact", state.mode === "analyst" && (state.meta.settings.analyst_density || "compact") !== "comfortable");
     if (C && C.setGlobalPrefs) C.setGlobalPrefs(state.meta.settings);
@@ -321,7 +529,19 @@
     updateChrome();
   }
 
+  let _renderSeq = 0;
+  let _contentInteractSeq = 0;
+  document.addEventListener("pointerdown", (ev) => {
+    const c = document.getElementById("content");
+    if (c && ev.target && c.contains(ev.target)) _contentInteractSeq++;
+  }, true);
+  document.addEventListener("focusin", (ev) => {
+    const c = document.getElementById("content");
+    if (c && ev.target && c.contains(ev.target) && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) _contentInteractSeq++;
+  }, true);
   async function renderCurrentView() {
+    const _mySeq = ++_renderSeq;
+    const _myInteract = _contentInteractSeq;
     updateChrome();
     const content = document.getElementById("content");
     try {
@@ -412,7 +632,7 @@
           content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
           bindSettingsEvents();
         }
-        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, ldRes, notifRes] = await Promise.all([
+        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, ldRes, notifRes, iconsRes] = await Promise.all([
           api("/api/settings"),
           api("/api/rules"),
           api("/api/budgets"),
@@ -423,11 +643,17 @@
           api("/api/updates/git-status").catch(() => null),
           api("/api/lockdown/status").catch(() => null),
           api("/api/notifications/status").catch(() => null),
+          api("/api/icons").catch(() => null),
         ]);
+        if (_mySeq !== _renderSeq || state.view !== "settings") return;
         if (backupsRes) state.lastData.backups = backupsRes;
         if (gitRes) state.lastData.gitStatus = gitRes;
         if (ldRes) state.lastData.lockdown = ldRes;
         if (notifRes) state.lastData.notifStatus = notifRes;
+        if (iconsRes) {
+          state.lastData.customIcons = iconsRes.icons || [];
+          state.lastData.customIconsDir = iconsRes.dir || "data/custom_icons";
+        }
         const categoryObjs = (catsRes && catsRes.categories) || [];
         state.meta.settings = settings;
         state.meta.categories = categoryObjs.map((c) => c.name);
@@ -440,7 +666,10 @@
           categoryObjs,
         };
         updateChrome();
-        if (state.view === "settings") {
+        const _ae = document.activeElement;
+        const _editingInside = Boolean(_ae && content.contains(_ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(_ae.tagName));
+        const _userTouched = _contentInteractSeq !== _myInteract;
+        if (_mySeq === _renderSeq && state.view === "settings" && !_editingInside && !_userTouched) {
           content.innerHTML = V.renderSettings(settings, rulesRes.rules || [], budgetsRes.budgets || [], state.meta.categories, logsRes.logs || [], diagRes || {}, state, categoryObjs);
           bindSettingsEvents();
         }
@@ -2149,7 +2378,8 @@
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const isLight = document.documentElement.getAttribute("data-theme") === "light";
+    const curThemeAttr = document.documentElement.getAttribute("data-theme") || "dark";
+    const isLight = curThemeAttr === "light" || curThemeAttr === "apple_frosted" || curThemeAttr === "vista" || (curThemeAttr === "custom" && _isLightHex(state.meta.settings.theme_custom_bg));
     if (rawPts.length < 2) {
       if (C && C.attachZoomToolbar) C.attachZoomToolbar(canvas, false);
       ctx.fillStyle = isLight ? "#f4f6f8" : "#11161a";
@@ -5206,23 +5436,82 @@
   }
 
   function bindSettingsEvents() {
-    // Direct click binding on Settings tabs (instant switch + guaranteed fallback)
+    // Live search filter for the grouped Settings sidebar
+    const setSearch = document.getElementById("settings-nav-search");
+    const applySettingsFilter = () => {
+      const q = (state.settingsSearch || "").trim().toLowerCase();
+      document.querySelectorAll(".settings-nav-group").forEach((grp) => {
+        let any = false;
+        grp.querySelectorAll("[data-settings-tab]").forEach((btn) => {
+          const hay = (btn.dataset.settingsLabel || btn.textContent || "").toLowerCase();
+          const show = !q || hay.includes(q);
+          btn.classList.toggle("hidden", !show);
+          if (show) any = true;
+        });
+        grp.classList.toggle("hidden", !any);
+      });
+    };
+    if (setSearch) {
+      setSearch.oninput = () => {
+        state.settingsSearch = setSearch.value;
+        applySettingsFilter();
+      };
+      applySettingsFilter();
+    }
+
+    // Direct click binding on Settings tabs (instant switch + guaranteed fallback + Developer Mode warning gate)
+    const openDevModeWithWarning = (proceed) => {
+      if (state.devModeAcknowledged) return proceed();
+      const html = `
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="vault-security-banner danger" style="margin:0">
+            <span style="font-size:22px">⚠️</span>
+            <div>
+              <strong>Enter Developer Mode?</strong><br/>
+              Developer Mode exposes low-level tools including the live SQLite Database Inspector, SQL query runner, important file paths, notification overrides, and system utilities.
+            </div>
+          </div>
+          <div style="font-size:13px;line-height:1.55;color:var(--text-secondary)">
+            • Features in this section are intended for debugging and testing and <strong>could break app behavior or settings</strong> if misused.<br/>
+            • The Database Inspector and SQL Runner are strictly <strong>read-only</strong>, so they cannot delete your records.<br/>
+            • Consider saving a quick backup in <strong>Security &amp; Data → Backups</strong> before testing system toggles.
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" id="dev-warn-cancel">Cancel</button>
+            <button type="button" class="btn btn-danger btn-sm" id="dev-warn-enter">⚠️ I Understand — Open Developer Mode</button>
+          </div>
+        </div>
+      `;
+      openModal("Developer Mode Warning", html, false);
+      document.getElementById("dev-warn-cancel").onclick = closeModal;
+      document.getElementById("dev-warn-enter").onclick = () => {
+        state.devModeAcknowledged = true;
+        closeModal();
+        proceed();
+      };
+    };
+
     document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
       btn.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
         const nextTab = btn.dataset.settingsTab;
         if (!nextTab) return;
-        state.settingsTab = nextTab;
-        const cached = state.lastData.settingsBundle;
-        if (cached) {
-          const content = document.getElementById("content");
-          content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
-          bindSettingsEvents();
-          bindDirectContentButtons();
-        } else {
-          renderCurrentView();
-        }
+        const doSwitch = () => {
+          state.view = "settings";
+          state.settingsTab = nextTab;
+          const cached = state.lastData.settingsBundle;
+          if (cached) {
+            const content = document.getElementById("content");
+            content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
+            bindSettingsEvents();
+            bindDirectContentButtons();
+          } else {
+            renderCurrentView();
+          }
+        };
+        if (nextTab === "developer" && !state.devModeAcknowledged) openDevModeWithWarning(doSwitch);
+        else doSwitch();
       };
     });
 
@@ -5271,26 +5560,35 @@
 
     const secForm = document.getElementById("sections-toggle-form");
     if (secForm) {
-      secForm.onsubmit = async (e) => {
-        e.preventDefault();
+      const saveSections = async (showToast = true) => {
         const disabled = Array.from(secForm.querySelectorAll(".section-enable-cb"))
           .filter((cb) => !cb.checked)
           .map((cb) => cb.value);
         try {
           state.meta.settings = await api("/api/settings", {
-            method: "POST",
+            method: "PUT",
             body: JSON.stringify({ disabled_sections: disabled.join(",") }),
           });
           if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
           updateChrome();
-          toast(disabled.length ? `Saved! ${disabled.length} section(s) hidden (data preserved).` : "All sections enabled!");
-          renderCurrentView();
+          if (showToast) toast(disabled.length ? `Saved! ${disabled.length} section(s) hidden (data preserved).` : "All sections enabled!");
         } catch (err) {
           toast(err.message, true);
         }
       };
+      secForm.querySelectorAll(".section-enable-cb").forEach((cb) => {
+        cb.onchange = () => {
+          const row = cb.closest(".section-card-row");
+          if (row) row.classList.toggle("is-disabled", !cb.checked);
+          saveSections(true);
+        };
+      });
+      secForm.onsubmit = async (e) => {
+        e.preventDefault();
+        await saveSections(true);
+      };
       document.querySelectorAll("[data-section-preset]").forEach((btn) => {
-        btn.onclick = () => {
+        btn.onclick = async () => {
           const preset = btn.dataset.sectionPreset;
           const financeOnlyOff = new Set(["school", "assignments", "vehicles", "schedule", "notes", "spark", "work_schedule", "disc_golf", "wellness", "running", "daily_checkin"]);
           const studentOff = new Set(["vehicles", "schedule", "notes", "spark", "disc_golf"]);
@@ -5298,7 +5596,10 @@
             if (preset === "all") cb.checked = true;
             else if (preset === "finance_only") cb.checked = !financeOnlyOff.has(cb.value);
             else if (preset === "student") cb.checked = !studentOff.has(cb.value);
+            const row = cb.closest(".section-card-row");
+            if (row) row.classList.toggle("is-disabled", !cb.checked);
           });
+          await saveSections(true);
         };
       });
     }
@@ -5367,11 +5668,45 @@
     if (rForm) {
       rForm.onsubmit = async (e) => {
         e.preventDefault();
-        await api("/api/rules", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
-        toast("Auto-categorization rule added");
-        renderCurrentView();
+        try {
+          const payload = formToObj(e.target);
+          await api("/api/rules", { method: "POST", body: JSON.stringify(payload) });
+          const rulesRes = await api("/api/rules");
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.rules = rulesRes.rules || [];
+          toast(`Rule "${payload.pattern}" → ${payload.category} added!`);
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
       };
     }
+
+    // Inline keyword rule add & chip delete inside overhauled Category Cards
+    document.querySelectorAll(".cat-inline-rule-form").forEach((fm) => {
+      fm.onsubmit = async (e) => {
+        e.preventDefault();
+        const cat = fm.dataset.inlineRuleCat;
+        const pat = (fm.querySelector('input[name="pattern"]')?.value || "").trim();
+        if (!cat || !pat) return;
+        try {
+          await api("/api/rules", { method: "POST", body: JSON.stringify({ pattern: pat, category: cat }) });
+          const rulesRes = await api("/api/rules");
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.rules = rulesRes.rules || [];
+          toast(`Added rule "${pat}" → ${cat}!`);
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-del-rule-chip]").forEach((btn) => {
+      btn.onclick = async () => {
+        const rid = btn.dataset.delRuleChip;
+        try {
+          await api(`/api/rules/${rid}`, { method: "DELETE" });
+          const rulesRes = await api("/api/rules");
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.rules = rulesRes.rules || [];
+          toast("Rule removed.");
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    });
 
     const restoreBtn = document.getElementById("btn-restore-backup");
     const restoreInput = document.getElementById("restore-backup-input");
@@ -5571,6 +5906,7 @@
 
     // Dedicated Updates Tab (GitHub main/Beta sync & commit rollback)
     const rerenderSettingsCached = () => {
+      if (state.view !== "settings") return;
       const cached = state.lastData.settingsBundle;
       if (cached) {
         document.getElementById("content").innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
@@ -5661,27 +5997,109 @@
     });
 
     document.querySelectorAll("[data-git-rollback]").forEach((btn) => {
-      btn.onclick = async () => {
+      btn.onclick = () => {
         const sha = btn.dataset.gitRollback;
         const shortSha = btn.dataset.gitShort || sha.slice(0, 7);
+        const subject = btn.dataset.gitSubject || "";
+        const isWarn = btn.dataset.gitWarn === "1";
         const isDirty = Boolean(state.lastData.gitStatus && state.lastData.gitStatus.dirty);
-        const warnPrefix = btn.dataset.gitWarn === "1"
-          ? "⚠️ ROLLBACK WARNING: Rolling back to a pre-2.0 Beta or early 2.0 'main' commit may make the built-in updater unstable and require a lifeledger-portable.zip update or complete reinstall to recover. Your data/ folder and backups remain safe.\n\n"
-          : "";
-        if (!confirm(`${warnPrefix}Backtrack app code to commit ${shortSha}?\n\n${isDirty ? "Local code differences detected — they will be reset cleanly.\n" : ""}An automatic safety backup will be saved first and your data/ folder stays untouched.`)) return;
-        btn.disabled = true;
-        btn.textContent = "Rolling back...";
-        try {
-          const res = await api("/api/updates/git-checkout", { method: "POST", body: JSON.stringify({ sha, force_clean: isDirty }) });
-          toast(res.message || `Backtracked to ${shortSha}`);
-          state.lastData.gitStatus = await api("/api/updates/git-status");
-          rerenderSettingsCached();
-          if (confirm(`${res.message}\n\nRestart the server now?`)) triggerServerRestart();
-        } catch (err) {
-          toast(err.message, true);
-          btn.disabled = false;
-          btn.textContent = "↩ Rollback";
+        const runRollback = async () => {
+          btn.disabled = true;
+          btn.textContent = "Rolling back...";
+          try {
+            const res = await api("/api/updates/git-checkout", { method: "POST", body: JSON.stringify({ sha, force_clean: isDirty }) });
+            toast(res.message || `Backtracked to ${shortSha}`);
+            state.lastData.gitStatus = await api("/api/updates/git-status");
+            rerenderSettingsCached();
+            if (confirm(`${res.message}\n\nRestart the server now?`)) triggerServerRestart();
+          } catch (err) {
+            toast(err.message, true);
+            btn.disabled = false;
+            btn.textContent = "↩ Rollback";
+          }
+        };
+        if (isWarn) {
+          const html = `
+            <div style="display:flex;flex-direction:column;gap:14px">
+              <div class="vault-security-banner danger" style="margin:0">
+                <span style="font-size:20px">⚠️</span>
+                <div>
+                  <strong>Pre-1.23 Rollback Warning</strong><br/>
+                  Backtracking to <strong><code>${esc(shortSha)}</code></strong> ${subject ? `(${esc(subject)})` : ""} may leave the built-in GitHub updater unstable or missing newer recovery fixes.
+                </div>
+              </div>
+              <div style="font-size:13px;line-height:1.55;color:var(--text-secondary)">
+                • To return to the newest version later, you may need to apply a <strong><code>lifeledger-portable.zip</code></strong> update from GitHub Releases or do a clean reinstall.<br/>
+                • Your <strong><code>data/</code> folder, database, and backups remain completely safe</strong> (an automatic safety backup runs before rolling back).
+                ${isDirty ? `<br/>• Local code edits were detected and will be reset cleanly.` : ""}
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn btn-ghost btn-sm" id="rb-warn-cancel">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="rb-warn-go">↩ Yes, Roll Back to ${esc(shortSha)}</button>
+              </div>
+            </div>
+          `;
+          openModal("Rollback Stability Warning", html, false);
+          document.getElementById("rb-warn-cancel").onclick = closeModal;
+          document.getElementById("rb-warn-go").onclick = () => { closeModal(); runRollback(); };
+        } else {
+          if (confirm(`Backtrack app code to commit ${shortSha}${subject ? ` (${subject})` : ""}?\n\n${isDirty ? "Local code differences detected — they will be reset cleanly.\n" : ""}An automatic safety backup will be saved first and your data/ folder stays untouched.`)) {
+            runRollback();
+          }
         }
+      };
+    });
+
+    // Settings -> Icons uploader & delete (v2.0.C-beta)
+    const upIconBtn = document.getElementById("btn-upload-custom-icon");
+    const upIconInp = document.getElementById("custom-icon-upload-input");
+    if (upIconBtn && upIconInp) {
+      upIconBtn.onclick = () => upIconInp.click();
+      upIconInp.onchange = async () => {
+        const files = [...(upIconInp.files || [])];
+        if (!files.length) return;
+        let added = 0;
+        for (const f of files) {
+          if (f.size > 512 * 1024) {
+            toast(`${f.name} is over 512 KB max size.`, true);
+            continue;
+          }
+          const b64 = await new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result);
+            r.onerror = reject;
+            r.readAsDataURL(f);
+          });
+          try {
+            await api("/api/icons/upload", { method: "POST", body: JSON.stringify({ filename: f.name, data_base64: b64 }) });
+            added += 1;
+          } catch (err) {
+            toast(`${f.name}: ${err.message}`, true);
+          }
+        }
+        upIconInp.value = "";
+        if (added > 0) {
+          const icRes = await api("/api/icons").catch(() => null);
+          if (icRes) {
+            state.lastData.customIcons = icRes.icons || [];
+            state.lastData.customIconsDir = icRes.dir || "data/custom_icons";
+          }
+          rerenderSettingsCached();
+          toast(`Uploaded ${added} custom icon${added === 1 ? "" : "s"}!`);
+        }
+      };
+    }
+    document.querySelectorAll("[data-del-custom-icon]").forEach((btn) => {
+      btn.onclick = async () => {
+        const fn = btn.dataset.delCustomIcon;
+        if (!confirm(`Delete custom icon "${fn}"?`)) return;
+        try {
+          await api(`/api/icons/${encodeURIComponent(fn)}`, { method: "DELETE" });
+          const icRes = await api("/api/icons").catch(() => null);
+          if (icRes) state.lastData.customIcons = icRes.icons || [];
+          rerenderSettingsCached();
+          toast(`Deleted ${fn}`);
+        } catch (err) { toast(err.message, true); }
       };
     });
 
@@ -5769,6 +6187,242 @@
     }
 
     // Developer Mode Testing Lab controls
+    // Themes & Layouts tab controls (v2.0.A-beta)
+    const saveThemePrefs = async (patch, redrawCharts = false) => {
+      Object.assign(state.meta.settings, patch);
+      if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+      applyThemeAndLayout(state.meta.settings);
+      try {
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        applyThemeAndLayout(state.meta.settings);
+        if (redrawCharts) redrawCurrentCharts();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+
+    document.querySelectorAll("[data-select-theme]").forEach((btn) => {
+      btn.onclick = async () => {
+        const tid = btn.dataset.selectTheme;
+        await saveThemePrefs({ theme: tid }, true);
+        rerenderSettingsCached();
+        toast(`Theme switched to ${btn.querySelector("strong")?.textContent || tid}!`);
+      };
+    });
+
+    const toggleAdvTheme = document.getElementById("btn-toggle-theme-adv");
+    if (toggleAdvTheme) {
+      toggleAdvTheme.onclick = () => {
+        state.themeAdvancedOpen = !state.themeAdvancedOpen;
+        rerenderSettingsCached();
+      };
+    }
+
+    const applyCustomBtn = document.getElementById("btn-apply-custom-theme");
+    if (applyCustomBtn) {
+      applyCustomBtn.onclick = async () => {
+        const patch = { theme: "custom" };
+        document.querySelectorAll("[data-custom-hex]").forEach((inp) => {
+          if (/^#[0-9a-f]{6}$/i.test(inp.value.trim())) patch[inp.dataset.customHex] = inp.value.trim();
+        });
+        await saveThemePrefs(patch, true);
+        rerenderSettingsCached();
+        toast("Custom theme palette activated!");
+      };
+    }
+
+    const resetThemeBtn = document.getElementById("btn-reset-theme");
+    if (resetThemeBtn) {
+      resetThemeBtn.onclick = async () => {
+        await saveThemePrefs({
+          theme: "dark",
+          theme_custom_bg: "#0b0f14",
+          theme_custom_surface: "#141a22",
+          theme_custom_text: "#f3f6fa",
+          theme_custom_accent: "#00c805",
+          theme_custom_danger: "#ff5000",
+          theme_custom_border: "#25303d",
+          theme_btn_shape: "pill",
+          theme_card_radius: "14",
+          theme_font_family: "system",
+          theme_blur_strength: "16",
+          theme_border_style: "subtle",
+          theme_density: "normal",
+        }, true);
+        rerenderSettingsCached();
+        toast("Theme & styling reset to defaults.");
+      };
+    }
+
+    document.querySelectorAll("[data-custom-color]").forEach((inp) => {
+      const key = inp.dataset.customColor;
+      const hexInp = document.querySelector(`[data-custom-hex="${key}"]`);
+      inp.oninput = () => {
+        if (hexInp) hexInp.value = inp.value;
+        state.meta.settings.theme = "custom";
+        state.meta.settings[key] = inp.value;
+        applyThemeAndLayout(state.meta.settings);
+      };
+      inp.onchange = () => saveThemePrefs({ theme: "custom", [key]: inp.value });
+    });
+    document.querySelectorAll("[data-custom-hex]").forEach((inp) => {
+      const key = inp.dataset.customHex;
+      const colInp = document.querySelector(`[data-custom-color="${key}"]`);
+      inp.onchange = () => {
+        let v = inp.value.trim();
+        if (!v.startsWith("#")) v = "#" + v;
+        if (/^#[0-9a-f]{6}$/i.test(v)) {
+          inp.value = v;
+          if (colInp) colInp.value = v;
+          saveThemePrefs({ theme: "custom", [key]: v });
+        } else {
+          toast("Enter a valid 6-digit hex color like #00c805", true);
+        }
+      };
+    });
+
+    document.querySelectorAll("#content button[data-btn-shape]").forEach((btn) => {
+      btn.onclick = async () => {
+        await saveThemePrefs({ theme_btn_shape: btn.dataset.btnShape });
+        rerenderSettingsCached();
+      };
+    });
+
+    const rngRad = document.getElementById("rng-card-radius");
+    if (rngRad) {
+      rngRad.oninput = () => {
+        const lbl = document.getElementById("lbl-card-radius");
+        if (lbl) lbl.textContent = `${rngRad.value}px`;
+        state.meta.settings.theme_card_radius = rngRad.value;
+        applyThemeAndLayout(state.meta.settings);
+      };
+      rngRad.onchange = () => saveThemePrefs({ theme_card_radius: rngRad.value });
+    }
+    const rngBlur = document.getElementById("rng-ui-blur");
+    if (rngBlur) {
+      rngBlur.oninput = () => {
+        const lbl = document.getElementById("lbl-ui-blur");
+        if (lbl) lbl.textContent = `${rngBlur.value}px`;
+        state.meta.settings.theme_blur_strength = rngBlur.value;
+        applyThemeAndLayout(state.meta.settings);
+      };
+      rngBlur.onchange = () => saveThemePrefs({ theme_blur_strength: rngBlur.value });
+    }
+    const selFont = document.getElementById("sel-ui-font");
+    if (selFont) selFont.onchange = () => saveThemePrefs({ theme_font_family: selFont.value });
+    const selBorder = document.getElementById("sel-border-style");
+    if (selBorder) selBorder.onchange = () => saveThemePrefs({ theme_border_style: selBorder.value });
+    const selDens = document.getElementById("sel-ui-density");
+    if (selDens) selDens.onchange = () => saveThemePrefs({ theme_density: selDens.value });
+
+    document.querySelectorAll("[data-select-layout]").forEach((btn) => {
+      btn.onclick = async () => {
+        const lm = btn.dataset.selectLayout;
+        state.simpleHome = false;
+        await saveThemePrefs({ layout_mode: lm });
+        rerenderSettingsCached();
+        toast(`Layout switched to ${btn.querySelector("strong")?.textContent || lm}!`);
+      };
+    });
+    const launchSimpleBtn = document.getElementById("btn-launch-simple-home");
+    if (launchSimpleBtn) {
+      launchSimpleBtn.onclick = async () => {
+        state.simpleHome = true;
+        await saveThemePrefs({ layout_mode: "simple" });
+        updateChrome();
+        toast("Simple Mode Home opened!");
+      };
+    }
+
+    // Customize UI & Accessibility controls (v2.0.B-beta)
+    const CLUTTER_PRESETS = {
+      accessible: {
+        mode: "simple",
+        mode_show_simple: "true", mode_show_basic: "true", mode_show_advanced: "false", mode_show_analyst: "false",
+        ui_show_mode_toggle: "true", ui_show_themes_btn: "false", ui_show_theme_cycle_btn: "false",
+        ui_show_import_btn: "false", ui_show_add_btn: "true", ui_show_subtitle: "true",
+        ui_show_nav_sections: "false", ui_show_nav_zones: "false", ui_show_footer_backup: "false", ui_show_footer_privacy: "false",
+        ui_show_simple_greeting: "true", ui_font_scale: "115", ui_high_contrast_focus: "true",
+        ui_reduce_motion: "true", ui_simple_hints: "true", ui_simple_hide_charts: "false", theme_density: "cozy",
+      },
+      minimal: {
+        mode: "basic",
+        mode_show_simple: "true", mode_show_basic: "true", mode_show_advanced: "false", mode_show_analyst: "false",
+        ui_show_mode_toggle: "false", ui_show_themes_btn: "true", ui_show_theme_cycle_btn: "false",
+        ui_show_import_btn: "false", ui_show_add_btn: "true", ui_show_subtitle: "false",
+        ui_show_nav_sections: "false", ui_show_nav_zones: "false", ui_show_footer_backup: "false", ui_show_footer_privacy: "false",
+        ui_show_simple_greeting: "false", ui_font_scale: "100", ui_high_contrast_focus: "false",
+        ui_reduce_motion: "false", ui_simple_hints: "false", ui_simple_hide_charts: "false", theme_density: "normal",
+      },
+      balanced: {
+        mode_show_simple: "true", mode_show_basic: "true", mode_show_advanced: "true", mode_show_analyst: "true",
+        ui_show_mode_toggle: "true", ui_show_themes_btn: "true", ui_show_theme_cycle_btn: "true",
+        ui_show_import_btn: "true", ui_show_add_btn: "true", ui_show_subtitle: "true",
+        ui_show_nav_sections: "true", ui_show_nav_zones: "true", ui_show_footer_backup: "true", ui_show_footer_privacy: "true",
+        ui_show_simple_greeting: "true", ui_font_scale: "100", ui_high_contrast_focus: "false",
+        ui_reduce_motion: "false", ui_simple_hints: "true", ui_simple_hide_charts: "false", theme_density: "normal",
+      },
+      power: {
+        mode: "analyst",
+        mode_show_simple: "true", mode_show_basic: "true", mode_show_advanced: "true", mode_show_analyst: "true",
+        ui_show_mode_toggle: "true", ui_show_themes_btn: "true", ui_show_theme_cycle_btn: "true",
+        ui_show_import_btn: "true", ui_show_add_btn: "true", ui_show_subtitle: "true",
+        ui_show_nav_sections: "true", ui_show_nav_zones: "true", ui_show_footer_backup: "true", ui_show_footer_privacy: "true",
+        ui_show_simple_greeting: "true", ui_font_scale: "95", ui_high_contrast_focus: "false",
+        ui_reduce_motion: "false", ui_simple_hints: "false", ui_simple_hide_charts: "false", theme_density: "compact",
+      },
+    };
+    document.querySelectorAll("[data-clutter-preset]").forEach((btn) => {
+      btn.onclick = async () => {
+        const p = CLUTTER_PRESETS[btn.dataset.clutterPreset];
+        if (!p) return;
+        if (p.mode) state.mode = p.mode;
+        await saveThemePrefs(p);
+        updateChrome();
+        rerenderSettingsCached();
+        toast(`Applied "${btn.querySelector("strong")?.textContent || btn.dataset.clutterPreset}" preset!`);
+      };
+    });
+    const resetCustBtn = document.getElementById("btn-reset-customize");
+    if (resetCustBtn) {
+      resetCustBtn.onclick = async () => {
+        await saveThemePrefs(CLUTTER_PRESETS.balanced);
+        updateChrome();
+        rerenderSettingsCached();
+        toast("UI customization reset to Balanced defaults.");
+      };
+    }
+    const custForm = document.getElementById("customize-ui-form");
+    if (custForm) {
+      custForm.querySelectorAll('input[type="checkbox"]').forEach((chk) => {
+        chk.onchange = async () => {
+          // Guard: prevent disabling ALL 4 depth modes
+          if (chk.dataset.modeToggleKey && !chk.checked) {
+            const others = [...custForm.querySelectorAll("input[data-mode-toggle-key]")].filter((c) => c !== chk && c.checked);
+            if (!others.length) {
+              chk.checked = true;
+              toast("Keep at least one depth mode enabled!", true);
+              return;
+            }
+          }
+          await saveThemePrefs({ [chk.name]: chk.checked ? "true" : "false" });
+          updateChrome();
+          if (chk.dataset.modeToggleKey) rerenderSettingsCached();
+        };
+      });
+      const scaleRng = document.getElementById("rng-font-scale");
+      if (scaleRng) {
+        scaleRng.oninput = () => {
+          const lbl = document.getElementById("lbl-font-scale");
+          if (lbl) lbl.textContent = `${scaleRng.value}%`;
+          state.meta.settings.ui_font_scale = scaleRng.value;
+          applyThemeAndLayout(state.meta.settings);
+        };
+        scaleRng.onchange = () => saveThemePrefs({ ui_font_scale: scaleRng.value });
+      }
+    }
+
     const devNotifTest = document.getElementById("btn-dev-notif-test");
     if (devNotifTest && notifTestBtn !== devNotifTest) {
       devNotifTest.onclick = async () => {
@@ -5891,6 +6545,122 @@
         } catch (err) { toast(err.message, true); }
         finally { devSelfCheck.disabled = false; devSelfCheck.textContent = "▶ Run Self-Check"; }
       };
+    }
+
+    // Expanded Developer Mode tools: DB Inspector, Read-Only SQL, Files, Settings JSON, Re-Lock
+    const devRelockBtn = document.getElementById("btn-dev-relock");
+    if (devRelockBtn) {
+      devRelockBtn.onclick = () => {
+        state.devModeAcknowledged = false;
+        state.settingsTab = "general";
+        rerenderSettingsCached();
+        toast("Developer Mode warning re-locked.");
+      };
+    }
+    const devSettingsJson = document.getElementById("btn-dev-settings-json");
+    if (devSettingsJson) {
+      devSettingsJson.onclick = () => {
+        const raw = JSON.stringify(state.meta.settings || {}, null, 2);
+        openModal("Active Settings JSON", `<pre style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;font-family:var(--mono);font-size:11.5px;max-height:60vh;overflow:auto;white-space:pre-wrap">${esc(raw)}</pre>`, true);
+      };
+    }
+    const devDbRef = document.getElementById("btn-dev-db-refresh");
+    const devDbSel = document.getElementById("dev-db-table-select");
+    const devDbOut = document.getElementById("dev-db-output");
+    const devFilesOut = document.getElementById("dev-files-output");
+    const loadDevTables = async () => {
+      try {
+        const res = await api("/api/dev/db-tables");
+        state.lastData.devDbTables = res.tables || [];
+        if (devDbSel) {
+          devDbSel.innerHTML = (res.tables || []).map((t) => `<option value="${esc(t.name)}" ${(state.devDbTable || "accounts") === t.name ? "selected" : ""}>${esc(t.name)} (${t.rows} rows, ${t.cols} cols)</option>`).join("");
+        }
+        toast(`Loaded ${res.total_tables} tables (${res.total_rows} total rows)`);
+      } catch (err) { toast(err.message, true); }
+    };
+    const browseDevTable = async (offset = 0) => {
+      const tname = (devDbSel && devDbSel.value) || state.devDbTable || "accounts";
+      state.devDbTable = tname;
+      if (!devDbOut) return;
+      devDbOut.innerHTML = `<div class="muted" style="font-size:12px">Loading ${esc(tname)}…</div>`;
+      try {
+        const res = await api(`/api/dev/db-table/${encodeURIComponent(tname)}?limit=25&offset=${offset}`);
+        const cols = (res.columns || []).map((c) => c.name);
+        const rows = res.rows || [];
+        devDbOut.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;font-size:12px">
+            <span><strong><code>${esc(res.table)}</code></strong> — showing ${rows.length ? offset + 1 : 0}–${offset + rows.length} of ${res.total} rows</span>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="btn btn-ghost btn-sm" id="dev-db-prev" ${offset <= 0 ? "disabled" : ""}>‹ Prev</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="dev-db-next" ${offset + res.limit >= res.total ? "disabled" : ""}>Next ›</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="max-height:320px;overflow:auto;border:1px solid var(--border-subtle);border-radius:10px">
+            <table>
+              <thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+              <tbody>${rows.length ? rows.map((r) => `<tr>${cols.map((c) => `<td style="font-size:11.5px;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r[c] === null || r[c] === undefined ? "NULL" : String(r[c]))}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${cols.length}" class="muted">Table is empty.</td></tr>`}</tbody>
+            </table>
+          </div>
+        `;
+        const prev = document.getElementById("dev-db-prev");
+        const next = document.getElementById("dev-db-next");
+        if (prev) prev.onclick = () => browseDevTable(Math.max(0, offset - 25));
+        if (next) next.onclick = () => browseDevTable(offset + 25);
+      } catch (err) { devDbOut.innerHTML = `<div class="neg" style="font-size:12px">${esc(err.message)}</div>`; }
+    };
+    if (devDbRef) devDbRef.onclick = loadDevTables;
+    if (devDbSel) devDbSel.onchange = () => { state.devDbTable = devDbSel.value; };
+    const devDbBrowse = document.getElementById("btn-dev-db-browse");
+    if (devDbBrowse) devDbBrowse.onclick = () => browseDevTable(0);
+    const devDbSchema = document.getElementById("btn-dev-db-schema");
+    if (devDbSchema && devDbOut) {
+      devDbSchema.onclick = async () => {
+        const tname = (devDbSel && devDbSel.value) || state.devDbTable || "accounts";
+        state.devDbTable = tname;
+        try {
+          const res = await api(`/api/dev/db-table/${encodeURIComponent(tname)}?limit=1&offset=0`);
+          devDbOut.innerHTML = `<div class="table-wrap"><table><thead><tr><th>CID</th><th>Column</th><th>Type</th><th>NotNull</th><th>Default</th><th>PK</th></tr></thead><tbody>${(res.columns || []).map((c) => `<tr><td class="num">${c.cid}</td><td><code>${esc(c.name)}</code></td><td>${esc(c.type || "")}</td><td>${c.notnull ? "YES" : "NO"}</td><td><code>${esc(c.dflt_value === null ? "—" : String(c.dflt_value))}</code></td><td>${c.pk ? "★" : ""}</td></tr>`).join("")}</tbody></table></div>`;
+        } catch (err) { devDbOut.innerHTML = `<div class="neg">${esc(err.message)}</div>`; }
+      };
+    }
+    const devSqlInp = document.getElementById("dev-sql-input");
+    const devSqlOut = document.getElementById("dev-sql-output");
+    const devSqlRun = document.getElementById("btn-dev-sql-run");
+    document.querySelectorAll("[data-dev-sql-preset]").forEach((b) => {
+      b.onclick = () => { if (devSqlInp) devSqlInp.value = b.dataset.devSqlPreset; };
+    });
+    if (devSqlRun && devSqlInp && devSqlOut) {
+      devSqlRun.onclick = async () => {
+        devSqlRun.disabled = true;
+        try {
+          const res = await api("/api/dev/sql", { method: "POST", body: JSON.stringify({ sql: devSqlInp.value }) });
+          devSqlOut.innerHTML = `
+            <div class="muted" style="font-size:11.5px;margin-bottom:6px">${res.row_count} row(s)${res.capped ? " (capped at 200)" : ""} • ${res.elapsed_ms} ms</div>
+            <div class="table-wrap" style="max-height:280px;overflow:auto;border:1px solid var(--border-subtle);border-radius:10px">
+              <table>
+                <thead><tr>${(res.columns || []).map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+                <tbody>${(res.rows || []).map((r) => `<tr>${r.map((v) => `<td style="font-size:11.5px;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(v === null || v === undefined ? "NULL" : String(v))}</td>`).join("")}</tr>`).join("")}</tbody>
+              </table>
+            </div>
+          `;
+        } catch (err) {
+          devSqlOut.innerHTML = `<div class="neg" style="font-size:12px">${esc(err.message)}</div>`;
+        } finally { devSqlRun.disabled = false; }
+      };
+    }
+    const devFilesBtn = document.getElementById("btn-dev-files-refresh");
+    if (devFilesBtn && devFilesOut) {
+      devFilesBtn.onclick = async () => {
+        try {
+          const res = await api("/api/dev/important-files");
+          state.lastData.devFiles = res.files || [];
+          rerenderSettingsCached();
+          toast("Important files refreshed!");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    if (state.settingsTab === "developer" && !(state.lastData.devDbTables || []).length) {
+      loadDevTables();
     }
 
     const resetSetBtn = document.getElementById("btn-reset-settings");
@@ -7739,6 +8509,106 @@
     }
   }
 
+  function openTimeOffModal(existing = null) {
+    const jobs = state.jobs || (state.lastData.work_schedule && state.lastData.work_schedule.jobs) || [];
+    const today = new Date().toISOString().slice(0, 10);
+    const to = existing || { job_id: "", start_date: today, end_date: today, time_off_type: "PTO", status: "pending", paid_hours: 0, hourly_rate: "", notes: "" };
+    const html = `
+      <form id="time-off-form" class="form-grid">
+        <div class="form-field">
+          <label>Job (or All Jobs)</label>
+          <select name="job_id">
+            <option value="">All Jobs</option>
+            ${jobs.map((j) => `<option value="${j.id}" ${String(to.job_id || "") === String(j.id) ? "selected" : ""}>${esc(j.name)} (${money(j.hourly_rate)}/hr)</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Type</label>
+          <select name="time_off_type">
+            ${["PTO", "Vacation", "Sick", "Personal", "Unpaid", "Holiday", "Requested"].map((t) => `<option value="${t}" ${to.time_off_type === t ? "selected" : ""}>${t}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Start Date</label>
+          <input type="date" name="start_date" value="${esc(to.start_date)}" required />
+        </div>
+        <div class="form-field">
+          <label>End Date</label>
+          <input type="date" name="end_date" value="${esc(to.end_date)}" required />
+        </div>
+        <div class="form-field">
+          <label>Status</label>
+          <select name="status">
+            ${[["pending", "Pending"], ["approved", "Approved (Overrides Schedule)"], ["declined", "Declined"], ["cancelled", "Cancelled"]].map(([v, l]) => `<option value="${v}" ${to.status === v ? "selected" : ""}>${l}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Paid Hours (PTO / Sick — 0 if unpaid)</label>
+          <input type="number" step="0.25" min="0" name="paid_hours" value="${esc(to.paid_hours || 0)}" />
+        </div>
+        <div class="form-field full">
+          <label>Notes</label>
+          <input type="text" name="notes" placeholder="e.g. Family trip, doctor visit..." value="${esc(to.notes || "")}" />
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="to-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">${existing ? "Save Changes" : "Save Time Off"}</button>
+        </div>
+      </form>
+    `;
+    openModal(existing ? "Edit Time Off Request" : "🌴 Request Time Off", html, false);
+    document.getElementById("to-cancel").onclick = closeModal;
+    document.getElementById("time-off-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const f = formToObj(e.target);
+        if (existing) await api(`/api/time-off/${existing.id}`, { method: "PUT", body: JSON.stringify(f) });
+        else await api("/api/time-off", { method: "POST", body: JSON.stringify(f) });
+        closeModal();
+        toast(existing ? "Time off updated!" : "Time off saved!");
+        renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+
+  async function openIconPickerModal(table, id, curIcon = "") {
+    let customIcons = state.lastData.customIcons || [];
+    try {
+      const res = await api("/api/icons");
+      customIcons = res.icons || [];
+      state.lastData.customIcons = customIcons;
+    } catch {}
+    const save = async (iconVal) => {
+      try {
+        await api("/api/icon", { method: "PUT", body: JSON.stringify({ table, id: Number(id), icon: iconVal }) });
+        closeModal();
+        toast(iconVal ? "Icon updated!" : "Icon cleared!");
+        renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+    const customHtml = customIcons.length
+      ? `<div style="margin-bottom:14px"><div class="muted" style="font-size:11px;font-weight:700;margin-bottom:6px">Your Custom Uploaded Icons</div><div class="icon-grid">${customIcons.map((ic) => `<button type="button" class="icon-choice ${curIcon === ic.url ? "active" : ""}" data-ip-val="${esc(ic.url)}" title="${esc(ic.filename)}"><img src="${esc(ic.url)}" alt="${esc(ic.filename)}" /></button>`).join("")}</div></div>`
+      : `<div class="muted" style="font-size:11.5px;margin-bottom:12px">Upload custom PNG/SVG icons anytime in <strong>Settings → Appearance → Icons</strong>.</div>`;
+    const builtHtml = (V.BUILTIN_ICONS || []).map((grp) => `
+      <div style="margin-bottom:12px">
+        <div class="muted" style="font-size:11px;font-weight:700;margin-bottom:5px">${esc(grp.name)}</div>
+        <div class="icon-grid">${grp.icons.map((emo) => `<button type="button" class="icon-choice ${curIcon === emo ? "active" : ""}" data-ip-val="${esc(emo)}">${emo}</button>`).join("")}</div>
+      </div>
+    `).join("");
+    openModal("Choose Icon", `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+        <span class="muted" style="font-size:12px">Pick a built-in emoji or custom uploaded icon</span>
+        <button type="button" class="btn btn-ghost btn-sm" id="ip-clear-btn">Clear Icon</button>
+      </div>
+      ${customHtml}
+      ${builtHtml}
+    `, true);
+    document.getElementById("ip-clear-btn").onclick = () => save("");
+    document.querySelectorAll("[data-ip-val]").forEach((b) => {
+      b.onclick = () => save(b.dataset.ipVal);
+    });
+  }
+
   /* ---------- Global Delegated Events + Direct Button Binding ---------- */
   const DIRECT_BTN_SELECTOR = [
     "[data-action]",
@@ -7822,6 +8692,10 @@
     "[data-edit-cat]",
     "[data-del-cat]",
     "[data-rule-for-cat]",
+    "[data-pick-icon]",
+    "[data-to-status]",
+    "[data-edit-to]",
+    "[data-del-to]",
   ].join(", ");
 
   function bindDirectContentButtons() {
@@ -7837,6 +8711,13 @@
     const rawTarget = rawEvent && rawEvent.target;
     const targetEl = rawTarget && typeof rawTarget.closest === "function" ? rawTarget : (rawTarget && rawTarget.parentElement) || null;
     if (!targetEl) return;
+    // Never hijack clicks inside form text controls or their labels (prevents focus loss on mouseup in Electron/Wayland)
+    const _tag = targetEl.tagName;
+    if (_tag === "TEXTAREA" || _tag === "SELECT" || _tag === "OPTION" || _tag === "LABEL") return;
+    if (_tag === "INPUT") {
+      const _it = (targetEl.type || "text").toLowerCase();
+      if (_it !== "checkbox" && _it !== "radio" && _it !== "button" && _it !== "submit") return;
+    }
     if (rawEvent) rawEvent.__pulseHandled = true;
     const e = {
       target: targetEl,
@@ -7855,7 +8736,12 @@
 
     const navBtn = e.target.closest("[data-view], [data-nav]");
     if (navBtn) {
+      e.preventDefault();
+      state.simpleHome = false;
       state.view = navBtn.dataset.view || navBtn.dataset.nav;
+      if (state.view === "settings" && navBtn.dataset.settingsTab) {
+        state.settingsTab = navBtn.dataset.settingsTab;
+      }
       if (state.view === "tax_center" || state.view === "taxes") {
         state.openTrees.taxes = true;
       }
@@ -8066,6 +8952,7 @@
       else if (a === "add-appointment") openAppointmentModal();
       else if (a === "add-assignment") openAssignmentModal();
       else if (a === "add-shift") openShiftModal();
+      else if (a === "add-time-off") openTimeOffModal();
       else if (a === "add-disc") openDiscModal();
       else if (a === "import-udisc") openUdiscImportModal();
       else if (a === "add-cal-feed") { state.view = "calendar"; state.calTab = "feeds"; renderCurrentView(); }
@@ -8179,6 +9066,35 @@
     }
 
     // Work Schedule actions
+    const pickIcBtn = e.target.closest("[data-pick-icon]");
+    if (pickIcBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const [tbl, id] = String(pickIcBtn.dataset.pickIcon || "").split(":");
+      if (tbl && id) openIconPickerModal(tbl, id, pickIcBtn.dataset.curIcon || "");
+      return;
+    }
+    const toStatBtn = e.target.closest("[data-to-status]");
+    if (toStatBtn) {
+      await api(`/api/time-off/${toStatBtn.dataset.toStatus}`, { method: "PUT", body: JSON.stringify({ status: toStatBtn.dataset.status }) });
+      toast(`Time off marked ${toStatBtn.dataset.status}!`);
+      renderCurrentView();
+      return;
+    }
+    const editToBtn = e.target.closest("[data-edit-to]");
+    if (editToBtn) {
+      const item = ((state.lastData.work_schedule && state.lastData.work_schedule.time_off) || []).find((x) => String(x.id) === editToBtn.dataset.editTo);
+      if (item) openTimeOffModal(item);
+      return;
+    }
+    const delToBtn = e.target.closest("[data-del-to]");
+    if (delToBtn) {
+      if (!confirm("Delete this time off request?")) return;
+      await api(`/api/time-off/${delToBtn.dataset.delTo}`, { method: "DELETE" });
+      toast("Time off deleted.");
+      renderCurrentView();
+      return;
+    }
     const shStat = e.target.closest("[data-shift-status]");
     if (shStat) {
       await api(`/api/shifts/${shStat.dataset.shiftStatus}/status`, { method: "PUT", body: JSON.stringify({ status: shStat.dataset.status }) });
@@ -8845,6 +9761,9 @@
   }
 
   document.addEventListener("click", handleDelegatedClick);
+  document.querySelectorAll("#sidebar [data-view], #sidebar [data-tree-toggle]").forEach((btn) => {
+    btn.onclick = handleDelegatedClick;
+  });
 
   // Topbar controls
   document.getElementById("btn-quick-add").onclick = () => {
@@ -8876,23 +9795,31 @@
       if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
     });
   };
+  const btnOpenThemes = document.getElementById("btn-open-themes");
+  if (btnOpenThemes) {
+    btnOpenThemes.onclick = () => {
+      state.simpleHome = false;
+      state.view = "settings";
+      state.settingsTab = "themes";
+      renderCurrentView();
+    };
+  }
+  const btnSimpleHome = document.getElementById("btn-simple-home");
+  if (btnSimpleHome) {
+    btnSimpleHome.onclick = () => {
+      state.simpleHome = true;
+      updateChrome();
+    };
+  }
   document.getElementById("btn-theme").onclick = async () => {
-    const next = state.meta.settings.theme === "light" ? "dark" : "light";
+    const cycle = ["dark", "light", "robinhood", "apple_frosted", "apple_frosted_dark", "vista"];
+    const curIdx = cycle.indexOf(state.meta.settings.theme || "dark");
+    const next = cycle[(curIdx + 1) % cycle.length];
     state.meta.settings.theme = next;
-    await api("/api/settings", { method: "POST", body: JSON.stringify({ theme: next }) });
+    await api("/api/settings", { method: "PUT", body: JSON.stringify({ theme: next }) });
     updateChrome();
-    if (state.view === "complete_overview" && state.lastData.complete_overview) drawCompleteOverviewCharts(state.lastData.complete_overview);
-    if (state.view === "overview" && state.lastData.overview) drawOverviewCharts(state.lastData.overview);
-    if (state.view === "metrics" && state.lastData.metrics) drawMetricsCharts(state.lastData.metrics);
-    if (state.view === "spark" && state.lastData.spark) drawSparkCharts(state.lastData.spark);
-    if (state.view === "paystubs" && state.lastData.paystubs) drawPaystubCharts(state.lastData.paystubs);
-    if (state.view === "school" && state.lastData.school) drawSchoolCharts(state.lastData.school);
-    if (state.view === "investments" && state.lastData.investments) drawInvestmentCharts(state.lastData.investments);
-    if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
-    if (state.view === "wellness" && state.lastData.wellness) drawWellnessCharts(state.lastData.wellness);
-    if (state.view === "disc_golf" && state.lastData.disc_golf) drawDiscGolfCharts(state.lastData.disc_golf);
-    if (state.view === "subscriptions" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
-    if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
+    redrawCurrentCharts();
+    toast(`Theme: ${next.replace(/_/g, " ")}`);
   };
   bindLockdownUnlockForm();
   document.getElementById("btn-clear-demo").onclick = () => {

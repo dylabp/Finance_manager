@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LifeLedger</title>
-  <link rel="stylesheet" href="/styles.css?v=1.23.0" />
+  <link rel="stylesheet" href="/styles.css?v=2.0.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -205,6 +205,7 @@
       <header class="topbar">
         <div class="topbar-left">
           <button class="icon-btn mobile-menu-btn" id="mobile-menu-btn" title="Menu">☰</button>
+          <button type="button" class="btn btn-ghost btn-sm simple-home-btn hidden" id="btn-simple-home" title="Back to Home Apps">← Home Apps</button>
           <div>
             <h1 class="page-title" id="page-title">Life Hub</h1>
             <div class="page-subtitle" id="page-subtitle">Everything in one place — finance, work, school, health &amp; hobbies</div>
@@ -212,20 +213,28 @@
         </div>
 
         <div class="topbar-right">
-          <div class="mode-toggle" id="mode-toggle" title="Switch view & prompt depth: Basic, Advanced, or Data Analyst">
+          <div class="mode-toggle" id="mode-toggle" title="Switch view & prompt depth: Simple, Basic, Advanced, or Data Analyst">
+            <button class="mode-btn" data-mode="simple">Simple</button>
             <button class="mode-btn active" data-mode="basic">Basic</button>
             <button class="mode-btn" data-mode="advanced">Advanced</button>
             <button class="mode-btn" data-mode="analyst">Analyst</button>
           </div>
-          <button class="icon-btn" id="btn-theme" title="Toggle dark/light theme">◐</button>
+          <button class="icon-btn" id="btn-open-themes" title="Themes & Layouts (v2.0)">🎨</button>
+          <button class="icon-btn" id="btn-theme" title="Cycle theme (Dark / Light / Robinhood / Frosted / Vista)">◐</button>
           <button class="btn btn-ghost" id="btn-quick-import">⇪ Import</button>
           <button class="btn btn-primary" id="btn-quick-add">+ Add Entry</button>
         </div>
       </header>
 
+      <nav class="topbar-nav hidden" id="topbar-nav" aria-label="Primary navigation"></nav>
+
+      <section class="simple-launcher hidden" id="simple-launcher" aria-label="Simple Mode Home Apps"></section>
+
       <main class="content" id="content">
         <div class="loading-state">Loading your hub...</div>
       </main>
+
+      <nav class="dock-bar hidden" id="dock-bar" aria-label="App Dock"></nav>
     </div>
   </div>
 
@@ -261,9 +270,9 @@
   <!-- Toasts -->
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="/vault_crypto.js?v=1.23.0"></script>
-  <script src="/charts.js?v=1.23.0"></script>
-  <script src="/views.js?v=1.23.0"></script>
-  <script src="/app.js?v=1.23.0"></script>
+  <script src="/vault_crypto.js?v=2.0.0"></script>
+  <script src="/charts.js?v=2.0.0"></script>
+  <script src="/views.js?v=2.0.0"></script>
+  <script src="/app.js?v=2.0.0"></script>
 </body>
 </html>
