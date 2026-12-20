@@ -1,4 +1,9 @@
-"""CSV, TSV, JSON, and OFX/QFX transaction importer with auto-mapping, dedup, and rule-based categorization."""
+"""CSV, TSV, JSON, and OFX/QFX transaction importer with:
+- Auto-detected header row (handles BHFCU & credit-union metadata preamble rows)
+- Smart merchant name cleaner (keeps raw description intact in DB)
+- Live duplicate preview, date filtering, custom regex strip, delimiter & column mapping
+- Auto-account matching and rule-based categorization
+"""
 
 from __future__ import annotations
 
@@ -12,17 +17,286 @@ from typing import Any
 
 from .db import compute_import_hash
 
-DATE_HEADERS = {"date", "transaction date", "trans date", "posting date", "post date", "posted", "time", "timestamp"}
-DESC_HEADERS = {"description", "merchant", "name", "payee", "memo", "details", "narrative", "title"}
-AMOUNT_HEADERS = {"amount", "amt", "value", "total", "transaction amount"}
-DEBIT_HEADERS = {"debit", "withdrawal", "outflow", "charge", "spent"}
-CREDIT_HEADERS = {"credit", "deposit", "inflow", "payment received"}
-CAT_HEADERS = {"category", "type", "group", "tag"}
-STATUS_HEADERS = {"status", "state", "cleared"}
+DATE_HEADERS = {
+    "date", "transaction date", "trans date", "trans. date", "posting date",
+    "post date", "effective date", "posted", "posted date", "time", "timestamp",
+    "settlement date", "activity date",
+}
+DESC_HEADERS = {
+    "description", "extended description", "merchant", "name", "payee",
+    "memo", "details", "narrative", "title", "transaction description",
+    "merchant name", "counterparty", "orig description",
+}
+MEMO_HEADERS = {"memo", "notes", "note", "comments", "comment", "addenda", "extended description", "reference"}
+AMOUNT_HEADERS = {"amount", "amt", "value", "total", "transaction amount", "net amount", "usd"}
+DEBIT_HEADERS = {"debit", "withdrawal", "withdrawals", "outflow", "charge", "spent", "amount debit", "dr"}
+CREDIT_HEADERS = {"credit", "deposit", "deposits", "inflow", "payment received", "amount credit", "cr"}
+CAT_HEADERS = {"category", "type", "group", "tag", "transaction type", "tran type"}
+STATUS_HEADERS = {"status", "state", "cleared", "posting status"}
+BALANCE_HEADERS = {"balance", "running balance", "available balance"}
+
+_KNOWN_HEADER_SETS = (
+    DATE_HEADERS, DESC_HEADERS, AMOUNT_HEADERS, DEBIT_HEADERS,
+    CREDIT_HEADERS, CAT_HEADERS, STATUS_HEADERS, BALANCE_HEADERS,
+)
+
+# Common banking noise prefixes/suffixes stripped during merchant cleaning
+_PREFIX_PATTERNS = [
+    re.compile(r"^\s*\[\s*\d+\s*\]\s*[-–—:/|*\s]*", re.I),
+    re.compile(r"^\s*(?:debit\s+card|credit\s+card|pos|dbt\s+crd|signature|recurring|ach)\s+(?:purchase|debit|credit|withdrawal|deposit|payment|pmt|tran|txn)?\s*[-–—:/|*\s]*", re.I),
+    re.compile(r"^\s*purchase\s+authorized\s+on\s+\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\s*", re.I),
+    re.compile(r"^\s*(?:checkcard|visa\s+checkcard|ext\s+withdrawal|withdrawal|deposit|electronic\s+(?:withdrawal|deposit))\s*[-–—:/|*\s]*", re.I),
+    re.compile(r"^\s*(?:sq|tst|sp|pp|paypal|venmo|amzn\s+mktp\s+us|amzn|toast|clover|intuit|uber\s*\*|lyft\s*\*|google\s*\*)\s*\*\s*", re.I),
+    re.compile(r"^\s*(?:ext\.?\s*)?(?:ach|eft|wire|pos|dbt|crd)\s*[-–—:/|*\s]+", re.I),
+    re.compile(r"^\s*#?\d{2,12}\s*[-–—:/|]\s*", re.I),
+    re.compile(r"^\s*\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\s+", re.I),
+]
+
+_SUFFIX_PATTERNS = [
+    re.compile(r"\s+(?:card|acct|account)\s*#?\s*(?:x{2,}|\*{2,})?\d{3,6}\b.*$", re.I),
+    re.compile(r"\s+[x*]{3,}\d{3,6}\b.*$", re.I),
+    re.compile(r"\s+\d{3}[-.\s]\d{3}[-.\s]\d{4}\b.*$"),
+    re.compile(r"\s+(?:[a-z]{2}\s+usa|[a-z]{2}\s+us|usa)\s*$", re.I),
+    re.compile(r"\s+#\s*\d{2,8}\b.*$"),
+    re.compile(r"\s+store\s*#?\s*\d{1,6}\b.*$", re.I),
+    re.compile(r"\s*[-–—]\s*(?:\d{4,}|[a-z0-9]{8,})\s*$", re.I),
+    re.compile(r"\s+\b(?:conf|ref|auth|trace|id)\s*[:#]?\s*[a-z0-9-]{4,}\b.*$", re.I),
+    re.compile(r"\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?\s*$", re.I),
+    re.compile(r"\s+\d{2}/\d{2}(?:/\d{2,4})?\s*$"),
+]
+
+_ACRONYMS = {"ATM", "ACH", "IRS", "LLC", "INC", "CVS", "HEB", "KFC", "USA", "US", "UPS", "USPS", "DHL", "BP", "SHELL", "YMCA", "DMV", "EV", "TV", "HR", "POS", "BHFCU", "WIC"}
+_BRAND_FIXES = {
+    "mcdonalds": "McDonald's",
+    "mcdonald s": "McDonald's",
+    "walmart": "Walmart",
+    "wal mart": "Walmart",
+    "wm supercenter": "Walmart Supercenter",
+    "target": "Target",
+    "costco": "Costco",
+    "starbucks": "Starbucks",
+    "amazon": "Amazon",
+    "amzn": "Amazon",
+    "maverik": "Maverik",
+    "chipotle": "Chipotle",
+    "doordash": "DoorDash",
+    "paypal": "PayPal",
+    "youtube": "YouTube",
+    "spotify": "Spotify",
+    "netflix": "Netflix",
+    "apple com": "Apple",
+    "apple": "Apple",
+    "dunkin": "Dunkin'",
+    "chick fil a": "Chick-fil-A",
+    "taco bell": "Taco Bell",
+    "panera": "Panera Bread",
+    "safeway": "Safeway",
+    "kroger": "Kroger",
+    "albertsons": "Albertsons",
+    "best buy": "Best Buy",
+    "home depot": "Home Depot",
+    "lowes": "Lowe's",
+    "autozone": "AutoZone",
+    "oreilly": "O'Reilly Auto",
+}
 
 
 def _norm_header(h: str) -> str:
     return re.sub(r"[^a-z0-9 ]+", " ", (h or "").lower()).strip()
+
+
+def clean_merchant_name(
+    raw_desc: str,
+    enabled: bool = True,
+    custom_strip_regex: str = "",
+    title_case: bool = True,
+) -> str:
+    """Turn noisy bank strings like '[4821]-WALMART SUPERCENTER #1234-SD US' into 'Walmart Supercenter'."""
+    raw = (raw_desc or "").strip()
+    if not raw or not enabled:
+        return raw
+
+    s = raw
+    # If custom strip regex provided, apply safely first
+    if custom_strip_regex and custom_strip_regex.strip():
+        try:
+            s = re.sub(custom_strip_regex.strip(), " ", s, flags=re.I)
+        except re.error:
+            pass
+
+    # Strip bracketed/leading patterns repeatedly (e.g. "[042]-POS PURCHASE-...")
+    for _ in range(3):
+        prev = s
+        for pat in _PREFIX_PATTERNS:
+            s = pat.sub("", s)
+        if s == prev:
+            break
+
+    # Handle "[num]-name-extra-stuff" or "NUM-NAME-LOCATION-ID" hyphen-delimited forms
+    if "-" in s and s.count("-") >= 2:
+        parts = [p.strip() for p in re.split(r"\s*[-–—]+\s*", s) if p.strip()]
+        # Drop leading purely numeric or short code tokens
+        while len(parts) > 1 and re.fullmatch(r"[\[#]*\d+[\]]*|[A-Z]{1,3}\d{2,}", parts[0], re.I):
+            parts.pop(0)
+        # Drop trailing ref/code/state/date tokens
+        while len(parts) > 1 and (
+            re.fullmatch(r"[\d#xX* /:-]+", parts[-1])
+            or re.fullmatch(r"[A-Za-z]{2}(?:\s+USA?)?", parts[-1])
+            or re.fullmatch(r"[A-Z0-9]{6,}", parts[-1]) and any(ch.isdigit() for ch in parts[-1])
+        ):
+            parts.pop()
+        if parts:
+            # Prefer concise core merchant (first meaningful segment if 2nd looks like descriptor/city)
+            s = parts[0] if len(parts[0]) >= 3 else " ".join(parts[:2])
+
+    # Apply suffix stripping
+    for _ in range(2):
+        prev = s
+        for pat in _SUFFIX_PATTERNS:
+            s = pat.sub("", s)
+        if s == prev:
+            break
+
+    # Remove stray punctuation/underscores/stars/multiple spaces
+    s = re.sub(r"[_*|]+", " ", s)
+    s = re.sub(r"\s*[-–—:]\s*$", "", s)
+    s = re.sub(r"^\s*[-–—:,.*]+\s*", "", s)
+    s = re.sub(r"\s{2,}", " ", s).strip()
+
+    if not s or len(s) < 2:
+        return raw
+
+    # Smart brand replacement & title case
+    low = re.sub(r"[^a-z0-9 ]+", " ", s.lower()).strip()
+    low = re.sub(r"\s{2,}", " ", low)
+    if low in _BRAND_FIXES:
+        return _BRAND_FIXES[low]
+
+    if title_case:
+        words = s.split()
+        out_words = []
+        for i, w in enumerate(words):
+            wu = w.upper()
+            wl = w.lower()
+            if wu in _ACRONYMS:
+                out_words.append(wu)
+            elif i > 0 and wl in ("of", "the", "and", "at", "in", "on", "to", "for", "by"):
+                out_words.append(wl)
+            elif w.isupper() or w.islower():
+                out_words.append(w.capitalize())
+            else:
+                out_words.append(w)
+        s = " ".join(out_words)
+        # Apply common brand casing prefix if matched cleanly
+        s_low = s.lower()
+        for k, v in _BRAND_FIXES.items():
+            if s_low == k or s_low.startswith(k + " "):
+                s = v + s[len(k):]
+                break
+
+    return s
+
+
+def _score_header_row(cells: list[str]) -> tuple[int, dict[str, str]]:
+    """Score a CSV row on how strongly it looks like the transaction column header row."""
+    non_empty = [c.strip() for c in cells if (c or "").strip()]
+    if len(non_empty) < 2:
+        return -10, {}
+
+    score = 0
+    matched_groups: set[int] = set()
+    for c in non_empty:
+        nh = _norm_header(c)
+        if not nh:
+            continue
+        # Penalize values that look like metadata ("Account: 1234", dollar amounts, full dates)
+        if re.match(r"^\$?\(?-?\d[\d,]*\.\d{2}\)?$", c.strip()):
+            score -= 6
+            continue
+        if re.match(r"^\d{1,4}[/-]\d{1,2}[/-]\d{1,4}", c.strip()):
+            score -= 6
+            continue
+        if ":" in c and len(c) > 18:
+            score -= 4
+            continue
+
+        hit = False
+        for gi, gset in enumerate(_KNOWN_HEADER_SETS):
+            if nh in gset:
+                score += 12 if gi not in matched_groups else 5
+                matched_groups.add(gi)
+                hit = True
+                break
+        if not hit:
+            if any(k in nh for k in ("date", "posted", "effective")):
+                score += 7
+                matched_groups.add(0)
+            elif any(k in nh for k in ("desc", "merch", "payee", "memo", "narrative")):
+                score += 7
+                matched_groups.add(1)
+            elif any(k in nh for k in ("amount", "debit", "credit", "withdraw", "deposit")):
+                score += 7
+                matched_groups.add(2)
+            elif any(k in nh for k in ("category", "balance", "status", "check")):
+                score += 4
+
+    # Must have at least 2 distinct known columns (ideally date + amount/debit/credit or description)
+    if len(matched_groups) >= 3:
+        score += 12
+    elif len(matched_groups) == 2:
+        score += 4
+    else:
+        score -= 8
+
+    # Reward diverse non-empty headers
+    if len(non_empty) >= 4:
+        score += 3
+    if len(set(_norm_header(c) for c in non_empty)) < len(non_empty) * 0.7:
+        score -= 5
+
+    mapping = detect_csv_mapping(cells)
+    if mapping.get("date"):
+        score += 5
+    if mapping.get("description"):
+        score += 5
+    if mapping.get("amount") or mapping.get("debit") or mapping.get("credit"):
+        score += 6
+    return score, mapping
+
+
+def detect_header_row(all_rows: list[list[str]], max_scan: int = 25) -> tuple[int, list[str], dict[str, str], list[str]]:
+    """Find the true header row index inside CSV rows (handles BHFCU metadata preambles)."""
+    best_idx = 0
+    best_score = -999
+    best_mapping: dict[str, str] = {}
+
+    scan_limit = min(len(all_rows), max_scan)
+    for i in range(scan_limit):
+        sc, mp = _score_header_row(all_rows[i])
+        if sc > best_score:
+            best_score = sc
+            best_idx = i
+            best_mapping = mp
+
+    headers = [c.strip() for c in all_rows[best_idx]] if all_rows else []
+    # Deduplicate empty/duplicate headers so DictReader keys never collide
+    seen: dict[str, int] = {}
+    unique_headers: list[str] = []
+    for idx, h in enumerate(headers):
+        base = h or f"Column {idx + 1}"
+        if base in seen:
+            seen[base] += 1
+            unique_headers.append(f"{base} ({seen[base]})")
+        else:
+            seen[base] = 1
+            unique_headers.append(base)
+
+    preamble = [
+        " | ".join(c.strip() for c in r if c.strip())
+        for r in all_rows[:best_idx]
+        if any(c.strip() for c in r)
+    ]
+    return best_idx, unique_headers, detect_csv_mapping(unique_headers) if best_mapping else best_mapping, preamble
 
 
 def parse_date_flex(raw: str) -> str:
@@ -33,9 +307,10 @@ def parse_date_flex(raw: str) -> str:
     m = re.match(r"^(\d{4})(\d{2})(\d{2})", s)
     if m:
         return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
+    token = s.split()[0] if " " in s and any(ch.isdigit() for ch in s.split()[0]) and ("/" in s.split()[0] or "-" in s.split()[0]) else s[:20].strip()
     for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%Y/%m/%d", "%d/%m/%Y", "%b %d, %Y", "%B %d, %Y", "%m-%d-%Y"):
         try:
-            return dt.datetime.strptime(s[:20].strip(), fmt).date().isoformat()
+            return dt.datetime.strptime(token, fmt).date().isoformat()
         except ValueError:
             continue
     return dt.date.today().isoformat()
@@ -51,6 +326,9 @@ def parse_amount_flex(raw: str | float | int | None) -> float:
     if s.startswith("(") and s.endswith(")"):
         neg = True
         s = s[1:-1]
+    elif s.endswith("-"):
+        neg = True
+        s = s[:-1]
     s = s.replace("$", "").replace(",", "").replace(" ", "")
     try:
         val = float(s)
@@ -79,7 +357,6 @@ def parse_ofx(content: str) -> list[dict[str, Any]]:
     """Lightweight OFX/QFX SGML/XML parser for <STMTTRN> blocks."""
     blocks = re.findall(r"<STMTTRN>(.*?)</STMTTRN>", content, flags=re.IGNORECASE | re.DOTALL)
     if not blocks:
-        # Handle SGML OFX without closing tags
         parts = re.split(r"<STMTTRN>", content, flags=re.IGNORECASE)[1:]
         blocks = parts
 
@@ -108,13 +385,17 @@ def parse_ofx(content: str) -> list[dict[str, Any]]:
 
 
 def detect_csv_mapping(headers: list[str]) -> dict[str, str]:
-    mapping = {"date": "", "description": "", "amount": "", "debit": "", "credit": "", "category": "", "status": ""}
+    mapping = {"date": "", "description": "", "memo": "", "amount": "", "debit": "", "credit": "", "category": "", "status": ""}
     for h in headers:
         nh = _norm_header(h)
+        if not nh:
+            continue
         if not mapping["date"] and (nh in DATE_HEADERS or "date" in nh):
             mapping["date"] = h
-        elif not mapping["description"] and (nh in DESC_HEADERS or any(x in nh for x in ("desc", "merch", "payee", "memo"))):
+        elif not mapping["description"] and (nh in ("description", "merchant", "name", "payee", "merchant name", "transaction description") or ("desc" in nh and "extended" not in nh)):
             mapping["description"] = h
+        elif not mapping["memo"] and (nh in MEMO_HEADERS or "memo" in nh or "extended" in nh):
+            mapping["memo"] = h
         elif not mapping["debit"] and (nh in DEBIT_HEADERS or "debit" in nh or "withdraw" in nh):
             mapping["debit"] = h
         elif not mapping["credit"] and (nh in CREDIT_HEADERS or "credit" in nh or "deposit" in nh):
@@ -125,11 +406,14 @@ def detect_csv_mapping(headers: list[str]) -> dict[str, str]:
             mapping["category"] = h
         elif not mapping["status"] and nh in STATUS_HEADERS:
             mapping["status"] = h
+    # Fallback if only extended description/memo matched
+    if not mapping["description"] and mapping["memo"]:
+        mapping["description"] = mapping["memo"]
+        mapping["memo"] = ""
     return mapping
 
 
 def extract_ofx_account_meta(content: str) -> dict[str, str]:
-    """Read <ACCTID>, <ORG>, and <BANKID> from OFX/QFX files when present."""
     def _first(tag: str) -> str:
         m = re.search(rf"<{tag}>([^<\r\n]+)", content, flags=re.IGNORECASE)
         return m.group(1).strip() if m else ""
@@ -147,7 +431,6 @@ def suggest_account_for_import(
     fmt: str,
     content: str,
 ) -> dict[str, Any]:
-    """Score existing accounts against OFX metadata, filename, and institution clues."""
     accs = [dict(r) for r in conn.execute("SELECT id, name, institution, type, mask FROM accounts WHERE is_active = 1").fetchall()]
     if not accs:
         return {"account_id": None, "account_name": "", "reason": "", "confidence": "none"}
@@ -156,7 +439,7 @@ def suggest_account_for_import(
     ofx_meta = extract_ofx_account_meta(content) if fmt == "ofx" else {"acct_id": "", "org": "", "bank_id": "", "acct_type": ""}
     acct_id_digits = re.sub(r"\D+", "", ofx_meta.get("acct_id") or "")
     org_low = (ofx_meta.get("org") or "").lower()
-    sample_low = (content or "")[:2000].lower()
+    sample_low = (content or "")[:2500].lower()
 
     best: tuple[int, dict[str, Any] | None, str] = (0, None, "")
     for a in accs:
@@ -166,15 +449,12 @@ def suggest_account_for_import(
         name_low = (a.get("name") or "").lower().strip()
         inst_low = (a.get("institution") or "").lower().strip()
 
-        # 1. Exact last-4 digits from OFX <ACCTID>
         if mask and len(mask) >= 3 and acct_id_digits and acct_id_digits.endswith(mask):
             score += 100
             reasons.append(f"OFX account ••{mask}")
-        # 2. Last-4 digits in filename
-        if mask and len(mask) >= 3 and mask in fname_low:
+        if mask and len(mask) >= 3 and (mask in fname_low or mask in sample_low[:400]):
             score += 70
-            reasons.append(f"filename ••{mask}")
-        # 3. Institution match in OFX <ORG> or filename
+            reasons.append(f"matched ••{mask}")
         if inst_low and len(inst_low) >= 3:
             inst_tokens = [t for t in re.split(r"[^a-z0-9]+", inst_low) if len(t) >= 3]
             if org_low and (inst_low in org_low or any(t in org_low for t in inst_tokens)):
@@ -183,15 +463,17 @@ def suggest_account_for_import(
             if any(t in fname_low for t in inst_tokens if t not in ("local", "credit", "union", "bank", "auto", "the")):
                 score += 45
                 reasons.append(f"filename matches '{a['institution']}'")
-        # 4. Account name tokens in filename
         if name_low:
             name_tokens = [t for t in re.split(r"[^a-z0-9]+", name_low) if len(t) >= 4]
             matched_tok = [t for t in name_tokens if t in fname_low and t not in ("main", "high", "pending", "other", "account", "card")]
             if matched_tok:
                 score += 35
                 reasons.append(f"filename matches '{matched_tok[0]}'")
-        # 5. Known institution header fingerprint in Discover/Chase/etc. CSV
-        if "discover" in inst_low and "trans. date" in sample_low and "post date" in sample_low and "category" in sample_low:
+        # Known institution header fingerprints
+        if ("bhfcu" in inst_low or "black hills" in inst_low) and ("effective date" in sample_low and ("extended description" in sample_low or "transaction number" in sample_low)):
+            score += 45
+            reasons.append("BHFCU CSV format")
+        elif "discover" in inst_low and "trans. date" in sample_low and "post date" in sample_low and "category" in sample_low:
             score += 30
             reasons.append("Discover CSV format")
         elif "chase" in inst_low and "transaction date" in sample_low and "post date" in sample_low and "memo" in sample_low:
@@ -213,18 +495,67 @@ def suggest_account_for_import(
     }
 
 
+def _detect_delimiter(text: str, ext: str) -> str:
+    if ext == "tsv":
+        return "\t"
+    lines = [ln for ln in text.splitlines()[:30] if ln.strip()]
+    sample = "\n".join(lines[-min(10, len(lines)):]) if lines else text[:4096]
+    # Prefer delimiter with highest consistent column count across data rows
+    best_d, best_score = ",", -1
+    for delim in (",", "\t", ";", "|"):
+        counts = [len(next(csv.reader([ln], delimiter=delim))) for ln in lines[:20]]
+        max_c = max(counts) if counts else 0
+        if max_c < 2:
+            continue
+        consistent = sum(1 for c in counts if c >= max(2, max_c - 1))
+        sc = max_c * consistent
+        if sc > best_score:
+            best_score = sc
+            best_d = delim
+    return best_d
+
+
+def _is_footer_row(desc: str, date_raw: str) -> bool:
+    low = (desc or "").strip().lower()
+    if low in ("total", "totals", "ending balance", "beginning balance", "balance forward", "summary"):
+        return True
+    if not (date_raw or "").strip() and low.startswith(("total", "ending balance", "statement balance")):
+        return True
+    return False
+
+
 def preview_import(
     content: str,
     filename: str,
     conn: sqlite3.Connection,
     custom_mapping: dict[str, str] | None = None,
     invert_sign: bool = False,
+    options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    opts = options or {}
+    clean_names = bool(opts.get("clean_names", True))
+    title_case = bool(opts.get("title_case", True))
+    custom_strip_regex = str(opts.get("custom_strip_regex") or "")
+    delimiter_opt = str(opts.get("delimiter") or "auto")
+    header_row_opt = opts.get("header_row")  # None/"auto" or 1-based row number
+    date_from = str(opts.get("date_from") or "").strip()
+    date_to = str(opts.get("date_to") or "").strip()
+    skip_patterns = [p.strip().lower() for p in str(opts.get("skip_patterns") or "").split(",") if p.strip()]
+    default_category = str(opts.get("default_category") or "").strip()
+    account_id_hint = opts.get("account_id")
+    try:
+        account_id_hint = int(account_id_hint) if account_id_hint not in (None, "") else None
+    except (TypeError, ValueError):
+        account_id_hint = None
+
     ext = (filename.rsplit(".", 1)[-1] if "." in filename else "csv").lower()
     rules = load_rules(conn)
     headers: list[str] = []
     mapping: dict[str, str] = {}
     raw_rows: list[dict[str, Any]] = []
+    preamble_lines: list[str] = []
+    detected_header_row = 1
+    used_delimiter = ","
     fmt = "csv"
 
     if ext in ("ofx", "qfx"):
@@ -251,78 +582,170 @@ def preview_import(
     else:
         fmt = "tsv" if ext == "tsv" else "csv"
         cleaned = content.lstrip("\ufeff")
-        dialect_delim = "\t" if fmt == "tsv" else ","
-        try:
-            sample = cleaned[:4096]
-            sniff = csv.Sniffer().sniff(sample, delimiters=",\t;")
-            dialect_delim = sniff.delimiter
-        except Exception:
-            pass
-        reader = csv.DictReader(io.StringIO(cleaned), delimiter=dialect_delim)
-        headers = list(reader.fieldnames or [])
-        mapping = custom_mapping or detect_csv_mapping(headers)
-        for row in reader:
-            d_val = row.get(mapping.get("date", ""), "") if mapping.get("date") else ""
-            desc_val = row.get(mapping.get("description", ""), "") if mapping.get("description") else ""
-            cat_val = row.get(mapping.get("category", ""), "") if mapping.get("category") else ""
-            stat_val = row.get(mapping.get("status", ""), "") if mapping.get("status") else "cleared"
+        used_delimiter = _detect_delimiter(cleaned, ext) if delimiter_opt == "auto" else ("\t" if delimiter_opt == "\\t" else delimiter_opt)
+        all_rows = [r for r in csv.reader(io.StringIO(cleaned), delimiter=used_delimiter)]
+        if all_rows:
+            if header_row_opt not in (None, "", "auto"):
+                try:
+                    manual_idx = max(0, min(len(all_rows) - 1, int(header_row_opt) - 1))
+                except (TypeError, ValueError):
+                    manual_idx = 0
+                raw_hdrs = [c.strip() for c in all_rows[manual_idx]]
+                seen: dict[str, int] = {}
+                headers = []
+                for idx, h in enumerate(raw_hdrs):
+                    base = h or f"Column {idx + 1}"
+                    if base in seen:
+                        seen[base] += 1
+                        headers.append(f"{base} ({seen[base]})")
+                    else:
+                        seen[base] = 1
+                        headers.append(base)
+                h_idx = manual_idx
+                preamble_lines = [
+                    " | ".join(c.strip() for c in r if c.strip())
+                    for r in all_rows[:h_idx]
+                    if any(c.strip() for c in r)
+                ]
+                mapping = custom_mapping or detect_csv_mapping(headers)
+            else:
+                h_idx, headers, auto_map, preamble_lines = detect_header_row(all_rows)
+                mapping = custom_mapping or auto_map
+            detected_header_row = h_idx + 1  # 1-based for display
 
-            signed = 0.0
-            if mapping.get("debit") or mapping.get("credit"):
-                deb = parse_amount_flex(row.get(mapping.get("debit", ""), "")) if mapping.get("debit") else 0.0
-                cred = parse_amount_flex(row.get(mapping.get("credit", ""), "")) if mapping.get("credit") else 0.0
-                if cred:
-                    signed = abs(cred)
-                elif deb:
-                    signed = -abs(deb)
-            elif mapping.get("amount"):
-                signed = parse_amount_flex(row.get(mapping.get("amount", ""), ""))
+            data_rows = all_rows[h_idx + 1:]
+            for cols in data_rows:
+                if not any((c or "").strip() for c in cols):
+                    continue
+                row = {headers[i]: (cols[i].strip() if i < len(cols) else "") for i in range(len(headers))}
+                d_val = row.get(mapping.get("date", ""), "") if mapping.get("date") else ""
+                desc_val = row.get(mapping.get("description", ""), "") if mapping.get("description") else ""
+                memo_val = row.get(mapping.get("memo", ""), "") if mapping.get("memo") else ""
+                if memo_val and memo_val != desc_val and mapping.get("memo") != mapping.get("description"):
+                    full_desc = f"{desc_val} — {memo_val}".strip(" —") if desc_val else memo_val
+                else:
+                    full_desc = desc_val or memo_val
+                cat_val = row.get(mapping.get("category", ""), "") if mapping.get("category") else ""
+                stat_val = row.get(mapping.get("status", ""), "") if mapping.get("status") else "cleared"
 
-            if not desc_val and not signed:
-                continue
+                if _is_footer_row(full_desc, d_val):
+                    continue
 
-            raw_rows.append(
-                {
-                    "date": parse_date_flex(d_val),
-                    "description": (desc_val or "Imported transaction").strip(),
-                    "merchant": (desc_val or "").strip(),
-                    "signed_amount": signed,
-                    "raw_category": (cat_val or "").strip(),
-                    "status": "pending" if "pend" in (stat_val or "").lower() else "cleared",
-                }
-            )
+                signed = 0.0
+                if mapping.get("debit") or mapping.get("credit"):
+                    deb = parse_amount_flex(row.get(mapping.get("debit", ""), "")) if mapping.get("debit") else 0.0
+                    cred = parse_amount_flex(row.get(mapping.get("credit", ""), "")) if mapping.get("credit") else 0.0
+                    if cred:
+                        signed = abs(cred)
+                    elif deb:
+                        signed = -abs(deb)
+                elif mapping.get("amount"):
+                    signed = parse_amount_flex(row.get(mapping.get("amount", ""), ""))
+
+                if not full_desc and not signed:
+                    continue
+
+                raw_rows.append(
+                    {
+                        "date": parse_date_flex(d_val),
+                        "description": (full_desc or "Imported transaction").strip(),
+                        "merchant": (desc_val or full_desc or "").strip(),
+                        "signed_amount": signed,
+                        "raw_category": (cat_val or "").strip(),
+                        "status": "pending" if "pend" in (stat_val or "").lower() else "cleared",
+                    }
+                )
+
+    suggested = suggest_account_for_import(conn, filename, fmt, content)
+    check_acc_id = account_id_hint if account_id_hint is not None else suggested.get("account_id")
+    existing_hashes = {
+        r[0]
+        for r in conn.execute("SELECT import_hash FROM transactions WHERE import_hash IS NOT NULL AND import_hash != ''").fetchall()
+    }
 
     parsed_rows = []
+    filtered_out = 0
+    dup_count = 0
+    cleaned_count = 0
     for r in raw_rows:
+        r_date = r["date"]
+        raw_desc = r["description"]
+        if date_from and r_date < date_from:
+            filtered_out += 1
+            continue
+        if date_to and r_date > date_to:
+            filtered_out += 1
+            continue
+        if skip_patterns and any(pat in raw_desc.lower() for pat in skip_patterns):
+            filtered_out += 1
+            continue
+
+        cleaned_merch = clean_merchant_name(
+            r.get("merchant") or raw_desc,
+            enabled=clean_names,
+            custom_strip_regex=custom_strip_regex,
+            title_case=title_case,
+        )
+        if cleaned_merch != (r.get("merchant") or raw_desc):
+            cleaned_count += 1
+
         signed = -r["signed_amount"] if invert_sign else r["signed_amount"]
         default_type = "income" if signed >= 0 else "expense"
-        cat, tx_type, is_ded = apply_rules(r["description"], rules, r.get("raw_category", ""), default_type)
-        # Keep sign-driven direction unless rule explicitly says transfer/payment/investment
+        # Match rules against both cleaned name and raw description
+        rule_hay = f"{cleaned_merch} {raw_desc}"
+        fallback = r.get("raw_category") or default_category
+        cat, tx_type, is_ded = apply_rules(rule_hay, rules, fallback, default_type)
         if tx_type not in ("transfer", "payment", "investment"):
             tx_type = default_type
+
+        ihash = compute_import_hash(r_date, round(abs(signed), 2), raw_desc, check_acc_id)
+        is_dup = ihash in existing_hashes
+        if is_dup:
+            dup_count += 1
+
         parsed_rows.append(
             {
-                "date": r["date"],
-                "description": r["description"],
-                "merchant": r.get("merchant") or r["description"],
+                "date": r_date,
+                "description": raw_desc,
+                "raw_description": raw_desc,
+                "merchant": cleaned_merch,
                 "amount": round(abs(signed), 2),
                 "signed_amount": round(signed, 2),
                 "type": tx_type,
                 "category": cat,
                 "status": r.get("status", "cleared"),
                 "is_tax_deductible": is_ded,
+                "is_duplicate": is_dup,
+                "include": not is_dup,
             }
         )
-
-    suggested = suggest_account_for_import(conn, filename, fmt, content)
 
     return {
         "filename": filename,
         "format": fmt,
         "headers": headers,
         "mapping": mapping,
+        "header_row": detected_header_row,
+        "preamble_lines": preamble_lines[:8],
+        "preamble_count": len(preamble_lines),
+        "delimiter": "\\t" if used_delimiter == "\t" else used_delimiter,
         "suggested_account": suggested,
         "total_rows": len(parsed_rows),
+        "new_count": len(parsed_rows) - dup_count,
+        "duplicate_count": dup_count,
+        "filtered_out": filtered_out,
+        "cleaned_count": cleaned_count,
+        "options": {
+            "clean_names": clean_names,
+            "title_case": title_case,
+            "custom_strip_regex": custom_strip_regex,
+            "delimiter": delimiter_opt,
+            "header_row": detected_header_row if header_row_opt in (None, "", "auto") else header_row_opt,
+            "date_from": date_from,
+            "date_to": date_to,
+            "skip_patterns": str(opts.get("skip_patterns") or ""),
+            "default_category": default_category,
+        },
         "rows": parsed_rows,
     }
 
@@ -334,14 +757,20 @@ def commit_import(
     filename: str,
     fmt: str,
     skip_duplicates: bool = True,
+    update_balance: bool = False,
 ) -> dict[str, Any]:
     imported = 0
     skipped = 0
+    excluded = 0
+    net_delta = 0.0
     source_tag = f"{fmt}_import" if fmt in ("csv", "ofx", "json", "tsv") else "csv_import"
 
     for r in rows:
+        if r.get("include") is False:
+            excluded += 1
+            continue
         date = parse_date_flex(str(r.get("date", "")))
-        desc = str(r.get("description") or "Imported transaction").strip()
+        desc = str(r.get("raw_description") or r.get("description") or "Imported transaction").strip()
         merch = str(r.get("merchant") or desc).strip()
         amount = round(abs(parse_amount_flex(r.get("amount", 0))), 2)
         tx_type = str(r.get("type") or "expense")
@@ -356,7 +785,6 @@ def commit_import(
                 skipped += 1
                 continue
         else:
-            # Make hash unique if user explicitly overrides duplicate skip
             ihash = f"{ihash}_{imported}_{skipped}"
 
         conn.execute(
@@ -367,10 +795,21 @@ def commit_import(
             (date, account_id, desc, merch, category, tx_type, amount, source_tag, status, is_ded, ihash),
         )
         imported += 1
+        if tx_type in ("income", "deposit", "refund"):
+            net_delta += amount
+        elif tx_type in ("expense", "payment"):
+            net_delta -= amount
+
+    if update_balance and account_id and abs(net_delta) > 0:
+        acc = conn.execute("SELECT type, balance FROM accounts WHERE id=?", (account_id,)).fetchone()
+        if acc:
+            is_debt = acc["type"] in ("credit_card", "pay_in_4", "student_loan", "car_loan", "loan")
+            new_bal = float(acc["balance"] or 0) + (-net_delta if is_debt else net_delta)
+            conn.execute("UPDATE accounts SET balance=? WHERE id=?", (round(new_bal, 2), account_id))
 
     conn.execute(
         "INSERT INTO import_logs (filename, format, imported_count, skipped_duplicates, account_id) VALUES (?, ?, ?, ?, ?)",
         (filename or "upload.csv", fmt or "csv", imported, skipped, account_id),
     )
     conn.commit()
-    return {"imported": imported, "skipped_duplicates": skipped}
+    return {"imported": imported, "skipped_duplicates": skipped, "excluded": excluded}

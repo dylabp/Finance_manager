@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "1.20.0",
+        "date": "2026-12-19",
+        "title": "Smart Finance CSV Importer (BHFCU Auto-Header Detection, Name Cleaner & Basic/Advanced Tools)",
+        "highlights": [
+            "Auto-detects the true CSV column header row (scans first 25 rows), automatically skipping BHFCU and credit-union metadata preamble lines and footer summary rows — plus shows skipped lines and lets you override the header row manually.",
+            "Added a smart transaction name cleaner that strips noisy banking prefixes/suffixes like [12345]-name-extra, POS PURCHASE, SQ *, TST*, card masks, phone numbers, store numbers, and trailing IDs into readable Title Case merchant names while preserving the raw bank description in the database.",
+            "Added live duplicate detection right in the preview table (showing New vs. Duplicate counts and keeping import hashes stable against the raw description), BHFCU CSV account auto-matching, and optional MEMO column combining.",
+            "Grouped all power-user controls cleanly inside an Advanced toggle inside the importer (Basic stays clean!): header row override, delimiter override, From/To date filter, skip-rows keywords, custom strip regex, title-case toggle, default category, optional balance update, paste-CSV-text box, and per-row include/inline merchant & category editing.",
+        ],
+    },
+    {
         "version": "1.19.0",
         "date": "2026-12-19",
         "title": "Unified Settings → Imports Hub, Promoted Calendar & iCloud / Google / .ics Calendar Sync",

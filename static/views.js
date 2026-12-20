@@ -396,7 +396,7 @@ window.PulseViews = (function () {
 
       ${
         state.txTab === "import"
-          ? renderImportPanel(accounts, state.importPreview)
+          ? renderImportPanel(accounts, state.importPreview, categories, state)
           : `
       <div class="grid g-3 mb-16">
         <div class="kpi-card">
@@ -484,33 +484,70 @@ window.PulseViews = (function () {
     `;
   }
 
-  function renderImportPanel(accounts, preview) {
+  function renderImportPanel(accounts, preview, categories = [], state = {}) {
+    const impMode = state.importUiMode || "basic";
+    const isAdv = impMode === "advanced";
+    const opts = (preview && preview.options) || state.importOpts || {};
+    const newCnt = preview ? (preview.rows || []).filter((r) => r.include !== false).length : 0;
+    const dupCnt = preview ? Number(preview.duplicate_count || 0) : 0;
+    const cleanCnt = preview ? Number(preview.cleaned_count || 0) : 0;
+    const preamble = (preview && preview.preamble_lines) || [];
+
     return `
       <div class="card">
-        <div class="card-header">
+        <div class="card-header" style="flex-wrap:wrap;gap:10px">
           <div>
-            <div class="card-title">Import Bank, Credit Card, or Brokerage Statements</div>
-            <div class="card-subtitle">Supports CSV, TSV, OFX, QFX, and JSON • Runs 100% locally with duplicate detection &amp; auto-categorization</div>
+            <div class="card-title">Import Bank, Credit Card, or Credit Union Statements</div>
+            <div class="card-subtitle">CSV, TSV, OFX, QFX &amp; JSON • Auto-detects BHFCU preamble rows, cleans merchant names &amp; keeps raw descriptions</div>
+          </div>
+          <div class="subtabs">
+            <button type="button" class="subtab-btn ${!isAdv ? "active" : ""}" data-imp-mode="basic">Basic</button>
+            <button type="button" class="subtab-btn ${isAdv ? "active" : ""}" data-imp-mode="advanced">Advanced Tools</button>
           </div>
         </div>
 
         <div class="dropzone" id="import-dropzone">
           <div style="font-size:28px;margin-bottom:8px">⇪</div>
           <div style="font-weight:700;font-size:15px">Drop a CSV / OFX / QFX / JSON file here</div>
-          <div class="muted" style="font-size:12.5px;margin-top:4px">or click to browse files exported from your bank, credit union, Discover, Chase, Robinhood, or PayPal</div>
+          <div class="muted" style="font-size:12.5px;margin-top:4px">or click to browse files exported from BHFCU, Discover, Chase, Robinhood, PayPal, or any bank</div>
           <input type="file" id="import-file-input" accept=".csv,.tsv,.ofx,.qfx,.json,.txt" class="hidden" />
         </div>
+
+        ${isAdv && !preview ? `
+          <div class="card mt-16" style="background:var(--surface-2);padding:14px">
+            <div style="font-size:12.5px;font-weight:700;margin-bottom:6px">Or Paste Raw CSV Text</div>
+            <textarea id="import-paste-text" rows="5" style="width:100%;font-family:var(--mono);font-size:11.5px;margin-bottom:8px" placeholder="Paste statement lines directly from your bank portal (including metadata rows)..."></textarea>
+            <div style="display:flex;justify-content:flex-end">
+              <button type="button" class="btn btn-ghost btn-sm" id="import-paste-btn">Preview Pasted CSV</button>
+            </div>
+          </div>
+        ` : ""}
 
         ${
           preview
             ? `
           <div class="mt-20">
-            <div class="alert-banner mb-16">
-              <div><strong>Loaded:</strong> ${esc(preview.filename)} (${esc(preview.format.toUpperCase())}) — <strong>${preview.total_rows}</strong> transactions detected.</div>
+            <div class="alert-banner mb-16" style="flex-wrap:wrap;gap:10px">
+              <div>
+                <strong>Loaded:</strong> ${esc(preview.filename)} (${esc(preview.format.toUpperCase())})
+                — <strong>${preview.total_rows}</strong> parsed
+                • <span class="pos"><strong>${preview.new_count ?? newCnt}</strong> new</span>
+                ${dupCnt ? ` • <span style="color:#f5b942"><strong>${dupCnt}</strong> duplicate${dupCnt === 1 ? "" : "s"}</span>` : ""}
+                ${preview.filtered_out ? ` • <span class="muted">${preview.filtered_out} filtered out</span>` : ""}
+                ${cleanCnt ? ` • <span class="badge badge-blue" style="font-size:10px">${cleanCnt} cleaned</span>` : ""}
+                ${preview.header_row && preview.header_row > 1 ? ` • <span class="badge badge-green" style="font-size:10px">Header Row #${preview.header_row} (${preamble.length} preamble skipped)</span>` : ""}
+              </div>
               <button class="btn btn-ghost btn-sm" id="import-clear-preview">Clear</button>
             </div>
 
-            <div class="grid g-4 mb-16">
+            ${preamble.length ? `
+              <details class="mb-16" style="font-size:11.5px">
+                <summary class="link-btn" style="cursor:pointer">Skipped ${preview.preamble_count || preamble.length} metadata row(s) above header (Row #${preview.header_row})</summary>
+                <pre style="background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-top:6px;white-space:pre-wrap;color:var(--text-muted);font-family:var(--mono);font-size:11px">${esc(preamble.join("\n"))}</pre>
+              </details>
+            ` : ""}
+
+            <div class="grid g-4 mb-16" style="align-items:end">
               <div class="form-field">
                 <label>
                   Assign to Account
@@ -524,76 +561,149 @@ window.PulseViews = (function () {
                   <option value="">— Select an account —</option>
                   ${accounts
                     .map(
-                      (a) => `<option value="${a.id}" ${preview.suggested_account && String(preview.suggested_account.account_id) === String(a.id) ? "selected" : ""}>${esc(a.name)}${a.mask ? ` ••${esc(a.mask)}` : ""} (${esc(a.type_label)})</option>`
+                      (a) => `<option value="${a.id}" ${String((state.importAccountId !== undefined && state.importAccountId !== "" ? state.importAccountId : (preview.suggested_account && preview.suggested_account.account_id)) || "") === String(a.id) ? "selected" : ""}>${esc(a.name)}${a.mask ? ` ••${esc(a.mask)}` : ""} (${esc(a.type_label)})</option>`
                     )
                     .join("")}
                 </select>
                 ${
                   preview.suggested_account && preview.suggested_account.reason
                     ? `<div class="muted" style="font-size:11px">Matched via ${esc(preview.suggested_account.reason)}</div>`
-                    : `<div class="muted" style="font-size:11px">Tip: add last 4 digits (<code>mask</code>) in Accounts for auto-matching</div>`
+                    : `<div class="muted" style="font-size:11px">Add last 4 digits (<code>mask</code>) in Accounts for auto-matching</div>`
                 }
               </div>
-              <div class="form-field" style="justify-content:flex-end">
-                <label class="checkbox-row"><input type="checkbox" id="import-skip-dups" checked /> Skip duplicate entries</label>
+              <div class="form-field" style="gap:6px">
+                <label class="checkbox-row"><input type="checkbox" id="import-clean-names" ${opts.clean_names !== false ? "checked" : ""} /> Clean merchant names</label>
+                <label class="checkbox-row"><input type="checkbox" id="import-skip-dups" checked /> Skip duplicates</label>
               </div>
-              <div class="form-field" style="justify-content:flex-end">
+              <div class="form-field" style="gap:6px">
                 <label class="checkbox-row"><input type="checkbox" id="import-invert-sign" ${preview.invert ? "checked" : ""} /> Flip +/- signs</label>
+                ${isAdv ? `<label class="checkbox-row"><input type="checkbox" id="import-update-balance" /> Also update account balance</label>` : `<span class="muted" style="font-size:11px">Raw descriptions kept in DB</span>`}
               </div>
-              <div class="form-field" style="justify-content:flex-end">
-                <button class="btn btn-primary" id="import-commit-btn">Import ${preview.total_rows} Transactions</button>
+              <div class="form-field" style="align-items:flex-end">
+                <button class="btn btn-primary" id="import-commit-btn">Import ${newCnt} Selected</button>
               </div>
             </div>
-            <div class="muted mb-16" style="font-size:11.5px">Note: importing historical statements adds transactions to the ledger <strong>without</strong> altering your current account balance (so you never double-count).</div>
 
             ${
-              preview.headers && preview.headers.length
-                ? `<div class="card mb-16" style="background:var(--surface-2);padding:14px">
-                    <div style="font-size:12px;font-weight:700;margin-bottom:10px">Column Mapping (Auto-detected — adjust if needed)</div>
-                    <div class="grid g-4">
-                      ${["date", "description", "amount", "debit", "credit", "category"]
-                        .map(
-                          (field) => `<div class="form-field">
-                            <label>${field.toUpperCase()}</label>
-                            <select class="import-map-select" data-map-field="${field}">
-                              <option value="">— none —</option>
-                              ${preview.headers.map((h) => `<option value="${esc(h)}" ${preview.mapping[field] === h ? "selected" : ""}>${esc(h)}</option>`).join("")}
-                            </select>
-                          </div>`
-                        )
+              isAdv
+                ? `
+              <div class="card mb-16" style="background:var(--surface-2);padding:14px">
+                <div style="font-size:12px;font-weight:700;margin-bottom:10px">Advanced Parser, Cleaner &amp; Filter Options</div>
+                <div class="grid g-4 mb-12">
+                  <div class="form-field">
+                    <label>Header Row # (1-based)</label>
+                    <input type="number" min="1" max="50" id="imp-opt-header-row" value="${esc(opts.header_row || preview.header_row || 1)}" />
+                  </div>
+                  <div class="form-field">
+                    <label>Delimiter</label>
+                    <select id="imp-opt-delim">
+                      ${[["auto", "Auto-detect"], [",", "Comma (,)"], ["\\t", "Tab"], [";", "Semicolon (;)"], ["|", "Pipe (|)"]]
+                        .map(([v, l]) => `<option value="${v}" ${(opts.delimiter || "auto") === v ? "selected" : ""}>${l}</option>`)
                         .join("")}
-                    </div>
-                  </div>`
-                : ""
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label>Date From</label>
+                    <input type="date" id="imp-opt-date-from" value="${esc(opts.date_from || "")}" />
+                  </div>
+                  <div class="form-field">
+                    <label>Date To</label>
+                    <input type="date" id="imp-opt-date-to" value="${esc(opts.date_to || "")}" />
+                  </div>
+                  <div class="form-field">
+                    <label>Skip Rows Containing</label>
+                    <input id="imp-opt-skip" value="${esc(opts.skip_patterns || "")}" placeholder="pending, dividend" />
+                  </div>
+                  <div class="form-field">
+                    <label>Custom Strip Regex</label>
+                    <input id="imp-opt-regex" value="${esc(opts.custom_strip_regex || "")}" placeholder="e.g. \\bBHFCU\\b" />
+                  </div>
+                  <div class="form-field">
+                    <label>Default Category</label>
+                    <select id="imp-opt-defcat">
+                      <option value="">Auto (Other)</option>
+                      ${categories.map((c) => `<option value="${esc(c)}" ${opts.default_category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
+                    </select>
+                  </div>
+                  <div class="form-field" style="justify-content:flex-end;gap:6px">
+                    <label class="checkbox-row"><input type="checkbox" id="imp-opt-titlecase" ${opts.title_case !== false ? "checked" : ""} /> Title-case names</label>
+                    <button type="button" class="btn btn-primary btn-sm" id="imp-opt-apply-btn">↻ Re-Preview</button>
+                  </div>
+                </div>
+
+                ${
+                  preview.headers && preview.headers.length
+                    ? `<div style="border-top:1px solid var(--border-subtle);padding-top:10px">
+                        <div style="font-size:11.5px;font-weight:700;margin-bottom:8px">Column Mapping (Auto-detected — adjust if needed)</div>
+                        <div class="grid g-4">
+                          ${["date", "description", "memo", "amount", "debit", "credit", "category", "status"]
+                            .map(
+                              (field) => `<div class="form-field">
+                                <label>${field.toUpperCase()}</label>
+                                <select class="import-map-select" data-map-field="${field}">
+                                  <option value="">— none —</option>
+                                  ${preview.headers.map((h) => `<option value="${esc(h)}" ${preview.mapping[field] === h ? "selected" : ""}>${esc(h)}</option>`).join("")}
+                                </select>
+                              </div>`
+                            )
+                            .join("")}
+                        </div>
+                      </div>`
+                    : ""
+                }
+              </div>
+              `
+                : `<div class="muted mb-16" style="font-size:11.5px">Importing adds rows to the ledger without altering your current account balance. Switch to <strong>Advanced Tools</strong> for header row override, date filters, regex cleaner, column mapping &amp; inline editing.</div>`
             }
 
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Date</th><th>Description</th><th>Category (Auto-Rule)</th><th>Type</th><th>Deductible</th><th class="right">Amount</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th style="width:32px"><input type="checkbox" id="imp-toggle-all" checked title="Select/deselect all visible rows" /></th>
+                    <th>Date</th>
+                    <th>Merchant (Cleaned) &amp; Raw Description</th>
+                    <th>Category</th>
+                    <th>Type</th>
+                    <th class="right">Amount</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
                 <tbody>
                   ${preview.rows
-                    .slice(0, 60)
-                    .map((r) => {
+                    .slice(0, 100)
+                    .map((r, idx) => {
                       const isIn = r.type === "income" || r.type === "deposit" || r.type === "refund";
-                      return `<tr>
-                        <td class="muted num">${esc(r.date)}</td>
-                        <td><strong>${esc(r.description)}</strong></td>
-                        <td><span class="badge badge-neutral">${esc(r.category)}</span></td>
+                      const diff = r.raw_description && r.merchant && r.raw_description !== r.merchant;
+                      return `<tr style="${r.include === false ? "opacity:0.48" : ""}">
+                        <td><input type="checkbox" class="imp-row-cb" data-row-idx="${idx}" ${r.include !== false ? "checked" : ""} /></td>
+                        <td class="muted num" style="white-space:nowrap">${esc(r.date)}</td>
+                        <td>
+                          ${isAdv
+                            ? `<input class="imp-merch-inp" data-row-idx="${idx}" value="${esc(r.merchant)}" style="width:100%;padding:4px 6px;font-size:12.5px;font-weight:600" />`
+                            : `<strong>${esc(r.merchant)}</strong>`}
+                          ${diff ? `<div class="muted" style="font-size:10.5px;margin-top:2px;font-family:var(--mono)">Raw: ${esc(r.raw_description)}</div>` : ""}
+                        </td>
+                        <td>
+                          ${isAdv
+                            ? `<select class="imp-cat-sel" data-row-idx="${idx}" style="padding:4px 6px;font-size:11.5px">${categories.map((c) => `<option ${r.category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}${!categories.includes(r.category) ? `<option selected>${esc(r.category)}</option>` : ""}</select>`
+                            : `<span class="badge badge-neutral">${esc(r.category)}</span>`}
+                        </td>
                         <td class="muted">${esc(r.type)}</td>
-                        <td>${r.is_tax_deductible ? '<span class="badge badge-amber">Yes</span>' : '—'}</td>
-                        <td class="right num ${isIn ? "pos" : ""}" style="font-weight:700">${isIn ? "+" : "-"}${money(r.amount)}</td>
+                        <td class="right num ${isIn ? "pos" : ""}" style="font-weight:700;white-space:nowrap">${isIn ? "+" : "-"}${money(r.amount)}</td>
+                        <td>${r.is_duplicate ? `<span class="badge badge-amber" style="font-size:10px">Dup</span>` : `<span class="badge badge-green" style="font-size:10px">New</span>`}</td>
                       </tr>`;
                     })
                     .join("")}
                 </tbody>
               </table>
-              ${preview.rows.length > 60 ? `<div class="muted mt-12" style="font-size:12px">Showing first 60 of ${preview.rows.length} rows. All ${preview.rows.length} will be imported.</div>` : ""}
+              ${preview.rows.length > 100 ? `<div class="muted mt-12" style="font-size:12px">Showing first 100 of ${preview.rows.length} rows. All selected rows will be imported.</div>` : ""}
             </div>
           </div>
           `
             : `
           <div class="mt-20 muted" style="font-size:12.5px">
-            <strong>Tip:</strong> Want personalized auto-categorization during imports? Add your own keyword rules under <strong>Settings &amp; Rules</strong> (e.g. "maverik" → Gas &amp; Fuel, tax deductible).
+            <strong>Tip:</strong> Want personalized auto-categorization during imports? Add keyword rules under <strong>Settings → Categories</strong> or <strong>Rules &amp; Backups</strong>.
           </div>`
         }
       </div>
@@ -1896,7 +2006,7 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Backups</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.19.0")} • Schema v${esc(diag.schema_version || 14)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.20.0")} • Schema v${esc(diag.schema_version || 14)}</span>
         </div>
       </div>
 
@@ -2494,7 +2604,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.19.0")} (schema v${esc(diag.schema_version || 14)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.20.0")} (schema v${esc(diag.schema_version || 14)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>

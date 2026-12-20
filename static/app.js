@@ -76,7 +76,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.19.0"],
+    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.20.0"],
   };
 
   async function api(url, opts = {}) {
@@ -4865,16 +4865,113 @@
       };
     }
 
+    // Basic / Advanced toggle inside Finance Import Panel
+    document.querySelectorAll("[data-imp-mode]").forEach((btn) => {
+      btn.onclick = () => {
+        state.importUiMode = btn.dataset.impMode;
+        renderCurrentView();
+      };
+    });
+
+    const pasteBtn = document.getElementById("import-paste-btn");
+    if (pasteBtn) {
+      pasteBtn.onclick = async () => {
+        const txt = (document.getElementById("import-paste-text")?.value || "").trim();
+        if (!txt) { toast("Paste some CSV rows first!", true); return; }
+        await handleImportRaw(txt, "pasted.csv");
+      };
+    }
+
+    const gatherImportOpts = () => {
+      const hr = document.getElementById("imp-opt-header-row")?.value;
+      return {
+        clean_names: document.getElementById("import-clean-names") ? document.getElementById("import-clean-names").checked : (state.importOpts ? state.importOpts.clean_names !== false : true),
+        title_case: document.getElementById("imp-opt-titlecase") ? document.getElementById("imp-opt-titlecase").checked : (state.importOpts ? state.importOpts.title_case !== false : true),
+        header_row: hr ? Number(hr) : undefined,
+        delimiter: document.getElementById("imp-opt-delim")?.value || (state.importOpts && state.importOpts.delimiter) || "auto",
+        date_from: document.getElementById("imp-opt-date-from")?.value || "",
+        date_to: document.getElementById("imp-opt-date-to")?.value || "",
+        skip_patterns: document.getElementById("imp-opt-skip")?.value || "",
+        custom_strip_regex: document.getElementById("imp-opt-regex")?.value || "",
+        default_category: document.getElementById("imp-opt-defcat")?.value || "",
+        account_id: document.getElementById("import-account-id")?.value || state.importAccountId || "",
+      };
+    };
+
+    const accSel = document.getElementById("import-account-id");
+    if (accSel && state.importPreview) {
+      accSel.onchange = () => {
+        state.importAccountId = accSel.value;
+        rePreviewImport(state.importPreview.mapping, Boolean(state.importPreview.invert), gatherImportOpts());
+      };
+    }
+
+    const cleanCb = document.getElementById("import-clean-names");
+    if (cleanCb && state.importPreview) {
+      cleanCb.onchange = () => rePreviewImport(state.importPreview.mapping, Boolean(state.importPreview.invert), gatherImportOpts());
+    }
+
+    const applyOptBtn = document.getElementById("imp-opt-apply-btn");
+    if (applyOptBtn && state.importPreview) {
+      applyOptBtn.onclick = () => rePreviewImport(state.importPreview.mapping, Boolean(state.importPreview.invert), gatherImportOpts());
+    }
+
     const invertCb = document.getElementById("import-invert-sign");
     if (invertCb && state.importPreview) {
-      invertCb.onchange = () => rePreviewImport(state.importPreview.mapping, invertCb.checked);
+      invertCb.onchange = () => rePreviewImport(state.importPreview.mapping, invertCb.checked, gatherImportOpts());
     }
 
     document.querySelectorAll(".import-map-select").forEach((sel) => {
       sel.onchange = () => {
         const newMap = { ...state.importPreview.mapping };
         newMap[sel.dataset.mapField] = sel.value;
-        rePreviewImport(newMap, Boolean(state.importPreview.invert));
+        rePreviewImport(newMap, Boolean(state.importPreview.invert), gatherImportOpts());
+      };
+    });
+
+    // Per-row include toggle, toggle-all, inline merchant & category edits
+    const updateCommitLabel = () => {
+      const btn = document.getElementById("import-commit-btn");
+      if (!btn || !state.importPreview) return;
+      const cnt = (state.importPreview.rows || []).filter((r) => r.include !== false).length;
+      btn.textContent = `Import ${cnt} Selected`;
+    };
+    const togAll = document.getElementById("imp-toggle-all");
+    if (togAll && state.importPreview) {
+      togAll.onchange = () => {
+        const v = togAll.checked;
+        (state.importPreview.rows || []).forEach((r) => { r.include = v; });
+        document.querySelectorAll(".imp-row-cb").forEach((cb) => {
+          cb.checked = v;
+          cb.closest("tr")?.style && (cb.closest("tr").style.opacity = v ? "1" : "0.48");
+        });
+        updateCommitLabel();
+      };
+    }
+    document.querySelectorAll(".imp-row-cb").forEach((cb) => {
+      cb.onchange = () => {
+        const idx = Number(cb.dataset.rowIdx);
+        if (state.importPreview && state.importPreview.rows[idx]) {
+          state.importPreview.rows[idx].include = cb.checked;
+          if (cb.closest("tr")) cb.closest("tr").style.opacity = cb.checked ? "1" : "0.48";
+          updateCommitLabel();
+        }
+      };
+    });
+    document.querySelectorAll(".imp-merch-inp").forEach((inp) => {
+      inp.onchange = () => {
+        const idx = Number(inp.dataset.rowIdx);
+        if (state.importPreview && state.importPreview.rows[idx]) {
+          state.importPreview.rows[idx].merchant = inp.value;
+        }
+      };
+    });
+    document.querySelectorAll(".imp-cat-sel").forEach((sel) => {
+      sel.onchange = () => {
+        const idx = Number(sel.dataset.rowIdx);
+        if (state.importPreview && state.importPreview.rows[idx]) {
+          state.importPreview.rows[idx].category = sel.value;
+        }
       };
     });
 
@@ -4883,6 +4980,7 @@
       commitBtn.onclick = async () => {
         const accId = document.getElementById("import-account-id").value;
         const skipDups = document.getElementById("import-skip-dups").checked;
+        const updateBal = Boolean(document.getElementById("import-update-balance")?.checked);
         try {
           const res = await api("/api/import/commit", {
             method: "POST",
@@ -4892,10 +4990,12 @@
               filename: state.importPreview.filename,
               format: state.importPreview.format,
               skip_duplicates: skipDups,
+              update_balance: updateBal,
             }),
           });
-          toast(`Imported ${res.imported} transactions (${res.skipped_duplicates} duplicates skipped)`);
+          toast(`Imported ${res.imported} transactions (${res.skipped_duplicates} dup skipped${res.excluded ? `, ${res.excluded} excluded` : ""})`);
           state.importPreview = null;
+          state.importAccountId = "";
           state.txTab = "ledger";
           await renderCurrentView();
         } catch (err) {
@@ -4905,13 +5005,14 @@
     }
   }
 
-  async function handleImportFile(file) {
-    const content = await file.text();
+  async function handleImportRaw(content, filename) {
     try {
+      const opts = state.importOpts || { clean_names: true, title_case: true };
       const prev = await api("/api/import/preview", {
         method: "POST",
-        body: JSON.stringify({ content, filename: file.name, invert_sign: false }),
+        body: JSON.stringify({ content, filename, invert_sign: false, options: opts }),
       });
+      state.importAccountId = prev.suggested_account && prev.suggested_account.account_id ? String(prev.suggested_account.account_id) : "";
       state.importPreview = { ...prev, rawContent: content, invert: false };
       renderCurrentView();
     } catch (err) {
@@ -4919,8 +5020,15 @@
     }
   }
 
-  async function rePreviewImport(mapping, invert) {
+  async function handleImportFile(file) {
+    const content = await file.text();
+    await handleImportRaw(content, file.name);
+  }
+
+  async function rePreviewImport(mapping, invert, opts = null) {
     if (!state.importPreview) return;
+    const useOpts = opts || state.importOpts || { clean_names: true, title_case: true };
+    state.importOpts = useOpts;
     try {
       const prev = await api("/api/import/preview", {
         method: "POST",
@@ -4929,6 +5037,8 @@
           filename: state.importPreview.filename,
           mapping,
           invert_sign: invert,
+          account_id: useOpts.account_id || state.importAccountId || undefined,
+          options: useOpts,
         }),
       });
       state.importPreview = { ...prev, rawContent: state.importPreview.rawContent, invert };

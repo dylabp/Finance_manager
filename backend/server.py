@@ -727,7 +727,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                     filename = body.get("filename") or "upload.csv"
                     mapping = body.get("mapping")
                     invert = bool(body.get("invert_sign", False))
-                    result = preview_import(content, filename, conn, mapping, invert)
+                    options = body.get("options") if isinstance(body.get("options"), dict) else {}
+                    if body.get("account_id") not in (None, ""):
+                        options["account_id"] = body.get("account_id")
+                    result = preview_import(content, filename, conn, mapping, invert, options)
                     self._send_json(result)
                     return
 
@@ -737,7 +740,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                     filename = body.get("filename") or "upload.csv"
                     fmt = body.get("format") or "csv"
                     skip_dups = bool(body.get("skip_duplicates", True))
-                    res = commit_import(conn, rows, acc_id, filename, fmt, skip_dups)
+                    update_bal = bool(body.get("update_balance", False))
+                    res = commit_import(conn, rows, acc_id, filename, fmt, skip_dups, update_bal)
                     self._send_json(res, 201)
                     return
 
