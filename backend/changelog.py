@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "1.22.3",
+        "date": "2026-12-19",
+        "title": "README Revamp & Beginner-Friendly Linux/Windows Install Guides",
+        "highlights": [
+            "Revamped README.md with current version header, step-by-step Linux (CachyOS/Arch/Ubuntu/Fedora) and Windows 10/11 install + desktop shortcut instructions, detailed feature overview, and simplified changelog.",
+            "Documented the standalone sample_data/ folder, clean blank data/ auto-rebuild, Safe & Vault + Passwords encryption, Garmin sync, backups, and safe ZIP updates.",
+        ],
+    },
+    {
         "version": "1.22.2",
         "date": "2026-12-19",
         "title": "Separate sample_data/ Folder, Permanent Removal Setting & Blank Data Auto-Rebuild",

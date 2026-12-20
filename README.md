@@ -1,89 +1,147 @@
 # Dylan's super awesome amazing tracker
 
-A modern, local-first **Personal Life Hub** (finance, work, school, vehicles, upkeep, notes, disc golf, wellness, and offline Strava-style running log) built for **CachyOS Linux** & **Windows** with **zero external dependencies** (pure Python stdlib + SQLite + HTML/CSS/Canvas + zero-npm system Electron wrapper).
+**Current Version:** `v1.22.3` (Database Schema `v15`)
 
-## Quick Start
+A modern, local-first **Personal Life Hub** covering finance, work, taxes, school, vehicles, upkeep, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, and an interactive calendar — built for **Linux** and **Windows** with **zero external dependencies** (Python stdlib + SQLite + HTML/CSS/Canvas + zero-npm system Electron wrapper).
 
-**Linux (CachyOS / any distro):**
-```bash
-cd /home/dylanp/.gemini/antigravity/scratch/pulse-finance
-./run.sh
-```
+All of your personal data stays **100% private on your computer** inside `data/pulse_finance.db`.
 
-**Windows (portable — zero pip installs!):**
-1. Install Python 3 (from python.org or `winget install Python.Python.3.12`)
-2. Unzip `pulse-finance` anywhere
-3. Double-click **`run.bat`** (or run `python app.py`)
+---
 
-This launches **Dylan's super awesome amazing tracker** as its own **standalone desktop app window** (no browser tabs or URL bar!):
-- On **CachyOS Linux** (where system Electron is installed, e.g. `/usr/lib/electron44/electron`), `run.sh` automatically launches the zero-npm **Electron** desktop shell (`electron/main.js`) with single-instance focus, custom icon, and automatic Python backend start/stop when you close the window.
-- On systems without Electron (e.g., Windows out of the box), `app.py` automatically falls back to a tabless **Chrome / Edge / Brave `--app=` standalone window**.
-- All data stays private on your machine in `data/pulse_finance.db` at **http://127.0.0.1:8742**.
+## Step-by-Step Installation & Desktop Shortcut
 
-### Optional Flags
+### Option 1: Linux (CachyOS / Arch / Ubuntu / Fedora / any distro)
 
-- `python3 app.py --port 9000` — use a different port
-- `python3 app.py --browser` — open in a normal browser tab instead of standalone app mode
-- `python3 app.py --no-browser` — start server without opening any window
-- `PULSE_ELECTRON=/path/to/electron ./run.sh` — use a specific Electron binary
+1. **Make sure Python 3 is installed** (most Linux distros already have it):
+   ```bash
+   python3 --version
+   ```
+   If not installed:
+   - **CachyOS / Arch:** `sudo pacman -S python`
+   - **Ubuntu / Debian:** `sudo apt install python3`
+   - **Fedora:** `sudo dnf install python3`
+2. **Put the `pulse-finance` folder where you want it to live** (for example `~/Apps/pulse-finance` or `~/Finances/pulse-finance`).
+   - If you downloaded a `.zip`, right-click → **Extract Here**.
+3. **Open a terminal inside that folder** and make sure the scripts are executable (only needed once):
+   ```bash
+   chmod +x run.sh install-shortcut.sh pulse-finance.desktop
+   ```
+4. **Launch the app:**
+   ```bash
+   ./run.sh
+   ```
+   - On **CachyOS / Arch** with system Electron installed (e.g. `/usr/lib/electron44/electron`), it opens as a standalone desktop window with no browser tabs or URL bar and stops automatically when you close it.
+   - Without Electron, it automatically opens in a tabless **Chrome / Chromium / Brave / Edge** app window (or your default browser).
+5. **Add an Application Menu / Desktop Shortcut:**
+   After moving the folder to its permanent location, run:
+   ```bash
+   ./install-shortcut.sh
+   ```
+   This adds **Dylan's super awesome amazing tracker** to your application menu (`~/.local/share/applications/pulse-finance.desktop`).
+   - To put it on your **Desktop**, copy it there or right-click it in your app launcher → **Add to Desktop**:
+     ```bash
+     cp ~/.local/share/applications/pulse-finance.desktop ~/Desktop/
+     chmod +x ~/Desktop/pulse-finance.desktop
+     ```
+   - If anything fails to start, check `data/pulse-finance.log` for details.
 
-### Optional: Direct Garmin Connect Sync (Windows / Linux)
-To pull runs (with full GPS routes, HR, cadence & splits) and daily steps/sleep straight from Garmin Connect automatically once per day or on demand:
-- **Windows:** Double-click **`setup-garmin.bat`** (runs `py -3 -m pip install --upgrade garminconnect`)
-- **Linux/macOS:** Run **`./setup-garmin.sh`** (or `python3 -m pip install --upgrade garminconnect`)
-- Restart the app and open **Running Log → Import GPS → Garmin Connect Direct Sync** to sign in once (supports MFA). Only an OAuth session token is saved locally in `data/garmin_tokens/` — your password is never stored in SQLite, backups, or shared ZIPs.
+### Option 2: Windows 10 / 11
+
+1. **Install Python 3** (free, takes ~1 minute):
+   - Go to [python.org/downloads](https://www.python.org/downloads/) and download **Python 3.12** (or newer).
+   - **Important:** On the first installer screen, check the box at the bottom that says **"Add python.exe to PATH"**, then click **Install Now**.
+   - *(Alternatively, open PowerShell/Terminal and run: `winget install Python.Python.3.12`)*
+2. **Unzip the `pulse-finance` folder** somewhere permanent (for example `C:\Users\YourName\Apps\pulse-finance` or `Documents\pulse-finance`).
+   - Right-click `pulse-finance-portable.zip` → **Extract All…** → choose your folder.
+3. **Launch the app:**
+   - Open the extracted `pulse-finance` folder and double-click **`run.bat`**.
+   - It automatically launches in a standalone **Edge / Chrome / Brave** window (no tabs or address bar!).
+   - *(Keep the small terminal window minimized while using the app; closing it stops the local server.)*
+4. **Add a Desktop Shortcut:**
+   1. Right-click **`run.bat`** inside your `pulse-finance` folder.
+   2. Click **Show more options** (Windows 11) → **Send to** → **Desktop (create shortcut)**.
+   3. On your Desktop, right-click the new **`run.bat - Shortcut`** → **Rename** → type **`Dylan's Tracker`** (or whatever name you like).
+   4. *(Optional)* Right-click the shortcut → **Properties** → **Run:** `Minimized` (so the helper console stays out of your way) → **Apply**.
+
+### Optional Launch Flags
+- `python3 app.py --port 9000` — run on a custom port (default: `8742`)
+- `python3 app.py --browser` — open in a normal browser tab instead of standalone window
+- `python3 app.py --no-browser` — start the server without opening a window
+- `PULSE_ELECTRON=/path/to/electron ./run.sh` — point to a specific Electron binary
+
+---
+
+## Sample Data & Blank Database Auto-Rebuild
+
+- Optional demo data lives in its own **`sample_data/`** folder (`sample_data/seed.py`) with **~13 months** of realistic sample history so every chart works immediately on first launch.
+- To permanently delete the sample data folder after install: go to **Settings → Advanced & Server → Permanently Delete Sample Data** (type `DELETE_SAMPLE_DATA`).
+- **Even if you completely delete the `data/` folder** (or don't include it in Git), the app automatically rebuilds `data/pulse_finance.db` as a clean **blank template** with all 46 tables, default settings, categories, and auto-categorization rules on next launch.
+- A root `.gitignore` already excludes `data/`, `*.db`, `*.log`, caches, and generated `.zip` bundles.
+
+---
+
+## Optional: Direct Garmin Connect Sync (Windows / Linux)
+
+Pull runs (with GPS routes, HR, cadence & splits) plus daily steps/sleep straight from Garmin Connect once per day or on demand:
+- **Windows:** Double-click **`setup-garmin.bat`**
+- **Linux / macOS:** Run **`./setup-garmin.sh`** (or `python3 -m pip install --upgrade garminconnect`)
+- Restart the app and open **Settings → Integrations** to sign in once (supports MFA). Only an OAuth session token is saved locally in `data/garmin_tokens/` — your password is never stored in SQLite, backups, or shared ZIPs.
+
+---
+
+## Backing Up, Updating & Sharing
+
+### Cloud Backup & Restore (`.json`)
+Click **Export Backup (.json)** in **Settings → Rules & Backups** to save your entire database (including encrypted Safe & Vault / Password Manager ciphertext) as a single portable `.json` file for Google Drive, Dropbox, OneDrive, or moving between Linux and Windows. Use **Restore Backup (.json)** anytime.
+
+### Updating Without Losing Your Data
+- **Option A — In-App Drop-In ZIP Updater (easiest):**
+  1. Export a quick `.json` backup just in case.
+  2. Go to **Settings & Rules → Advanced & Server**.
+  3. Drop the new `pulse-finance-portable.zip` into the **Safe Drop-In ZIP Updater** box (automatically skips `data/`, `*.db`, and `*.log`).
+  4. Click **Yes** to restart the server.
+- **Option B — Manual Update:**
+  1. Stop the app.
+  2. Unzip the new `pulse-finance-portable.zip`.
+  3. Copy everything **except** `data/` over your existing folder.
+  4. Relaunch `./run.sh` or `run.bat` (existing databases migrate safely on startup).
 
 ### Sharing With a Friend (Without Your Data)
 ```bash
 python3 package_clean.py
 ```
-Creates `pulse-finance-portable.zip` containing the full Linux + Windows app with **none** of your personal `data/` database.
+Creates `pulse-finance-portable.zip` containing the full Linux + Windows app (and optional `sample_data/`) with **none** of your personal `data/` directory.
 
-### Cloud Backup & Restore (`.json`)
-Click **Export Backup (.json)** in the sidebar (or in **Settings & Rules → Rules & Backups**) to download your entire database — settings, accounts, jobs, paystubs, Spark entries, goals, school, notes, vehicles, upkeep, appointments, holdings, price history, transactions, budgets, and rules — as one portable `.json` file you can store in Google Drive, Dropbox, OneDrive, or move between Linux and Windows. Use **Restore Backup (.json)** to load it back anytime.
+---
 
-### Updating Dylan's super awesome amazing tracker (Without Losing Your Data)
+## Features Overview
 
-**Option A — In-App Drop-In ZIP Update (easiest):**
-1. Save a quick backup (**Export Full Backup `.json`**) just in case.
-2. Go to **Settings & Rules → Advanced & Server**.
-3. Drop the new `pulse-finance-portable.zip` into the **Safe Drop-In ZIP Updater** box.
-   - Automatically skips `data/`, `*.db`, and `*.log` (your personal data is never overwritten).
-4. Click **Yes** when asked to restart the server — your browser auto-reloads on the new version!
+- **Hub & Navigation:** **Complete Overview** master hub, **My Day at a Glance**, **Daily Check-In**, **Basic / Advanced / Data Analyst** modes across modules, and **Settings → Sections** to hide any module you don't use.
+- **Calendar:** **Month Grid**, **Week** (7-day all-day + hourly grid), **Day** (hourly timeline), **Upcoming 30 Days**, and **Feeds & Sync** (iCloud / Google / Outlook / Canvas `.ics` feeds). Includes toggleable read-only **Cash Flow & Projected Balance** overlay, quick filter presets (`All`, `Money`, `Fitness & Hobbies`, `School & Life`), `Hide (0)` pill cleanup, and a **Monthly Rollup Strip**.
+- **Finance & Wealth:** Accounts & Debts (checking, savings, credit cards, Pay in 4s, student/car/personal loans with **Pay** buttons), **Transactions** with smart CSV importer (auto-header detection for BHFCU/credit unions, merchant name cleaner, duplicate preview), **Subscriptions & Bills**, **Credit Monitoring**, **IRAs & Stocks** (daily price snapshots + manual log), **Goals**, and **Metrics & Trends**.
+- **Income & Taxes:** **Walmart Spark** weekly log (IRS split mileage deduction), **Jobs & Paystubs** (multiple W-2 jobs), **Work Schedule** (repeating shifts + pay preview), and **2026 In-Depth Taxes** (W-2 + Schedule C + SE tax + QBI + brackets).
+- **School:** **School & Semesters** (itemized costs, scholarships, GPA, sync to student loans) and **Assignments** (priority sorting, group by class, checkboxes).
+- **Life & Assets:** **Vehicles** (multi-car garage, odometer, repeating maintenance, AutoZone-style records), **Schedule & Upkeep** (long-term chores/renewals + appointments), and **Notes** (folders, tags, linked accounts).
+- **Safe & Vault + Passwords (Zero-Knowledge Encrypted):**
+  - Client-side **Web Crypto API (`AES-256-GCM` + `PBKDF2-SHA256`, 210,000 iterations)** — passphrase/PIN never leaves RAM or gets saved to SQLite.
+  - **Safe & Vault:** Warranties & receipts (expiry countdowns), encrypted PDF/image attachments (up to 15 MB, inline preview & download), IDs & policies, secure notes, recovery codes, and dedicated **Vault Settings**.
+  - **Passwords:** Shared lock, **client-side import** (Bitwarden, 1Password, Apple/iCloud, Chrome/Edge/Brave, Firefox, LastPass, KeePassXC, Dashlane, Proton Pass, generic CSV), **missing-field flagging** (Name, Username/Email, Password, Website/App), weak/reused audit, 2FA badges, 30s clipboard auto-clear, and cryptographic password/passphrase generator.
+  - Honest bottom security banners warn clearly if using a short numeric PIN or if Web Crypto is unavailable.
+- **Hobbies & Health:** **Disc Golf** (hole-by-hole scoring, custom pars, UDisc CSV import, disc bag + stability override, personal bests), **Wellness** (workouts & daily logs), and **Running Log** (offline Strava-style GPX/TCX/Garmin import, stacked full-width GPS & elevation maps, adjustable weekly mileage range, personal bests + overrides, shoe wear bars).
 
-**Option B — Manual Update (Linux or Windows):**
-1. Stop the running server (`Ctrl+C` in terminal, or click **Restart Server** after copying).
-2. Unzip the new `pulse-finance-portable.zip` into a temporary folder.
-3. Copy all files **except** the `data/` folder over your existing `pulse-finance/` folder (leave your existing `data/pulse_finance.db` untouched!).
-4. Relaunch `./run.sh` (Linux) or `run.bat` (Windows) and press `Ctrl+Shift+R` in your browser.
-   - Existing databases automatically migrate new tables & columns safely on startup.
+---
 
-### Optional Application Menu Shortcut (CachyOS / KDE / GNOME)
+## Simplified Changelog
 
-Run this **after** moving the entire `pulse-finance` folder wherever you want it to live:
+For the complete release-by-release history, open the **Changelog** tab in the sidebar.
 
-```bash
-./install-shortcut.sh
-```
-
-This creates a menu shortcut in `~/.local/share/applications/pulse-finance.desktop` pointing to the folder's current location. (Double-clicking `pulse-finance.desktop` inside the folder also works portably, and startup errors are logged to `data/pulse-finance.log`.)
-
-## Features Included
-
-- **Basic Mode (Weekly View):** Weekly pay, spending, safe-to-spend target, category budget progress bars, upcoming Pay-in-4 / bills, and quick-add buttons.
-- **Advanced Mode (Individual Ledger + File Importer):** Full searchable/filterable transaction table plus drag-and-drop **CSV, TSV, OFX, QFX, and JSON** import with auto column mapping, duplicate detection, and customizable auto-categorization rules.
-- **Metrics & Trends:** Robinhood-style interactive scrubbable hero charts (`1W`, `1M`, `3M`, `6M`, `YTD`, `1Y`, `ALL`), Income vs. Spending bars, Cumulative Cash Flow, Spending/Income donuts, Top Merchants, Savings Rate, Burn Rate, and Cash Runway.
-- **Accounts & Debts:** Checking, Savings, Pending Deposits, Credit Cards (with utilization % & **Pay** button), Pay in 4s (installment tracking & **Pay** button), Student Loans, Car Loans, and Personal Loans (all with **Pay** buttons that deduct from checking/savings & log transactions).
-- **Custom Goals:** Save for fun items, upgrades, trips, emergency funds, or debt payoff with emojis, accent colors, weekly/monthly savings pace calculator, and quick **+ Add Funds / −** buttons.
-- **School & Semesters:** Plan past, current, and future semesters with itemized costs (tuition, fees, books, housing, parking, supplies), paid/unpaid toggles, scholarships/grants, courses & GPA tracking, cost-vs-aid-vs-loans bar chart, cost breakdown donut, projected graduation debt + estimated 10-year monthly payment, and **one-click Sync to Loan** linking semester disbursements directly into your Student / Private Loan accounts.
-- **Assignments:** Track homework, exams, labs, quizzes, papers & projects linked to your classes with priority, due dates/times, grade weights, estimated minutes, **6 sort modes**, **Group by Class** toggle, per-class completion progress bars, and one-click checkboxes.
-- **Work Schedule:** Assign single shifts or **repeating weekly schedules** (pick weekdays + number of weeks) linked to any job, with live hours & gross/net pay previews, weekly/14-day/monthly earnings totals, completion toggles, and single or whole-series deletion.
-- **Calendar Summary:** Dedicated button at the bottom of the sidebar above backup — combines **shifts, paydays, bills/Pay-in-4s, assignments, appointments, upkeep, school dates, vehicle deadlines, and goals** in one interactive monthly calendar with category filters and a day-detail panel.
-- **Walmart Spark:** Weekly base pay, tips, incentives, mileage, hours, trips, gas & other expenses — calculates `$/hr`, net `$/hr`, `$/mile`, tip %, IRS 2026 split standard mileage deduction (72.5¢/mi Jan–Jun, 76.0¢/mi Jul–Dec), and suggested tax set-aside.
-- **Multi-Job & Paystubs:** Add, edit, or delete multiple W-2 jobs with hourly/salary pay rates, overtime multipliers, pay frequencies, and deposit accounts. Selecting a job auto-fills paystub entry with live gross/net preview, filters paystubs per job, and combines all W-2 jobs on the Taxes page.
-- **In-Depth Taxes (2026):** Combines W-2 income + Spark Schedule C + Traditional IRA deductions, compares standard mileage vs. actual expenses, computes Self-Employment tax (15.3% × 92.35%), QBI deduction estimate, 2026 federal tax brackets, configurable state tax rate, W-2 withholding reconciliation (refund vs. owed), and Q1–Q4 estimated payment schedule.
-- **IRAs & Stock Accounts:** Roth IRA, Traditional IRA, Taxable Brokerage, 401(k), Crypto — auto-fetches daily prices by ticker (via Yahoo Finance, zero API key; toggleable in Settings) and saves daily snapshots for a scrubbable Robinhood-style gain/loss curve & `1D` change column. Also includes a **+ Log Prices / Shares** modal for quick weekly/manual check-ins offline, plus asset allocation donut and annual IRA contribution limit progress (`$7,500` default for 2026).
-- **Notes:** Simple notes with folders, pinned notes, keyword tags, search, and account tagging.
-- **Vehicles (Misc):** Multi-vehicle garage with specs (year/make/model/trim/VIN/plate/oil/tire size/registration/linked car loan), quick odometer updates with history, repeating maintenance schedules (by miles, months, or both) with Overdue/Due Soon/OK status & one-click **✓ Check Off**, and an AutoZone-style service & parts record log (part numbers, warranties, shops, DIY notes, optional expense logging).
-- **Schedule & Upkeep (Misc):** Combines **Recurring Upkeep** (deep cleaning, license renewals, health swaps, tech backups — repeating by days/weeks/months/years with Overdue/Due Soon badges & one-click **✓ Done**) and **Appointments** (upcoming/past events with Today/Tomorrow/countdown badges, location, and contact info).
-- **Sample Data Toggle:** Launches with realistic sample data so every graph and tax calculation is immediately populated — click **Start fresh** in the sidebar (or in Settings) to clear everything and track your real numbers.
+- **v1.22.3** — Revamped `README.md` with beginner-friendly Linux & Windows step-by-step install + desktop shortcut guides, detailed feature overview, and simplified changelog.
+- **v1.22.2** — Moved sample data into standalone `sample_data/` folder, expanded sample data to ~13 months of history, added **Permanently Delete Sample Data** in Advanced Settings, added `.gitignore`, and enabled clean blank DB rebuild when `data/` is deleted.
+- **v1.22.1** — Added zero-knowledge **Password Manager Importer** (Bitwarden, 1Password, Apple, Chrome, Firefox, LastPass, KeePass, Dashlane, Proton Pass), missing-field flagging & filter pill, inline & Settings **Safe & Vault Settings**, and fixed `esc`/`prompt()` modal errors.
+- **v1.22.0** — Added zero-knowledge encrypted **Safe & Vault** (warranties, PDFs/images, IDs, secure notes, recovery codes) and **Passwords** manager using Web Crypto (`AES-256-GCM` + `PBKDF2-SHA256`).
+- **v1.21.0** — Upgraded **Calendar** with Week & Hourly Day views, read-only Cash Flow & Balance overlay, filter presets, `Hide (0)` cleanup, and Monthly Rollup Strip.
+- **v1.20.0** — Upgraded finance CSV importer with auto-header detection (BHFCU), smart merchant name cleaner, duplicate preview, and Basic/Advanced tools.
+- **v1.19.0** — Consolidated all importers into `Settings → Imports`, added iCloud/Google/Outlook/Canvas `.ics` calendar sync, and promoted Calendar to the Hub sidebar.
+- **v1.18.0** — Added Disc Golf stability overrides, offline UDisc CSV importer, Running & Disc Golf Personal Bests pages with manual overrides, and shoe wear bars.
+- **v1.17.0** — Added universal zoom/pan charts, stacked full-width GPS & Elevation maps, and Strava/Garmin-style Basic/Advanced activity detail modals.
+- **v1.16.0** — Added unit-aware charts, `Bar | Line | Area` styles, custom Categories & Rules manager, hole-by-hole custom par Disc Golf scoring, and module Advanced/Analyst strips.
