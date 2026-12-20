@@ -409,6 +409,73 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"feeds": rows})
                     return
 
+                if path == "/api/vault/status":
+                    cfg = conn.execute("SELECT * FROM vault_config WHERE id=1").fetchone()
+                    safe_cnt = int(conn.execute("SELECT COUNT(*) FROM vault_items WHERE vault_scope='safe'").fetchone()[0])
+                    pw_cnt = int(conn.execute("SELECT COUNT(*) FROM vault_items WHERE vault_scope='password'").fetchone()[0])
+                    f_row = conn.execute("SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM vault_files").fetchone()
+                    self._send_json({
+                        "initialized": cfg is not None,
+                        "config": dict(cfg) if cfg else None,
+                        "safe_count": safe_cnt,
+                        "password_count": pw_cnt,
+                        "file_count": int(f_row[0] or 0),
+                        "total_file_bytes": int(f_row[1] or 0),
+                    })
+                    return
+
+                if path == "/api/vault/items":
+                    scope = (qs.get("scope") or "all").strip().lower()
+                    sql = """
+                        SELECT vi.id, vi.vault_scope, vi.item_kind, vi.iv, vi.ciphertext,
+                               vi.has_file, vi.file_size_enc, vi.created_at, vi.updated_at,
+                               (SELECT vf.id FROM vault_files vf WHERE vf.item_id = vi.id ORDER BY vf.id DESC LIMIT 1) AS file_id,
+                               (SELECT vf.size_bytes FROM vault_files vf WHERE vf.item_id = vi.id ORDER BY vf.id DESC LIMIT 1) AS file_size_bytes
+                        FROM vault_items vi
+                    """
+                    params: tuple[Any, ...] = ()
+                    if scope in ("safe", "password"):
+                        sql += " WHERE vi.vault_scope = ?"
+                        params = (scope,)
+                    sql += " ORDER BY vi.updated_at DESC, vi.id DESC"
+                    rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
+                    self._send_json({"items": rows})
+                    return
+
+                m_vf = re.fullmatch(r"/api/vault/files/(\d+)", path)
+                if m_vf:
+                    fid = int(m_vf.group(1))
+                    row = conn.execute("SELECT id, item_id, iv, data_ct, size_bytes, created_at FROM vault_files WHERE id=?", (fid,)).fetchone()
+                    if not row:
+                        self._send_error("Encrypted file not found", 404)
+                        return
+                    self._send_json(dict(row))
+                    return
+
+                if path == "/api/vault/export-encrypted":
+                    cfg = conn.execute("SELECT * FROM vault_config WHERE id=1").fetchone()
+                    items = [dict(r) for r in conn.execute("SELECT * FROM vault_items ORDER BY id ASC").fetchall()]
+                    files = [dict(r) for r in conn.execute("SELECT * FROM vault_files ORDER BY id ASC").fetchall()]
+                    bundle = {
+                        "app": "Dylan's super awesome amazing tracker",
+                        "type": "encrypted_vault_backup",
+                        "schema_version": 15,
+                        "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
+                        "vault_config": dict(cfg) if cfg else None,
+                        "vault_items": items,
+                        "vault_files": files,
+                    }
+                    data = json.dumps(bundle, indent=2).encode("utf-8")
+                    fname = f"vault-encrypted-backup-{dt.date.today().isoformat()}.json"
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+
                 if path == "/api/disc-golf":
                     self._send_json(compute_disc_golf(conn))
                     return
@@ -1079,6 +1146,112 @@ class PulseHandler(BaseHTTPRequestHandler):
                         conn.execute("UPDATE calendar_feeds SET last_status=? WHERE id=?", (err_msg, fid))
                         conn.commit()
                         self._send_error(err_msg, 502)
+                    return
+
+                if path == "/api/vault/setup":
+                    if conn.execute("SELECT id FROM vault_config WHERE id=1").fetchone():
+                        self._send_error("Vault is already initialized. Use Change Passphrase/PIN or Reset Vault.", 409)
+                        return
+                    salt = (body.get("kdf_salt") or "").strip()
+                    v_iv = (body.get("verifier_iv") or "").strip()
+                    v_ct = (body.get("verifier_ct") or "").strip()
+                    iters = int(body.get("kdf_iterations") or 210000)
+                    kind = (body.get("secret_kind") or "passphrase").strip().lower()
+                    if kind not in ("pin", "passphrase"):
+                        kind = "passphrase"
+                    lock_mins = max(0, min(240, _to_int(body.get("auto_lock_mins"), 15) or 0))
+                    hint = (body.get("hint") or "").strip()[:160]
+                    if not salt or not v_iv or not v_ct or iters < 50000:
+                        self._send_error("Invalid encryption parameters.", 400)
+                        return
+                    conn.execute(
+                        """INSERT INTO vault_config (id, kdf_alg, kdf_iterations, kdf_salt, verifier_iv, verifier_ct, secret_kind, auto_lock_mins, hint)
+                           VALUES (1, 'PBKDF2-SHA256', ?, ?, ?, ?, ?, ?, ?)""",
+                        (iters, salt, v_iv, v_ct, kind, lock_mins, hint),
+                    )
+                    conn.commit()
+                    cfg = dict(conn.execute("SELECT * FROM vault_config WHERE id=1").fetchone())
+                    self._send_json({"ok": True, "config": cfg}, 201)
+                    return
+
+                if path == "/api/vault/items":
+                    scope = (body.get("vault_scope") or "safe").strip().lower()
+                    if scope not in ("safe", "password"):
+                        self._send_error("Invalid vault scope", 400)
+                        return
+                    item_kind = (body.get("item_kind") or ("password" if scope == "password" else "warranty")).strip().lower()
+                    iv = (body.get("iv") or "").strip()
+                    ct = (body.get("ciphertext") or "").strip()
+                    if not iv or not ct:
+                        self._send_error("Encrypted payload (iv and ciphertext) is required.", 400)
+                        return
+                    f_obj = body.get("file") if isinstance(body.get("file"), dict) else None
+                    has_file = 1 if (f_obj and f_obj.get("iv") and f_obj.get("data_ct")) else 0
+                    f_size_enc = len(f_obj.get("data_ct") or "") if has_file else 0
+                    if has_file and f_size_enc > 28 * 1024 * 1024:
+                        self._send_error("Encrypted attachment exceeds 20 MB limit.", 413)
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO vault_items (vault_scope, item_kind, iv, ciphertext, has_file, file_size_enc)
+                           VALUES (?, ?, ?, ?, ?, ?)""",
+                        (scope, item_kind, iv, ct, has_file, f_size_enc),
+                    )
+                    item_id = int(cur.lastrowid)
+                    file_id = None
+                    if has_file and f_obj:
+                        f_cur = conn.execute(
+                            "INSERT INTO vault_files (item_id, iv, data_ct, size_bytes) VALUES (?, ?, ?, ?)",
+                            (item_id, str(f_obj["iv"]), str(f_obj["data_ct"]), max(0, _to_int(f_obj.get("size_bytes"), 0) or 0)),
+                        )
+                        file_id = int(f_cur.lastrowid)
+                    conn.commit()
+                    self._send_json({"ok": True, "id": item_id, "file_id": file_id}, 201)
+                    return
+
+                if path == "/api/vault/rekey":
+                    cfg_in = body.get("config") or {}
+                    salt = (cfg_in.get("kdf_salt") or "").strip()
+                    v_iv = (cfg_in.get("verifier_iv") or "").strip()
+                    v_ct = (cfg_in.get("verifier_ct") or "").strip()
+                    iters = int(cfg_in.get("kdf_iterations") or 210000)
+                    kind = (cfg_in.get("secret_kind") or "passphrase").strip().lower()
+                    if kind not in ("pin", "passphrase"):
+                        kind = "passphrase"
+                    hint = (cfg_in.get("hint") or "").strip()[:160]
+                    if not salt or not v_iv or not v_ct or iters < 50000:
+                        self._send_error("Invalid new vault config.", 400)
+                        return
+                    items_in = body.get("items") or []
+                    files_in = body.get("files") or []
+                    conn.execute(
+                        """UPDATE vault_config SET kdf_iterations=?, kdf_salt=?, verifier_iv=?, verifier_ct=?,
+                           secret_kind=?, hint=?, updated_at=datetime('now') WHERE id=1""",
+                        (iters, salt, v_iv, v_ct, kind, hint),
+                    )
+                    for it in items_in:
+                        conn.execute(
+                            "UPDATE vault_items SET iv=?, ciphertext=?, updated_at=datetime('now') WHERE id=?",
+                            (str(it["iv"]), str(it["ciphertext"]), int(it["id"])),
+                        )
+                    for fl in files_in:
+                        conn.execute(
+                            "UPDATE vault_files SET iv=?, data_ct=? WHERE id=?",
+                            (str(fl["iv"]), str(fl["data_ct"]), int(fl["id"])),
+                        )
+                    conn.commit()
+                    cfg = dict(conn.execute("SELECT * FROM vault_config WHERE id=1").fetchone())
+                    self._send_json({"ok": True, "config": cfg, "rekeyed_items": len(items_in), "rekeyed_files": len(files_in)})
+                    return
+
+                if path == "/api/vault/reset":
+                    if (body.get("confirm") or "") != "DELETE_VAULT":
+                        self._send_error("Confirmation string 'DELETE_VAULT' required.", 400)
+                        return
+                    conn.execute("DELETE FROM vault_files")
+                    conn.execute("DELETE FROM vault_items")
+                    conn.execute("DELETE FROM vault_config")
+                    conn.commit()
+                    self._send_json({"ok": True})
                     return
 
                 if path == "/api/calendar/feeds/sync-all":
@@ -2628,6 +2801,61 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                if path == "/api/vault/settings":
+                    if not conn.execute("SELECT id FROM vault_config WHERE id=1").fetchone():
+                        self._send_error("Vault is not initialized.", 404)
+                        return
+                    lock_mins = max(0, min(240, _to_int(body.get("auto_lock_mins"), 15) or 0))
+                    hint = (body.get("hint") or "").strip()[:160]
+                    conn.execute(
+                        "UPDATE vault_config SET auto_lock_mins=?, hint=?, updated_at=datetime('now') WHERE id=1",
+                        (lock_mins, hint),
+                    )
+                    conn.commit()
+                    cfg = dict(conn.execute("SELECT * FROM vault_config WHERE id=1").fetchone())
+                    self._send_json({"ok": True, "config": cfg})
+                    return
+
+                m_vi = re.fullmatch(r"/api/vault/items/(\d+)", path)
+                if m_vi:
+                    item_id = int(m_vi.group(1))
+                    row = conn.execute("SELECT * FROM vault_items WHERE id=?", (item_id,)).fetchone()
+                    if not row:
+                        self._send_error("Vault item not found", 404)
+                        return
+                    iv = (body.get("iv") or "").strip()
+                    ct = (body.get("ciphertext") or "").strip()
+                    item_kind = (body.get("item_kind") or row["item_kind"]).strip().lower()
+                    if not iv or not ct:
+                        self._send_error("Encrypted payload required", 400)
+                        return
+                    has_file = int(row["has_file"])
+                    f_size_enc = int(row["file_size_enc"])
+                    if body.get("remove_file"):
+                        conn.execute("DELETE FROM vault_files WHERE item_id=?", (item_id,))
+                        has_file = 0
+                        f_size_enc = 0
+                    f_obj = body.get("file") if isinstance(body.get("file"), dict) else None
+                    if f_obj and f_obj.get("iv") and f_obj.get("data_ct"):
+                        f_size_enc = len(f_obj["data_ct"])
+                        if f_size_enc > 28 * 1024 * 1024:
+                            self._send_error("Encrypted attachment exceeds 20 MB limit.", 413)
+                            return
+                        conn.execute("DELETE FROM vault_files WHERE item_id=?", (item_id,))
+                        conn.execute(
+                            "INSERT INTO vault_files (item_id, iv, data_ct, size_bytes) VALUES (?, ?, ?, ?)",
+                            (item_id, str(f_obj["iv"]), str(f_obj["data_ct"]), max(0, _to_int(f_obj.get("size_bytes"), 0) or 0)),
+                        )
+                        has_file = 1
+                    conn.execute(
+                        """UPDATE vault_items SET item_kind=?, iv=?, ciphertext=?, has_file=?, file_size_enc=?, updated_at=datetime('now')
+                           WHERE id=?""",
+                        (item_kind, iv, ct, has_file, f_size_enc, item_id),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m = re.fullmatch(r"/api/calendar/feeds/(\d+)", path)
                 if m:
                     fid = int(m.group(1))
@@ -3091,6 +3319,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/disc-golf/rounds/(\d+)", "disc_golf_rounds"),
                     (r"/api/personal-bests/(\d+)", "personal_best_overrides"),
                     (r"/api/calendar/feeds/(\d+)", "calendar_feeds"),
+                    (r"/api/vault/items/(\d+)", "vault_items"),
                     (r"/api/wellness/workouts/(\d+)", "wellness_workouts"),
                     (r"/api/wellness/daily/(\d+)", "wellness_daily"),
                     (r"/api/running/runs/(\d+)", "runs"),

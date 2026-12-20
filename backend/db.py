@@ -11,7 +11,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.21.0"
+APP_VERSION = "1.22.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -709,6 +709,44 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             );
             CREATE INDEX IF NOT EXISTS idx_ext_ev_date ON external_events(start_date);
 
+            CREATE TABLE IF NOT EXISTS vault_config (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                kdf_alg TEXT NOT NULL DEFAULT 'PBKDF2-SHA256',
+                kdf_iterations INTEGER NOT NULL DEFAULT 210000,
+                kdf_salt TEXT NOT NULL,
+                verifier_iv TEXT NOT NULL,
+                verifier_ct TEXT NOT NULL,
+                secret_kind TEXT NOT NULL DEFAULT 'passphrase',
+                auto_lock_mins INTEGER NOT NULL DEFAULT 15,
+                hint TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS vault_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                vault_scope TEXT NOT NULL DEFAULT 'safe',
+                item_kind TEXT NOT NULL DEFAULT 'warranty',
+                iv TEXT NOT NULL,
+                ciphertext TEXT NOT NULL,
+                has_file INTEGER NOT NULL DEFAULT 0,
+                file_size_enc INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE INDEX IF NOT EXISTS idx_vault_items_scope ON vault_items(vault_scope);
+
+            CREATE TABLE IF NOT EXISTS vault_files (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                item_id INTEGER NOT NULL,
+                iv TEXT NOT NULL,
+                data_ct TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (item_id) REFERENCES vault_items(id) ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS idx_vault_files_item ON vault_files(item_id);
+
             CREATE TABLE IF NOT EXISTS wellness_workouts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 date TEXT NOT NULL,
@@ -1119,6 +1157,9 @@ BACKUP_TABLES = [
     "budgets",
     "balance_snapshots",
     "import_logs",
+    "vault_config",
+    "vault_items",
+    "vault_files",
 ]
 
 
@@ -1158,7 +1199,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 14,
+        "schema_version": 15,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1181,7 +1222,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "Dylan's super awesome amazing tracker",
-            "schema_version": 14,
+            "schema_version": 15,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }

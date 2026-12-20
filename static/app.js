@@ -32,6 +32,14 @@
     calHideEmpty: false,
     calShowCashflow: false,
     calTab: "month",
+    vaultStatus: null,
+    vaultSafeItems: [],
+    vaultPwItems: [],
+    vaultFilterKind: "all",
+    vaultSearch: "",
+    pwCategory: "all",
+    pwSearch: "",
+    pwRevealed: {},
     dgTab: "metrics",
     dgBagFilter: "in_bag",
     wellnessTab: "metrics",
@@ -74,13 +82,15 @@
     taxes: ["Taxes", () => "In-depth 2026 federal, self-employment & state tax estimate"],
     settings: ["Settings & Rules", () => "Cloud JSON backup, goals, budgets, tax profile & auto-rules"],
     notes: ["Notes", () => "Simple notes with folders, tags & linked accounts"],
+    safe_vault: ["Safe & Vault", () => "Zero-knowledge encrypted virtual safe for PDFs, warranties, IDs & recovery notes"],
+    passwords: ["Passwords", () => "Zero-knowledge local password manager & generator sharing your vault lock"],
     vehicles: ["Vehicles & Maintenance", () => "Multi-vehicle garage, repeating maintenance & AutoZone-style service records"],
     schedule: ["Schedule & Upkeep", () => "Recurring deep-cleaning & renewals plus upcoming appointments"],
     calendar: ["Calendar", () => "Master schedule combining shifts, paydays, bills, school, hobbies & synced iCloud/Google/.ics calendars"],
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.21.0"],
+    changelog: ["Changelog", () => "Every Dylan's super awesome amazing tracker update from v1.0.0 to v1.22.0"],
   };
 
   async function api(url, opts = {}) {
@@ -435,6 +445,10 @@
         state.jobs = data.jobs || [];
         state.lastData.work_schedule = data;
         content.innerHTML = V.renderModuleModeStrip("work_schedule", data, state) + V.renderWorkSchedule(data);
+      } else if (state.view === "safe_vault") {
+        await loadVaultView("safe_vault", content);
+      } else if (state.view === "passwords") {
+        await loadVaultView("passwords", content);
       } else if (state.view === "calendar") {
         const data = await api(`/api/calendar?year=${state.calYear}&month=${state.calMonth}`);
         state.calYear = data.year;
@@ -5392,6 +5406,774 @@
     }
   }
 
+  /* ---------- Zero-Knowledge Safe & Vault + Password Manager Controller ---------- */
+  let _vaultLockTimer = null;
+  let _vaultClipboardTimer = null;
+  let _vaultActiveBlobUrls = [];
+
+  function revokeVaultBlobs() {
+    while (_vaultActiveBlobUrls.length) {
+      try { URL.revokeObjectURL(_vaultActiveBlobUrls.pop()); } catch {}
+    }
+  }
+
+  function vaultTouchTimer() {
+    if (_vaultLockTimer) { clearTimeout(_vaultLockTimer); _vaultLockTimer = null; }
+    const VC = window.PulseVaultCrypto;
+    if (!VC || !VC.isUnlocked()) return;
+    const mins = Number((state.vaultStatus && state.vaultStatus.config && state.vaultStatus.config.auto_lock_mins) ?? 15);
+    if (mins > 0) {
+      _vaultLockTimer = setTimeout(() => vaultLockNow(false), mins * 60 * 1000);
+    }
+  }
+
+  function vaultLockNow(manual = true) {
+    if (_vaultLockTimer) { clearTimeout(_vaultLockTimer); _vaultLockTimer = null; }
+    if (window.PulseVaultCrypto) window.PulseVaultCrypto.lock();
+    state.vaultSafeItems = [];
+    state.vaultPwItems = [];
+    state.pwRevealed = {};
+    revokeVaultBlobs();
+    toast(manual ? "Vault locked & key cleared from memory." : "Vault auto-locked after inactivity.");
+    if (state.view === "safe_vault" || state.view === "passwords") {
+      renderCurrentView();
+    }
+  }
+
+  async function copyWithAutoClear(text, label, isSecret = false) {
+    try {
+      await navigator.clipboard.writeText(String(text));
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = String(text);
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    if (isSecret) {
+      if (_vaultClipboardTimer) clearTimeout(_vaultClipboardTimer);
+      toast(`${label} copied! Will attempt clipboard clear in 30s.`);
+      _vaultClipboardTimer = setTimeout(async () => {
+        try { await navigator.clipboard.writeText(""); } catch {}
+      }, 30000);
+    } else {
+      toast(`${label} copied.`);
+    }
+  }
+
+  async function vaultDecryptScope(scope) {
+    const VC = window.PulseVaultCrypto;
+    const res = await api(`/api/vault/items?scope=${encodeURIComponent(scope)}`);
+    const out = [];
+    for (const row of res.items || []) {
+      try {
+        const data = await VC.decryptJson(row.iv, row.ciphertext);
+        out.push({ ...row, data });
+      } catch {
+        out.push({ ...row, data: { title: "⚠️ Unable to decrypt item", notes: "Ciphertext verification failed." } });
+      }
+    }
+    return out;
+  }
+
+  function rerenderVaultCached() {
+    const content = document.getElementById("content");
+    if (!content) return;
+    if (state.view === "safe_vault") {
+      content.innerHTML = V.renderSafeVault(state.vaultStatus, state.vaultSafeItems, state);
+    } else if (state.view === "passwords") {
+      content.innerHTML = V.renderPasswords(state.vaultStatus, state.vaultPwItems, state);
+    }
+    bindVaultEvents();
+    bindDirectContentButtons();
+  }
+
+  async function loadVaultView(viewName, content) {
+    const status = await api("/api/vault/status");
+    state.vaultStatus = status;
+    const VC = window.PulseVaultCrypto;
+    if (VC && VC.isSupported() && status.initialized && VC.isUnlocked()) {
+      vaultTouchTimer();
+      const scope = viewName === "passwords" ? "password" : "safe";
+      const items = await vaultDecryptScope(scope);
+      if (scope === "password") state.vaultPwItems = items;
+      else state.vaultSafeItems = items;
+    }
+    if (viewName === "passwords") {
+      content.innerHTML = V.renderPasswords(status, state.vaultPwItems, state);
+    } else {
+      content.innerHTML = V.renderSafeVault(status, state.vaultSafeItems, state);
+    }
+    bindVaultEvents();
+  }
+
+  function updateStrengthUi(secret, meterId, feedbackId) {
+    const VC = window.PulseVaultCrypto;
+    const meter = document.getElementById(meterId);
+    const fb = document.getElementById(feedbackId);
+    if (!VC || !meter || !fb) return;
+    if (!secret) {
+      meter.style.width = "0%";
+      fb.textContent = "Enter a passphrase or PIN to see its strength.";
+      fb.className = "muted";
+      return;
+    }
+    const cls = VC.classifySecret(secret);
+    const pct = cls.level === "strong" ? 100 : cls.level === "fair" ? 62 : 28;
+    meter.className = `vault-strength-fill ${cls.level}`;
+    meter.style.width = `${pct}%`;
+    fb.textContent = `${cls.label} (~${cls.entropy} bits)${cls.warning ? " — " + cls.warning : ""}`;
+    fb.className = cls.level === "strong" ? "pos" : cls.level === "fair" ? "warn" : "neg";
+  }
+
+  function bindVaultEvents() {
+    const setupSecret = document.getElementById("vault-setup-secret");
+    if (setupSecret) {
+      setupSecret.oninput = () => updateStrengthUi(setupSecret.value, "vault-setup-meter", "vault-setup-feedback");
+    }
+
+    const setupForm = document.getElementById("vault-setup-form");
+    if (setupForm) {
+      setupForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const f = formToObj(setupForm);
+        if (f.secret !== f.confirm) {
+          toast("Passphrase / PIN entries do not match.", true);
+          return;
+        }
+        const btn = setupForm.querySelector('button[type="submit"]');
+        if (btn) { btn.disabled = true; btn.textContent = "Deriving key (AES-256)..."; }
+        try {
+          const cfg = await window.PulseVaultCrypto.setup(f.secret, {
+            auto_lock_mins: Number(f.auto_lock_mins ?? 15),
+            hint: f.hint || "",
+          });
+          await api("/api/vault/setup", { method: "POST", body: JSON.stringify(cfg) });
+          toast("Encrypted vault created & unlocked!");
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+          if (btn) { btn.disabled = false; btn.textContent = "🔐 Create Encrypted Vault"; }
+        }
+      };
+    }
+
+    const unlockForm = document.getElementById("vault-unlock-form");
+    if (unlockForm) {
+      const inp = document.getElementById("vault-unlock-secret");
+      if (inp) setTimeout(() => inp.focus(), 30);
+      unlockForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const f = formToObj(unlockForm);
+        const errEl = document.getElementById("vault-unlock-err");
+        const btn = document.getElementById("btn-vault-unlock");
+        if (errEl) errEl.style.display = "none";
+        if (btn) { btn.disabled = true; btn.textContent = "Decrypting..."; }
+        try {
+          await window.PulseVaultCrypto.unlock(f.secret, state.vaultStatus && state.vaultStatus.config);
+          vaultTouchTimer();
+          toast("Vault unlocked!");
+          renderCurrentView();
+        } catch (err) {
+          if (errEl) { errEl.textContent = err.message; errEl.style.display = "block"; }
+          if (btn) { btn.disabled = false; btn.textContent = "🔓 Unlock Vault"; }
+        }
+      };
+    }
+
+    const vSearch = document.getElementById("vault-search-input");
+    if (vSearch) {
+      vSearch.oninput = () => {
+        const pos = vSearch.selectionStart;
+        state.vaultSearch = vSearch.value;
+        rerenderVaultCached();
+        const el = document.getElementById("vault-search-input");
+        if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
+      };
+    }
+
+    const pwSearch = document.getElementById("pw-search-input");
+    if (pwSearch) {
+      pwSearch.oninput = () => {
+        const pos = pwSearch.selectionStart;
+        state.pwSearch = pwSearch.value;
+        rerenderVaultCached();
+        const el = document.getElementById("pw-search-input");
+        if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
+      };
+    }
+  }
+
+  function openVaultItemModal(existing = null) {
+    const VC = window.PulseVaultCrypto;
+    if (!VC || !VC.isUnlocked()) { toast("Unlock the vault first.", true); return; }
+    vaultTouchTimer();
+    const d = (existing && existing.data) || {};
+    const curKind = (existing && existing.item_kind) || "warranty";
+    let pendingFile = null;
+    let removeExistingFile = false;
+
+    const html = `
+      <form id="vault-item-form" class="form-grid">
+        <div class="form-field">
+          <label>Title / Item Name *</label>
+          <input name="title" value="${esc(d.title || "")}" placeholder="e.g. MacBook Pro Warranty, Passport Scan" required />
+        </div>
+        <div class="form-field">
+          <label>Category</label>
+          <select name="item_kind">
+            <option value="warranty" ${curKind === "warranty" ? "selected" : ""}>🧾 Warranty / Receipt</option>
+            <option value="document" ${curKind === "document" ? "selected" : ""}>📄 Document / PDF</option>
+            <option value="id_policy" ${curKind === "id_policy" ? "selected" : ""}>🪪 ID / Insurance Policy</option>
+            <option value="secure_note" ${curKind === "secure_note" ? "selected" : ""}>📝 Secure Note</option>
+            <option value="recovery" ${curKind === "recovery" ? "selected" : ""}>🛟 Recovery Codes / Keys</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Expiration / Renewal Date</label>
+          <input type="date" name="expiry_date" value="${esc(d.expiry_date || "")}" />
+        </div>
+        <div class="form-field">
+          <label>Purchase / Issue Date</label>
+          <input type="date" name="purchase_date" value="${esc(d.purchase_date || "")}" />
+        </div>
+        <div class="form-field full">
+          <label>Encrypted Attachment (PDF, PNG, JPG, TXT — max 15 MB)</label>
+          <div id="vault-file-drop" style="border:2px dashed var(--border);border-radius:10px;padding:14px;text-align:center;cursor:pointer;background:var(--surface-2)">
+            <div id="vault-file-label" style="font-size:12.5px;font-weight:600">
+              ${existing && existing.has_file ? `📎 Current: ${esc(d.file_name || "Encrypted attachment")} (click to replace)` : "Click or drop a PDF / receipt photo here to encrypt locally"}
+            </div>
+            <input type="file" id="vault-file-input" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.doc,.docx" class="hidden" />
+          </div>
+          ${existing && existing.has_file ? `<label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11.5px;font-weight:600"><input type="checkbox" id="vault-remove-file" /> Remove existing attachment</label>` : ""}
+        </div>
+
+        <div class="form-field full adv-only">
+          <div class="grid g-3">
+            <div class="form-field">
+              <label>Merchant / Provider</label>
+              <input name="merchant" value="${esc(d.merchant || "")}" placeholder="Best Buy, State Farm..." />
+            </div>
+            <div class="form-field">
+              <label>Purchase Value ($)</label>
+              <input type="number" step="0.01" name="price" value="${esc(d.price || "")}" placeholder="0.00" />
+            </div>
+            <div class="form-field">
+              <label>Serial # / Model</label>
+              <input name="serial" value="${esc(d.serial || "")}" placeholder="Optional" />
+            </div>
+          </div>
+        </div>
+        <div class="form-field adv-only">
+          <label>Policy / Order #</label>
+          <input name="policy_num" value="${esc(d.policy_num || "")}" placeholder="Optional" />
+        </div>
+        <div class="form-field adv-only">
+          <label>Tags (comma-separated)</label>
+          <input name="tags" value="${esc(d.tags || "")}" placeholder="home, auto, electronics" />
+        </div>
+
+        <div class="form-field full">
+          <label>Encrypted Notes / Recovery Codes</label>
+          <textarea name="notes" rows="4" class="pw-mono" style="font-size:12px" placeholder="Stored completely encrypted in SQLite...">${esc(d.notes || "")}</textarea>
+        </div>
+
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
+          <button type="button" class="btn btn-ghost" id="vault-modal-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="vault-item-save">${existing ? "Save Encrypted Changes" : "🔐 Encrypt & Save"}</button>
+        </div>
+      </form>
+    `;
+
+    openModal(existing ? "Edit Encrypted Safe Item" : "Add to Safe & Vault", html, true, { modes: true, defaultMode: "basic" });
+    document.getElementById("vault-modal-cancel").onclick = closeModal;
+
+    const dz = document.getElementById("vault-file-drop");
+    const fi = document.getElementById("vault-file-input");
+    const fl = document.getElementById("vault-file-label");
+    const remCb = document.getElementById("vault-remove-file");
+    const acceptFile = (file) => {
+      if (!file) return;
+      if (file.size > 15 * 1024 * 1024) {
+        toast("File exceeds 15 MB limit.", true);
+        return;
+      }
+      pendingFile = file;
+      fl.textContent = `📎 Ready to encrypt: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      if (remCb) remCb.checked = false;
+    };
+    dz.onclick = () => fi.click();
+    fi.onchange = () => acceptFile(fi.files[0]);
+    dz.ondragover = (e) => { e.preventDefault(); dz.style.borderColor = "var(--green)"; };
+    dz.ondragleave = () => { dz.style.borderColor = "var(--border)"; };
+    dz.ondrop = (e) => { e.preventDefault(); dz.style.borderColor = "var(--border)"; acceptFile(e.dataTransfer.files[0]); };
+
+    document.getElementById("vault-item-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const saveBtn = document.getElementById("vault-item-save");
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Encrypting...";
+      try {
+        const f = formToObj(e.target);
+        removeExistingFile = Boolean(remCb && remCb.checked);
+        const payload = {
+          title: f.title || "Untitled",
+          purchase_date: f.purchase_date || "",
+          expiry_date: f.expiry_date || "",
+          merchant: f.merchant || "",
+          price: f.price || "",
+          serial: f.serial || "",
+          policy_num: f.policy_num || "",
+          tags: f.tags || "",
+          notes: f.notes || "",
+          file_name: pendingFile ? pendingFile.name : removeExistingFile ? "" : (d.file_name || ""),
+          file_mime: pendingFile ? (pendingFile.type || "application/octet-stream") : removeExistingFile ? "" : (d.file_mime || ""),
+        };
+        const encMeta = await VC.encryptJson(payload);
+        let encFile = null;
+        if (pendingFile) {
+          const buf = await pendingFile.arrayBuffer();
+          const fe = await VC.encryptBytes(buf);
+          encFile = { iv: fe.iv, data_ct: fe.data_ct, size_bytes: buf.byteLength };
+        }
+        const body = {
+          vault_scope: "safe",
+          item_kind: f.item_kind || "warranty",
+          iv: encMeta.iv,
+          ciphertext: encMeta.ciphertext,
+          remove_file: removeExistingFile,
+        };
+        if (encFile) body.file = encFile;
+        if (existing) {
+          await api(`/api/vault/items/${existing.id}`, { method: "PUT", body: JSON.stringify(body) });
+        } else {
+          await api("/api/vault/items", { method: "POST", body: JSON.stringify(body) });
+        }
+        closeModal();
+        toast(existing ? "Encrypted item updated!" : "Encrypted & saved to safe!");
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+        saveBtn.disabled = false;
+        saveBtn.textContent = existing ? "Save Encrypted Changes" : "🔐 Encrypt & Save";
+      }
+    };
+  }
+
+  async function openVaultViewModal(item) {
+    const VC = window.PulseVaultCrypto;
+    if (!VC || !VC.isUnlocked()) { toast("Unlock the vault first.", true); return; }
+    vaultTouchTimer();
+    const d = item.data || {};
+    revokeVaultBlobs();
+
+    const html = `
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="grid g-2">
+          ${d.merchant ? `<div class="list-row"><span class="muted">Merchant / Provider</span><strong>${esc(d.merchant)}</strong></div>` : ""}
+          ${d.price ? `<div class="list-row"><span class="muted">Value</span><strong class="num">${money(Number(d.price) || 0)}</strong></div>` : ""}
+          ${d.purchase_date ? `<div class="list-row"><span class="muted">Purchase / Issue Date</span><strong class="num">${esc(d.purchase_date)}</strong></div>` : ""}
+          ${d.expiry_date ? `<div class="list-row"><span class="muted">Expiration / Renewal</span><strong class="num">${esc(d.expiry_date)}</strong></div>` : ""}
+          ${d.serial ? `<div class="list-row"><span class="muted">Serial / Model</span><strong class="pw-mono">${esc(d.serial)}</strong></div>` : ""}
+          ${d.policy_num ? `<div class="list-row"><span class="muted">Policy / Order #</span><strong class="pw-mono">${esc(d.policy_num)}</strong></div>` : ""}
+        </div>
+        ${d.notes ? `
+          <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:12px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+              <span class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase">Encrypted Notes</span>
+              <button type="button" class="link-btn" id="vault-copy-note" style="font-size:11px">Copy Note</button>
+            </div>
+            <pre class="pw-mono" style="white-space:pre-wrap;margin:0;font-size:12px;line-height:1.5">${esc(d.notes)}</pre>
+          </div>
+        ` : ""}
+        ${item.has_file && item.file_id ? `
+          <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:12px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+              <strong>📎 ${esc(d.file_name || "Encrypted attachment")}</strong>
+              <button type="button" class="btn btn-primary btn-sm" id="vault-dl-file" disabled>Decrypting...</button>
+            </div>
+            <div id="vault-file-preview" class="muted" style="font-size:12px;text-align:center;padding:16px">Decrypting attachment inside your browser...</div>
+          </div>
+        ` : ""}
+        <div style="display:flex;justify-content:space-between;align-items:center;padding-top:8px;border-top:1px solid var(--border-subtle)">
+          <button type="button" class="btn btn-ghost btn-sm" id="vault-view-edit">Edit Item</button>
+          <button type="button" class="btn btn-primary btn-sm" id="vault-view-close">Close</button>
+        </div>
+      </div>
+    `;
+
+    openModal(d.title || "Safe Item", html, true);
+    document.getElementById("vault-view-close").onclick = () => { revokeVaultBlobs(); closeModal(); };
+    document.getElementById("vault-view-edit").onclick = () => { revokeVaultBlobs(); openVaultItemModal(item); };
+    const cn = document.getElementById("vault-copy-note");
+    if (cn) cn.onclick = () => copyWithAutoClear(d.notes, "Note", true);
+
+    if (item.has_file && item.file_id) {
+      try {
+        const fRes = await api(`/api/vault/files/${item.file_id}`);
+        const bytes = await VC.decryptBytes(fRes.iv, fRes.data_ct);
+        const mime = d.file_mime || "application/octet-stream";
+        const fname = d.file_name || "safe-document";
+        const blob = new Blob([bytes], { type: mime });
+        const url = URL.createObjectURL(blob);
+        _vaultActiveBlobUrls.push(url);
+
+        const dl = document.getElementById("vault-dl-file");
+        if (dl) {
+          dl.disabled = false;
+          dl.textContent = "⬇ Download Decrypted";
+          dl.onclick = () => {
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = fname;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          };
+        }
+
+        const prev = document.getElementById("vault-file-preview");
+        if (prev) {
+          if (mime === "application/pdf" || /\.pdf$/i.test(fname)) {
+            prev.innerHTML = `<iframe class="vault-pdf-frame" src="${url}"></iframe>`;
+          } else if (mime.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(fname)) {
+            prev.innerHTML = `<img class="vault-img-preview" src="${url}" alt="${esc(fname)}" />`;
+          } else if (mime.startsWith("text/") || /\.(txt|csv)$/i.test(fname)) {
+            const txt = new TextDecoder().decode(bytes.slice(0, 60000));
+            prev.innerHTML = `<pre class="pw-mono" style="text-align:left;white-space:pre-wrap;max-height:360px;overflow:auto;font-size:11.5px">${esc(txt)}</pre>`;
+          } else {
+            prev.textContent = `Decrypted ${fname} (${(bytes.byteLength / 1024).toFixed(1)} KB) — click Download above to open.`;
+          }
+        }
+      } catch (err) {
+        const prev = document.getElementById("vault-file-preview");
+        if (prev) prev.innerHTML = `<span class="neg">Failed to decrypt attachment: ${esc(err.message)}</span>`;
+      }
+    }
+  }
+
+  function openPasswordModal(existing = null) {
+    const VC = window.PulseVaultCrypto;
+    if (!VC || !VC.isUnlocked()) { toast("Unlock the vault first.", true); return; }
+    vaultTouchTimer();
+    const d = (existing && existing.data) || {};
+    const html = `
+      <form id="pw-item-form" class="form-grid">
+        <div class="form-field">
+          <label>Site / Service Name *</label>
+          <input name="title" value="${esc(d.title || "")}" placeholder="e.g. Gmail, BHFCU Bank" required />
+        </div>
+        <div class="form-field">
+          <label>Category</label>
+          <select name="category">
+            <option value="finance" ${d.category === "finance" ? "selected" : ""}>Finance & Banks</option>
+            <option value="email" ${d.category === "email" ? "selected" : ""}>Email & Cloud</option>
+            <option value="shopping" ${d.category === "shopping" ? "selected" : ""}>Shopping</option>
+            <option value="school_work" ${d.category === "school_work" ? "selected" : ""}>School & Work</option>
+            <option value="social" ${d.category === "social" ? "selected" : ""}>Social & Gaming</option>
+            <option value="other" ${!d.category || d.category === "other" ? "selected" : ""}>Other</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Username / Email</label>
+          <input name="username" value="${esc(d.username || "")}" placeholder="you@example.com" autocomplete="off" />
+        </div>
+        <div class="form-field">
+          <label>Website URL</label>
+          <input name="url" value="${esc(d.url || "")}" placeholder="https://..." />
+        </div>
+        <div class="form-field full">
+          <label style="display:flex;justify-content:space-between;align-items:center">
+            <span>Password *</span>
+            <button type="button" class="link-btn" id="pw-inline-gen" style="font-size:11.5px">🎲 Generate Strong</button>
+          </label>
+          <div style="display:flex;gap:6px">
+            <input type="text" name="password" id="pw-form-val" class="pw-mono" value="${esc(d.password || "")}" placeholder="Click Generate or type password" required autocomplete="new-password" />
+            <button type="button" class="btn btn-ghost btn-sm" id="pw-form-copy">Copy</button>
+          </div>
+          <div class="vault-strength-bar"><div class="vault-strength-fill weak" id="pw-form-meter" style="width:0%"></div></div>
+          <div class="muted" id="pw-form-fb" style="font-size:11px;margin-top:3px"></div>
+        </div>
+        <div class="form-field full">
+          <label style="display:flex;align-items:center;gap:8px;font-weight:600">
+            <input type="checkbox" name="has_2fa" ${d.has_2fa ? "checked" : ""} />
+            2FA / Multi-Factor Authentication Enabled
+          </label>
+        </div>
+        <div class="form-field full adv-only">
+          <label>Encrypted Notes / 2FA Recovery Codes / Security Questions</label>
+          <textarea name="notes" rows="4" class="pw-mono" style="font-size:12px" placeholder="Optional encrypted backup codes or notes...">${esc(d.notes || "")}</textarea>
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
+          <button type="button" class="btn btn-ghost" id="pw-modal-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary">${existing ? "Save Encrypted Login" : "🔐 Encrypt & Save"}</button>
+        </div>
+      </form>
+    `;
+
+    openModal(existing ? "Edit Saved Login" : "Add Password Login", html, true, { modes: true, defaultMode: "basic" });
+    document.getElementById("pw-modal-cancel").onclick = closeModal;
+    const pwInp = document.getElementById("pw-form-val");
+    const refreshMeter = () => {
+      const sc = VC.scorePassword(pwInp.value);
+      const m = document.getElementById("pw-form-meter");
+      const fb = document.getElementById("pw-form-fb");
+      if (m) { m.className = `vault-strength-fill ${sc.level}`; m.style.width = `${sc.pct}%`; }
+      if (fb) fb.textContent = `${sc.label} (~${sc.entropy} bits of entropy)`;
+    };
+    pwInp.oninput = refreshMeter;
+    refreshMeter();
+
+    document.getElementById("pw-inline-gen").onclick = () => {
+      pwInp.value = VC.generatePassword({ length: 22, upper: true, lower: true, numbers: true, symbols: true });
+      refreshMeter();
+    };
+    document.getElementById("pw-form-copy").onclick = () => copyWithAutoClear(pwInp.value, "Password", true);
+
+    document.getElementById("pw-item-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const f = formToObj(e.target);
+        const payload = {
+          title: f.title || "Untitled",
+          category: f.category || "other",
+          username: f.username || "",
+          url: f.url || "",
+          password: f.password || "",
+          has_2fa: Boolean(e.target.querySelector('[name="has_2fa"]').checked),
+          notes: f.notes || "",
+        };
+        const enc = await VC.encryptJson(payload);
+        const body = { vault_scope: "password", item_kind: "password", iv: enc.iv, ciphertext: enc.ciphertext };
+        if (existing) {
+          await api(`/api/vault/items/${existing.id}`, { method: "PUT", body: JSON.stringify(body) });
+        } else {
+          await api("/api/vault/items", { method: "POST", body: JSON.stringify(body) });
+        }
+        closeModal();
+        toast(existing ? "Login updated & re-encrypted!" : "Login encrypted & saved!");
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openPasswordGeneratorModal() {
+    const VC = window.PulseVaultCrypto;
+    const html = `
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;gap:8px">
+          <input type="text" id="pwg-out" class="pw-mono" readonly style="font-size:15px;font-weight:700" />
+          <button type="button" class="btn btn-primary btn-sm" id="pwg-copy">Copy</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="pwg-regen">↻</button>
+        </div>
+        <div class="vault-strength-bar"><div class="vault-strength-fill strong" id="pwg-meter" style="width:100%"></div></div>
+        <div id="pwg-fb" class="muted" style="font-size:11.5px"></div>
+        <div class="subtabs">
+          <button type="button" class="subtab-btn active" id="pwg-mode-rand">Random Characters</button>
+          <button type="button" class="subtab-btn" id="pwg-mode-mem">Memorable Passphrase</button>
+        </div>
+        <div id="pwg-rand-opts" class="form-grid">
+          <div class="form-field full">
+            <label>Length: <strong id="pwg-len-lbl">22</strong></label>
+            <input type="range" id="pwg-len" min="8" max="64" value="22" />
+          </div>
+          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pwg-upper" checked /> Uppercase</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pwg-lower" checked /> Lowercase</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pwg-num" checked /> Numbers</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pwg-sym" checked /> Symbols</label>
+        </div>
+        <div id="pwg-mem-opts" class="form-grid hidden">
+          <div class="form-field full">
+            <label>Word Count: <strong id="pwg-words-lbl">4</strong></label>
+            <input type="range" id="pwg-words" min="3" max="8" value="4" />
+          </div>
+          <div class="form-field">
+            <label>Separator</label>
+            <select id="pwg-sep"><option value="-">Dash (-)</option><option value=".">Dot (.)</option><option value="_">Underscore (_)</option></select>
+          </div>
+          <label style="display:flex;gap:6px;align-items:center;align-self:end"><input type="checkbox" id="pwg-mem-num" checked /> Add 2-digit number</label>
+        </div>
+      </div>
+    `;
+    openModal("🎲 Cryptographic Password Generator", html, false);
+    let mem = false;
+    const regen = () => {
+      const out = document.getElementById("pwg-out");
+      const val = mem
+        ? VC.generatePassword({ memorable: true, words: Number(document.getElementById("pwg-words").value), separator: document.getElementById("pwg-sep").value, numbers: document.getElementById("pwg-mem-num").checked })
+        : VC.generatePassword({ length: Number(document.getElementById("pwg-len").value), upper: document.getElementById("pwg-upper").checked, lower: document.getElementById("pwg-lower").checked, numbers: document.getElementById("pwg-num").checked, symbols: document.getElementById("pwg-sym").checked });
+      out.value = val;
+      const sc = VC.scorePassword(val);
+      document.getElementById("pwg-meter").className = `vault-strength-fill ${sc.level}`;
+      document.getElementById("pwg-meter").style.width = `${sc.pct}%`;
+      document.getElementById("pwg-fb").textContent = `${sc.label} (~${sc.entropy} bits via crypto.getRandomValues)`;
+    };
+    document.getElementById("pwg-mode-rand").onclick = () => {
+      mem = false;
+      document.getElementById("pwg-mode-rand").classList.add("active");
+      document.getElementById("pwg-mode-mem").classList.remove("active");
+      document.getElementById("pwg-rand-opts").classList.remove("hidden");
+      document.getElementById("pwg-mem-opts").classList.add("hidden");
+      regen();
+    };
+    document.getElementById("pwg-mode-mem").onclick = () => {
+      mem = true;
+      document.getElementById("pwg-mode-mem").classList.add("active");
+      document.getElementById("pwg-mode-rand").classList.remove("active");
+      document.getElementById("pwg-mem-opts").classList.remove("hidden");
+      document.getElementById("pwg-rand-opts").classList.add("hidden");
+      regen();
+    };
+    document.getElementById("pwg-len").oninput = (e) => { document.getElementById("pwg-len-lbl").textContent = e.target.value; regen(); };
+    document.getElementById("pwg-words").oninput = (e) => { document.getElementById("pwg-words-lbl").textContent = e.target.value; regen(); };
+    ["pwg-upper", "pwg-lower", "pwg-num", "pwg-sym", "pwg-sep", "pwg-mem-num"].forEach((id) => {
+      document.getElementById(id).onchange = regen;
+    });
+    document.getElementById("pwg-regen").onclick = regen;
+    document.getElementById("pwg-copy").onclick = () => copyWithAutoClear(document.getElementById("pwg-out").value, "Generated password", true);
+    regen();
+  }
+
+  function openVaultSettingsModal() {
+    const VC = window.PulseVaultCrypto;
+    const cfg = (state.vaultStatus && state.vaultStatus.config) || {};
+    const html = `
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <form id="vs-prefs-form" class="form-grid">
+          <div class="form-field">
+            <label>Auto-Lock Timer</label>
+            <select name="auto_lock_mins">
+              ${[5, 15, 30, 60, 0].map((m) => `<option value="${m}" ${Number(cfg.auto_lock_mins ?? 15) === m ? "selected" : ""}>${m === 0 ? "Never (manual lock)" : `${m} minutes`}</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-field">
+            <label>Hint (unencrypted)</label>
+            <input name="hint" value="${esc(cfg.hint || "")}" maxlength="120" placeholder="Never write your secret here" />
+          </div>
+          <div class="form-field full" style="display:flex;justify-content:flex-end">
+            <button type="submit" class="btn btn-primary btn-sm">Save Preferences</button>
+          </div>
+        </form>
+
+        <div style="border-top:1px solid var(--border-subtle);padding-top:12px">
+          <h3 style="font-size:14px;font-weight:700;margin-bottom:8px">Change Master Passphrase / PIN (Zero-Knowledge Re-Key)</h3>
+          <form id="vs-rekey-form" class="form-grid">
+            <div class="form-field">
+              <label>New Passphrase / PIN</label>
+              <input type="password" name="secret" id="vs-new-secret" minlength="4" required autocomplete="new-password" />
+              <div class="vault-strength-bar"><div class="vault-strength-fill weak" id="vs-rekey-meter" style="width:0%"></div></div>
+              <div id="vs-rekey-fb" class="muted" style="font-size:11px;margin-top:3px"></div>
+            </div>
+            <div class="form-field">
+              <label>Confirm New Secret</label>
+              <input type="password" name="confirm" minlength="4" required autocomplete="new-password" />
+            </div>
+            <div class="form-field full" style="display:flex;justify-content:flex-end">
+              <button type="submit" class="btn btn-ghost btn-sm" id="vs-rekey-btn">🔄 Re-Encrypt Entire Vault</button>
+            </div>
+          </form>
+        </div>
+
+        <div style="border-top:1px solid var(--border-subtle);padding-top:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+          <a class="btn btn-ghost btn-sm" href="/api/vault/export-encrypted" download>⬇ Export Encrypted Backup (.json)</a>
+          <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red);border-color:rgba(255,80,0,0.4)" id="vs-reset-btn">Wipe / Reset Vault</button>
+        </div>
+      </div>
+    `;
+    openModal("⚙ Vault Settings & Security", html, true);
+
+    const ns = document.getElementById("vs-new-secret");
+    ns.oninput = () => updateStrengthUi(ns.value, "vs-rekey-meter", "vs-rekey-fb");
+    document.getElementById("vs-reset-btn").onclick = openVaultResetModal;
+
+    document.getElementById("vs-prefs-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const f = formToObj(e.target);
+        const res = await api("/api/vault/settings", { method: "PUT", body: JSON.stringify({ auto_lock_mins: Number(f.auto_lock_mins), hint: f.hint || "" }) });
+        state.vaultStatus.config = res.config;
+        vaultTouchTimer();
+        toast("Vault preferences saved.");
+        rerenderVaultCached();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+
+    document.getElementById("vs-rekey-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = formToObj(e.target);
+      if (f.secret !== f.confirm) { toast("New entries do not match.", true); return; }
+      const btn = document.getElementById("vs-rekey-btn");
+      btn.disabled = true;
+      btn.textContent = "Re-encrypting all items...";
+      try {
+        const allRes = await api("/api/vault/items?scope=all");
+        const decItems = [];
+        const decFiles = [];
+        for (const row of allRes.items || []) {
+          const payload = await VC.decryptJson(row.iv, row.ciphertext);
+          decItems.push({ id: row.id, payload });
+          if (row.has_file && row.file_id) {
+            const fRes = await api(`/api/vault/files/${row.file_id}`);
+            const bytes = await VC.decryptBytes(fRes.iv, fRes.data_ct);
+            decFiles.push({ id: row.file_id, bytes });
+          }
+        }
+        const hintVal = document.querySelector('#vs-prefs-form [name="hint"]').value || "";
+        const rk = await VC.prepareRekey(f.secret, hintVal, decItems, decFiles);
+        const res = await api("/api/vault/rekey", { method: "POST", body: JSON.stringify(rk.payload) });
+        VC.applyRekeyedKey(rk.newKey, rk.newKind);
+        state.vaultStatus.config = res.config;
+        closeModal();
+        toast(`Re-encrypted ${res.rekeyed_items} item(s) & ${res.rekeyed_files} file(s)!`);
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+        btn.disabled = false;
+        btn.textContent = "🔄 Re-Encrypt Entire Vault";
+      }
+    };
+  }
+
+  function openVaultResetModal() {
+    const html = `
+      <form id="vault-reset-form" style="display:flex;flex-direction:column;gap:12px">
+        <div class="vault-security-banner danger" style="margin-top:0">
+          <span>⚠️</span>
+          <div>Because this vault uses zero-knowledge encryption, <strong>forgotten passphrases cannot be recovered</strong>. Resetting permanently deletes all encrypted Safe &amp; Vault documents, PDFs, notes, and saved passwords.</div>
+        </div>
+        <div class="form-field">
+          <label>Type <code>DELETE_VAULT</code> to confirm permanent wipe:</label>
+          <input name="confirm" placeholder="DELETE_VAULT" required autocomplete="off" />
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost" id="vr-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" style="background:var(--red);border-color:var(--red)">Permanently Reset Vault</button>
+        </div>
+      </form>
+    `;
+    openModal("Reset Encrypted Vault", html, false);
+    document.getElementById("vr-cancel").onclick = closeModal;
+    document.getElementById("vault-reset-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = formToObj(e.target);
+      if (f.confirm !== "DELETE_VAULT") { toast("Please type DELETE_VAULT exactly.", true); return; }
+      try {
+        await api("/api/vault/reset", { method: "POST", body: JSON.stringify({ confirm: "DELETE_VAULT" }) });
+        vaultLockNow(true);
+        closeModal();
+        toast("Vault wiped cleanly.");
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
   function rerenderCalendarCached() {
     if (state.lastData.calendar) {
       document.getElementById("content").innerHTML = V.renderCalendar(state.lastData.calendar, state);
@@ -5536,6 +6318,16 @@
     "[data-cal-kind]",
     "[data-cal-preset]",
     "[data-cal-hide-empty]",
+    "[data-vault-filter]",
+    "[data-view-vault-item]",
+    "[data-edit-vault-item]",
+    "[data-del-vault-item]",
+    "[data-pw-cat]",
+    "[data-copy-pw-user]",
+    "[data-copy-pw-val]",
+    "[data-toggle-pw-reveal]",
+    "[data-edit-pw]",
+    "[data-del-pw]",
     "[data-goto-import]",
     "[data-open-importer]",
     "[data-sync-cal-feed]",
@@ -5781,6 +6573,12 @@
       else if (a === "add-disc") openDiscModal();
       else if (a === "import-udisc") openUdiscImportModal();
       else if (a === "add-cal-feed") { state.view = "calendar"; state.calTab = "feeds"; renderCurrentView(); }
+      else if (a === "add-vault-item") openVaultItemModal(null);
+      else if (a === "add-password") openPasswordModal(null);
+      else if (a === "pw-generator") openPasswordGeneratorModal();
+      else if (a === "vault-settings") openVaultSettingsModal();
+      else if (a === "vault-lock") vaultLockNow(true);
+      else if (a === "vault-reset") openVaultResetModal();
       else if (a === "add-category") openCategoryModal();
       else if (a === "add-dg-round") openDiscRoundModal();
       else if (a === "add-workout") openWorkoutModal();
@@ -6061,6 +6859,80 @@
     }
 
     // Calendar Summary actions
+    const vFilter = e.target.closest("[data-vault-filter]");
+    if (vFilter) {
+      vaultTouchTimer();
+      state.vaultFilterKind = vFilter.dataset.vaultFilter;
+      rerenderVaultCached();
+      return;
+    }
+    const vView = e.target.closest("[data-view-vault-item]");
+    if (vView) {
+      vaultTouchTimer();
+      const it = (state.vaultSafeItems || []).find((x) => Number(x.id) === Number(vView.dataset.viewVaultItem));
+      if (it) openVaultViewModal(it);
+      return;
+    }
+    const vEdit = e.target.closest("[data-edit-vault-item]");
+    if (vEdit) {
+      vaultTouchTimer();
+      const it = (state.vaultSafeItems || []).find((x) => Number(x.id) === Number(vEdit.dataset.editVaultItem));
+      if (it) openVaultItemModal(it);
+      return;
+    }
+    const vDel = e.target.closest("[data-del-vault-item]");
+    if (vDel) {
+      if (!confirm("Permanently delete this encrypted item (and any attached PDF/file) from your safe?")) return;
+      await api(`/api/vault/items/${vDel.dataset.delVaultItem}`, { method: "DELETE" });
+      toast("Deleted from safe.");
+      renderCurrentView();
+      return;
+    }
+    const pwCat = e.target.closest("[data-pw-cat]");
+    if (pwCat) {
+      vaultTouchTimer();
+      state.pwCategory = pwCat.dataset.pwCat;
+      rerenderVaultCached();
+      return;
+    }
+    const pwRev = e.target.closest("[data-toggle-pw-reveal]");
+    if (pwRev) {
+      vaultTouchTimer();
+      const id = pwRev.dataset.togglePwReveal;
+      state.pwRevealed[id] = !state.pwRevealed[id];
+      rerenderVaultCached();
+      return;
+    }
+    const pwCopyU = e.target.closest("[data-copy-pw-user]");
+    if (pwCopyU) {
+      vaultTouchTimer();
+      const it = (state.vaultPwItems || []).find((x) => Number(x.id) === Number(pwCopyU.dataset.copyPwUser));
+      if (it && it.data && it.data.username) copyWithAutoClear(it.data.username, "Username", false);
+      return;
+    }
+    const pwCopyV = e.target.closest("[data-copy-pw-val]");
+    if (pwCopyV) {
+      vaultTouchTimer();
+      const it = (state.vaultPwItems || []).find((x) => Number(x.id) === Number(pwCopyV.dataset.copyPwVal));
+      if (it && it.data && it.data.password) copyWithAutoClear(it.data.password, "Password", true);
+      return;
+    }
+    const pwEdit = e.target.closest("[data-edit-pw]");
+    if (pwEdit) {
+      vaultTouchTimer();
+      const it = (state.vaultPwItems || []).find((x) => Number(x.id) === Number(pwEdit.dataset.editPw));
+      if (it) openPasswordModal(it);
+      return;
+    }
+    const pwDel = e.target.closest("[data-del-pw]");
+    if (pwDel) {
+      if (!confirm("Permanently delete this login from your Password Manager?")) return;
+      await api(`/api/vault/items/${pwDel.dataset.delPw}`, { method: "DELETE" });
+      toast("Deleted password entry.");
+      renderCurrentView();
+      return;
+    }
+
     const calNav = e.target.closest("[data-cal-nav]");
     if (calNav) {
       const delta = Number(calNav.dataset.calNav);

@@ -1970,6 +1970,8 @@ window.PulseViews = (function () {
     ["vehicles", "Vehicles & Maintenance", "Life & Assets", "Multi-car garage, odometer, repeating maintenance & records"],
     ["schedule", "Schedule & Upkeep", "Life & Assets", "Long-term chores/renewals & one-time appointments"],
     ["notes", "Notes", "Life & Assets", "Folders, tags, account-linked notes & reminders"],
+    ["safe_vault", "Safe & Vault", "Life & Assets", "Encrypted virtual fireproof safe for PDFs, warranties, IDs & recovery notes"],
+    ["passwords", "Passwords", "Life & Assets", "Zero-knowledge local password manager & generator sharing your vault lock"],
     ["disc_golf", "Disc Golf", "Hobbies", "My Bag, flight numbers, multi-player rounds & metrics"],
     ["wellness", "Wellness", "Health", "Workouts, streaks, weight, sleep, water, steps & mood trends"],
     ["running", "Running Log", "Hobbies", "Offline Strava-style runs, GPS import (GPX/TCX), splits, PRs & shoes"],
@@ -2006,7 +2008,7 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Backups</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.21.0")} • Schema v${esc(diag.schema_version || 14)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.22.0")} • Schema v${esc(diag.schema_version || 15)}</span>
         </div>
       </div>
 
@@ -2604,7 +2606,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.21.0")} (schema v${esc(diag.schema_version || 14)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.22.0")} (schema v${esc(diag.schema_version || 15)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -6631,6 +6633,408 @@ window.PulseViews = (function () {
     return "";
   }
 
+  /* =====================================================
+   * 16. ENCRYPTED SAFE & VAULT + PASSWORD MANAGER
+   * ===================================================== */
+  const SAFE_KINDS = [
+    ["all", "All Items", "🔐"],
+    ["warranty", "Warranties & Receipts", "🧾"],
+    ["document", "Documents & PDFs", "📄"],
+    ["id_policy", "IDs & Policies", "🪪"],
+    ["secure_note", "Secure Notes", "📝"],
+    ["recovery", "Recovery Codes", "🛟"],
+  ];
+  const SAFE_KIND_META = Object.fromEntries(SAFE_KINDS.filter(([k]) => k !== "all").map(([k, l, ic]) => [k, { label: l, icon: ic }]));
+
+  const PW_CATEGORIES = [
+    ["all", "All"],
+    ["finance", "Finance & Banks"],
+    ["email", "Email & Cloud"],
+    ["shopping", "Shopping"],
+    ["school_work", "School & Work"],
+    ["social", "Social & Gaming"],
+    ["other", "Other"],
+  ];
+
+  function _fmtBytes(n) {
+    const b = Number(n || 0);
+    if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+    if (b >= 1024) return `${(b / 1024).toFixed(1)} KB`;
+    return `${b} B`;
+  }
+
+  function _daysUntil(isoDate) {
+    if (!isoDate) return null;
+    const p = String(isoDate).split("-").map(Number);
+    if (p.length !== 3 || !p[0]) return null;
+    const target = new Date(p[0], p[1] - 1, p[2]);
+    const now = new Date();
+    const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return Math.round((target - todayMid) / 86400000);
+  }
+
+  function renderVaultSecurityFooter(status, cryptoSupported = true) {
+    if (!cryptoSupported) {
+      return `<div class="vault-security-banner danger">
+        <span style="font-size:16px">⚠️</span>
+        <div><strong>Not Secured by a PIN:</strong> Web Crypto API is unavailable in this browser context. Items in Safe &amp; Vault and Passwords <strong>cannot be encrypted</strong> here. Open the app via the desktop Electron window or <code>http://127.0.0.1</code> to enable AES-256-GCM encryption.</div>
+      </div>`;
+    }
+    const cfg = status && status.config;
+    if (!cfg) {
+      return `<div class="vault-security-banner">
+        <span style="font-size:15px">ℹ️</span>
+        <div><strong>Zero-Knowledge Encryption Ready:</strong> Once you set a master passphrase (or PIN), every document, PDF, note, warranty, and password is encrypted inside your browser with <strong>AES-256-GCM + PBKDF2-SHA256 (210,000 iterations)</strong> before it ever touches SQLite. Your secret is never stored.</div>
+      </div>`;
+    }
+    if (cfg.secret_kind === "pin") {
+      return `<div class="vault-security-banner warn">
+        <span style="font-size:16px">⚠️</span>
+        <div><strong>PIN Warning:</strong> Your vault is encrypted with AES-256-GCM, <strong>but short numeric PINs are NOT strongly secure</strong> against offline brute-force if someone copies your <code>pulse_finance.db</code> file. Open <strong>Vault Settings</strong> to upgrade to a 10+ character master passphrase for strong protection. Auto-lock: <strong>${cfg.auto_lock_mins > 0 ? `${cfg.auto_lock_mins} min` : "Off"}</strong>.</div>
+      </div>`;
+    }
+    return `<div class="vault-security-banner secure">
+      <span style="font-size:16px">🛡️</span>
+      <div><strong>End-to-End Encrypted Locally:</strong> AES-256-GCM • PBKDF2-SHA256 (${Number(cfg.kdf_iterations || 210000).toLocaleString()} iterations) • Zero-knowledge storage (even titles, filenames &amp; PDFs are encrypted ciphertext in SQLite). Your passphrase lives only in RAM while unlocked (auto-lock: <strong>${cfg.auto_lock_mins > 0 ? `${cfg.auto_lock_mins} min` : "Off"}</strong>). <em>Lost passphrases cannot be recovered.</em></div>
+    </div>`;
+  }
+
+  function renderVaultLockScreen(status, state, scopeLabel) {
+    const cryptoOk = typeof window !== "undefined" && window.PulseVaultCrypto ? window.PulseVaultCrypto.isSupported() : true;
+    const initialized = Boolean(status && status.initialized);
+    const cfg = (status && status.config) || {};
+    const safeCnt = (status && status.safe_count) || 0;
+    const pwCnt = (status && status.password_count) || 0;
+    const fileCnt = (status && status.file_count) || 0;
+
+    if (!cryptoOk) {
+      return `<div class="vault-lock-card">
+        <div class="vault-lock-icon warn">⚠️</div>
+        <h2 style="font-size:20px;font-weight:800;margin-bottom:6px">${esc(scopeLabel)} — Encryption Unavailable</h2>
+        <p class="muted" style="font-size:13px">Your browser context disabled <code>window.crypto.subtle</code>, so data cannot be secured by a PIN or passphrase here. Launch via the standalone app or <code>http://127.0.0.1</code>.</p>
+      </div>${renderVaultSecurityFooter(status, false)}`;
+    }
+
+    if (!initialized) {
+      return `
+        <div class="vault-lock-card">
+          <div class="vault-lock-icon">🔐</div>
+          <h2 style="font-size:21px;font-weight:800;margin-bottom:6px">Set Up Your Encrypted Vault</h2>
+          <p class="muted" style="font-size:12.5px;margin-bottom:18px;line-height:1.5">
+            One master lock protects both <strong>Safe &amp; Vault</strong> (PDFs, warranties, IDs, secure notes) and <strong>Passwords</strong>.
+            Encrypted locally with AES-256-GCM before saving — we <strong>never</strong> store your passphrase.
+          </p>
+          <form id="vault-setup-form" style="text-align:left;display:flex;flex-direction:column;gap:11px">
+            <div class="form-field">
+              <label>Master Passphrase (recommended) or PIN (min 4 chars)</label>
+              <input type="password" name="secret" id="vault-setup-secret" placeholder="e.g. River-Lantern-Copper-42" autocomplete="new-password" required minlength="4" />
+              <div class="vault-strength-bar"><div class="vault-strength-fill weak" id="vault-setup-meter" style="width:0%"></div></div>
+              <div id="vault-setup-feedback" class="muted" style="font-size:11px;margin-top:4px">Enter a passphrase or PIN to see its strength.</div>
+            </div>
+            <div class="form-field">
+              <label>Confirm Passphrase / PIN</label>
+              <input type="password" name="confirm" placeholder="Re-enter to confirm" autocomplete="new-password" required minlength="4" />
+            </div>
+            <div class="grid g-2">
+              <div class="form-field">
+                <label>Auto-Lock After</label>
+                <select name="auto_lock_mins">
+                  <option value="5">5 minutes</option>
+                  <option value="15" selected>15 minutes</option>
+                  <option value="30">30 minutes</option>
+                  <option value="60">1 hour</option>
+                  <option value="0">Never (manual lock)</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label>Optional Hint (stored unencrypted)</label>
+                <input name="hint" placeholder="Do NOT write your secret here" maxlength="120" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;margin-top:4px">🔐 Create Encrypted Vault</button>
+          </form>
+        </div>
+        ${renderVaultSecurityFooter(status, true)}
+      `;
+    }
+
+    return `
+      <div class="vault-lock-card">
+        <div class="vault-lock-icon ${cfg.secret_kind === "pin" ? "warn" : ""}">🔒</div>
+        <h2 style="font-size:21px;font-weight:800;margin-bottom:4px">${esc(scopeLabel)} is Locked</h2>
+        <p class="muted" style="font-size:12.5px;margin-bottom:14px">
+          ${safeCnt} safe item${safeCnt === 1 ? "" : "s"} (${fileCnt} encrypted file${fileCnt === 1 ? "" : "s"}) • ${pwCnt} password${pwCnt === 1 ? "" : "s"}
+        </p>
+        <form id="vault-unlock-form" style="text-align:left;display:flex;flex-direction:column;gap:10px">
+          <div class="form-field">
+            <label>Enter ${cfg.secret_kind === "pin" ? "Vault PIN" : "Master Passphrase"}</label>
+            <input type="password" name="secret" id="vault-unlock-secret" placeholder="${cfg.secret_kind === "pin" ? "Enter your PIN" : "Enter your master passphrase"}" autocomplete="current-password" required />
+            ${cfg.hint ? `<div class="muted" style="font-size:11px;margin-top:4px">Hint: ${esc(cfg.hint)}</div>` : ""}
+          </div>
+          <div id="vault-unlock-err" class="neg" style="font-size:12px;display:none"></div>
+          <button type="submit" class="btn btn-primary" id="btn-vault-unlock" style="width:100%;justify-content:center">🔓 Unlock Vault</button>
+        </form>
+        <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;font-size:11.5px">
+          <span class="muted">Zero-knowledge encrypted</span>
+          <button type="button" class="link-btn danger" data-action="vault-reset">Forgot secret / Reset Vault</button>
+        </div>
+      </div>
+      ${renderVaultSecurityFooter(status, true)}
+    `;
+  }
+
+  function renderSafeVault(status, items, state) {
+    const cryptoOk = typeof window !== "undefined" && window.PulseVaultCrypto ? window.PulseVaultCrypto.isSupported() : true;
+    const unlocked = typeof window !== "undefined" && window.PulseVaultCrypto ? window.PulseVaultCrypto.isUnlocked() : false;
+    if (!cryptoOk || !status || !status.initialized || !unlocked) {
+      return renderVaultLockScreen(status, state, "Safe & Vault");
+    }
+
+    const filterKind = state.vaultFilterKind || "all";
+    const search = (state.vaultSearch || "").trim().toLowerCase();
+    const list = (items || []).filter((it) => {
+      if (filterKind !== "all" && it.item_kind !== filterKind) return false;
+      if (search) {
+        const d = it.data || {};
+        const blob = `${d.title || ""} ${d.merchant || ""} ${d.serial || ""} ${d.policy_num || ""} ${d.tags || ""} ${d.notes || ""} ${d.file_name || ""}`.toLowerCase();
+        if (!blob.includes(search)) return false;
+      }
+      return true;
+    });
+
+    const totalFiles = (items || []).filter((x) => x.has_file).length;
+    const totalBytes = (items || []).reduce((a, x) => a + Number(x.file_size_bytes || 0), 0);
+    let expiringSoon = 0;
+    let expired = 0;
+    (items || []).forEach((it) => {
+      const exp = it.data && it.data.expiry_date;
+      const du = _daysUntil(exp);
+      if (du !== null) {
+        if (du < 0) expired++;
+        else if (du <= 60) expiringSoon++;
+      }
+    });
+
+    const kindCounts = { all: (items || []).length };
+    (items || []).forEach((it) => { kindCounts[it.item_kind] = (kindCounts[it.item_kind] || 0) + 1; });
+
+    return `
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Items in Safe</span><span class="badge badge-green">AES-256</span></div>
+          <div class="kpi-value num">${(items || []).length}</div>
+          <div class="kpi-meta">All titles &amp; payloads encrypted</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Encrypted PDFs &amp; Files</span></div>
+          <div class="kpi-value num">${totalFiles}</div>
+          <div class="kpi-meta">${_fmtBytes(totalBytes)} original size</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Expiring Soon (≤ 60d)</span></div>
+          <div class="kpi-value num ${expiringSoon > 0 ? "warn" : ""}">${expiringSoon}</div>
+          <div class="kpi-meta">Warranties, IDs &amp; policies</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Expired</span></div>
+          <div class="kpi-value num ${expired > 0 ? "neg" : ""}">${expired}</div>
+          <div class="kpi-meta">Review renewals or archive</div>
+        </div>
+      </div>
+
+      <div class="card mb-16">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;flex:1;min-width:240px">
+            <input id="vault-search-input" value="${esc(state.vaultSearch || "")}" placeholder="Search titles, merchants, serials, tags, filenames..." style="max-width:340px" />
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="btn btn-primary btn-sm" data-action="add-vault-item">+ Add to Safe</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="vault-settings">⚙ Vault Settings</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="vault-lock">🔒 Lock</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">
+          ${SAFE_KINDS.map(([k, lbl, ic]) => `
+            <button type="button" class="btn ${filterKind === k ? "btn-primary" : "btn-ghost"} btn-sm" data-vault-filter="${k}" style="font-size:11.5px;padding:4px 10px">
+              ${ic} ${esc(lbl)} (${kindCounts[k] || 0})
+            </button>
+          `).join("")}
+        </div>
+      </div>
+
+      ${list.length
+        ? `<div class="vault-item-grid">
+            ${list.map((it) => {
+              const d = it.data || {};
+              const meta = SAFE_KIND_META[it.item_kind] || { label: it.item_kind, icon: "🔐" };
+              const du = _daysUntil(d.expiry_date);
+              let expBadge = "";
+              if (du !== null) {
+                if (du < 0) expBadge = `<span class="badge badge-red">Expired ${Math.abs(du)}d ago</span>`;
+                else if (du <= 60) expBadge = `<span class="badge badge-amber">Expires in ${du}d</span>`;
+                else expBadge = `<span class="badge badge-green">Valid • ${du}d left</span>`;
+              }
+              return `<div class="vault-item-card">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                  <div style="min-width:0">
+                    <div style="font-weight:800;font-size:14px;display:flex;align-items:center;gap:6px">
+                      <span>${meta.icon}</span>
+                      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.title || "Untitled item")}</span>
+                    </div>
+                    <div class="muted" style="font-size:11.5px">${esc(meta.label)}${d.merchant ? ` • ${esc(d.merchant)}` : ""}</div>
+                  </div>
+                  ${expBadge}
+                </div>
+                ${d.price ? `<div class="num" style="font-size:12px;color:var(--text-secondary)">Value: <strong>${money(Number(d.price) || 0)}</strong>${d.purchase_date ? ` • Bought ${esc(d.purchase_date)}` : ""}</div>` : d.purchase_date ? `<div class="muted" style="font-size:11.5px">Date: ${esc(d.purchase_date)}</div>` : ""}
+                ${d.serial || d.policy_num ? `<div class="pw-mono muted" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${d.serial ? `S/N: ${esc(d.serial)}` : ""}${d.serial && d.policy_num ? " • " : ""}${d.policy_num ? `#${esc(d.policy_num)}` : ""}</div>` : ""}
+                ${it.has_file ? `<div style="font-size:11.5px;color:var(--blue);display:flex;align-items:center;gap:5px"><span>📎</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.file_name || "Encrypted attachment")}</span><span class="muted">(${_fmtBytes(it.file_size_bytes)})</span></div>` : ""}
+                ${d.tags ? `<div style="display:flex;flex-wrap:wrap;gap:4px">${String(d.tags).split(",").map((t) => t.trim()).filter(Boolean).slice(0, 4).map((t) => `<span class="badge badge-neutral" style="font-size:10px">${esc(t)}</span>`).join("")}</div>` : ""}
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle)">
+                  <button type="button" class="link-btn" data-view-vault-item="${it.id}">Open / Decrypt →</button>
+                  <div style="display:flex;gap:8px">
+                    <button type="button" class="link-btn" data-edit-vault-item="${it.id}">Edit</button>
+                    <button type="button" class="link-btn danger" data-del-vault-item="${it.id}">Delete</button>
+                  </div>
+                </div>
+              </div>`;
+            }).join("")}
+          </div>`
+        : `<div class="card"><div class="empty-state">No safe items match your filter. Click <strong>+ Add to Safe</strong> to store encrypted PDFs, warranties, receipts, IDs, or recovery codes.</div></div>`}
+
+      ${renderVaultSecurityFooter(status, true)}
+    `;
+  }
+
+  function renderPasswords(status, items, state) {
+    const cryptoOk = typeof window !== "undefined" && window.PulseVaultCrypto ? window.PulseVaultCrypto.isSupported() : true;
+    const unlocked = typeof window !== "undefined" && window.PulseVaultCrypto ? window.PulseVaultCrypto.isUnlocked() : false;
+    if (!cryptoOk || !status || !status.initialized || !unlocked) {
+      return renderVaultLockScreen(status, state, "Passwords");
+    }
+
+    const cat = state.pwCategory || "all";
+    const search = (state.pwSearch || "").trim().toLowerCase();
+    const revealed = state.pwRevealed || {};
+
+    // Client-side security health audit (runs 100% in RAM!)
+    const pwCounts = {};
+    let weakCount = 0;
+    let twoFaCount = 0;
+    (items || []).forEach((it) => {
+      const d = it.data || {};
+      const pw = String(d.password || "");
+      if (pw) pwCounts[pw] = (pwCounts[pw] || 0) + 1;
+      const sc = window.PulseVaultCrypto ? window.PulseVaultCrypto.scorePassword(pw) : { level: "fair" };
+      if (sc.level === "weak" || sc.level === "fair") weakCount++;
+      if (d.has_2fa) twoFaCount++;
+    });
+    const reusedCount = (items || []).filter((it) => {
+      const pw = String((it.data && it.data.password) || "");
+      return pw && pwCounts[pw] > 1;
+    }).length;
+
+    const list = (items || []).filter((it) => {
+      const d = it.data || {};
+      if (cat !== "all" && (d.category || "other") !== cat) return false;
+      if (search) {
+        const blob = `${d.title || ""} ${d.url || ""} ${d.username || ""} ${d.category || ""} ${d.notes || ""}`.toLowerCase();
+        if (!blob.includes(search)) return false;
+      }
+      return true;
+    });
+
+    return `
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Saved Logins</span><span class="badge badge-green">AES-256</span></div>
+          <div class="kpi-value num">${(items || []).length}</div>
+          <div class="kpi-meta">Zero-knowledge local storage</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Weak / Fair</span></div>
+          <div class="kpi-value num ${weakCount > 0 ? "neg" : "pos"}">${weakCount}</div>
+          <div class="kpi-meta">Audited in RAM only</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Reused Passwords</span></div>
+          <div class="kpi-value num ${reusedCount > 0 ? "warn" : "pos"}">${reusedCount}</div>
+          <div class="kpi-meta">Use unique logins everywhere</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>2FA Enabled</span></div>
+          <div class="kpi-value num">${twoFaCount}</div>
+          <div class="kpi-meta">of ${(items || []).length} logins</div>
+        </div>
+      </div>
+
+      <div class="card mb-16">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+          <input id="pw-search-input" value="${esc(state.pwSearch || "")}" placeholder="Search site, username, URL, or notes..." style="max-width:340px" />
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="btn btn-ghost btn-sm" data-action="pw-generator">🎲 Generator</button>
+            <button type="button" class="btn btn-primary btn-sm" data-action="add-password">+ Add Login</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="vault-settings">⚙ Vault Settings</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="vault-lock">🔒 Lock</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">
+          ${PW_CATEGORIES.map(([k, lbl]) => `
+            <button type="button" class="btn ${cat === k ? "btn-primary" : "btn-ghost"} btn-sm" data-pw-cat="${k}" style="font-size:11.5px;padding:4px 10px">${esc(lbl)}</button>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="card">
+        ${list.length
+          ? `<div class="table-wrap"><table>
+              <thead>
+                <tr><th>Site / Service</th><th>Username / Email</th><th>Password</th><th>Health</th><th class="right">Actions</th></tr>
+              </thead>
+              <tbody>
+                ${list.map((it) => {
+                  const d = it.data || {};
+                  const pw = String(d.password || "");
+                  const isRev = Boolean(revealed[it.id]);
+                  const sc = window.PulseVaultCrypto ? window.PulseVaultCrypto.scorePassword(pw) : { level: "fair", label: "—" };
+                  const isReused = pw && pwCounts[pw] > 1;
+                  const safeUrl = d.url && /^https?:\/\//i.test(d.url) ? d.url : d.url ? `https://${d.url}` : "";
+                  return `<tr>
+                    <td>
+                      <div style="font-weight:700">${esc(d.title || "Untitled")} ${d.has_2fa ? `<span class="badge badge-green" style="font-size:9.5px;padding:1px 5px">2FA</span>` : ""}</div>
+                      ${safeUrl ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" class="muted" style="font-size:11px;text-decoration:none">${esc(d.url)}</a>` : `<span class="muted" style="font-size:11px">${esc(d.category || "other")}</span>`}
+                    </td>
+                    <td>
+                      <div style="display:flex;align-items:center;gap:6px">
+                        <span class="pw-mono" style="font-size:12px">${esc(d.username || "—")}</span>
+                        ${d.username ? `<button type="button" class="link-btn" style="font-size:11px" data-copy-pw-user="${it.id}">Copy</button>` : ""}
+                      </div>
+                    </td>
+                    <td>
+                      <div style="display:flex;align-items:center;gap:6px">
+                        <span class="pw-mono" style="font-size:12.5px">${isRev ? esc(pw) : "••••••••••••"}</span>
+                        <button type="button" class="link-btn" style="font-size:11px" data-toggle-pw-reveal="${it.id}">${isRev ? "Hide" : "Show"}</button>
+                        <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-copy-pw-val="${it.id}">Copy</button>
+                      </div>
+                    </td>
+                    <td>
+                      <span class="badge ${sc.level === "strong" || sc.level === "good" ? "badge-green" : sc.level === "fair" ? "badge-amber" : "badge-red"}" style="font-size:10px">${esc(sc.label)}</span>
+                      ${isReused ? `<span class="badge badge-amber" style="font-size:10px;margin-left:3px">Reused</span>` : ""}
+                    </td>
+                    <td class="right" style="white-space:nowrap">
+                      <button type="button" class="link-btn" data-edit-pw="${it.id}" style="margin-right:8px">Edit</button>
+                      <button type="button" class="link-btn danger" data-del-pw="${it.id}">Delete</button>
+                    </td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table></div>`
+          : `<div class="empty-state">No passwords saved yet. Click <strong>+ Add Login</strong> or try the built-in <strong>🎲 Generator</strong>.</div>`}
+      </div>
+
+      ${renderVaultSecurityFooter(status, true)}
+    `;
+  }
+
   return {
     setChartPrefs,
     renderModuleModeStrip,
@@ -6661,6 +7065,9 @@ window.PulseViews = (function () {
     renderDailyCheckin,
     renderAnalystPanel,
     renderChangelog,
+    renderSafeVault,
+    renderPasswords,
+    renderVaultSecurityFooter,
     money,
     pct,
     esc,

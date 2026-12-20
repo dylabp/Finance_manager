@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "1.22.0",
+        "date": "2026-12-19",
+        "title": "Zero-Knowledge Safe & Vault (Encrypted PDFs, Warranties, Secure Notes) & Password Manager",
+        "highlights": [
+            "Added Safe & Vault — a virtual fireproof safe encrypted client-side with native Web Crypto API (AES-256-GCM + PBKDF2-SHA256 at 210,000 iterations, random salt & per-item IV). Even titles, filenames, notes, and attached PDFs/images are stored as opaque ciphertext in SQLite.",
+            "Supports Warranties & Receipts (with purchase date, value, serial #, and expiration countdown badges), Documents & PDFs (up to 15 MB encrypted inline preview/download), IDs & Policies, Secure Notes, and Recovery Codes.",
+            "Added Passwords — a local zero-knowledge password manager sharing the exact same master lock, with client-side health audit (weak/fair & reused detection in RAM), 2FA badges, reveal/hide toggle, one-click copy with 30s clipboard auto-clear reminder, and a built-in cryptographic Password & Memorable Passphrase Generator.",
+            "Added honest bottom security banners on both pages: strong green shield when using a master passphrase, amber warning if using a short numeric PIN (explaining offline brute-force risk), and red warning if Web Crypto is unavailable.",
+            "Added Vault Settings (zero-knowledge passphrase/PIN re-keying, configurable auto-lock timer, hint, standalone encrypted .json backup export, and confirmed wipe) plus Settings → Toggle Sections support for both Safe & Vault and Passwords.",
+        ],
+    },
+    {
         "version": "1.21.0",
         "date": "2026-12-19",
         "title": "Calendar Week & Hourly Day Views, Cash Flow Overlay, Filter Presets & Monthly Rollup",

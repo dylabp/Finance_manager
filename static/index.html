@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Dylan's super awesome amazing tracker</title>
-  <link rel="stylesheet" href="/styles.css?v=1.21.0" />
+  <link rel="stylesheet" href="/styles.css?v=1.22.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -120,6 +120,14 @@
           <span class="nav-icon">✎</span>
           <span>Notes</span>
         </button>
+        <button class="nav-item" data-view="safe_vault" data-section-key="safe_vault">
+          <span class="nav-icon">🔐</span>
+          <span>Safe &amp; Vault</span>
+        </button>
+        <button class="nav-item" data-view="passwords" data-section-key="passwords">
+          <span class="nav-icon">🔑</span>
+          <span>Passwords</span>
+        </button>
 
         <div class="nav-section" data-nav-group="hobbies">Hobbies &amp; Health</div>
         <div data-section-key="disc_golf">
@@ -224,8 +232,9 @@
   <!-- Toasts -->
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="/charts.js?v=1.21.0"></script>
-  <script src="/views.js?v=1.21.0"></script>
-  <script src="/app.js?v=1.21.0"></script>
+  <script src="/vault_crypto.js?v=1.22.0"></script>
+  <script src="/charts.js?v=1.22.0"></script>
+  <script src="/views.js?v=1.22.0"></script>
+  <script src="/app.js?v=1.22.0"></script>
 </body>
 </html>
