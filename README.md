@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `Pre-Release v2.0.0.1` (`2.0.0.1-pre`, Database Schema `v17`, `49` SQLite tables — final `Beta` build before merging to `main`)
+**Current Version:** `v2.0.0` (Database Schema `v17`, `49` SQLite tables)
 
 A modern, local-first **Personal Life Hub** uniting personal finance, work schedules & PTO, taxes, school, vehicles, reminders, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, and an interactive calendar — completely customizable with **9 Themes**, **6 Layouts**, **4 Depth Modes**, and a **Custom Icon Library**.
 
@@ -117,11 +117,8 @@ You can also toggle silent **Background Autostart on Login** for **Linux KDE Pla
 
 Open the **Changelog** tab in the app to filter between **All**, **Releases**, and **Betas**.
 
-- **Pre-Release v2.0.0.1 (`2.0.0.1-pre`)** — Fixed **Settings → Sections** uncheck/auto-save flow, fixed **Settings text box focus loss** (guarded background refresh + crisp focus ring across all 9 themes), and overhauled **Settings → Categories & Auto-Rules** into Rocket Money-style cards with inline keyword rule chips, `+ Rule` input per category, and unlinked rules panel.
-- **Pre-Release v2.0.0 (`2.0.0-pre`)** — Final `Beta` pre-release before merging to `main`: expanded **Developer Mode** (entry warning modal, live 49-table DB Inspector, read-only SQL runner, important files inspector & log tail), updated **Rollback Warning** rule to **pre-1.23** commits, fixed sticky Settings nav layering under Topbar layout, and revamped `README.md`.
-- **Beta 2.0.C** — **Work Time Off** overrides, **Custom Icon Picker & `Settings → Icons`** uploader, styled Rollback Warning popup, Settings input focus fix, deeper `Simple` & `Analyst` modes.
-- **Beta 2.0.B** — 4th depth mode (**Simple**), **`Settings → Customize UI`** (disable individual modes, clutter toggles, accessibility & presets), grouped Settings sidebar with search, and nav race fix.
-- **Beta 2.0.A** — **`Settings → Themes`** (Robinhood, Apple Frosted Light/Dark, Windows Vista Aero, Midnight, Nord, Dark/Light + Custom Hex Builder) and **`Settings → Layouts`** (6 layouts incl. Simplified / Kid Mode).
+- **v2.0.0 (Release)** — Full UI overhaul promoted to `main`: **9 Themes** (Robinhood, Apple Frosted Light/Dark, Windows Vista Aero, Midnight, Nord, Dark/Light & Custom Hex Builder), **6 Layouts** (incl. Simplified / Kid Mode), **Simple Mode & Customize UI**, grouped **Settings** with search, overhauled **Categories & Auto-Rules** cards, **Work Time Off**, **Custom Icon Picker & Library**, expanded **Developer Mode** (DB Inspector & read-only SQL runner), and Settings input/checkbox click fix (`#content button[data-btn-shape]`).
+- **v2.0.A – v2.0.0.3 (Beta / Pre-Release)** — Theme Engine, Layout Engine, Simple Mode, Clutter Customizer, Time Off overrides, Custom Icons, Dev Mode Inspector, Categories card overhaul, and `data-btn-shape` focus fix.
 - **v1.23.0 (Release)** — Merged Reminders Hub, Tax Center, Lockdown Ledger, Desktop Notifications & Autostart, GitHub Updater & Auto-Backups, Daily Check-In shift time & blink override, Stride CSV Importer, Changelog filter, and Developer Mode.
 - **v1.22.x** — Zero-knowledge **Safe & Vault**, **Passwords** + importer, standalone `sample_data/`, blank DB auto-rebuild, one-click desktop shortcut helpers, and **LifeLedger** rebrand.
 - **v1.18.0 – v1.21.0** — Calendar Week/Day + Cash Flow overlay, smart BHFCU CSV cleaner, unified `Settings → Imports`, `.ics` sync, UDisc CSV, Personal Bests, and shoe wear bars.

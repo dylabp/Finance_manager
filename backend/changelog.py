@@ -2,6 +2,23 @@
 
 CHANGELOG = [
     {
+        "version": "2.0.0",
+        "date": "2026-12-20",
+        "channel": "release",
+        "title": "Release v2.0.0 — Full UI Overhaul, 9 Themes, 6 Layouts, Simple Mode, Icons, Time Off & Dev Inspector",
+        "highlights": [
+            "Promoted all v2.0 Beta & Pre-Release features (2.0.A – 2.0.0.3) to stable main release v2.0.0 (Schema v17, 49 SQLite tables).",
+            "Themes & Custom Builder: 9 presets including Robinhood OLED, Apple Frosted Light/Dark, Windows Vista Aero, Midnight Slate, Nord Calm, Obsidian Dark, Clean Light & Custom Palette with live hex color wheels, button shapes, card radius, blur, fonts, borders & density.",
+            "6 Distinct Layouts: Classic Sidebar, Simplified / Kid Mode (big app icon grid), Top Navigation Bar, Floating Bottom Dock, Compact Icon Rail, and Zen Focus Mode.",
+            "4 Global Depth Modes + Customize UI: New ultra-calm Simple mode alongside Basic, Advanced & Analyst, individual mode toggles, clutter visibility switches, font scale (90%–130%), high-contrast focus, reduce motion & 1-click presets.",
+            "Grouped Settings Sidebar with Live Search + Overhauled Rocket Money-style Categories & Auto-Rules cards with inline keyword rule chips.",
+            "Work Time Off Overrides: Request PTO, Sick, Vacation, Personal, Unpaid, or Holiday time off; Approved requests override scheduled shifts and count paid PTO.",
+            "Custom Icon Picker & Library: 112 built-in icons plus custom uploads (data/custom_icons/) assignable across Accounts, Transactions, Categories, Reminders, Goals, Subscriptions, School, Assignments & Vehicles.",
+            "Expanded Developer Mode: Entry warning popup, live 49-table SQLite Database Inspector, strictly read-only SQL Query Runner, Important Files Inspector, Server Log Viewer, Self-Check & Settings JSON.",
+            "Critical Fixes: Fixed global document.documentElement [data-btn-shape] click collision that caused Settings text boxes to lose focus on mouseup and Sections checkboxes to require two clicks; fixed sticky Settings nav under Topbar layout; updated Rollback Caution rule to pre-1.23 commits.",
+        ],
+    },
+    {
         "version": "2.0.0.1-pre",
         "date": "2026-12-20",
         "channel": "beta",

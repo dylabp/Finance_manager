@@ -106,7 +106,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to Pre-Release 2.0.0.1"],
+    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to v2.0.0"],
   };
 
   async function api(url, opts = {}) {
