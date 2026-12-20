@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "1.23.C-beta",
+        "date": "2026-12-20",
+        "title": "[BETA] Actual Shift Time in Daily Check-In, Orange Blink Reminder & README Disclaimer",
+        "highlights": [
+            "Added an unintrusive optional 'Actual Shift Time Worked' row inside Daily Check-In (start time, end time, or hours override) — leaves it blank to automatically fall back to your known scheduled shift data.",
+            "Daily Check-In sidebar button now blinks orange until today's check-in is completed OR manually muted/overridden via the '🔕 Override Blink Today' button inside the Daily Check-In tab (auto-resets tomorrow).",
+            "Added an honest personal-project & AI-assisted development disclaimer right at the top of README.md.",
+        ],
+    },
+    {
         "version": "1.23.B-beta",
         "date": "2026-12-20",
         "title": "[BETA] Full-Featured Reminders Hub & Stride Mileage / Spark CSV Importer",

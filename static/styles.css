@@ -2319,3 +2319,24 @@ html[data-mode="analyst"] .analyst-compact .card {
   background: rgba(0, 200, 5, 0.10);
   color: var(--text);
 }
+
+/* Daily Check-In orange blink until complete or overridden */
+@keyframes checkinBlinkOrange {
+  0%, 100% {
+    background: rgba(255, 136, 0, 0.10);
+    border-color: rgba(255, 136, 0, 0.45);
+    box-shadow: 0 0 0 0 rgba(255, 136, 0, 0.0);
+    color: #ffb052;
+  }
+  50% {
+    background: rgba(255, 136, 0, 0.28);
+    border-color: #ff8800;
+    box-shadow: 0 0 12px 1px rgba(255, 136, 0, 0.45);
+    color: #fff3e0;
+  }
+}
+
+.nav-item.checkin-blink {
+  border: 1px solid rgba(255, 136, 0, 0.55);
+  animation: checkinBlinkOrange 1.6s ease-in-out infinite;
+}

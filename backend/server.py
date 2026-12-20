@@ -190,6 +190,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/meta":
                     cat_rows = [dict(r) for r in conn.execute("SELECT * FROM categories ORDER BY cat_group ASC, name ASC").fetchall()]
                     cat_names = [r["name"] for r in cat_rows] or list(DEFAULT_CATEGORIES)
+                    today_s = dt.date.today().isoformat()
+                    ci_row = conn.execute("SELECT completed_at, blink_overridden FROM daily_checkins WHERE date = ?", (today_s,)).fetchone()
+                    ci_done = bool(ci_row and ci_row["completed_at"])
+                    ci_muted = bool(ci_row and ci_row["blink_overridden"])
                     self._send_json(
                         {
                             "app_version": APP_VERSION,
@@ -198,6 +202,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                             "category_objects": cat_rows,
                             "settings": get_settings(conn),
                             "has_sample_data": has_sample_data(),
+                            "checkin_needs_attention": (not ci_done) and (not ci_muted),
+                            "checkin_completed_today": ci_done,
+                            "checkin_blink_overridden": ci_muted,
                         }
                     )
                     return
@@ -1595,28 +1602,49 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/daily-checkin":
                     d = (body.get("date") or dt.date.today().isoformat())[:10]
                     completed_at = dt.datetime.now().strftime("%Y-%m-%d %H:%M") if body.get("mark_complete") else None
+                    act_start = str(body.get("actual_shift_start") or "").strip() if "actual_shift_start" in body else None
+                    act_end = str(body.get("actual_shift_end") or "").strip() if "actual_shift_end" in body else None
+                    act_hours = None
+                    if "actual_shift_hours" in body:
+                        act_hours = _to_float(body.get("actual_shift_hours")) if body.get("actual_shift_hours") not in (None, "") else None
+                    override_in = None
+                    if "blink_overridden" in body:
+                        override_in = 1 if body.get("blink_overridden") in (True, 1, "1", "true", "on") else 0
+
+                    cur_ci = conn.execute("SELECT * FROM daily_checkins WHERE date = ?", (d,)).fetchone()
+                    cur_d = dict(cur_ci) if cur_ci else {}
+                    final_start = cur_d.get("actual_shift_start", "") if act_start is None else act_start
+                    final_end = cur_d.get("actual_shift_end", "") if act_end is None else act_end
+                    final_hours = cur_d.get("actual_shift_hours") if "actual_shift_hours" not in body else act_hours
+                    final_override = int(cur_d.get("blink_overridden") or 0) if override_in is None else override_in
+                    final_refl = (body.get("reflection") if "reflection" in body else cur_d.get("reflection", "") or "").strip()
+                    final_mood = (body.get("mood_label") if "mood_label" in body else cur_d.get("mood_label", "") or "").strip()
+                    final_hl = (body.get("highlight") if "highlight" in body else cur_d.get("highlight", "") or "").strip()
+                    final_tx_r = 1 if ("tx_reviewed" in body and body.get("tx_reviewed") in (True, 1, "1", "true", "on")) else int(cur_d.get("tx_reviewed") or 0)
+                    final_bi_r = 1 if ("bills_reviewed" in body and body.get("bills_reviewed") in (True, 1, "1", "true", "on")) else int(cur_d.get("bills_reviewed") or 0)
+                    final_as_r = 1 if ("assignments_reviewed" in body and body.get("assignments_reviewed") in (True, 1, "1", "true", "on")) else int(cur_d.get("assignments_reviewed") or 0)
+
                     conn.execute(
                         """INSERT INTO daily_checkins (
                             date, reflection, mood_label, highlight, tx_reviewed, bills_reviewed,
-                            assignments_reviewed, completed_at, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
+                            assignments_reviewed, completed_at, actual_shift_start, actual_shift_end,
+                            actual_shift_hours, blink_overridden, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
                         ON CONFLICT(date) DO UPDATE SET
                             reflection=excluded.reflection,
                             mood_label=excluded.mood_label,
                             highlight=excluded.highlight,
-                            tx_reviewed=MAX(daily_checkins.tx_reviewed, excluded.tx_reviewed),
-                            bills_reviewed=MAX(daily_checkins.bills_reviewed, excluded.bills_reviewed),
-                            assignments_reviewed=MAX(daily_checkins.assignments_reviewed, excluded.assignments_reviewed),
-                            completed_at=COALESCE(excluded.completed_at, daily_checkins.completed_at)""",
+                            tx_reviewed=excluded.tx_reviewed,
+                            bills_reviewed=excluded.bills_reviewed,
+                            assignments_reviewed=excluded.assignments_reviewed,
+                            completed_at=COALESCE(excluded.completed_at, daily_checkins.completed_at),
+                            actual_shift_start=excluded.actual_shift_start,
+                            actual_shift_end=excluded.actual_shift_end,
+                            actual_shift_hours=excluded.actual_shift_hours,
+                            blink_overridden=excluded.blink_overridden""",
                         (
-                            d,
-                            (body.get("reflection") or "").strip(),
-                            (body.get("mood_label") or "").strip(),
-                            (body.get("highlight") or "").strip(),
-                            1 if body.get("tx_reviewed") in (True, 1, "1", "true", "on") else 0,
-                            1 if body.get("bills_reviewed") in (True, 1, "1", "true", "on") else 0,
-                            1 if body.get("assignments_reviewed") in (True, 1, "1", "true", "on") else 0,
-                            completed_at,
+                            d, final_refl, final_mood, final_hl, final_tx_r, final_bi_r,
+                            final_as_r, completed_at, final_start, final_end, final_hours, final_override,
                         ),
                     )
                     # Optional inline wellness upsert

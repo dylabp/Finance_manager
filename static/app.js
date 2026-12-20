@@ -98,7 +98,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger update from v1.0.0 to Beta 1.23.B"],
+    changelog: ["Changelog", () => "Every LifeLedger update from v1.0.0 to Beta 1.23.C"],
   };
 
   async function api(url, opts = {}) {
@@ -296,6 +296,10 @@
     if (V && V.setChartPrefs) V.setChartPrefs(state.meta.settings);
     const demoBadge = document.getElementById("demo-badge");
     demoBadge.classList.toggle("hidden", state.meta.settings.is_demo_active !== "true");
+    const ciNavBtn = document.querySelector('.nav-item[data-view="daily_checkin"]');
+    if (ciNavBtn) {
+      ciNavBtn.classList.toggle("checkin-blink", Boolean(state.meta && state.meta.checkin_needs_attention));
+    }
   }
 
   async function loadMeta() {
@@ -2721,7 +2725,11 @@
         fd.date = data.date;
         fd.mark_complete = markDone;
         try {
-          await api("/api/daily-checkin", { method: "POST", body: JSON.stringify(fd) });
+          const res = await api("/api/daily-checkin", { method: "POST", body: JSON.stringify(fd) });
+          if (res.checkin && res.checkin.is_today) {
+            state.meta.checkin_needs_attention = Boolean(res.checkin.needs_attention);
+            updateChrome();
+          }
           toast(markDone ? "Daily Check-In completed! Streak updated 🔥" : "Check-in progress saved");
           renderCurrentView();
         } catch (err) {
@@ -7202,6 +7210,7 @@
     "[data-cal-preset]",
     "[data-cal-hide-empty]",
     "[data-spark-odo-toggle]",
+    "[data-checkin-override]",
     "[data-rem-smart]",
     "[data-rem-src-toggle]",
     "[data-rem-toggle]",
@@ -7763,6 +7772,19 @@
       await api("/api/settings", { method: "PUT", body: JSON.stringify({ spark_odo_reminder_done_year: val }) });
       state.meta.settings.spark_odo_reminder_done_year = val;
       toast(val ? `Marked Dec 31, ${val} odometer photo recorded!` : "Odometer reminder re-enabled.");
+      renderCurrentView();
+      return;
+    }
+    const ciOvrBtn = e.target.closest("[data-checkin-override]");
+    if (ciOvrBtn) {
+      const curD = (state.lastData.daily_checkin && state.lastData.daily_checkin.date) || todayISO();
+      const nextVal = ciOvrBtn.dataset.checkinOverride === "1" ? 1 : 0;
+      const res = await api("/api/daily-checkin", { method: "POST", body: JSON.stringify({ date: curD, blink_overridden: nextVal }) });
+      if (res.checkin && res.checkin.is_today) {
+        state.meta.checkin_needs_attention = Boolean(res.checkin.needs_attention);
+        updateChrome();
+      }
+      toast(nextVal ? "Daily Check-In blink muted for today." : "Daily Check-In blink re-enabled.");
       renderCurrentView();
       return;
     }

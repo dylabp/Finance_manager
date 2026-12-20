@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.23.B-beta"
+APP_VERSION = "1.23.C-beta"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -956,6 +956,10 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 bills_reviewed INTEGER NOT NULL DEFAULT 0,
                 assignments_reviewed INTEGER NOT NULL DEFAULT 0,
                 completed_at TEXT,
+                actual_shift_start TEXT DEFAULT '',
+                actual_shift_end TEXT DEFAULT '',
+                actual_shift_hours REAL,
+                blink_overridden INTEGER NOT NULL DEFAULT 0,
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
             );
@@ -995,6 +999,15 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         disc_cols = [r["name"] for r in conn.execute("PRAGMA table_info(disc_golf_discs)").fetchall()]
         if "stability_override" not in disc_cols:
             conn.execute("ALTER TABLE disc_golf_discs ADD COLUMN stability_override TEXT DEFAULT ''")
+        ci_cols = [r["name"] for r in conn.execute("PRAGMA table_info(daily_checkins)").fetchall()]
+        if "actual_shift_start" not in ci_cols:
+            conn.execute("ALTER TABLE daily_checkins ADD COLUMN actual_shift_start TEXT DEFAULT ''")
+        if "actual_shift_end" not in ci_cols:
+            conn.execute("ALTER TABLE daily_checkins ADD COLUMN actual_shift_end TEXT DEFAULT ''")
+        if "actual_shift_hours" not in ci_cols:
+            conn.execute("ALTER TABLE daily_checkins ADD COLUMN actual_shift_hours REAL")
+        if "blink_overridden" not in ci_cols:
+            conn.execute("ALTER TABLE daily_checkins ADD COLUMN blink_overridden INTEGER NOT NULL DEFAULT 0")
 
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():

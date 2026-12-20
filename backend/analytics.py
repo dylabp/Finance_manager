@@ -4231,12 +4231,55 @@ def compute_daily_checkin(conn: sqlite3.Connection, target_date: str | None = No
         if sb["status"] in ("active", "trial") and sb["next_due_date"] <= plus3_s
     ][:6]
 
+    # Actual shift time worked (unintrusive — falls back to scheduled shift data if blank)
+    shifts_today = day_data.get("shifts_today") or []
+    sched_start = shifts_today[0].get("start_time", "") if shifts_today else ""
+    sched_end = shifts_today[-1].get("end_time", "") if shifts_today else ""
+    sched_hours = round(sum(_safe_float(s.get("hours")) for s in shifts_today), 2)
+    act_start = str((checkin or {}).get("actual_shift_start") or "").strip()
+    act_end = str((checkin or {}).get("actual_shift_end") or "").strip()
+    act_hours_raw = (checkin or {}).get("actual_shift_hours")
+    act_hours = None
+    if act_hours_raw not in (None, ""):
+        act_hours = round(_safe_float(act_hours_raw), 2)
+    elif act_start and act_end:
+        try:
+            sh1, sm1 = [int(x) for x in act_start.split(":")[:2]]
+            sh2, sm2 = [int(x) for x in act_end.split(":")[:2]]
+            diff_mins = (sh2 * 60 + sm2) - (sh1 * 60 + sm1)
+            if diff_mins < 0:
+                diff_mins += 24 * 60
+            act_hours = round(diff_mins / 60.0, 2)
+        except Exception:
+            act_hours = None
+    used_fallback = act_hours is None
+    effective_hours = sched_hours if used_fallback else act_hours
+    shift_summary = {
+        "has_scheduled": bool(shifts_today),
+        "job_name": shifts_today[0].get("job_name", "") if shifts_today else "",
+        "scheduled_start": sched_start,
+        "scheduled_end": sched_end,
+        "scheduled_hours": sched_hours,
+        "actual_start": act_start,
+        "actual_end": act_end,
+        "actual_hours": act_hours,
+        "effective_hours": effective_hours,
+        "used_fallback": used_fallback,
+    }
+
+    blink_overridden = bool(checkin and checkin.get("blink_overridden"))
+    is_completed_today = bool(checkin and checkin.get("completed_at"))
+    needs_attention = (not is_completed_today) and (not blink_overridden)
+
     return {
         "date": ds,
         "day_label": d_obj.strftime("%A, %B %d, %Y"),
         "is_today": ds == today.isoformat(),
         "checkin": checkin,
         "wellness": well,
+        "shift_summary": shift_summary,
+        "blink_overridden": blink_overridden,
+        "needs_attention": needs_attention,
         "goals": {
             "water_oz": int(_safe_float(settings.get("checkin_water_goal_oz"), 80)),
             "steps": int(_safe_float(settings.get("checkin_steps_goal"), 8000)),
@@ -4245,7 +4288,7 @@ def compute_daily_checkin(conn: sqlite3.Connection, target_date: str | None = No
         },
         "checks": checks,
         "completion_pct": comp_pct,
-        "completed_today": bool(checkin and checkin.get("completed_at")),
+        "completed_today": is_completed_today,
         "streak_days": streak,
         "history": history,
         "my_day": day_data,

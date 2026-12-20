@@ -2040,7 +2040,7 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${tab === "rules" ? "active" : ""}" data-settings-tab="rules">Rules &amp; Backups</button>
             <button type="button" class="subtab-btn ${tab === "advanced" ? "active" : ""}" data-settings-tab="advanced">Advanced &amp; Server</button>
           </div>
-          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.B-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
+          <span class="badge badge-neutral">v${esc(diag.app_version || "1.23.C-beta")} • Schema v${esc(diag.schema_version || 16)}</span>
         </div>
       </div>
 
@@ -2704,7 +2704,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.B-beta")} (schema v${esc(diag.schema_version || 16)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "1.23.C-beta")} (schema v${esc(diag.schema_version || 16)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -6231,6 +6231,11 @@ window.PulseViews = (function () {
             <input type="date" id="checkin-date-picker" value="${esc(data.date)}" class="input" style="width:auto" />
             <span class="badge badge-green">🔥 ${data.streak_days}d streak</span>
             <span class="badge ${data.completion_pct === 100 ? "badge-green" : "badge-blue"}">${data.completion_pct}% complete</span>
+            ${data.completed_today
+              ? `<span class="badge badge-green">✓ Done Today</span>`
+              : data.blink_overridden
+                ? `<button type="button" class="btn btn-ghost btn-sm" data-checkin-override="0" title="Re-enable orange sidebar blink for today">🔔 Muted — Re-enable Blink</button>`
+                : `<button type="button" class="btn btn-ghost btn-sm" data-checkin-override="1" style="border-color:rgba(255,136,0,0.5);color:#ffb052" title="Stop the orange sidebar blink for today without marking complete">🔕 Override Blink Today</button>`}
           </div>
         </div>
         <div class="progress-bar" style="height:8px;margin-bottom:12px"><div class="progress-fill" style="width:${data.completion_pct}%;background:var(--green)"></div></div>
@@ -6306,6 +6311,25 @@ window.PulseViews = (function () {
           </div>
           <div class="form-field full"><label>Highlight / Win of the Day</label><input name="highlight" value="${esc(c.highlight || "")}" placeholder="What went well today?" /></div>
           <div class="form-field full"><label>Quick Reflection / Notes</label><textarea name="reflection" rows="2" placeholder="Anything to remember for tomorrow?">${esc(c.reflection || "")}</textarea></div>
+          <div class="form-field full" style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:9px;padding:9px 12px">
+            ${(() => {
+              const ss = data.shift_summary || {};
+              const knownLbl = ss.has_scheduled
+                ? `${esc(ss.job_name || "Shift")}: ${esc(ss.scheduled_start)}–${esc(ss.scheduled_end)} (${ss.scheduled_hours}h)`
+                : "No shift scheduled today";
+              return `
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+                  <span style="font-size:11.5px;font-weight:700;color:var(--text-secondary)">Actual Shift Time Worked <span class="muted" style="font-weight:400">(optional — uses known shift data if blank)</span></span>
+                  <span class="muted" style="font-size:11px">${ss.used_fallback ? `Using: <strong>${knownLbl}</strong>` : `Override active: <strong>${ss.effective_hours}h</strong>`}</span>
+                </div>
+                <div class="grid g-3" style="gap:8px">
+                  <input type="time" name="actual_shift_start" value="${esc(ss.actual_start || "")}" title="Actual start time (optional)" />
+                  <input type="time" name="actual_shift_end" value="${esc(ss.actual_end || "")}" title="Actual end time (optional)" />
+                  <input type="number" step="0.25" min="0" max="24" name="actual_shift_hours" value="${ss.actual_hours ?? ""}" placeholder="${ss.has_scheduled ? `Hours (${ss.scheduled_hours}h sched.)` : "Actual hours (opt.)"}" />
+                </div>
+              `;
+            })()}
+          </div>
           <div class="form-field full" style="display:flex;gap:18px;flex-wrap:wrap">
             <label class="checkbox-row"><input type="checkbox" name="tx_reviewed" ${c.tx_reviewed ? "checked" : ""} /> Reviewed today's spending</label>
             <label class="checkbox-row"><input type="checkbox" name="bills_reviewed" ${c.bills_reviewed ? "checked" : ""} /> Checked due bills</label>
