@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.A-beta"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "pulse_finance.db"
@@ -1101,6 +1101,43 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             if _ic_cols and "icon" not in _ic_cols:
                 conn.execute(f"ALTER TABLE {_ic_tbl} ADD COLUMN icon TEXT DEFAULT ''")
 
+        # v2.1.A-beta: Planner module tables (Schema v18)
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS planner_blocks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                block_date TEXT NOT NULL,
+                title TEXT NOT NULL,
+                block_type TEXT NOT NULL DEFAULT 'timeblock',
+                start_time TEXT DEFAULT '',
+                end_time TEXT DEFAULT '',
+                duration_min INTEGER NOT NULL DEFAULT 60,
+                category TEXT DEFAULT 'focus',
+                color_hex TEXT DEFAULT '#00c805',
+                priority TEXT NOT NULL DEFAULT 'normal',
+                is_done INTEGER NOT NULL DEFAULT 0,
+                linked_type TEXT DEFAULT '',
+                linked_id INTEGER,
+                notes TEXT DEFAULT '',
+                is_demo INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS planner_daily (
+                note_date TEXT PRIMARY KEY,
+                theme_word TEXT DEFAULT '',
+                top1 TEXT DEFAULT '',
+                top1_done INTEGER NOT NULL DEFAULT 0,
+                top2 TEXT DEFAULT '',
+                top2_done INTEGER NOT NULL DEFAULT 0,
+                top3 TEXT DEFAULT '',
+                top3_done INTEGER NOT NULL DEFAULT 0,
+                brain_dump TEXT DEFAULT '',
+                energy_level INTEGER,
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute(
@@ -1256,6 +1293,9 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "external_events",
             "calendar_feeds",
             "work_shifts",
+            "work_time_off",
+            "planner_blocks",
+            "planner_daily",
             "assignments",
             "appointments",
             "upkeep_items",
@@ -1345,6 +1385,8 @@ BACKUP_TABLES = [
     "reminder_lists",
     "reminders",
     "work_time_off",
+    "planner_blocks",
+    "planner_daily",
 ]
 
 
@@ -1384,7 +1426,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 17,
+        "schema_version": 18,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1410,7 +1452,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "LifeLedger",
-            "schema_version": 17,
+            "schema_version": 18,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }

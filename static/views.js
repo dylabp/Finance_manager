@@ -389,6 +389,7 @@ window.PulseViews = (function () {
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <a class="btn btn-ghost btn-sm" href="/api/export/transactions.csv">⇩ Export CSV</a>
             <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-finance">⇪ Import</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="transfer-funds" style="border-color:var(--blue);color:var(--blue)">⇄ Transfer</button>
             <button class="btn btn-primary btn-sm" data-action="add-tx">+ Add Transaction</button>
           </div>
         </div>
@@ -943,6 +944,7 @@ window.PulseViews = (function () {
             <div class="num ${a.is_liability && a.balance > 0 ? "neg" : ""}" style="font-size:18px;font-weight:700">${a.is_liability ? (a.balance > 0 ? "-" : "") : ""}${money(a.balance)}</div>
             <div style="margin-top:4px;display:flex;gap:8px;justify-content:flex-end;align-items:center">
               <button type="button" class="icon-pick-btn" data-pick-icon="accounts:${a.id}" data-cur-icon="${esc(a.icon || "")}" title="Change icon">${formatIcon(a.icon, "▤")}</button>
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-transfer-from="${a.id}" title="Transfer funds between accounts">⇄ Transfer</button>
               ${a.is_liability && a.balance > 0 ? `<button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-make-payment="${a.id}">Pay</button>` : ""}
               <button class="link-btn" data-edit-acc="${a.id}">Edit</button>
               <button class="link-btn danger" data-del-acc="${a.id}">Del</button>
@@ -978,9 +980,12 @@ window.PulseViews = (function () {
         </div>
       </div>
 
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
         <h3 style="font-size:15px">Checking, Savings &amp; Deposits</h3>
-        <button class="btn btn-primary btn-sm" data-action="add-account">+ Add Account / Debt</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-ghost btn-sm" data-action="transfer-funds" style="border-color:var(--blue);color:var(--blue)">⇄ Internal Transfer</button>
+          <button class="btn btn-primary btn-sm" data-action="add-account">+ Add Account / Debt</button>
+        </div>
       </div>
       <div class="grid g-2 mb-16">
         ${cash.length ? cash.map(cardRow).join("") : `<div class="card muted">No cash or deposit accounts added yet.</div>`}
@@ -2010,6 +2015,7 @@ window.PulseViews = (function () {
     ["wellness", "Wellness", "Health", "Workouts, streaks, weight, sleep, water, steps & mood trends"],
     ["running", "Running Log", "Hobbies", "Offline Strava-style runs, GPS import (GPX/TCX), splits, PRs & shoes"],
     ["calendar", "Calendar Summary", "Footer", "Bottom sidebar button aggregating every date into one calendar"],
+    ["planner", "Planner", "Hub", "Day time-block, 7-day weekly board & agenda linked to Calendar & Reminders"],
     ["reminders", "Reminders", "Hub", "Apple Reminders / Todoist-style tasks with toggleable hub due feeds"],
   ];
 
@@ -2107,7 +2113,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "2.0.0")} • Schema v${esc(diag.schema_version || 17)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "2.1.A-beta")} • Schema v${esc(diag.schema_version || 17)}</span>
           </div>
 
       ${
@@ -3517,7 +3523,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.0.0")} (schema v${esc(diag.schema_version || 17)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.1.A-beta")} (schema v${esc(diag.schema_version || 17)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -3612,7 +3618,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "2.0.0")} • Schema v${esc(diag.schema_version || 17)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "2.1.A-beta")} • Schema v${esc(diag.schema_version || 17)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -5008,6 +5014,7 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${calTab === "day" ? "active" : ""}" data-cal-tab="day">Day</button>
             <button type="button" class="subtab-btn ${calTab === "agenda" ? "active" : ""}" data-cal-tab="agenda">Upcoming 30 Days (${agenda.length})</button>
             <button type="button" class="subtab-btn ${calTab === "feeds" ? "active" : ""}" data-cal-tab="feeds">Feeds &amp; Sync (${feeds.length})</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nav="planner" style="margin-left:6px">🗓 Open Planner →</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             ${calTab !== "feeds" ? `
@@ -8565,6 +8572,7 @@ window.PulseViews = (function () {
               </select>
               <button type="submit" class="btn btn-primary btn-sm">+ Add</button>
               <button type="button" class="btn btn-ghost btn-sm" data-action="add-reminder">Detailed…</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-nav="planner">🗓 Planner →</button>
             </form>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between">
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -8883,6 +8891,7 @@ window.PulseViews = (function () {
     { view: "my_day", label: "My Day", icon: "☀", grad: "linear-gradient(135deg,#ffb703,#fb8500)", sec: "my_day" },
     { view: "daily_checkin", label: "Check-In", icon: "✓", grad: "linear-gradient(135deg,#10b981,#047857)", sec: "daily_checkin" },
     { view: "calendar", label: "Calendar", icon: "📅", grad: "linear-gradient(135deg,#ff453a,#d70015)", sec: "calendar" },
+    { view: "planner", label: "Planner", icon: "🗓", grad: "linear-gradient(135deg,#10b981,#0284c7)", sec: "planner" },
     { view: "reminders", label: "Reminders", icon: "☑", grad: "linear-gradient(135deg,#0a84ff,#0051c7)", sec: "reminders" },
     { view: "overview", label: "Money", icon: "◈", grad: "linear-gradient(135deg,#22c55e,#15803d)" },
     { view: "transactions", label: "Spending", icon: "⇄", grad: "linear-gradient(135deg,#3b82f6,#1d4ed8)" },
@@ -8948,6 +8957,257 @@ window.PulseViews = (function () {
     return esc(ic);
   }
 
+  function renderPlanner(data, state) {
+    const mode = (state && state.mode) || "basic";
+    const pView = (state && state.plannerView) || data.view_mode || "week";
+    const stats = data.stats || {};
+    const dn = data.daily_note || {};
+    const sel = data.selected_day || { date: data.focus_date, timed: [], all_day: [] };
+    const weekDays = data.week_days || [];
+    const agendaDays = data.agenda_days || [];
+    const inbox = data.inbox || { reminders: [], assignments: [], overdue_count: 0 };
+
+    const kindBadge = (k) => {
+      const m = {
+        timeblock: "Block", focus: "Focus", routine: "Routine", task: "Task",
+        shift: "Shift", bill: "Bill", subscription: "Sub", payday: "Payday",
+        assignment: "School", reminder: "Reminder", appointment: "Appt",
+        upkeep: "Upkeep", wellness: "Workout", running: "Run", disc_golf: "Disc Golf", external: "Synced",
+      };
+      return m[k] || k;
+    };
+
+    const renderItemCard = (it, compact = false) => {
+      const canToggle = it.source === "planner" || it.source === "reminder";
+      const timeTxt = it.start_time ? `${esc(it.start_time)}${it.end_time ? "–" + esc(it.end_time) : ""}` : "";
+      return `<div class="planner-item ${it.is_done ? "is-done" : ""}" style="border-left-color:${esc(it.color || "#00c805")}">
+        <div class="planner-item-top">
+          ${canToggle ? `<input type="checkbox" ${it.is_done ? "checked" : ""} data-planner-toggle="${it.source}:${it.id}" style="width:14px;height:14px;accent-color:var(--green);margin-top:1px;flex-shrink:0;cursor:pointer" />` : `<span style="width:7px;height:7px;border-radius:50%;background:${esc(it.color || "#3b82f6")};margin-top:5px;flex-shrink:0"></span>`}
+          <span class="planner-item-title">${esc(it.title)}</span>
+          ${it.source === "planner" ? `<button type="button" class="link-btn danger" data-del-planner-block="${it.id}" style="font-size:11px;padding:0 2px" title="Delete block">×</button>` : ""}
+        </div>
+        <div class="planner-item-meta">
+          ${timeTxt ? `<span><strong>${timeTxt}</strong></span>` : ""}
+          <span>${esc(kindBadge(it.kind))}</span>
+          ${it.amount ? `<span class="${it.kind === "payday" || it.kind === "shift" ? "pos" : "neg"}">${money(it.amount)}</span>` : ""}
+          ${!compact && it.nav && it.source !== "planner" ? `<button type="button" class="link-btn" data-nav="${esc(it.nav)}" style="font-size:10px;padding:0">Open →</button>` : ""}
+        </div>
+      </div>`;
+    };
+
+    const hours = [];
+    for (let h = 6; h <= 22; h++) hours.push(h);
+    const fmtHour = (h) => (h === 12 ? "12 PM" : h > 12 ? `${h - 12} PM` : `${h} AM`);
+    const itemHour = (st) => {
+      if (!st || !st.includes(":")) return null;
+      const hh = parseInt(st.split(":")[0], 10);
+      return Number.isFinite(hh) ? hh : null;
+    };
+
+    const dayViewHtml = `
+      <div class="grid g-main-side" style="gap:16px;align-items:start">
+        <div class="card">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">🗓 ${esc(sel.weekday || "")} ${esc(sel.month_short || "")} ${esc(sel.day_num || "")} <span class="muted" style="font-weight:500;font-size:12px">(${esc(sel.date || "")})</span></div>
+              <div class="card-subtitle">Click any hour slot to drop in a custom focus block or task • Live-linked to Calendar, Reminders &amp; Shifts</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" data-planner-add-date="${esc(sel.date)}">+ Add Block</button>
+          </div>
+          ${sel.all_day && sel.all_day.length ? `
+            <div style="margin-bottom:12px">
+              <div class="muted" style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px">All-Day / Due Today (${sel.all_day.length})</div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:7px">
+                ${sel.all_day.map((it) => renderItemCard(it)).join("")}
+              </div>
+            </div>
+          ` : ""}
+          <div class="planner-timeline">
+            ${hours.map((h) => {
+              const hhStr = String(h).padStart(2, "0") + ":00";
+              const slotItems = (sel.timed || []).filter((it) => {
+                const ih = itemHour(it.start_time);
+                return ih === h || (h === 6 && ih !== null && ih < 6) || (h === 22 && ih !== null && ih > 22);
+              });
+              return `<div class="planner-hour-row">
+                <div class="planner-hour-lbl">${fmtHour(h)}</div>
+                <div class="planner-hour-slot" data-planner-slot="${esc(sel.date)}|${hhStr}" title="Click to add a block at ${fmtHour(h)}">
+                  ${slotItems.length ? slotItems.map((it) => renderItemCard(it)).join("") : `<span class="muted" style="font-size:10.5px;opacity:0.42">+ ${fmtHour(h)}</span>`}
+                </div>
+              </div>`;
+            }).join("")}
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="card">
+            <div class="card-header" style="margin-bottom:10px">
+              <div>
+                <div class="card-title">🎯 Daily Focus &amp; Top 3</div>
+                <div class="card-subtitle">Set your intention for ${esc(sel.date)}</div>
+              </div>
+            </div>
+            <form id="planner-daily-form" style="display:flex;flex-direction:column;gap:9px">
+              <input type="hidden" name="note_date" value="${esc(sel.date)}" />
+              <div class="form-field">
+                <label>Daily Theme / Word</label>
+                <input type="text" name="theme_word" placeholder="e.g. Deep focus, Catch up, Rest..." value="${esc(dn.theme_word || "")}" />
+              </div>
+              <div class="planner-top3-row">
+                <input type="checkbox" name="top1_done" ${dn.top1_done ? "checked" : ""} />
+                <input type="text" name="top1" placeholder="#1 Priority for today..." value="${esc(dn.top1 || "")}" />
+              </div>
+              <div class="planner-top3-row">
+                <input type="checkbox" name="top2_done" ${dn.top2_done ? "checked" : ""} />
+                <input type="text" name="top2" placeholder="#2 Priority..." value="${esc(dn.top2 || "")}" />
+              </div>
+              <div class="planner-top3-row">
+                <input type="checkbox" name="top3_done" ${dn.top3_done ? "checked" : ""} />
+                <input type="text" name="top3" placeholder="#3 Priority..." value="${esc(dn.top3 || "")}" />
+              </div>
+              ${mode === "advanced" || mode === "analyst" ? `
+                <div class="form-field">
+                  <label>Brain Dump / Notes</label>
+                  <textarea name="brain_dump" rows="3" placeholder="Quick thoughts, errands, or follow-ups...">${esc(dn.brain_dump || "")}</textarea>
+                </div>
+              ` : ""}
+              <button type="submit" class="btn btn-primary btn-sm" style="align-self:flex-end">Save Focus Sheet</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header" style="margin-bottom:8px">
+              <div>
+                <div class="card-title">📥 Unscheduled / Overdue Inbox</div>
+                <div class="card-subtitle">${inbox.reminders.length} reminders • ${inbox.assignments.length} assignments</div>
+              </div>
+              ${inbox.overdue_count ? `<span class="badge badge-red">${inbox.overdue_count} overdue</span>` : ""}
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;max-height:280px;overflow-y:auto">
+              ${inbox.reminders.map((r) => `
+                <div class="list-row" style="padding:7px 9px;background:var(--surface-2);border-radius:8px">
+                  <div style="min-width:0;flex:1">
+                    <div style="font-weight:600;font-size:12px">${esc(r.title)}</div>
+                    <div class="muted" style="font-size:10.5px">${r.is_overdue ? `<span class="neg">Overdue ${esc(r.due_date)}</span>` : r.due_date ? esc(r.due_date) : "Undated"} • ${esc(r.list_name || "Inbox")}</div>
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:10.5px" data-plan-inbox="${esc(r.title)}" data-plan-kind="reminder" data-plan-id="${r.id}" data-plan-date="${esc(sel.date)}">Plan →</button>
+                </div>
+              `).join("")}
+              ${inbox.assignments.slice(0, 8).map((a) => `
+                <div class="list-row" style="padding:7px 9px;background:var(--surface-2);border-radius:8px">
+                  <div style="min-width:0;flex:1">
+                    <div style="font-weight:600;font-size:12px">${esc(a.title)}</div>
+                    <div class="muted" style="font-size:10.5px">${a.is_overdue ? `<span class="neg">Overdue ${esc(a.due_date)}</span>` : `Due ${esc(a.due_date || "TBD")}`} • ${esc(a.course || "School")}</div>
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:10.5px" data-plan-inbox="${esc(a.title)}" data-plan-kind="assignment" data-plan-id="${a.id}" data-plan-date="${esc(sel.date)}">Plan →</button>
+                </div>
+              `).join("")}
+              ${!inbox.reminders.length && !inbox.assignments.length ? `<div class="muted" style="font-size:12px">Inbox is clear — everything is scheduled!</div>` : ""}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const weekViewHtml = `
+      <div class="planner-week-grid mb-16">
+        ${weekDays.map((d) => {
+          const allItems = [...(d.timed || []), ...(d.all_day || [])];
+          return `<div class="planner-day-col ${d.is_today ? "is-today" : ""} ${d.is_selected ? "is-selected" : ""}">
+            <div class="planner-day-hdr" data-planner-focus="${esc(d.date)}" title="Open day planner for ${esc(d.date)}">
+              <div>
+                <div class="pd-day">${esc(d.weekday)} ${esc(d.month_short)}</div>
+                <div class="pd-num">${d.day_num}</div>
+              </div>
+              <div style="text-align:right">
+                <div class="muted" style="font-size:10px">${d.total_items} items</div>
+                ${d.total_hours > 0 ? `<div style="font-size:10px;font-weight:700;color:var(--green)">${d.total_hours}h</div>` : ""}
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;flex:1">
+              ${allItems.length ? allItems.map((it) => renderItemCard(it, true)).join("") : `<div class="muted" style="font-size:11px;font-style:italic;padding:8px 2px">Free day</div>`}
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" style="width:100%;font-size:11px;padding:4px 8px" data-planner-add-date="${esc(d.date)}">+ Block</button>
+          </div>`;
+        }).join("")}
+      </div>
+    `;
+
+    const agendaViewHtml = `
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">14-Day Unified Agenda</div>
+            <div class="card-subtitle">Every scheduled block, shift, bill, reminder, assignment, workout &amp; synced event</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" data-planner-add-date="${esc(sel.date)}">+ Add Block</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          ${agendaDays.map((d) => {
+            const allItems = [...(d.timed || []), ...(d.all_day || [])];
+            if (!allItems.length && !d.is_today) return "";
+            return `<div style="border-bottom:1px solid var(--border-subtle);padding-bottom:10px">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                <button type="button" class="link-btn" data-planner-focus="${esc(d.date)}" style="font-size:13px;font-weight:700;color:${d.is_today ? "var(--green)" : "var(--text)"}">${esc(d.weekday)}, ${esc(d.month_short)} ${d.day_num}${d.is_today ? " • Today" : ""}</button>
+                <span class="muted" style="font-size:11px">${allItems.length} item(s)${d.bills_due > 0 ? ` • ${money(d.bills_due)} bills` : ""}</span>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:7px">
+                ${allItems.length ? allItems.map((it) => renderItemCard(it)).join("") : `<span class="muted" style="font-size:12px">Nothing planned yet.</span>`}
+              </div>
+            </div>`;
+          }).join("")}
+        </div>
+      </div>
+    `;
+
+    return `
+      <div class="card mb-16">
+        <div class="card-header" style="margin-bottom:0;flex-wrap:wrap;gap:10px">
+          <div class="subtabs">
+            <button type="button" class="subtab-btn ${pView === "day" ? "active" : ""}" data-planner-view="day">Day Timeline</button>
+            <button type="button" class="subtab-btn ${pView === "week" ? "active" : ""}" data-planner-view="week">Weekly Board</button>
+            <button type="button" class="subtab-btn ${pView === "agenda" ? "active" : ""}" data-planner-view="agenda">14-Day Agenda</button>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" data-planner-nav="-1">‹ Prev</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-planner-nav="0">Today</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-planner-nav="1">Next ›</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nav="calendar">📅 Calendar</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nav="reminders">☑ Reminders</button>
+            <button type="button" class="btn btn-primary btn-sm" data-action="add-planner-block">+ Time Block</button>
+          </div>
+        </div>
+      </div>
+
+      ${mode !== "simple" ? `
+        <div class="grid g-4 mb-16">
+          <div class="kpi-card">
+            <div class="kpi-label">Week Range</div>
+            <div class="kpi-value" style="font-size:18px">${esc((data.week_start || "").slice(5))} → ${esc((data.week_end || "").slice(5))}</div>
+            <div class="kpi-meta">${stats.week_blocks || 0} custom blocks planned</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Planned Focus Hours</div>
+            <div class="kpi-value pos num">${stats.week_focus_hours || 0}h</div>
+            <div class="kpi-meta">Shift hours: ${stats.week_shift_hours || 0}h (${stats.focus_ratio_pct || 0}% focus)</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Bills &amp; Subs Due</div>
+            <div class="kpi-value ${(stats.week_bills_due || 0) > 0 ? "neg" : ""} num">${money(stats.week_bills_due || 0)}</div>
+            <div class="kpi-meta">Overdue inbox: ${inbox.overdue_count || 0} item(s)</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">${mode === "analyst" ? "Peak Load / Completion" : "Completion Rate"}</div>
+            <div class="kpi-value num">${stats.week_completion_pct || 0}%</div>
+            <div class="kpi-meta">${stats.week_done || 0}/${stats.week_actionable || 0} done${mode === "analyst" ? ` • Peak: ${esc(stats.peak_day || "—")}` : ""}</div>
+          </div>
+        </div>
+      ` : ""}
+
+      ${pView === "day" ? dayViewHtml : pView === "agenda" ? agendaViewHtml : weekViewHtml}
+    `;
+  }
+
   return {
     BUILTIN_ICONS,
     formatIcon,
@@ -8975,6 +9235,7 @@ window.PulseViews = (function () {
     renderAssignments,
     renderWorkSchedule,
     renderCalendar,
+    renderPlanner,
     renderDiscGolf,
     renderWellness,
     renderRunning,

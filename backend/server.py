@@ -30,6 +30,7 @@ from .analytics import (
     compute_my_day,
     compute_notes,
     compute_paystub_analytics,
+    compute_planner,
     compute_reminders,
     compute_running,
     compute_schedule,
@@ -465,6 +466,16 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/calendar":
                     self._send_json(compute_calendar(conn, year=_to_int(qs.get("year")), month=_to_int(qs.get("month"))))
+                    return
+
+                if path == "/api/planner":
+                    self._send_json(
+                        compute_planner(
+                            conn,
+                            target_date_str=qs.get("date") or None,
+                            view_mode=(qs.get("view") or "week").lower(),
+                        )
+                    )
                     return
 
                 if path == "/api/backups":
@@ -1243,6 +1254,134 @@ class PulseHandler(BaseHTTPRequestHandler):
                     snapshot_account_balance(conn, cur.lastrowid, bal)
                     conn.commit()
                     self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/transfers":
+                    from_id = _to_int(body.get("from_account_id"))
+                    to_id = _to_int(body.get("to_account_id"))
+                    amt = round(abs(_to_float(body.get("amount"))), 2)
+                    if not from_id or not to_id:
+                        self._send_error("Select both a source and destination account.")
+                        return
+                    if from_id == to_id:
+                        self._send_error("Source and destination accounts must be different.")
+                        return
+                    if amt <= 0:
+                        self._send_error("Transfer amount must be greater than $0.00.")
+                        return
+                    f_row = conn.execute("SELECT * FROM accounts WHERE id = ?", (from_id,)).fetchone()
+                    t_row = conn.execute("SELECT * FROM accounts WHERE id = ?", (to_id,)).fetchone()
+                    if not f_row or not t_row:
+                        self._send_error("One of the selected accounts was not found.", 404)
+                        return
+                    tx_date = body.get("date") or dt.date.today().isoformat()
+                    desc = (body.get("description") or f"Transfer: {f_row['name']} → {t_row['name']}").strip()
+                    notes = (body.get("notes") or "").strip()
+                    _adjust_account_balance(conn, from_id, "expense", amt, +1)
+                    _adjust_account_balance(conn, to_id, "income", amt, +1)
+                    new_from = float(conn.execute("SELECT balance FROM accounts WHERE id = ?", (from_id,)).fetchone()["balance"])
+                    new_to = float(conn.execute("SELECT balance FROM accounts WHERE id = ?", (to_id,)).fetchone()["balance"])
+                    snapshot_account_balance(conn, from_id, new_from, tx_date)
+                    snapshot_account_balance(conn, to_id, new_to, tx_date)
+                    cur = conn.execute(
+                        """INSERT INTO transactions (
+                            date, account_id, to_account_id, description, merchant, category,
+                            type, amount, source, status, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, 'Transfer', 'transfer', ?, 'transfer', 'cleared', ?, 0)""",
+                        (tx_date, from_id, to_id, desc, f"{f_row['name']} → {t_row['name']}", amt, notes),
+                    )
+                    conn.commit()
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "id": cur.lastrowid,
+                            "from_balance": round(new_from, 2),
+                            "to_balance": round(new_to, 2),
+                            "from_name": f_row["name"],
+                            "to_name": t_row["name"],
+                            "amount": amt,
+                        },
+                        201,
+                    )
+                    return
+
+                if path == "/api/planner/blocks":
+                    title = (body.get("title") or "").strip()
+                    if not title:
+                        self._send_error("Block title is required.")
+                        return
+                    bdate = (body.get("block_date") or dt.date.today().isoformat()).strip()
+                    st = (body.get("start_time") or "").strip()
+                    et = (body.get("end_time") or "").strip()
+                    dur = max(5, _to_int(body.get("duration_min"), 60) or 60)
+                    cur = conn.execute(
+                        """INSERT INTO planner_blocks (
+                            block_date, title, block_type, start_time, end_time, duration_min,
+                            category, color_hex, priority, is_done, linked_type, linked_id, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            bdate,
+                            title,
+                            (body.get("block_type") or "timeblock").strip(),
+                            st,
+                            et,
+                            dur,
+                            (body.get("category") or "focus").strip(),
+                            (body.get("color_hex") or "#00c805").strip(),
+                            (body.get("priority") or "normal").strip(),
+                            1 if body.get("is_done") else 0,
+                            (body.get("linked_type") or "").strip(),
+                            _to_int(body.get("linked_id")),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid}, 201)
+                    return
+
+                m_ptog = re.fullmatch(r"/api/planner/blocks/(\d+)/toggle", path)
+                if m_ptog:
+                    bid = int(m_ptog.group(1))
+                    row = conn.execute("SELECT is_done FROM planner_blocks WHERE id = ?", (bid,)).fetchone()
+                    if not row:
+                        self._send_error("Planner block not found", 404)
+                        return
+                    nxt = 0 if row["is_done"] else 1
+                    conn.execute("UPDATE planner_blocks SET is_done = ? WHERE id = ?", (nxt, bid))
+                    conn.commit()
+                    self._send_json({"ok": True, "is_done": bool(nxt)})
+                    return
+
+                if path == "/api/planner/daily":
+                    nd = (body.get("note_date") or dt.date.today().isoformat()).strip()
+                    conn.execute(
+                        """INSERT INTO planner_daily (
+                            note_date, theme_word, top1, top1_done, top2, top2_done, top3, top3_done,
+                            brain_dump, energy_level, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+                        ON CONFLICT(note_date) DO UPDATE SET
+                            theme_word=excluded.theme_word,
+                            top1=excluded.top1, top1_done=excluded.top1_done,
+                            top2=excluded.top2, top2_done=excluded.top2_done,
+                            top3=excluded.top3, top3_done=excluded.top3_done,
+                            brain_dump=excluded.brain_dump,
+                            energy_level=excluded.energy_level,
+                            updated_at=datetime('now')""",
+                        (
+                            nd,
+                            (body.get("theme_word") or "").strip(),
+                            (body.get("top1") or "").strip(),
+                            1 if body.get("top1_done") else 0,
+                            (body.get("top2") or "").strip(),
+                            1 if body.get("top2_done") else 0,
+                            (body.get("top3") or "").strip(),
+                            1 if body.get("top3_done") else 0,
+                            (body.get("brain_dump") or "").strip(),
+                            _to_int(body.get("energy_level")),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "note_date": nd})
                     return
 
                 if path == "/api/transactions":
@@ -3535,6 +3674,70 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                m_pb = re.fullmatch(r"/api/planner/blocks/(\d+)", path)
+                if m_pb:
+                    bid = int(m_pb.group(1))
+                    row = conn.execute("SELECT * FROM planner_blocks WHERE id = ?", (bid,)).fetchone()
+                    if not row:
+                        self._send_error("Planner block not found", 404)
+                        return
+                    cur_b = dict(row)
+                    conn.execute(
+                        """UPDATE planner_blocks SET
+                            block_date=?, title=?, block_type=?, start_time=?, end_time=?,
+                            duration_min=?, category=?, color_hex=?, priority=?, is_done=?, notes=?
+                        WHERE id=?""",
+                        (
+                            (body.get("block_date") or cur_b["block_date"]).strip(),
+                            (body.get("title") or cur_b["title"]).strip(),
+                            (body.get("block_type") or cur_b["block_type"]).strip(),
+                            (body.get("start_time") if "start_time" in body else cur_b["start_time"]) or "",
+                            (body.get("end_time") if "end_time" in body else cur_b["end_time"]) or "",
+                            max(5, _to_int(body.get("duration_min"), cur_b["duration_min"]) or 60),
+                            (body.get("category") or cur_b["category"]).strip(),
+                            (body.get("color_hex") or cur_b["color_hex"]).strip(),
+                            (body.get("priority") or cur_b["priority"]).strip(),
+                            1 if (body.get("is_done") if "is_done" in body else cur_b["is_done"]) in (True, 1, "1", "true", "on") else 0,
+                            (body.get("notes") if "notes" in body else cur_b["notes"]) or "",
+                            bid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                if path == "/api/planner/daily":
+                    nd = (body.get("note_date") or dt.date.today().isoformat()).strip()
+                    conn.execute(
+                        """INSERT INTO planner_daily (
+                            note_date, theme_word, top1, top1_done, top2, top2_done, top3, top3_done,
+                            brain_dump, energy_level, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+                        ON CONFLICT(note_date) DO UPDATE SET
+                            theme_word=excluded.theme_word,
+                            top1=excluded.top1, top1_done=excluded.top1_done,
+                            top2=excluded.top2, top2_done=excluded.top2_done,
+                            top3=excluded.top3, top3_done=excluded.top3_done,
+                            brain_dump=excluded.brain_dump,
+                            energy_level=excluded.energy_level,
+                            updated_at=datetime('now')""",
+                        (
+                            nd,
+                            (body.get("theme_word") or "").strip(),
+                            (body.get("top1") or "").strip(),
+                            1 if body.get("top1_done") else 0,
+                            (body.get("top2") or "").strip(),
+                            1 if body.get("top2_done") else 0,
+                            (body.get("top3") or "").strip(),
+                            1 if body.get("top3_done") else 0,
+                            (body.get("brain_dump") or "").strip(),
+                            _to_int(body.get("energy_level")),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "note_date": nd})
+                    return
+
                 m = re.fullmatch(r"/api/calendar/feeds/(\d+)", path)
                 if m:
                     fid = int(m.group(1))
@@ -3998,6 +4201,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/disc-golf/rounds/(\d+)", "disc_golf_rounds"),
                     (r"/api/personal-bests/(\d+)", "personal_best_overrides"),
                     (r"/api/calendar/feeds/(\d+)", "calendar_feeds"),
+                    (r"/api/planner/blocks/(\d+)", "planner_blocks"),
                     (r"/api/vault/items/(\d+)", "vault_items"),
                     (r"/api/reminders/(\d+)", "reminders"),
                     (r"/api/reminder-lists/(\d+)", "reminder_lists"),
@@ -4039,6 +4243,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                             row = conn.execute(f"SELECT synced_transaction_id FROM {table} WHERE id = ?", (rid,)).fetchone()
                             if row and row["synced_transaction_id"]:
                                 conn.execute("DELETE FROM transactions WHERE id = ?", (row["synced_transaction_id"],))
+                        if table == "transactions":
+                            trow = conn.execute("SELECT type, account_id, to_account_id, amount FROM transactions WHERE id = ?", (rid,)).fetchone()
+                            if trow and trow["type"] == "transfer" and trow["account_id"] and trow["to_account_id"]:
+                                _adjust_account_balance(conn, trow["account_id"], "expense", float(trow["amount"] or 0), -1)
+                                _adjust_account_balance(conn, trow["to_account_id"], "income", float(trow["amount"] or 0), -1)
                         conn.execute(f"DELETE FROM {table} WHERE id = ?", (rid,))
                         conn.commit()
                         self._send_json({"ok": True})

@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "2.1.A-beta",
+        "date": "2026-12-21",
+        "channel": "beta",
+        "title": "[BETA] Planner Module, 5 Start-Fresh Presets, Collapsible/Slide-Out Sidebar & Dedicated Account Transfers",
+        "highlights": [
+            "New Planner Module (Schema v18, 51 SQLite tables): unified Day Time-Block Planner (6 AM–10 PM visual grid), 7-Day Weekly Planner Board, and 14-Day Agenda — live-linked to Calendar, Reminders, Assignments, Work Shifts, Bills/Subs, Upkeep, Appointments, Workouts & Running.",
+            "Custom Planner Time Blocks & Daily Focus: add color-coded focus blocks, routines, or tasks, set your Daily Intention + Top 3 Priorities + Brain Dump, and pull overdue/unscheduled reminders or assignments straight into a time block.",
+            "Start Fresh Presets: choose from 5 starter configurations when starting fresh — Blank Clean Slate, Finance Only, College Student, Gig Driver & Hustler, or Minimalist / Easy Mode (auto-configures visible sections, layout & depth mode).",
+            "Collapsible Sidebar Headers & Slide-In/Out Sidebar: click any sidebar section header to collapse/expand its links (saved across restarts), and click the topbar menu toggle (or press Ctrl+B) to smoothly slide the entire sidebar in and out on desktop and mobile.",
+            "Dedicated Internal Transfers Between Accounts: added atomic POST /api/transfers endpoint (properly updates both balances, handles asset→asset and asset→debt transfers, excludes transfers from spending/income metrics, and reverses both balances on delete) plus dedicated '⇄ Transfer' buttons on Accounts, Transactions, and individual account cards.",
+        ],
+    },
+    {
         "version": "2.0.0",
         "date": "2026-12-20",
         "channel": "release",
