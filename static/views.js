@@ -2128,7 +2128,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "2.5.0-alpha")} • Schema v${esc(diag.schema_version || 19)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "2.5.4")} • Schema v${esc(diag.schema_version || 19)}</span>
           </div>
 
       ${
@@ -4088,7 +4088,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.5.0-alpha")} (schema v${esc(diag.schema_version || 19)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.5.4")} (schema v${esc(diag.schema_version || 19)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -4183,7 +4183,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "2.5.0-alpha")} • Schema v${esc(diag.schema_version || 19)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "2.5.4")} • Schema v${esc(diag.schema_version || 19)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -10117,7 +10117,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "2.5.0-alpha";
+    const appVer = meta.app_version || "2.5.4";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
