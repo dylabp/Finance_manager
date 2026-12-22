@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `v2.1.0` (Database Schema `v19`, `53` SQLite tables)
+**Current Version:** `v2.1.1` (Database Schema `v19`, `53` SQLite tables)
 
 A modern, local-first **Personal Life Hub** uniting personal finance, work schedules & PTO, taxes, school, vehicles, reminders, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, and an interactive calendar — completely customizable with **9 Themes**, **6 Layouts**, **4 Depth Modes**, and a **Custom Icon Library**.
 
@@ -118,6 +118,7 @@ You can also toggle silent **Background Autostart on Login** for **Linux KDE Pla
 
 Open the **Changelog** tab in the app to filter between **All**, **Releases**, and **Betas**.
 
+- **v2.1.1 (Release)** — Added a built-in **Help & Guide** page right below Settings with searchable, beginner-friendly setup instructions (Garmin, all importers, Linux/Windows install, taskbar pinning, backups, updates, security & shortcuts) and 1-click jump buttons.
 - **v2.1.0 (Release)** — Added **Planner** module (Day Timeline, 7-Day Board, 14-Day Agenda linked to Calendar & Reminders), Apple Health-style **Medications** system (daily/PRN/one-time, refills & adherence analytics), **Sidebar Colors & Custom Labels** + collapsible headers + `Ctrl+B` slide-out toggle, dedicated **Internal Account Transfers** (`POST /api/transfers`), **5 Start-Fresh Presets**, **GitHub Sync Updater for ZIP installs** (1-click Connect + Direct Cloud Update), and **KDE Plasma / Windows taskbar pinning & icon fixes**.
 - **v2.0.0 (Release)** — Full UI overhaul promoted to `main`: **9 Themes** (Robinhood, Apple Frosted Light/Dark, Windows Vista Aero, Midnight, Nord, Dark/Light & Custom Hex Builder), **6 Layouts** (incl. Simplified / Kid Mode), **Simple Mode & Customize UI**, grouped **Settings** with search, overhauled **Categories & Auto-Rules** cards, **Work Time Off**, **Custom Icon Picker & Library**, expanded **Developer Mode** (DB Inspector & read-only SQL runner), and Settings input/checkbox click fix (`#content button[data-btn-shape]`).
 - **v2.0.A – v2.0.0.3 (Beta / Pre-Release)** — Theme Engine, Layout Engine, Simple Mode, Clutter Customizer, Time Off overrides, Custom Icons, Dev Mode Inspector, Categories card overhaul, and `data-btn-shape` focus fix.

@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "2.1.1",
+        "date": "2026-12-21",
+        "channel": "release",
+        "title": "Release v2.1.1 — Built-In Help & Guide / About Page",
+        "highlights": [
+            "Added a new Help & Guide page right below Settings & Rules in the sidebar (and in Simple Mode Home Apps) so you never need to leave the app to read README.md.",
+            "Includes searchable, beginner-friendly step-by-step cards covering First-Time Setup (Windows & Linux), Desktop Shortcuts & Taskbar Pinning (KDE Plasma / Catppuccin / Windows), Garmin Connect Auto-Sync, All Importers (BHFCU CSV, GPX/TCX/FIT, UDisc, Stride/Spark, .ics Calendars, Passwords), Notifications & Background Autostart, Backups & Cloud Sync, Safe Updating (GitHub Connect & Direct Cloud Update), Security/Vault, and Keyboard Shortcuts.",
+            "Every guide card includes 1-click jump buttons straight to the relevant Settings tab, importer, or tool.",
+        ],
+    },
+    {
         "version": "2.1.0",
         "date": "2026-12-21",
         "channel": "release",

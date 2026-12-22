@@ -2115,7 +2115,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "2.1.0")} • Schema v${esc(diag.schema_version || 19)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "2.1.1")} • Schema v${esc(diag.schema_version || 19)}</span>
           </div>
 
       ${
@@ -3592,7 +3592,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.1.0")} (schema v${esc(diag.schema_version || 19)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.1.1")} (schema v${esc(diag.schema_version || 19)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -3687,7 +3687,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "2.1.0")} • Schema v${esc(diag.schema_version || 19)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "2.1.1")} • Schema v${esc(diag.schema_version || 19)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8982,6 +8982,7 @@ window.PulseViews = (function () {
     { view: "running", label: "Running", icon: "🏃", grad: "linear-gradient(135deg,#fc4c02,#c23b00)", sec: "running" },
     { view: "settings", label: "Themes", icon: "🎨", grad: "linear-gradient(135deg,#a855f7,#7e22ce)", settingsTab: "themes" },
     { view: "settings", label: "Settings", icon: "⚙", grad: "linear-gradient(135deg,#6b7280,#374151)", settingsTab: "general" },
+    { view: "help", label: "Help", icon: "❓", grad: "linear-gradient(135deg,#0ea5e9,#0369a1)" },
   ];
 
   function renderSimpleLauncher(state, disabledSet) {
@@ -9309,6 +9310,7 @@ window.PulseViews = (function () {
     { key: "medications", icon: "💊", defaultLabel: "Medications", group: "Hobbies & Health" },
     { key: "tree:running", icon: "🏃", defaultLabel: "Running Log", group: "Hobbies & Health" },
     { key: "settings", icon: "⚙", defaultLabel: "Settings & Rules", group: "System" },
+    { key: "help", icon: "?", defaultLabel: "Help & Guide", group: "System" },
     { key: "changelog", icon: "≡", defaultLabel: "Changelog", group: "System" },
   ];
 
@@ -9610,6 +9612,195 @@ window.PulseViews = (function () {
     `;
   }
 
+  function renderHelp(state) {
+    const meta = (state && state.meta) || {};
+    const appVer = meta.app_version || "2.1.1";
+    const q = ((state && state.helpSearch) || "").trim();
+    const cards = [
+      {
+        id: "start",
+        title: "🚀 Getting Started & First-Time Setup",
+        tags: "install download start fresh linux windows cachyos kde plasma python electron run.sh run.bat preset",
+        steps: [
+          `<strong>How it works:</strong> LifeLedger runs <strong>100% locally on your computer</strong> — there is no cloud account, no subscription, and no internet required. Everything saves in one private database file: <span class="help-code">data/pulse_finance.db</span>.`,
+          `<strong>Start Fresh Presets:</strong> Click <strong>Start fresh</strong> at the bottom of the left sidebar anytime to clear the sample demo data and pick one of 5 presets: <em>Blank Clean Slate</em>, <em>Finance Only</em>, <em>College Student</em>, <em>Gig Driver &amp; Hustler</em>, or <em>Minimalist / Easy Mode</em>.`,
+          `<strong>Installing on Windows:</strong> Install <strong>Python 3.12+</strong> from python.org (check <em>&ldquo;Add python.exe to PATH&rdquo;</em>), unzip <span class="help-code">lifeledger-portable.zip</span> somewhere permanent, then double-click <span class="help-code">run.bat</span>.`,
+          `<strong>Installing on Linux (CachyOS / Arch / Ubuntu):</strong> Make sure <span class="help-code">python3</span> is installed, unzip the folder, run <span class="help-code">chmod +x run.sh install-shortcut.sh</span> once in a terminal, then run <span class="help-code">./run.sh</span>. If Electron is installed it opens as its own desktop app window.`,
+        ],
+        actions: [
+          `<button type="button" class="btn btn-primary btn-sm" data-help-settings="general">⚙ Open General Settings</button>`,
+          `<button type="button" class="btn btn-ghost btn-sm" data-help-settings="sections">🗂 Show / Hide Sections</button>`,
+        ],
+      },
+      {
+        id: "shortcuts",
+        title: "📌 Desktop Shortcuts & Taskbar Pinning",
+        tags: "shortcut pin taskbar dock icon logo catppuccin wayland kde plasma windows blank",
+        steps: [
+          `<strong>Fastest way:</strong> Open <strong>Settings → System → Advanced &amp; Server</strong> and click <strong>Create Desktop Shortcut</strong>. Or before first launch, run <span class="help-code">Create Shortcut (Linux KDE Plasma).sh</span> or double-click <span class="help-code">Create Shortcut (Windows).bat</span>.`,
+          `<strong>Linux / KDE Plasma (Catppuccin &amp; all icon themes):</strong> LifeLedger installs its icons into your standard <span class="help-code">~/.local/share/icons/hicolor/</span> folder and refreshes KDE's menu cache automatically so the icon never goes blank when closed.`,
+          `<strong>If you pinned an old blank icon:</strong> Right-click → <strong>Unpin</strong> the old blank icon, re-run the shortcut creator once, launch <strong>LifeLedger</strong> from your app menu, then right-click → <strong>Pin to Task Manager</strong>.`,
+          `<strong>Windows:</strong> The shortcut creator adds LifeLedger to both your Desktop and Start Menu so taskbar pinning keeps the proper window icon.`,
+        ],
+        actions: [
+          `<button type="button" class="btn btn-primary btn-sm" data-help-settings="advanced">🛠 Open Advanced &amp; Shortcuts</button>`,
+        ],
+      },
+      {
+        id: "garmin",
+        title: "⌚ Garmin Connect Setup (Auto-Sync Runs & Wellness)",
+        tags: "garmin connect watch running wellness sync mfa 2fa windows linux python setup-garmin auto",
+        steps: [
+          `<strong>One-time helper (optional):</strong> Garmin auto-sync uses a small Python library (<span class="help-code">garminconnect</span>) that isn't bundled by default so LifeLedger stays zero-dependency. Run <span class="help-code">setup-garmin.bat</span> (Windows) or <span class="help-code">setup-garmin.sh</span> (Linux) inside your LifeLedger folder once.`,
+          `<strong>Connect in Settings:</strong> Go to <strong>Settings → Finance &amp; Tools → Integrations</strong>, enter your Garmin Connect email &amp; password (stored locally on your PC), and click <strong>Test / Sync Now</strong>. If you use 2FA/MFA, enter the code when prompted.`,
+          `<strong>Daily Auto-Sync:</strong> Toggle <strong>Auto-sync Garmin Connect once per day</strong> on. You can also choose whether to pull daily steps &amp; sleep into <strong>Wellness</strong> alongside runs.`,
+          `<strong>Prefer no password / offline?</strong> Export any <strong>.GPX</strong>, <strong>.TCX</strong>, or <strong>.FIT</strong> file from Garmin Connect or Strava and drop it into <strong>Settings → Imports → Running Log</strong>!`,
+        ],
+        actions: [
+          `<button type="button" class="btn btn-primary btn-sm" data-help-settings="integrations">🔗 Open Garmin Integrations</button>`,
+          `<button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-running">⇪ Import GPX / TCX File</button>`,
+        ],
+      },
+      {
+        id: "imports",
+        title: "⇪ All Imports Guide (Banks, Disc Golf, Spark & More)",
+        tags: "import csv ofx json bank bhfcu credit union statement merchant cleaner udisc stride spark calendar ics icloud google passwords bitwarden chrome",
+        steps: [
+          `<strong>Bank &amp; Credit Union CSV / OFX / JSON:</strong> Open <strong>Settings → Imports → Finance</strong>. The importer auto-detects header rows (great for BHFCU/credit union exports with extra top lines!), cleans messy names like <span class="help-code">1234-WALMART-01</span> into readable merchants, lets you pick which account it belongs to, and skips duplicates automatically.`,
+          `<strong>Category Auto-Rules:</strong> After importing, visit <strong>Settings → Categories</strong> to add keyword chips (like <span class="help-code">costco</span> or <span class="help-code">spotify</span>) right inside each category card so future imports auto-tag themselves.`,
+          `<strong>Running Log (GPS):</strong> Import <span class="help-code">.gpx</span>, <span class="help-code">.tcx</span>, or <span class="help-code">.fit</span> files with full-width maps, elevation &amp; splits.`,
+          `<strong>Disc Golf (UDisc CSV):</strong> Export your scorecards from UDisc and import directly — creates rounds &amp; multi-player scores automatically.`,
+          `<strong>Stride Mileage / Spark Earnings CSV:</strong> Import Stride drive CSVs (auto-grouped by Mon–Sun week into Walmart Spark) or ONE Pay / gig earnings CSVs.`,
+          `<strong>Calendar Feeds (iCloud / Google / .ics):</strong> Paste any public/secret <span class="help-code">.ics</span> calendar URL (in Apple iCloud or Google Calendar Settings → Secret address in iCal format) inside <strong>Calendar → Feeds &amp; Sync</strong>.`,
+          `<strong>Passwords CSV:</strong> Import from Chrome, Bitwarden, Apple Passwords, or 1Password right inside the <strong>Passwords</strong> page (encrypted client-side with your vault lock).`,
+        ],
+        actions: [
+          `<button type="button" class="btn btn-primary btn-sm" data-help-settings="imports">⇪ Open All Imports</button>`,
+          `<button type="button" class="btn btn-ghost btn-sm" data-help-settings="categories">🏷 Categories &amp; Auto-Rules</button>`,
+          `<button type="button" class="btn btn-ghost btn-sm" data-nav="passwords">🔑 Passwords</button>`,
+          `<button type="button" class="btn btn-ghost btn-sm" data-nav="calendar">📅 Calendar Feeds</button>`,
+        ],
+      },
+      {
+        id: "integrations",
+        title: "🔔 Notifications, Background Mode & Stock Prices",
+        tags: "notifications push alert autostart background login yahoo stock crypto price quiet hours",
+        steps: [
+          `<strong>Daily Stock &amp; Crypto Prices:</strong> Turn on <strong>Auto-fetch stock/crypto prices once/day</strong> inside <strong>Settings → Taxes &amp; Work</strong> (uses free public Yahoo Finance data — no API key needed!).`,
+          `<strong>Desktop Push Notifications:</strong> Go to <strong>Settings → Finance &amp; Tools → Notifications</strong> to turn on alerts for bills/subscriptions due, assignments, reminders, Daily Check-In, Spark Dec 31 odometer photo, and vehicle maintenance — complete with quiet hours.`,
+          `<strong>Run Silently in Background at Login:</strong> Inside Notifications settings, toggle <strong>Background Autostart</strong> on for Linux KDE Plasma or Windows so alerts &amp; auto-backups run even before you open the window. You can also launch manually with <span class="help-code">python3 app.py --no-browser</span>.`,
+        ],
+        actions: [
+          `<button type="button" class="btn btn-primary btn-sm" data-help-settings="notifications">🔔 Open Notifications</button>`,
+          `<button type="button" class="btn btn-ghost btn-sm" data-help-settings="income">↗ Stock &amp; Tax Settings</button>`,
+        ],
+      },
+      {
+        id: "backups",
+        title: "💾 Backups, Cloud Sync & Moving to a New PC",
+        tags: "backup export json restore cloud google drive dropbox onedrive sample_data delete reset blank",
+        steps: [
+          `<strong>Save to Cloud (Manual):</strong> Click <strong>⇩ Export Backup (.json)</strong> at the bottom of the sidebar anytime and save that single file to Google Drive, OneDrive, Dropbox, or a USB drive. Restore it on any Linux or Windows PC from <strong>Settings → Security &amp; Data → Backups</strong>.`,
+          `<strong>Automatic Scheduled Backups:</strong> Inside <strong>Settings → Backups</strong>, enable auto-backups (every 6h to weekly), choose how many snapshots to keep, or point them at a cloud-synced folder!`,
+          `<strong>If <span class="help-code">data/</span> is ever deleted:</strong> LifeLedger automatically rebuilds a fresh blank template database on next launch — nothing crashes.`,
+          `<strong>Remove Sample Data Forever:</strong> Once you're using your own data, you can permanently delete the <span class="help-code">sample_data/</span> folder in <strong>Settings → Advanced &amp; Server</strong>.`,
+        ],
+        actions: [
+          `<button type="button" class="btn btn-primary btn-sm" data-help-settings="backups">💾 Open Backups</button>`,
+          `<a class="btn btn-ghost btn-sm" href="/api/export/backup.json">⇩ Export Backup Now</a>`,
+        ],
+      },
+      {
+        id: "updates",
+        title: "🔄 How to Update Safely (GitHub, ZIP Installs & Rollbacks)",
+        tags: "update github sync beta main rollback zip legacy connect archive",
+        steps: [
+          `<strong>Downloaded from a ZIP?</strong> You no longer need to re-clone! Open <strong>Settings → System → Updates</strong> and choose either:<br/>• <strong>1-Click Connect to GitHub</strong> (auto-protects <span class="help-code">data/</span> and unlocks branch switching + commit rollback forever), <em>or</em><br/>• <strong>Direct Cloud Update</strong> (downloads the latest <span class="help-code">main</span> or <span class="help-code">Beta</span> straight from GitHub — works even without Git installed!).`,
+          `<strong>main vs Beta:</strong> <strong>main</strong> is the tested stable release. <strong>Beta</strong> has early new features and may occasionally change or have minor bugs — switch back anytime!`,
+          `<strong>Legacy Drop-In ZIP Updater:</strong> Prefer downloading <span class="help-code">lifeledger-portable.zip</span> manually from GitHub Releases? Just drag and drop it inside <strong>Settings → Updates</strong> — it automatically skips <span class="help-code">data/</span>, <span class="help-code">*.db</span>, and <span class="help-code">*.log</span>.`,
+          `<strong>Rollback Caution:</strong> Rolling back to any <strong>pre-1.23 commit</strong> may make the built-in updater unstable and require dropping in a newer ZIP to recover. Your <span class="help-code">data/</span> folder always stays safe.`,
+        ],
+        actions: [
+          `<button type="button" class="btn btn-primary btn-sm" data-help-settings="updates">🔄 Open Updates</button>`,
+          `<button type="button" class="btn btn-ghost btn-sm" data-nav="changelog">≡ View Changelog</button>`,
+        ],
+      },
+      {
+        id: "security",
+        title: "🔐 Security, Safe & Vault, Passwords & Lockdown Ledger",
+        tags: "security encrypt vault safe password manager lockdown ledger pin passphrase aes-256 zero knowledge",
+        steps: [
+          `<strong>100% Local Privacy:</strong> Your transactions, notes, health logs, medications, and files never leave your computer unless you explicitly enable an external sync (like Garmin, Yahoo stock prices, or .ics calendars).`,
+          `<strong>Zero-Knowledge Encryption:</strong> <strong>Safe &amp; Vault</strong>, <strong>Passwords</strong>, and <strong>Lockdown Ledger</strong> encrypt data right in your browser using <span class="help-code">AES-256-GCM</span> + <span class="help-code">PBKDF2-SHA256</span>. Your passphrase never touches the disk.`,
+          `<strong>Golden Rule:</strong> Because there is no remote server or &ldquo;forgot password&rdquo; reset, <strong>write your passphrase somewhere safe offline</strong>. Forgotten passphrases cannot be recovered.`,
+        ],
+        actions: [
+          `<button type="button" class="btn btn-primary btn-sm" data-help-settings="vault">🔐 Safe &amp; Vault Settings</button>`,
+          `<button type="button" class="btn btn-ghost btn-sm" data-help-settings="lockdown">🛡 Lockdown Ledger</button>`,
+        ],
+      },
+      {
+        id: "tips",
+        title: "⌨ Customization, Depth Modes & Keyboard Shortcuts",
+        tags: "theme layout simple basic advanced analyst mode customize sidebar color rename icon ctrl+b f12 ctrl+r shortcut",
+        steps: [
+          `<strong>4 Depth Modes (top bar):</strong> Switch anytime between <strong>Simple</strong> (calm, large buttons), <strong>Basic</strong> (everyday clean view), <strong>Advanced</strong> (extra fields &amp; controls), and <strong>Analyst</strong> (deep stats &amp; charts). Hide unused modes inside <strong>Settings → Customize UI</strong>.`,
+          `<strong>Make It Yours:</strong> Pick from <strong>9 Themes</strong> (Robinhood, Apple Frosted, Windows Vista Aero, Dark/Light &amp; Custom Hex), <strong>6 Layouts</strong> (including Simplified / Kid Mode), <strong>Sidebar Colors &amp; Custom Names</strong>, and upload custom <strong>Icons</strong>.`,
+          `<strong>Handy Shortcuts:</strong> <span class="help-code">Ctrl+B</span> slides the sidebar in/out • Click any sidebar header to collapse/expand it • <span class="help-code">Ctrl+R</span> / <span class="help-code">F5</span> reloads • <span class="help-code">F12</span> opens DevTools.`,
+          `<strong>Internal Transfers:</strong> Use the dedicated <strong>⇄ Transfer</strong> button on Accounts &amp; Transactions so moving money between checking/savings/cards never inflates spending or income!`,
+        ],
+        actions: [
+          `<button type="button" class="btn btn-primary btn-sm" data-help-settings="themes">🎨 Themes</button>`,
+          `<button type="button" class="btn btn-ghost btn-sm" data-help-settings="layouts">🧩 Layouts</button>`,
+          `<button type="button" class="btn btn-ghost btn-sm" data-help-settings="sidebar_style">🎨 Sidebar Colors</button>`,
+          `<button type="button" class="btn btn-ghost btn-sm" data-help-settings="developer">🧪 Developer Mode</button>`,
+        ],
+      },
+    ];
+
+    return `
+      <div class="help-hero">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap">
+          <div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <h2 style="font-size:21px;font-weight:800;letter-spacing:-0.02em">LifeLedger — Help, Setup &amp; About</h2>
+              <span class="badge badge-green">v${esc(appVer)}</span>
+              <span class="badge badge-neutral">Schema v19 • 53 tables</span>
+            </div>
+            <p class="muted" style="font-size:12.8px;margin-top:4px;max-width:740px">
+              Everything important from the README — right inside the app, in plain English. Use the jump buttons on each card to configure Garmin, imports, shortcuts, backups, and updates without digging through files.
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" data-help-settings="imports">⇪ Imports</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-help-settings="integrations">⌚ Garmin</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-help-settings="updates">🔄 Updates</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nav="changelog">≡ Changelog</button>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <input type="search" id="help-search" placeholder="Search guides (e.g. garmin, csv, windows, taskbar, backup, vault, transfer)…" value="${esc(q)}" style="flex:1;min-width:240px;max-width:520px" autocomplete="off" />
+          <span class="muted" id="help-count" style="font-size:12px">${cards.length} guides</span>
+        </div>
+        <div class="muted" style="font-size:11.5px;border-top:1px solid var(--border-subtle);padding-top:9px">
+          <strong>Disclaimer:</strong> Personal project built for fun and personal use for myself and friends. Artificial intelligence was used during development. Local-only SQLite • Zero external Python/npm dependencies • Repo: <code>github.com/dylabp/Finance_Manager</code>
+        </div>
+      </div>
+
+      <div class="help-grid" id="help-grid">
+        ${cards.map((c) => `
+          <div class="help-card" data-help-card data-help-hay="${esc((c.title + " " + c.tags + " " + c.steps.join(" ")).toLowerCase())}">
+            <h3>${c.title}</h3>
+            <ol class="help-steps">
+              ${c.steps.map((s) => `<li>${s}</li>`).join("")}
+            </ol>
+            <div class="help-actions">${c.actions.join("")}</div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
+
   return {
     BUILTIN_ICONS,
     SIDEBAR_ITEMS_META,
@@ -9640,6 +9831,7 @@ window.PulseViews = (function () {
     renderCalendar,
     renderPlanner,
     renderMedications,
+    renderHelp,
     renderDiscGolf,
     renderWellness,
     renderRunning,

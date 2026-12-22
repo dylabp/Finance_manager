@@ -24,6 +24,7 @@
     scheduleTab: "upkeep",
     settingsTab: "general",
     settingsSearch: "",
+    helpSearch: "",
     devModeAcknowledged: false,
     devDbTable: "accounts",
     changelogFilter: "all",
@@ -100,6 +101,7 @@
     taxes: ["Tax Estimator", () => "In-depth 2026 federal, self-employment & state tax estimate"],
     tax_center: ["Tax Center", () => "One-stop filing hub for W-2, Spark 1099-NEC, School 1098-T, Investments & Deductions"],
     settings: ["Settings & Rules", () => "Cloud JSON backup, goals, budgets, tax profile & auto-rules"],
+    help: ["Help & Guide", () => "Setup guides, Garmin, imports, shortcuts, backups & about LifeLedger"],
     notes: ["Notes", () => "Simple notes with folders, tags & linked accounts"],
     safe_vault: ["Safe & Vault", () => "Zero-knowledge encrypted virtual safe for PDFs, warranties, IDs & recovery notes"],
     passwords: ["Passwords", () => "Zero-knowledge local password manager & generator sharing your vault lock"],
@@ -112,7 +114,7 @@
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to v2.1.0"],
+    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to v2.1.1"],
   };
 
   async function api(url, opts = {}) {
@@ -825,6 +827,9 @@
         state.lastData.daily_checkin = data;
         content.innerHTML = V.renderDailyCheckin(data, state);
         requestAnimationFrame(() => wireDailyCheckinUI(data));
+      } else if (state.view === "help") {
+        content.innerHTML = V.renderHelp(state);
+        bindHelpEvents();
       } else if (state.view === "changelog") {
         const data = await api("/api/changelog");
         state.lastData.changelog = data;
@@ -8489,6 +8494,53 @@
         toast(err.message, true);
       }
     };
+  }
+
+  function bindHelpEvents() {
+    const inp = document.getElementById("help-search");
+    const cnt = document.getElementById("help-count");
+    const apply = () => {
+      const q = (state.helpSearch || "").trim().toLowerCase();
+      let shown = 0;
+      document.querySelectorAll("[data-help-card]").forEach((card) => {
+        const ok = !q || (card.dataset.helpHay || "").includes(q);
+        card.classList.toggle("hidden", !ok);
+        if (ok) shown++;
+      });
+      if (cnt) cnt.textContent = q ? `${shown} matching guide${shown === 1 ? "" : "s"}` : `${shown} guides`;
+    };
+    if (inp) {
+      inp.oninput = () => {
+        state.helpSearch = inp.value;
+        apply();
+      };
+      apply();
+    }
+    document.querySelectorAll("[data-help-settings]").forEach((btn) => {
+      btn.onclick = () => {
+        state.view = "settings";
+        state.settingsTab = btn.dataset.helpSettings || "general";
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-help-card] [data-nav], .help-hero [data-nav]").forEach((btn) => {
+      btn.onclick = () => {
+        state.view = btn.dataset.nav;
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-help-card] [data-goto-import]").forEach((btn) => {
+      btn.onclick = async () => {
+        const targetId = btn.dataset.gotoImport;
+        state.view = "settings";
+        state.settingsTab = "imports";
+        await renderCurrentView();
+        requestAnimationFrame(() => {
+          const el = document.getElementById(targetId);
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+      };
+    });
   }
 
   function bindMedicationsEvents() {
