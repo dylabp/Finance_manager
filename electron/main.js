@@ -91,8 +91,12 @@ function startBackendIfNeeded() {
       env: { ...process.env, PULSE_NO_BROWSER: "1", PULSE_DESKTOP_APP: "1" },
     }
   );
-  serverProc.on("exit", () => {
+  serverProc.on("exit", (code) => {
     serverProc = null;
+    if (!isQuitting && code === 0 && mainWindow && !mainWindow.isDestroyed()) {
+      isQuitting = true;
+      app.quit();
+    }
   });
   serverProc.on("error", (err) => {
     if (!isQuitting) {

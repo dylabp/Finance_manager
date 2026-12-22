@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "2.3.B-alpha",
+        "date": "2026-12-22",
+        "channel": "beta",
+        "title": "[ALPHA-CROSSPLAT] Encrypted Cloud Backups (Max 3), Admin Sync Limits (1–2 GB), Full App Shutdown & Startup Update Pop-Up",
+        "highlights": [
+            "Added Encrypted Cloud Backups inside Settings → Sync & Cloud (E2EE): upload up to 3 opaque AES-256-GCM backups (customizable by server admin), optionally replace oldest, restore with automatic local pre-sync backup, and delete individual backups.",
+            "Added Admin Server Storage & Sync Limits controls (requires Life_Ledger_Server v0.2+): customize per-user quota (1–2 GB presets), max sync revisions (auto-prunes oldest first), max cloud backups per user, and max single HTTP upload size.",
+            "Added Developer Mode Full Shutdown button (POST /api/system/shutdown) to cleanly stop the LifeLedger desktop window, local backend, and server process without affecting Life_Ledger_Server or your data.",
+            "Added Startup Update Available pop-up checking your active branch (main, Beta, or ALPHA-CROSSPLAT) asynchronously on launch, with Go to Updates, Skip This Version, Remind Me Later, and a toggle in Settings → Updates.",
+            "Raised local sync relay limit to 256 MB (matching Life_Ledger_Server v0.2).",
+        ],
+    },
+    {
         "version": "2.3.A-alpha",
         "date": "2026-12-21",
         "channel": "beta",

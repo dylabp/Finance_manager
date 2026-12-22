@@ -816,6 +816,37 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": passed == len(checks), "passed": passed, "total": len(checks), "app_version": APP_VERSION, "checks": checks})
                     return
 
+                if path == "/api/updates/check-startup":
+                    try:
+                        s_cur = get_settings(conn)
+                        if s_cur.get("update_popup_enabled", "true") == "false":
+                            self._send_json({"has_update": False, "reason": "disabled"})
+                            return
+                        gs = get_git_status(fetch=True, limit=5)
+                        if not gs.get("is_git_repo") or gs.get("is_appimage") or gs.get("detached"):
+                            self._send_json({"has_update": False, "reason": "not_git_branch"})
+                            return
+                        br = gs.get("branch") or "main"
+                        binfo = (gs.get("branches") or {}).get(br) or {}
+                        behind = int(binfo.get("behind") or 0)
+                        tip_sha = str(binfo.get("tip_short") or "")
+                        dismissed = str(s_cur.get("dismissed_update_sha") or "")
+                        has_upd = behind > 0 and bool(tip_sha) and tip_sha != dismissed
+                        self._send_json({
+                            "has_update": has_upd,
+                            "branch": br,
+                            "behind": behind,
+                            "current_short": gs.get("head_short") or "",
+                            "tip_short": tip_sha,
+                            "tip_subject": binfo.get("tip_subject") or "",
+                            "tip_date": binfo.get("tip_date") or "",
+                            "is_beta": bool(gs.get("is_beta")),
+                            "is_alpha": bool(gs.get("is_alpha")),
+                        })
+                    except Exception as exc:
+                        self._send_json({"has_update": False, "error": str(exc)})
+                    return
+
                 if path == "/api/sync/config":
                     self._send_json(get_sync_config())
                     return
@@ -956,6 +987,23 @@ class PulseHandler(BaseHTTPRequestHandler):
                         os._exit(0)
 
                     threading.Thread(target=_do_restart, daemon=True).start()
+                    return
+
+                if path == "/api/system/shutdown":
+                    import os, threading
+                    self._send_json({"ok": True, "shutting_down": True, "message": "LifeLedger is shutting down completely."})
+
+                    def _do_shutdown() -> None:
+                        import time
+                        time.sleep(0.35)
+                        try:
+                            self.server.shutdown()
+                            self.server.server_close()
+                        except Exception:
+                            pass
+                        os._exit(0)
+
+                    threading.Thread(target=_do_shutdown, daemon=True).start()
                     return
 
                 if path == "/api/data/clear":

@@ -2116,7 +2116,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "2.3.A-alpha")} • Schema v${esc(diag.schema_version || 19)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "2.3.B-alpha")} • Schema v${esc(diag.schema_version || 19)}</span>
           </div>
 
       ${
@@ -2680,10 +2680,13 @@ window.PulseViews = (function () {
             const hasKeystore = Boolean(sy.keystoreExists);
             const isAdmin = signedIn && ((me && me.role === "admin") || cfg.user_role === "admin");
             const revisions = sy.revisions || [];
+            const backups = sy.backups || [];
+            const maxBackups = sy.maxBackups != null ? Number(sy.maxBackups) : 3;
             const devices = sy.devices || [];
             const admOv = sy.adminOverview || null;
             const admUsers = sy.adminUsers || [];
             const admAudit = sy.adminAudit || [];
+            const admCfg = sy.adminSettings || null;
             const pendingUsers = admUsers.filter((u) => u.status === "pending");
             const fmtBytes = (b) => {
               const n = Number(b || 0);
@@ -2874,6 +2877,34 @@ window.PulseViews = (function () {
 
         ${signedIn ? `
         <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">Encrypted Cloud Backups (${backups.length} / ${esc(maxBackups)})</div>
+              <div class="card-subtitle">Manual point-in-time AES-256-GCM snapshots stored separately from sync history (server limit: max ${esc(maxBackups)})</div>
+            </div>
+          </div>
+          <form id="sync-backup-upload-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+            <input name="label" placeholder="Optional label (e.g. Pre-Tax Season)" style="flex:1;min-width:200px;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--text)" ${!unlocked ? "disabled" : ""} />
+            <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="replace_oldest" /> Replace oldest if full</label>
+            <button type="submit" class="btn btn-primary btn-sm" ${(!unlocked || maxBackups === 0) ? "disabled" : ""}>⇧ Upload Cloud Backup</button>
+          </form>
+          ${backups.length ? `<div class="table-wrap" style="max-height:200px;overflow:auto"><table>
+            <thead><tr><th>Label</th><th>Created</th><th class="right">Size</th><th class="right">Actions</th></tr></thead>
+            <tbody>
+              ${backups.map((b) => `<tr>
+                <td><strong>${esc(b.label || `Backup #${b.id}`)}</strong></td>
+                <td class="muted num" style="font-size:11px">${esc((b.created_at || "").replace("T", " "))}</td>
+                <td class="right num">${fmtBytes(b.size_bytes)}</td>
+                <td class="right" style="white-space:nowrap">
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px;margin-right:6px" data-sync-restore-backup="${esc(b.id)}" ${!unlocked ? "disabled" : ""}>Restore</button>
+                  <button type="button" class="link-btn danger" data-sync-delete-backup="${esc(b.id)}">Delete</button>
+                </td>
+              </tr>`).join("")}
+            </tbody>
+          </table></div>` : `<div class="empty-state" style="padding:14px">No cloud backups uploaded yet. Upload up to ${esc(maxBackups)} encrypted backup(s) anytime.</div>`}
+        </div>
+
+        <div class="card mb-16">
           <div class="card-header">
             <div>
               <div class="card-title">Encrypted Revision History (${revisions.length})</div>
@@ -2947,6 +2978,39 @@ window.PulseViews = (function () {
               </tr>`).join("")}
             </tbody>
           </table></div>
+
+          ${admCfg ? `
+          <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;margin-bottom:14px">
+            <div style="font-size:12.5px;font-weight:700;margin-bottom:8px">⚙ Server Storage &amp; Sync Limits (Admin)</div>
+            <form id="sync-admin-settings-form" class="form-grid">
+              <div class="form-field">
+                <label>Max Quota per User (MB, 50–2048)</label>
+                <input type="number" name="default_quota_mb" id="sync-adm-quota-mb" min="50" max="2048" value="${esc(admCfg.default_quota_mb)}" required />
+                <div style="display:flex;gap:5px;margin-top:4px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px" data-sync-quota-preset="1024">1 GB</button>
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px" data-sync-quota-preset="1536">1.5 GB</button>
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px" data-sync-quota-preset="2048">2 GB</button>
+                </div>
+              </div>
+              <div class="form-field">
+                <label>Max Sync Revisions (oldest cleared first)</label>
+                <input type="number" name="max_revisions" min="1" max="200" value="${esc(admCfg.max_revisions)}" required />
+              </div>
+              <div class="form-field">
+                <label>Max Cloud Backups per User (0–10)</label>
+                <input type="number" name="max_backups_per_user" min="0" max="10" value="${esc(admCfg.max_backups_per_user)}" required />
+              </div>
+              <div class="form-field">
+                <label>Max Single Upload Body (MB, 10–2048)</label>
+                <input type="number" name="max_upload_mb" min="10" max="2048" value="${esc(admCfg.max_upload_mb)}" required />
+              </div>
+              <div class="form-field full" style="display:flex;flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                <label class="checkbox-row"><input type="checkbox" name="apply_quota_to_users" checked /> Apply quota to all existing users</label>
+                <button type="submit" class="btn btn-primary btn-sm">Save Server Limits</button>
+              </div>
+            </form>
+            <div class="muted mt-8" style="font-size:11px">Note: Cloudflare Tunnel free tier caps single HTTP request bodies at 100 MB even when total quota is 1–2 GB.</div>
+          </div>` : ""}
 
           ${admAudit.length ? `
           <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px">Recent Audit Log (Metadata Only)</div>
@@ -3069,7 +3133,8 @@ window.PulseViews = (function () {
               <div class="card-title">🔄 GitHub Sync &amp; Updater <span class="badge badge-neutral" style="font-size:10px">github.com/dylabp/Finance_Manager</span></div>
               <div class="card-subtitle">Update from GitHub, switch between <strong>main</strong> (stable), <strong>Beta</strong> (unstable) &amp; <strong>ALPHA-CROSSPLAT</strong> (extremely unstable), or backtrack to any commit</div>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <label class="checkbox-row" style="font-size:12px;margin-right:4px" title="Show a pop-up on launch when a newer commit exists on your active branch"><input type="checkbox" id="chk-update-popup" ${settings.update_popup_enabled !== "false" ? "checked" : ""} /> Notify on startup</label>
               <button type="button" class="btn btn-primary btn-sm" id="btn-git-check">↻ Check for Updates</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
@@ -3905,7 +3970,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.3.A-alpha")} (schema v${esc(diag.schema_version || 19)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.3.B-alpha")} (schema v${esc(diag.schema_version || 19)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -4000,7 +4065,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "2.3.A-alpha")} • Schema v${esc(diag.schema_version || 19)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "2.3.B-alpha")} • Schema v${esc(diag.schema_version || 19)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -4031,12 +4096,19 @@ window.PulseViews = (function () {
             </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px">
               <div style="font-weight:700;font-size:13px;margin-bottom:4px">💾 Quick Utilities</div>
-              <div class="muted" style="font-size:11.5px;margin-bottom:10px">Snapshot DB, copy diagnostics JSON, or force a fresh reload</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">Snapshot DB, copy diagnostics JSON, reload UI, or shut down the app completely</div>
               <div style="display:flex;flex-wrap:wrap;gap:6px">
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-backup-now">💾 Backup Now</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-copy-diag">📋 Copy Diagnostics</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-hard-reload">↻ Hard Reload UI</button>
               </div>
+            </div>
+            <div style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.4);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+              <div>
+                <div style="font-weight:700;font-size:13px;color:#f87171">⏻ Full App Shutdown</div>
+                <div class="muted" style="font-size:11.5px">Stops the LifeLedger window, local Python backend, and background process cleanly. Does <strong>not</strong> stop your separate <code>Life_Ledger_Server</code> or delete any data.</div>
+              </div>
+              <button type="button" class="btn btn-danger btn-sm" id="btn-dev-shutdown">⏻ Shut Down LifeLedger Completely</button>
             </div>
           </div>
         </div>
@@ -9927,7 +9999,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "2.3.A-alpha";
+    const appVer = meta.app_version || "2.3.B-alpha";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

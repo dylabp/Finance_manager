@@ -26,7 +26,7 @@ _CFG_LOCK = threading.Lock()
 _SYNC_PATH_RE = re.compile(r"^/sync/v1/[a-zA-Z0-9/._?&=%-]{1,220}$")
 _ALLOWED_METHODS = {"GET", "POST", "PUT", "DELETE"}
 _PUBLIC_PATHS = {"/sync/v1/health", "/sync/v1/auth/register", "/sync/v1/auth/login"}
-_MAX_RELAY_BYTES = 35 * 1024 * 1024
+_MAX_RELAY_BYTES = 256 * 1024 * 1024
 
 
 def _cfg_path() -> Path:

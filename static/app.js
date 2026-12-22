@@ -84,10 +84,13 @@
       keystore: null,
       keystoreExists: false,
       revisions: [],
+      backups: [],
+      maxBackups: 3,
       devices: [],
       adminOverview: null,
       adminUsers: [],
       adminAudit: [],
+      adminSettings: null,
       health: null,
       authMode: "login",
       pendingMessage: "",
@@ -130,7 +133,7 @@
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v2.3.A-alpha"],
+    changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v2.3.B-alpha"],
   };
 
   let _autoSyncTimer = null;
@@ -6018,6 +6021,35 @@
     };
 
     const gitCheckBtn = document.getElementById("btn-git-check");
+    const updPopupChk = document.getElementById("chk-update-popup");
+    if (updPopupChk) {
+      updPopupChk.onchange = async () => {
+        const val = updPopupChk.checked ? "true" : "false";
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ update_popup_enabled: val }) });
+        state.meta.settings.update_popup_enabled = val;
+        if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) {
+          state.lastData.settingsBundle.settings.update_popup_enabled = val;
+        }
+        toast(updPopupChk.checked ? "Startup update pop-up enabled." : "Startup update pop-up disabled.");
+      };
+    }
+    const devShutBtn = document.getElementById("btn-dev-shutdown");
+    if (devShutBtn) {
+      devShutBtn.onclick = async () => {
+        if (!confirm("Shut down LifeLedger completely?\n\nThis stops the app window, local Python backend, and background server process. Your separate Life_Ledger_Server sync host and all data stay completely safe.")) return;
+        devShutBtn.disabled = true;
+        devShutBtn.textContent = "Shutting down...";
+        try {
+          await api("/api/system/shutdown", { method: "POST", body: "{}" });
+        } catch {}
+        document.body.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:10px;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif">
+          <div style="font-size:38px">⏻</div>
+          <h2 style="margin:0">LifeLedger has shut down</h2>
+          <p style="margin:0;color:#8fa0b2;font-size:13px">The local backend and server process have stopped cleanly. You can close this window.</p>
+        </div>`;
+        setTimeout(() => { try { window.close(); } catch {} }, 400);
+      };
+    }
     if (gitCheckBtn) {
       gitCheckBtn.onclick = async () => {
         gitCheckBtn.disabled = true;
@@ -10824,9 +10856,10 @@
           state.sync.me = meRes.data;
           state.sync.config.user_role = meRes.data.role || state.sync.config.user_role;
           state.sync.config.user_status = meRes.data.status || state.sync.config.user_status;
-          const [ksRes, blobsRes, devRes] = await Promise.all([
+          const [ksRes, blobsRes, bakRes, devRes] = await Promise.all([
             syncRelay("GET", "/sync/v1/keystore").catch(() => null),
             syncRelay("GET", "/sync/v1/blobs").catch(() => null),
+            syncRelay("GET", "/sync/v1/backups").catch(() => null),
             syncRelay("GET", "/sync/v1/devices").catch(() => null),
           ]);
           if (ksRes && ksRes.ok) {
@@ -10836,22 +10869,29 @@
           if (blobsRes && blobsRes.ok) {
             state.sync.revisions = blobsRes.data.revisions || [];
           }
+          if (bakRes && bakRes.ok) {
+            state.sync.backups = bakRes.data.backups || [];
+            if (bakRes.data.max_backups != null) state.sync.maxBackups = Number(bakRes.data.max_backups);
+          }
           if (devRes && devRes.ok) {
             state.sync.devices = devRes.data.devices || [];
           }
           if (meRes.data.role === "admin") {
-            const [ovRes, uRes, aRes] = await Promise.all([
+            const [ovRes, uRes, aRes, sRes] = await Promise.all([
               syncRelay("GET", "/sync/v1/admin/overview").catch(() => null),
               syncRelay("GET", "/sync/v1/admin/users").catch(() => null),
               syncRelay("GET", "/sync/v1/admin/audit").catch(() => null),
+              syncRelay("GET", "/sync/v1/admin/settings").catch(() => null),
             ]);
             if (ovRes && ovRes.ok) state.sync.adminOverview = ovRes.data;
             if (uRes && uRes.ok) state.sync.adminUsers = uRes.data.users || [];
             if (aRes && aRes.ok) state.sync.adminAudit = aRes.data.events || [];
+            if (sRes && sRes.ok && sRes.data.settings) state.sync.adminSettings = sRes.data.settings;
           } else {
             state.sync.adminOverview = null;
             state.sync.adminUsers = [];
             state.sync.adminAudit = [];
+            state.sync.adminSettings = null;
           }
         }
       } else if (!cfg.has_token) {
@@ -11364,6 +11404,117 @@
       };
     });
 
+    const bakForm = document.getElementById("sync-backup-upload-form");
+    if (bakForm) {
+      bakForm.onsubmit = async (e) => {
+        e.preventDefault();
+        if (!window.PulseSyncCrypto || !window.PulseSyncCrypto.isUnlocked()) return toast("Unlock sync encryption first.", true);
+        const btn = bakForm.querySelector("button[type=submit]");
+        const orig = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "Uploading...";
+        try {
+          const f = formToObj(bakForm);
+          const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
+          const keyEpoch = Number((state.sync.keystore && state.sync.keystore.key_epoch) || 1);
+          const snapshot = await api("/api/sync/export-snapshot");
+          const enc = await window.PulseSyncCrypto.encryptBlob(snapshot, {
+            user_id: uid,
+            key_epoch: keyEpoch,
+            blob_type: "backup",
+            rev: 0,
+          });
+          const res = await syncRelay("POST", "/sync/v1/backups", {
+            label: (f.label || "").trim(),
+            replace_oldest: Boolean(bakForm.elements.replace_oldest && bakForm.elements.replace_oldest.checked),
+            key_epoch: enc.key_epoch,
+            schema_version: Number(snapshot.schema_version || 19),
+            iv: enc.iv,
+            aad: enc.aad,
+            ciphertext: enc.ciphertext,
+            ciphertext_sha256: enc.ciphertext_sha256,
+          });
+          if (!res.ok) throw new Error((res.data && res.data.error) || `Upload failed (HTTP ${res.status})`);
+          toast(`Encrypted cloud backup saved (${res.data.label || "Backup"})!`);
+          await loadSyncState({ includeRemote: true, rerender: true });
+        } catch (err) {
+          toast(err.message, true);
+          btn.disabled = false;
+          btn.textContent = orig;
+        }
+      };
+    }
+
+    document.querySelectorAll("[data-sync-restore-backup]").forEach((btn) => {
+      btn.onclick = async () => {
+        const bid = btn.dataset.syncRestoreBackup;
+        if (!confirm("Restore this encrypted cloud backup?\n\nAn automatic local pre-sync backup will be saved first.")) return;
+        try {
+          const res = await syncRelay("GET", `/sync/v1/backups/${bid}`);
+          if (!res.ok || !res.data.backup) throw new Error((res.data && res.data.error) || "Backup download failed.");
+          const bak = res.data.backup;
+          const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
+          const dec = await window.PulseSyncCrypto.decryptBlob(bak, {
+            user_id: uid,
+            blob_type: "backup",
+            key_epoch: bak.key_epoch,
+          });
+          await api("/api/sync/apply-snapshot", { method: "POST", body: JSON.stringify({ snapshot: dec }) });
+          await loadMeta();
+          toast(`Restored cloud backup "${bak.label || bid}"!`);
+          await loadSyncState({ includeRemote: true, rerender: true });
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    });
+
+    document.querySelectorAll("[data-sync-delete-backup]").forEach((btn) => {
+      btn.onclick = async () => {
+        const bid = btn.dataset.syncDeleteBackup;
+        if (!confirm("Delete this encrypted cloud backup from the server?")) return;
+        try {
+          const res = await syncRelay("DELETE", `/sync/v1/backups/${bid}`);
+          if (!res.ok) throw new Error((res.data && res.data.error) || "Delete failed.");
+          toast("Cloud backup deleted.");
+          await loadSyncState({ includeRemote: true, rerender: true });
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    });
+
+    document.querySelectorAll("[data-sync-quota-preset]").forEach((btn) => {
+      btn.onclick = () => {
+        const inp = document.getElementById("sync-adm-quota-mb");
+        if (inp) inp.value = btn.dataset.syncQuotaPreset;
+      };
+    });
+
+    const admSetForm = document.getElementById("sync-admin-settings-form");
+    if (admSetForm) {
+      admSetForm.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const f = formToObj(admSetForm);
+          const payload = {
+            default_quota_mb: Number(f.default_quota_mb),
+            max_revisions: Number(f.max_revisions),
+            max_backups_per_user: Number(f.max_backups_per_user),
+            max_upload_mb: Number(f.max_upload_mb),
+            apply_quota_to_users: Boolean(admSetForm.elements.apply_quota_to_users && admSetForm.elements.apply_quota_to_users.checked),
+          };
+          const res = await syncRelay("PUT", "/sync/v1/admin/settings", payload);
+          if (!res.ok) throw new Error((res.data && res.data.error) || "Failed to save server limits.");
+          const st = res.data.settings || {};
+          toast(`Saved limits: ${st.default_quota_mb} MB quota, ${st.max_revisions} revs, ${st.max_backups_per_user} backups` + (st.pruned_revisions ? ` (pruned ${st.pruned_revisions} oldest)` : "") + "!");
+          await loadSyncState({ includeRemote: true, rerender: true });
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+
     document.querySelectorAll("[data-sync-revoke-device]").forEach((btn) => {
       btn.onclick = async () => {
         const sid = btn.dataset.syncRevokeDevice;
@@ -11404,6 +11555,50 @@
     sidebarSyncBtn.onclick = () => runSmartSync();
   }
 
+  async function checkStartupUpdatesPopup() {
+    try {
+      const info = await api("/api/updates/check-startup");
+      if (!info || !info.has_update) return;
+      const badgeCls = info.is_alpha ? "alpha-pill" : info.is_beta ? "beta-pill" : "badge badge-green";
+      const chLbl = info.is_alpha ? "ALPHA" : info.is_beta ? "BETA" : "STABLE";
+      const html = `
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div class="vault-security-banner ${info.is_alpha ? "danger" : info.is_beta ? "warn" : "secure"}" style="margin:0">
+            <span>🔄</span>
+            <div>
+              <strong>Newer release available on <code>${esc(info.branch)}</code> <span class="${badgeCls}">${chLbl}</span></strong><br/>
+              ${esc(info.behind)} new commit(s): <code>${esc(info.current_short)}</code> → <code>${esc(info.tip_short)}</code>
+            </div>
+          </div>
+          <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;font-size:12.5px">
+            <div style="font-weight:700">${esc(info.tip_subject || "Update available")}</div>
+            ${info.tip_date ? `<div class="muted" style="font-size:11px;margin-top:3px">Published: ${esc(info.tip_date)}</div>` : ""}
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-upd-later">Remind Me Later</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-upd-skip">Skip This Version</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-upd-go">Open Updates</button>
+          </div>
+        </div>
+      `;
+      openModal("Update Available", html, false, { skipAutoMode: true });
+      document.getElementById("btn-upd-later").onclick = closeModal;
+      document.getElementById("btn-upd-skip").onclick = async () => {
+        try {
+          await api("/api/settings", { method: "PUT", body: JSON.stringify({ dismissed_update_sha: info.tip_short }) });
+          state.meta.settings.dismissed_update_sha = info.tip_short;
+        } catch {}
+        closeModal();
+      };
+      document.getElementById("btn-upd-go").onclick = () => {
+        closeModal();
+        state.view = "settings";
+        state.settingsTab = "updates";
+        renderCurrentView();
+      };
+    } catch {}
+  }
+
   // Boot
   (async function init() {
     await loadMeta();
@@ -11412,5 +11607,6 @@
     const disabledSet = new Set(((state.meta.settings && state.meta.settings.disabled_sections) || "").split(",").map((x) => x.trim()).filter(Boolean));
     if (startView && !disabledSet.has(startView)) state.view = startView;
     await renderCurrentView();
+    setTimeout(checkStartupUpdatesPopup, 1200);
   })();
 })();
