@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LifeLedger</title>
+  <title>LifeLedger (ALPHA 2.3.A)</title>
   <meta name="theme-color" content="#0d1115" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=2.1.2" />
+  <link rel="stylesheet" href="/styles.css?v=2.3.A-alpha" />
 </head>
 <body>
   <div class="app-shell">
@@ -23,7 +23,7 @@
           </svg>
         </div>
         <div>
-          <div class="brand-name">LifeLedger</div>
+          <div class="brand-name">LifeLedger <span class="alpha-pill">ALPHA 2.3</span></div>
           <div class="brand-sub">Personal Life Hub</div>
         </div>
       </div>
@@ -208,6 +208,10 @@
       </nav>
 
       <div class="sidebar-footer">
+        <button type="button" class="btn btn-ghost btn-sm sidebar-sync-btn" id="btn-sidebar-sync" title="End-to-end encrypted cloud sync (optional)">
+          <span class="sync-btn-left"><span class="sync-dot off" id="sidebar-sync-dot"></span><span>⇄ Sync</span></span>
+          <span class="sync-btn-state" id="sidebar-sync-label">Off</span>
+        </button>
         <a class="btn btn-ghost btn-sm" href="/api/export/backup.json" style="width:100%" title="Download full portable JSON backup to save to cloud">⇩ Export Backup (.json)</a>
         <div class="demo-chip hidden" id="demo-badge">
           <span>● Sample data active</span>
@@ -287,10 +291,11 @@
   <!-- Toasts -->
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="/vault_crypto.js?v=2.1.2"></script>
-  <script src="/charts.js?v=2.1.2"></script>
-  <script src="/views.js?v=2.1.2"></script>
-  <script src="/app.js?v=2.1.2"></script>
+  <script src="/vault_crypto.js?v=2.3.A-alpha"></script>
+  <script src="/sync_crypto.js?v=2.3.A-alpha"></script>
+  <script src="/charts.js?v=2.3.A-alpha"></script>
+  <script src="/views.js?v=2.3.A-alpha"></script>
+  <script src="/app.js?v=2.3.A-alpha"></script>
   <script>
     const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent)
       || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

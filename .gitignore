@@ -1,6 +1,7 @@
 # LifeLedger — Git ignore rules
 # Personal user data (auto-rebuilt as a blank template if deleted!)
 data/
+sync_server/data/
 *.db
 *.db-wal
 *.db-shm

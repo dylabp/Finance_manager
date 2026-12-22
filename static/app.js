@@ -78,6 +78,22 @@
     accounts: [],
     jobs: [],
     importPreview: null,
+    sync: {
+      config: {},
+      me: null,
+      keystore: null,
+      keystoreExists: false,
+      revisions: [],
+      devices: [],
+      adminOverview: null,
+      adminUsers: [],
+      adminAudit: [],
+      health: null,
+      authMode: "login",
+      pendingMessage: "",
+      lastError: "",
+      busy: false,
+    },
     lastData: {},
   };
 
@@ -114,8 +130,23 @@
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to v2.1.2"],
+    changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v2.3.A-alpha"],
   };
+
+  let _autoSyncTimer = null;
+  function scheduleAutoSyncIfEnabled(url, method) {
+    const m = String(method || "GET").toUpperCase();
+    if (!["POST", "PUT", "DELETE"].includes(m)) return;
+    if (/^\/api\/(sync|system|updates|backups|dev)\//.test(url)) return;
+    if (url === "/api/notifications/test" || url === "/api/vault/export-encrypted") return;
+    const cfg = state.sync && state.sync.config;
+    if (!cfg || !cfg.has_token || !cfg.auto_sync) return;
+    if (!window.PulseSyncCrypto || !window.PulseSyncCrypto.isUnlocked()) return;
+    clearTimeout(_autoSyncTimer);
+    _autoSyncTimer = setTimeout(() => {
+      pushEncryptedSnapshot({ silent: true }).catch(() => {});
+    }, 3000);
+  }
 
   async function api(url, opts = {}) {
     const res = await fetch(url, {
@@ -130,6 +161,7 @@
       json = { error: text };
     }
     if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+    scheduleAutoSyncIfEnabled(url, opts.method || "GET");
     return json;
   }
 
@@ -673,7 +705,7 @@
           content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
           bindSettingsEvents();
         }
-        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, ldRes, notifRes, iconsRes] = await Promise.all([
+        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, ldRes, notifRes, iconsRes, syncCfgRes] = await Promise.all([
           api("/api/settings"),
           api("/api/rules"),
           api("/api/budgets"),
@@ -685,12 +717,20 @@
           api("/api/lockdown/status").catch(() => null),
           api("/api/notifications/status").catch(() => null),
           api("/api/icons").catch(() => null),
+          api("/api/sync/config").catch(() => null),
         ]);
         if (_mySeq !== _renderSeq || state.view !== "settings") return;
         if (backupsRes) state.lastData.backups = backupsRes;
         if (gitRes) state.lastData.gitStatus = gitRes;
         if (ldRes) state.lastData.lockdown = ldRes;
         if (notifRes) state.lastData.notifStatus = notifRes;
+        if (syncCfgRes) {
+          state.sync.config = syncCfgRes;
+          updateSidebarSyncBtn();
+          if (state.settingsTab === "sync" && syncCfgRes.has_token) {
+            loadSyncState({ includeRemote: true, rerender: true }).catch(() => {});
+          }
+        }
         if (iconsRes) {
           state.lastData.customIcons = iconsRes.icons || [];
           state.lastData.customIconsDir = iconsRes.dir || "data/custom_icons";
@@ -5570,7 +5610,10 @@
           }
         };
         if (nextTab === "developer" && !state.devModeAcknowledged) openDevModeWithWarning(doSwitch);
-        else doSwitch();
+        else {
+          doSwitch();
+          if (nextTab === "sync") loadSyncState({ includeRemote: true, rerender: true }).catch(() => {});
+        }
       };
     });
 
@@ -6010,17 +6053,21 @@
       };
     }
 
-    // 1-Click Connect unzipped ZIP install to GitHub (Beta 2.1.C)
+    // 1-Click Connect unzipped ZIP install to GitHub (Beta 2.1.C / ALPHA 2.3.A)
     document.querySelectorAll("[data-git-init]").forEach((btn) => {
       btn.onclick = async () => {
         const br = btn.dataset.gitInit;
-        const warnBeta = br === "Beta" ? "\n\nNote: Beta is unstable and may contain work-in-progress features." : "";
-        if (!confirm(`Connect this unzipped folder to GitHub (${br} branch)?${warnBeta}\n\nAn automatic safety backup runs first. Your data/ folder, databases & logs will NOT be touched.`)) return;
+        const warnExtra = br === "ALPHA-CROSSPLAT"
+          ? "\n\n☢️ EXTREMELY UNSTABLE ALPHA WARNING: ALPHA-CROSSPLAT contains experimental cross-platform & E2EE sync code and may break unexpectedly!"
+          : br === "Beta"
+          ? "\n\nNote: Beta is unstable and may contain work-in-progress features."
+          : "";
+        if (!confirm(`Connect this unzipped folder to GitHub (${br} branch)?${warnExtra}\n\nAn automatic safety backup runs first. Your data/ folder, databases & logs will NOT be touched.`)) return;
         const orig = btn.textContent;
         btn.disabled = true;
         btn.textContent = "Connecting...";
         try {
-          const res = await api("/api/updates/git-init", { method: "POST", body: JSON.stringify({ branch: br, allow_beta: br === "Beta" }) });
+          const res = await api("/api/updates/git-init", { method: "POST", body: JSON.stringify({ branch: br, allow_beta: br === "Beta", allow_alpha: br === "ALPHA-CROSSPLAT" }) });
           toast(res.message || "Connected to GitHub!");
           state.lastData.gitStatus = await api("/api/updates/git-status");
           rerenderSettingsCached();
@@ -6037,13 +6084,17 @@
     document.querySelectorAll("[data-gh-zip]").forEach((btn) => {
       btn.onclick = async () => {
         const br = btn.dataset.ghZip;
-        const warnBeta = br === "Beta" ? "\n\nNote: Beta is unstable and may contain work-in-progress features." : "";
-        if (!confirm(`Download & install the latest "${br}" branch directly from GitHub?${warnBeta}\n\nAn automatic safety backup runs first. Your data/ folder will NOT be touched.`)) return;
+        const warnExtra = br === "ALPHA-CROSSPLAT"
+          ? "\n\n☢️ EXTREMELY UNSTABLE ALPHA WARNING: ALPHA-CROSSPLAT contains experimental cross-platform & E2EE sync code and may break unexpectedly!"
+          : br === "Beta"
+          ? "\n\nNote: Beta is unstable and may contain work-in-progress features."
+          : "";
+        if (!confirm(`Download & install the latest "${br}" branch directly from GitHub?${warnExtra}\n\nAn automatic safety backup runs first. Your data/ folder will NOT be touched.`)) return;
         const orig = btn.textContent;
         btn.disabled = true;
         btn.textContent = "Downloading...";
         try {
-          const res = await api("/api/updates/github-zip-sync", { method: "POST", body: JSON.stringify({ branch: br, allow_beta: br === "Beta" }) });
+          const res = await api("/api/updates/github-zip-sync", { method: "POST", body: JSON.stringify({ branch: br, allow_beta: br === "Beta", allow_alpha: br === "ALPHA-CROSSPLAT" }) });
           toast(res.message || "Updated from GitHub!");
           rerenderSettingsCached();
           if (confirm(`${res.message}\n\nRestart the server now to load the updated version?`)) triggerServerRestart();
@@ -6071,7 +6122,7 @@
         } catch (err) {
           toast(err.message, true);
           btn.disabled = false;
-          btn.textContent = `⬇ Update ${br}`;
+          btn.textContent = br === "ALPHA-CROSSPLAT" ? "⬇ Update ALPHA" : `⬇ Update ${br}`;
         }
       };
     });
@@ -6079,15 +6130,18 @@
     document.querySelectorAll("[data-git-switch]").forEach((btn) => {
       btn.onclick = async () => {
         const br = btn.dataset.gitSwitch;
+        const origLabel = btn.textContent;
         const isDirty = Boolean(state.lastData.gitStatus && state.lastData.gitStatus.dirty);
-        const msg = br === "Beta"
+        const msg = br === "ALPHA-CROSSPLAT"
+          ? `☢️ EXTREMELY UNSTABLE ALPHA WARNING\n\nYou are switching to ALPHA-CROSSPLAT (v2.3.A), which contains experimental cross-platform & E2EE sync code that may break or change rapidly.\n\n${isDirty ? "Local code differences detected — they will be reset cleanly.\n" : ""}An automatic backup will be saved first and your data/ folder stays untouched. Switch to ALPHA-CROSSPLAT?`
+          : br === "Beta"
           ? `⚠️ UNSTABLE BETA WARNING\n\nYou are switching to the Beta branch, which may contain unfinished features or bugs.\n\n${isDirty ? "Local code differences detected — they will be reset cleanly.\n" : ""}An automatic backup will be saved first and your data/ folder stays untouched. Switch to Beta?`
           : `Switch to the stable "main" branch?\n\n${isDirty ? "Local code differences detected — they will be reset cleanly.\n" : ""}An automatic backup will be saved first and your data/ folder stays untouched.`;
         if (!confirm(msg)) return;
         btn.disabled = true;
         btn.textContent = `Switching to ${br}...`;
         try {
-          const res = await api("/api/updates/git-switch", { method: "POST", body: JSON.stringify({ branch: br, allow_beta: br === "Beta", force_clean: isDirty }) });
+          const res = await api("/api/updates/git-switch", { method: "POST", body: JSON.stringify({ branch: br, allow_beta: br === "Beta", allow_alpha: br === "ALPHA-CROSSPLAT", force_clean: isDirty }) });
           toast(res.message || `Switched to ${br}`);
           state.lastData.gitStatus = await api("/api/updates/git-status");
           rerenderSettingsCached();
@@ -6095,10 +6149,12 @@
         } catch (err) {
           toast(err.message, true);
           btn.disabled = false;
-          btn.textContent = br === "Beta" ? "⚠ Switch to Beta" : "Switch to main";
+          btn.textContent = origLabel;
         }
       };
     });
+
+    bindSyncSettingsEvents(rerenderSettingsCached);
 
     document.querySelectorAll("[data-git-rollback]").forEach((btn) => {
       btn.onclick = () => {
@@ -10709,9 +10765,649 @@
     }, 120);
   });
 
+  // =========================================================
+  // Zero-Knowledge E2EE Sync Controller (ALPHA 2.3.A)
+  // =========================================================
+  async function syncRelay(method, path, body = null, serverUrlOverride = null) {
+    const payload = { method, path };
+    if (body !== null && body !== undefined) payload.body = body;
+    if (serverUrlOverride) payload.server_url = serverUrlOverride;
+    return api("/api/sync/relay", { method: "POST", body: JSON.stringify(payload) });
+  }
+
+  function updateSidebarSyncBtn() {
+    const dot = document.getElementById("sidebar-sync-dot");
+    const lbl = document.getElementById("sidebar-sync-label");
+    if (!dot || !lbl) return;
+    const sy = state.sync || {};
+    const cfg = sy.config || {};
+    const unlocked = Boolean(window.PulseSyncCrypto && window.PulseSyncCrypto.isUnlocked());
+    dot.className = "sync-dot";
+    if (sy.busy) {
+      dot.classList.add("busy");
+      lbl.textContent = "Syncing";
+    } else if (sy.lastError && cfg.has_token) {
+      dot.classList.add("err");
+      lbl.textContent = "Error";
+    } else if (!cfg.has_token || !cfg.server_url) {
+      dot.classList.add("off");
+      lbl.textContent = "Off";
+    } else if (!unlocked) {
+      dot.classList.add("locked");
+      lbl.textContent = "Locked";
+    } else {
+      dot.classList.add("ready");
+      lbl.textContent = cfg.last_rev ? `r${cfg.last_rev}` : "Ready";
+    }
+  }
+
+  async function loadSyncState({ includeRemote = true, rerender = false } = {}) {
+    try {
+      const cfg = await api("/api/sync/config");
+      state.sync.config = cfg;
+      state.sync.lastError = "";
+      if (includeRemote && cfg.has_token && cfg.server_url) {
+        const meRes = await syncRelay("GET", "/sync/v1/me");
+        if (meRes.status === 401) {
+          state.sync.config = await api("/api/sync/config");
+          state.sync.me = null;
+          state.sync.keystore = null;
+          state.sync.keystoreExists = false;
+          state.sync.revisions = [];
+          state.sync.devices = [];
+          state.sync.adminOverview = null;
+          state.sync.adminUsers = [];
+          state.sync.adminAudit = [];
+          if (window.PulseSyncCrypto) window.PulseSyncCrypto.lock();
+          state.sync.lastError = "Your device session was revoked or expired. Please sign in again.";
+        } else if (meRes.ok) {
+          state.sync.me = meRes.data;
+          state.sync.config.user_role = meRes.data.role || state.sync.config.user_role;
+          state.sync.config.user_status = meRes.data.status || state.sync.config.user_status;
+          const [ksRes, blobsRes, devRes] = await Promise.all([
+            syncRelay("GET", "/sync/v1/keystore").catch(() => null),
+            syncRelay("GET", "/sync/v1/blobs").catch(() => null),
+            syncRelay("GET", "/sync/v1/devices").catch(() => null),
+          ]);
+          if (ksRes && ksRes.ok) {
+            state.sync.keystoreExists = Boolean(ksRes.data.exists);
+            state.sync.keystore = ksRes.data.keystore || null;
+          }
+          if (blobsRes && blobsRes.ok) {
+            state.sync.revisions = blobsRes.data.revisions || [];
+          }
+          if (devRes && devRes.ok) {
+            state.sync.devices = devRes.data.devices || [];
+          }
+          if (meRes.data.role === "admin") {
+            const [ovRes, uRes, aRes] = await Promise.all([
+              syncRelay("GET", "/sync/v1/admin/overview").catch(() => null),
+              syncRelay("GET", "/sync/v1/admin/users").catch(() => null),
+              syncRelay("GET", "/sync/v1/admin/audit").catch(() => null),
+            ]);
+            if (ovRes && ovRes.ok) state.sync.adminOverview = ovRes.data;
+            if (uRes && uRes.ok) state.sync.adminUsers = uRes.data.users || [];
+            if (aRes && aRes.ok) state.sync.adminAudit = aRes.data.events || [];
+          } else {
+            state.sync.adminOverview = null;
+            state.sync.adminUsers = [];
+            state.sync.adminAudit = [];
+          }
+        }
+      } else if (!cfg.has_token) {
+        state.sync.me = null;
+        state.sync.revisions = [];
+        state.sync.devices = [];
+        state.sync.adminOverview = null;
+        state.sync.adminUsers = [];
+        state.sync.adminAudit = [];
+      }
+    } catch (err) {
+      state.sync.lastError = err.message || String(err);
+    }
+    updateSidebarSyncBtn();
+    if (rerender && state.view === "settings" && state.settingsTab === "sync") {
+      const content = document.getElementById("content");
+      const ae = document.activeElement;
+      const editing = Boolean(ae && content && content.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
+      if (!editing && state.lastData.settingsBundle) {
+        const c = state.lastData.settingsBundle;
+        content.innerHTML = V.renderSettings(c.settings, c.rules, c.budgets, state.meta.categories, c.logs, c.diag, state, c.categoryObjs || []);
+        bindSettingsEvents();
+        bindDirectContentButtons();
+      }
+    }
+  }
+
+  function openRecoveryKeyModal(recoveryKey) {
+    const html = `
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="vault-security-banner warn" style="margin:0">
+          <span>⚠️</span>
+          <div><strong>Save this 24-word Recovery Key right now!</strong> It is shown <strong>only once</strong>. Your sync server cannot reset your encryption passphrase if you lose it.</div>
+        </div>
+        <div class="recovery-key-box" id="sync-recovery-display">${esc(recoveryKey)}</div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-recovery">📋 Copy Recovery Key</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-recovery-saved">I Have Saved It Safely</button>
+        </div>
+      </div>
+    `;
+    openModal("Your 24-Word Sync Recovery Key", html, false, { skipAutoMode: true });
+    document.getElementById("btn-copy-recovery").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(recoveryKey);
+        toast("Recovery key copied!");
+      } catch {
+        toast("Select and copy the words manually.", true);
+      }
+    };
+    document.getElementById("btn-recovery-saved").onclick = closeModal;
+  }
+
+  function openRecoverPassphraseModal(rerenderCb) {
+    const html = `
+      <form id="sync-recover-form" class="form-grid">
+        <div class="form-field full">
+          <label>24-Word Recovery Key</label>
+          <textarea name="recovery_key" rows="3" required placeholder="word1 word2 word3 ..."></textarea>
+        </div>
+        <div class="form-field full">
+          <label>New Sync Encryption Passphrase (min 10 chars)</label>
+          <input type="password" name="new_passphrase" required minlength="10" autocomplete="new-password" />
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('modal-close').click()">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Recover &amp; Re-wrap Key</button>
+        </div>
+      </form>
+    `;
+    openModal("Recover Sync Encryption Key", html, false, { skipAutoMode: true });
+    document.getElementById("sync-recover-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        if (!state.sync.keystore) throw new Error("No keystore loaded yet.");
+        const f = formToObj(e.target);
+        const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
+        const updatedKs = await window.PulseSyncCrypto.recoverAndRewrap(f.recovery_key, f.new_passphrase, state.sync.keystore, uid);
+        const putRes = await syncRelay("PUT", "/sync/v1/keystore", updatedKs);
+        if (!putRes.ok) throw new Error((putRes.data && putRes.data.error) || "Failed to update keystore.");
+        state.sync.keystore = updatedKs;
+        closeModal();
+        toast("Encryption key recovered & unlocked!");
+        updateSidebarSyncBtn();
+        if (rerenderCb) rerenderCb();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openChangePassphraseModal(rerenderCb) {
+    const html = `
+      <form id="sync-chpass-form" class="form-grid">
+        <div class="form-field full">
+          <label>Current Sync Passphrase</label>
+          <input type="password" name="cur_passphrase" required autocomplete="current-password" />
+        </div>
+        <div class="form-field full">
+          <label>New Sync Passphrase (min 10 chars)</label>
+          <input type="password" name="new_passphrase" required minlength="10" autocomplete="new-password" />
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('modal-close').click()">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Update Passphrase</button>
+        </div>
+      </form>
+    `;
+    openModal("Change Sync Encryption Passphrase", html, false, { skipAutoMode: true });
+    document.getElementById("sync-chpass-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const f = formToObj(e.target);
+        const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
+        const updatedKs = await window.PulseSyncCrypto.changePassphrase(f.cur_passphrase, f.new_passphrase, state.sync.keystore, uid);
+        const putRes = await syncRelay("PUT", "/sync/v1/keystore", updatedKs);
+        if (!putRes.ok) throw new Error((putRes.data && putRes.data.error) || "Failed to update keystore.");
+        state.sync.keystore = updatedKs;
+        closeModal();
+        toast("Sync encryption passphrase updated!");
+        if (rerenderCb) rerenderCb();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openSyncConflictModal(remoteRev) {
+    const localRev = Number((state.sync.config && state.sync.config.last_rev) || 0);
+    const html = `
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="vault-security-banner warn" style="margin:0">
+          <span>⚠️</span>
+          <div><strong>Sync Revision Conflict Detected</strong><br/>Your device expects <strong>rev ${esc(localRev)}</strong>, but the server already has <strong>rev ${esc(remoteRev)}</strong> (likely updated from another device).</div>
+        </div>
+        <div class="muted" style="font-size:12.5px;line-height:1.5">Choose how to resolve safely. Pulling remote always saves an automatic <code>pre-sync</code> backup first so you never lose local records.</div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-conflict-use-remote">⇩ Use Remote (rev ${esc(remoteRev)}) — backup local first</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-conflict-keep-local">⇧ Keep Local &amp; Overwrite Server (creates rev ${esc(remoteRev + 1)})</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-conflict-save-both">💾 Save Both (download local JSON + pull rev ${esc(remoteRev)})</button>
+        </div>
+      </div>
+    `;
+    openModal("Resolve Sync Conflict", html, false, { skipAutoMode: true });
+    document.getElementById("btn-conflict-use-remote").onclick = async () => {
+      closeModal();
+      await pullEncryptedSnapshot(remoteRev);
+    };
+    document.getElementById("btn-conflict-keep-local").onclick = async () => {
+      closeModal();
+      await pushEncryptedSnapshot({ baseRevOverride: remoteRev });
+    };
+    document.getElementById("btn-conflict-save-both").onclick = async () => {
+      try {
+        const a = document.createElement("a");
+        a.href = "/api/export/backup.json";
+        a.download = `lifeledger-local-conflict-${localTodayStr()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } catch {}
+      closeModal();
+      await pullEncryptedSnapshot(remoteRev);
+    };
+  }
+
+  async function pushEncryptedSnapshot({ baseRevOverride = null, silent = false } = {}) {
+    if (!window.PulseSyncCrypto || !window.PulseSyncCrypto.isUnlocked()) {
+      if (!silent) toast("Unlock your sync encryption key first.", true);
+      return;
+    }
+    state.sync.busy = true;
+    state.sync.lastError = "";
+    updateSidebarSyncBtn();
+    try {
+      const cfg = state.sync.config;
+      const uid = state.sync.me ? state.sync.me.user_id : cfg.user_id;
+      const baseRev = baseRevOverride !== null ? Number(baseRevOverride) : Number(cfg.last_rev || 0);
+      const snapshot = await api("/api/sync/export-snapshot");
+      const keyEpoch = Number((state.sync.keystore && state.sync.keystore.key_epoch) || 1);
+      const enc = await window.PulseSyncCrypto.encryptBlob(snapshot, {
+        user_id: uid,
+        key_epoch: keyEpoch,
+        blob_type: "snapshot",
+        rev: baseRev + 1,
+      });
+      const res = await syncRelay("POST", "/sync/v1/blobs", {
+        base_rev: baseRev,
+        key_epoch: enc.key_epoch,
+        schema_version: Number(snapshot.schema_version || 19),
+        iv: enc.iv,
+        aad: enc.aad,
+        ciphertext: enc.ciphertext,
+        ciphertext_sha256: enc.ciphertext_sha256,
+      });
+      if (res.status === 409) {
+        state.sync.busy = false;
+        updateSidebarSyncBtn();
+        openSyncConflictModal(Number((res.data && res.data.latest_rev) || 0));
+        return;
+      }
+      if (!res.ok) throw new Error((res.data && res.data.error) || `Sync push failed (HTTP ${res.status})`);
+      const newRev = Number(res.data.rev || baseRev + 1);
+      const ts = res.data.created_at || new Date().toISOString().slice(0, 19);
+      state.sync.config = await api("/api/sync/config", {
+        method: "POST",
+        body: JSON.stringify({ last_rev: newRev, last_sync_at: ts, last_sync_status: `Pushed rev ${newRev} (${Math.round((res.data.size_bytes || 0) / 1024)} KB encrypted)` }),
+      });
+      if (!silent) toast(`Encrypted snapshot pushed (rev ${newRev})!`);
+      await loadSyncState({ includeRemote: true, rerender: state.view === "settings" && state.settingsTab === "sync" });
+    } catch (err) {
+      state.sync.lastError = err.message || String(err);
+      if (!silent) toast(err.message, true);
+    } finally {
+      state.sync.busy = false;
+      updateSidebarSyncBtn();
+    }
+  }
+
+  async function pullEncryptedSnapshot(targetRev = null) {
+    if (!window.PulseSyncCrypto || !window.PulseSyncCrypto.isUnlocked()) {
+      toast("Unlock your sync encryption key first.", true);
+      return;
+    }
+    state.sync.busy = true;
+    state.sync.lastError = "";
+    updateSidebarSyncBtn();
+    try {
+      const path = targetRev ? `/sync/v1/blobs/${targetRev}` : "/sync/v1/blobs/latest";
+      const res = await syncRelay("GET", path);
+      if (!res.ok) throw new Error((res.data && res.data.error) || `Pull failed (HTTP ${res.status})`);
+      const blob = res.data.blob;
+      if (!blob) {
+        toast("No encrypted snapshots on the server yet.");
+        return;
+      }
+      const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
+      const decrypted = await window.PulseSyncCrypto.decryptBlob(blob, {
+        user_id: uid,
+        blob_type: "snapshot",
+        key_epoch: blob.key_epoch,
+      });
+      const applied = await api("/api/sync/apply-snapshot", { method: "POST", body: JSON.stringify({ snapshot: decrypted }) });
+      const newRev = Number(targetRev ? blob.rev : (res.data.latest_rev || blob.rev || 0));
+      const ts = new Date().toISOString().slice(0, 19);
+      state.sync.config = await api("/api/sync/config", {
+        method: "POST",
+        body: JSON.stringify({ last_rev: newRev, last_sync_at: ts, last_sync_status: `Pulled rev ${newRev} (backup: ${applied.backup_file || "saved"})` }),
+      });
+      await loadMeta();
+      toast(`Synced down rev ${newRev}! Safety backup saved.`);
+      await loadSyncState({ includeRemote: true, rerender: state.view === "settings" && state.settingsTab === "sync" });
+      if (state.view !== "settings") renderCurrentView();
+    } catch (err) {
+      state.sync.lastError = err.message || String(err);
+      toast(err.message, true);
+    } finally {
+      state.sync.busy = false;
+      updateSidebarSyncBtn();
+    }
+  }
+
+  async function runSmartSync() {
+    if (!state.sync.config || !state.sync.config.has_token) {
+      state.view = "settings";
+      state.settingsTab = "sync";
+      await renderCurrentView();
+      return;
+    }
+    if (!window.PulseSyncCrypto || !window.PulseSyncCrypto.isUnlocked()) {
+      openQuickUnlockSyncModal();
+      return;
+    }
+    try {
+      const latestRes = await syncRelay("GET", "/sync/v1/blobs/latest");
+      if (!latestRes.ok) throw new Error((latestRes.data && latestRes.data.error) || "Could not check remote revision.");
+      const remoteRev = Number(latestRes.data.latest_rev || 0);
+      const localRev = Number((state.sync.config && state.sync.config.last_rev) || 0);
+      if (remoteRev > localRev) {
+        openSyncConflictModal(remoteRev);
+      } else {
+        await pushEncryptedSnapshot({ baseRevOverride: remoteRev });
+      }
+    } catch (err) {
+      state.sync.lastError = err.message || String(err);
+      updateSidebarSyncBtn();
+      toast(err.message, true);
+    }
+  }
+
+  async function openQuickUnlockSyncModal() {
+    if (!state.sync.keystore) await loadSyncState({ includeRemote: true });
+    if (!state.sync.keystoreExists) {
+      state.view = "settings";
+      state.settingsTab = "sync";
+      await renderCurrentView();
+      toast("Set up your E2EE sync passphrase first.");
+      return;
+    }
+    const html = `
+      <form id="quick-sync-unlock-form" class="form-grid">
+        <div class="form-field full">
+          <label>Enter Sync Encryption Passphrase to Unlock &amp; Sync</label>
+          <input type="password" name="passphrase" required autocomplete="current-password" placeholder="Passphrase (held in RAM only)" />
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-qsu-open-settings">Open Sync Settings</button>
+          <button type="submit" class="btn btn-primary btn-sm">🔓 Unlock &amp; Sync</button>
+        </div>
+      </form>
+    `;
+    openModal("Unlock E2EE Sync", html, false, { skipAutoMode: true });
+    document.getElementById("btn-qsu-open-settings").onclick = () => {
+      closeModal();
+      state.view = "settings";
+      state.settingsTab = "sync";
+      renderCurrentView();
+    };
+    document.getElementById("quick-sync-unlock-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const f = formToObj(e.target);
+        const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
+        await window.PulseSyncCrypto.unlockWithPassphrase(f.passphrase, state.sync.keystore, uid);
+        closeModal();
+        updateSidebarSyncBtn();
+        await runSmartSync();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function bindSyncSettingsEvents(rerenderSettingsCached) {
+    const srvForm = document.getElementById("sync-server-form");
+    if (srvForm) {
+      srvForm.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const f = formToObj(e.target);
+          state.sync.config = await api("/api/sync/config", { method: "POST", body: JSON.stringify(f) });
+          state.sync.lastError = "";
+          state.sync.pendingMessage = "";
+          toast("Sync server settings saved!");
+          updateSidebarSyncBtn();
+          rerenderSettingsCached();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+
+    const testBtn = document.getElementById("btn-sync-test");
+    if (testBtn) {
+      testBtn.onclick = async () => {
+        const urlIn = (document.getElementById("sync-server-url")?.value || state.sync.config.server_url || "").trim();
+        if (!urlIn) return toast("Enter a Sync Server URL first.", true);
+        testBtn.disabled = true;
+        testBtn.textContent = "Checking...";
+        try {
+          const res = await syncRelay("GET", "/sync/v1/health", null, urlIn);
+          if (!res.ok) throw new Error((res.data && res.data.error) || `HTTP ${res.status}`);
+          state.sync.health = res.data;
+          state.sync.lastError = "";
+          toast("Connected to LifeLedger E2EE Sync Server!");
+          rerenderSettingsCached();
+        } catch (err) {
+          state.sync.health = null;
+          state.sync.lastError = err.message;
+          toast(err.message, true);
+          rerenderSettingsCached();
+        }
+      };
+    }
+
+    document.querySelectorAll("[data-sync-auth-mode]").forEach((btn) => {
+      btn.onclick = () => {
+        state.sync.authMode = btn.dataset.syncAuthMode;
+        state.sync.pendingMessage = "";
+        rerenderSettingsCached();
+      };
+    });
+
+    const authForm = document.getElementById("sync-auth-form");
+    if (authForm) {
+      authForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const urlIn = (document.getElementById("sync-server-url")?.value || state.sync.config.server_url || "").trim();
+        if (!urlIn) return toast("Save your Sync Server URL first.", true);
+        try {
+          state.sync.config = await api("/api/sync/config", { method: "POST", body: JSON.stringify({ server_url: urlIn }) });
+          const f = formToObj(e.target);
+          state.sync.lastError = "";
+          state.sync.pendingMessage = "";
+          if (state.sync.authMode === "register") {
+            const res = await syncRelay("POST", "/sync/v1/auth/register", { username: f.username, password: f.password });
+            if (!res.ok) throw new Error((res.data && res.data.error) || `HTTP ${res.status}`);
+            state.sync.pendingMessage = res.data.message || "Account requested — waiting for admin approval.";
+            if (res.data.status === "approved") state.sync.authMode = "login";
+            toast(state.sync.pendingMessage);
+            rerenderSettingsCached();
+          } else {
+            const res = await syncRelay("POST", "/sync/v1/auth/login", { username: f.username, password: f.password });
+            if (res.status === 403) {
+              state.sync.pendingMessage = (res.data && res.data.error) || "Account not approved.";
+              rerenderSettingsCached();
+              return;
+            }
+            if (!res.ok) throw new Error((res.data && res.data.error) || `HTTP ${res.status}`);
+            toast(`Signed in as ${res.data.user?.username || f.username}!`);
+            await loadSyncState({ includeRemote: true, rerender: true });
+          }
+        } catch (err) {
+          state.sync.lastError = err.message;
+          toast(err.message, true);
+          rerenderSettingsCached();
+        }
+      };
+    }
+
+    const refBtn = document.getElementById("btn-sync-refresh");
+    if (refBtn) refBtn.onclick = () => loadSyncState({ includeRemote: true, rerender: true }).then(() => toast("Sync status refreshed!"));
+    const admRefBtn = document.getElementById("btn-sync-admin-refresh");
+    if (admRefBtn) admRefBtn.onclick = () => loadSyncState({ includeRemote: true, rerender: true }).then(() => toast("Admin metadata refreshed!"));
+
+    const logoutBtn = document.getElementById("btn-sync-logout");
+    if (logoutBtn) {
+      logoutBtn.onclick = async () => {
+        try { await syncRelay("POST", "/sync/v1/auth/logout", {}); } catch {}
+        await api("/api/sync/logout-local", { method: "POST", body: "{}" }).catch(() => {});
+        if (window.PulseSyncCrypto) window.PulseSyncCrypto.lock();
+        await loadSyncState({ includeRemote: false, rerender: true });
+        toast("Signed out this device (local data untouched).");
+      };
+    }
+
+    const setupKeyForm = document.getElementById("sync-setup-key-form");
+    if (setupKeyForm) {
+      setupKeyForm.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const f = formToObj(e.target);
+          if (f.passphrase !== f.confirm) throw new Error("Passphrases do not match.");
+          const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
+          const created = await window.PulseSyncCrypto.createKeystore(f.passphrase, uid);
+          const putRes = await syncRelay("PUT", "/sync/v1/keystore", created.keystore);
+          if (!putRes.ok) throw new Error((putRes.data && putRes.data.error) || "Failed to save keystore.");
+          state.sync.keystore = created.keystore;
+          state.sync.keystoreExists = true;
+          updateSidebarSyncBtn();
+          rerenderSettingsCached();
+          openRecoveryKeyModal(created.recoveryKey);
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+
+    const unlockForm = document.getElementById("sync-unlock-form");
+    if (unlockForm) {
+      unlockForm.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const f = formToObj(e.target);
+          const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
+          await window.PulseSyncCrypto.unlockWithPassphrase(f.passphrase, state.sync.keystore, uid);
+          toast("Sync encryption unlocked in RAM!");
+          updateSidebarSyncBtn();
+          rerenderSettingsCached();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+
+    const lockBtn = document.getElementById("btn-sync-lock");
+    if (lockBtn) {
+      lockBtn.onclick = () => {
+        window.PulseSyncCrypto.lock();
+        updateSidebarSyncBtn();
+        rerenderSettingsCached();
+        toast("Sync encryption locked (RAM key cleared).");
+      };
+    }
+    const recBtn = document.getElementById("btn-sync-open-recover");
+    if (recBtn) recBtn.onclick = () => openRecoverPassphraseModal(rerenderSettingsCached);
+    const chpBtn = document.getElementById("btn-sync-change-pass");
+    if (chpBtn) chpBtn.onclick = () => openChangePassphraseModal(rerenderSettingsCached);
+
+    const autoChk = document.getElementById("chk-sync-auto");
+    if (autoChk) {
+      autoChk.onchange = async () => {
+        state.sync.config = await api("/api/sync/config", { method: "POST", body: JSON.stringify({ auto_sync: autoChk.checked }) });
+        toast(autoChk.checked ? "Auto-sync enabled while unlocked!" : "Auto-sync turned off.");
+      };
+    }
+    const smartBtn = document.getElementById("btn-sync-smart");
+    if (smartBtn) smartBtn.onclick = () => runSmartSync();
+    const pushBtn = document.getElementById("btn-sync-push");
+    if (pushBtn) pushBtn.onclick = () => pushEncryptedSnapshot();
+    const pullBtn = document.getElementById("btn-sync-pull");
+    if (pullBtn) pullBtn.onclick = () => {
+      if (confirm("Pull latest encrypted snapshot from server?\n\nAn automatic pre-sync backup of your local database will be saved first.")) pullEncryptedSnapshot();
+    };
+
+    document.querySelectorAll("[data-sync-restore-rev]").forEach((btn) => {
+      btn.onclick = () => {
+        const rev = Number(btn.dataset.syncRestoreRev);
+        if (confirm(`Restore encrypted revision rev ${rev}?\n\nAn automatic pre-sync backup of your local database will be saved first.`)) pullEncryptedSnapshot(rev);
+      };
+    });
+
+    document.querySelectorAll("[data-sync-revoke-device]").forEach((btn) => {
+      btn.onclick = async () => {
+        const sid = btn.dataset.syncRevokeDevice;
+        const isCur = btn.dataset.syncCurrent === "1";
+        if (!confirm(isCur ? "Revoke THIS device session? You will be signed out immediately." : "Revoke this device session? It will be kicked out immediately.")) return;
+        try {
+          const res = await syncRelay("POST", `/sync/v1/devices/${sid}/revoke`, {});
+          if (!res.ok) throw new Error((res.data && res.data.error) || "Revoke failed.");
+          if (isCur && window.PulseSyncCrypto) window.PulseSyncCrypto.lock();
+          toast("Device session revoked!");
+          await loadSyncState({ includeRemote: !isCur, rerender: true });
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    });
+
+    document.querySelectorAll("[data-admin-user-act]").forEach((btn) => {
+      btn.onclick = async () => {
+        const uid = btn.dataset.adminUid;
+        const act = btn.dataset.adminUserAct;
+        if ((act === "disable" || act === "reject" || act === "revoke-sessions") && !confirm(`Confirm admin action "${act}" for user #${uid}?`)) return;
+        try {
+          const res = await syncRelay("POST", `/sync/v1/admin/users/${uid}/${act}`, {});
+          if (!res.ok) throw new Error((res.data && res.data.error) || `Admin action failed (HTTP ${res.status}).`);
+          toast(`Admin action "${act}" completed!`);
+          await loadSyncState({ includeRemote: true, rerender: true });
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    });
+  }
+
+  // Wire global sidebar Sync button
+  const sidebarSyncBtn = document.getElementById("btn-sidebar-sync");
+  if (sidebarSyncBtn) {
+    sidebarSyncBtn.onclick = () => runSmartSync();
+  }
+
   // Boot
   (async function init() {
     await loadMeta();
+    api("/api/sync/config").then((cfg) => { state.sync.config = cfg; updateSidebarSyncBtn(); }).catch(() => {});
     const startView = (state.meta.settings && state.meta.settings.default_start_view) || "complete_overview";
     const disabledSet = new Set(((state.meta.settings && state.meta.settings.disabled_sections) || "").split(",").map((x) => x.trim()).filter(Boolean));
     if (startView && !disabledSet.has(startView)) state.view = startView;

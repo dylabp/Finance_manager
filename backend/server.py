@@ -88,6 +88,14 @@ from .prices import record_price_snapshot, refresh_daily_prices, sync_investment
 from .shortcuts import create_desktop_shortcut
 from .stride_import import commit_stride_import, preview_stride_import
 from .subscriptions import charge_subscription_now, process_due_subscriptions
+from .sync_local import (
+    apply_remote_snapshot,
+    clear_local_session,
+    export_sync_snapshot,
+    get_sync_config,
+    relay_request,
+    update_sync_config,
+)
 from .updater import apply_update_zip_base64
 
 STATIC_DIR = PROJECT_ROOT / "static"
@@ -808,6 +816,14 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": passed == len(checks), "passed": passed, "total": len(checks), "app_version": APP_VERSION, "checks": checks})
                     return
 
+                if path == "/api/sync/config":
+                    self._send_json(get_sync_config())
+                    return
+
+                if path == "/api/sync/export-snapshot":
+                    self._send_json(export_sync_snapshot())
+                    return
+
                 if path == "/api/system/log":
                     log_path = DATA_DIR / "pulse-finance.log"
                     data = log_path.read_bytes() if log_path.exists() else b"No log entries yet.\n"
@@ -1192,7 +1208,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                     try:
                         br = (body.get("branch") or "main").strip()
                         allow_b = bool(body.get("allow_beta", False))
-                        self._send_json(init_git_repo(branch=br, allow_beta=allow_b))
+                        allow_a = bool(body.get("allow_alpha", False))
+                        self._send_json(init_git_repo(branch=br, allow_beta=allow_b, allow_alpha=allow_a))
                     except Exception as exc:
                         self._send_error(str(exc), 400)
                     return
@@ -1201,7 +1218,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                     try:
                         br = (body.get("branch") or "main").strip()
                         allow_b = bool(body.get("allow_beta", False))
-                        self._send_json(sync_from_github_zip(branch=br, allow_beta=allow_b))
+                        allow_a = bool(body.get("allow_alpha", False))
+                        self._send_json(sync_from_github_zip(branch=br, allow_beta=allow_b, allow_alpha=allow_a))
                     except Exception as exc:
                         self._send_error(str(exc), 400)
                     return
@@ -1222,7 +1240,42 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/updates/git-switch":
                     try:
-                        self._send_json(switch_branch(body.get("branch") or "", allow_beta=bool(body.get("allow_beta")), force_clean=bool(body.get("force_clean"))))
+                        self._send_json(switch_branch(body.get("branch") or "", allow_beta=bool(body.get("allow_beta")), allow_alpha=bool(body.get("allow_alpha")), force_clean=bool(body.get("force_clean"))))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/sync/config":
+                    try:
+                        self._send_json(update_sync_config(body))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/sync/logout-local":
+                    try:
+                        self._send_json(clear_local_session())
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/sync/relay":
+                    try:
+                        res = relay_request(
+                            method=str(body.get("method") or "GET"),
+                            sync_path=str(body.get("path") or ""),
+                            body=body.get("body"),
+                            server_url_override=body.get("server_url"),
+                        )
+                        self._send_json(res)
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/sync/apply-snapshot":
+                    try:
+                        payload = body.get("snapshot") if isinstance(body.get("snapshot"), dict) else body
+                        self._send_json(apply_remote_snapshot(payload))
                     except Exception as exc:
                         self._send_error(str(exc), 400)
                     return

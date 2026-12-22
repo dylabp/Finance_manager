@@ -40,6 +40,7 @@ LOCKDOWN_GROUPS: dict[str, dict[str, Any]] = {
         "tables": [
             "vehicles", "vehicle_odometer_logs", "vehicle_maintenance", "vehicle_records",
             "upkeep_items", "appointments", "note_folders", "notes", "reminder_lists", "reminders",
+            "planner_blocks", "planner_daily",
         ],
     },
     "hobbies": {
@@ -48,6 +49,7 @@ LOCKDOWN_GROUPS: dict[str, dict[str, Any]] = {
         "tables": [
             "disc_golf_discs", "disc_golf_rounds", "disc_golf_scores", "personal_best_overrides",
             "wellness_workouts", "wellness_daily", "running_shoes", "runs", "daily_checkins",
+            "medications", "medication_logs",
         ],
     },
     "calendar": {

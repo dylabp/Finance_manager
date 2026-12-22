@@ -21,7 +21,7 @@ from .updater import apply_update_zip_bytes
 REPO_DISPLAY = "github.com/dylabp/Finance_Manager"
 REPO_HTTPS = "https://github.com/dylabp/Finance_Manager.git"
 REPO_ZIP_URL = "https://codeload.github.com/dylabp/Finance_Manager/zip/refs/heads/{branch}"
-ALLOWED_BRANCHES = ("main", "Beta")
+ALLOWED_BRANCHES = ("main", "Beta", "ALPHA-CROSSPLAT")
 SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 
 
@@ -198,6 +198,7 @@ def get_git_status(fetch: bool = False, limit: int = 35) -> dict[str, Any]:
         "fetch_error": fetch_error,
         "branch": cur_branch,
         "is_beta": cur_branch.lower() == "beta",
+        "is_alpha": cur_branch == "ALPHA-CROSSPLAT",
         "detached": detached,
         "head_sha": head_sha,
         "head_short": head_short,
@@ -225,12 +226,14 @@ def reset_local_code() -> dict[str, Any]:
     }
 
 
-def switch_branch(branch: str, allow_beta: bool = False, force_clean: bool = False) -> dict[str, Any]:
+def switch_branch(branch: str, allow_beta: bool = False, allow_alpha: bool = False, force_clean: bool = False) -> dict[str, Any]:
     br = (branch or "").strip()
     if br not in ALLOWED_BRANCHES:
-        raise ValueError(f"Unsupported branch '{br}'. Choose 'main' or 'Beta'.")
+        raise ValueError(f"Unsupported branch '{br}'. Choose 'main', 'Beta', or 'ALPHA-CROSSPLAT'.")
     if br == "Beta" and not allow_beta:
         raise ValueError("Confirmation required to switch to the unstable Beta branch.")
+    if br == "ALPHA-CROSSPLAT" and not allow_alpha:
+        raise ValueError("Confirmation required to switch to the EXTREMELY UNSTABLE ALPHA-CROSSPLAT branch.")
     if not shutil.which("git") or not _is_git_repo():
         raise RuntimeError("Git repository is not available in this folder.")
 
@@ -339,13 +342,15 @@ def _ensure_local_excludes() -> None:
         excl.write_text(body, encoding="utf-8")
 
 
-def init_git_repo(branch: str = "main", allow_beta: bool = False) -> dict[str, Any]:
+def init_git_repo(branch: str = "main", allow_beta: bool = False, allow_alpha: bool = False) -> dict[str, Any]:
     """Convert an unzipped LifeLedger folder into a connected GitHub repo without touching data/."""
     br = (branch or "main").strip()
     if br not in ALLOWED_BRANCHES:
-        raise ValueError(f"Unsupported branch '{br}'. Choose 'main' or 'Beta'.")
+        raise ValueError(f"Unsupported branch '{br}'. Choose 'main', 'Beta', or 'ALPHA-CROSSPLAT'.")
     if br == "Beta" and not allow_beta:
         raise ValueError("Confirmation required to connect to the unstable Beta branch.")
+    if br == "ALPHA-CROSSPLAT" and not allow_alpha:
+        raise ValueError("Confirmation required to connect to the EXTREMELY UNSTABLE ALPHA-CROSSPLAT branch.")
     if not shutil.which("git"):
         raise RuntimeError("Git CLI is not installed on this system. Use Direct Cloud Update below instead.")
 
@@ -384,13 +389,15 @@ def init_git_repo(branch: str = "main", allow_beta: bool = False) -> dict[str, A
     }
 
 
-def sync_from_github_zip(branch: str = "main", allow_beta: bool = False) -> dict[str, Any]:
+def sync_from_github_zip(branch: str = "main", allow_beta: bool = False, allow_alpha: bool = False) -> dict[str, Any]:
     """Download the latest GitHub branch archive directly and apply it safely (no git CLI required)."""
     br = (branch or "main").strip()
     if br not in ALLOWED_BRANCHES:
-        raise ValueError(f"Unsupported branch '{br}'. Choose 'main' or 'Beta'.")
+        raise ValueError(f"Unsupported branch '{br}'. Choose 'main', 'Beta', or 'ALPHA-CROSSPLAT'.")
     if br == "Beta" and not allow_beta:
         raise ValueError("Confirmation required to update from the unstable Beta branch.")
+    if br == "ALPHA-CROSSPLAT" and not allow_alpha:
+        raise ValueError("Confirmation required to update from the EXTREMELY UNSTABLE ALPHA-CROSSPLAT branch.")
 
     url = REPO_ZIP_URL.format(branch=br)
     backup_file = _safe_backup(f"pre-ghzip-{br.lower()}")

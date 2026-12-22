@@ -2070,6 +2070,7 @@ window.PulseViews = (function () {
         items: [
           ["vault", "🔐", "Safe & Vault"],
           ["lockdown", "🛡️", "Lockdown Ledger"],
+          ["sync", "🔄", "Sync & Cloud (E2EE)"],
           ["backups", "💾", "Backups"],
           ["rules", "📋", "Rules & Data"],
         ],
@@ -2115,7 +2116,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "2.1.2")} • Schema v${esc(diag.schema_version || 19)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "2.3.A-alpha")} • Schema v${esc(diag.schema_version || 19)}</span>
           </div>
 
       ${
@@ -2669,6 +2670,299 @@ window.PulseViews = (function () {
         </div>
         `;
           })()
+          : tab === "sync"
+          ? (() => {
+            const sy = (state && state.sync) || {};
+            const cfg = sy.config || {};
+            const me = sy.me || null;
+            const unlocked = Boolean(window.PulseSyncCrypto && window.PulseSyncCrypto.isUnlocked());
+            const signedIn = Boolean(cfg.has_token);
+            const hasKeystore = Boolean(sy.keystoreExists);
+            const isAdmin = signedIn && ((me && me.role === "admin") || cfg.user_role === "admin");
+            const revisions = sy.revisions || [];
+            const devices = sy.devices || [];
+            const admOv = sy.adminOverview || null;
+            const admUsers = sy.adminUsers || [];
+            const admAudit = sy.adminAudit || [];
+            const pendingUsers = admUsers.filter((u) => u.status === "pending");
+            const fmtBytes = (b) => {
+              const n = Number(b || 0);
+              if (n >= 1048576) return `${(n / 1048576).toFixed(2)} MB`;
+              if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`;
+              return `${n} B`;
+            };
+            return `
+        <div class="vault-security-banner secure mb-16" style="margin-top:0">
+          <span>🔒</span>
+          <div>
+            <strong>Optional Zero-Knowledge E2EE Sync <span class="alpha-pill">ALPHA 2.3.A</span></strong><br/>
+            Local PC/Linux mode stays 100% independent — no account required unless you turn this on. Everything is encrypted on your device with <strong>AES-256-GCM</strong> before upload; the sync server stores only opaque ciphertext, wrapped key envelopes, and account metadata. <strong>No shared password &amp; no server-side data access.</strong>
+          </div>
+        </div>
+
+        ${sy.pendingMessage ? `<div class="vault-security-banner warn mb-16" style="margin-top:0"><span>⏳</span><div>${esc(sy.pendingMessage)}</div></div>` : ""}
+        ${sy.lastError ? `<div class="vault-security-banner danger mb-16" style="margin-top:0"><span>⚠️</span><div>${esc(sy.lastError)}</div></div>` : ""}
+
+        <div class="grid g-2 mb-16">
+          <!-- Server & Account -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">1. Sync Server &amp; Account</div>
+                <div class="card-subtitle">Self-hosted home server (e.g. Cloudflare Tunnel / Caddy HTTPS)</div>
+              </div>
+              ${signedIn
+                ? `<span class="badge badge-green">Signed In (${esc(cfg.username || (me && me.username) || "user")})</span>`
+                : `<span class="badge badge-neutral">Local Only</span>`}
+            </div>
+            <form id="sync-server-form" class="form-grid">
+              <div class="form-field full">
+                <label>Sync Server URL</label>
+                <input name="server_url" id="sync-server-url" value="${esc(cfg.server_url || "")}" placeholder="https://sync.yourdomain.com or http://127.0.0.1:8750" />
+              </div>
+              <div class="form-field full">
+                <label>This Device Name</label>
+                <input name="device_name" value="${esc(cfg.device_name || "")}" placeholder="Dylan's CachyOS Desktop" />
+              </div>
+              <div class="form-field full" style="display:flex;flex-direction:row;gap:8px;flex-wrap:wrap;align-items:center">
+                <button type="submit" class="btn btn-primary btn-sm">Save Server</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-test">↻ Test Connection</button>
+                ${sy.health ? `<span class="badge badge-green" style="font-size:10px">Online • ${esc(sy.health.version || "v1")}</span>` : ""}
+              </div>
+            </form>
+
+            ${!signedIn ? `
+              <hr style="border:none;border-top:1px solid var(--border-subtle);margin:14px 0" />
+              <div style="display:flex;gap:6px;margin-bottom:10px">
+                <button type="button" class="btn btn-sm ${(sy.authMode || "login") === "login" ? "btn-primary" : "btn-ghost"}" data-sync-auth-mode="login">Sign In</button>
+                <button type="button" class="btn btn-sm ${sy.authMode === "register" ? "btn-primary" : "btn-ghost"}" data-sync-auth-mode="register">Request Account</button>
+              </div>
+              <form id="sync-auth-form" class="form-grid">
+                <div class="form-field">
+                  <label>Username</label>
+                  <input name="username" required autocomplete="username" placeholder="dylan" />
+                </div>
+                <div class="form-field">
+                  <label>Account Password (server login)</label>
+                  <input type="password" name="password" required minlength="8" autocomplete="${sy.authMode === "register" ? "new-password" : "current-password"}" placeholder="Min 8 chars" />
+                </div>
+                <div class="form-field full">
+                  <button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">
+                    ${sy.authMode === "register" ? "Request Account (Admin Approval Required)" : "Sign In to Sync Server"}
+                  </button>
+                </div>
+              </form>
+              <div class="muted mt-8" style="font-size:11px;line-height:1.4">
+                Your <strong>account password</strong> only authenticates with the server. The very first account on a fresh server becomes approved Admin; all later sign-ups stay <strong>Pending</strong> until approved.
+              </div>
+            ` : `
+              <hr style="border:none;border-top:1px solid var(--border-subtle);margin:14px 0" />
+              <div class="list-row"><span class="secondary">Account / Role</span><strong>${esc(cfg.username || "")} <span class="badge ${isAdmin ? "badge-blue" : "badge-neutral"}" style="font-size:9.5px">${esc((me && me.role) || cfg.user_role || "user")}</span></strong></div>
+              <div class="list-row"><span class="secondary">Storage Used</span><strong class="num">${me ? `${fmtBytes(me.storage_bytes)} / ${fmtBytes(me.quota_bytes)}` : "—"}</strong></div>
+              <div class="list-row"><span class="secondary">Server Latest Rev</span><strong class="num">rev ${me ? esc(me.latest_rev) : esc(cfg.last_rev || 0)}</strong></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-refresh">↻ Refresh Status</button>
+                <button type="button" class="btn btn-danger btn-sm" id="btn-sync-logout">Sign Out This Device</button>
+              </div>
+            `}
+          </div>
+
+          <!-- Encryption Key & Unlock -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">2. End-to-End Encryption Key</div>
+                <div class="card-subtitle">Separate from login password — held in RAM only</div>
+              </div>
+              ${unlocked
+                ? `<span class="badge badge-green">🔓 Unlocked</span>`
+                : signedIn && hasKeystore
+                ? `<span class="badge badge-amber">🔒 Locked</span>`
+                : `<span class="badge badge-neutral">Not Set Up</span>`}
+            </div>
+            ${!signedIn ? `
+              <div class="empty-state" style="padding:20px">Sign in on the left to initialize or unlock your zero-knowledge encryption key.</div>
+            ` : !hasKeystore ? `
+              <form id="sync-setup-key-form" class="form-grid">
+                <div class="form-field full">
+                  <label>Create Sync Encryption Passphrase (min 10 chars)</label>
+                  <input type="password" name="passphrase" required minlength="10" autocomplete="new-password" placeholder="Strong passphrase (never sent to server)" />
+                </div>
+                <div class="form-field full">
+                  <label>Confirm Passphrase</label>
+                  <input type="password" name="confirm" required minlength="10" autocomplete="new-password" placeholder="Repeat passphrase" />
+                </div>
+                <div class="form-field full">
+                  <button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">🔐 Create Encryption Key &amp; 24-Word Recovery Key</button>
+                </div>
+              </form>
+              <div class="muted mt-8" style="font-size:11px;line-height:1.4">Uses PBKDF2-SHA256 (310,000 iterations) to wrap a random 256-bit DEK. A 24-word Recovery Key is generated once so you can regain access if you forget this passphrase.</div>
+            ` : !unlocked ? `
+              <form id="sync-unlock-form" class="form-grid">
+                <div class="form-field full">
+                  <label>Enter Sync Encryption Passphrase</label>
+                  <input type="password" name="passphrase" required autocomplete="current-password" placeholder="Unlock DEK into memory" />
+                </div>
+                <div class="form-field full">
+                  <button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">🔓 Unlock Sync Encryption</button>
+                </div>
+              </form>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-open-recover">🛟 Forgot Passphrase? Use Recovery Key</button>
+              </div>
+            ` : `
+              <div class="list-row"><span class="secondary">Key Status</span><strong class="pos">Unlocked in RAM (AES-256-GCM)</strong></div>
+              <div class="list-row"><span class="secondary">Key Epoch</span><strong class="num">Epoch ${esc((sy.keystore && sy.keystore.key_epoch) || 1)}</strong></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-lock">🔒 Lock Now</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-change-pass">Change Passphrase</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-open-recover">Use Recovery Key</button>
+              </div>
+            `}
+          </div>
+        </div>
+
+        <!-- Sync Controls & Revisions -->
+        <div class="grid g-2 mb-16">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">3. Sync Controls</div>
+                <div class="card-subtitle">Manual push/pull or automatic debounced sync while unlocked</div>
+              </div>
+            </div>
+            <div class="list-row"><span class="secondary">Local Synced Revision</span><strong class="num">rev ${esc(cfg.last_rev || 0)}</strong></div>
+            <div class="list-row"><span class="secondary">Last Sync</span><span class="muted">${esc(cfg.last_sync_at ? cfg.last_sync_at.replace("T", " ") : "Never")}</span></div>
+            <div class="list-row"><span class="secondary">Last Status</span><span style="font-size:12px">${esc(cfg.last_sync_status || "—")}</span></div>
+            <div class="form-field mt-12">
+              <label class="checkbox-row">
+                <input type="checkbox" id="chk-sync-auto" ${cfg.auto_sync ? "checked" : ""} ${!signedIn ? "disabled" : ""} />
+                Auto-sync changes automatically while unlocked (debounced)
+              </label>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-sync-smart" ${(!signedIn || !unlocked) ? "disabled" : ""}>⇄ Smart Sync Now</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-push" ${(!signedIn || !unlocked) ? "disabled" : ""}>⇧ Push Local Snapshot</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-pull" ${(!signedIn || !unlocked) ? "disabled" : ""}>⇩ Pull Latest Remote</button>
+            </div>
+            <div class="muted mt-8" style="font-size:11px">Every remote pull automatically creates a local <code>pre-sync</code> backup in <strong>Security &amp; Data → Backups</strong> before applying changes.</div>
+          </div>
+
+          <!-- My Devices -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">My Devices &amp; Sessions (${devices.filter((d) => d.is_active).length} active)</div>
+                <div class="card-subtitle">Revoke any lost laptop or phone instantly</div>
+              </div>
+            </div>
+            ${!signedIn ? `<div class="empty-state" style="padding:18px">Sign in to manage active devices.</div>`
+              : devices.length ? `<div class="table-wrap" style="max-height:220px;overflow:auto"><table>
+                <thead><tr><th>Device</th><th>Last Seen</th><th>Status</th><th class="right">Action</th></tr></thead>
+                <tbody>
+                  ${devices.map((d) => `<tr>
+                    <td><strong>${esc(d.device_name || "Device")}</strong>${d.is_current ? ` <span class="badge badge-blue" style="font-size:9px">This</span>` : ""}</td>
+                    <td class="muted num" style="font-size:11px">${esc((d.last_seen_at || "").slice(0, 16).replace("T", " "))}</td>
+                    <td>${d.is_active ? `<span class="badge badge-green" style="font-size:9.5px">Active</span>` : `<span class="badge badge-neutral" style="font-size:9.5px">Revoked</span>`}</td>
+                    <td class="right">${d.is_active ? `<button type="button" class="link-btn danger" data-sync-revoke-device="${esc(d.id)}" data-sync-current="${d.is_current ? "1" : "0"}">Revoke</button>` : "—"}</td>
+                  </tr>`).join("")}
+                </tbody>
+              </table></div>`
+              : `<div class="empty-state" style="padding:18px">No device sessions loaded yet.</div>`}
+          </div>
+        </div>
+
+        ${signedIn ? `
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Encrypted Revision History (${revisions.length})</div>
+              <div class="card-subtitle">Opaque AES-256-GCM snapshots stored on server — rollback creates a local backup first</div>
+            </div>
+          </div>
+          ${revisions.length ? `<div class="table-wrap" style="max-height:220px;overflow:auto"><table>
+            <thead><tr><th>Rev</th><th>Created</th><th>Schema</th><th class="right">Ciphertext Size</th><th class="right">Action</th></tr></thead>
+            <tbody>
+              ${revisions.map((r) => `<tr>
+                <td><strong>rev ${esc(r.rev)}</strong></td>
+                <td class="muted num" style="font-size:11px">${esc((r.created_at || "").replace("T", " "))}</td>
+                <td class="muted num" style="font-size:11px">v${esc(r.schema_version || 19)}</td>
+                <td class="right num">${fmtBytes(r.size_bytes)}</td>
+                <td class="right"><button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-sync-restore-rev="${esc(r.rev)}" ${!unlocked ? "disabled" : ""}>Restore</button></td>
+              </tr>`).join("")}
+            </tbody>
+          </table></div>` : `<div class="empty-state" style="padding:18px">No encrypted snapshots uploaded yet. Click <strong>⇧ Push Local Snapshot</strong> once unlocked.</div>`}
+        </div>` : ""}
+
+        ${isAdmin ? `
+        <div class="card" style="border-color:rgba(59,130,246,0.45)">
+          <div class="card-header">
+            <div>
+              <div class="card-title">🛡 Admin Console <span class="badge badge-blue" style="font-size:9.5px">Metadata Only</span></div>
+              <div class="card-subtitle">Approve/reject accounts, monitor storage quotas &amp; revoke sessions — ZERO access to user plaintext or keys</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-admin-refresh">↻ Refresh Admin</button>
+          </div>
+          ${admOv ? `<div class="grid g-4 mb-16">
+            <div class="kpi-card"><div class="kpi-label">Total Users</div><div class="kpi-value num">${esc(admOv.users.total)}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Pending Approval</div><div class="kpi-value num" style="color:${admOv.users.pending > 0 ? "#f5b942" : "inherit"}">${esc(admOv.users.pending)}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Active Devices</div><div class="kpi-value num">${esc(admOv.active_sessions)}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Encrypted Storage</div><div class="kpi-value num">${fmtBytes(admOv.total_storage_bytes)}</div></div>
+          </div>` : ""}
+
+          ${pendingUsers.length ? `
+          <div class="mb-16">
+            <div style="font-size:12px;font-weight:700;color:#f5b942;margin-bottom:6px">Pending Account Requests (${pendingUsers.length})</div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Username</th><th>Requested</th><th class="right">Decision</th></tr></thead>
+              <tbody>
+                ${pendingUsers.map((u) => `<tr>
+                  <td><strong>${esc(u.username)}</strong></td>
+                  <td class="muted num" style="font-size:11px">${esc((u.created_at || "").replace("T", " "))}</td>
+                  <td class="right" style="white-space:nowrap">
+                    <button type="button" class="btn btn-primary btn-sm" data-admin-user-act="approve" data-admin-uid="${esc(u.id)}">✓ Approve</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-admin-user-act="reject" data-admin-uid="${esc(u.id)}">✕ Reject</button>
+                  </td>
+                </tr>`).join("")}
+              </tbody>
+            </table></div>
+          </div>` : ""}
+
+          <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px">All Accounts (Account &amp; Storage Metadata Only)</div>
+          <div class="table-wrap mb-16"><table>
+            <thead><tr><th>User</th><th>Status</th><th class="right">Devices</th><th class="right">Revs</th><th class="right">Storage</th><th class="right">Actions</th></tr></thead>
+            <tbody>
+              ${admUsers.map((u) => `<tr>
+                <td><strong>${esc(u.username)}</strong> <span class="badge ${u.role === "admin" ? "badge-blue" : "badge-neutral"}" style="font-size:9px">${esc(u.role)}</span></td>
+                <td><span class="badge ${u.status === "approved" ? "badge-green" : u.status === "pending" ? "badge-amber" : "badge-red"}" style="font-size:9.5px">${esc(u.status)}</span></td>
+                <td class="right num">${esc(u.active_devices)}</td>
+                <td class="right num">${esc(u.blob_count)} (latest ${esc(u.latest_rev)})</td>
+                <td class="right num">${fmtBytes(u.storage_bytes)}</td>
+                <td class="right" style="white-space:nowrap">
+                  ${u.status === "pending" ? `<button type="button" class="link-btn" data-admin-user-act="approve" data-admin-uid="${esc(u.id)}" style="margin-right:6px">Approve</button>` : ""}
+                  ${u.status === "disabled" || u.status === "rejected" ? `<button type="button" class="link-btn" data-admin-user-act="enable" data-admin-uid="${esc(u.id)}" style="margin-right:6px">Enable</button>` : ""}
+                  ${u.status === "approved" && u.role !== "admin" ? `<button type="button" class="link-btn danger" data-admin-user-act="disable" data-admin-uid="${esc(u.id)}" style="margin-right:6px">Disable</button>` : ""}
+                  <button type="button" class="link-btn" data-admin-user-act="revoke-sessions" data-admin-uid="${esc(u.id)}">Revoke Sessions</button>
+                </td>
+              </tr>`).join("")}
+            </tbody>
+          </table></div>
+
+          ${admAudit.length ? `
+          <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px">Recent Audit Log (Metadata Only)</div>
+          <div class="table-wrap" style="max-height:170px;overflow:auto"><table>
+            <thead><tr><th>Time</th><th>Event</th><th>Target Detail</th></tr></thead>
+            <tbody>
+              ${admAudit.slice(0, 25).map((ev) => `<tr>
+                <td class="muted num" style="font-size:11px;white-space:nowrap">${esc((ev.created_at || "").slice(0, 16).replace("T", " "))}</td>
+                <td><code style="font-size:11px">${esc(ev.event)}</code></td>
+                <td class="muted" style="font-size:11.5px">${esc(ev.detail || "")}</td>
+              </tr>`).join("")}
+            </tbody>
+          </table></div>` : ""}
+        </div>` : ""}
+        `;
+          })()
           : tab === "backups"
           ? (() => {
             const bData = (state && state.lastData && state.lastData.backups) || {};
@@ -2766,13 +3060,14 @@ window.PulseViews = (function () {
             const brs = (g && g.branches) || {};
             const mainB = brs.main || {};
             const betaB = brs.Beta || {};
+            const alphaB = brs["ALPHA-CROSSPLAT"] || {};
             const commits = (g && g.commits) || [];
             return `
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
               <div class="card-title">🔄 GitHub Sync &amp; Updater <span class="badge badge-neutral" style="font-size:10px">github.com/dylabp/Finance_Manager</span></div>
-              <div class="card-subtitle">Update from GitHub, switch between <strong>main</strong> (stable) &amp; <strong>Beta</strong> (unstable), or backtrack to any commit</div>
+              <div class="card-subtitle">Update from GitHub, switch between <strong>main</strong> (stable), <strong>Beta</strong> (unstable) &amp; <strong>ALPHA-CROSSPLAT</strong> (extremely unstable), or backtrack to any commit</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button type="button" class="btn btn-primary btn-sm" id="btn-git-check">↻ Check for Updates</button>
@@ -2795,6 +3090,7 @@ window.PulseViews = (function () {
                       <div style="display:flex;gap:8px;flex-wrap:wrap">
                         <button type="button" class="btn btn-primary btn-sm" data-git-init="main">🔗 Connect to main (Stable)</button>
                         <button type="button" class="btn btn-ghost btn-sm" style="border-color:rgba(245,185,66,0.5);color:#f5b942" data-git-init="Beta">⚠ Connect to Beta</button>
+                        <button type="button" class="btn btn-ghost btn-sm btn-alpha" data-git-init="ALPHA-CROSSPLAT">☢ Connect to ALPHA-CROSSPLAT</button>
                       </div>
                     </div>
                   ` : ""}
@@ -2805,13 +3101,15 @@ window.PulseViews = (function () {
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
                       <button type="button" class="btn btn-primary btn-sm" data-gh-zip="main">⬇ Update main</button>
                       <button type="button" class="btn btn-ghost btn-sm" style="border-color:rgba(245,185,66,0.5);color:#f5b942" data-gh-zip="Beta">⚠ Update Beta</button>
+                      <button type="button" class="btn btn-ghost btn-sm btn-alpha" data-gh-zip="ALPHA-CROSSPLAT">☢ Update ALPHA-CROSSPLAT</button>
                     </div>
                   </div>
                 </div>
               `
               : `
+                ${g.is_alpha ? `<div class="vault-security-banner danger" style="margin-top:0;margin-bottom:12px"><span>☢️</span><div><strong>EXTREMELY UNSTABLE: You are on the <code>ALPHA-CROSSPLAT</code> branch (v2.3.A-alpha).</strong> Experimental cross-platform &amp; E2EE sync code lives here and may break unexpectedly. Keep regular backups and switch back to <strong><code>main</code></strong> anytime for the stable release.</div></div>` : ""}
                 ${g.is_beta ? `<div class="vault-security-banner warn" style="margin-top:0;margin-bottom:12px"><span>⚠️</span><div><strong>You are on the unstable <code>Beta</code> branch.</strong> Features here may change or have bugs. Switch to <strong><code>main</code></strong> anytime for the stable release.</div></div>` : ""}
-                ${g.detached ? `<div class="vault-security-banner warn" style="margin-top:0;margin-bottom:12px"><span>⏪</span><div><strong>Backtracked (Detached HEAD at <code>${esc(g.head_short)}</code>).</strong> You're running an older commit. Click <strong>Return to Latest main</strong> or <strong>Beta</strong> below to jump back up!</div></div>` : ""}
+                ${g.detached ? `<div class="vault-security-banner warn" style="margin-top:0;margin-bottom:12px"><span>⏪</span><div><strong>Backtracked (Detached HEAD at <code>${esc(g.head_short)}</code>).</strong> You're running an older commit. Click <strong>Return to Latest main</strong>, <strong>Beta</strong>, or <strong>ALPHA-CROSSPLAT</strong> below to jump back up!</div></div>` : ""}
                 ${g.dirty ? `<div class="vault-security-banner danger" style="margin-top:0;margin-bottom:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
                   <div style="display:flex;gap:10px;align-items:flex-start;flex:1;min-width:240px">
                     <span>⚠️</span>
@@ -2821,9 +3119,9 @@ window.PulseViews = (function () {
                 </div>` : ""}
                 ${g.fetch_error ? `<div class="vault-security-banner danger" style="margin-top:0;margin-bottom:12px"><span>⚠️</span><div>Fetch error: ${esc(g.fetch_error)}</div></div>` : ""}
 
-                <div class="grid g-2 mb-16">
+                <div class="updater-branch-grid mb-16">
                   <div style="background:var(--surface-2);border:1px solid ${g.branch === "main" ? "var(--green)" : "var(--border-subtle)"};border-radius:11px;padding:12px">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;flex-wrap:wrap">
                       <strong><code>main</code> <span class="badge badge-green" style="font-size:9.5px">Stable</span></strong>
                       ${g.branch === "main" ? `<span class="badge badge-green">Current (${esc(g.head_short)})</span>` : ""}
                     </div>
@@ -2836,7 +3134,7 @@ window.PulseViews = (function () {
                   </div>
 
                   <div style="background:var(--surface-2);border:1px solid ${g.is_beta ? "#f5b942" : "var(--border-subtle)"};border-radius:11px;padding:12px">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;flex-wrap:wrap">
                       <strong><code>Beta</code> <span class="beta-pill">Unstable</span></strong>
                       ${g.is_beta ? `<span class="badge badge-amber">Current (${esc(g.head_short)})</span>` : ""}
                     </div>
@@ -2845,6 +3143,19 @@ window.PulseViews = (function () {
                       ${g.is_beta
                         ? `<button type="button" class="btn btn-primary btn-sm" data-git-pull="Beta">⬇ Update Beta</button>`
                         : `<button type="button" class="btn btn-ghost btn-sm" style="border-color:rgba(245,185,66,0.5);color:#f5b942" data-git-switch="Beta">⚠ Switch to Beta</button>`}
+                    </div>
+                  </div>
+
+                  <div style="background:var(--surface-2);border:1px solid ${g.is_alpha ? "#ef4444" : "rgba(239,68,68,0.28)"};border-radius:11px;padding:12px">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;flex-wrap:wrap">
+                      <strong><code>ALPHA-CROSSPLAT</code> <span class="alpha-pill">EXTREMELY UNSTABLE</span></strong>
+                      ${g.is_alpha ? `<span class="badge badge-red">Current (${esc(g.head_short)})</span>` : ""}
+                    </div>
+                    ${alphaB.exists ? `<div class="muted" style="font-size:11.5px;margin-bottom:8px">Latest: <code>${esc(alphaB.tip_short)}</code> — ${esc(alphaB.tip_subject)} (${esc(alphaB.tip_date)})${g.is_alpha ? (alphaB.behind > 0 ? ` • <strong style="color:#f87171">${alphaB.behind} update(s) available!</strong>` : ` • <strong>Up to date</strong>`) : ""}</div>` : `<div class="muted" style="font-size:11.5px;margin-bottom:8px">Experimental cross-platform &amp; E2EE sync branch (v2.3.A).</div>`}
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                      ${g.is_alpha
+                        ? `<button type="button" class="btn btn-danger btn-sm" data-git-pull="ALPHA-CROSSPLAT">⬇ Update ALPHA</button>`
+                        : `<button type="button" class="btn btn-ghost btn-sm btn-alpha" data-git-switch="ALPHA-CROSSPLAT">☢ Switch to ALPHA-CROSSPLAT</button>`}
                     </div>
                   </div>
                 </div>
@@ -3594,7 +3905,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.1.2")} (schema v${esc(diag.schema_version || 19)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.3.A-alpha")} (schema v${esc(diag.schema_version || 19)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -3689,7 +4000,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "2.1.2")} • Schema v${esc(diag.schema_version || 19)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "2.3.A-alpha")} • Schema v${esc(diag.schema_version || 19)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9616,7 +9927,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "2.1.2";
+    const appVer = meta.app_version || "2.3.A-alpha";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "2.3.A-alpha",
+        "date": "2026-12-21",
+        "channel": "beta",
+        "title": "[ALPHA-CROSSPLAT] Zero-Knowledge E2EE Sync Server, Approval Accounts, Admin Metadata Console, Desktop Sync & 3-Branch Updater",
+        "highlights": [
+            "New EXTREMELY UNSTABLE branch 'ALPHA-CROSSPLAT' added as the 3rd option in Settings → Updates (alongside stable main and unstable Beta), with red danger warnings and explicit confirmation prompts for both Git and Direct Cloud ZIP updates.",
+            "Built standalone Zero-Knowledge E2EE Sync Server (sync_server/) with zero external dependencies (Python stdlib + isolated SQLite DB): individual username/password sign-up with mandatory admin approval, rejected/disabled gating, per-device hashed Bearer tokens, revocation, per-user isolated opaque blob storage, optimistic revision checks (409 Conflict), integrity SHA-256 checks, revision history pruning, and storage quotas.",
+            "Admin Console strictly limited to account & storage metadata (counts, pending approval queue, Approve/Reject/Disable/Enable/Revoke All Sessions, active devices, blob count, storage bytes, quota, and audit log) — zero server-side plaintext access, zero decryption keys, and zero shared passwords.",
+            "Desktop E2EE Sync Client (static/sync_crypto.js + Settings → Sync + bottom-of-sidebar ⇄ Sync button): Web Crypto API envelope encryption (random 256-bit DEK wrapped by PBKDF2-SHA256 310k passphrase KEK + 24-word offline Recovery Key), AES-256-GCM with AAD binding (user_id, key_epoch, blob_type, rev), RAM-only keys, auto-sync when unlocked, pre-sync local backup, revision rollback, device management, and Conflict modal (Keep Local / Use Remote / Save Both).",
+            "Local-only PC/Linux mode remains 100% unchanged — no account or internet required unless you explicitly opt in. Local sync session config lives in data/sync_local.json (0600, excluded from backups & snapshots).",
+            "Fixed Lockdown Ledger scopes in backend/lockdown.py to include planner_blocks, planner_daily, medications, and medication_logs.",
+        ],
+    },
+    {
         "version": "2.1.2",
         "date": "2026-12-21",
         "channel": "release",

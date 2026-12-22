@@ -1,0 +1,306 @@
+"""Local-only blind ciphertext relay & config store for LifeLedger E2EE Sync.
+
+Stores ONLY connection metadata and the device session Bearer token in
+DATA_DIR/sync_local.json (chmod 0600 on POSIX), NEVER inside SQLite or backups.
+Never sees, stores, logs, or transmits plaintext decryption keys or passphrases.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import socket
+import stat
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from .auto_backup import run_auto_backup
+from .db import DATA_DIR, export_full_backup, restore_full_backup
+
+_CFG_LOCK = threading.Lock()
+_SYNC_PATH_RE = re.compile(r"^/sync/v1/[a-zA-Z0-9/._?&=%-]{1,220}$")
+_ALLOWED_METHODS = {"GET", "POST", "PUT", "DELETE"}
+_PUBLIC_PATHS = {"/sync/v1/health", "/sync/v1/auth/register", "/sync/v1/auth/login"}
+_MAX_RELAY_BYTES = 35 * 1024 * 1024
+
+
+def _cfg_path() -> Path:
+    return DATA_DIR / "sync_local.json"
+
+
+def _default_device_name() -> str:
+    host = socket.gethostname() or "Computer"
+    plat = "Windows" if os.name == "nt" else "Linux"
+    return f"{host} ({plat})"[:64]
+
+
+def _default_config() -> dict[str, Any]:
+    return {
+        "server_url": "",
+        "username": "",
+        "user_id": None,
+        "user_role": "",
+        "user_status": "",
+        "device_id": "",
+        "device_name": _default_device_name(),
+        "session_id": None,
+        "expires_at": "",
+        "token": "",
+        "enabled": False,
+        "auto_sync": False,
+        "last_rev": 0,
+        "last_sync_at": "",
+        "last_sync_status": "",
+    }
+
+
+def normalize_server_url(raw: str) -> str:
+    val = (raw or "").strip().rstrip("/")
+    if not val:
+        return ""
+    parsed = urlparse(val)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("Sync server URL must start with http:// or https:// and include a hostname.")
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError("Sync server URL must not contain embedded credentials, query params, or fragments.")
+    return f"{parsed.scheme}://{parsed.netloc}{parsed.path}".rstrip("/")
+
+
+def _read_raw_config() -> dict[str, Any]:
+    p = _cfg_path()
+    cfg = _default_config()
+    if not p.is_file():
+        return cfg
+    try:
+        loaded = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            for k in cfg.keys():
+                if k in loaded:
+                    cfg[k] = loaded[k]
+    except Exception:
+        pass
+    return cfg
+
+
+def _write_raw_config(cfg: dict[str, Any]) -> None:
+    p = _cfg_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    try:
+        os.chmod(tmp, stat.S_IRUSR | stat.S_IWUSR)
+    except OSError:
+        pass
+    tmp.replace(p)
+    try:
+        os.chmod(p, stat.S_IRUSR | stat.S_IWUSR)
+    except OSError:
+        pass
+
+
+def _public_view(cfg: dict[str, Any]) -> dict[str, Any]:
+    out = dict(cfg)
+    raw_tok = str(out.pop("token", "") or "")
+    out["has_token"] = bool(raw_tok)
+    out["config_path"] = str(_cfg_path())
+    return out
+
+
+def get_sync_config() -> dict[str, Any]:
+    with _CFG_LOCK:
+        return _public_view(_read_raw_config())
+
+
+def update_sync_config(updates: dict[str, Any]) -> dict[str, Any]:
+    with _CFG_LOCK:
+        cfg = _read_raw_config()
+        if "server_url" in updates:
+            new_url = normalize_server_url(str(updates.get("server_url") or ""))
+            # Changing server URL invalidates any token bound to the old server
+            if new_url != cfg.get("server_url"):
+                cfg["token"] = ""
+                cfg["session_id"] = None
+                cfg["expires_at"] = ""
+                cfg["user_id"] = None
+                cfg["user_role"] = ""
+                cfg["user_status"] = ""
+            cfg["server_url"] = new_url
+        if "device_name" in updates:
+            dn = str(updates.get("device_name") or "").strip()[:64]
+            if dn:
+                cfg["device_name"] = dn
+        if "enabled" in updates:
+            cfg["enabled"] = bool(updates.get("enabled"))
+        if "auto_sync" in updates:
+            cfg["auto_sync"] = bool(updates.get("auto_sync"))
+        if "last_rev" in updates:
+            try:
+                cfg["last_rev"] = max(0, int(updates.get("last_rev") or 0))
+            except (TypeError, ValueError):
+                pass
+        if "last_sync_at" in updates:
+            cfg["last_sync_at"] = str(updates.get("last_sync_at") or "")[:40]
+        if "last_sync_status" in updates:
+            cfg["last_sync_status"] = str(updates.get("last_sync_status") or "")[:160]
+        _write_raw_config(cfg)
+        return _public_view(cfg)
+
+
+def clear_local_session() -> dict[str, Any]:
+    with _CFG_LOCK:
+        cfg = _read_raw_config()
+        cfg["token"] = ""
+        cfg["session_id"] = None
+        cfg["expires_at"] = ""
+        cfg["user_role"] = ""
+        cfg["user_status"] = ""
+        cfg["auto_sync"] = False
+        _write_raw_config(cfg)
+        return _public_view(cfg)
+
+
+def _validate_sync_path(sync_path: str) -> str:
+    p = (sync_path or "").strip()
+    if not _SYNC_PATH_RE.match(p) or ".." in p or "//" in p:
+        raise ValueError("Invalid sync API path.")
+    return p
+
+
+def relay_request(
+    method: str,
+    sync_path: str,
+    body: dict[str, Any] | None = None,
+    server_url_override: str | None = None,
+    timeout: int = 25,
+) -> dict[str, Any]:
+    """Blindly proxy a /sync/v1/* request to the user's configured sync server.
+
+    Intercepts login Bearer tokens locally into sync_local.json (0600) so tokens
+    stay out of SQLite, backups, and browser storage/DevTools.
+    """
+    m = (method or "GET").strip().upper()
+    if m not in _ALLOWED_METHODS:
+        raise ValueError(f"Unsupported HTTP method: {m}")
+    path = _validate_sync_path(sync_path)
+    base_path = path.split("?", 1)[0]
+
+    with _CFG_LOCK:
+        cfg = _read_raw_config()
+        base_url = normalize_server_url(server_url_override) if server_url_override else str(cfg.get("server_url") or "")
+        token = str(cfg.get("token") or "")
+
+    if not base_url:
+        raise ValueError("No sync server URL configured yet.")
+
+    headers = {"Accept": "application/json", "User-Agent": "LifeLedger-SyncClient/2.3.A"}
+    data_bytes: bytes | None = None
+    if body is not None and m in ("POST", "PUT"):
+        if not isinstance(body, dict):
+            raise ValueError("Relay body must be a JSON object.")
+        # Inject device_name/device_id defaults on login if omitted
+        req_body = dict(body)
+        if base_path == "/sync/v1/auth/login":
+            if not req_body.get("device_name"):
+                req_body["device_name"] = cfg.get("device_name") or _default_device_name()
+            if not req_body.get("device_id") and cfg.get("device_id"):
+                req_body["device_id"] = cfg.get("device_id")
+        data_bytes = json.dumps(req_body).encode("utf-8")
+        if len(data_bytes) > _MAX_RELAY_BYTES:
+            raise ValueError("Encrypted payload exceeds 35 MB relay limit.")
+        headers["Content-Type"] = "application/json; charset=utf-8"
+
+    if base_path not in _PUBLIC_PATHS and token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    full_url = f"{base_url}{path}"
+    req = urllib.request.Request(full_url, data=data_bytes, headers=headers, method=m)
+
+    status = 0
+    raw_resp = b""
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            status = int(resp.status)
+            raw_resp = resp.read(_MAX_RELAY_BYTES + 1)
+    except urllib.error.HTTPError as exc:
+        status = int(exc.code)
+        raw_resp = exc.read(_MAX_RELAY_BYTES + 1)
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"Could not reach sync server ({base_url}): {exc.reason}")
+
+    try:
+        parsed = json.loads(raw_resp.decode("utf-8", errors="replace")) if raw_resp else {}
+    except Exception:
+        parsed = {"error": raw_resp.decode("utf-8", errors="replace")[:300]}
+
+    if not isinstance(parsed, dict):
+        parsed = {"result": parsed}
+
+    # Capture session token strictly on disk (never expose raw token back to browser)
+    if base_path == "/sync/v1/auth/login" and 200 <= status < 300 and parsed.get("token"):
+        tok = str(parsed.pop("token"))
+        user_info = parsed.get("user") if isinstance(parsed.get("user"), dict) else {}
+        with _CFG_LOCK:
+            c2 = _read_raw_config()
+            c2["server_url"] = base_url
+            c2["token"] = tok
+            c2["enabled"] = True
+            c2["device_id"] = str(parsed.get("device_id") or c2.get("device_id") or "")
+            c2["device_name"] = str(parsed.get("device_name") or c2.get("device_name") or _default_device_name())
+            c2["session_id"] = parsed.get("session_id")
+            c2["expires_at"] = str(parsed.get("expires_at") or "")
+            c2["username"] = str(user_info.get("username") or c2.get("username") or "")
+            c2["user_id"] = user_info.get("user_id")
+            c2["user_role"] = str(user_info.get("role") or "")
+            c2["user_status"] = str(user_info.get("status") or "")
+            _write_raw_config(c2)
+        parsed["has_token"] = True
+
+    elif base_path == "/sync/v1/auth/logout" and status in (200, 204, 401):
+        clear_local_session()
+
+    elif base_path == "/sync/v1/me" and 200 <= status < 300:
+        with _CFG_LOCK:
+            c2 = _read_raw_config()
+            c2["user_id"] = parsed.get("user_id")
+            c2["username"] = str(parsed.get("username") or c2.get("username") or "")
+            c2["user_role"] = str(parsed.get("role") or "")
+            c2["user_status"] = str(parsed.get("status") or "")
+            c2["device_id"] = str(parsed.get("device_id") or c2.get("device_id") or "")
+            c2["session_id"] = parsed.get("session_id")
+            _write_raw_config(c2)
+
+    elif base_path.startswith("/sync/v1/devices/") and base_path.endswith("/revoke") and 200 <= status < 300:
+        revoked_sid = parsed.get("revoked_session_id")
+        with _CFG_LOCK:
+            c2 = _read_raw_config()
+            if revoked_sid is not None and str(revoked_sid) == str(c2.get("session_id")):
+                c2["token"] = ""
+                c2["session_id"] = None
+                c2["expires_at"] = ""
+                c2["auto_sync"] = False
+                _write_raw_config(c2)
+
+    elif status == 401 and base_path not in _PUBLIC_PATHS:
+        clear_local_session()
+
+    return {"ok": 200 <= status < 300, "status": status, "data": parsed}
+
+
+def export_sync_snapshot() -> dict[str, Any]:
+    """Export current local SQLite database for client-side E2EE encryption."""
+    return export_full_backup()
+
+
+def apply_remote_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
+    """Create a safety auto-backup first, then apply a decrypted remote snapshot."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("tables"), dict):
+        raise ValueError("Decrypted snapshot is invalid (missing 'tables' object).")
+    backup_info = run_auto_backup(reason="pre-sync", force=True)
+    res = restore_full_backup(payload)
+    res["backup_file"] = backup_info.get("filename") or ""
+    return res
