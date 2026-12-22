@@ -171,7 +171,7 @@
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v2.6.5-alpha"],
+    changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v2.6.5"],
   };
 
   let _autoSyncTimer = null;

@@ -2,10 +2,10 @@
 
 CHANGELOG = [
     {
-        "version": "2.6.5-alpha",
+        "version": "2.6.5",
         "date": "2026-12-22",
-        "channel": "beta",
-        "title": "[ALPHA] Full Routines Module (Chores, Workouts & Habits) + Mail Auto-Load Remote Images Setting",
+        "channel": "release",
+        "title": "Release v2.6.5 — Zero-Storage Live Mail Client (5 Layouts & Settings Tab) + Full Routines Module",
         "highlights": [
             "New optional Routines section (toggleable in Settings → Sections) for daily chores, workout routines, morning/evening resets, study blocks, cleaning, self-care, and custom routines.",
             "Includes interactive Today checklist grouped by Morning/Afternoon/Evening/Anytime, built-in live stopwatch timer on any routine, 5 one-click Starter Templates, step builder with sets/reps/duration/required flags, flexible scheduling (Daily, Weekdays, Weekends, Weekly, Custom Days), Effort 1–5 rating, Pause/Duplicate, and Hub tie-ins (My Day, Daily Check-In, Life Hub Overview, Simple Launcher, Sidebar Colors & Reordering).",
