@@ -58,7 +58,13 @@ jobs:
         run: |
           if not exist dist mkdir dist
           set "VER=${{ github.ref_name }}"
-          if "%VER:~0,1%"=="v" set "VER=%VER:~1%"
+          if "%VER:~0,1%"=="v" (
+            set "VER=%VER:~1%"
+          ) else (
+            for /f "tokens=2 delims==" %%A in ('findstr /B "APP_VERSION" backend\db.py') do set "RAWVER=%%~A"
+            set "VER=%RAWVER: =%"
+            set "VER=%VER:"=%"
+          )
           "C:\Program Files (x86)\NSIS\makensis.exe" /DAPP_VERSION=%VER% installers\LifeLedger.nsi
 
       - uses: actions/upload-artifact@v4

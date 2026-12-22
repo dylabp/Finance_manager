@@ -3,6 +3,7 @@
 ; Installs per-user (no admin required) and preserves data\ on upgrades and uninstall!
 
 !include "MUI2.nsh"
+!include "LogicLib.nsh"
 
 !ifndef APP_VERSION
   !define APP_VERSION "2.1.2"
