@@ -14,6 +14,12 @@ const PORT = parseInt(process.env.PULSE_PORT || "8742", 10);
 const TARGET_URL = process.env.PULSE_APP_URL || `http://${HOST}:${PORT}`;
 
 app.setName(APP_TITLE);
+if (typeof app.setAppUserModelId === "function") {
+  app.setAppUserModelId("com.lifeledger.app");
+}
+if (process.platform === "linux" && typeof app.setDesktopName === "function") {
+  app.setDesktopName("lifeledger.desktop");
+}
 
 let mainWindow = null;
 let serverProc = null;

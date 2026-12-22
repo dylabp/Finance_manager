@@ -33,8 +33,27 @@ def _create_linux_shortcuts(also_menu: bool = True) -> list[str]:
     app_dir = PROJECT_ROOT.resolve()
     run_sh = app_dir / "run.sh"
     app_py = app_dir / "app.py"
-    icon_path = app_dir / "electron" / "icon.png"
-    icon_val = str(icon_path) if icon_path.is_file() else "utilities-system-monitor"
+    xdg_data = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share"))
+
+    # Install icons into XDG hicolor theme so KDE Plasma / Catppuccin / all icon themes resolve them cleanly
+    icon_val = "utilities-system-monitor"
+    icon_png = app_dir / "electron" / "icon.png"
+    icon_svg = app_dir / "electron" / "icon.svg"
+    hicolor = xdg_data / "icons" / "hicolor"
+    try:
+        if icon_png.is_file():
+            dst = hicolor / "256x256" / "apps" / "lifeledger.png"
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(icon_png, dst)
+            icon_val = "lifeledger"
+        if icon_svg.is_file():
+            dst = hicolor / "scalable" / "apps" / "lifeledger.svg"
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(icon_svg, dst)
+            icon_val = "lifeledger"
+    except OSError:
+        if icon_png.is_file():
+            icon_val = str(icon_png)
 
     # Ensure scripts are executable
     for f in (run_sh, app_py):
@@ -51,8 +70,11 @@ def _create_linux_shortcuts(also_menu: bool = True) -> list[str]:
         "Comment=Personal Life Hub — Finance, Work, School, Health & Hobbies\n"
         f"Path={app_dir}\n"
         f"Exec=\"{run_sh}\"\n"
+        f"TryExec={run_sh}\n"
         f"Icon={icon_val}\n"
-        f"StartupWMClass={APP_NAME}\n"
+        "StartupWMClass=lifeledger\n"
+        "StartupNotify=true\n"
+        "X-KDE-StartupNotify=true\n"
         "Terminal=false\n"
         "Categories=Office;Finance;\n"
     )
@@ -60,7 +82,6 @@ def _create_linux_shortcuts(also_menu: bool = True) -> list[str]:
     created: list[str] = []
     targets: list[Path] = [_linux_desktop_dir() / "lifeledger.desktop"]
     if also_menu:
-        xdg_data = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share"))
         targets.append(xdg_data / "applications" / "lifeledger.desktop")
 
     for target in targets:
@@ -79,10 +100,21 @@ def _create_linux_shortcuts(also_menu: bool = True) -> list[str]:
 
     if also_menu and shutil.which("update-desktop-database"):
         try:
-            xdg_data = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share"))
             subprocess.run(["update-desktop-database", str(xdg_data / "applications")], capture_output=True, timeout=5)
         except Exception:
             pass
+    if shutil.which("gtk-update-icon-cache"):
+        try:
+            subprocess.run(["gtk-update-icon-cache", "-f", "-t", str(hicolor)], capture_output=True, timeout=5)
+        except Exception:
+            pass
+    for syscoca in ("kbuildsycoca6", "kbuildsycoca5"):
+        if shutil.which(syscoca):
+            try:
+                subprocess.run([syscoca, "--noincremental"], capture_output=True, timeout=8)
+                break
+            except Exception:
+                pass
 
     return created
 
@@ -97,24 +129,30 @@ def _create_windows_shortcut() -> list[str]:
     def _ps(s: str) -> str:
         return s.replace("'", "''")
 
+    icon_ico = app_dir / "electron" / "icon.ico"
+    icon_line = f"$Shortcut.IconLocation = '{_ps(str(icon_ico))},0'; " if icon_ico.is_file() else ""
+
     ps_script = (
         "$WshShell = New-Object -ComObject WScript.Shell; "
         "$Desktop = [Environment]::GetFolderPath('Desktop'); "
-        f"$LnkPath = Join-Path $Desktop '{_ps(APP_NAME)}.lnk'; "
+        "$Programs = [Environment]::GetFolderPath('Programs'); "
+        "$Targets = @((Join-Path $Desktop '" + _ps(APP_NAME) + ".lnk'), (Join-Path $Programs '" + _ps(APP_NAME) + ".lnk')); "
+        "foreach ($LnkPath in $Targets) { "
         "$Shortcut = $WshShell.CreateShortcut($LnkPath); "
         f"$Shortcut.TargetPath = '{_ps(str(run_bat))}'; "
         f"$Shortcut.WorkingDirectory = '{_ps(str(app_dir))}'; "
         "$Shortcut.WindowStyle = 7; "
+        f"{icon_line}"
         f"$Shortcut.Description = '{_ps(APP_NAME)}'; "
         "$Shortcut.Save(); "
-        "Write-Output $LnkPath"
+        "Write-Output $LnkPath }"
     )
     shell = shutil.which("powershell") or shutil.which("pwsh") or "powershell"
     res = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", ps_script], capture_output=True, text=True, timeout=15)
     if res.returncode != 0:
         raise RuntimeError((res.stderr or res.stdout or "PowerShell shortcut creation failed.").strip())
-    out = (res.stdout or "").strip().splitlines()
-    return [out[-1]] if out else [str(Path.home() / "Desktop" / f"{APP_NAME}.lnk")]
+    out = [ln.strip() for ln in (res.stdout or "").splitlines() if ln.strip()]
+    return out or [str(Path.home() / "Desktop" / f"{APP_NAME}.lnk")]
 
 
 def _create_macos_shortcut() -> list[str]:

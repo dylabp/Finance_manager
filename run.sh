@@ -69,9 +69,9 @@ find_electron() {
 if [ "$USE_ELECTRON" -eq 1 ] && [ -f "$APP_DIR/electron/main.js" ]; then
   if ELECTRON_BIN="$(find_electron)"; then
     if [ -t 1 ]; then
-      exec "$ELECTRON_BIN" "$APP_DIR/electron"
+      exec "$ELECTRON_BIN" --class=lifeledger --name=lifeledger "$APP_DIR/electron"
     else
-      exec "$ELECTRON_BIN" "$APP_DIR/electron" >>"$APP_DIR/data/pulse-finance.log" 2>&1
+      exec "$ELECTRON_BIN" --class=lifeledger --name=lifeledger "$APP_DIR/electron" >>"$APP_DIR/data/pulse-finance.log" 2>&1
     fi
   fi
 fi

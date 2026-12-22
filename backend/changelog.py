@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "2.1.D-beta",
+        "date": "2026-12-21",
+        "channel": "beta",
+        "title": "[BETA] Fixed Taskbar Pinning & Icons on KDE Plasma (Wayland/X11, Catppuccin & All Themes) + Windows",
+        "highlights": [
+            "Fixed Electron window identity for taskbar pinning: added app.setDesktopName('lifeledger.desktop') on Linux (Wayland app_id), app.setAppUserModelId('com.lifeledger.app') on Windows, and --class=lifeledger --name=lifeledger in run.sh.",
+            "Installed LifeLedger PNG & SVG icons into the standard XDG hicolor theme (~/.local/share/icons/hicolor/) so KDE Plasma, Catppuccin, Breeze, Papirus, and every icon theme resolve the pinned icon reliably even when the app is closed.",
+            "Matched StartupWMClass=lifeledger across lifeledger.desktop, install-shortcut.sh, and backend/shortcuts.py, added TryExec/StartupNotify/X-KDE-StartupNotify, and auto-refreshed KDE's desktop cache (kbuildsycoca6 / kbuildsycoca5 + gtk-update-icon-cache).",
+            "Upgraded Windows shortcut creator to also register a Start Menu shortcut (and apply electron/icon.ico if present) for clean Windows taskbar pinning.",
+        ],
+    },
+    {
         "version": "2.1.C-beta",
         "date": "2026-12-21",
         "channel": "beta",
