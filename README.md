@@ -86,6 +86,15 @@ For a home-server setup, the recommended approach is a **Cloudflare Tunnel with 
 
 This is a single-user/shared-database setup, not multi-user access control. Do not expose the app publicly until the Access policy is verified. For a managed host instead, choose one that provides persistent disk storage; ephemeral container filesystems can lose the SQLite database on redeploy.
 
+### Optional Self-Hosted E2EE Sync Server (`Life_Ledger_Server`)
+
+Want multi-user, zero-knowledge end-to-end encrypted sync on your own home server (no shared password, admin-approved accounts, opaque `AES-256-GCM` ciphertext only)?
+
+- **Standalone Server Repo (`v0.1`):** **[https://github.com/dylabp/Life_Ledger_Server](https://github.com/dylabp/Life_Ledger_Server)**
+- Anyone can self-host their own private instance (pure Python stdlib + SQLite, Docker, `systemd`, built-in Web Console, and step-by-step **Cloudflare Tunnel** guide).
+- Sync is **100% optional** — LifeLedger stays fully local-first with no account or server required unless you opt in.
+- Desktop E2EE sync UI currently lives on the experimental **`ALPHA-CROSSPLAT`** (`v2.3.A-alpha`) branch inside **Settings → Security & Data → Sync & Cloud (E2EE)** and the **`⇄ Sync`** sidebar button.
+
 ## Updating, Backups & Sharing
 
 ### Built-In GitHub Updater (`Settings → System → Updates`)
