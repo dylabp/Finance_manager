@@ -100,10 +100,14 @@ _UID_RE = re.compile(rb'UID\s+(\d+)')
 _FLAGS_RE = re.compile(rb'FLAGS\s+\(([^)]*)\)')
 _SIZE_RE = re.compile(rb'RFC822\.SIZE\s+(\d+)')
 _AMOUNT_RE = re.compile(r'\$\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{2})|[0-9]+(?:\.[0-9]{2}))')
-_SCRIPT_STYLE_RE = re.compile(r'<(script|style|iframe|object|embed|form|link|meta)[^>]*>.*?</\1>', re.I | re.S)
-_VOID_BAD_RE = re.compile(r'<(script|iframe|object|embed|link|meta|base)[^>]*/?>', re.I)
-_EVENT_ATTR_RE = re.compile(r'\s+on[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)', re.I)
-_JS_URL_RE = re.compile(r'(href|src)\s*=\s*(["\']?)\s*javascript:[^"\'>\s]*\2', re.I)
+_SCRIPT_BAD_RE = re.compile(r'<(script|iframe|object|embed|form|link|meta|noscript|applet)[^>]*>.*?</\1>', re.I | re.S)
+_STYLE_TAG_RE = re.compile(r'(<style[^>]*>)(.*?)(</style>)', re.I | re.S)
+_VOID_BAD_RE = re.compile(r'<(script|iframe|object|embed|link|meta|base|applet)[^>]*/?>', re.I)
+_EVENT_ATTR_RE = re.compile(r'\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)', re.I)
+_JS_URL_RE = re.compile(r'(href|src|action|background)\s*=\s*(["\']?)\s*(?:javascript|vbscript|data\s*:\s*text/html):[^"\'>\s]*\2', re.I)
+_CSS_DANGER_RE = re.compile(r'(@import[^;]*;|expression\s*\([^)]*\)|url\s*\(\s*["\']?\s*(?:javascript|vbscript):[^)]*\))', re.I)
+_CID_SRC_RE = re.compile(r'(src\s*=\s*["\'])cid:([^"\'>\s]+)(["\'])', re.I)
+_LINK_TAG_RE = re.compile(r'<a\b([^>]*)>', re.I)
 
 
 # -------------------- Session RAM Credentials & Cache --------------------
@@ -317,24 +321,77 @@ def _parse_date_iso(raw_date: str) -> tuple[str, float]:
         return raw_date[:32], 0.0
 
 
-def _sanitize_html(html_str: str) -> str:
+def _decode_payload(payload: bytes, charset: str | None) -> str:
+    cs = (charset or "utf-8").strip().lower()
+    if cs in ("unknown-8bit", "x-unknown", "default", "ascii"):
+        cs = "utf-8"
+    for cand in (cs, "utf-8", "cp1252", "latin-1"):
+        try:
+            return payload.decode(cand, errors="strict" if cand == cs else "replace")
+        except (LookupError, UnicodeDecodeError):
+            continue
+    return payload.decode("utf-8", errors="replace")
+
+
+def _clean_style_block(match: re.Match[str]) -> str:
+    return match.group(1) + _CSS_DANGER_RE.sub("", match.group(2)) + match.group(3)
+
+
+def _add_safe_link_attrs(match: re.Match[str]) -> str:
+    attrs = match.group(1) or ""
+    if "target=" not in attrs.lower():
+        attrs += ' target="_blank"'
+    if "rel=" not in attrs.lower():
+        attrs += ' rel="noopener noreferrer"'
+    return f"<a{attrs}>"
+
+
+def _sanitize_html(html_str: str, cid_map: dict[str, str] | None = None) -> str:
     if not html_str:
         return ""
-    s = _SCRIPT_STYLE_RE.sub("", html_str)
+    s = _SCRIPT_BAD_RE.sub("", html_str)
     s = _VOID_BAD_RE.sub("", s)
+    s = _STYLE_TAG_RE.sub(_clean_style_block, s)
     s = _EVENT_ATTR_RE.sub("", s)
     s = _JS_URL_RE.sub(r'\1="#"', s)
+    # Remove any inline CSS expression/js url in style="..." attributes
+    s = _CSS_DANGER_RE.sub("", s)
+    # Resolve inline cid: images to base64 data URIs so receipts/logos render offline
+    if cid_map:
+        def _repl_cid(m: re.Match[str]) -> str:
+            key = m.group(2).strip("<>").strip().lower()
+            uri = cid_map.get(key)
+            if uri:
+                return f"{m.group(1)}{uri}{m.group(3)}"
+            return m.group(0)
+        s = _CID_SRC_RE.sub(_repl_cid, s)
+    # Ensure external links open safely in a new tab/browser with noopener noreferrer
+    s = _LINK_TAG_RE.sub(_add_safe_link_attrs, s)
     return s
 
 
 def _html_to_text(html_str: str) -> str:
-    s = _SCRIPT_STYLE_RE.sub("", html_str or "")
+    s = _SCRIPT_BAD_RE.sub("", html_str or "")
+    s = _STYLE_TAG_RE.sub("", s)
     s = re.sub(r"<br\s*/?>", "\n", s, flags=re.I)
     s = re.sub(r"</(p|div|tr|li|h[1-6])>", "\n", s, flags=re.I)
     s = re.sub(r"<[^>]+>", " ", s)
     s = re.sub(r"[ \t]+", " ", s)
     s = re.sub(r"\n{3,}", "\n\n", s)
     return s.strip()
+
+
+def _parse_list_unsubscribe(raw_hdr: str | None) -> dict[str, str]:
+    if not raw_hdr:
+        return {}
+    out: dict[str, str] = {}
+    for tok in re.findall(r"<([^>]+)>", str(raw_hdr)):
+        t = tok.strip()
+        if t.lower().startswith(("https://", "http://")) and "url" not in out:
+            out["url"] = t
+        elif t.lower().startswith("mailto:") and "mailto" not in out:
+            out["mailto"] = t
+    return out
 
 
 def extract_hub_hints(subject: str, body_text: str, from_addr: str) -> dict[str, Any]:
@@ -359,6 +416,7 @@ def _extract_email_parts(msg: email.message.EmailMessage) -> dict[str, Any]:
     plain_parts: list[str] = []
     html_parts: list[str] = []
     attachments: list[dict[str, Any]] = []
+    cid_map: dict[str, str] = {}
     part_idx = 0
 
     for part in msg.walk():
@@ -367,9 +425,13 @@ def _extract_email_parts(msg: email.message.EmailMessage) -> dict[str, Any]:
         disp = (part.get_content_disposition() or "").lower()
         fname = _decode_str(part.get_filename())
         ctype = (part.get_content_type() or "application/octet-stream").lower()
-        is_att = disp == "attachment" or (bool(fname) and ctype not in ("text/plain", "text/html"))
+        cid_raw = str(part.get("Content-ID") or "").strip("<>").strip().lower()
+        is_inline_img = bool(cid_raw) and ctype.startswith("image/") and disp != "attachment"
+        is_att = (disp == "attachment" or (bool(fname) and ctype not in ("text/plain", "text/html"))) and not is_inline_img
         payload = part.get_payload(decode=True) or b""
-        if is_att:
+        if is_inline_img and len(payload) <= 3 * 1024 * 1024:
+            cid_map[cid_raw] = f"data:{ctype};base64,{base64.b64encode(payload).decode('ascii')}"
+        elif is_att:
             attachments.append({
                 "index": part_idx,
                 "filename": fname or f"attachment-{part_idx}",
@@ -377,27 +439,20 @@ def _extract_email_parts(msg: email.message.EmailMessage) -> dict[str, Any]:
                 "size_bytes": len(payload),
             })
         elif ctype == "text/plain":
-            cs = part.get_content_charset() or "utf-8"
-            try:
-                plain_parts.append(payload.decode(cs, errors="replace"))
-            except LookupError:
-                plain_parts.append(payload.decode("utf-8", errors="replace"))
+            plain_parts.append(_decode_payload(payload, part.get_content_charset()))
         elif ctype == "text/html":
-            cs = part.get_content_charset() or "utf-8"
-            try:
-                html_parts.append(payload.decode(cs, errors="replace"))
-            except LookupError:
-                html_parts.append(payload.decode("utf-8", errors="replace"))
+            html_parts.append(_decode_payload(payload, part.get_content_charset()))
         part_idx += 1
 
     body_text = "\n\n".join(plain_parts).strip()
-    body_html = _sanitize_html("\n".join(html_parts).strip())
+    body_html = _sanitize_html("\n".join(html_parts).strip(), cid_map=cid_map)
     if not body_text and body_html:
         body_text = _html_to_text(body_html)
     return {
         "body_text": body_text,
         "body_html": body_html,
         "attachments": attachments,
+        "inline_images_count": len(cid_map),
     }
 
 
@@ -586,7 +641,7 @@ def fetch_messages(
             f_typ, f_data = imap.uid(
                 "fetch",
                 uid_set,
-                "(UID FLAGS RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID)])",
+                "(UID FLAGS RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID CONTENT-TYPE)])",
             )
             if f_typ == "OK" and f_data:
                 for item in f_data:
@@ -601,6 +656,8 @@ def fetch_messages(
                     size_b = int(m_sz.group(1)) if m_sz else 0
                     parsed_hdr = email.message_from_bytes(hdr_bytes, policy=email.policy.default)
                     dt_iso, dt_ts = _parse_date_iso(str(parsed_hdr.get("Date") or ""))
+                    ct_hdr = str(parsed_hdr.get("Content-Type") or "").lower()
+                    has_att = "multipart/mixed" in ct_hdr
                     messages.append({
                         "account_id": aid,
                         "account_label": acc.get("label") or acc.get("email_address"),
@@ -618,6 +675,7 @@ def fetch_messages(
                         "seen": "\\Seen" in flags_s,
                         "flagged": "\\Flagged" in flags_s,
                         "answered": "\\Answered" in flags_s,
+                        "has_attachments": has_att,
                         "size_bytes": size_b,
                     })
                 messages.sort(key=lambda m: m["date_ts"], reverse=True)
@@ -695,10 +753,62 @@ def fetch_message_detail(acc: dict[str, Any], folder: str, uid: str, mark_read: 
             "body_text": parts["body_text"],
             "body_html": parts["body_html"],
             "attachments": parts["attachments"],
+            "inline_images_count": parts.get("inline_images_count", 0),
+            "unsubscribe": _parse_list_unsubscribe(msg.get("List-Unsubscribe")),
             "headers": headers_list,
             "hints": extract_hub_hints(subj, parts["body_text"], frm),
             "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
         }
+    finally:
+        try:
+            imap.logout()
+        except Exception:
+            pass
+
+
+def fetch_raw_eml(acc: dict[str, Any], folder: str, uid: str) -> tuple[str, bytes]:
+    u_str = re.sub(r"[^0-9]", "", str(uid or ""))
+    if not u_str:
+        raise ValueError("Invalid message UID.")
+    pw = _get_password_or_raise(acc)
+    imap = _connect_imap(acc, pw)
+    try:
+        imap.select(_quote_mailbox(folder or "INBOX"), readonly=True)
+        typ, data = imap.uid("fetch", u_str, "(BODY.PEEK[])")
+        if typ != "OK" or not data or not isinstance(data[0], tuple):
+            raise FileNotFoundError("Message not found.")
+        raw_bytes = data[0][1]
+        msg = email.message_from_bytes(raw_bytes, policy=email.policy.default)
+        subj = re.sub(r'[^A-Za-z0-9._ -]+', '_', _decode_str(msg.get("Subject")) or f"message-{u_str}").strip()[:60]
+        return f"{subj or 'message'}.eml", raw_bytes
+    finally:
+        try:
+            imap.logout()
+        except Exception:
+            pass
+
+
+def empty_folder(acc: dict[str, Any], folder: str) -> dict[str, Any]:
+    f_name = str(folder or "").strip()
+    if not f_name:
+        raise ValueError("Folder name is required.")
+    role = _classify_folder(f_name, "")
+    if role not in ("trash", "spam"):
+        raise ValueError("Empty Folder is restricted to Trash or Spam folders for safety.")
+    pw = _get_password_or_raise(acc)
+    imap = _connect_imap(acc, pw)
+    try:
+        sel_typ, _ = imap.select(_quote_mailbox(f_name), readonly=False)
+        if sel_typ != "OK":
+            raise RuntimeError(f"Could not open folder '{f_name}'.")
+        sr_typ, sr_data = imap.uid("search", None, "ALL")
+        uids = sr_data[0].split() if (sr_typ == "OK" and sr_data and sr_data[0]) else []
+        if uids:
+            imap.uid("store", b",".join(uids).decode("ascii"), "+FLAGS", "(\\Deleted)")
+            imap.expunge()
+        with _LOCK:
+            _clear_cache_locked(int(acc["id"]))
+        return {"ok": True, "folder": f_name, "deleted_count": len(uids)}
     finally:
         try:
             imap.logout()

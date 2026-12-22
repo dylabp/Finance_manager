@@ -76,9 +76,11 @@ from .email_client import (
     clear_ram_cache as email_clear_ram_cache,
     clear_session_password as email_clear_session_password,
     create_folder as email_create_folder,
+    empty_folder as email_empty_folder,
     fetch_attachment_bytes as email_fetch_attachment_bytes,
     fetch_message_detail as email_fetch_message_detail,
     fetch_messages as email_fetch_messages,
+    fetch_raw_eml as email_fetch_raw_eml,
     get_ram_telemetry as email_get_ram_telemetry,
     get_session_password as email_get_session_password,
     get_unlocked_account_ids as email_get_unlocked_account_ids,
@@ -1082,6 +1084,32 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self.send_header("X-Content-Type-Options", "nosniff")
                     self.end_headers()
                     self.wfile.write(payload)
+                    return
+
+                if path == "/api/email/raw":
+                    aid = _to_int(qs.get("account_id"))
+                    uid = (qs.get("uid") or "").strip()
+                    folder = (qs.get("folder") or "INBOX").strip()
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        fname, raw_bytes = email_fetch_raw_eml(dict(row), folder=folder, uid=uid)
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                        return
+                    except FileNotFoundError as exc:
+                        self._send_error(str(exc), 404)
+                        return
+                    self.send_response(200)
+                    self.send_header("Content-Type", "message/rfc822")
+                    self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                    self.send_header("Content-Length", str(len(raw_bytes)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    self.wfile.write(raw_bytes)
                     return
 
                 if path == "/api/system/log":
@@ -3703,6 +3731,19 @@ class PulseHandler(BaseHTTPRequestHandler):
                         return
                     try:
                         self._send_json(email_create_folder(dict(row), name))
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                    return
+
+                if path == "/api/email/folder/empty":
+                    aid = _to_int(body.get("account_id"))
+                    folder = (body.get("folder") or "").strip()
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        self._send_json(email_empty_folder(dict(row), folder))
                     except PermissionError as exc:
                         self._send_error(str(exc), 403)
                     return

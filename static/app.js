@@ -116,6 +116,13 @@
       renderMode: "html",
       allowRemoteImages: false,
       markReadOnOpen: true,
+      layout: "",
+      sort: "",
+      groupBy: "",
+      readerTheme: "",
+      readerZoom: 0,
+      readerExpanded: false,
+      threadGrouping: null,
       loadingList: false,
       loadingMsg: false,
       lastLatencyMs: 0,
@@ -154,12 +161,12 @@
     calendar: ["Calendar", () => "Master schedule combining shifts, paydays, bills, school, hobbies & synced iCloud/Google/.ics calendars"],
     planner: ["Planner", () => "Day blocks, weekly board & agenda linked to your hub"],
     reminders: ["Reminders", () => "Apple Reminders & Todoist-style tasks with toggleable hub due feeds"],
-    email: ["Mail", () => "Zero-storage live IMAP/SMTP inbox"],
+    email: ["Mail", () => "Zero-storage live IMAP/SMTP inbox • 5 layouts & smart sorting"],
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v2.6.0-alpha"],
+    changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v2.6.1-alpha"],
   };
 
   let _autoSyncTimer = null;
@@ -789,7 +796,7 @@
           content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
           bindSettingsEvents();
         }
-        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, ldRes, notifRes, iconsRes, syncCfgRes] = await Promise.all([
+        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, ldRes, notifRes, iconsRes, syncCfgRes, emailStatRes] = await Promise.all([
           api("/api/settings"),
           api("/api/rules"),
           api("/api/budgets"),
@@ -802,8 +809,15 @@
           api("/api/notifications/status").catch(() => null),
           api("/api/icons").catch(() => null),
           api("/api/sync/config").catch(() => null),
+          api("/api/email/status").catch(() => null),
         ]);
         if (_mySeq !== _renderSeq || state.view !== "settings") return;
+        if (emailStatRes) {
+          state.email.accounts = emailStatRes.accounts || [];
+          state.email.providerPresets = emailStatRes.provider_presets || {};
+          state.email.telemetry = emailStatRes.telemetry || {};
+          updateSidebarMailBadge(emailStatRes.telemetry);
+        }
         if (backupsRes) state.lastData.backups = backupsRes;
         if (gitRes) state.lastData.gitStatus = gitRes;
         if (ldRes) state.lastData.lockdown = ldRes;
@@ -6340,6 +6354,82 @@
     });
 
     bindSyncSettingsEvents(rerenderSettingsCached);
+
+    // Settings -> Mail tab bindings (v2.6.1-alpha)
+    const msAddAcc = document.getElementById("btn-ms-add-acc");
+    if (msAddAcc) msAddAcc.onclick = async () => { await refreshEmailStatus().catch(() => {}); openEmailAccountFormModal(null); };
+    const msManAcc = document.getElementById("btn-ms-manage-acc");
+    if (msManAcc) msManAcc.onclick = () => openEmailAccountsModal();
+    const msClearRam = document.getElementById("btn-ms-clear-ram");
+    if (msClearRam) msClearRam.onclick = async () => {
+      const r = await api("/api/email/cache/clear", { method: "POST", body: "{}" });
+      toast(`Cleared ${r.cleared_entries || 0} cached entries from RAM.`);
+      await refreshEmailStatus().catch(() => {});
+      rerenderSettingsCached();
+    };
+    const msLockAll = document.getElementById("btn-ms-lock-all");
+    if (msLockAll) msLockAll.onclick = async () => {
+      await api("/api/email/session/lock", { method: "POST", body: "{}" });
+      if (window.PulseMailCrypto) window.PulseMailCrypto.lock();
+      state.email.messages = [];
+      state.email.selectedMessage = null;
+      toast("Mail locked & RAM wiped.");
+      await refreshEmailStatus().catch(() => {});
+      rerenderSettingsCached();
+    };
+    document.querySelectorAll("[data-ms-layout-card]").forEach((card) => {
+      card.onclick = () => {
+        document.querySelectorAll("[data-ms-layout-card]").forEach((c) => c.classList.remove("active"));
+        card.classList.add("active");
+        const r = card.querySelector("input[type='radio']");
+        if (r) r.checked = true;
+      };
+    });
+    const msForm = document.getElementById("mail-settings-tab-form");
+    if (msForm) {
+      msForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(msForm);
+        const payload = {
+          email_layout: String(fd.get("email_layout") || "3-pane"),
+          email_sort: String(fd.get("email_sort") || "date_desc"),
+          email_group_by: String(fd.get("email_group_by") || "none"),
+          email_per_page: String(fd.get("email_per_page") || "40"),
+          email_reader_theme: String(fd.get("email_reader_theme") || "light"),
+          email_reader_zoom: String(fd.get("email_reader_zoom") || "100"),
+          email_poll_mins: String(fd.get("email_poll_mins") || "0"),
+          email_always_bcc: String(fd.get("email_always_bcc") || "").trim(),
+          email_show_avatars: fd.get("email_show_avatars") ? "true" : "false",
+          email_show_size: fd.get("email_show_size") ? "true" : "false",
+          email_thread_grouping: fd.get("email_thread_grouping") ? "true" : "false",
+          email_default_block_images: fd.get("email_default_block_images") ? "true" : "false",
+          email_allow_links: fd.get("email_allow_links") ? "true" : "false",
+          email_mark_read_open: fd.get("email_mark_read_open") ? "true" : "false",
+          email_notif_enabled: fd.get("email_notif_enabled") ? "true" : "false",
+          email_warn_no_subject: fd.get("email_warn_no_subject") ? "true" : "false",
+          email_shortcuts_enabled: fd.get("email_shortcuts_enabled") ? "true" : "false",
+        };
+        if (payload.email_notif_enabled === "true" && "Notification" in window && Notification.permission === "default") {
+          try { await Notification.requestPermission(); } catch {}
+        }
+        await api("/api/settings", { method: "PUT", body: JSON.stringify(payload) });
+        Object.assign(state.meta.settings, payload);
+        if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) {
+          Object.assign(state.lastData.settingsBundle.settings, payload);
+        }
+        // Apply immediately to live mail state
+        state.email.layout = payload.email_layout;
+        state.email.sort = payload.email_sort;
+        state.email.groupBy = payload.email_group_by;
+        state.email.limit = Number(payload.email_per_page) || 40;
+        state.email.readerTheme = payload.email_reader_theme;
+        state.email.readerZoom = Number(payload.email_reader_zoom) || 100;
+        state.email.threadGrouping = payload.email_thread_grouping === "true";
+        state.email.markReadOnOpen = payload.email_mark_read_open === "true";
+        scheduleEmailPoll();
+        toast("Mail settings saved!");
+      };
+    }
 
     document.querySelectorAll("[data-git-rollback]").forEach((btn) => {
       btn.onclick = () => {
@@ -12115,7 +12205,7 @@
         account_id: String(em.accountId || "all"),
         folder: em.accountId === "all" ? "INBOX" : (em.folder || "INBOX"),
         search: em.search || "",
-        filter: em.filter || "all",
+        filter: em.filter === "attachments" ? "all" : (em.filter || "all"),
         limit: String(em.limit || 40),
         offset: String(em.offset || 0),
         force: force ? "1" : "0",
@@ -12151,7 +12241,16 @@
       em.accountId = "all";
       em.folder = "INBOX";
     }
-    em.allowRemoteImages = (state.meta.settings && state.meta.settings.email_default_block_images === "false");
+    const s = (state.meta && state.meta.settings) || {};
+    em.allowRemoteImages = s.email_default_block_images === "false";
+    if (!em.layout) em.layout = s.email_layout || "3-pane";
+    if (!em.sort) em.sort = s.email_sort || "date_desc";
+    if (!em.groupBy) em.groupBy = s.email_group_by || "none";
+    if (!em.readerTheme) em.readerTheme = s.email_reader_theme || "light";
+    if (!em.readerZoom) em.readerZoom = Number(s.email_reader_zoom || 100);
+    if (em.threadGrouping == null) em.threadGrouping = s.email_thread_grouping === "true";
+    em.markReadOnOpen = s.email_mark_read_open !== "false";
+    em.limit = Number(s.email_per_page || 40) || 40;
     repaintEmail();
     if (unIds.length) {
       if (em.accountId !== "all" && unIds.includes(Number(em.accountId))) {
@@ -12174,7 +12273,16 @@
     const em = state.email;
     em.loadingMsg = true;
     em.renderMode = "html";
-    em.allowRemoteImages = (state.meta.settings && state.meta.settings.email_default_block_images === "false");
+    const s = (state.meta && state.meta.settings) || {};
+    em.allowRemoteImages = s.email_default_block_images === "false";
+    if (!em.layout) em.layout = s.email_layout || "3-pane";
+    if (!em.sort) em.sort = s.email_sort || "date_desc";
+    if (!em.groupBy) em.groupBy = s.email_group_by || "none";
+    if (!em.readerTheme) em.readerTheme = s.email_reader_theme || "light";
+    if (!em.readerZoom) em.readerZoom = Number(s.email_reader_zoom || 100);
+    if (em.threadGrouping == null) em.threadGrouping = s.email_thread_grouping === "true";
+    em.markReadOnOpen = s.email_mark_read_open !== "false";
+    em.limit = Number(s.email_per_page || 40) || 40;
     repaintEmail();
     try {
       const qs = new URLSearchParams({
@@ -12591,8 +12699,18 @@
       return;
     }
     const defAcc = unlockedAccs.find((a) => String(a.id) === String(opts.account_id || "")) || unlockedAccs.find((a) => a.is_default) || unlockedAccs[0];
+    const sMail = (state.meta && state.meta.settings) || {};
+    const alwaysBcc = sMail.email_always_bcc || "";
+    const contactSet = new Set();
+    (state.email.messages || []).forEach((m) => {
+      [m.from, m.to].forEach((raw) => {
+        const hit = String(raw || "").match(/[\w.+-]+@[\w.-]+\.\w+/g);
+        if (hit) hit.forEach((emAddr) => contactSet.add(emAddr.toLowerCase()));
+      });
+    });
+    const contactsDl = `<datalist id="mail-contacts-dl">${Array.from(contactSet).slice(0, 80).map((c) => `<option value="${V.esc(c)}"></option>`).join("")}</datalist>`;
     let pendingAtts = [];
-    const html = `<form id="mail-compose-form" class="form-grid">
+    const html = `${contactsDl}<form id="mail-compose-form" class="form-grid">
       <div class="form-field">
         <label>From Account</label>
         <select name="account_id">
@@ -12601,19 +12719,19 @@
       </div>
       <div class="form-field">
         <label>To</label>
-        <input name="to" value="${V.esc(opts.to || "")}" placeholder="recipient@example.com" />
+        <input name="to" list="mail-contacts-dl" value="${V.esc(opts.to || "")}" placeholder="recipient@example.com" />
       </div>
       <div class="form-field">
         <label>Cc (optional)</label>
-        <input name="cc" value="${V.esc(opts.cc || "")}" placeholder="comma-separated" />
+        <input name="cc" list="mail-contacts-dl" value="${V.esc(opts.cc || "")}" placeholder="comma-separated" />
       </div>
       <div class="form-field">
         <label>Bcc (optional)</label>
-        <input name="bcc" value="" placeholder="comma-separated" />
+        <input name="bcc" list="mail-contacts-dl" value="${V.esc(alwaysBcc)}" placeholder="comma-separated" />
       </div>
       <div class="form-field full">
         <label>Subject</label>
-        <input name="subject" value="${V.esc(opts.subject || "")}" placeholder="Subject" required />
+        <input name="subject" value="${V.esc(opts.subject || "")}" placeholder="Subject" ${sMail.email_warn_no_subject !== "false" ? "" : "required"} />
       </div>
       <div class="form-field full">
         <label>Message</label>
@@ -12680,6 +12798,9 @@
     };
     document.getElementById("mail-compose-form").onsubmit = async (e) => {
       e.preventDefault();
+      if (sMail.email_warn_no_subject !== "false" && !e.target.subject.value.trim()) {
+        if (!confirm("Send this email without a subject?")) return;
+      }
       const btn = document.getElementById("btn-mc-send");
       btn.disabled = true;
       btn.textContent = "Sending…";
@@ -12780,9 +12901,43 @@
       btn.onclick = async () => {
         const a = btn.dataset.mailAct;
         if (a === "accounts") openEmailAccountsModal();
+        else if (a === "open-settings") {
+          state.view = "settings";
+          state.settingsTab = "mail";
+          renderCurrentView();
+        }
         else if (a === "add-account") openEmailAccountFormModal(null);
         else if (a === "unlock-prompt") openEmailUnlockModal(null);
         else if (a === "compose") openEmailComposeModal();
+        else if (a === "toggle-threads") {
+          em.threadGrouping = !em.threadGrouping;
+          repaintEmail();
+        }
+        else if (a === "toggle-expand") {
+          em.readerExpanded = !em.readerExpanded;
+          repaintEmail();
+        }
+        else if (a === "print" && em.selectedMessage) {
+          const m = em.selectedMessage;
+          const pw = window.open("", "_blank", "width=820,height=700");
+          if (pw) {
+            pw.document.write(`<!doctype html><html><head><title>${V.esc(m.subject || "Email")}</title><style>body{font-family:system-ui,sans-serif;margin:24px;color:#111}hr{border:none;border-top:1px solid #ccc;margin:12px 0}</style></head><body><h2 style="margin:0 0 6px">${V.esc(m.subject || "(No subject)")}</h2><div style="font-size:12.5px;color:#444"><strong>From:</strong> ${V.esc(m.from || "")}<br><strong>To:</strong> ${V.esc(m.to || "")}<br><strong>Date:</strong> ${V.esc(m.date || "")}</div><hr>${m.body_html || `<pre style="white-space:pre-wrap">${V.esc(m.body_text || "")}</pre>`}</body></html>`);
+            pw.document.close();
+            setTimeout(() => { try { pw.print(); } catch {} }, 250);
+          } else {
+            toast("Pop-up blocked — allow printing or download .eml instead.", true);
+          }
+        }
+        else if (a === "empty-folder" && em.accountId !== "all") {
+          if (!confirm(`Permanently delete ALL messages inside "${em.folder}"? This cannot be undone.`)) return;
+          try {
+            const res = await api("/api/email/folder/empty", { method: "POST", body: JSON.stringify({ account_id: Number(em.accountId), folder: em.folder }) });
+            toast(`Emptied ${res.deleted_count || 0} message(s) from ${em.folder}.`);
+            em.selectedMessage = null;
+            await loadEmailMessages(true);
+            repaintEmail();
+          } catch (err) { toast(err.message, true); }
+        }
         else if (a === "refresh") {
           if (em.accountId !== "all") await loadEmailFolders(em.accountId, true).catch(() => {});
           await loadEmailMessages(true);
@@ -12875,6 +13030,42 @@
     if (sInp) sInp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); runSearch(); } };
     const mrChk = document.getElementById("chk-mail-markread");
     if (mrChk) mrChk.onchange = () => { em.markReadOnOpen = mrChk.checked; };
+    const saveMailPref = (obj) => {
+      Object.assign(state.meta.settings, obj);
+      api("/api/settings", { method: "PUT", body: JSON.stringify(obj) }).catch(() => {});
+    };
+    const sortSel = document.getElementById("mail-sort-sel");
+    if (sortSel) sortSel.onchange = () => { em.sort = sortSel.value; saveMailPref({ email_sort: sortSel.value }); repaintEmail(); };
+    const grpSel = document.getElementById("mail-group-sel");
+    if (grpSel) grpSel.onchange = () => { em.groupBy = grpSel.value; saveMailPref({ email_group_by: grpSel.value }); repaintEmail(); };
+    const laySel = document.getElementById("mail-layout-sel");
+    if (laySel) laySel.onchange = () => { em.layout = laySel.value; saveMailPref({ email_layout: laySel.value }); repaintEmail(); };
+    const rtSel = document.getElementById("mail-reader-theme-sel");
+    if (rtSel) rtSel.onchange = () => { em.readerTheme = rtSel.value; saveMailPref({ email_reader_theme: rtSel.value }); repaintEmail(); };
+    const rzSel = document.getElementById("mail-reader-zoom-sel");
+    if (rzSel) rzSel.onchange = () => { em.readerZoom = Number(rzSel.value) || 100; saveMailPref({ email_reader_zoom: String(rzSel.value) }); repaintEmail(); };
+    const mvSel = document.getElementById("mail-move-sel");
+    if (mvSel) mvSel.onchange = async () => {
+      const dest = mvSel.value;
+      const m = em.selectedMessage;
+      if (!dest || !m) return;
+      try {
+        await api("/api/email/actions", { method: "POST", body: JSON.stringify({ account_id: m.account_id, folder: m.folder, uids: [m.uid], action: "move", target_folder: dest }) });
+        toast(`Moved to ${dest}.`);
+        em.selectedMessage = null;
+        await loadEmailMessages(true);
+        repaintEmail();
+      } catch (err) { toast(err.message, true); mvSel.value = ""; }
+    };
+    const selAllCb = document.getElementById("chk-mail-select-all");
+    if (selAllCb) selAllCb.onchange = () => {
+      if (selAllCb.checked) {
+        (em.messages || []).forEach((m) => em.selectedKeys.add(`${m.account_id}:${m.folder}:${m.uid}`));
+      } else {
+        em.selectedKeys.clear();
+      }
+      repaintEmail();
+    };
     document.querySelectorAll("[data-mail-page]").forEach((btn) => {
       btn.onclick = async () => {
         const dir = Number(btn.dataset.mailPage);
@@ -12964,6 +13155,46 @@
       };
     });
   }
+
+  // Keyboard shortcuts for Mail view (ignored while typing or inside a modal)
+  document.addEventListener("keydown", (e) => {
+    if (state.view !== "email") return;
+    if ((state.meta.settings && state.meta.settings.email_shortcuts_enabled) === "false") return;
+    const modalOpen = !document.getElementById("modal-backdrop")?.classList.contains("hidden");
+    if (modalOpen || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = (e.target && e.target.tagName) || "";
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) {
+      if (e.key === "Escape") e.target.blur();
+      return;
+    }
+    const em = state.email;
+    const msgs = em.messages || [];
+    const k = e.key;
+    if (k === "/") {
+      e.preventDefault();
+      document.getElementById("mail-search-input")?.focus();
+    } else if (k === "c") {
+      e.preventDefault();
+      openEmailComposeModal();
+    } else if (k === "Escape" && em.selectedMessage) {
+      em.selectedMessage = null;
+      repaintEmail();
+    } else if ((k === "j" || k === "k") && msgs.length) {
+      e.preventDefault();
+      const idx = em.selectedMessage ? msgs.findIndex((m) => String(m.uid) === String(em.selectedMessage.uid) && String(m.account_id) === String(em.selectedMessage.account_id)) : -1;
+      const nextIdx = k === "j" ? Math.min(msgs.length - 1, idx + 1) : Math.max(0, idx <= 0 ? 0 : idx - 1);
+      const t = msgs[nextIdx];
+      if (t) openEmailMessage(t.account_id, t.folder, t.uid);
+    } else if (em.selectedMessage) {
+      if (k === "r") document.querySelector("[data-mail-act='reply']")?.click();
+      else if (k === "a") document.querySelector("[data-mail-act='reply-all']")?.click();
+      else if (k === "f") document.querySelector("[data-mail-act='forward']")?.click();
+      else if (k === "s") document.querySelector("[data-mail-msg-act='star'], [data-mail-msg-act='unstar']")?.click();
+      else if (k === "u") document.querySelector("[data-mail-msg-act='toggle-read']")?.click();
+      else if (k === "e") document.querySelector("[data-mail-msg-act='archive']")?.click();
+      else if (k === "#") document.querySelector("[data-mail-msg-act='trash']")?.click();
+    }
+  });
 
   // Boot
   (async function init() {

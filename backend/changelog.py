@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "2.6.1-alpha",
+        "date": "2026-12-22",
+        "channel": "beta",
+        "title": "[ALPHA] Mail HTML Rendering Fix, 5 Layouts, Rich Sorting/Grouping, Full Settings → Mail Tab & Pro Features",
+        "highlights": [
+            "Fixed HTML email rendering: preserved <style> blocks (stripping only @import, expression(), and js URLs), added inline cid: image resolution to base64 data URIs so logos/receipts load even when remote images are blocked, improved cp1252/latin-1 charset decoding, added safe link opening (sandbox=\"allow-popups allow-popups-to-escape-sandbox\", rel=\"noopener noreferrer\", toggleable — JS remains 100% blocked!), reader paper theme toggle (Light / Dim / Dark), and zoom (90%–130%).",
+            "Added 5 switchable Mail layouts: Classic 3-Pane, Split Bottom (Vertical), Inbox List (full-width Gmail-style), Compact Dense (Outlook/Thunderbird-style), and Card Feed — configurable from both the Mail toolbar and Settings → Mail.",
+            "Added 11 sorting options (Newest, Oldest, Sender A–Z/Z–A, Subject A–Z/Z–A, Unread First, Starred First, Attachments First, Largest, Smallest), Grouping (None, Date, Sender, Account), Subject/Thread collapsing, and Attachment filter (via Content-Type header detection with zero extra IMAP calls).",
+            "Added dedicated full Settings → Mail tab covering Accounts, Layouts, Sorting/Grouping/Display, Privacy & Security, Auto-Poll & Notifications, Composing (Always Bcc, Warn No Subject), and Keyboard Shortcuts.",
+            "Added essential pro mail client features: Keyboard shortcuts (j/k, r, a, f, s, u, e, #, c, /, Esc), Move to Folder dropdown, Select All, Empty Trash/Spam, Download .eml (streamed live, zero disk storage), Print Email, List-Unsubscribe detector, sender avatars, and in-RAM contact autocomplete datalist in Compose.",
+        ],
+    },
+    {
         "version": "2.6.0-alpha",
         "date": "2026-12-22",
         "channel": "beta",

@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "2.6.0-alpha"
+APP_VERSION = "2.6.1-alpha"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -177,6 +177,20 @@ DEFAULT_SETTINGS = {
     "email_poll_mins": "0",
     "email_notif_enabled": "false",
     "email_default_block_images": "true",
+    "email_layout": "3-pane",
+    "email_sort": "date_desc",
+    "email_group_by": "none",
+    "email_per_page": "40",
+    "email_reader_theme": "light",
+    "email_reader_zoom": "100",
+    "email_show_avatars": "true",
+    "email_show_size": "true",
+    "email_thread_grouping": "false",
+    "email_mark_read_open": "true",
+    "email_allow_links": "true",
+    "email_warn_no_subject": "true",
+    "email_always_bcc": "",
+    "email_shortcuts_enabled": "true",
     "disabled_sections": "",
     "is_demo_active": "false",
     "has_started_fresh": "false",
