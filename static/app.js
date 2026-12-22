@@ -42,6 +42,8 @@
     calTab: "month",
     plannerDate: "",
     plannerView: "week",
+    medTab: "today",
+    medDate: "",
     vaultStatus: null,
     vaultSafeItems: [],
     vaultPwItems: [],
@@ -108,8 +110,9 @@
     reminders: ["Reminders", () => "Apple Reminders & Todoist-style tasks with toggleable hub due feeds"],
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
+    medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to v2.1.A-beta"],
+    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to v2.1.B-beta"],
   };
 
   async function api(url, opts = {}) {
@@ -441,6 +444,38 @@
     }
   }
 
+  function applySidebarCustomStyling(s) {
+    let sbMap = {};
+    try { sbMap = JSON.parse((s && s.sidebar_custom_json) || "{}") || {}; } catch { sbMap = {}; }
+    const styleBtn = (btn, key) => {
+      const cfg = sbMap[key] || {};
+      const color = /^#[0-9a-fA-F]{6}$/.test(cfg.color || "") ? cfg.color : "";
+      if (color) {
+        btn.classList.add("nav-custom-color");
+        btn.style.setProperty("--nav-accent", color);
+      } else {
+        btn.classList.remove("nav-custom-color");
+        btn.style.removeProperty("--nav-accent");
+      }
+      // Find label span safely (skip .nav-icon & .nav-tree-caret)
+      const labelSpan = Array.from(btn.children).find((el) => el.tagName === "SPAN" && !el.classList.contains("nav-icon") && !el.classList.contains("nav-tree-caret"));
+      if (labelSpan) {
+        const flashEl = labelSpan.querySelector("#tax-season-flash");
+        if (!labelSpan.dataset.origLabel) {
+          labelSpan.dataset.origLabel = flashEl ? labelSpan.childNodes[0].nodeValue : labelSpan.textContent;
+        }
+        const targetText = (cfg.label && cfg.label.trim()) ? cfg.label.trim() : labelSpan.dataset.origLabel;
+        if (flashEl && labelSpan.childNodes[0]) {
+          labelSpan.childNodes[0].nodeValue = targetText;
+        } else {
+          labelSpan.textContent = targetText;
+        }
+      }
+    };
+    document.querySelectorAll("#sidebar .nav-item[data-view]").forEach((btn) => styleBtn(btn, btn.dataset.view));
+    document.querySelectorAll("#sidebar .nav-tree-toggle[data-tree-toggle]").forEach((btn) => styleBtn(btn, "tree:" + btn.dataset.treeToggle));
+  }
+
   function updateChrome() {
     const disabled = getDisabledSections();
     // Redirect gracefully if current view was disabled
@@ -503,6 +538,7 @@
     document.getElementById("page-title").textContent = title;
     document.getElementById("page-subtitle").textContent = inSimpleHome ? "Tap any big app tile to open it" : tDef[1]();
     document.getElementById("nav-job-label").textContent = "Jobs & Paystubs";
+    applySidebarCustomStyling(state.meta.settings);
     applyThemeAndLayout(state.meta.settings, disabled);
     document.documentElement.setAttribute("data-mode", state.mode || "basic");
     document.body.classList.toggle("analyst-compact", state.mode === "analyst" && (state.meta.settings.analyst_density || "compact") !== "comfortable");
@@ -749,6 +785,13 @@
         state.lastData.wellness = data;
         content.innerHTML = V.renderModuleModeStrip("wellness", data, state) + V.renderWellness(data, state);
         requestAnimationFrame(() => drawWellnessCharts(data));
+      } else if (state.view === "medications") {
+        const md = state.medDate || "";
+        const data = await api(`/api/medications${md ? "?date=" + encodeURIComponent(md) : ""}`);
+        state.medDate = data.focus_date;
+        state.lastData.medications = data;
+        content.innerHTML = V.renderMedications(data, state);
+        bindMedicationsEvents();
       } else if (state.view === "running") {
         const wks = Math.max(1, Math.min(52, Number(state.runWeeklyWeeks || state.meta.settings.running_weekly_weeks || 12)));
         const data = await api(`/api/running?weeks=${wks}`);
@@ -6404,6 +6447,85 @@
         toast("UI customization reset to Balanced defaults.");
       };
     }
+    // Sidebar Colors & Custom Labels editor (Beta 2.1.B)
+    const sbGrid = document.getElementById("sb-cust-grid");
+    if (sbGrid) {
+      const collectSbMap = () => {
+        const out = {};
+        sbGrid.querySelectorAll("[data-sb-row]").forEach((row) => {
+          const k = row.dataset.sbRow;
+          const lbl = (row.querySelector("[data-sb-label]")?.value || "").trim();
+          const stTxt = (row.querySelector("[data-sb-state]")?.textContent || "").trim();
+          const color = /^#[0-9a-fA-F]{6}$/.test(stTxt) ? stTxt : "";
+          if (lbl || color) {
+            out[k] = {};
+            if (lbl) out[k].label = lbl;
+            if (color) out[k].color = color;
+          }
+        });
+        return out;
+      };
+      const saveSbMap = async (mapObj, msg) => {
+        const raw = JSON.stringify(mapObj);
+        state.meta.settings.sidebar_custom_json = raw;
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings.sidebar_custom_json = raw;
+        applySidebarCustomStyling(state.meta.settings);
+        try {
+          await api("/api/settings", { method: "PUT", body: JSON.stringify({ sidebar_custom_json: raw }) });
+          if (msg) toast(msg);
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+      sbGrid.querySelectorAll("[data-sb-color]").forEach((inp) => {
+        inp.oninput = () => {
+          const k = inp.dataset.sbColor;
+          const row = sbGrid.querySelector(`[data-sb-row="${k}"]`);
+          const st = sbGrid.querySelector(`[data-sb-state="${k}"]`);
+          if (st) st.textContent = inp.value;
+          if (row) row.style.borderLeft = `3px solid ${inp.value}`;
+          state.meta.settings.sidebar_custom_json = JSON.stringify(collectSbMap());
+          applySidebarCustomStyling(state.meta.settings);
+        };
+        inp.onchange = () => saveSbMap(collectSbMap(), "Sidebar color updated!");
+      });
+      sbGrid.querySelectorAll("[data-sb-swatch]").forEach((sw) => {
+        sw.onclick = () => {
+          const [k, col] = (sw.dataset.sbSwatch || "").split("|");
+          const cInp = sbGrid.querySelector(`[data-sb-color="${k}"]`);
+          const st = sbGrid.querySelector(`[data-sb-state="${k}"]`);
+          const row = sbGrid.querySelector(`[data-sb-row="${k}"]`);
+          if (cInp) cInp.value = col;
+          if (st) st.textContent = col;
+          if (row) row.style.borderLeft = `3px solid ${col}`;
+          saveSbMap(collectSbMap(), "Sidebar color updated!");
+        };
+      });
+      sbGrid.querySelectorAll("[data-sb-clear]").forEach((btn) => {
+        btn.onclick = async () => {
+          const k = btn.dataset.sbClear;
+          const lInp = sbGrid.querySelector(`[data-sb-label="${k}"]`);
+          const st = sbGrid.querySelector(`[data-sb-state="${k}"]`);
+          const row = sbGrid.querySelector(`[data-sb-row="${k}"]`);
+          if (lInp) lInp.value = "";
+          if (st) st.textContent = "Default";
+          if (row) row.style.borderLeft = "";
+          await saveSbMap(collectSbMap(), "Reset button to default.");
+        };
+      });
+      const saveAllBtn = document.getElementById("btn-sb-save-all");
+      if (saveAllBtn) {
+        saveAllBtn.onclick = () => saveSbMap(collectSbMap(), "Saved all sidebar colors & names!");
+      }
+      const resetAllBtn = document.getElementById("btn-sb-reset-all");
+      if (resetAllBtn) {
+        resetAllBtn.onclick = async () => {
+          await saveSbMap({}, "Reset all sidebar buttons to defaults!");
+          rerenderSettingsCached();
+        };
+      }
+    }
+
     const custForm = document.getElementById("customize-ui-form");
     if (custForm) {
       custForm.querySelectorAll('input[type="checkbox"]').forEach((chk) => {
@@ -8136,6 +8258,278 @@
     };
   }
 
+  function localTodayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  /* ---------- Apple Health-Style Medications Controller (Beta 2.1.B) ---------- */
+  function openMedicationModal(existing = null) {
+    const m = existing || {};
+    const timesStr = Array.isArray(m.times) ? m.times.join(", ") : "08:00";
+    const today = localTodayStr();
+    openModal(existing ? `Edit ${m.name}` : "Add Medication / Supplement", `
+      <form id="med-modal-form" class="form-grid">
+        <div class="form-field full">
+          <label>Medication / Supplement Name</label>
+          <input type="text" name="name" value="${esc(m.name || "")}" placeholder="e.g. Ibuprofen, Vitamin D3, Lisinopril" required />
+        </div>
+        <div class="form-field">
+          <label>Type</label>
+          <select name="med_type">
+            ${[["prescription", "Prescription"], ["otc", "OTC (Over-the-Counter)"], ["supplement", "Supplement"], ["vitamin", "Vitamin"]].map(([v, l]) => `<option value="${v}" ${(m.med_type || "prescription") === v ? "selected" : ""}>${l}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Form</label>
+          <select name="form">
+            ${["tablet", "capsule", "liquid", "gummy", "injection", "inhaler", "patch", "drops", "cream", "other"].map((f) => `<option value="${f}" ${(m.form || "tablet") === f ? "selected" : ""}>${f[0].toUpperCase() + f.slice(1)}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Dosage Amount</label>
+          <input type="number" step="any" name="dosage_amount" value="${m.dosage_amount !== null && m.dosage_amount !== undefined ? m.dosage_amount : ""}" placeholder="e.g. 200" />
+        </div>
+        <div class="form-field">
+          <label>Unit</label>
+          <select name="dosage_unit">
+            ${["mg", "mcg", "g", "mL", "IU", "pill", "puff", "drop", "unit"].map((u) => `<option value="${u}" ${(m.dosage_unit || "mg") === u ? "selected" : ""}>${u}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Schedule</label>
+          <select name="schedule_type" id="med-sched-sel">
+            <option value="daily" ${(m.schedule_type || "daily") === "daily" ? "selected" : ""}>Daily (scheduled times)</option>
+            <option value="weekly" ${m.schedule_type === "weekly" ? "selected" : ""}>Specific Days of Week</option>
+            <option value="interval" ${m.schedule_type === "interval" ? "selected" : ""}>Every N Hours</option>
+            <option value="as_needed" ${m.schedule_type === "as_needed" ? "selected" : ""}>As Needed (PRN)</option>
+            <option value="one_time" ${m.schedule_type === "one_time" ? "selected" : ""}>One-Time Dose</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Time(s) (24h, comma-sep)</label>
+          <input type="text" name="times" value="${esc(timesStr)}" placeholder="08:00, 20:00" />
+        </div>
+        <div class="form-field">
+          <label>Start Date</label>
+          <input type="date" name="start_date" value="${esc(m.start_date || today)}" />
+        </div>
+        <div class="form-field">
+          <label>End Date (optional)</label>
+          <input type="date" name="end_date" value="${esc(m.end_date || "")}" />
+        </div>
+        <div class="form-field">
+          <label>Color Code</label>
+          <input type="color" name="color_hex" value="${esc(m.color_hex || "#0a84ff")}" style="height:38px;padding:3px" />
+        </div>
+        <div class="form-field">
+          <label>Icon (emoji)</label>
+          <input type="text" name="icon" value="${esc(m.icon || "💊")}" maxlength="4" />
+        </div>
+        <div class="form-field">
+          <label>Supply Remaining (pills/doses)</label>
+          <input type="number" step="any" name="pills_remaining" value="${m.pills_remaining !== null && m.pills_remaining !== undefined ? m.pills_remaining : ""}" placeholder="e.g. 30" />
+        </div>
+        <div class="form-field">
+          <label>Low-Supply Alert At</label>
+          <input type="number" step="any" name="refill_remind_at" value="${m.refill_remind_at !== null && m.refill_remind_at !== undefined ? m.refill_remind_at : 7}" />
+        </div>
+        <div class="form-field">
+          <label>Purpose (optional)</label>
+          <input type="text" name="purpose" value="${esc(m.purpose || "")}" placeholder="e.g. Headache, Daily vitamin" />
+        </div>
+        <div class="form-field">
+          <label>Prescriber / Pharmacy (optional)</label>
+          <input type="text" name="prescriber" value="${esc(m.prescriber || "")}" placeholder="Dr. Smith" />
+        </div>
+        <div class="form-field full">
+          <label class="checkbox-row"><input type="checkbox" name="take_with_food" ${m.take_with_food ? "checked" : ""} /> Take with food / meal</label>
+        </div>
+        <div class="form-field full">
+          <label>Notes / Side Effects (optional)</label>
+          <textarea name="notes" rows="2" placeholder="Instructions, Rx #, side effects...">${esc(m.notes || "")}</textarea>
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+          <button type="submit" class="btn btn-primary">${existing ? "Save Changes" : "+ Add Medication"}</button>
+        </div>
+      </form>
+    `, true);
+    document.getElementById("med-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const f = formToObj(e.target);
+        f.take_with_food = Boolean(e.target.querySelector('[name="take_with_food"]')?.checked);
+        if (existing) await api(`/api/medications/${existing.id}`, { method: "PUT", body: JSON.stringify(f) });
+        else await api("/api/medications", { method: "POST", body: JSON.stringify(f) });
+        closeModal();
+        toast(existing ? "Medication updated!" : "Medication added!");
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openOneTimeMedModal() {
+    const today = localTodayStr();
+    const nowT = new Date().toTimeString().slice(0, 5);
+    const meds = (state.lastData.medications && state.lastData.medications.medications) || [];
+    openModal("⚡ Log One-Time / As-Needed Dose", `
+      <form id="med-onetime-form" class="form-grid">
+        <div class="form-field full">
+          <label>Pick Existing Med (or leave blank to create a new One-Time med)</label>
+          <select name="existing_id" id="ot-existing-sel">
+            <option value="">+ New One-Time Medication...</option>
+            ${meds.map((m) => `<option value="${m.id}">${esc(m.icon || "💊")} ${esc(m.name)} (${esc(m.dosage_display || m.form)})</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field full" id="ot-new-name-wrap">
+          <label>Medication Name</label>
+          <input type="text" name="name" id="ot-name-inp" placeholder="e.g. Tylenol, Advil, Allergy pill" />
+        </div>
+        <div class="form-field">
+          <label>Dose Taken</label>
+          <input type="text" name="dose_taken" placeholder="e.g. 400 mg (2 tablets)" />
+        </div>
+        <div class="form-field">
+          <label>Date</label>
+          <input type="date" name="log_date" value="${today}" required />
+        </div>
+        <div class="form-field">
+          <label>Time</label>
+          <input type="time" name="log_time" value="${nowT}" required />
+        </div>
+        <div class="form-field">
+          <label>Reason / Notes (optional)</label>
+          <input type="text" name="notes" placeholder="e.g. Headache, soreness" />
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+          <button type="submit" class="btn btn-primary">✓ Log Dose Now</button>
+        </div>
+      </form>
+    `, false);
+    const sel = document.getElementById("ot-existing-sel");
+    const nw = document.getElementById("ot-new-name-wrap");
+    sel.onchange = () => { nw.style.display = sel.value ? "none" : "flex"; };
+    document.getElementById("med-onetime-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const f = formToObj(e.target);
+        let mid = f.existing_id ? Number(f.existing_id) : null;
+        if (!mid) {
+          if (!f.name || !f.name.trim()) { toast("Enter a medication name.", true); return; }
+          const created = await api("/api/medications", {
+            method: "POST",
+            body: JSON.stringify({
+              name: f.name.trim(), med_type: "otc", form: "tablet",
+              schedule_type: "one_time", start_date: f.log_date, times: [f.log_time],
+              color_hex: "#a78bfa", icon: "💊", purpose: f.notes || "One-time dose",
+            }),
+          });
+          mid = created.id;
+        }
+        await api(`/api/medications/${mid}/log`, {
+          method: "POST",
+          body: JSON.stringify({
+            status: "taken", log_date: f.log_date, log_time: f.log_time,
+            dose_taken: f.dose_taken || "", notes: f.notes || "",
+          }),
+        });
+        closeModal();
+        toast("Dose logged!");
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function bindMedicationsEvents() {
+    const md = state.medDate || localTodayStr();
+    document.querySelectorAll("[data-med-tab]").forEach((b) => {
+      b.onclick = () => {
+        state.medTab = b.dataset.medTab;
+        const cached = state.lastData.medications;
+        if (cached) {
+          document.getElementById("content").innerHTML = V.renderMedications(cached, state);
+          bindMedicationsEvents();
+          bindDirectContentButtons();
+        } else renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-med-nav]").forEach((b) => {
+      b.onclick = () => {
+        const dir = Number(b.dataset.medNav);
+        if (dir === 0) state.medDate = "";
+        else {
+          const cur = new Date(md + "T12:00:00");
+          cur.setDate(cur.getDate() + dir);
+          state.medDate = cur.toISOString().slice(0, 10);
+        }
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-med-take]").forEach((b) => {
+      b.onclick = async () => {
+        const [mid, slot] = (b.dataset.medTake || "").split("|");
+        await api(`/api/medications/${mid}/log`, { method: "POST", body: JSON.stringify({ status: "taken", log_date: md, scheduled_slot: slot || "" }) });
+        toast("Marked taken!");
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-med-skip]").forEach((b) => {
+      b.onclick = async () => {
+        const [mid, slot] = (b.dataset.medSkip || "").split("|");
+        await api(`/api/medications/${mid}/log`, { method: "POST", body: JSON.stringify({ status: "skipped", log_date: md, scheduled_slot: slot || "" }) });
+        toast("Marked skipped.");
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-med-quick-take]").forEach((b) => {
+      b.onclick = async () => {
+        await api(`/api/medications/${b.dataset.medQuickTake}/log`, { method: "POST", body: JSON.stringify({ status: "taken", log_date: md }) });
+        toast("Dose logged!");
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-med-undo]").forEach((b) => {
+      b.onclick = async () => {
+        await api(`/api/medications/logs/${b.dataset.medUndo}`, { method: "DELETE" });
+        toast("Dose undone (supply restored).");
+        renderCurrentView();
+      };
+    });
+    const logAllBtn = document.getElementById("btn-med-log-all");
+    if (logAllBtn) {
+      logAllBtn.onclick = async () => {
+        const due = (state.lastData.medications && state.lastData.medications.due_today) || [];
+        const pend = due.filter((x) => x.status === "pending");
+        for (const it of pend) {
+          await api(`/api/medications/${it.med_id}/log`, { method: "POST", body: JSON.stringify({ status: "taken", log_date: md, scheduled_slot: it.scheduled_slot || "" }) });
+        }
+        toast(`Logged ${pend.length} dose(s)!`);
+        renderCurrentView();
+      };
+    }
+    document.querySelectorAll("[data-edit-med]").forEach((b) => {
+      b.onclick = () => {
+        const meds = (state.lastData.medications && state.lastData.medications.medications) || [];
+        const item = meds.find((x) => String(x.id) === b.dataset.editMed);
+        if (item) openMedicationModal(item);
+      };
+    });
+    document.querySelectorAll("[data-del-med]").forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm("Delete this medication and all its dose logs?")) return;
+        await api(`/api/medications/${b.dataset.delMed}`, { method: "DELETE" });
+        toast("Medication deleted.");
+        renderCurrentView();
+      };
+    });
+  }
+
   function bindPlannerEvents() {
     document.querySelectorAll("[data-planner-view]").forEach((btn) => {
       btn.onclick = () => {
@@ -9239,6 +9633,8 @@
       if (a === "add-tx") openTransactionModal();
       else if (a === "transfer-funds") openTransferModal();
       else if (a === "add-planner-block") openPlannerBlockModal({ block_date: state.plannerDate || new Date().toISOString().slice(0, 10) });
+      else if (a === "add-medication") openMedicationModal(null);
+      else if (a === "log-onetime-med") openOneTimeMedModal();
       else if (a === "add-sub") openSubscriptionModal();
       else if (a === "add-credit") openCreditModal();
       else if (a === "add-account") openAccountModal();

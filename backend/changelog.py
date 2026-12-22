@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "2.1.B-beta",
+        "date": "2026-12-21",
+        "channel": "beta",
+        "title": "[BETA] Apple Health-Style Medications Tracker & Custom Sidebar Button Colors / Renaming",
+        "highlights": [
+            "New Medications System (Schema v19, 53 SQLite tables): track prescriptions, OTC meds, supplements & vitamins with daily, weekly, interval, as-needed (PRN), and one-time schedules.",
+            "Apple Health-Inspired Experience: Today's Dose Checklist (Take / Skip / Undo / Log All Due), color-coded pill shapes & icons, quick one-time & PRN dose logging, refill supply tracking & low-stock alerts, prescriber/pharmacy/Rx details, and a 30-day history log.",
+            "Adapts to Every Depth Mode & Theme: Simple mode (big friendly Take/Skip checklist), Basic (Apple Health overview & cards), Advanced (prescriber, pharmacy, Rx #, food rules, side effects & refill counts), and Analyst (7d/30d adherence %, streak, daily adherence chart, per-med rates & supply runway).",
+            "Custom Sidebar Button Colors & Renaming (Settings → Appearance → Sidebar): color-code any sidebar button with a color picker or quick swatches and rename any button label — applies live across all 9 themes and layouts with a 1-click Reset All button.",
+        ],
+    },
+    {
         "version": "2.1.A-beta",
         "date": "2026-12-21",
         "channel": "beta",

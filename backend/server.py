@@ -26,6 +26,7 @@ from .analytics import (
     compute_disc_golf,
     compute_goals,
     compute_investments,
+    compute_medications,
     compute_metrics,
     compute_my_day,
     compute_notes,
@@ -476,6 +477,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                             view_mode=(qs.get("view") or "week").lower(),
                         )
                     )
+                    return
+
+                if path == "/api/medications":
+                    self._send_json(compute_medications(conn, target_date_str=qs.get("date") or None))
                     return
 
                 if path == "/api/backups":
@@ -1303,6 +1308,110 @@ class PulseHandler(BaseHTTPRequestHandler):
                         },
                         201,
                     )
+                    return
+
+                if path == "/api/medications":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Medication name is required.")
+                        return
+                    times_raw = body.get("times")
+                    if isinstance(times_raw, str):
+                        times_list = [t.strip() for t in times_raw.split(",") if t.strip()]
+                    elif isinstance(times_raw, list):
+                        times_list = [str(t).strip() for t in times_raw if str(t).strip()]
+                    else:
+                        times_list = ["08:00"]
+                    days_raw = body.get("days")
+                    if isinstance(days_raw, list):
+                        days_list = [int(d) for d in days_raw if str(d).isdigit()]
+                    else:
+                        days_list = [0, 1, 2, 3, 4, 5, 6]
+                    cur = conn.execute(
+                        """INSERT INTO medications (
+                            name, med_type, form, dosage_amount, dosage_unit, schedule_type,
+                            times_json, days_json, interval_hours, start_date, end_date,
+                            color_hex, icon, prescriber, pharmacy, rx_number,
+                            refill_qty, pills_remaining, refill_remind_at, take_with_food,
+                            purpose, side_effects, notes, is_active, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            name,
+                            (body.get("med_type") or "prescription").strip(),
+                            (body.get("form") or "tablet").strip(),
+                            _to_float(body.get("dosage_amount")) if body.get("dosage_amount") not in (None, "") else None,
+                            (body.get("dosage_unit") or "mg").strip(),
+                            (body.get("schedule_type") or "daily").strip(),
+                            json.dumps(times_list or ["08:00"]),
+                            json.dumps(days_list or [0, 1, 2, 3, 4, 5, 6]),
+                            _to_int(body.get("interval_hours")) if body.get("interval_hours") not in (None, "") else None,
+                            (body.get("start_date") or dt.date.today().isoformat()).strip(),
+                            (body.get("end_date") or "").strip(),
+                            (body.get("color_hex") or "#0a84ff").strip(),
+                            (body.get("icon") or "💊").strip(),
+                            (body.get("prescriber") or "").strip(),
+                            (body.get("pharmacy") or "").strip(),
+                            (body.get("rx_number") or "").strip(),
+                            _to_float(body.get("refill_qty")) if body.get("refill_qty") not in (None, "") else None,
+                            _to_float(body.get("pills_remaining")) if body.get("pills_remaining") not in (None, "") else None,
+                            _to_float(body.get("refill_remind_at"), 7.0) if body.get("refill_remind_at") not in (None, "") else 7.0,
+                            1 if body.get("take_with_food") in (True, 1, "1", "true", "on") else 0,
+                            (body.get("purpose") or "").strip(),
+                            (body.get("side_effects") or "").strip(),
+                            (body.get("notes") or "").strip(),
+                            0 if body.get("is_active") in (False, 0, "0", "false") else 1,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid}, 201)
+                    return
+
+                m_mlog = re.fullmatch(r"/api/medications/(\d+)/log", path)
+                if m_mlog:
+                    mid = int(m_mlog.group(1))
+                    mrow = conn.execute("SELECT * FROM medications WHERE id = ?", (mid,)).fetchone()
+                    if not mrow:
+                        self._send_error("Medication not found", 404)
+                        return
+                    status = (body.get("status") or "taken").strip().lower()
+                    if status not in ("taken", "skipped", "snoozed"):
+                        status = "taken"
+                    ld = (body.get("log_date") or dt.date.today().isoformat()).strip()
+                    lt = (body.get("log_time") or dt.datetime.now().strftime("%H:%M")).strip()
+                    slot = (body.get("scheduled_slot") or "").strip()
+                    dose_txt = (body.get("dose_taken") or "").strip()
+                    notes = (body.get("notes") or "").strip()
+                    # Replace existing log for same (med, date, slot) if slot specified
+                    if slot:
+                        existing = conn.execute(
+                            "SELECT id, status FROM medication_logs WHERE med_id = ? AND log_date = ? AND scheduled_slot = ?",
+                            (mid, ld, slot),
+                        ).fetchone()
+                        if existing:
+                            prev_st = existing["status"]
+                            conn.execute(
+                                "UPDATE medication_logs SET status=?, log_time=?, dose_taken=?, notes=? WHERE id=?",
+                                (status, lt, dose_txt, notes, existing["id"]),
+                            )
+                            if mrow["pills_remaining"] is not None:
+                                rem = float(mrow["pills_remaining"])
+                                if prev_st != "taken" and status == "taken":
+                                    conn.execute("UPDATE medications SET pills_remaining = MAX(0, ?) WHERE id = ?", (round(rem - 1, 2), mid))
+                                elif prev_st == "taken" and status != "taken":
+                                    conn.execute("UPDATE medications SET pills_remaining = ? WHERE id = ?", (round(rem + 1, 2), mid))
+                            conn.commit()
+                            self._send_json({"ok": True, "id": existing["id"], "status": status})
+                            return
+                    cur = conn.execute(
+                        """INSERT INTO medication_logs (med_id, log_date, log_time, scheduled_slot, status, dose_taken, notes)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                        (mid, ld, lt, slot, status, dose_txt, notes),
+                    )
+                    if status == "taken" and mrow["pills_remaining"] is not None:
+                        rem = float(mrow["pills_remaining"])
+                        conn.execute("UPDATE medications SET pills_remaining = MAX(0, ?) WHERE id = ?", (round(rem - 1, 2), mid))
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid, "status": status}, 201)
                     return
 
                 if path == "/api/planner/blocks":
@@ -3674,6 +3783,66 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                m_med = re.fullmatch(r"/api/medications/(\d+)", path)
+                if m_med:
+                    mid = int(m_med.group(1))
+                    row = conn.execute("SELECT * FROM medications WHERE id = ?", (mid,)).fetchone()
+                    if not row:
+                        self._send_error("Medication not found", 404)
+                        return
+                    cm = dict(row)
+                    times_raw = body.get("times")
+                    if isinstance(times_raw, str):
+                        t_json = json.dumps([t.strip() for t in times_raw.split(",") if t.strip()] or ["08:00"])
+                    elif isinstance(times_raw, list):
+                        t_json = json.dumps([str(t).strip() for t in times_raw if str(t).strip()] or ["08:00"])
+                    else:
+                        t_json = cm["times_json"]
+                    days_raw = body.get("days")
+                    if isinstance(days_raw, list):
+                        d_json = json.dumps([int(d) for d in days_raw if str(d).isdigit()] or [0, 1, 2, 3, 4, 5, 6])
+                    else:
+                        d_json = cm["days_json"]
+                    conn.execute(
+                        """UPDATE medications SET
+                            name=?, med_type=?, form=?, dosage_amount=?, dosage_unit=?, schedule_type=?,
+                            times_json=?, days_json=?, interval_hours=?, start_date=?, end_date=?,
+                            color_hex=?, icon=?, prescriber=?, pharmacy=?, rx_number=?,
+                            refill_qty=?, pills_remaining=?, refill_remind_at=?, take_with_food=?,
+                            purpose=?, side_effects=?, notes=?, is_active=?
+                        WHERE id=?""",
+                        (
+                            (body.get("name") or cm["name"]).strip(),
+                            (body.get("med_type") or cm["med_type"]).strip(),
+                            (body.get("form") or cm["form"]).strip(),
+                            _to_float(body.get("dosage_amount")) if ("dosage_amount" in body and body.get("dosage_amount") not in (None, "")) else (None if "dosage_amount" in body else cm["dosage_amount"]),
+                            (body.get("dosage_unit") if "dosage_unit" in body else cm["dosage_unit"]) or "mg",
+                            (body.get("schedule_type") or cm["schedule_type"]).strip(),
+                            t_json,
+                            d_json,
+                            _to_int(body.get("interval_hours")) if ("interval_hours" in body and body.get("interval_hours") not in (None, "")) else (None if "interval_hours" in body else cm["interval_hours"]),
+                            (body.get("start_date") if "start_date" in body else cm["start_date"]) or "",
+                            (body.get("end_date") if "end_date" in body else cm["end_date"]) or "",
+                            (body.get("color_hex") or cm["color_hex"]).strip(),
+                            (body.get("icon") or cm["icon"]).strip(),
+                            (body.get("prescriber") if "prescriber" in body else cm["prescriber"]) or "",
+                            (body.get("pharmacy") if "pharmacy" in body else cm["pharmacy"]) or "",
+                            (body.get("rx_number") if "rx_number" in body else cm["rx_number"]) or "",
+                            _to_float(body.get("refill_qty")) if ("refill_qty" in body and body.get("refill_qty") not in (None, "")) else (None if "refill_qty" in body else cm["refill_qty"]),
+                            _to_float(body.get("pills_remaining")) if ("pills_remaining" in body and body.get("pills_remaining") not in (None, "")) else (None if "pills_remaining" in body else cm["pills_remaining"]),
+                            _to_float(body.get("refill_remind_at"), 7.0) if ("refill_remind_at" in body and body.get("refill_remind_at") not in (None, "")) else cm["refill_remind_at"],
+                            1 if (body.get("take_with_food") if "take_with_food" in body else cm["take_with_food"]) in (True, 1, "1", "true", "on") else 0,
+                            (body.get("purpose") if "purpose" in body else cm["purpose"]) or "",
+                            (body.get("side_effects") if "side_effects" in body else cm["side_effects"]) or "",
+                            (body.get("notes") if "notes" in body else cm["notes"]) or "",
+                            0 if (body.get("is_active") if "is_active" in body else cm["is_active"]) in (False, 0, "0", "false") else 1,
+                            mid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m_pb = re.fullmatch(r"/api/planner/blocks/(\d+)", path)
                 if m_pb:
                     bid = int(m_pb.group(1))
@@ -4202,6 +4371,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/personal-bests/(\d+)", "personal_best_overrides"),
                     (r"/api/calendar/feeds/(\d+)", "calendar_feeds"),
                     (r"/api/planner/blocks/(\d+)", "planner_blocks"),
+                    (r"/api/medications/(\d+)", "medications"),
                     (r"/api/vault/items/(\d+)", "vault_items"),
                     (r"/api/reminders/(\d+)", "reminders"),
                     (r"/api/reminder-lists/(\d+)", "reminder_lists"),
@@ -4218,6 +4388,20 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/rules/(\d+)", "category_rules"),
                     (r"/api/budgets/(\d+)", "budgets"),
                 ]
+                m_mlogdel = re.fullmatch(r"/api/medications/logs/(\d+)", path)
+                if m_mlogdel:
+                    lid = int(m_mlogdel.group(1))
+                    lr = conn.execute("SELECT med_id, status FROM medication_logs WHERE id = ?", (lid,)).fetchone()
+                    if lr:
+                        if lr["status"] == "taken":
+                            mr = conn.execute("SELECT pills_remaining FROM medications WHERE id = ?", (lr["med_id"],)).fetchone()
+                            if mr and mr["pills_remaining"] is not None:
+                                conn.execute("UPDATE medications SET pills_remaining = ? WHERE id = ?", (round(float(mr["pills_remaining"]) + 1, 2), lr["med_id"]))
+                        conn.execute("DELETE FROM medication_logs WHERE id = ?", (lid,))
+                        conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m_icdel = re.fullmatch(r"/api/icons/([a-zA-Z0-9._-]+\.(?:png|svg|webp|jpg|jpeg))", path, re.IGNORECASE)
                 if m_icdel:
                     fp = (DATA_DIR / "custom_icons" / m_icdel.group(1)).resolve()

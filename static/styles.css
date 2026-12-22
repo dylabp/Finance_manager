@@ -3822,3 +3822,202 @@ html[data-layout="focus"] .sidebar {
     grid-template-columns: 1fr;
   }
 }
+
+/* =====================================================
+ * Beta 2.1.B — SIDEBAR COLOR-CODING / RENAMING & APPLE HEALTH MEDICATIONS
+ * ===================================================== */
+
+/* Custom Color-Coded Sidebar Buttons */
+.nav-item.nav-custom-color,
+.nav-tree-toggle.nav-custom-color {
+  box-shadow: inset 4px 0 0 var(--nav-accent);
+  background: color-mix(in srgb, var(--nav-accent) 13%, transparent);
+}
+.nav-item.nav-custom-color:hover,
+.nav-tree-toggle.nav-custom-color:hover {
+  background: color-mix(in srgb, var(--nav-accent) 22%, transparent);
+}
+.nav-item.nav-custom-color.active,
+.nav-tree-toggle.nav-custom-color.active {
+  background: color-mix(in srgb, var(--nav-accent) 26%, var(--surface-2));
+  box-shadow: inset 4px 0 0 var(--nav-accent), inset 0 0 0 1px color-mix(in srgb, var(--nav-accent) 36%, transparent);
+}
+.nav-item.nav-custom-color .nav-icon,
+.nav-tree-toggle.nav-custom-color .nav-icon {
+  color: var(--nav-accent) !important;
+}
+
+/* Settings → Sidebar Customization Rows */
+.sb-cust-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 10px;
+}
+.sb-cust-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+}
+.sb-cust-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sb-cust-controls {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.sb-cust-controls input[type="text"] {
+  flex: 1;
+  min-width: 140px;
+  padding: 6px 9px;
+  font-size: 12.5px;
+}
+.sb-cust-controls input[type="color"] {
+  width: 34px;
+  height: 30px;
+  padding: 2px;
+  border-radius: 7px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.sb-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: transform 0.12s;
+}
+.sb-swatch:hover {
+  transform: scale(1.18);
+}
+
+/* Apple Health-Inspired Medications Module */
+.med-hero-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  background: var(--card-bg);
+  backdrop-filter: var(--card-backdrop);
+  -webkit-backdrop-filter: var(--card-backdrop);
+  border: 1px solid var(--border-subtle);
+  border-radius: calc(var(--radius) + 2px);
+  padding: 20px 22px;
+  margin-bottom: 16px;
+}
+.med-ring {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex-shrink: 0;
+  background: conic-gradient(var(--green) calc(var(--med-pct, 0) * 1%), var(--surface-2) 0);
+}
+.med-ring::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: var(--card-bg);
+}
+.med-ring span {
+  position: relative;
+  z-index: 1;
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.med-dose-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: 13px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  border-left: 4px solid var(--med-color, #0a84ff);
+  transition: transform 0.12s, border-color 0.12s;
+}
+.med-dose-row.is-taken {
+  opacity: 0.68;
+}
+.med-dose-row.is-skipped {
+  opacity: 0.56;
+  border-style: dashed;
+}
+.med-pill-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--med-color, #0a84ff) 18%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--med-color, #0a84ff) 38%, transparent);
+}
+.med-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 13px;
+}
+.med-card {
+  background: var(--card-bg);
+  backdrop-filter: var(--card-backdrop);
+  -webkit-backdrop-filter: var(--card-backdrop);
+  border: 1px solid var(--border-subtle);
+  border-top: 3px solid var(--med-color, #0a84ff);
+  border-radius: var(--radius);
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.med-bar-chart {
+  display: grid;
+  grid-template-columns: repeat(30, minmax(0, 1fr));
+  gap: 3px;
+  align-items: end;
+  height: 92px;
+  padding-top: 10px;
+}
+.med-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  justify-content: flex-end;
+  gap: 3px;
+}
+.med-bar-fill {
+  width: 100%;
+  border-radius: 3px 3px 1px 1px;
+  background: var(--green);
+  min-height: 3px;
+  transition: height 0.2s ease;
+}
+.med-bar-fill.partial { background: var(--amber); }
+.med-bar-fill.miss { background: var(--red); }
+.med-bar-fill.none { background: var(--surface-2); }
+html[data-mode="simple"] .med-dose-row {
+  padding: 18px 18px;
+}
+html[data-mode="simple"] .med-dose-row .btn {
+  min-height: 48px;
+  padding: 8px 18px;
+  font-size: 14px;
+}

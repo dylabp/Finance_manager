@@ -5109,3 +5109,274 @@ def compute_planner(
             "focus_ratio_pct": round((wk_focus_hrs / max(0.01, wk_focus_hrs + wk_shift_hrs) * 100.0), 1) if (wk_focus_hrs + wk_shift_hrs) else 0.0,
         },
     }
+
+
+def compute_medications(conn: sqlite3.Connection, target_date_str: str | None = None) -> dict[str, Any]:
+    """Apple Health-style medications tracker with schedules, logs, refills & adherence analytics."""
+    today = dt.date.today()
+    today_s = today.isoformat()
+    try:
+        focus = dt.date.fromisoformat(target_date_str) if target_date_str else today
+    except Exception:
+        focus = today
+    focus_s = focus.isoformat()
+
+    def _safe_json(raw: Any, fallback: Any) -> Any:
+        try:
+            v = json.loads(raw) if raw else fallback
+            return v if isinstance(v, type(fallback)) else fallback
+        except Exception:
+            return fallback
+
+    def _slot_label(hhmm: str) -> str:
+        s = (hhmm or "").strip()
+        if not s or ":" not in s:
+            return "Anytime"
+        try:
+            hh, mm = s.split(":", 1)
+            h = int(hh)
+            m = int(mm[:2])
+            ampm = "AM" if h < 12 else "PM"
+            h12 = 12 if (h % 12 == 0) else (h % 12)
+            return f"{h12}:{m:02d} {ampm}"
+        except Exception:
+            return s
+
+    med_rows = conn.execute(
+        "SELECT * FROM medications ORDER BY is_active DESC, schedule_type ASC, name ASC"
+    ).fetchall()
+
+    # Load last 30 days of logs (+ any focus_date logs)
+    start_30 = (today - dt.timedelta(days=29)).isoformat()
+    min_d = min(start_30, focus_s)
+    max_d = max(today_s, focus_s)
+    log_rows = conn.execute(
+        """SELECT l.*, m.name AS med_name, m.form AS med_form, m.dosage_amount, m.dosage_unit,
+                  m.color_hex, m.icon, m.schedule_type
+        FROM medication_logs l
+        JOIN medications m ON m.id = l.med_id
+        WHERE l.log_date BETWEEN ? AND ?
+        ORDER BY l.log_date DESC, l.log_time DESC, l.id DESC""",
+        (min_d, max_d),
+    ).fetchall()
+    all_logs = [dict(r) for r in log_rows]
+
+    # Map logs by (med_id, log_date, scheduled_slot)
+    slot_log_map: dict[tuple[int, str, str], dict[str, Any]] = {}
+    logs_by_date_med: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
+    for lg in all_logs:
+        slot_key = (int(lg["med_id"]), lg["log_date"], (lg.get("scheduled_slot") or "").strip())
+        if slot_key not in slot_log_map:
+            slot_log_map[slot_key] = lg
+        logs_by_date_med[(lg["log_date"], int(lg["med_id"]))].append(lg)
+
+    def _is_due_on_date(m: dict[str, Any], d: dt.date) -> list[str]:
+        if not m.get("is_active"):
+            return []
+        st = (m.get("start_date") or "").strip()
+        en = (m.get("end_date") or "").strip()
+        ds = d.isoformat()
+        if st and ds < st:
+            return []
+        if en and ds > en:
+            return []
+        stype = (m.get("schedule_type") or "daily").lower()
+        times = _safe_json(m.get("times_json"), ["08:00"])
+        if not times:
+            times = ["08:00"]
+        if stype == "daily":
+            return [str(t).strip() for t in times if str(t).strip()]
+        if stype == "weekly":
+            # Python weekday: Mon=0..Sun=6; convert to Sun=0..Sat=6
+            dow = (d.weekday() + 1) % 7
+            days = _safe_json(m.get("days_json"), [0, 1, 2, 3, 4, 5, 6])
+            if dow in [int(x) for x in days if str(x).isdigit()]:
+                return [str(t).strip() for t in times if str(t).strip()]
+            return []
+        if stype == "interval":
+            if st:
+                try:
+                    sd = dt.date.fromisoformat(st)
+                    ih = max(1, int(m.get("interval_hours") or 24))
+                    step_days = max(1, round(ih / 24))
+                    if (d - sd).days >= 0 and (d - sd).days % step_days == 0:
+                        return [str(t).strip() for t in times if str(t).strip()]
+                    return []
+                except Exception:
+                    return [str(t).strip() for t in times if str(t).strip()]
+            return [str(t).strip() for t in times if str(t).strip()]
+        if stype == "one_time":
+            if st and ds == st:
+                return [str(t).strip() for t in times if str(t).strip()]
+            if not st and ds == today_s:
+                return [str(t).strip() for t in times if str(t).strip()]
+            return []
+        return []  # as_needed has no forced slots
+
+    medications: list[dict[str, Any]] = []
+    due_today: list[dict[str, Any]] = []
+    low_supply_count = 0
+
+    for mr in med_rows:
+        m = dict(mr)
+        m["is_active"] = bool(m.get("is_active"))
+        m["take_with_food"] = bool(m.get("take_with_food"))
+        m["times"] = _safe_json(m.get("times_json"), ["08:00"])
+        m["days"] = _safe_json(m.get("days_json"), [0, 1, 2, 3, 4, 5, 6])
+        dose_amt = m.get("dosage_amount")
+        m["dosage_display"] = (
+            f"{dose_amt:g} {m.get('dosage_unit') or ''}".strip()
+            if dose_amt not in (None, "")
+            else (m.get("dosage_unit") or "")
+        )
+
+        # Estimate days supply remaining
+        rem = m.get("pills_remaining")
+        remind_at = float(m.get("refill_remind_at") if m.get("refill_remind_at") not in (None, "") else 7)
+        doses_per_day = 0.0
+        if m["schedule_type"] == "daily":
+            doses_per_day = float(max(1, len(m["times"])))
+        elif m["schedule_type"] == "weekly":
+            doses_per_day = float(max(1, len(m["days"])) * max(1, len(m["times"]))) / 7.0
+        elif m["schedule_type"] == "interval":
+            ih = max(1, float(m.get("interval_hours") or 24))
+            doses_per_day = 24.0 / ih
+        days_left = round(float(rem) / doses_per_day, 1) if (rem not in (None, "") and doses_per_day > 0) else None
+        is_low = bool(m["is_active"] and rem not in (None, "") and float(rem) <= remind_at)
+        if is_low:
+            low_supply_count += 1
+        m["days_supply"] = days_left
+        m["is_low_supply"] = is_low
+
+        # Per-med 30-day adherence
+        due_30 = 0
+        taken_30 = 0
+        if m["is_active"] and m["schedule_type"] in ("daily", "weekly", "interval"):
+            for i in range(30):
+                d_chk = today - dt.timedelta(days=i)
+                slots = _is_due_on_date(m, d_chk)
+                for sl in slots:
+                    due_30 += 1
+                    lg = slot_log_map.get((m["id"], d_chk.isoformat(), sl))
+                    if lg and lg.get("status") == "taken":
+                        taken_30 += 1
+        m["due_30d"] = due_30
+        m["taken_30d"] = taken_30
+        m["adherence_30d"] = round(taken_30 / due_30 * 100.0, 1) if due_30 > 0 else None
+        m["logs_30d"] = sum(1 for lg in all_logs if lg["med_id"] == m["id"] and lg["status"] == "taken")
+
+        medications.append(m)
+
+        # Build focus_date checklist slots
+        slots_today = _is_due_on_date(m, focus)
+        for sl in slots_today:
+            lg = slot_log_map.get((m["id"], focus_s, sl))
+            due_today.append(
+                {
+                    "med_id": m["id"],
+                    "name": m["name"],
+                    "med_type": m["med_type"],
+                    "form": m["form"],
+                    "dosage_display": m["dosage_display"],
+                    "color_hex": m["color_hex"] or "#0a84ff",
+                    "icon": m["icon"] or "💊",
+                    "take_with_food": m["take_with_food"],
+                    "schedule_type": m["schedule_type"],
+                    "scheduled_slot": sl,
+                    "slot_label": _slot_label(sl),
+                    "status": lg["status"] if lg else "pending",
+                    "log_id": lg["id"] if lg else None,
+                    "logged_time": lg["log_time"] if lg else "",
+                    "is_low_supply": is_low,
+                    "pills_remaining": rem,
+                    "purpose": m.get("purpose") or "",
+                }
+            )
+
+    due_today.sort(key=lambda x: (x["status"] == "taken", x["scheduled_slot"] or "99:99", x["name"]))
+
+    # 30-day & 7-day overall adherence + daily series for Analyst chart
+    daily_series: list[dict[str, Any]] = []
+    tot_due_30 = 0
+    tot_taken_30 = 0
+    tot_due_7 = 0
+    tot_taken_7 = 0
+    skipped_30 = 0
+    active_sched = [m for m in medications if m["is_active"] and m["schedule_type"] in ("daily", "weekly", "interval")]
+    for i in range(29, -1, -1):
+        d_chk = today - dt.timedelta(days=i)
+        ds = d_chk.isoformat()
+        d_due = 0
+        d_taken = 0
+        d_skip = 0
+        for m in active_sched:
+            for sl in _is_due_on_date(m, d_chk):
+                d_due += 1
+                lg = slot_log_map.get((m["id"], ds, sl))
+                if lg:
+                    if lg["status"] == "taken":
+                        d_taken += 1
+                    elif lg["status"] == "skipped":
+                        d_skip += 1
+        tot_due_30 += d_due
+        tot_taken_30 += d_taken
+        skipped_30 += d_skip
+        if i < 7:
+            tot_due_7 += d_due
+            tot_taken_7 += d_taken
+        daily_series.append(
+            {
+                "date": ds,
+                "label": d_chk.strftime("%m/%d"),
+                "due": d_due,
+                "taken": d_taken,
+                "skipped": d_skip,
+                "pct": round(d_taken / d_due * 100.0, 1) if d_due > 0 else 0.0,
+            }
+        )
+
+    # Current streak of days with >=100% scheduled taken (or today pending doesn't break yesterday's streak)
+    streak = 0
+    for idx in range(len(daily_series) - 1, -1, -1):
+        row = daily_series[idx]
+        if row["due"] == 0:
+            continue
+        if row["taken"] >= row["due"]:
+            streak += 1
+        elif idx == len(daily_series) - 1 and row["taken"] == 0:
+            continue
+        else:
+            break
+
+    taken_today = sum(1 for x in due_today if x["status"] == "taken")
+    skipped_today = sum(1 for x in due_today if x["status"] == "skipped")
+    total_due_today = len(due_today)
+    prn_logs_30 = sum(1 for lg in all_logs if lg["schedule_type"] in ("as_needed", "one_time") and lg["status"] == "taken")
+    one_time_count = sum(1 for m in medications if m["schedule_type"] == "one_time")
+
+    return {
+        "today": today_s,
+        "focus_date": focus_s,
+        "due_today": due_today,
+        "medications": medications,
+        "recent_logs": all_logs[:60],
+        "daily_series": daily_series,
+        "stats": {
+            "active_count": sum(1 for m in medications if m["is_active"]),
+            "scheduled_count": len(active_sched),
+            "as_needed_count": sum(1 for m in medications if m["is_active"] and m["schedule_type"] == "as_needed"),
+            "one_time_count": one_time_count,
+            "taken_today": taken_today,
+            "skipped_today": skipped_today,
+            "total_due_today": total_due_today,
+            "pct_today": round(taken_today / total_due_today * 100.0, 1) if total_due_today > 0 else 0.0,
+            "adherence_7d": round(tot_taken_7 / tot_due_7 * 100.0, 1) if tot_due_7 > 0 else 0.0,
+            "adherence_30d": round(tot_taken_30 / tot_due_30 * 100.0, 1) if tot_due_30 > 0 else 0.0,
+            "streak_days": streak,
+            "low_supply_count": low_supply_count,
+            "skipped_30d": skipped_30,
+            "prn_logs_30d": prn_logs_30,
+            "total_taken_30d": tot_taken_30,
+            "total_due_30d": tot_due_30,
+        },
+    }
