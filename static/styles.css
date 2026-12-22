@@ -1283,6 +1283,10 @@ input:focus, select:focus, textarea:focus {
   .g-3, .g-2, .form-grid { grid-template-columns: 1fr; }
   .rh-value { font-size: 30px; }
   .bracket-row { grid-template-columns: 44px 110px 1fr 74px; font-size: 12px; }
+  .topbar { flex-wrap: wrap; }
+  .topbar-left { min-width: 0; }
+  .topbar-right { width: 100%; gap: 6px; }
+  .page-subtitle { display: none; }
 }
 
 /* =====================================================

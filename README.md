@@ -6,7 +6,7 @@
 
 A modern, local-first **Personal Life Hub** uniting personal finance, work schedules & PTO, taxes, school, vehicles, reminders, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, and an interactive calendar — completely customizable with **9 Themes**, **6 Layouts**, **4 Depth Modes**, and a **Custom Icon Library**.
 
-Built for **Linux** and **Windows** with **zero external dependencies** (Python stdlib + SQLite + vanilla HTML/CSS/Canvas + zero-npm system Electron wrapper). All personal data stays **100% private on your computer** inside `data/pulse_finance.db`.
+Built for **Linux** and **Windows** with **zero external dependencies** (Python stdlib + SQLite + vanilla HTML/CSS/Canvas + zero-npm system Electron wrapper). By default, personal data stays on the computer running the app inside `data/pulse_finance.db`; optional self-hosting lets your devices use that same database remotely.
 
 ---
 
@@ -72,6 +72,19 @@ Built for **Linux** and **Windows** with **zero external dependencies** (Python 
 You can also toggle silent **Background Autostart on Login** for **Linux KDE Plasma / CachyOS** (`~/.config/autostart/lifeledger-background.desktop`) and **Windows** (`Startup/LifeLedger Background.vbs` via `pythonw`) inside **Settings → Finance & Tools → Notifications**.
 
 ---
+
+## iPhone & Private Remote Access
+
+LifeLedger's responsive web interface can be added to an iPhone home screen from Safari. For access on multiple devices, run one LifeLedger server and make that server's URL available over HTTPS: every device then uses the same SQLite database, so there is no separate device-to-device sync or merge process. The home server must be powered on and connected for remote use. The app shell can be cached, but personal data and API responses are never cached for offline use.
+
+For a home-server setup, the recommended approach is a **Cloudflare Tunnel with Cloudflare Access**:
+
+1. Keep LifeLedger listening on `127.0.0.1:8742` (the default), configure the Tunnel origin as `http://127.0.0.1:8742`, and set `LIFELEDGER_DATA_DIR` to a persistent data directory outside the app install/update directory. Do not port-forward the app or expose its port directly on your router.
+2. Create a Cloudflare Access self-hosted application for the hostname and require your identity (for example, your email). Test that a private/incognito browser is denied before signing in. **A Tunnel hides your origin IP, but does not itself require a user to sign in; Access is the login gate.**
+3. Open the protected HTTPS URL in iPhone Safari, use **Share → Add to Home Screen**, and sign in through Access. HTTPS is required for the browser cryptography used by Safe & Vault and Passwords.
+4. Keep automated and off-device backups enabled. Cloudflare Access protects entry to the app, but it does not encrypt the SQLite database on the server. Safe & Vault and Password Manager entries are client-side encrypted; other database data is not end-to-end encrypted by default. Protect the server and backup destination accordingly.
+
+This is a single-user/shared-database setup, not multi-user access control. Do not expose the app publicly until the Access policy is verified. For a managed host instead, choose one that provides persistent disk storage; ephemeral container filesystems can lose the SQLite database on redeploy.
 
 ## Updating, Backups & Sharing
 

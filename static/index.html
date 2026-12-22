@@ -4,6 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LifeLedger</title>
+  <meta name="theme-color" content="#0d1115" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="stylesheet" href="/styles.css?v=2.1.2" />
 </head>
 <body>
@@ -208,7 +213,7 @@
           <span>● Sample data active</span>
           <button class="link-btn danger" id="btn-clear-demo">Start fresh</button>
         </div>
-        <div class="privacy-note">Local-only SQLite • Linux / Windows</div>
+        <div class="privacy-note">Local-first SQLite • iPhone-ready when hosted</div>
       </div>
     </aside>
 
@@ -286,5 +291,15 @@
   <script src="/charts.js?v=2.1.2"></script>
   <script src="/views.js?v=2.1.2"></script>
   <script src="/app.js?v=2.1.2"></script>
+  <script>
+    const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent)
+      || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (isAppleMobile && "serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/service-worker.js")
+          .catch((err) => console.warn("LifeLedger offline shell could not be registered:", err));
+      });
+    }
+  </script>
 </body>
 </html>
