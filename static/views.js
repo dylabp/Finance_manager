@@ -2115,7 +2115,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "2.1.B-beta")} • Schema v${esc(diag.schema_version || 17)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "2.1.C-beta")} • Schema v${esc(diag.schema_version || 17)}</span>
           </div>
 
       ${
@@ -2782,7 +2782,31 @@ window.PulseViews = (function () {
 
           ${!g ? `<div class="muted" style="padding:14px">Loading repository status…</div>`
             : !g.git_available || !g.is_git_repo
-              ? `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div>${esc(g.message || "Git updater unavailable.")}</div></div>`
+              ? `
+                <div class="vault-security-banner warn" style="margin-top:0;margin-bottom:14px"><span>ℹ️</span><div>${esc(g.message || "Git repository not initialized yet.")}</div></div>
+
+                <div class="grid g-2">
+                  ${g.git_available ? `
+                    <div style="background:var(--surface-2);border:1px solid var(--green);border-radius:12px;padding:14px">
+                      <div style="font-weight:700;font-size:13.5px;margin-bottom:4px">🔗 1-Click Connect to GitHub <span class="badge badge-green" style="font-size:9.5px">Recommended</span></div>
+                      <div class="muted" style="font-size:11.5px;margin-bottom:10px;line-height:1.45">Initializes <code>.git</code> in this folder pointing to <code>github.com/dylabp/Finance_Manager</code>, auto-excludes <code>data/</code>, saves a safety backup first, and unlocks full <strong>branch switching + commit rollback</strong> forever.</div>
+                      <div style="display:flex;gap:8px;flex-wrap:wrap">
+                        <button type="button" class="btn btn-primary btn-sm" data-git-init="main">🔗 Connect to main (Stable)</button>
+                        <button type="button" class="btn btn-ghost btn-sm" style="border-color:rgba(245,185,66,0.5);color:#f5b942" data-git-init="Beta">⚠ Connect to Beta</button>
+                      </div>
+                    </div>
+                  ` : ""}
+
+                  <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px">
+                    <div style="font-weight:700;font-size:13.5px;margin-bottom:4px">☁ Direct Cloud Update <span class="badge badge-blue" style="font-size:9.5px">No Git Needed</span></div>
+                    <div class="muted" style="font-size:11.5px;margin-bottom:10px;line-height:1.45">Downloads the latest archive straight from GitHub and applies it safely while keeping <code>data/</code>, databases, and logs untouched — works on any PC even without Git installed.</div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                      <button type="button" class="btn btn-primary btn-sm" data-gh-zip="main">⬇ Update main</button>
+                      <button type="button" class="btn btn-ghost btn-sm" style="border-color:rgba(245,185,66,0.5);color:#f5b942" data-gh-zip="Beta">⚠ Update Beta</button>
+                    </div>
+                  </div>
+                </div>
+              `
               : `
                 ${g.is_beta ? `<div class="vault-security-banner warn" style="margin-top:0;margin-bottom:12px"><span>⚠️</span><div><strong>You are on the unstable <code>Beta</code> branch.</strong> Features here may change or have bugs. Switch to <strong><code>main</code></strong> anytime for the stable release.</div></div>` : ""}
                 ${g.detached ? `<div class="vault-security-banner warn" style="margin-top:0;margin-bottom:12px"><span>⏪</span><div><strong>Backtracked (Detached HEAD at <code>${esc(g.head_short)}</code>).</strong> You're running an older commit. Click <strong>Return to Latest main</strong> or <strong>Beta</strong> below to jump back up!</div></div>` : ""}
@@ -3568,7 +3592,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.1.B-beta")} (schema v${esc(diag.schema_version || 17)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.1.C-beta")} (schema v${esc(diag.schema_version || 17)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -3663,7 +3687,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "2.1.B-beta")} • Schema v${esc(diag.schema_version || 17)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "2.1.C-beta")} • Schema v${esc(diag.schema_version || 17)}</span>
             </div>
           </div>
           <div class="grid g-2">

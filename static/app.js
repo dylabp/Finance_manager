@@ -112,7 +112,7 @@
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to v2.1.B-beta"],
+    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to v2.1.C-beta"],
   };
 
   async function api(url, opts = {}) {
@@ -6004,6 +6004,51 @@
         }
       };
     }
+
+    // 1-Click Connect unzipped ZIP install to GitHub (Beta 2.1.C)
+    document.querySelectorAll("[data-git-init]").forEach((btn) => {
+      btn.onclick = async () => {
+        const br = btn.dataset.gitInit;
+        const warnBeta = br === "Beta" ? "\n\nNote: Beta is unstable and may contain work-in-progress features." : "";
+        if (!confirm(`Connect this unzipped folder to GitHub (${br} branch)?${warnBeta}\n\nAn automatic safety backup runs first. Your data/ folder, databases & logs will NOT be touched.`)) return;
+        const orig = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "Connecting...";
+        try {
+          const res = await api("/api/updates/git-init", { method: "POST", body: JSON.stringify({ branch: br, allow_beta: br === "Beta" }) });
+          toast(res.message || "Connected to GitHub!");
+          state.lastData.gitStatus = await api("/api/updates/git-status");
+          rerenderSettingsCached();
+          if (confirm(`${res.message}\n\nRestart the server now to load the synced code?`)) triggerServerRestart();
+        } catch (err) {
+          toast(err.message, true);
+          btn.disabled = false;
+          btn.textContent = orig;
+        }
+      };
+    });
+
+    // Direct Cloud GitHub ZIP Sync (works with or without git CLI)
+    document.querySelectorAll("[data-gh-zip]").forEach((btn) => {
+      btn.onclick = async () => {
+        const br = btn.dataset.ghZip;
+        const warnBeta = br === "Beta" ? "\n\nNote: Beta is unstable and may contain work-in-progress features." : "";
+        if (!confirm(`Download & install the latest "${br}" branch directly from GitHub?${warnBeta}\n\nAn automatic safety backup runs first. Your data/ folder will NOT be touched.`)) return;
+        const orig = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "Downloading...";
+        try {
+          const res = await api("/api/updates/github-zip-sync", { method: "POST", body: JSON.stringify({ branch: br, allow_beta: br === "Beta" }) });
+          toast(res.message || "Updated from GitHub!");
+          rerenderSettingsCached();
+          if (confirm(`${res.message}\n\nRestart the server now to load the updated version?`)) triggerServerRestart();
+        } catch (err) {
+          toast(err.message, true);
+          btn.disabled = false;
+          btn.textContent = orig;
+        }
+      };
+    });
 
     document.querySelectorAll("[data-git-pull]").forEach((btn) => {
       btn.onclick = async () => {

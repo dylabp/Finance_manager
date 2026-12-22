@@ -73,7 +73,15 @@ from .gps import parse_gps_file
 from .importer import commit_import, preview_import
 from .auto_backup import delete_backup_file, list_backups, read_backup_payload, resolve_backup_file, run_auto_backup
 from .autostart import get_autostart_status, set_autostart
-from .git_updater import checkout_commit, get_git_status, pull_latest, reset_local_code, switch_branch
+from .git_updater import (
+    checkout_commit,
+    get_git_status,
+    init_git_repo,
+    pull_latest,
+    reset_local_code,
+    switch_branch,
+    sync_from_github_zip,
+)
 from .lockdown import engage_lockdown, export_scopes_plaintext, get_lockdown_status, read_lockdown_blob, unlock_lockdown
 from .notifier import check_and_send_notifications, get_notification_capabilities, get_recent_notifications, send_desktop_notification
 from .prices import record_price_snapshot, refresh_daily_prices, sync_investment_account_balances
@@ -1176,6 +1184,24 @@ class PulseHandler(BaseHTTPRequestHandler):
                     try:
                         en = body.get("enabled") in (True, 1, "1", "true", "on")
                         self._send_json(set_autostart(en))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/updates/git-init":
+                    try:
+                        br = (body.get("branch") or "main").strip()
+                        allow_b = bool(body.get("allow_beta", False))
+                        self._send_json(init_git_repo(branch=br, allow_beta=allow_b))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/updates/github-zip-sync":
+                    try:
+                        br = (body.get("branch") or "main").strip()
+                        allow_b = bool(body.get("allow_beta", False))
+                        self._send_json(sync_from_github_zip(branch=br, allow_beta=allow_b))
                     except Exception as exc:
                         self._send_error(str(exc), 400)
                     return

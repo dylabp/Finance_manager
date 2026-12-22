@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "2.1.C-beta",
+        "date": "2026-12-21",
+        "channel": "beta",
+        "title": "[BETA] GitHub Sync Updater Works for ZIP Archive Installs (1-Click Connect + Direct Cloud Sync)",
+        "highlights": [
+            "Unzipped ZIP installs can now use the full GitHub Sync Updater in Settings → Updates without re-cloning manually.",
+            "1-Click Connect to GitHub (POST /api/updates/git-init): converts any unzipped folder into a connected git repo pointing at github.com/dylabp/Finance_Manager while auto-excluding and protecting data/, databases, logs & caches — unlocking branch switching (main / Beta) and full commit history rollback.",
+            "Direct GitHub Cloud Update (POST /api/updates/github-zip-sync): downloads the latest main or Beta archive straight from GitHub and applies it safely via the atomic updater — works even on PCs with no git CLI installed!",
+            "Fixed origin HTTPS repository casing to github.com/dylabp/Finance_Manager.git.",
+        ],
+    },
+    {
         "version": "2.1.B-beta",
         "date": "2026-12-21",
         "channel": "beta",
