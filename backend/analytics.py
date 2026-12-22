@@ -5573,3 +5573,433 @@ def compute_401k(conn) -> dict[str, Any]:
         "contributions": contributions,
         "k401_accounts": k401_accounts,
     }
+
+
+# =====================================================
+# ROUTINES (Chores, Workouts, Daily & Custom Routines)
+# =====================================================
+
+ROUTINE_STARTER_TEMPLATES: dict[str, dict[str, Any]] = {
+    "morning_reset": {
+        "name": "Morning Reset",
+        "category": "morning",
+        "icon": "☀",
+        "color_hex": "#f59e0b",
+        "description": "Quick energizing start to the day.",
+        "frequency": "daily",
+        "days": [0, 1, 2, 3, 4, 5, 6],
+        "time_of_day": "morning",
+        "scheduled_time": "07:30",
+        "target_minutes": 25,
+        "steps": [
+            {"title": "Drink a full glass of water", "duration_mins": 1, "is_required": 1},
+            {"title": "Make bed & open blinds", "duration_mins": 2, "is_required": 1},
+            {"title": "Brush teeth & wash face", "duration_mins": 5, "is_required": 1},
+            {"title": "Review My Day & top 3 priorities", "duration_mins": 5, "is_required": 1},
+            {"title": "Light stretch / mobility", "duration_mins": 7, "is_required": 0},
+        ],
+    },
+    "evening_winddown": {
+        "name": "Evening Wind-Down",
+        "category": "evening",
+        "icon": "🌙",
+        "color_hex": "#6366f1",
+        "description": "Calm shutdown routine before sleep.",
+        "frequency": "daily",
+        "days": [0, 1, 2, 3, 4, 5, 6],
+        "time_of_day": "evening",
+        "scheduled_time": "22:00",
+        "target_minutes": 20,
+        "steps": [
+            {"title": "Complete LifeLedger Daily Check-In", "duration_mins": 3, "is_required": 1},
+            {"title": "Quick 5-min tidy & plug in devices", "duration_mins": 5, "is_required": 1},
+            {"title": "Brush & floss", "duration_mins": 4, "is_required": 1},
+            {"title": "Prep tomorrow's clothes / bag", "duration_mins": 4, "is_required": 0},
+            {"title": "Read or stretch (no phone)", "duration_mins": 10, "is_required": 0},
+        ],
+    },
+    "weekly_chores": {
+        "name": "Weekly Home Chores",
+        "category": "chores",
+        "icon": "🧹",
+        "color_hex": "#14b8a6",
+        "description": "Sunday reset to keep home clean all week.",
+        "frequency": "weekly",
+        "days": [0],
+        "time_of_day": "afternoon",
+        "scheduled_time": "14:00",
+        "target_minutes": 60,
+        "steps": [
+            {"title": "Laundry: wash, dry & fold", "duration_mins": 15, "is_required": 1},
+            {"title": "Vacuum & sweep floors", "duration_mins": 15, "is_required": 1},
+            {"title": "Wipe kitchen counters & sink", "duration_mins": 10, "is_required": 1},
+            {"title": "Clean bathroom vanity & mirror", "duration_mins": 10, "is_required": 1},
+            {"title": "Take out trash & recycling", "duration_mins": 5, "is_required": 1},
+            {"title": "Change bed sheets", "duration_mins": 5, "is_required": 0},
+        ],
+    },
+    "upper_body_workout": {
+        "name": "Strength Workout (Upper Body)",
+        "category": "workout",
+        "icon": "🏋",
+        "color_hex": "#ef4444",
+        "description": "Balanced strength session with sets & reps.",
+        "frequency": "custom_days",
+        "days": [1, 3, 5],
+        "time_of_day": "afternoon",
+        "scheduled_time": "17:00",
+        "target_minutes": 45,
+        "steps": [
+            {"title": "Warm-up & shoulder mobility", "duration_mins": 5, "sets_reps": "5 min", "is_required": 1},
+            {"title": "Bench Press / Push-Ups", "duration_mins": 10, "sets_reps": "3 × 8–10", "is_required": 1},
+            {"title": "Dumbbell Rows", "duration_mins": 10, "sets_reps": "3 × 10", "is_required": 1},
+            {"title": "Overhead Press", "duration_mins": 8, "sets_reps": "3 × 10", "is_required": 1},
+            {"title": "Bicep Curls & Tricep Extensions", "duration_mins": 7, "sets_reps": "2 × 12", "is_required": 0},
+            {"title": "Cool-down stretch", "duration_mins": 5, "sets_reps": "5 min", "is_required": 0},
+        ],
+    },
+    "study_block": {
+        "name": "Focused Study Block",
+        "category": "study",
+        "icon": "📚",
+        "color_hex": "#8b5cf6",
+        "description": "Distraction-free Pomodoro-style study routine.",
+        "frequency": "weekdays",
+        "days": [1, 2, 3, 4, 5],
+        "time_of_day": "evening",
+        "scheduled_time": "19:00",
+        "target_minutes": 50,
+        "steps": [
+            {"title": "Phone on Do Not Disturb & clear desk", "duration_mins": 2, "is_required": 1},
+            {"title": "Check Assignments due this week", "duration_mins": 3, "is_required": 1},
+            {"title": "Deep focus sprint #1", "duration_mins": 25, "is_required": 1},
+            {"title": "Short water / stand break", "duration_mins": 5, "is_required": 1},
+            {"title": "Deep focus sprint #2", "duration_mins": 20, "is_required": 0},
+        ],
+    },
+}
+
+
+def _routine_days_list(raw: str | None) -> list[int]:
+    try:
+        arr = json.loads(raw or "[0,1,2,3,4,5,6]")
+        if isinstance(arr, list):
+            return sorted({int(x) for x in arr if 0 <= int(x) <= 6})
+    except Exception:
+        pass
+    return [0, 1, 2, 3, 4, 5, 6]
+
+
+def _routine_is_due(freq: str, days: list[int], d_obj: dt.date) -> bool:
+    # Python weekday(): Mon=0..Sun=6 -> convert to JS Sun=0..Sat=6
+    js_dow = (d_obj.weekday() + 1) % 7
+    f = (freq or "daily").lower()
+    if f == "daily":
+        return True
+    if f == "weekdays":
+        return js_dow in (1, 2, 3, 4, 5)
+    if f == "weekends":
+        return js_dow in (0, 6)
+    if f in ("weekly", "custom_days"):
+        return js_dow in (days or [0, 1, 2, 3, 4, 5, 6])
+    return True
+
+
+def compute_routines_summary(conn: sqlite3.Connection, target_date: str | None = None) -> dict[str, Any]:
+    """Lightweight summary for My Day, Daily Check-In & Life Hub Overview."""
+    try:
+        td = dt.date.fromisoformat(str(target_date)[:10]) if target_date else dt.date.today()
+    except Exception:
+        td = dt.date.today()
+    td_s = td.isoformat()
+    rows = conn.execute("SELECT id, name, category, icon, color_hex, frequency, days_json, time_of_day FROM routines WHERE is_active = 1 ORDER BY sort_order ASC, id ASC").fetchall()
+    if not rows:
+        return {"active_count": 0, "due_today": 0, "completed_today": 0, "pct": 0, "items": []}
+    logs = {
+        r["routine_id"]: dict(r)
+        for r in conn.execute("SELECT routine_id, status, completed_steps_json, total_steps FROM routine_logs WHERE log_date = ?", (td_s,)).fetchall()
+    }
+    due_items = []
+    done_cnt = 0
+    for r in rows:
+        days = _routine_days_list(r["days_json"])
+        if not _routine_is_due(r["frequency"], days, td):
+            continue
+        lg = logs.get(r["id"])
+        st = lg["status"] if lg else "pending"
+        if st == "completed":
+            done_cnt += 1
+        due_items.append({
+            "id": r["id"],
+            "name": r["name"],
+            "category": r["category"],
+            "icon": r["icon"] or "🔁",
+            "color_hex": r["color_hex"] or "#10b981",
+            "time_of_day": r["time_of_day"] or "anytime",
+            "status": st,
+        })
+    due_cnt = len(due_items)
+    pct = round((done_cnt / due_cnt) * 100) if due_cnt else 0
+    return {
+        "active_count": len(rows),
+        "due_today": due_cnt,
+        "completed_today": done_cnt,
+        "pct": pct,
+        "items": due_items[:8],
+    }
+
+
+def compute_routines(conn: sqlite3.Connection, target_date: str | None = None) -> dict[str, Any]:
+    try:
+        td = dt.date.fromisoformat(str(target_date)[:10]) if target_date else dt.date.today()
+    except Exception:
+        td = dt.date.today()
+    td_s = td.isoformat()
+    start_30 = (td - dt.timedelta(days=29)).isoformat()
+    start_90 = (td - dt.timedelta(days=89)).isoformat()
+
+    r_rows = [dict(r) for r in conn.execute("SELECT * FROM routines ORDER BY is_active DESC, sort_order ASC, id ASC").fetchall()]
+    step_rows = [dict(s) for s in conn.execute("SELECT * FROM routine_steps ORDER BY sort_order ASC, id ASC").fetchall()]
+    steps_by_rid: dict[int, list[dict[str, Any]]] = {}
+    for s in step_rows:
+        steps_by_rid.setdefault(int(s["routine_id"]), []).append(s)
+
+    log_rows = [dict(l) for l in conn.execute("SELECT * FROM routine_logs WHERE log_date >= ? AND log_date <= ?", (start_90, td_s)).fetchall()]
+    logs_by_rid_date: dict[int, dict[str, dict[str, Any]]] = {}
+    for l in log_rows:
+        try:
+            comp_ids = [int(x) for x in json.loads(l.get("completed_steps_json") or "[]")]
+        except Exception:
+            comp_ids = []
+        l["completed_steps"] = comp_ids
+        logs_by_rid_date.setdefault(int(l["routine_id"]), {})[l["log_date"]] = l
+
+    enriched: list[dict[str, Any]] = []
+    due_today_cnt = 0
+    done_today_cnt = 0
+    in_prog_today_cnt = 0
+    skip_today_cnt = 0
+    mins_7d = 0
+    mins_30d = 0
+    due_7d_tot = 0
+    done_7d_tot = 0
+    due_30d_tot = 0
+    done_30d_tot = 0
+    cat_stats: dict[str, dict[str, Any]] = {}
+    dow_due = [0] * 7
+    dow_done = [0] * 7
+    step_bottlenecks: list[dict[str, Any]] = []
+
+    for r in r_rows:
+        rid = int(r["id"])
+        days = _routine_days_list(r.get("days_json"))
+        r["days"] = days
+        r_steps = steps_by_rid.get(rid, [])
+        r["steps"] = r_steps
+        r_logs = logs_by_rid_date.get(rid, {})
+        is_due = bool(r["is_active"]) and _routine_is_due(r.get("frequency"), days, td)
+        r["is_due_today"] = is_due
+
+        td_log = r_logs.get(td_s)
+        comp_today = td_log["completed_steps"] if td_log else []
+        comp_set = set(comp_today)
+        step_total = len(r_steps)
+        valid_done = sum(1 for stp in r_steps if int(stp["id"]) in comp_set) if step_total else (1 if (td_log and td_log["status"] == "completed") else 0)
+        denom = step_total if step_total else 1
+        r_pct = round((valid_done / denom) * 100) if denom else 0
+        status_today = td_log["status"] if td_log else "pending"
+        r["today_log"] = {
+            "completed_steps": comp_today,
+            "completed_count": valid_done,
+            "total_steps": step_total,
+            "pct": 100 if status_today == "completed" else r_pct,
+            "status": status_today,
+            "duration_mins": int(td_log["duration_mins"]) if td_log else 0,
+            "effort_rating": int(td_log["effort_rating"]) if td_log else 0,
+            "notes": (td_log.get("notes") or "") if td_log else "",
+            "completed_at": (td_log.get("completed_at") or "") if td_log else "",
+        }
+
+        # Streaks (consecutive scheduled days completed)
+        cur_streak = 0
+        best_streak = 0
+        run_streak = 0
+        streak_broken = False
+        for offset in range(0, 90):
+            d_chk = td - dt.timedelta(days=offset)
+            if not _routine_is_due(r.get("frequency"), days, d_chk):
+                continue
+            ds = d_chk.isoformat()
+            lg = r_logs.get(ds)
+            is_done = bool(lg and lg.get("status") == "completed")
+            if is_done:
+                if not streak_broken:
+                    cur_streak += 1
+            else:
+                # Don't break current streak on today if still pending
+                if offset == 0:
+                    continue
+                streak_broken = True
+
+        # Best streak chronologically over 90d
+        for offset in range(89, -1, -1):
+            d_chk = td - dt.timedelta(days=offset)
+            if not _routine_is_due(r.get("frequency"), days, d_chk):
+                continue
+            lg = r_logs.get(d_chk.isoformat())
+            if lg and lg.get("status") == "completed":
+                run_streak += 1
+                if run_streak > best_streak:
+                    best_streak = run_streak
+            else:
+                run_streak = 0
+
+        d7_due = d7_done = d30_due = d30_done = 0
+        r_mins_30 = 0
+        effort_vals: list[int] = []
+        dur_vals: list[int] = []
+        step_hits: dict[int, int] = {int(st["id"]): 0 for st in r_steps}
+        active_log_days = 0
+        last_comp = ""
+        for offset in range(0, 30):
+            d_chk = td - dt.timedelta(days=offset)
+            ds = d_chk.isoformat()
+            js_dow = (d_chk.weekday() + 1) % 7
+            lg = r_logs.get(ds)
+            if lg:
+                active_log_days += 1
+                for sid in lg.get("completed_steps", []):
+                    if sid in step_hits:
+                        step_hits[sid] += 1
+                if lg.get("duration_mins"):
+                    r_mins_30 += int(lg["duration_mins"])
+                    dur_vals.append(int(lg["duration_mins"]))
+                if lg.get("effort_rating"):
+                    effort_vals.append(int(lg["effort_rating"]))
+            if r["is_active"] and _routine_is_due(r.get("frequency"), days, d_chk):
+                d30_due += 1
+                dow_due[js_dow] += 1
+                if offset < 7:
+                    d7_due += 1
+                if lg and lg.get("status") == "completed":
+                    d30_done += 1
+                    dow_done[js_dow] += 1
+                    if not last_comp:
+                        last_comp = ds
+                    if offset < 7:
+                        d7_done += 1
+                        if lg.get("duration_mins"):
+                            mins_7d += int(lg["duration_mins"])
+
+        r["current_streak"] = cur_streak
+        r["best_streak"] = best_streak
+        r["adherence_7d"] = round((d7_done / d7_due) * 100) if d7_due else 0
+        r["adherence_30d"] = round((d30_done / d30_due) * 100) if d30_due else 0
+        r["completions_30d"] = d30_done
+        r["minutes_30d"] = r_mins_30
+        r["avg_duration_mins"] = round(sum(dur_vals) / len(dur_vals), 1) if dur_vals else int(r.get("target_minutes") or 0)
+        r["avg_effort"] = round(sum(effort_vals) / len(effort_vals), 1) if effort_vals else 0
+        r["last_completed_date"] = last_comp
+
+        if r["is_active"] and active_log_days >= 2:
+            for stp in r_steps:
+                hits = step_hits.get(int(stp["id"]), 0)
+                rate = round((hits / max(1, active_log_days)) * 100)
+                if rate < 80:
+                    step_bottlenecks.append({
+                        "routine_name": r["name"],
+                        "routine_icon": r.get("icon") or "🔁",
+                        "step_title": stp["title"],
+                        "completion_rate": rate,
+                        "hits": hits,
+                        "logged_days": active_log_days,
+                    })
+
+        if r["is_active"]:
+            due_7d_tot += d7_due
+            done_7d_tot += d7_done
+            due_30d_tot += d30_due
+            done_30d_tot += d30_done
+            mins_30d += r_mins_30
+            cat = r.get("category") or "custom"
+            cs = cat_stats.setdefault(cat, {"category": cat, "count": 0, "due_today": 0, "completed_today": 0, "due_30d": 0, "done_30d": 0, "minutes_30d": 0})
+            cs["count"] += 1
+            cs["due_30d"] += d30_due
+            cs["done_30d"] += d30_done
+            cs["minutes_30d"] += r_mins_30
+            if is_due:
+                due_today_cnt += 1
+                cs["due_today"] += 1
+                if status_today == "completed":
+                    done_today_cnt += 1
+                    cs["completed_today"] += 1
+                elif status_today == "skipped":
+                    skip_today_cnt += 1
+                elif valid_done > 0:
+                    in_prog_today_cnt += 1
+
+        enriched.append(r)
+
+    # 30-day heatmap
+    heatmap: list[dict[str, Any]] = []
+    for offset in range(29, -1, -1):
+        d_chk = td - dt.timedelta(days=offset)
+        ds = d_chk.isoformat()
+        h_due = 0
+        h_done = 0
+        for r in enriched:
+            if not r["is_active"]:
+                continue
+            if _routine_is_due(r.get("frequency"), r["days"], d_chk):
+                h_due += 1
+                lg = logs_by_rid_date.get(int(r["id"]), {}).get(ds)
+                if lg and lg.get("status") == "completed":
+                    h_done += 1
+        heatmap.append({
+            "date": ds,
+            "due": h_due,
+            "completed": h_done,
+            "pct": round((h_done / h_due) * 100) if h_due else 0,
+        })
+
+    day_names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    dow_stats = [
+        {"day": day_names[i], "due": dow_due[i], "done": dow_done[i], "pct": round((dow_done[i] / dow_due[i]) * 100) if dow_due[i] else 0}
+        for i in range(7)
+    ]
+
+    cat_breakdown = []
+    for cs in cat_stats.values():
+        cs["adherence_30d"] = round((cs["done_30d"] / cs["due_30d"]) * 100) if cs["due_30d"] else 0
+        cat_breakdown.append(cs)
+    cat_breakdown.sort(key=lambda x: x["count"], reverse=True)
+    step_bottlenecks.sort(key=lambda x: x["completion_rate"])
+
+    best_cur_streak = max((int(r["current_streak"]) for r in enriched if r["is_active"]), default=0)
+    return {
+        "focus_date": td_s,
+        "day_label": td.strftime("%A, %b %-d"),
+        "routines": enriched,
+        "templates": [
+            {"key": k, "name": v["name"], "category": v["category"], "icon": v["icon"], "color_hex": v["color_hex"], "description": v["description"], "step_count": len(v["steps"]), "target_minutes": v["target_minutes"]}
+            for k, v in ROUTINE_STARTER_TEMPLATES.items()
+        ],
+        "summary": {
+            "active_count": sum(1 for r in enriched if r["is_active"]),
+            "total_count": len(enriched),
+            "due_today": due_today_cnt,
+            "completed_today": done_today_cnt,
+            "in_progress_today": in_prog_today_cnt,
+            "skipped_today": skip_today_cnt,
+            "today_pct": round((done_today_cnt / due_today_cnt) * 100) if due_today_cnt else 0,
+            "adherence_7d_pct": round((done_7d_tot / due_7d_tot) * 100) if due_7d_tot else 0,
+            "adherence_30d_pct": round((done_30d_tot / due_30d_tot) * 100) if due_30d_tot else 0,
+            "best_active_streak": best_cur_streak,
+            "minutes_7d": mins_7d,
+            "minutes_30d": mins_30d,
+        },
+        "heatmap_30d": heatmap,
+        "dow_stats": dow_stats,
+        "category_breakdown": cat_breakdown,
+        "step_bottlenecks": step_bottlenecks[:8],
+    }

@@ -2,6 +2,45 @@
 
 CHANGELOG = [
     {
+        "version": "2.6.5",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v2.6.5 — Zero-Storage Live Mail Client (5 Layouts & Settings Tab) + Full Routines Module",
+        "highlights": [
+            "New optional Routines section (toggleable in Settings → Sections) for daily chores, workout routines, morning/evening resets, study blocks, cleaning, self-care, and custom routines.",
+            "Includes interactive Today checklist grouped by Morning/Afternoon/Evening/Anytime, built-in live stopwatch timer on any routine, 5 one-click Starter Templates, step builder with sets/reps/duration/required flags, flexible scheduling (Daily, Weekdays, Weekends, Weekly, Custom Days), Effort 1–5 rating, Pause/Duplicate, and Hub tie-ins (My Day, Daily Check-In, Life Hub Overview, Simple Launcher, Sidebar Colors & Reordering).",
+            "Full 4 Depth Modes: Simple (calm large checklist), Basic (Today + All Routines + Templates + Timer), Advanced (step details, sets/reps, effort, 30-day completion heatmap, pause/duplicate), and Analyst (7d/30d adherence, streak velocity, Day-of-Week success matrix, category breakdown, most-skipped step bottleneck detector).",
+            "Added crystal-clear 'Auto-load remote images' toggle inside both Settings → Mail and Mail Accounts & Preferences (synced live to open emails and kept private/off by default until enabled).",
+            "Schema upgraded to v20 (60 tables, adding routines, routine_steps, and routine_logs — covered by Backups & Lockdown Ledger).",
+        ],
+    },
+    {
+        "version": "2.6.1-alpha",
+        "date": "2026-12-22",
+        "channel": "beta",
+        "title": "[ALPHA] Mail HTML Rendering Fix, 5 Layouts, Rich Sorting/Grouping, Full Settings → Mail Tab & Pro Features",
+        "highlights": [
+            "Fixed HTML email rendering: preserved <style> blocks (stripping only @import, expression(), and js URLs), added inline cid: image resolution to base64 data URIs so logos/receipts load even when remote images are blocked, improved cp1252/latin-1 charset decoding, added safe link opening (sandbox=\"allow-popups allow-popups-to-escape-sandbox\", rel=\"noopener noreferrer\", toggleable — JS remains 100% blocked!), reader paper theme toggle (Light / Dim / Dark), and zoom (90%–130%).",
+            "Added 5 switchable Mail layouts: Classic 3-Pane, Split Bottom (Vertical), Inbox List (full-width Gmail-style), Compact Dense (Outlook/Thunderbird-style), and Card Feed — configurable from both the Mail toolbar and Settings → Mail.",
+            "Added 11 sorting options (Newest, Oldest, Sender A–Z/Z–A, Subject A–Z/Z–A, Unread First, Starred First, Attachments First, Largest, Smallest), Grouping (None, Date, Sender, Account), Subject/Thread collapsing, and Attachment filter (via Content-Type header detection with zero extra IMAP calls).",
+            "Added dedicated full Settings → Mail tab covering Accounts, Layouts, Sorting/Grouping/Display, Privacy & Security, Auto-Poll & Notifications, Composing (Always Bcc, Warn No Subject), and Keyboard Shortcuts.",
+            "Added essential pro mail client features: Keyboard shortcuts (j/k, r, a, f, s, u, e, #, c, /, Esc), Move to Folder dropdown, Select All, Empty Trash/Spam, Download .eml (streamed live, zero disk storage), Print Email, List-Unsubscribe detector, sender avatars, and in-RAM contact autocomplete datalist in Compose.",
+        ],
+    },
+    {
+        "version": "2.6.0-alpha",
+        "date": "2026-12-22",
+        "channel": "beta",
+        "title": "[ALPHA] Full Zero-Storage Multi-Account Email Client (IMAP/SMTP) + Encrypted Credential Sync",
+        "highlights": [
+            "New full-featured live IMAP/SMTP Email Client (Mail in Hub sidebar, zero external dependencies): multi-account Unified Inbox, full folder tree & auto-mapping (Inbox, Starred, Sent, Drafts, Archive, Spam, Trash, custom folders + Create Folder), live IMAP search, filters, pagination, bulk actions, sandboxed HTML/Plain reading pane (remote images blocked by default), streaming attachment downloads, Compose/Reply/Reply-All/Forward/CC/BCC/Attachments/Signature, and Save Draft.",
+            "Strict Zero-Storage Privacy: NO email messages, headers, bodies, or attachments are EVER saved to SQLite, backups, logs, or disk — everything runs live in volatile RAM (90s TTL cache + Clear RAM Cache button). Only encrypted credentials (AES-256-GCM + PBKDF2-SHA256 310k via static/mail_crypto.js) are stored in email_accounts so they sync safely through Life_Ledger_Server.",
+            "Built-in presets for Gmail, iCloud, Outlook/M365, Yahoo, Fastmail, Zoho, GMX, Proton Mail Bridge (localhost), and Custom IMAP/SMTP with App Password guidance.",
+            "Full LifeLedger Hub tie-ins: 1-click actions from any email to Create Reminder, Add to Calendar, Save to Notes, Create Assignment, Log Transaction (auto-detects dollar amounts!), or Track Subscription; live sidebar unread badge; Life Hub Overview & My Day unread summary cards; Depth Modes (Simple / Basic / Advanced / Analyst email telemetry); toggleable in Sections; included in Lockdown Ledger.",
+            "Updated updater branch name to ALPHA (still accepts legacy ALPHA-CROSSPLAT seamlessly).",
+        ],
+    },
+    {
         "version": "2.5.0-alpha",
         "date": "2026-12-22",
         "channel": "beta",

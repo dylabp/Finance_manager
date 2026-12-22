@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "2.5.4"
+APP_VERSION = "2.6.5"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -174,6 +174,23 @@ DEFAULT_SETTINGS = {
     "k401_tax_bracket": "22",
     "k401_paychecks_per_year": "26",
     "date_format": "YYYY-MM-DD",
+    "email_poll_mins": "0",
+    "email_notif_enabled": "false",
+    "email_default_block_images": "true",
+    "email_layout": "3-pane",
+    "email_sort": "date_desc",
+    "email_group_by": "none",
+    "email_per_page": "40",
+    "email_reader_theme": "light",
+    "email_reader_zoom": "100",
+    "email_show_avatars": "true",
+    "email_show_size": "true",
+    "email_thread_grouping": "false",
+    "email_mark_read_open": "true",
+    "email_allow_links": "true",
+    "email_warn_no_subject": "true",
+    "email_always_bcc": "",
+    "email_shortcuts_enabled": "true",
     "disabled_sections": "",
     "is_demo_active": "false",
     "has_started_fresh": "false",
@@ -1234,6 +1251,89 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
 
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS email_accounts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                label TEXT NOT NULL,
+                email_address TEXT NOT NULL,
+                display_name TEXT DEFAULT '',
+                provider TEXT NOT NULL DEFAULT 'gmail',
+                imap_host TEXT NOT NULL,
+                imap_port INTEGER NOT NULL DEFAULT 993,
+                imap_tls TEXT NOT NULL DEFAULT 'ssl',
+                smtp_host TEXT NOT NULL,
+                smtp_port INTEGER NOT NULL DEFAULT 465,
+                smtp_tls TEXT NOT NULL DEFAULT 'ssl',
+                username TEXT NOT NULL,
+                signature TEXT DEFAULT '',
+                color_hex TEXT DEFAULT '#3b82f6',
+                is_default INTEGER NOT NULL DEFAULT 0,
+                is_enabled INTEGER NOT NULL DEFAULT 1,
+                cred_enc_mode TEXT DEFAULT 'none',
+                cred_salt TEXT DEFAULT '',
+                cred_iters INTEGER DEFAULT 310000,
+                cred_iv TEXT DEFAULT '',
+                cred_ciphertext TEXT DEFAULT '',
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+
+        # Routines (chores, workouts, morning/evening habits, study & custom routines)
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS routines (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'daily',
+                icon TEXT DEFAULT '🔁',
+                color_hex TEXT DEFAULT '#10b981',
+                description TEXT DEFAULT '',
+                frequency TEXT NOT NULL DEFAULT 'daily',
+                days_json TEXT DEFAULT '[0,1,2,3,4,5,6]',
+                time_of_day TEXT DEFAULT 'anytime',
+                scheduled_time TEXT DEFAULT '',
+                target_minutes INTEGER DEFAULT 0,
+                notify_enabled INTEGER DEFAULT 0,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                notes TEXT DEFAULT '',
+                is_demo INTEGER DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS routine_steps (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                routine_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                detail TEXT DEFAULT '',
+                duration_mins INTEGER DEFAULT 0,
+                sets_reps TEXT DEFAULT '',
+                target_qty TEXT DEFAULT '',
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                is_required INTEGER NOT NULL DEFAULT 1,
+                FOREIGN KEY (routine_id) REFERENCES routines(id) ON DELETE CASCADE
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS routine_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                routine_id INTEGER NOT NULL,
+                log_date TEXT NOT NULL,
+                completed_steps_json TEXT DEFAULT '[]',
+                total_steps INTEGER DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'in_progress',
+                duration_mins INTEGER DEFAULT 0,
+                effort_rating INTEGER DEFAULT 0,
+                notes TEXT DEFAULT '',
+                completed_at TEXT DEFAULT '',
+                UNIQUE(routine_id, log_date),
+                FOREIGN KEY (routine_id) REFERENCES routines(id) ON DELETE CASCADE
+            )"""
+        )
+
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute(
@@ -1371,6 +1471,10 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "vehicles",
             "notes",
             "note_folders",
+            "email_accounts",
+            "routine_logs",
+            "routine_steps",
+            "routines",
             "school_courses",
             "school_aid",
             "school_items",
@@ -1414,6 +1518,10 @@ BACKUP_TABLES = [
     "school_courses",
     "note_folders",
     "notes",
+    "email_accounts",
+    "routines",
+    "routine_steps",
+    "routine_logs",
     "vehicles",
     "vehicle_odometer_logs",
     "vehicle_maintenance",
@@ -1498,7 +1606,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 19,
+        "schema_version": 20,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1524,7 +1632,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "LifeLedger",
-            "schema_version": 19,
+            "schema_version": 20,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }

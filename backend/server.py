@@ -16,6 +16,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .analytics import (
+    ROUTINE_STARTER_TEMPLATES,
     compute_401k,
     compute_analyst_report,
     compute_assignments,
@@ -34,6 +35,8 @@ from .analytics import (
     compute_paystub_analytics,
     compute_planner,
     compute_reminders,
+    compute_routines,
+    compute_routines_summary,
     compute_running,
     compute_schedule,
     compute_school,
@@ -70,6 +73,26 @@ from .db import (
     seed_demo_data,
     snapshot_account_balance,
     update_settings,
+)
+from .email_client import (
+    PROVIDER_PRESETS as EMAIL_PROVIDER_PRESETS,
+    clear_ram_cache as email_clear_ram_cache,
+    clear_session_password as email_clear_session_password,
+    create_folder as email_create_folder,
+    empty_folder as email_empty_folder,
+    fetch_attachment_bytes as email_fetch_attachment_bytes,
+    fetch_message_detail as email_fetch_message_detail,
+    fetch_messages as email_fetch_messages,
+    fetch_raw_eml as email_fetch_raw_eml,
+    get_ram_telemetry as email_get_ram_telemetry,
+    get_session_password as email_get_session_password,
+    get_unlocked_account_ids as email_get_unlocked_account_ids,
+    list_folders as email_list_folders,
+    mutate_messages as email_mutate_messages,
+    save_draft as email_save_draft,
+    send_email as email_send_email,
+    set_session_password as email_set_session_password,
+    test_connection as email_test_connection,
 )
 from .garmin import connect_garmin, disconnect_garmin, get_garmin_status, sync_garmin
 from .gps import parse_gps_file
@@ -226,6 +249,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                     in_tax_season = (td_obj.month in (1, 2, 3)) or (td_obj.month == 4 and td_obj.day <= 15)
                     tax_flash = (s_cur.get("tax_season_flash_enabled", "true") != "false") and (in_tax_season or s_cur.get("tax_season_force_show", "false") == "true")
                     ld_st = get_lockdown_status()
+                    email_tel = email_get_ram_telemetry()
+                    email_acc_cnt = conn.execute("SELECT COUNT(*) FROM email_accounts WHERE is_enabled = 1").fetchone()[0]
+                    email_tel["account_count"] = int(email_acc_cnt)
                     self._send_json(
                         {
                             "app_version": APP_VERSION,
@@ -239,6 +265,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             "checkin_blink_overridden": ci_muted,
                             "tax_season_flash": tax_flash,
                             "lockdown_active": ld_st["active"],
+                            "email_telemetry": email_tel,
                         }
                     )
                     return
@@ -304,7 +331,12 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/complete-overview":
                     rng = qs.get("range", "3M")
-                    self._send_json(compute_complete_overview(conn, rng))
+                    co = compute_complete_overview(conn, rng)
+                    et = email_get_ram_telemetry()
+                    et["account_count"] = int(conn.execute("SELECT COUNT(*) FROM email_accounts WHERE is_enabled = 1").fetchone()[0])
+                    co["email_telemetry"] = et
+                    co["routines_summary"] = compute_routines_summary(conn)
+                    self._send_json(co)
                     return
 
                 if path == "/api/metrics":
@@ -694,11 +726,22 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/my-day":
-                    self._send_json(compute_my_day(conn, target_date=qs.get("date")))
+                    md = compute_my_day(conn, target_date=qs.get("date"))
+                    et = email_get_ram_telemetry()
+                    et["account_count"] = int(conn.execute("SELECT COUNT(*) FROM email_accounts WHERE is_enabled = 1").fetchone()[0])
+                    md["email_telemetry"] = et
+                    md["routines_summary"] = compute_routines_summary(conn, target_date=qs.get("date"))
+                    self._send_json(md)
                     return
 
                 if path == "/api/daily-checkin":
-                    self._send_json(compute_daily_checkin(conn, target_date=qs.get("date")))
+                    dci = compute_daily_checkin(conn, target_date=qs.get("date"))
+                    dci["routines_summary"] = compute_routines_summary(conn, target_date=qs.get("date"))
+                    self._send_json(dci)
+                    return
+
+                if path == "/api/routines":
+                    self._send_json(compute_routines(conn, target_date=qs.get("date")))
                     return
 
                 if path == "/api/analyst":
@@ -880,6 +923,204 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/sync/export-snapshot":
                     self._send_json(export_sync_snapshot())
+                    return
+
+                # ---------- Zero-Storage Live Mail (RAM-only messages, encrypted creds only) ----------
+                if path == "/api/email/status":
+                    unlocked_ids = set(email_get_unlocked_account_ids())
+                    rows = [
+                        dict(r)
+                        for r in conn.execute(
+                            """SELECT id, label, email_address, display_name, provider,
+                                      imap_host, imap_port, imap_tls, smtp_host, smtp_port, smtp_tls,
+                                      username, signature, color_hex, is_default, is_enabled,
+                                      cred_enc_mode, sort_order,
+                                      CASE WHEN cred_ciphertext IS NOT NULL AND cred_ciphertext != '' THEN 1 ELSE 0 END AS has_saved_creds
+                               FROM email_accounts
+                               ORDER BY is_default DESC, sort_order ASC, id ASC"""
+                        ).fetchall()
+                    ]
+                    for r in rows:
+                        r["unlocked"] = int(r["id"]) in unlocked_ids
+                        r["has_saved_creds"] = bool(r["has_saved_creds"])
+                    self._send_json({
+                        "provider_presets": EMAIL_PROVIDER_PRESETS,
+                        "accounts": rows,
+                        "telemetry": email_get_ram_telemetry(),
+                    })
+                    return
+
+                if path == "/api/email/accounts":
+                    unlocked_ids = set(email_get_unlocked_account_ids())
+                    rows = [
+                        dict(r)
+                        for r in conn.execute(
+                            """SELECT * FROM email_accounts
+                               ORDER BY is_default DESC, sort_order ASC, id ASC"""
+                        ).fetchall()
+                    ]
+                    for r in rows:
+                        r["unlocked"] = int(r["id"]) in unlocked_ids
+                        r["has_saved_creds"] = bool(r.get("cred_ciphertext"))
+                    self._send_json({"accounts": rows, "provider_presets": EMAIL_PROVIDER_PRESETS})
+                    return
+
+                if path == "/api/email/folders":
+                    aid = _to_int(qs.get("account_id"))
+                    if not aid:
+                        self._send_error("account_id is required", 400)
+                        return
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone()
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    force = qs.get("force", "0") in ("1", "true", "yes")
+                    try:
+                        self._send_json(email_list_folders(dict(row), force=force))
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                    return
+
+                if path == "/api/email/messages":
+                    raw_aid = (qs.get("account_id") or "all").strip()
+                    folder = (qs.get("folder") or "INBOX").strip()
+                    search = (qs.get("search") or "").strip()
+                    fmode = (qs.get("filter") or "all").strip()
+                    lim = max(1, min(100, _to_int(qs.get("limit"), 40) or 40))
+                    off = max(0, _to_int(qs.get("offset"), 0) or 0)
+                    force = qs.get("force", "0") in ("1", "true", "yes")
+                    if raw_aid == "all":
+                        unlocked_ids = set(email_get_unlocked_account_ids())
+                        accs = [
+                            dict(r)
+                            for r in conn.execute(
+                                "SELECT * FROM email_accounts WHERE is_enabled = 1 ORDER BY is_default DESC, sort_order ASC, id ASC"
+                            ).fetchall()
+                            if int(r["id"]) in unlocked_ids
+                        ]
+                        if not accs:
+                            self._send_json({
+                                "ok": True,
+                                "account_id": "all",
+                                "folder": folder,
+                                "total": 0,
+                                "offset": off,
+                                "limit": lim,
+                                "messages": [],
+                                "errors": [],
+                                "latency_ms": 0.0,
+                                "telemetry": email_get_ram_telemetry(),
+                            })
+                            return
+                        merged: list[dict[str, Any]] = []
+                        errors: list[dict[str, Any]] = []
+                        total_all = 0
+                        max_ms = 0.0
+                        for a in accs:
+                            try:
+                                r = email_fetch_messages(a, folder=folder, search=search, filter_mode=fmode, limit=min(50, lim + off), offset=0, force=force)
+                                merged.extend(r.get("messages") or [])
+                                total_all += int(r.get("total") or 0)
+                                max_ms = max(max_ms, float(r.get("latency_ms") or 0.0))
+                            except Exception as exc:
+                                errors.append({"account_id": a["id"], "label": a.get("label") or a.get("email_address"), "error": str(exc)})
+                        merged.sort(key=lambda m: float(m.get("date_ts") or 0.0), reverse=True)
+                        page_slice = merged[off : off + lim]
+                        self._send_json({
+                            "ok": True,
+                            "account_id": "all",
+                            "folder": folder,
+                            "total": total_all,
+                            "offset": off,
+                            "limit": lim,
+                            "messages": page_slice,
+                            "errors": errors,
+                            "latency_ms": round(max_ms, 1),
+                            "telemetry": email_get_ram_telemetry(),
+                        })
+                        return
+                    aid = _to_int(raw_aid)
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        res = email_fetch_messages(dict(row), folder=folder, search=search, filter_mode=fmode, limit=lim, offset=off, force=force)
+                        res["telemetry"] = email_get_ram_telemetry()
+                        self._send_json(res)
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                    return
+
+                if path == "/api/email/message":
+                    aid = _to_int(qs.get("account_id"))
+                    uid = (qs.get("uid") or "").strip()
+                    folder = (qs.get("folder") or "INBOX").strip()
+                    mark_read = qs.get("mark_read", "1") not in ("0", "false", "no")
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        self._send_json(email_fetch_message_detail(dict(row), folder=folder, uid=uid, mark_read=mark_read))
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                    except FileNotFoundError as exc:
+                        self._send_error(str(exc), 404)
+                    return
+
+                if path == "/api/email/attachment":
+                    aid = _to_int(qs.get("account_id"))
+                    uid = (qs.get("uid") or "").strip()
+                    folder = (qs.get("folder") or "INBOX").strip()
+                    part_idx = _to_int(qs.get("part"), 0) or 0
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        fname, ctype, payload = email_fetch_attachment_bytes(dict(row), folder=folder, uid=uid, part_index=part_idx)
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                        return
+                    except FileNotFoundError as exc:
+                        self._send_error(str(exc), 404)
+                        return
+                    safe_name = re.sub(r'[^A-Za-z0-9._ -]+', '_', fname or "attachment").strip() or "attachment"
+                    self.send_response(200)
+                    self.send_header("Content-Type", ctype if "/" in (ctype or "") else "application/octet-stream")
+                    self.send_header("Content-Disposition", f'attachment; filename="{safe_name}"')
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    self.wfile.write(payload)
+                    return
+
+                if path == "/api/email/raw":
+                    aid = _to_int(qs.get("account_id"))
+                    uid = (qs.get("uid") or "").strip()
+                    folder = (qs.get("folder") or "INBOX").strip()
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        fname, raw_bytes = email_fetch_raw_eml(dict(row), folder=folder, uid=uid)
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                        return
+                    except FileNotFoundError as exc:
+                        self._send_error(str(exc), 404)
+                        return
+                    self.send_response(200)
+                    self.send_header("Content-Type", "message/rfc822")
+                    self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                    self.send_header("Content-Length", str(len(raw_bytes)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    self.wfile.write(raw_bytes)
                     return
 
                 if path == "/api/system/log":
@@ -3389,6 +3630,363 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                # ---------- Zero-Storage Live Mail POST routes ----------
+                if path == "/api/email/accounts":
+                    label = (body.get("label") or "").strip() or (body.get("email_address") or "").strip()
+                    email_addr = (body.get("email_address") or "").strip()
+                    imap_host = (body.get("imap_host") or "").strip()
+                    smtp_host = (body.get("smtp_host") or "").strip()
+                    if not email_addr or not imap_host or not smtp_host:
+                        self._send_error("Email address, IMAP host, and SMTP host are required.")
+                        return
+                    is_def = 1 if body.get("is_default") in (True, 1, "1", "true", "on") else 0
+                    if is_def:
+                        conn.execute("UPDATE email_accounts SET is_default = 0")
+                    enc_mode = str(body.get("cred_enc_mode") or "none").strip()
+                    cur = conn.execute(
+                        """INSERT INTO email_accounts (
+                            label, email_address, display_name, provider,
+                            imap_host, imap_port, imap_tls, smtp_host, smtp_port, smtp_tls,
+                            username, signature, color_hex, is_default, is_enabled,
+                            cred_enc_mode, cred_salt, cred_iters, cred_iv, cred_ciphertext, sort_order
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            label[:80],
+                            email_addr[:160],
+                            str(body.get("display_name") or "").strip()[:100],
+                            str(body.get("provider") or "custom").strip()[:40],
+                            imap_host[:160],
+                            max(1, min(65535, _to_int(body.get("imap_port"), 993) or 993)),
+                            str(body.get("imap_tls") or "ssl").lower()[:16],
+                            smtp_host[:160],
+                            max(1, min(65535, _to_int(body.get("smtp_port"), 465) or 465)),
+                            str(body.get("smtp_tls") or "ssl").lower()[:16],
+                            str(body.get("username") or email_addr).strip()[:160],
+                            str(body.get("signature") or "")[:1000],
+                            str(body.get("color_hex") or "#3b82f6")[:16],
+                            is_def,
+                            0 if body.get("is_enabled") in (False, 0, "0", "false") else 1,
+                            enc_mode if enc_mode in ("passphrase", "none") else "none",
+                            str(body.get("cred_salt") or ""),
+                            _to_int(body.get("cred_iters"), 310000) or 310000,
+                            str(body.get("cred_iv") or ""),
+                            str(body.get("cred_ciphertext") or ""),
+                            _to_int(body.get("sort_order"), 0) or 0,
+                        ),
+                    )
+                    new_id = int(cur.lastrowid)
+                    conn.commit()
+                    sess_pw = body.get("session_password")
+                    if sess_pw is not None and str(sess_pw) != "":
+                        email_set_session_password(new_id, str(sess_pw))
+                    self._send_json({"ok": True, "id": new_id, "unlocked": email_get_session_password(new_id) is not None}, 201)
+                    return
+
+                if path == "/api/email/session/unlock":
+                    creds = body.get("credentials")
+                    unlocked = []
+                    if isinstance(creds, list):
+                        for item in creds:
+                            aid = _to_int(item.get("account_id"))
+                            pw = str(item.get("password") or "")
+                            if aid and pw:
+                                email_set_session_password(aid, pw)
+                                unlocked.append(aid)
+                    else:
+                        aid = _to_int(body.get("account_id"))
+                        pw = str(body.get("password") or "")
+                        if not aid or not pw:
+                            self._send_error("account_id and password are required.")
+                            return
+                        email_set_session_password(aid, pw)
+                        unlocked.append(aid)
+                    self._send_json({"ok": True, "unlocked": unlocked, "telemetry": email_get_ram_telemetry()})
+                    return
+
+                if path == "/api/email/session/lock":
+                    aid = _to_int(body.get("account_id"))
+                    email_clear_session_password(aid)
+                    self._send_json({"ok": True, "telemetry": email_get_ram_telemetry()})
+                    return
+
+                if path == "/api/email/cache/clear":
+                    aid = _to_int(body.get("account_id"))
+                    self._send_json(email_clear_ram_cache(aid))
+                    return
+
+                if path == "/api/email/test":
+                    aid = _to_int(body.get("account_id"))
+                    pw = str(body.get("password") or "")
+                    if aid and not body.get("imap_host"):
+                        row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone()
+                        if not row:
+                            self._send_error("Email account not found", 404)
+                            return
+                        acc = dict(row)
+                        if not pw:
+                            pw = email_get_session_password(aid) or ""
+                    else:
+                        acc = dict(body)
+                    if not pw:
+                        self._send_error("Enter password (or unlock account first) to test connection.", 400)
+                        return
+                    self._send_json(email_test_connection(acc, pw))
+                    return
+
+                if path == "/api/email/folders":
+                    aid = _to_int(body.get("account_id"))
+                    name = (body.get("name") or "").strip()
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        self._send_json(email_create_folder(dict(row), name))
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                    return
+
+                if path == "/api/email/folder/empty":
+                    aid = _to_int(body.get("account_id"))
+                    folder = (body.get("folder") or "").strip()
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        self._send_json(email_empty_folder(dict(row), folder))
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                    return
+
+                if path == "/api/email/actions":
+                    aid = _to_int(body.get("account_id"))
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    uids = body.get("uids") or []
+                    if not isinstance(uids, list):
+                        uids = [uids]
+                    try:
+                        self._send_json(email_mutate_messages(
+                            dict(row),
+                            str(body.get("folder") or "INBOX"),
+                            uids,
+                            str(body.get("action") or ""),
+                            str(body.get("target_folder") or ""),
+                        ))
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                    return
+
+                if path == "/api/email/send":
+                    aid = _to_int(body.get("account_id"))
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        self._send_json(email_send_email(dict(row), body))
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                    return
+
+                if path == "/api/email/drafts":
+                    aid = _to_int(body.get("account_id"))
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        self._send_json(email_save_draft(dict(row), body))
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                    return
+
+                # ---------- Routines POST routes (v2.6.5-alpha) ----------
+                if path == "/api/routines":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Routine name is required.")
+                        return
+                    days_raw = body.get("days")
+                    if isinstance(days_raw, list):
+                        days_json = json.dumps(sorted({int(x) for x in days_raw if str(x).isdigit() and 0 <= int(x) <= 6}))
+                    else:
+                        days_json = str(body.get("days_json") or "[0,1,2,3,4,5,6]")
+                    cur = conn.execute(
+                        """INSERT INTO routines (
+                            name, category, icon, color_hex, description, frequency, days_json,
+                            time_of_day, scheduled_time, target_minutes, notify_enabled, is_active, sort_order, notes
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            name[:100],
+                            str(body.get("category") or "daily").strip().lower()[:32],
+                            str(body.get("icon") or "🔁").strip()[:8],
+                            str(body.get("color_hex") or "#10b981").strip()[:16],
+                            str(body.get("description") or "").strip()[:300],
+                            str(body.get("frequency") or "daily").strip().lower()[:24],
+                            days_json,
+                            str(body.get("time_of_day") or "anytime").strip().lower()[:24],
+                            str(body.get("scheduled_time") or "").strip()[:10],
+                            max(0, _to_int(body.get("target_minutes"), 0) or 0),
+                            1 if body.get("notify_enabled") in (True, 1, "1", "true", "on") else 0,
+                            0 if body.get("is_active") in (False, 0, "0", "false") else 1,
+                            _to_int(body.get("sort_order"), 0) or 0,
+                            str(body.get("notes") or "").strip()[:1000],
+                        ),
+                    )
+                    rid = int(cur.lastrowid)
+                    for idx, stp in enumerate(body.get("steps") or []):
+                        if not isinstance(stp, dict):
+                            continue
+                        st_title = (stp.get("title") or "").strip()
+                        if not st_title:
+                            continue
+                        conn.execute(
+                            """INSERT INTO routine_steps (routine_id, title, detail, duration_mins, sets_reps, target_qty, sort_order, is_required)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                            (
+                                rid,
+                                st_title[:140],
+                                str(stp.get("detail") or "").strip()[:240],
+                                max(0, _to_int(stp.get("duration_mins"), 0) or 0),
+                                str(stp.get("sets_reps") or "").strip()[:60],
+                                str(stp.get("target_qty") or "").strip()[:60],
+                                _to_int(stp.get("sort_order"), idx) if stp.get("sort_order") is not None else idx,
+                                0 if stp.get("is_required") in (False, 0, "0", "false") else 1,
+                            ),
+                        )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": rid}, 201)
+                    return
+
+                if path == "/api/routines/templates":
+                    tkey = str(body.get("template") or "").strip()
+                    tpl = ROUTINE_STARTER_TEMPLATES.get(tkey)
+                    if not tpl:
+                        self._send_error("Unknown routine template.")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO routines (
+                            name, category, icon, color_hex, description, frequency, days_json,
+                            time_of_day, scheduled_time, target_minutes, is_active
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""",
+                        (
+                            tpl["name"], tpl["category"], tpl["icon"], tpl["color_hex"], tpl["description"],
+                            tpl["frequency"], json.dumps(tpl["days"]), tpl["time_of_day"], tpl["scheduled_time"],
+                            int(tpl["target_minutes"]),
+                        ),
+                    )
+                    rid = int(cur.lastrowid)
+                    for idx, stp in enumerate(tpl["steps"]):
+                        conn.execute(
+                            """INSERT INTO routine_steps (routine_id, title, detail, duration_mins, sets_reps, sort_order, is_required)
+                               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                            (rid, stp["title"], stp.get("detail", ""), int(stp.get("duration_mins", 0)), stp.get("sets_reps", ""), idx, int(stp.get("is_required", 1))),
+                        )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": rid, "name": tpl["name"]}, 201)
+                    return
+
+                m_rts = re.fullmatch(r"/api/routines/(\d+)/toggle-step", path)
+                if m_rts:
+                    rid = int(m_rts.group(1))
+                    log_date = str(body.get("date") or dt.date.today().isoformat())[:10]
+                    step_id = _to_int(body.get("step_id"))
+                    checked = bool(body.get("checked"))
+                    steps = conn.execute("SELECT id, is_required FROM routine_steps WHERE routine_id = ?", (rid,)).fetchall()
+                    valid_ids = {int(s["id"]) for s in steps}
+                    req_ids = {int(s["id"]) for s in steps if int(s["is_required"])}
+                    row = conn.execute("SELECT * FROM routine_logs WHERE routine_id = ? AND log_date = ?", (rid, log_date)).fetchone()
+                    comp: list[int] = []
+                    if row:
+                        try:
+                            comp = [int(x) for x in json.loads(row["completed_steps_json"] or "[]") if int(x) in valid_ids]
+                        except Exception:
+                            comp = []
+                    if step_id and step_id in valid_ids:
+                        if checked and step_id not in comp:
+                            comp.append(step_id)
+                        elif not checked and step_id in comp:
+                            comp.remove(step_id)
+                    check_target = req_ids if req_ids else valid_ids
+                    is_all_done = bool(check_target) and check_target.issubset(set(comp))
+                    status = "completed" if is_all_done else ("in_progress" if comp else "pending")
+                    comp_at = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds") if is_all_done else ""
+                    conn.execute(
+                        """INSERT INTO routine_logs (routine_id, log_date, completed_steps_json, total_steps, status, completed_at)
+                           VALUES (?, ?, ?, ?, ?, ?)
+                           ON CONFLICT(routine_id, log_date) DO UPDATE SET
+                             completed_steps_json=excluded.completed_steps_json,
+                             total_steps=excluded.total_steps,
+                             status=excluded.status,
+                             completed_at=CASE WHEN excluded.status='completed' THEN excluded.completed_at ELSE '' END""",
+                        (rid, log_date, json.dumps(comp), len(valid_ids), status, comp_at),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "completed_steps": comp, "status": status, "total_steps": len(valid_ids)})
+                    return
+
+                m_rcmp = re.fullmatch(r"/api/routines/(\d+)/complete", path)
+                if m_rcmp:
+                    rid = int(m_rcmp.group(1))
+                    log_date = str(body.get("date") or dt.date.today().isoformat())[:10]
+                    act_st = str(body.get("status") or "completed").lower()
+                    if act_st == "reset":
+                        conn.execute("DELETE FROM routine_logs WHERE routine_id = ? AND log_date = ?", (rid, log_date))
+                        conn.commit()
+                        self._send_json({"ok": True, "status": "pending"})
+                        return
+                    steps = conn.execute("SELECT id FROM routine_steps WHERE routine_id = ?", (rid,)).fetchall()
+                    all_ids = [int(s["id"]) for s in steps]
+                    prev = conn.execute("SELECT * FROM routine_logs WHERE routine_id = ? AND log_date = ?", (rid, log_date)).fetchone()
+                    dur = _to_int(body.get("duration_mins"), int(prev["duration_mins"]) if prev else 0) or 0
+                    eff = _to_int(body.get("effort_rating"), int(prev["effort_rating"]) if prev else 0) or 0
+                    notes = str(body.get("notes") if "notes" in body else (prev["notes"] if prev else "")).strip()[:1000]
+                    comp_json = json.dumps(all_ids if act_st == "completed" else ([] if act_st == "skipped" else (json.loads(prev["completed_steps_json"] or "[]") if prev else [])))
+                    comp_at = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds") if act_st == "completed" else ""
+                    conn.execute(
+                        """INSERT INTO routine_logs (routine_id, log_date, completed_steps_json, total_steps, status, duration_mins, effort_rating, notes, completed_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           ON CONFLICT(routine_id, log_date) DO UPDATE SET
+                             completed_steps_json=excluded.completed_steps_json,
+                             total_steps=excluded.total_steps,
+                             status=excluded.status,
+                             duration_mins=excluded.duration_mins,
+                             effort_rating=excluded.effort_rating,
+                             notes=excluded.notes,
+                             completed_at=excluded.completed_at""",
+                        (rid, log_date, comp_json, len(all_ids), act_st, max(0, dur), max(0, min(5, eff)), notes, comp_at),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "status": act_st})
+                    return
+
+                m_rstep = re.fullmatch(r"/api/routines/(\d+)/steps", path)
+                if m_rstep:
+                    rid = int(m_rstep.group(1))
+                    st_title = (body.get("title") or "").strip()
+                    if not st_title:
+                        self._send_error("Step title is required.")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO routine_steps (routine_id, title, detail, duration_mins, sets_reps, target_qty, sort_order, is_required)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            rid, st_title[:140], str(body.get("detail") or "").strip()[:240],
+                            max(0, _to_int(body.get("duration_mins"), 0) or 0),
+                            str(body.get("sets_reps") or "").strip()[:60],
+                            str(body.get("target_qty") or "").strip()[:60],
+                            _to_int(body.get("sort_order"), 99) or 99,
+                            0 if body.get("is_required") in (False, 0, "0", "false") else 1,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid}, 201)
+                    return
+
             self._send_error("Not found", 404)
         except Exception as exc:
             traceback.print_exc()
@@ -4607,6 +5205,155 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                m_ea = re.fullmatch(r"/api/email/accounts/(\d+)", path)
+                if m_ea:
+                    aid = int(m_ea.group(1))
+                    cur_row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone()
+                    if not cur_row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    cur_d = dict(cur_row)
+                    is_def = 1 if body.get("is_default") in (True, 1, "1", "true", "on") else 0
+                    if is_def:
+                        conn.execute("UPDATE email_accounts SET is_default = 0 WHERE id != ?", (aid,))
+                    if body.get("update_creds") or body.get("cred_ciphertext"):
+                        enc_mode = str(body.get("cred_enc_mode") or "passphrase")
+                        salt = str(body.get("cred_salt") or "")
+                        iters = _to_int(body.get("cred_iters"), 310000) or 310000
+                        iv = str(body.get("cred_iv") or "")
+                        ct = str(body.get("cred_ciphertext") or "")
+                        if enc_mode == "none":
+                            salt, iv, ct = "", "", ""
+                    else:
+                        enc_mode = cur_d.get("cred_enc_mode") or "none"
+                        salt = cur_d.get("cred_salt") or ""
+                        iters = cur_d.get("cred_iters") or 310000
+                        iv = cur_d.get("cred_iv") or ""
+                        ct = cur_d.get("cred_ciphertext") or ""
+                    conn.execute(
+                        """UPDATE email_accounts SET
+                            label=?, email_address=?, display_name=?, provider=?,
+                            imap_host=?, imap_port=?, imap_tls=?, smtp_host=?, smtp_port=?, smtp_tls=?,
+                            username=?, signature=?, color_hex=?, is_default=?, is_enabled=?,
+                            cred_enc_mode=?, cred_salt=?, cred_iters=?, cred_iv=?, cred_ciphertext=?,
+                            sort_order=?, updated_at=datetime('now')
+                           WHERE id=?""",
+                        (
+                            str(body.get("label") or cur_d["label"]).strip()[:80],
+                            str(body.get("email_address") or cur_d["email_address"]).strip()[:160],
+                            str(body.get("display_name") if "display_name" in body else cur_d.get("display_name") or "").strip()[:100],
+                            str(body.get("provider") or cur_d.get("provider") or "custom").strip()[:40],
+                            str(body.get("imap_host") or cur_d["imap_host"]).strip()[:160],
+                            max(1, min(65535, _to_int(body.get("imap_port"), cur_d.get("imap_port") or 993) or 993)),
+                            str(body.get("imap_tls") or cur_d.get("imap_tls") or "ssl").lower()[:16],
+                            str(body.get("smtp_host") or cur_d["smtp_host"]).strip()[:160],
+                            max(1, min(65535, _to_int(body.get("smtp_port"), cur_d.get("smtp_port") or 465) or 465)),
+                            str(body.get("smtp_tls") or cur_d.get("smtp_tls") or "ssl").lower()[:16],
+                            str(body.get("username") or cur_d.get("username") or cur_d["email_address"]).strip()[:160],
+                            str(body.get("signature") if "signature" in body else cur_d.get("signature") or "")[:1000],
+                            str(body.get("color_hex") or cur_d.get("color_hex") or "#3b82f6")[:16],
+                            is_def,
+                            0 if body.get("is_enabled") in (False, 0, "0", "false") else 1,
+                            enc_mode,
+                            salt,
+                            iters,
+                            iv,
+                            ct,
+                            _to_int(body.get("sort_order"), cur_d.get("sort_order") or 0) or 0,
+                            aid,
+                        ),
+                    )
+                    conn.commit()
+                    sess_pw = body.get("session_password")
+                    if sess_pw is not None and str(sess_pw) != "":
+                        email_set_session_password(aid, str(sess_pw))
+                    self._send_json({"ok": True, "id": aid})
+                    return
+
+                m_rt = re.fullmatch(r"/api/routines/(\d+)", path)
+                if m_rt:
+                    rid = int(m_rt.group(1))
+                    cur_r = conn.execute("SELECT * FROM routines WHERE id = ?", (rid,)).fetchone()
+                    if not cur_r:
+                        self._send_error("Routine not found", 404)
+                        return
+                    cur_d = dict(cur_r)
+                    days_raw = body.get("days")
+                    if isinstance(days_raw, list):
+                        days_json = json.dumps(sorted({int(x) for x in days_raw if str(x).isdigit() and 0 <= int(x) <= 6}))
+                    elif "days_json" in body:
+                        days_json = str(body.get("days_json") or "[0,1,2,3,4,5,6]")
+                    else:
+                        days_json = cur_d.get("days_json") or "[0,1,2,3,4,5,6]"
+                    conn.execute(
+                        """UPDATE routines SET
+                            name=?, category=?, icon=?, color_hex=?, description=?, frequency=?, days_json=?,
+                            time_of_day=?, scheduled_time=?, target_minutes=?, notify_enabled=?, is_active=?,
+                            sort_order=?, notes=?, updated_at=datetime('now')
+                           WHERE id=?""",
+                        (
+                            str(body.get("name") or cur_d["name"]).strip()[:100],
+                            str(body.get("category") or cur_d["category"]).strip().lower()[:32],
+                            str(body.get("icon") or cur_d.get("icon") or "🔁").strip()[:8],
+                            str(body.get("color_hex") or cur_d.get("color_hex") or "#10b981").strip()[:16],
+                            str(body.get("description") if "description" in body else cur_d.get("description") or "").strip()[:300],
+                            str(body.get("frequency") or cur_d["frequency"]).strip().lower()[:24],
+                            days_json,
+                            str(body.get("time_of_day") or cur_d.get("time_of_day") or "anytime").strip().lower()[:24],
+                            str(body.get("scheduled_time") if "scheduled_time" in body else cur_d.get("scheduled_time") or "").strip()[:10],
+                            max(0, _to_int(body.get("target_minutes"), cur_d.get("target_minutes") or 0) or 0),
+                            (1 if body.get("notify_enabled") in (True, 1, "1", "true", "on") else 0) if "notify_enabled" in body else int(cur_d.get("notify_enabled") or 0),
+                            (0 if body.get("is_active") in (False, 0, "0", "false") else 1) if "is_active" in body else int(cur_d.get("is_active") or 1),
+                            _to_int(body.get("sort_order"), cur_d.get("sort_order") or 0) or 0,
+                            str(body.get("notes") if "notes" in body else cur_d.get("notes") or "").strip()[:1000],
+                            rid,
+                        ),
+                    )
+                    if isinstance(body.get("steps"), list):
+                        keep_ids: list[int] = []
+                        for idx, stp in enumerate(body["steps"]):
+                            if not isinstance(stp, dict):
+                                continue
+                            st_title = (stp.get("title") or "").strip()
+                            if not st_title:
+                                continue
+                            sid = _to_int(stp.get("id"))
+                            if sid:
+                                conn.execute(
+                                    """UPDATE routine_steps SET title=?, detail=?, duration_mins=?, sets_reps=?, target_qty=?, sort_order=?, is_required=?
+                                       WHERE id=? AND routine_id=?""",
+                                    (
+                                        st_title[:140], str(stp.get("detail") or "").strip()[:240],
+                                        max(0, _to_int(stp.get("duration_mins"), 0) or 0),
+                                        str(stp.get("sets_reps") or "").strip()[:60],
+                                        str(stp.get("target_qty") or "").strip()[:60],
+                                        idx, 0 if stp.get("is_required") in (False, 0, "0", "false") else 1,
+                                        sid, rid,
+                                    ),
+                                )
+                                keep_ids.append(sid)
+                            else:
+                                c2 = conn.execute(
+                                    """INSERT INTO routine_steps (routine_id, title, detail, duration_mins, sets_reps, target_qty, sort_order, is_required)
+                                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                                    (
+                                        rid, st_title[:140], str(stp.get("detail") or "").strip()[:240],
+                                        max(0, _to_int(stp.get("duration_mins"), 0) or 0),
+                                        str(stp.get("sets_reps") or "").strip()[:60],
+                                        str(stp.get("target_qty") or "").strip()[:60],
+                                        idx, 0 if stp.get("is_required") in (False, 0, "0", "false") else 1,
+                                    ),
+                                )
+                                keep_ids.append(int(c2.lastrowid))
+                        if keep_ids:
+                            placeholders = ",".join("?" for _ in keep_ids)
+                            conn.execute(f"DELETE FROM routine_steps WHERE routine_id = ? AND id NOT IN ({placeholders})", [rid, *keep_ids])
+                        else:
+                            conn.execute("DELETE FROM routine_steps WHERE routine_id = ?", (rid,))
+                    conn.commit()
+                    self._send_json({"ok": True, "id": rid})
+                    return
+
                 m = re.fullmatch(r"/api/holdings/(\d+)", path)
                 if m:
                     hid = int(m.group(1))
@@ -4694,6 +5441,32 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/rules/(\d+)", "category_rules"),
                     (r"/api/budgets/(\d+)", "budgets"),
                 ]
+                m_rtdel = re.fullmatch(r"/api/routines/(\d+)", path)
+                if m_rtdel:
+                    rid = int(m_rtdel.group(1))
+                    conn.execute("DELETE FROM routine_steps WHERE routine_id = ?", (rid,))
+                    conn.execute("DELETE FROM routine_logs WHERE routine_id = ?", (rid,))
+                    conn.execute("DELETE FROM routines WHERE id = ?", (rid,))
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m_rsdel = re.fullmatch(r"/api/routines/steps/(\d+)", path)
+                if m_rsdel:
+                    conn.execute("DELETE FROM routine_steps WHERE id = ?", (int(m_rsdel.group(1)),))
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m_eadel = re.fullmatch(r"/api/email/accounts/(\d+)", path)
+                if m_eadel:
+                    aid = int(m_eadel.group(1))
+                    email_clear_session_password(aid)
+                    conn.execute("DELETE FROM email_accounts WHERE id = ?", (aid,))
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m_mlogdel = re.fullmatch(r"/api/medications/logs/(\d+)", path)
                 if m_mlogdel:
                     lid = int(m_mlogdel.group(1))
