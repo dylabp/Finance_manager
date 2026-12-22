@@ -9,14 +9,17 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import urllib.request
 from pathlib import Path
 from typing import Any
 
 from .auto_backup import run_auto_backup
 from .db import PROJECT_ROOT
+from .updater import apply_update_zip_bytes
 
 REPO_DISPLAY = "github.com/dylabp/Finance_Manager"
-REPO_HTTPS = "https://github.com/dylabp/Finance_manager.git"
+REPO_HTTPS = "https://github.com/dylabp/Finance_Manager.git"
+REPO_ZIP_URL = "https://codeload.github.com/dylabp/Finance_Manager/zip/refs/heads/{branch}"
 ALLOWED_BRANCHES = ("main", "Beta")
 SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 
@@ -93,15 +96,19 @@ def get_git_status(fetch: bool = False, limit: int = 35) -> dict[str, Any]:
         return {
             "git_available": False,
             "is_git_repo": False,
+            "can_connect_git": False,
+            "can_direct_zip": True,
             "repo_display": REPO_DISPLAY,
-            "message": "Git CLI is not installed on this system. Use the Legacy Drop-In ZIP Updater below.",
+            "message": "Git CLI is not installed on this system — you can still update straight from GitHub using Direct Cloud Sync below (or drop in a ZIP).",
         }
     if not _is_git_repo():
         return {
             "git_available": True,
             "is_git_repo": False,
+            "can_connect_git": True,
+            "can_direct_zip": True,
             "repo_display": REPO_DISPLAY,
-            "message": "This folder was installed from a ZIP (not a git clone). Use the Legacy Drop-In ZIP Updater below or clone github.com/dylabp/Finance_Manager.",
+            "message": "This folder was unzipped from an archive (no .git folder yet). Click Connect to GitHub below to enable full branch switching & commit rollback — your data/ folder stays 100% safe!",
         }
 
     fetch_error = ""
@@ -306,3 +313,88 @@ def checkout_commit(sha: str, force_clean: bool = False) -> dict[str, Any]:
         "backup_file": backup_file,
         "message": f"Backtracked to commit {short} (detached HEAD). Automatic backup saved!",
     }
+
+
+def _ensure_local_excludes() -> None:
+    """Guarantee data/, databases, logs, and caches are excluded inside .git/info/exclude."""
+    excl = PROJECT_ROOT / ".git" / "info" / "exclude"
+    excl.parent.mkdir(parents=True, exist_ok=True)
+    existing = excl.read_text(encoding="utf-8", errors="ignore") if excl.is_file() else ""
+    must_have = ["data/", "*.db", "*.db-wal", "*.db-shm", "*.sqlite", "*.sqlite3", "*.log", "__pycache__/", "*.pyc"]
+    lines = [ln.strip() for ln in existing.splitlines()]
+    added = [p for p in must_have if p not in lines]
+    if added:
+        body = (existing.rstrip("\n") + "\n" if existing.strip() else "") + "\n".join(added) + "\n"
+        excl.write_text(body, encoding="utf-8")
+
+
+def init_git_repo(branch: str = "main", allow_beta: bool = False) -> dict[str, Any]:
+    """Convert an unzipped LifeLedger folder into a connected GitHub repo without touching data/."""
+    br = (branch or "main").strip()
+    if br not in ALLOWED_BRANCHES:
+        raise ValueError(f"Unsupported branch '{br}'. Choose 'main' or 'Beta'.")
+    if br == "Beta" and not allow_beta:
+        raise ValueError("Confirmation required to connect to the unstable Beta branch.")
+    if not shutil.which("git"):
+        raise RuntimeError("Git CLI is not installed on this system. Use Direct Cloud Update below instead.")
+
+    backup_file = _safe_backup(f"pre-git-connect-{br.lower()}")
+    if not _is_git_repo():
+        ir = _git(["init"])
+        if ir.returncode != 0:
+            raise RuntimeError((ir.stderr or ir.stdout or "git init failed.").strip())
+    _ensure_local_excludes()
+
+    has_origin = _git(["remote", "get-url", "origin"]).returncode == 0
+    if has_origin:
+        _git(["remote", "set-url", "origin", REPO_HTTPS])
+    else:
+        rr = _git(["remote", "add", "origin", REPO_HTTPS])
+        if rr.returncode != 0:
+            raise RuntimeError((rr.stderr or rr.stdout or "Failed to configure origin remote.").strip())
+
+    fr = _git(["fetch", "origin", "--prune"], timeout=40)
+    if fr.returncode != 0:
+        raise RuntimeError((fr.stderr or fr.stdout or "Failed to fetch from GitHub.").strip())
+
+    _clear_pycache()
+    chk = _git(["checkout", "-f", "-B", br, f"origin/{br}"], timeout=30)
+    if chk.returncode != 0:
+        raise RuntimeError((chk.stderr or chk.stdout or f"Failed to align with origin/{br}.").strip())
+    _git(["branch", f"--set-upstream-to=origin/{br}", br])
+
+    short = (_git(["rev-parse", "--short", "HEAD"]).stdout or "").strip()
+    return {
+        "ok": True,
+        "branch": br,
+        "head_short": short,
+        "backup_file": backup_file,
+        "message": f"Connected to GitHub ({br} @ {short})! Your data/ folder was kept safe. Full branch switching & commit rollback are now enabled.",
+    }
+
+
+def sync_from_github_zip(branch: str = "main", allow_beta: bool = False) -> dict[str, Any]:
+    """Download the latest GitHub branch archive directly and apply it safely (no git CLI required)."""
+    br = (branch or "main").strip()
+    if br not in ALLOWED_BRANCHES:
+        raise ValueError(f"Unsupported branch '{br}'. Choose 'main' or 'Beta'.")
+    if br == "Beta" and not allow_beta:
+        raise ValueError("Confirmation required to update from the unstable Beta branch.")
+
+    url = REPO_ZIP_URL.format(branch=br)
+    backup_file = _safe_backup(f"pre-ghzip-{br.lower()}")
+    req = urllib.request.Request(url, headers={"User-Agent": "LifeLedger-Updater/2.1"})
+    try:
+        with urllib.request.urlopen(req, timeout=35) as resp:
+            zip_bytes = resp.read()
+    except Exception as exc:
+        raise RuntimeError(f"Could not download {br} from GitHub: {exc}")
+
+    res = apply_update_zip_bytes(zip_bytes)
+    res["branch"] = br
+    res["backup_file"] = backup_file
+    res["message"] = (
+        f"Updated from GitHub '{br}' ({res['updated_count']} app files refreshed; "
+        f"data/ & backups kept safe). Restart the server to load backend changes!"
+    )
+    return res

@@ -40,6 +40,10 @@
     calHideEmpty: false,
     calShowCashflow: false,
     calTab: "month",
+    plannerDate: "",
+    plannerView: "week",
+    medTab: "today",
+    medDate: "",
     vaultStatus: null,
     vaultSafeItems: [],
     vaultPwItems: [],
@@ -102,11 +106,13 @@
     vehicles: ["Vehicles & Maintenance", () => "Multi-vehicle garage, repeating maintenance & AutoZone-style service records"],
     schedule: ["Schedule & Upkeep", () => "Recurring deep-cleaning & renewals plus upcoming appointments"],
     calendar: ["Calendar", () => "Master schedule combining shifts, paydays, bills, school, hobbies & synced iCloud/Google/.ics calendars"],
+    planner: ["Planner", () => "Day blocks, weekly board & agenda linked to your hub"],
     reminders: ["Reminders", () => "Apple Reminders & Todoist-style tasks with toggleable hub due feeds"],
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
+    medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to v2.0.0"],
+    changelog: ["Changelog", () => "Every LifeLedger release & beta from v1.0.0 to v2.1.D-beta"],
   };
 
   async function api(url, opts = {}) {
@@ -438,6 +444,38 @@
     }
   }
 
+  function applySidebarCustomStyling(s) {
+    let sbMap = {};
+    try { sbMap = JSON.parse((s && s.sidebar_custom_json) || "{}") || {}; } catch { sbMap = {}; }
+    const styleBtn = (btn, key) => {
+      const cfg = sbMap[key] || {};
+      const color = /^#[0-9a-fA-F]{6}$/.test(cfg.color || "") ? cfg.color : "";
+      if (color) {
+        btn.classList.add("nav-custom-color");
+        btn.style.setProperty("--nav-accent", color);
+      } else {
+        btn.classList.remove("nav-custom-color");
+        btn.style.removeProperty("--nav-accent");
+      }
+      // Find label span safely (skip .nav-icon & .nav-tree-caret)
+      const labelSpan = Array.from(btn.children).find((el) => el.tagName === "SPAN" && !el.classList.contains("nav-icon") && !el.classList.contains("nav-tree-caret"));
+      if (labelSpan) {
+        const flashEl = labelSpan.querySelector("#tax-season-flash");
+        if (!labelSpan.dataset.origLabel) {
+          labelSpan.dataset.origLabel = flashEl ? labelSpan.childNodes[0].nodeValue : labelSpan.textContent;
+        }
+        const targetText = (cfg.label && cfg.label.trim()) ? cfg.label.trim() : labelSpan.dataset.origLabel;
+        if (flashEl && labelSpan.childNodes[0]) {
+          labelSpan.childNodes[0].nodeValue = targetText;
+        } else {
+          labelSpan.textContent = targetText;
+        }
+      }
+    };
+    document.querySelectorAll("#sidebar .nav-item[data-view]").forEach((btn) => styleBtn(btn, btn.dataset.view));
+    document.querySelectorAll("#sidebar .nav-tree-toggle[data-tree-toggle]").forEach((btn) => styleBtn(btn, "tree:" + btn.dataset.treeToggle));
+  }
+
   function updateChrome() {
     const disabled = getDisabledSections();
     // Redirect gracefully if current view was disabled
@@ -500,6 +538,7 @@
     document.getElementById("page-title").textContent = title;
     document.getElementById("page-subtitle").textContent = inSimpleHome ? "Tap any big app tile to open it" : tDef[1]();
     document.getElementById("nav-job-label").textContent = "Jobs & Paystubs";
+    applySidebarCustomStyling(state.meta.settings);
     applyThemeAndLayout(state.meta.settings, disabled);
     document.documentElement.setAttribute("data-mode", state.mode || "basic");
     document.body.classList.toggle("analyst-compact", state.mode === "analyst" && (state.meta.settings.analyst_density || "compact") !== "comfortable");
@@ -728,6 +767,14 @@
         state.lastData.calendar = data;
         content.innerHTML = V.renderCalendar(data, state);
         bindCalendarEvents();
+      } else if (state.view === "planner") {
+        const pDate = state.plannerDate || "";
+        const pView = state.plannerView || "week";
+        const data = await api(`/api/planner?date=${encodeURIComponent(pDate)}&view=${encodeURIComponent(pView)}`);
+        state.plannerDate = data.focus_date;
+        state.lastData.planner = data;
+        content.innerHTML = V.renderPlanner(data, state);
+        bindPlannerEvents();
       } else if (state.view === "disc_golf") {
         const data = await api("/api/disc-golf");
         state.lastData.disc_golf = data;
@@ -738,6 +785,13 @@
         state.lastData.wellness = data;
         content.innerHTML = V.renderModuleModeStrip("wellness", data, state) + V.renderWellness(data, state);
         requestAnimationFrame(() => drawWellnessCharts(data));
+      } else if (state.view === "medications") {
+        const md = state.medDate || "";
+        const data = await api(`/api/medications${md ? "?date=" + encodeURIComponent(md) : ""}`);
+        state.medDate = data.focus_date;
+        state.lastData.medications = data;
+        content.innerHTML = V.renderMedications(data, state);
+        bindMedicationsEvents();
       } else if (state.view === "running") {
         const wks = Math.max(1, Math.min(52, Number(state.runWeeklyWeeks || state.meta.settings.running_weekly_weeks || 12)));
         const data = await api(`/api/running?weeks=${wks}`);
@@ -5951,6 +6005,51 @@
       };
     }
 
+    // 1-Click Connect unzipped ZIP install to GitHub (Beta 2.1.C)
+    document.querySelectorAll("[data-git-init]").forEach((btn) => {
+      btn.onclick = async () => {
+        const br = btn.dataset.gitInit;
+        const warnBeta = br === "Beta" ? "\n\nNote: Beta is unstable and may contain work-in-progress features." : "";
+        if (!confirm(`Connect this unzipped folder to GitHub (${br} branch)?${warnBeta}\n\nAn automatic safety backup runs first. Your data/ folder, databases & logs will NOT be touched.`)) return;
+        const orig = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "Connecting...";
+        try {
+          const res = await api("/api/updates/git-init", { method: "POST", body: JSON.stringify({ branch: br, allow_beta: br === "Beta" }) });
+          toast(res.message || "Connected to GitHub!");
+          state.lastData.gitStatus = await api("/api/updates/git-status");
+          rerenderSettingsCached();
+          if (confirm(`${res.message}\n\nRestart the server now to load the synced code?`)) triggerServerRestart();
+        } catch (err) {
+          toast(err.message, true);
+          btn.disabled = false;
+          btn.textContent = orig;
+        }
+      };
+    });
+
+    // Direct Cloud GitHub ZIP Sync (works with or without git CLI)
+    document.querySelectorAll("[data-gh-zip]").forEach((btn) => {
+      btn.onclick = async () => {
+        const br = btn.dataset.ghZip;
+        const warnBeta = br === "Beta" ? "\n\nNote: Beta is unstable and may contain work-in-progress features." : "";
+        if (!confirm(`Download & install the latest "${br}" branch directly from GitHub?${warnBeta}\n\nAn automatic safety backup runs first. Your data/ folder will NOT be touched.`)) return;
+        const orig = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "Downloading...";
+        try {
+          const res = await api("/api/updates/github-zip-sync", { method: "POST", body: JSON.stringify({ branch: br, allow_beta: br === "Beta" }) });
+          toast(res.message || "Updated from GitHub!");
+          rerenderSettingsCached();
+          if (confirm(`${res.message}\n\nRestart the server now to load the updated version?`)) triggerServerRestart();
+        } catch (err) {
+          toast(err.message, true);
+          btn.disabled = false;
+          btn.textContent = orig;
+        }
+      };
+    });
+
     document.querySelectorAll("[data-git-pull]").forEach((btn) => {
       btn.onclick = async () => {
         const br = btn.dataset.gitPull;
@@ -6393,6 +6492,85 @@
         toast("UI customization reset to Balanced defaults.");
       };
     }
+    // Sidebar Colors & Custom Labels editor (Beta 2.1.B)
+    const sbGrid = document.getElementById("sb-cust-grid");
+    if (sbGrid) {
+      const collectSbMap = () => {
+        const out = {};
+        sbGrid.querySelectorAll("[data-sb-row]").forEach((row) => {
+          const k = row.dataset.sbRow;
+          const lbl = (row.querySelector("[data-sb-label]")?.value || "").trim();
+          const stTxt = (row.querySelector("[data-sb-state]")?.textContent || "").trim();
+          const color = /^#[0-9a-fA-F]{6}$/.test(stTxt) ? stTxt : "";
+          if (lbl || color) {
+            out[k] = {};
+            if (lbl) out[k].label = lbl;
+            if (color) out[k].color = color;
+          }
+        });
+        return out;
+      };
+      const saveSbMap = async (mapObj, msg) => {
+        const raw = JSON.stringify(mapObj);
+        state.meta.settings.sidebar_custom_json = raw;
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings.sidebar_custom_json = raw;
+        applySidebarCustomStyling(state.meta.settings);
+        try {
+          await api("/api/settings", { method: "PUT", body: JSON.stringify({ sidebar_custom_json: raw }) });
+          if (msg) toast(msg);
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+      sbGrid.querySelectorAll("[data-sb-color]").forEach((inp) => {
+        inp.oninput = () => {
+          const k = inp.dataset.sbColor;
+          const row = sbGrid.querySelector(`[data-sb-row="${k}"]`);
+          const st = sbGrid.querySelector(`[data-sb-state="${k}"]`);
+          if (st) st.textContent = inp.value;
+          if (row) row.style.borderLeft = `3px solid ${inp.value}`;
+          state.meta.settings.sidebar_custom_json = JSON.stringify(collectSbMap());
+          applySidebarCustomStyling(state.meta.settings);
+        };
+        inp.onchange = () => saveSbMap(collectSbMap(), "Sidebar color updated!");
+      });
+      sbGrid.querySelectorAll("[data-sb-swatch]").forEach((sw) => {
+        sw.onclick = () => {
+          const [k, col] = (sw.dataset.sbSwatch || "").split("|");
+          const cInp = sbGrid.querySelector(`[data-sb-color="${k}"]`);
+          const st = sbGrid.querySelector(`[data-sb-state="${k}"]`);
+          const row = sbGrid.querySelector(`[data-sb-row="${k}"]`);
+          if (cInp) cInp.value = col;
+          if (st) st.textContent = col;
+          if (row) row.style.borderLeft = `3px solid ${col}`;
+          saveSbMap(collectSbMap(), "Sidebar color updated!");
+        };
+      });
+      sbGrid.querySelectorAll("[data-sb-clear]").forEach((btn) => {
+        btn.onclick = async () => {
+          const k = btn.dataset.sbClear;
+          const lInp = sbGrid.querySelector(`[data-sb-label="${k}"]`);
+          const st = sbGrid.querySelector(`[data-sb-state="${k}"]`);
+          const row = sbGrid.querySelector(`[data-sb-row="${k}"]`);
+          if (lInp) lInp.value = "";
+          if (st) st.textContent = "Default";
+          if (row) row.style.borderLeft = "";
+          await saveSbMap(collectSbMap(), "Reset button to default.");
+        };
+      });
+      const saveAllBtn = document.getElementById("btn-sb-save-all");
+      if (saveAllBtn) {
+        saveAllBtn.onclick = () => saveSbMap(collectSbMap(), "Saved all sidebar colors & names!");
+      }
+      const resetAllBtn = document.getElementById("btn-sb-reset-all");
+      if (resetAllBtn) {
+        resetAllBtn.onclick = async () => {
+          await saveSbMap({}, "Reset all sidebar buttons to defaults!");
+          rerenderSettingsCached();
+        };
+      }
+    }
+
     const custForm = document.getElementById("customize-ui-form");
     if (custForm) {
       custForm.querySelectorAll('input[type="checkbox"]').forEach((chk) => {
@@ -7817,22 +7995,61 @@
   async function openStartFreshModal() {
     await loadMeta();
     const hasSample = Boolean(state.meta && state.meta.has_sample_data !== false);
+    const STARTER_PRESETS = [
+      {
+        id: "blank", icon: "✨", title: "Blank Clean Slate",
+        desc: "All sections visible, classic sidebar, Basic mode — start totally fresh.",
+        settings: { disabled_sections: "", layout_mode: "sidebar", mode: "basic", default_start_view: "complete_overview" },
+      },
+      {
+        id: "finance_only", icon: "💰", title: "Finance Only",
+        desc: "Pure money tracker: hides school, cars, hobbies, Spark & wellness.",
+        settings: { disabled_sections: "school,assignments,vehicles,schedule,notes,spark,work_schedule,disc_golf,wellness,running,daily_checkin,planner", layout_mode: "sidebar", mode: "basic", default_start_view: "overview" },
+      },
+      {
+        id: "student", icon: "🎓", title: "College Student",
+        desc: "Finance + School, Assignments, Planner, Calendar, Reminders & Jobs.",
+        settings: { disabled_sections: "spark,vehicles,disc_golf", layout_mode: "sidebar", mode: "basic", default_start_view: "planner" },
+      },
+      {
+        id: "gig_driver", icon: "⚡", title: "Gig Driver & Hustler",
+        desc: "Spark mileage, Tax Center, Vehicles, Planner, Bills & Finance.",
+        settings: { disabled_sections: "school,assignments,disc_golf", layout_mode: "sidebar", mode: "basic", default_start_view: "spark" },
+      },
+      {
+        id: "minimal_easy", icon: "🧩", title: "Minimalist / Easy Mode",
+        desc: "Big iPhone-style app tiles, calm Simple mode & only core essentials.",
+        settings: { disabled_sections: "spark,work_schedule,taxes,school,assignments,vehicles,schedule,notes,safe_vault,passwords,disc_golf,wellness,running,credit,metrics", layout_mode: "simple", mode: "simple", default_start_view: "complete_overview" },
+      },
+    ];
+    let pickedPreset = "blank";
     const html = `
-      <div id="sf-step-1" style="display:flex;flex-direction:column;gap:12px">
+      <div id="sf-step-1" style="display:flex;flex-direction:column;gap:14px">
         <div class="vault-security-banner warn" style="margin-top:0">
           <span>🧹</span>
-          <div><strong>Start Fresh &amp; Clear Data:</strong> This clears all accounts, transactions, Spark logs, paystubs, goals, school, notes, vehicles, workouts, runs, and sample records. Your preferences, categories, and rules are kept — and restarting the server will <strong>never</strong> switch back to sample data.</div>
+          <div><strong>Start Fresh &amp; Pick a Starter Preset:</strong> Clears all accounts, transactions, Spark logs, paystubs, goals, school, notes, vehicles, workouts, runs, planner blocks, and sample records. Restarting the server will <strong>never</strong> switch back to sample data.</div>
+        </div>
+        <div>
+          <div style="font-size:12px;font-weight:700;margin-bottom:8px">Choose your starting setup:</div>
+          <div class="sf-preset-grid" id="sf-preset-grid">
+            ${STARTER_PRESETS.map((p) => `
+              <button type="button" class="sf-preset-card ${p.id === pickedPreset ? "active" : ""}" data-sf-preset="${p.id}">
+                <span class="sf-p-title"><span>${p.icon}</span><span>${esc(p.title)}</span></span>
+                <span class="sf-p-desc">${esc(p.desc)}</span>
+              </button>
+            `).join("")}
+          </div>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn btn-ghost btn-sm" id="sf-cancel">Cancel</button>
-          <button type="button" class="btn btn-danger btn-sm" id="sf-confirm-clear">✕ Clear All Data &amp; Start Fresh</button>
+          <button type="button" class="btn btn-danger btn-sm" id="sf-confirm-clear">✕ Clear All Data &amp; Apply Preset</button>
         </div>
       </div>
 
       <div id="sf-step-2" class="hidden" style="display:flex;flex-direction:column;gap:14px">
         <div class="vault-security-banner secure" style="margin-top:0">
           <span>✅</span>
-          <div><strong>Data cleared!</strong> Your database is now clean and will stay blank even after full server restarts.</div>
+          <div><strong>Data cleared!</strong> Your preset is active and your database will stay clean even after full server restarts.</div>
         </div>
 
         ${hasSample ? `
@@ -7852,34 +8069,45 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="btn btn-primary btn-sm" id="sf-goto-backup">⇪ Restore Backup (.json)</button>
             <button type="button" class="btn btn-ghost btn-sm" id="sf-goto-imports">⇄ Import CSV / OFX / GPS / UDisc</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="sf-finish">No thanks, start blank →</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="sf-finish">Open my hub →</button>
           </div>
         </div>
       </div>
     `;
 
-    openModal("Start Fresh", html, false);
+    openModal("Start Fresh — Setup Presets", html, true);
     const step1 = document.getElementById("sf-step-1");
     const step2 = document.getElementById("sf-step-2");
     step2.style.display = "none";
+
+    document.querySelectorAll("[data-sf-preset]").forEach((btn) => {
+      btn.onclick = () => {
+        pickedPreset = btn.dataset.sfPreset;
+        document.querySelectorAll("[data-sf-preset]").forEach((b) => b.classList.toggle("active", b.dataset.sfPreset === pickedPreset));
+      };
+    });
 
     document.getElementById("sf-cancel").onclick = closeModal;
     document.getElementById("sf-confirm-clear").onclick = async () => {
       const btn = document.getElementById("sf-confirm-clear");
       btn.disabled = true;
-      btn.textContent = "Clearing...";
+      btn.textContent = "Applying...";
       try {
         await api("/api/data/clear", { method: "POST" });
+        const presetObj = STARTER_PRESETS.find((p) => p.id === pickedPreset) || STARTER_PRESETS[0];
+        await api("/api/settings", { method: "PUT", body: JSON.stringify(presetObj.settings) });
+        if (presetObj.settings.layout_mode === "simple") state.simpleHome = true;
+        else state.simpleHome = false;
         await loadMeta();
         step1.style.display = "none";
         step2.classList.remove("hidden");
         step2.style.display = "flex";
-        toast("All data cleared!");
+        toast(`Started fresh with "${presetObj.title}" preset!`);
         renderCurrentView();
       } catch (err) {
         toast(err.message, true);
         btn.disabled = false;
-        btn.textContent = "✕ Clear All Data & Start Fresh";
+        btn.textContent = "✕ Clear All Data & Apply Preset";
       }
     };
 
@@ -7913,7 +8141,7 @@
     document.getElementById("sf-goto-backup").onclick = () => {
       closeModal();
       state.view = "settings";
-      state.settingsTab = "rules";
+      state.settingsTab = "backups";
       renderCurrentView();
     };
     document.getElementById("sf-goto-imports").onclick = () => {
@@ -7924,9 +8152,525 @@
     };
     document.getElementById("sf-finish").onclick = () => {
       closeModal();
-      state.view = "complete_overview";
+      const sv = (state.meta && state.meta.settings && state.meta.settings.default_start_view) || "complete_overview";
+      state.view = sv;
       renderCurrentView();
     };
+  }
+
+  /* ---------- Internal Transfer Modal & Planner Controller (Beta 2.1.A) ---------- */
+  async function openTransferModal(defaultFromId = null) {
+    if (!state.accounts || !state.accounts.length) {
+      try {
+        const res = await api("/api/accounts");
+        state.accounts = res.accounts || [];
+      } catch {}
+    }
+    if (!state.accounts || state.accounts.length < 2) {
+      toast("Add at least 2 accounts to make an internal transfer.", true);
+      return;
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const fromDef = defaultFromId ? String(defaultFromId) : String(state.accounts[0].id);
+    const toDefObj = state.accounts.find((a) => String(a.id) !== fromDef) || state.accounts[1];
+    const accOpts = (selId) => state.accounts.map((a) =>
+      `<option value="${a.id}" ${String(a.id) === String(selId) ? "selected" : ""}>${esc(a.name)} (${a.is_liability ? "owed " : ""}${money(a.balance)})</option>`
+    ).join("");
+    openModal("⇄ Internal Account Transfer", `
+      <form id="transfer-modal-form" class="form-grid">
+        <div class="form-field full">
+          <div class="muted" style="font-size:12px">Atomically moves funds between two accounts without inflating your spending or income totals.</div>
+        </div>
+        <div class="form-field">
+          <label>From Account</label>
+          <select name="from_account_id" id="tr-from-sel" required>${accOpts(fromDef)}</select>
+        </div>
+        <div class="form-field">
+          <label>To Account</label>
+          <select name="to_account_id" id="tr-to-sel" required>${accOpts(toDefObj.id)}</select>
+        </div>
+        <div class="form-field">
+          <label>Amount (\$)</label>
+          <input type="number" step="0.01" min="0.01" name="amount" id="tr-amt-inp" placeholder="0.00" required />
+        </div>
+        <div class="form-field">
+          <label>Date</label>
+          <input type="date" name="date" value="${today}" required />
+        </div>
+        <div class="form-field full">
+          <label>Description / Memo (optional)</label>
+          <input type="text" name="description" placeholder="e.g. Monthly savings transfer" />
+        </div>
+        <div class="form-field full">
+          <label>Notes (optional)</label>
+          <input type="text" name="notes" placeholder="Confirmation # or extra details" />
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+          <button type="submit" class="btn btn-primary">⇄ Transfer Funds</button>
+        </div>
+      </form>
+    `, false);
+    setTimeout(() => { const el = document.getElementById("tr-amt-inp"); if (el) el.focus(); }, 30);
+    document.getElementById("transfer-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const f = formToObj(e.target);
+        if (f.from_account_id === f.to_account_id) {
+          toast("Pick two different accounts for a transfer.", true);
+          return;
+        }
+        const res = await api("/api/transfers", { method: "POST", body: JSON.stringify(f) });
+        closeModal();
+        toast(`Transferred ${money(res.amount)}: ${res.from_name} → ${res.to_name}`);
+        await loadMeta();
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openPlannerBlockModal(defaults = {}) {
+    const dDate = defaults.block_date || state.plannerDate || new Date().toISOString().slice(0, 10);
+    const dStart = defaults.start_time || "";
+    const dEnd = defaults.end_time || (dStart ? `${String(Math.min(23, parseInt(dStart.split(":")[0], 10) + 1)).padStart(2, "0")}:00` : "");
+    openModal("Add Planner Time Block", `
+      <form id="planner-block-form" class="form-grid">
+        <div class="form-field full">
+          <label>Title</label>
+          <input type="text" name="title" value="${esc(defaults.title || "")}" placeholder="e.g. Study CS 2420, Gym, Oil change, Deep work" required />
+        </div>
+        <div class="form-field">
+          <label>Date</label>
+          <input type="date" name="block_date" value="${esc(dDate)}" required />
+        </div>
+        <div class="form-field">
+          <label>Block Type</label>
+          <select name="block_type">
+            <option value="timeblock">Time Block</option>
+            <option value="focus">Deep Focus</option>
+            <option value="routine">Routine</option>
+            <option value="task">All-Day Task</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Start Time (optional)</label>
+          <input type="time" name="start_time" value="${esc(dStart)}" />
+        </div>
+        <div class="form-field">
+          <label>End Time (optional)</label>
+          <input type="time" name="end_time" value="${esc(dEnd)}" />
+        </div>
+        <div class="form-field">
+          <label>Category</label>
+          <select name="category">
+            <option value="focus">Focus / Deep Work</option>
+            <option value="school">School</option>
+            <option value="work">Work</option>
+            <option value="finance">Finance</option>
+            <option value="health">Health / Fitness</option>
+            <option value="errands">Errands / Life</option>
+            <option value="personal">Personal / Fun</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Accent Color</label>
+          <input type="color" name="color_hex" value="${esc(defaults.color_hex || "#00c805")}" style="height:38px;padding:3px" />
+        </div>
+        <input type="hidden" name="linked_type" value="${esc(defaults.linked_type || "")}" />
+        <input type="hidden" name="linked_id" value="${esc(defaults.linked_id || "")}" />
+        <div class="form-field full">
+          <label>Notes (optional)</label>
+          <textarea name="notes" rows="2" placeholder="Goals, checklist, or links..."></textarea>
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+          <button type="submit" class="btn btn-primary">+ Save Block</button>
+        </div>
+      </form>
+    `, false);
+    document.getElementById("planner-block-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/planner/blocks", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast("Time block added to Planner!");
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function localTodayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  /* ---------- Apple Health-Style Medications Controller (Beta 2.1.B) ---------- */
+  function openMedicationModal(existing = null) {
+    const m = existing || {};
+    const timesStr = Array.isArray(m.times) ? m.times.join(", ") : "08:00";
+    const today = localTodayStr();
+    openModal(existing ? `Edit ${m.name}` : "Add Medication / Supplement", `
+      <form id="med-modal-form" class="form-grid">
+        <div class="form-field full">
+          <label>Medication / Supplement Name</label>
+          <input type="text" name="name" value="${esc(m.name || "")}" placeholder="e.g. Ibuprofen, Vitamin D3, Lisinopril" required />
+        </div>
+        <div class="form-field">
+          <label>Type</label>
+          <select name="med_type">
+            ${[["prescription", "Prescription"], ["otc", "OTC (Over-the-Counter)"], ["supplement", "Supplement"], ["vitamin", "Vitamin"]].map(([v, l]) => `<option value="${v}" ${(m.med_type || "prescription") === v ? "selected" : ""}>${l}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Form</label>
+          <select name="form">
+            ${["tablet", "capsule", "liquid", "gummy", "injection", "inhaler", "patch", "drops", "cream", "other"].map((f) => `<option value="${f}" ${(m.form || "tablet") === f ? "selected" : ""}>${f[0].toUpperCase() + f.slice(1)}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Dosage Amount</label>
+          <input type="number" step="any" name="dosage_amount" value="${m.dosage_amount !== null && m.dosage_amount !== undefined ? m.dosage_amount : ""}" placeholder="e.g. 200" />
+        </div>
+        <div class="form-field">
+          <label>Unit</label>
+          <select name="dosage_unit">
+            ${["mg", "mcg", "g", "mL", "IU", "pill", "puff", "drop", "unit"].map((u) => `<option value="${u}" ${(m.dosage_unit || "mg") === u ? "selected" : ""}>${u}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Schedule</label>
+          <select name="schedule_type" id="med-sched-sel">
+            <option value="daily" ${(m.schedule_type || "daily") === "daily" ? "selected" : ""}>Daily (scheduled times)</option>
+            <option value="weekly" ${m.schedule_type === "weekly" ? "selected" : ""}>Specific Days of Week</option>
+            <option value="interval" ${m.schedule_type === "interval" ? "selected" : ""}>Every N Hours</option>
+            <option value="as_needed" ${m.schedule_type === "as_needed" ? "selected" : ""}>As Needed (PRN)</option>
+            <option value="one_time" ${m.schedule_type === "one_time" ? "selected" : ""}>One-Time Dose</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Time(s) (24h, comma-sep)</label>
+          <input type="text" name="times" value="${esc(timesStr)}" placeholder="08:00, 20:00" />
+        </div>
+        <div class="form-field">
+          <label>Start Date</label>
+          <input type="date" name="start_date" value="${esc(m.start_date || today)}" />
+        </div>
+        <div class="form-field">
+          <label>End Date (optional)</label>
+          <input type="date" name="end_date" value="${esc(m.end_date || "")}" />
+        </div>
+        <div class="form-field">
+          <label>Color Code</label>
+          <input type="color" name="color_hex" value="${esc(m.color_hex || "#0a84ff")}" style="height:38px;padding:3px" />
+        </div>
+        <div class="form-field">
+          <label>Icon (emoji)</label>
+          <input type="text" name="icon" value="${esc(m.icon || "💊")}" maxlength="4" />
+        </div>
+        <div class="form-field">
+          <label>Supply Remaining (pills/doses)</label>
+          <input type="number" step="any" name="pills_remaining" value="${m.pills_remaining !== null && m.pills_remaining !== undefined ? m.pills_remaining : ""}" placeholder="e.g. 30" />
+        </div>
+        <div class="form-field">
+          <label>Low-Supply Alert At</label>
+          <input type="number" step="any" name="refill_remind_at" value="${m.refill_remind_at !== null && m.refill_remind_at !== undefined ? m.refill_remind_at : 7}" />
+        </div>
+        <div class="form-field">
+          <label>Purpose (optional)</label>
+          <input type="text" name="purpose" value="${esc(m.purpose || "")}" placeholder="e.g. Headache, Daily vitamin" />
+        </div>
+        <div class="form-field">
+          <label>Prescriber / Pharmacy (optional)</label>
+          <input type="text" name="prescriber" value="${esc(m.prescriber || "")}" placeholder="Dr. Smith" />
+        </div>
+        <div class="form-field full">
+          <label class="checkbox-row"><input type="checkbox" name="take_with_food" ${m.take_with_food ? "checked" : ""} /> Take with food / meal</label>
+        </div>
+        <div class="form-field full">
+          <label>Notes / Side Effects (optional)</label>
+          <textarea name="notes" rows="2" placeholder="Instructions, Rx #, side effects...">${esc(m.notes || "")}</textarea>
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+          <button type="submit" class="btn btn-primary">${existing ? "Save Changes" : "+ Add Medication"}</button>
+        </div>
+      </form>
+    `, true);
+    document.getElementById("med-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const f = formToObj(e.target);
+        f.take_with_food = Boolean(e.target.querySelector('[name="take_with_food"]')?.checked);
+        if (existing) await api(`/api/medications/${existing.id}`, { method: "PUT", body: JSON.stringify(f) });
+        else await api("/api/medications", { method: "POST", body: JSON.stringify(f) });
+        closeModal();
+        toast(existing ? "Medication updated!" : "Medication added!");
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openOneTimeMedModal() {
+    const today = localTodayStr();
+    const nowT = new Date().toTimeString().slice(0, 5);
+    const meds = (state.lastData.medications && state.lastData.medications.medications) || [];
+    openModal("⚡ Log One-Time / As-Needed Dose", `
+      <form id="med-onetime-form" class="form-grid">
+        <div class="form-field full">
+          <label>Pick Existing Med (or leave blank to create a new One-Time med)</label>
+          <select name="existing_id" id="ot-existing-sel">
+            <option value="">+ New One-Time Medication...</option>
+            ${meds.map((m) => `<option value="${m.id}">${esc(m.icon || "💊")} ${esc(m.name)} (${esc(m.dosage_display || m.form)})</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field full" id="ot-new-name-wrap">
+          <label>Medication Name</label>
+          <input type="text" name="name" id="ot-name-inp" placeholder="e.g. Tylenol, Advil, Allergy pill" />
+        </div>
+        <div class="form-field">
+          <label>Dose Taken</label>
+          <input type="text" name="dose_taken" placeholder="e.g. 400 mg (2 tablets)" />
+        </div>
+        <div class="form-field">
+          <label>Date</label>
+          <input type="date" name="log_date" value="${today}" required />
+        </div>
+        <div class="form-field">
+          <label>Time</label>
+          <input type="time" name="log_time" value="${nowT}" required />
+        </div>
+        <div class="form-field">
+          <label>Reason / Notes (optional)</label>
+          <input type="text" name="notes" placeholder="e.g. Headache, soreness" />
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+          <button type="submit" class="btn btn-primary">✓ Log Dose Now</button>
+        </div>
+      </form>
+    `, false);
+    const sel = document.getElementById("ot-existing-sel");
+    const nw = document.getElementById("ot-new-name-wrap");
+    sel.onchange = () => { nw.style.display = sel.value ? "none" : "flex"; };
+    document.getElementById("med-onetime-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const f = formToObj(e.target);
+        let mid = f.existing_id ? Number(f.existing_id) : null;
+        if (!mid) {
+          if (!f.name || !f.name.trim()) { toast("Enter a medication name.", true); return; }
+          const created = await api("/api/medications", {
+            method: "POST",
+            body: JSON.stringify({
+              name: f.name.trim(), med_type: "otc", form: "tablet",
+              schedule_type: "one_time", start_date: f.log_date, times: [f.log_time],
+              color_hex: "#a78bfa", icon: "💊", purpose: f.notes || "One-time dose",
+            }),
+          });
+          mid = created.id;
+        }
+        await api(`/api/medications/${mid}/log`, {
+          method: "POST",
+          body: JSON.stringify({
+            status: "taken", log_date: f.log_date, log_time: f.log_time,
+            dose_taken: f.dose_taken || "", notes: f.notes || "",
+          }),
+        });
+        closeModal();
+        toast("Dose logged!");
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function bindMedicationsEvents() {
+    const md = state.medDate || localTodayStr();
+    document.querySelectorAll("[data-med-tab]").forEach((b) => {
+      b.onclick = () => {
+        state.medTab = b.dataset.medTab;
+        const cached = state.lastData.medications;
+        if (cached) {
+          document.getElementById("content").innerHTML = V.renderMedications(cached, state);
+          bindMedicationsEvents();
+          bindDirectContentButtons();
+        } else renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-med-nav]").forEach((b) => {
+      b.onclick = () => {
+        const dir = Number(b.dataset.medNav);
+        if (dir === 0) state.medDate = "";
+        else {
+          const cur = new Date(md + "T12:00:00");
+          cur.setDate(cur.getDate() + dir);
+          state.medDate = cur.toISOString().slice(0, 10);
+        }
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-med-take]").forEach((b) => {
+      b.onclick = async () => {
+        const [mid, slot] = (b.dataset.medTake || "").split("|");
+        await api(`/api/medications/${mid}/log`, { method: "POST", body: JSON.stringify({ status: "taken", log_date: md, scheduled_slot: slot || "" }) });
+        toast("Marked taken!");
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-med-skip]").forEach((b) => {
+      b.onclick = async () => {
+        const [mid, slot] = (b.dataset.medSkip || "").split("|");
+        await api(`/api/medications/${mid}/log`, { method: "POST", body: JSON.stringify({ status: "skipped", log_date: md, scheduled_slot: slot || "" }) });
+        toast("Marked skipped.");
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-med-quick-take]").forEach((b) => {
+      b.onclick = async () => {
+        await api(`/api/medications/${b.dataset.medQuickTake}/log`, { method: "POST", body: JSON.stringify({ status: "taken", log_date: md }) });
+        toast("Dose logged!");
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-med-undo]").forEach((b) => {
+      b.onclick = async () => {
+        await api(`/api/medications/logs/${b.dataset.medUndo}`, { method: "DELETE" });
+        toast("Dose undone (supply restored).");
+        renderCurrentView();
+      };
+    });
+    const logAllBtn = document.getElementById("btn-med-log-all");
+    if (logAllBtn) {
+      logAllBtn.onclick = async () => {
+        const due = (state.lastData.medications && state.lastData.medications.due_today) || [];
+        const pend = due.filter((x) => x.status === "pending");
+        for (const it of pend) {
+          await api(`/api/medications/${it.med_id}/log`, { method: "POST", body: JSON.stringify({ status: "taken", log_date: md, scheduled_slot: it.scheduled_slot || "" }) });
+        }
+        toast(`Logged ${pend.length} dose(s)!`);
+        renderCurrentView();
+      };
+    }
+    document.querySelectorAll("[data-edit-med]").forEach((b) => {
+      b.onclick = () => {
+        const meds = (state.lastData.medications && state.lastData.medications.medications) || [];
+        const item = meds.find((x) => String(x.id) === b.dataset.editMed);
+        if (item) openMedicationModal(item);
+      };
+    });
+    document.querySelectorAll("[data-del-med]").forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm("Delete this medication and all its dose logs?")) return;
+        await api(`/api/medications/${b.dataset.delMed}`, { method: "DELETE" });
+        toast("Medication deleted.");
+        renderCurrentView();
+      };
+    });
+  }
+
+  function bindPlannerEvents() {
+    document.querySelectorAll("[data-planner-view]").forEach((btn) => {
+      btn.onclick = () => {
+        state.plannerView = btn.dataset.plannerView;
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-planner-nav]").forEach((btn) => {
+      btn.onclick = () => {
+        const dir = Number(btn.dataset.plannerNav);
+        if (dir === 0) {
+          state.plannerDate = "";
+        } else {
+          const cur = state.plannerDate ? new Date(state.plannerDate + "T12:00:00") : new Date();
+          const step = state.plannerView === "day" ? 1 : state.plannerView === "agenda" ? 14 : 7;
+          cur.setDate(cur.getDate() + dir * step);
+          state.plannerDate = cur.toISOString().slice(0, 10);
+        }
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-planner-focus]").forEach((el) => {
+      el.onclick = () => {
+        state.plannerDate = el.dataset.plannerFocus;
+        state.plannerView = "day";
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-planner-add-date]").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        openPlannerBlockModal({ block_date: btn.dataset.plannerAddDate });
+      };
+    });
+    document.querySelectorAll("[data-planner-slot]").forEach((slot) => {
+      slot.onclick = (e) => {
+        if (e.target.closest(".planner-item, button, input")) return;
+        const [dtStr, tmStr] = (slot.dataset.plannerSlot || "").split("|");
+        openPlannerBlockModal({ block_date: dtStr, start_time: tmStr });
+      };
+    });
+    document.querySelectorAll("[data-plan-inbox]").forEach((btn) => {
+      btn.onclick = () => {
+        openPlannerBlockModal({
+          title: btn.dataset.planInbox,
+          linked_type: btn.dataset.planKind || "",
+          linked_id: btn.dataset.planId || "",
+          block_date: btn.dataset.planDate || state.plannerDate,
+          color_hex: btn.dataset.planKind === "assignment" ? "#a78bfa" : "#0a84ff",
+        });
+      };
+    });
+    document.querySelectorAll("[data-planner-toggle]").forEach((cb) => {
+      cb.onchange = async () => {
+        const [src, id] = (cb.dataset.plannerToggle || "").split(":");
+        try {
+          if (src === "planner") await api(`/api/planner/blocks/${id}/toggle`, { method: "POST", body: "{}" });
+          else if (src === "reminder") await api(`/api/reminders/${id}/toggle`, { method: "POST", body: "{}" });
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    });
+    document.querySelectorAll("[data-del-planner-block]").forEach((btn) => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        try {
+          await api(`/api/planner/blocks/${btn.dataset.delPlannerBlock}`, { method: "DELETE" });
+          toast("Block removed.");
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    });
+    const dForm = document.getElementById("planner-daily-form");
+    if (dForm) {
+      dForm.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const payload = {
+            note_date: dForm.note_date.value,
+            theme_word: dForm.theme_word.value,
+            top1: dForm.top1.value, top1_done: dForm.top1_done.checked,
+            top2: dForm.top2.value, top2_done: dForm.top2_done.checked,
+            top3: dForm.top3.value, top3_done: dForm.top3_done.checked,
+            brain_dump: dForm.brain_dump ? dForm.brain_dump.value : "",
+          };
+          await api("/api/planner/daily", { method: "PUT", body: JSON.stringify(payload) });
+          toast("Daily focus sheet saved!");
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
   }
 
   function bindLockdownUnlockForm() {
@@ -8696,6 +9440,7 @@
     "[data-to-status]",
     "[data-edit-to]",
     "[data-del-to]",
+    "[data-transfer-from]",
   ].join(", ");
 
   function bindDirectContentButtons() {
@@ -8931,6 +9676,10 @@
     if (act) {
       const a = act.dataset.action;
       if (a === "add-tx") openTransactionModal();
+      else if (a === "transfer-funds") openTransferModal();
+      else if (a === "add-planner-block") openPlannerBlockModal({ block_date: state.plannerDate || new Date().toISOString().slice(0, 10) });
+      else if (a === "add-medication") openMedicationModal(null);
+      else if (a === "log-onetime-med") openOneTimeMedModal();
       else if (a === "add-sub") openSubscriptionModal();
       else if (a === "add-credit") openCreditModal();
       else if (a === "add-account") openAccountModal();
@@ -9703,6 +10452,11 @@
       if (item) openAccountModal(item);
       return;
     }
+    const trFrom = e.target.closest("[data-transfer-from]");
+    if (trFrom) {
+      openTransferModal(Number(trFrom.dataset.transferFrom));
+      return;
+    }
     const editHold = e.target.closest("[data-edit-holding]");
     if (editHold) {
       const item = (state.lastData.investments?.holdings || []).find((x) => String(x.id) === editHold.dataset.editHolding);
@@ -9825,9 +10579,59 @@
   document.getElementById("btn-clear-demo").onclick = () => {
     openStartFreshModal();
   };
-  document.getElementById("mobile-menu-btn").onclick = () => {
-    document.getElementById("sidebar").classList.toggle("open");
-  };
+  // Collapsible Sidebar Headers & Slide-In/Out Sidebar Toggle (Beta 2.1.A)
+  function initSidebarControls() {
+    const toggleSidebar = () => {
+      const layout = document.documentElement.getAttribute("data-layout") || "sidebar";
+      if (window.innerWidth <= 900 || layout === "focus") {
+        document.getElementById("sidebar").classList.toggle("open");
+      } else {
+        const next = !document.documentElement.classList.contains("sidebar-collapsed");
+        document.documentElement.classList.toggle("sidebar-collapsed", next);
+        try { localStorage.setItem("ll_sidebar_collapsed", next ? "1" : "0"); } catch {}
+      }
+    };
+    try {
+      if (localStorage.getItem("ll_sidebar_collapsed") === "1" && window.innerWidth > 900) {
+        document.documentElement.classList.add("sidebar-collapsed");
+      }
+    } catch {}
+    document.getElementById("mobile-menu-btn").onclick = toggleSidebar;
+    document.addEventListener("keydown", (ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "b" && !/^(INPUT|TEXTAREA|SELECT)$/.test((ev.target && ev.target.tagName) || "")) {
+        ev.preventDefault();
+        toggleSidebar();
+      }
+    });
+
+    let collapsed = new Set();
+    try {
+      const raw = JSON.parse(localStorage.getItem("ll_collapsed_nav_sections") || "[]");
+      if (Array.isArray(raw)) collapsed = new Set(raw);
+    } catch {}
+
+    const applyHeader = (hdr, isCol) => {
+      hdr.classList.toggle("collapsed", isCol);
+      let el = hdr.nextElementSibling;
+      while (el && !el.classList.contains("nav-section") && !el.classList.contains("nav-zone-divider") && !el.classList.contains("nav-zone-label")) {
+        el.classList.toggle("nav-section-hidden", isCol);
+        el = el.nextElementSibling;
+      }
+    };
+    document.querySelectorAll("#sidebar .nav-section").forEach((hdr) => {
+      const key = (hdr.textContent || "").trim();
+      if (!key) return;
+      if (collapsed.has(key)) applyHeader(hdr, true);
+      hdr.onclick = () => {
+        const next = !hdr.classList.contains("collapsed");
+        applyHeader(hdr, next);
+        if (next) collapsed.add(key);
+        else collapsed.delete(key);
+        try { localStorage.setItem("ll_collapsed_nav_sections", JSON.stringify(Array.from(collapsed))); } catch {}
+      };
+    });
+  }
+  initSidebarControls();
   document.getElementById("modal-close").onclick = closeModal;
   document.getElementById("modal-backdrop").onclick = (e) => {
     if (e.target.id === "modal-backdrop") closeModal();

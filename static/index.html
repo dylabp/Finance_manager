@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LifeLedger</title>
-  <link rel="stylesheet" href="/styles.css?v=2.0.0" />
+  <title>LifeLedger (Beta 2.1.D)</title>
+  <link rel="stylesheet" href="/styles.css?v=2.1.D-beta" />
 </head>
 <body>
   <div class="app-shell">
@@ -18,7 +18,7 @@
           </svg>
         </div>
         <div>
-          <div class="brand-name">LifeLedger</div>
+          <div class="brand-name">LifeLedger <span class="beta-pill">Beta 2.1</span></div>
           <div class="brand-sub">Personal Life Hub</div>
         </div>
       </div>
@@ -36,6 +36,10 @@
         <button class="nav-item" data-view="daily_checkin" data-section-key="daily_checkin">
           <span class="nav-icon">✓</span>
           <span>Daily Check-In</span>
+        </button>
+        <button class="nav-item" data-view="planner" data-section-key="planner">
+          <span class="nav-icon">🗓</span>
+          <span>Planner</span>
         </button>
         <button class="nav-item" data-view="calendar" data-section-key="calendar">
           <span class="nav-icon">📅</span>
@@ -165,6 +169,10 @@
             <button class="nav-tree-child" data-view="wellness" data-subtab="workouts">Workouts &amp; Logs</button>
           </div>
         </div>
+        <button class="nav-item" data-view="medications" data-section-key="medications">
+          <span class="nav-icon">💊</span>
+          <span>Medications</span>
+        </button>
         <div data-section-key="running">
           <button class="nav-tree-toggle" data-tree-toggle="running">
             <span class="nav-icon">🏃</span>
@@ -204,7 +212,7 @@
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-left">
-          <button class="icon-btn mobile-menu-btn" id="mobile-menu-btn" title="Menu">☰</button>
+          <button class="icon-btn sidebar-toggle-btn" id="mobile-menu-btn" title="Toggle sidebar (Ctrl+B)" aria-label="Toggle sidebar">☰</button>
           <button type="button" class="btn btn-ghost btn-sm simple-home-btn hidden" id="btn-simple-home" title="Back to Home Apps">← Home Apps</button>
           <div>
             <h1 class="page-title" id="page-title">Life Hub</h1>
@@ -270,9 +278,9 @@
   <!-- Toasts -->
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="/vault_crypto.js?v=2.0.0"></script>
-  <script src="/charts.js?v=2.0.0"></script>
-  <script src="/views.js?v=2.0.0"></script>
-  <script src="/app.js?v=2.0.0"></script>
+  <script src="/vault_crypto.js?v=2.1.D-beta"></script>
+  <script src="/charts.js?v=2.1.D-beta"></script>
+  <script src="/views.js?v=2.1.D-beta"></script>
+  <script src="/app.js?v=2.1.D-beta"></script>
 </body>
 </html>

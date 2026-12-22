@@ -2,6 +2,55 @@
 
 CHANGELOG = [
     {
+        "version": "2.1.D-beta",
+        "date": "2026-12-21",
+        "channel": "beta",
+        "title": "[BETA] Fixed Taskbar Pinning & Icons on KDE Plasma (Wayland/X11, Catppuccin & All Themes) + Windows",
+        "highlights": [
+            "Fixed Electron window identity for taskbar pinning: added app.setDesktopName('lifeledger.desktop') on Linux (Wayland app_id), app.setAppUserModelId('com.lifeledger.app') on Windows, and --class=lifeledger --name=lifeledger in run.sh.",
+            "Installed LifeLedger PNG & SVG icons into the standard XDG hicolor theme (~/.local/share/icons/hicolor/) so KDE Plasma, Catppuccin, Breeze, Papirus, and every icon theme resolve the pinned icon reliably even when the app is closed.",
+            "Matched StartupWMClass=lifeledger across lifeledger.desktop, install-shortcut.sh, and backend/shortcuts.py, added TryExec/StartupNotify/X-KDE-StartupNotify, and auto-refreshed KDE's desktop cache (kbuildsycoca6 / kbuildsycoca5 + gtk-update-icon-cache).",
+            "Upgraded Windows shortcut creator to also register a Start Menu shortcut (and apply electron/icon.ico if present) for clean Windows taskbar pinning.",
+        ],
+    },
+    {
+        "version": "2.1.C-beta",
+        "date": "2026-12-21",
+        "channel": "beta",
+        "title": "[BETA] GitHub Sync Updater Works for ZIP Archive Installs (1-Click Connect + Direct Cloud Sync)",
+        "highlights": [
+            "Unzipped ZIP installs can now use the full GitHub Sync Updater in Settings → Updates without re-cloning manually.",
+            "1-Click Connect to GitHub (POST /api/updates/git-init): converts any unzipped folder into a connected git repo pointing at github.com/dylabp/Finance_Manager while auto-excluding and protecting data/, databases, logs & caches — unlocking branch switching (main / Beta) and full commit history rollback.",
+            "Direct GitHub Cloud Update (POST /api/updates/github-zip-sync): downloads the latest main or Beta archive straight from GitHub and applies it safely via the atomic updater — works even on PCs with no git CLI installed!",
+            "Fixed origin HTTPS repository casing to github.com/dylabp/Finance_Manager.git.",
+        ],
+    },
+    {
+        "version": "2.1.B-beta",
+        "date": "2026-12-21",
+        "channel": "beta",
+        "title": "[BETA] Apple Health-Style Medications Tracker & Custom Sidebar Button Colors / Renaming",
+        "highlights": [
+            "New Medications System (Schema v19, 53 SQLite tables): track prescriptions, OTC meds, supplements & vitamins with daily, weekly, interval, as-needed (PRN), and one-time schedules.",
+            "Apple Health-Inspired Experience: Today's Dose Checklist (Take / Skip / Undo / Log All Due), color-coded pill shapes & icons, quick one-time & PRN dose logging, refill supply tracking & low-stock alerts, prescriber/pharmacy/Rx details, and a 30-day history log.",
+            "Adapts to Every Depth Mode & Theme: Simple mode (big friendly Take/Skip checklist), Basic (Apple Health overview & cards), Advanced (prescriber, pharmacy, Rx #, food rules, side effects & refill counts), and Analyst (7d/30d adherence %, streak, daily adherence chart, per-med rates & supply runway).",
+            "Custom Sidebar Button Colors & Renaming (Settings → Appearance → Sidebar): color-code any sidebar button with a color picker or quick swatches and rename any button label — applies live across all 9 themes and layouts with a 1-click Reset All button.",
+        ],
+    },
+    {
+        "version": "2.1.A-beta",
+        "date": "2026-12-21",
+        "channel": "beta",
+        "title": "[BETA] Planner Module, 5 Start-Fresh Presets, Collapsible/Slide-Out Sidebar & Dedicated Account Transfers",
+        "highlights": [
+            "New Planner Module (Schema v18, 51 SQLite tables): unified Day Time-Block Planner (6 AM–10 PM visual grid), 7-Day Weekly Planner Board, and 14-Day Agenda — live-linked to Calendar, Reminders, Assignments, Work Shifts, Bills/Subs, Upkeep, Appointments, Workouts & Running.",
+            "Custom Planner Time Blocks & Daily Focus: add color-coded focus blocks, routines, or tasks, set your Daily Intention + Top 3 Priorities + Brain Dump, and pull overdue/unscheduled reminders or assignments straight into a time block.",
+            "Start Fresh Presets: choose from 5 starter configurations when starting fresh — Blank Clean Slate, Finance Only, College Student, Gig Driver & Hustler, or Minimalist / Easy Mode (auto-configures visible sections, layout & depth mode).",
+            "Collapsible Sidebar Headers & Slide-In/Out Sidebar: click any sidebar section header to collapse/expand its links (saved across restarts), and click the topbar menu toggle (or press Ctrl+B) to smoothly slide the entire sidebar in and out on desktop and mobile.",
+            "Dedicated Internal Transfers Between Accounts: added atomic POST /api/transfers endpoint (properly updates both balances, handles asset→asset and asset→debt transfers, excludes transfers from spending/income metrics, and reverses both balances on delete) plus dedicated '⇄ Transfer' buttons on Accounts, Transactions, and individual account cards.",
+        ],
+    },
+    {
         "version": "2.0.0",
         "date": "2026-12-20",
         "channel": "release",
