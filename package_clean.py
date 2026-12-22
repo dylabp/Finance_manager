@@ -10,8 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 OUT_ZIP = ROOT / "lifeledger-portable.zip"
-SKIP_DIRS = {"data", "__pycache__", ".git"}
-EXEC_FILES = {"run.sh", "install-shortcut.sh", "setup-garmin.sh", "app.py", "lifeledger.desktop", "Create Shortcut (Linux KDE Plasma).sh"}
+SKIP_DIRS = {"data", "__pycache__", ".git", ".github", "dist", "build"}
+EXEC_FILES = {"run.sh", "install-shortcut.sh", "setup-garmin.sh", "app.py", "lifeledger.desktop", "Create Shortcut (Linux KDE Plasma).sh", "build_appimage.sh"}
 
 
 def main() -> None:

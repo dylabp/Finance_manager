@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `v2.1.1` (Database Schema `v19`, `53` SQLite tables)
+**Current Version:** `v2.1.2` (Database Schema `v19`, `53` SQLite tables)
 
 A modern, local-first **Personal Life Hub** uniting personal finance, work schedules & PTO, taxes, school, vehicles, reminders, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, and an interactive calendar — completely customizable with **9 Themes**, **6 Layouts**, **4 Depth Modes**, and a **Custom Icon Library**.
 
@@ -12,9 +12,15 @@ Built for **Linux** and **Windows** with **zero external dependencies** (Python 
 
 ## Download & Step-by-Step Installation
 
-> **Where to download:** Grab the latest **`lifeledger-portable.zip`** from the **[Releases](https://github.com/dylabp/Finance_Manager/releases)** section on GitHub.
+> **Where to download:** Grab the latest installer or portable bundle from **[Releases](https://github.com/dylabp/Finance_Manager/releases)** on GitHub:
+> - **Linux (easiest):** `LifeLedger-x86_64.AppImage` *(self-contained desktop app — data saved safely in `~/.local/share/lifeledger/data`)*
+> - **Windows (easiest):** `LifeLedger-Setup.exe` *(per-user installer with Start Menu/Desktop shortcuts & uninstaller that keeps your `data/` safe)*
+> - **Portable / Any OS:** `lifeledger-portable.zip` *(extract & run, works anywhere with Python 3)*
 
 ### Option 1: Linux (CachyOS / Arch / Ubuntu / Fedora / any distro)
+
+- **AppImage (easiest):** Download **`LifeLedger-x86_64.AppImage`**, mark it executable (`chmod +x LifeLedger-x86_64.AppImage` or right-click → Properties → *Is Executable*), and double-click it. Data stays safe outside the AppImage in `~/.local/share/lifeledger/data`. *(Make sure `python3` is installed.)*
+- **Portable ZIP:** Follow the steps below:
 
 1. **Make sure Python 3 is installed** (most Linux distros already have it):
    ```bash
@@ -41,6 +47,9 @@ Built for **Linux** and **Windows** with **zero external dependencies** (Python 
    - On **KDE Plasma**, choose **Trust and Launch** the first time you double-click the desktop icon.
 
 ### Option 2: Windows 10 / 11
+
+- **Setup Installer (easiest):** Download and run **`LifeLedger-Setup.exe`** from GitHub Releases — installs per-user (no admin needed), creates Desktop & Start Menu shortcuts, adds a proper uninstaller, and preserves your `data/` folder on upgrades/uninstalls. *(Still install Python 3.12+ with "Add python.exe to PATH" checked.)*
+- **Portable ZIP:** Follow the steps below:
 
 1. **Install Python 3** (free, ~1 minute):
    - Download **Python 3.12+** from [python.org/downloads](https://www.python.org/downloads/).
@@ -118,6 +127,7 @@ You can also toggle silent **Background Autostart on Login** for **Linux KDE Pla
 
 Open the **Changelog** tab in the app to filter between **All**, **Releases**, and **Betas**.
 
+- **v2.1.2 (Release)** — Added real **Linux AppImage (`LifeLedger-x86_64.AppImage`)** and **Windows NSIS Installer (`LifeLedger-Setup.exe`)** build scripts + automated **GitHub Actions release workflow** (`.github/workflows/build-release.yml`), `LIFELEDGER_DATA_DIR` persistent storage for AppImage, AppImage notice in `Settings → Updates`, and updated `Help & Guide` + `README.md`.
 - **v2.1.1 (Release)** — Added a built-in **Help & Guide** page right below Settings with searchable, beginner-friendly setup instructions (Garmin, all importers, Linux/Windows install, taskbar pinning, backups, updates, security & shortcuts) and 1-click jump buttons.
 - **v2.1.0 (Release)** — Added **Planner** module (Day Timeline, 7-Day Board, 14-Day Agenda linked to Calendar & Reminders), Apple Health-style **Medications** system (daily/PRN/one-time, refills & adherence analytics), **Sidebar Colors & Custom Labels** + collapsible headers + `Ctrl+B` slide-out toggle, dedicated **Internal Account Transfers** (`POST /api/transfers`), **5 Start-Fresh Presets**, **GitHub Sync Updater for ZIP installs** (1-click Connect + Direct Cloud Update), and **KDE Plasma / Windows taskbar pinning & icon fixes**.
 - **v2.0.0 (Release)** — Full UI overhaul promoted to `main`: **9 Themes** (Robinhood, Apple Frosted Light/Dark, Windows Vista Aero, Midnight, Nord, Dark/Light & Custom Hex Builder), **6 Layouts** (incl. Simplified / Kid Mode), **Simple Mode & Customize UI**, grouped **Settings** with search, overhauled **Categories & Auto-Rules** cards, **Work Time Off**, **Custom Icon Picker & Library**, expanded **Developer Mode** (DB Inspector & read-only SQL runner), and Settings input/checkbox click fix (`#content button[data-btn-shape]`).

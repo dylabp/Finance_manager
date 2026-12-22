@@ -6,6 +6,7 @@ Never touches data/ (gitignored) and always creates an automatic safety backup f
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -91,6 +92,16 @@ def _safe_backup(reason: str) -> str:
 
 
 def get_git_status(fetch: bool = False, limit: int = 35) -> dict[str, Any]:
+    if os.environ.get("LIFELEDGER_APPIMAGE") == "1":
+        return {
+            "git_available": False,
+            "is_git_repo": False,
+            "is_appimage": True,
+            "can_connect_git": False,
+            "can_direct_zip": False,
+            "repo_display": REPO_DISPLAY,
+            "message": "You are running the self-contained Linux AppImage (read-only). To update, download the newest LifeLedger-x86_64.AppImage from GitHub Releases — your data stays safe in ~/.local/share/lifeledger/data!",
+        }
     git_bin = shutil.which("git")
     if not git_bin:
         return {

@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "2.1.2",
+        "date": "2026-12-21",
+        "channel": "release",
+        "title": "Release v2.1.2 — AppImage & Windows Installer Build System + Persistent AppImage Data Support",
+        "highlights": [
+            "Added automated GitHub Actions release pipeline (.github/workflows/build-release.yml) that automatically builds and attaches LifeLedger-x86_64.AppImage (Linux), LifeLedger-Setup.exe (Windows NSIS installer), and lifeledger-portable.zip on every v* release tag.",
+            "Added local installer builders in installers/: build_appimage.sh (Linux AppImage), LifeLedger.nsi + build_windows_exe.bat (per-user Windows installer with Desktop/Start Menu shortcuts, Add/Remove Programs uninstaller, and preserved data/ folder).",
+            "Added LIFELEDGER_DATA_DIR environment variable support in backend/db.py and electron/main.js so read-only AppImage launches store your SQLite DB, Vault, custom icons & backups safely in ~/.local/share/lifeledger/data (portable/git installs stay in ./data unchanged).",
+            "Updated Settings → Updates (friendly AppImage notice), Help & Guide, and README.md with clear AppImage, .exe installer, and portable ZIP options.",
+        ],
+    },
+    {
         "version": "2.1.1",
         "date": "2026-12-21",
         "channel": "release",

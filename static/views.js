@@ -2115,7 +2115,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "2.1.1")} • Schema v${esc(diag.schema_version || 19)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "2.1.2")} • Schema v${esc(diag.schema_version || 19)}</span>
           </div>
 
       ${
@@ -2781,6 +2781,8 @@ window.PulseViews = (function () {
           </div>
 
           ${!g ? `<div class="muted" style="padding:14px">Loading repository status…</div>`
+            : g.is_appimage
+              ? `<div class="vault-security-banner secure" style="margin-top:0"><span>📦</span><div>${esc(g.message || "Running as Linux AppImage.")}</div></div>`
             : !g.git_available || !g.is_git_repo
               ? `
                 <div class="vault-security-banner warn" style="margin-top:0;margin-bottom:14px"><span>ℹ️</span><div>${esc(g.message || "Git repository not initialized yet.")}</div></div>
@@ -3592,7 +3594,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.1.1")} (schema v${esc(diag.schema_version || 19)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.1.2")} (schema v${esc(diag.schema_version || 19)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -3687,7 +3689,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "2.1.1")} • Schema v${esc(diag.schema_version || 19)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "2.1.2")} • Schema v${esc(diag.schema_version || 19)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9614,7 +9616,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "2.1.1";
+    const appVer = meta.app_version || "2.1.2";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -9624,8 +9626,8 @@ window.PulseViews = (function () {
         steps: [
           `<strong>How it works:</strong> LifeLedger runs <strong>100% locally on your computer</strong> — there is no cloud account, no subscription, and no internet required. Everything saves in one private database file: <span class="help-code">data/pulse_finance.db</span>.`,
           `<strong>Start Fresh Presets:</strong> Click <strong>Start fresh</strong> at the bottom of the left sidebar anytime to clear the sample demo data and pick one of 5 presets: <em>Blank Clean Slate</em>, <em>Finance Only</em>, <em>College Student</em>, <em>Gig Driver &amp; Hustler</em>, or <em>Minimalist / Easy Mode</em>.`,
-          `<strong>Installing on Windows:</strong> Install <strong>Python 3.12+</strong> from python.org (check <em>&ldquo;Add python.exe to PATH&rdquo;</em>), unzip <span class="help-code">lifeledger-portable.zip</span> somewhere permanent, then double-click <span class="help-code">run.bat</span>.`,
-          `<strong>Installing on Linux (CachyOS / Arch / Ubuntu):</strong> Make sure <span class="help-code">python3</span> is installed, unzip the folder, run <span class="help-code">chmod +x run.sh install-shortcut.sh</span> once in a terminal, then run <span class="help-code">./run.sh</span>. If Electron is installed it opens as its own desktop app window.`,
+          `<strong>Installing on Windows:</strong> Easiest option: download <span class="help-code">LifeLedger-Setup.exe</span> from GitHub Releases and run it (no admin rights needed, adds Desktop &amp; Start Menu shortcuts). <em>Portable option:</em> unzip <span class="help-code">lifeledger-portable.zip</span> and double-click <span class="help-code">run.bat</span>. Make sure <strong>Python 3.12+</strong> is installed with <em>&ldquo;Add python.exe to PATH&rdquo;</em> checked.`,
+          `<strong>Installing on Linux (CachyOS / Arch / Ubuntu):</strong> Easiest option: download <span class="help-code">LifeLedger-x86_64.AppImage</span> from GitHub Releases, make it executable (<span class="help-code">chmod +x</span> or Properties → Is Executable), and double-click it (data saves in <span class="help-code">~/.local/share/lifeledger/data</span>). <em>Portable option:</em> unzip <span class="help-code">lifeledger-portable.zip</span>, run <span class="help-code">chmod +x run.sh install-shortcut.sh</span> once, then <span class="help-code">./run.sh</span>.`,
         ],
         actions: [
           `<button type="button" class="btn btn-primary btn-sm" data-help-settings="general">⚙ Open General Settings</button>`,

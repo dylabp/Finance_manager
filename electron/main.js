@@ -75,7 +75,9 @@ function findPython() {
 
 function startBackendIfNeeded() {
   if (process.env.PULSE_APP_URL) return; // app.py launched us and already owns the server
-  const dataDir = path.join(ROOT_DIR, "data");
+  const dataDir = process.env.LIFELEDGER_DATA_DIR
+    ? path.resolve(process.env.LIFELEDGER_DATA_DIR)
+    : path.join(ROOT_DIR, "data");
   fs.mkdirSync(dataDir, { recursive: true });
   const logFd = fs.openSync(path.join(dataDir, "pulse-finance.log"), "a");
 
