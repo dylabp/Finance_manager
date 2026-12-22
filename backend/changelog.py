@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "3.0.1-alpha",
+        "date": "2026-12-22",
+        "channel": "beta",
+        "title": "[ALPHA] iPhone PWA Foundation (Phase 1): Zero-Knowledge Offline Sync, Instant Re-Entry & Server Bundle",
+        "highlights": [
+            "Added mobile/ iPhone PWA inside Finance_manager (zero dependencies, iOS safe-area insets, Add to Home Screen standalone mode, bottom tab bar: Today / Money / Tasks / More, Service Worker shell caching).",
+            "Secure 'Stay Signed In' instant re-entry: stores an opaque non-extractable Web Crypto CryptoKey handle (extractable: false) inside iPhone IndexedDB — zero plaintext passwords saved, zero key material ever sent to the server, revocable per device from Admin Console.",
+            "Encrypted offline-first local cache: sync snapshots stay AES-256-GCM encrypted in IndexedDB, open instantaneously offline, auto-sync on app focus/reconnect, and handle conflicts with Keep Mine / Use Server / Export Backup.",
+            "Bundled into Life_Ledger_Server v0.4 at /m/ via package_pwa.py — reuses the exact same admin-approval gate for friends and open-source self-hosters while keeping every user's encrypted data completely isolated.",
+            "Phase 1 live tabs include Today (My Day, net worth, bills, routines quick view), Money (accounts, balances, recent transactions), Tasks (reminders quick check-off, assignments, medications), and More (goals, subs, notes, device sync/security & update checker).",
+        ],
+    },
+    {
         "version": "2.6.5",
         "date": "2026-12-22",
         "channel": "release",
