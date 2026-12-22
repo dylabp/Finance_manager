@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "2.6.1-alpha"
+APP_VERSION = "2.6.5-alpha"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1280,6 +1280,60 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
 
+        # Routines (chores, workouts, morning/evening habits, study & custom routines)
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS routines (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'daily',
+                icon TEXT DEFAULT '🔁',
+                color_hex TEXT DEFAULT '#10b981',
+                description TEXT DEFAULT '',
+                frequency TEXT NOT NULL DEFAULT 'daily',
+                days_json TEXT DEFAULT '[0,1,2,3,4,5,6]',
+                time_of_day TEXT DEFAULT 'anytime',
+                scheduled_time TEXT DEFAULT '',
+                target_minutes INTEGER DEFAULT 0,
+                notify_enabled INTEGER DEFAULT 0,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                notes TEXT DEFAULT '',
+                is_demo INTEGER DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS routine_steps (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                routine_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                detail TEXT DEFAULT '',
+                duration_mins INTEGER DEFAULT 0,
+                sets_reps TEXT DEFAULT '',
+                target_qty TEXT DEFAULT '',
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                is_required INTEGER NOT NULL DEFAULT 1,
+                FOREIGN KEY (routine_id) REFERENCES routines(id) ON DELETE CASCADE
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS routine_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                routine_id INTEGER NOT NULL,
+                log_date TEXT NOT NULL,
+                completed_steps_json TEXT DEFAULT '[]',
+                total_steps INTEGER DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'in_progress',
+                duration_mins INTEGER DEFAULT 0,
+                effort_rating INTEGER DEFAULT 0,
+                notes TEXT DEFAULT '',
+                completed_at TEXT DEFAULT '',
+                UNIQUE(routine_id, log_date),
+                FOREIGN KEY (routine_id) REFERENCES routines(id) ON DELETE CASCADE
+            )"""
+        )
+
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute(
@@ -1418,6 +1472,9 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "notes",
             "note_folders",
             "email_accounts",
+            "routine_logs",
+            "routine_steps",
+            "routines",
             "school_courses",
             "school_aid",
             "school_items",
@@ -1462,6 +1519,9 @@ BACKUP_TABLES = [
     "note_folders",
     "notes",
     "email_accounts",
+    "routines",
+    "routine_steps",
+    "routine_logs",
     "vehicles",
     "vehicle_odometer_logs",
     "vehicle_maintenance",
@@ -1546,7 +1606,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 19,
+        "schema_version": 20,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1572,7 +1632,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "LifeLedger",
-            "schema_version": 19,
+            "schema_version": 20,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }

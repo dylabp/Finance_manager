@@ -73,6 +73,10 @@
     garminMfaPending: null,
     openTrees: { disc_golf: false, wellness: false, running: false, taxes: false },
     taxCenterYear: "",
+    rtTab: "today",
+    rtCat: "all",
+    rtDate: "",
+    rtTimers: {},
     txFilters: { search: "", account_id: "", category: "", type: "", date_from: "", date_to: "" },
     meta: { account_types: {}, categories: [], settings: {} },
     accounts: [],
@@ -161,12 +165,13 @@
     calendar: ["Calendar", () => "Master schedule combining shifts, paydays, bills, school, hobbies & synced iCloud/Google/.ics calendars"],
     planner: ["Planner", () => "Day blocks, weekly board & agenda linked to your hub"],
     reminders: ["Reminders", () => "Apple Reminders & Todoist-style tasks with toggleable hub due feeds"],
+    routines: ["Routines", () => "Daily chores, workouts, morning/evening resets, study blocks & streaks"],
     email: ["Mail", () => "Zero-storage live IMAP/SMTP inbox • 5 layouts & smart sorting"],
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v2.6.1-alpha"],
+    changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v2.6.5-alpha"],
   };
 
   let _autoSyncTimer = null;
@@ -900,6 +905,8 @@
         state.lastData.reminders = data;
         content.innerHTML = V.renderReminders(data, state);
         bindRemindersEvents();
+      } else if (state.view === "routines") {
+        await loadAndRenderRoutines();
       } else if (state.view === "email") {
         await loadAndRenderEmail();
       } else if (state.view === "calendar") {
@@ -6402,7 +6409,7 @@
           email_show_avatars: fd.get("email_show_avatars") ? "true" : "false",
           email_show_size: fd.get("email_show_size") ? "true" : "false",
           email_thread_grouping: fd.get("email_thread_grouping") ? "true" : "false",
-          email_default_block_images: fd.get("email_default_block_images") ? "true" : "false",
+          email_default_block_images: fd.get("email_auto_load_images") ? "false" : "true",
           email_allow_links: fd.get("email_allow_links") ? "true" : "false",
           email_mark_read_open: fd.get("email_mark_read_open") ? "true" : "false",
           email_notif_enabled: fd.get("email_notif_enabled") ? "true" : "false",
@@ -6426,6 +6433,7 @@
         state.email.readerZoom = Number(payload.email_reader_zoom) || 100;
         state.email.threadGrouping = payload.email_thread_grouping === "true";
         state.email.markReadOnOpen = payload.email_mark_read_open === "true";
+        state.email.allowRemoteImages = payload.email_default_block_images === "false";
         scheduleEmailPoll();
         toast("Mail settings saved!");
       };
@@ -10946,6 +10954,7 @@
     else if (state.view === "notes") document.querySelector("[data-action='add-note']")?.click();
     else if (state.view === "investments") openHoldingModal();
     else if (state.view === "k401") open401kContribModal();
+    else if (state.view === "routines") openRoutineModal(null);
     else if (state.view === "email") openEmailComposeModal();
     else openTransactionModal();
   };
@@ -12444,7 +12453,7 @@
           </div>
           <div class="form-field" style="justify-content:center;gap:6px">
             <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="email_notif_enabled" ${s.email_notif_enabled === "true" ? "checked" : ""} /> Desktop alert on new unread</label>
-            <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="email_default_block_images" ${s.email_default_block_images !== "false" ? "checked" : ""} /> Block remote images by default</label>
+            <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="email_auto_load_images" ${s.email_default_block_images === "false" ? "checked" : ""} /> Auto-load remote images</label>
           </div>
           <div class="form-field full" style="flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
             <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -12506,13 +12515,14 @@
       const payload = {
         email_poll_mins: String(fd.get("email_poll_mins") || "0"),
         email_notif_enabled: fd.get("email_notif_enabled") ? "true" : "false",
-        email_default_block_images: fd.get("email_default_block_images") ? "true" : "false",
+        email_default_block_images: fd.get("email_auto_load_images") ? "false" : "true",
       };
       if (payload.email_notif_enabled === "true" && "Notification" in window && Notification.permission === "default") {
         try { await Notification.requestPermission(); } catch {}
       }
       await api("/api/settings", { method: "PUT", body: JSON.stringify(payload) });
       await loadMeta();
+      state.email.allowRemoteImages = payload.email_default_block_images === "false";
       scheduleEmailPoll();
       toast("Mail preferences saved!");
       repaintEmail();
@@ -13152,6 +13162,342 @@
           await loadEmailMessages(true);
           repaintEmail();
         } catch (err) { toast(err.message, true); }
+      };
+    });
+  }
+
+  /* =====================================================
+   * ROUTINES CONTROLLER (ALPHA v2.6.5)
+   * ===================================================== */
+  let _rtTimerTick = null;
+
+  function _ensureRtTimerTick() {
+    if (_rtTimerTick) return;
+    _rtTimerTick = setInterval(() => {
+      const anyRun = Object.entries(state.rtTimers || {}).some(([, t]) => t && t.running);
+      if (!anyRun) { clearInterval(_rtTimerTick); _rtTimerTick = null; return; }
+      Object.entries(state.rtTimers).forEach(([rid, t]) => {
+        if (!t || !t.running) return;
+        t.secs = (Number(t.secs) || 0) + 1;
+        const el = document.querySelector(`[data-rt-timer-disp="${rid}"]`);
+        if (el) {
+          const m = Math.floor(t.secs / 60);
+          const s = t.secs % 60;
+          el.textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+        }
+      });
+    }, 1000);
+  }
+
+  async function loadAndRenderRoutines(dateOverride) {
+    const dtStr = dateOverride !== undefined ? dateOverride : (state.rtDate || "");
+    const data = await api(`/api/routines${dtStr ? "?date=" + encodeURIComponent(dtStr) : ""}`);
+    state.rtDate = data.focus_date;
+    state.lastData.routines = data;
+    repaintRoutines();
+  }
+
+  function repaintRoutines() {
+    if (state.view !== "routines") return;
+    const content = document.getElementById("content");
+    if (!content || !state.lastData.routines) return;
+    content.innerHTML = V.renderRoutines(state.lastData.routines, state);
+    bindRoutinesEvents();
+  }
+
+  function openRoutineModal(existing = null) {
+    const r = existing || {
+      name: "", category: "chores", icon: "🔁", color_hex: "#10b981", description: "",
+      frequency: "daily", days: [0, 1, 2, 3, 4, 5, 6], time_of_day: "morning",
+      scheduled_time: "", target_minutes: 20, is_active: 1, notes: "", steps: [],
+    };
+    let steps = (r.steps || []).map((s) => ({ ...s }));
+    let selDays = new Set((r.days || [0, 1, 2, 3, 4, 5, 6]).map(Number));
+    const CATS = [
+      ["morning", "☀ Morning"], ["evening", "🌙 Evening"], ["chores", "🧹 Chores"],
+      ["workout", "🏋 Workout"], ["study", "📚 Study"], ["cleaning", "✨ Cleaning"],
+      ["self_care", "🧘 Self-Care"], ["pet", "🐾 Pet Care"], ["daily", "🔁 Daily"], ["custom", "◈ Custom"],
+    ];
+    const html = `<form id="rt-modal-form" class="form-grid">
+      <div class="form-field">
+        <label>Routine Name *</label>
+        <input name="name" value="${V.esc(r.name || "")}" placeholder="e.g. Morning Reset, Push Day, Sunday Clean" required />
+      </div>
+      <div class="form-field" style="display:grid;grid-template-columns:1fr 70px 56px;gap:8px">
+        <div style="display:flex;flex-direction:column;gap:5px"><label>Category</label><select name="category">${CATS.map(([k, l]) => `<option value="${k}" ${r.category === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+        <div style="display:flex;flex-direction:column;gap:5px"><label>Icon</label><input name="icon" value="${V.esc(r.icon || "🔁")}" maxlength="4" style="text-align:center" /></div>
+        <div style="display:flex;flex-direction:column;gap:5px"><label>Color</label><input type="color" name="color_hex" value="${V.esc(r.color_hex || "#10b981")}" style="height:38px;padding:2px" /></div>
+      </div>
+      <div class="form-field full">
+        <label>Description (optional)</label>
+        <input name="description" value="${V.esc(r.description || "")}" placeholder="Short goal or summary" />
+      </div>
+      <div class="form-field">
+        <label>Frequency</label>
+        <select name="frequency" id="rt-freq-sel">
+          ${[["daily", "Every Day"], ["weekdays", "Weekdays (Mon–Fri)"], ["weekends", "Weekends (Sat–Sun)"], ["weekly", "Specific Day(s) Weekly"], ["custom_days", "Custom Days"]].map(([k, l]) => `<option value="${k}" ${r.frequency === k ? "selected" : ""}>${l}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field" style="display:grid;grid-template-columns:1fr 100px 90px;gap:8px">
+        <div style="display:flex;flex-direction:column;gap:5px"><label>Time of Day</label><select name="time_of_day">${[["morning", "Morning"], ["afternoon", "Afternoon"], ["evening", "Evening"], ["anytime", "Anytime"]].map(([k, l]) => `<option value="${k}" ${r.time_of_day === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+        <div style="display:flex;flex-direction:column;gap:5px"><label>Time</label><input type="time" name="scheduled_time" value="${V.esc(r.scheduled_time || "")}" /></div>
+        <div style="display:flex;flex-direction:column;gap:5px"><label>Target (m)</label><input type="number" min="0" name="target_minutes" value="${V.esc(r.target_minutes || 0)}" /></div>
+      </div>
+      <div class="form-field full ${["weekly", "custom_days"].includes(r.frequency) ? "" : "hidden"}" id="rt-days-wrap">
+        <label>Active Days</label>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d, i) => `<button type="button" class="rt-day-pill ${selDays.has(i) ? "on" : ""}" data-rt-day-btn="${i}">${d}</button>`).join("")}
+        </div>
+      </div>
+      <div class="form-field full" style="gap:8px;padding-top:8px;border-top:1px solid var(--border-subtle)">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <label style="font-weight:700;font-size:13px">Steps / Checklist / Exercises</label>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-rt-add-step">+ Add Step</button>
+        </div>
+        <div id="rt-steps-editor" style="display:flex;flex-direction:column;gap:6px"></div>
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" id="btn-rt-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">${existing ? "Save Routine" : "Create Routine"}</button>
+      </div>
+    </form>`;
+    openModal(existing ? `Edit ${existing.name}` : "New Routine", html, true, { skipAutoMode: true });
+
+    const freqSel = document.getElementById("rt-freq-sel");
+    const daysWrap = document.getElementById("rt-days-wrap");
+    freqSel.onchange = () => daysWrap.classList.toggle("hidden", !["weekly", "custom_days"].includes(freqSel.value));
+    document.querySelectorAll("[data-rt-day-btn]").forEach((b) => {
+      b.onclick = () => {
+        const d = Number(b.dataset.rtDayBtn);
+        if (selDays.has(d)) selDays.delete(d);
+        else selDays.add(d);
+        b.classList.toggle("on", selDays.has(d));
+      };
+    });
+
+    const renderStepsEditor = () => {
+      const box = document.getElementById("rt-steps-editor");
+      if (!box) return;
+      if (!steps.length) {
+        box.innerHTML = `<div class="muted" style="font-size:12px">No steps added yet — you can still complete the whole routine in 1 click, or click <strong>+ Add Step</strong> to build a checklist / workout plan.</div>`;
+        return;
+      }
+      box.innerHTML = steps.map((st, i) => `
+        <div style="display:grid;grid-template-columns:1fr 90px 68px auto auto;gap:6px;align-items:center;padding:6px 8px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border-subtle)" data-rt-se="${i}">
+          <input data-st-f="title" value="${V.esc(st.title || "")}" placeholder="Step / exercise title" />
+          <input data-st-f="sets_reps" value="${V.esc(st.sets_reps || "")}" placeholder="Sets×Reps" title="Optional e.g. 3×10" />
+          <input type="number" min="0" data-st-f="duration_mins" value="${V.esc(st.duration_mins || 0)}" placeholder="min" title="Duration mins" />
+          <label class="checkbox-row" style="font-size:10.5px;white-space:nowrap" title="Required to auto-complete routine"><input type="checkbox" data-st-f="is_required" ${st.is_required === 0 || st.is_required === false ? "" : "checked"} /> Req</label>
+          <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 7px" data-st-rm="${i}">✕</button>
+        </div>
+      `).join("");
+      box.querySelectorAll("[data-st-f]").forEach((inp) => {
+        const idx = Number(inp.closest("[data-rt-se]").dataset.rtSe);
+        const f = inp.dataset.stF;
+        inp.oninput = () => {
+          if (f === "is_required") steps[idx][f] = inp.checked ? 1 : 0;
+          else if (f === "duration_mins") steps[idx][f] = Number(inp.value) || 0;
+          else steps[idx][f] = inp.value;
+        };
+      });
+      box.querySelectorAll("[data-st-rm]").forEach((b) => {
+        b.onclick = () => { steps.splice(Number(b.dataset.stRm), 1); renderStepsEditor(); };
+      });
+    };
+    renderStepsEditor();
+    document.getElementById("btn-rt-add-step").onclick = () => {
+      steps.push({ title: "", sets_reps: "", duration_mins: 0, is_required: 1 });
+      renderStepsEditor();
+      const all = document.querySelectorAll('#rt-steps-editor [data-st-f="title"]');
+      if (all.length) all[all.length - 1].focus();
+    };
+    document.getElementById("btn-rt-cancel").onclick = closeModal;
+    document.getElementById("rt-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const payload = {
+        name: f.name.value.trim(),
+        category: f.category.value,
+        icon: f.icon.value.trim() || "🔁",
+        color_hex: f.color_hex.value,
+        description: f.description.value.trim(),
+        frequency: f.frequency.value,
+        days: Array.from(selDays),
+        time_of_day: f.time_of_day.value,
+        scheduled_time: f.scheduled_time.value,
+        target_minutes: Number(f.target_minutes.value) || 0,
+        steps: steps.filter((s) => (s.title || "").trim()),
+      };
+      try {
+        if (existing) {
+          await api(`/api/routines/${existing.id}`, { method: "PUT", body: JSON.stringify(payload) });
+          toast("Routine updated!");
+        } else {
+          await api("/api/routines", { method: "POST", body: JSON.stringify(payload) });
+          toast("Routine created!");
+        }
+        closeModal();
+        await loadAndRenderRoutines();
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+
+  function openRoutineLogModal(r) {
+    const lg = r.today_log || {};
+    const tm = (state.rtTimers && state.rtTimers[r.id]) || {};
+    const suggestedMins = lg.duration_mins || (tm.secs ? Math.max(1, Math.round(tm.secs / 60)) : r.target_minutes || 0);
+    const html = `<form id="rt-log-form" class="form-grid">
+      <div class="form-field">
+        <label>Duration (minutes)</label>
+        <input type="number" min="0" name="duration_mins" value="${V.esc(suggestedMins)}" />
+      </div>
+      <div class="form-field">
+        <label>Effort / Energy (1–5)</label>
+        <select name="effort_rating">
+          <option value="0" ${!lg.effort_rating ? "selected" : ""}>— Not rated —</option>
+          ${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${Number(lg.effort_rating) === n ? "selected" : ""}>${"★".repeat(n)} (${n}/5)</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-field full">
+        <label>Notes (PRs, weights lifted, chore notes…)</label>
+        <textarea name="notes" rows="3" placeholder="e.g. Increased bench press by 5 lbs!">${V.esc(lg.notes || "")}</textarea>
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" id="btn-rtl-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Log</button>
+      </div>
+    </form>`;
+    openModal(`Log: ${r.name}`, html, false, { skipAutoMode: true });
+    document.getElementById("btn-rtl-cancel").onclick = closeModal;
+    document.getElementById("rt-log-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api(`/api/routines/${r.id}/complete`, {
+          method: "POST",
+          body: JSON.stringify({
+            date: state.rtDate || todayISO(),
+            status: lg.status && lg.status !== "pending" ? lg.status : "in_progress",
+            duration_mins: Number(e.target.duration_mins.value) || 0,
+            effort_rating: Number(e.target.effort_rating.value) || 0,
+            notes: e.target.notes.value.trim(),
+          }),
+        });
+        closeModal();
+        toast("Routine log saved!");
+        await loadAndRenderRoutines();
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+
+  function bindRoutinesEvents() {
+    const routines = (state.lastData.routines && state.lastData.routines.routines) || [];
+    document.querySelectorAll("[data-rt-act]").forEach((b) => {
+      b.onclick = () => { if (b.dataset.rtAct === "add") openRoutineModal(null); };
+    });
+    document.querySelectorAll("[data-rt-tab]").forEach((b) => {
+      b.onclick = () => { state.rtTab = b.dataset.rtTab; repaintRoutines(); };
+    });
+    document.querySelectorAll("[data-rt-cat]").forEach((b) => {
+      b.onclick = () => { state.rtCat = b.dataset.rtCat; repaintRoutines(); };
+    });
+    document.querySelectorAll("[data-rt-date]").forEach((b) => {
+      b.onclick = async () => {
+        const v = b.dataset.rtDate;
+        if (v === "today") { await loadAndRenderRoutines(""); return; }
+        const cur = state.rtDate ? new Date(state.rtDate + "T12:00:00") : new Date();
+        cur.setDate(cur.getDate() + Number(v));
+        await loadAndRenderRoutines(cur.toISOString().slice(0, 10));
+      };
+    });
+    document.querySelectorAll("[data-rt-tpl]").forEach((b) => {
+      b.onclick = async () => {
+        try {
+          const res = await api("/api/routines/templates", { method: "POST", body: JSON.stringify({ template: b.dataset.rtTpl }) });
+          toast(`Added "${res.name}"!`);
+          await loadAndRenderRoutines();
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-rt-step]").forEach((cb) => {
+      cb.onchange = async () => {
+        const [rid, sid] = cb.dataset.rtStep.split("|");
+        try {
+          await api(`/api/routines/${rid}/toggle-step`, {
+            method: "POST",
+            body: JSON.stringify({ date: state.rtDate || todayISO(), step_id: Number(sid), checked: cb.checked }),
+          });
+          await loadAndRenderRoutines();
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-rt-complete]").forEach((b) => {
+      b.onclick = async () => {
+        const [rid, status] = b.dataset.rtComplete.split("|");
+        const tm = (state.rtTimers && state.rtTimers[rid]) || {};
+        const durMins = (status === "completed" && tm.secs >= 30) ? Math.max(1, Math.round(tm.secs / 60)) : undefined;
+        try {
+          await api(`/api/routines/${rid}/complete`, {
+            method: "POST",
+            body: JSON.stringify({ date: state.rtDate || todayISO(), status, ...(durMins ? { duration_mins: durMins } : {}) }),
+          });
+          if (status === "completed" && state.rtTimers[rid]) state.rtTimers[rid].running = false;
+          toast(status === "completed" ? "Routine completed! 🎉" : status === "skipped" ? "Skipped for today." : "Routine reset.");
+          await loadAndRenderRoutines();
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-rt-timer]").forEach((b) => {
+      b.onclick = () => {
+        const rid = b.dataset.rtTimer;
+        if (!state.rtTimers[rid]) state.rtTimers[rid] = { secs: 0, running: false };
+        state.rtTimers[rid].running = !state.rtTimers[rid].running;
+        if (state.rtTimers[rid].running) _ensureRtTimerTick();
+        repaintRoutines();
+      };
+    });
+    document.querySelectorAll("[data-rt-edit]").forEach((b) => {
+      b.onclick = () => {
+        const hit = routines.find((x) => String(x.id) === b.dataset.rtEdit);
+        if (hit) openRoutineModal(hit);
+      };
+    });
+    document.querySelectorAll("[data-rt-log]").forEach((b) => {
+      b.onclick = () => {
+        const hit = routines.find((x) => String(x.id) === b.dataset.rtLog);
+        if (hit) openRoutineLogModal(hit);
+      };
+    });
+    document.querySelectorAll("[data-rt-toggle-active]").forEach((b) => {
+      b.onclick = async () => {
+        const [rid, val] = b.dataset.rtToggleActive.split("|");
+        await api(`/api/routines/${rid}`, { method: "PUT", body: JSON.stringify({ is_active: val === "1" }) });
+        toast(val === "1" ? "Routine resumed." : "Routine paused.");
+        await loadAndRenderRoutines();
+      };
+    });
+    document.querySelectorAll("[data-rt-dup]").forEach((b) => {
+      b.onclick = async () => {
+        const hit = routines.find((x) => String(x.id) === b.dataset.rtDup);
+        if (!hit) return;
+        await api("/api/routines", {
+          method: "POST",
+          body: JSON.stringify({
+            name: `${hit.name} (Copy)`, category: hit.category, icon: hit.icon, color_hex: hit.color_hex,
+            description: hit.description, frequency: hit.frequency, days: hit.days,
+            time_of_day: hit.time_of_day, scheduled_time: hit.scheduled_time, target_minutes: hit.target_minutes,
+            steps: (hit.steps || []).map((s) => ({ title: s.title, detail: s.detail, sets_reps: s.sets_reps, duration_mins: s.duration_mins, is_required: s.is_required })),
+          }),
+        });
+        toast("Routine duplicated!");
+        await loadAndRenderRoutines();
+      };
+    });
+    document.querySelectorAll("[data-rt-del]").forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm("Delete this routine and all its history?")) return;
+        await api(`/api/routines/${b.dataset.rtDel}`, { method: "DELETE" });
+        toast("Routine deleted.");
+        await loadAndRenderRoutines();
       };
     });
   }

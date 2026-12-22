@@ -16,6 +16,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .analytics import (
+    ROUTINE_STARTER_TEMPLATES,
     compute_401k,
     compute_analyst_report,
     compute_assignments,
@@ -34,6 +35,8 @@ from .analytics import (
     compute_paystub_analytics,
     compute_planner,
     compute_reminders,
+    compute_routines,
+    compute_routines_summary,
     compute_running,
     compute_schedule,
     compute_school,
@@ -332,6 +335,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     et = email_get_ram_telemetry()
                     et["account_count"] = int(conn.execute("SELECT COUNT(*) FROM email_accounts WHERE is_enabled = 1").fetchone()[0])
                     co["email_telemetry"] = et
+                    co["routines_summary"] = compute_routines_summary(conn)
                     self._send_json(co)
                     return
 
@@ -726,11 +730,18 @@ class PulseHandler(BaseHTTPRequestHandler):
                     et = email_get_ram_telemetry()
                     et["account_count"] = int(conn.execute("SELECT COUNT(*) FROM email_accounts WHERE is_enabled = 1").fetchone()[0])
                     md["email_telemetry"] = et
+                    md["routines_summary"] = compute_routines_summary(conn, target_date=qs.get("date"))
                     self._send_json(md)
                     return
 
                 if path == "/api/daily-checkin":
-                    self._send_json(compute_daily_checkin(conn, target_date=qs.get("date")))
+                    dci = compute_daily_checkin(conn, target_date=qs.get("date"))
+                    dci["routines_summary"] = compute_routines_summary(conn, target_date=qs.get("date"))
+                    self._send_json(dci)
+                    return
+
+                if path == "/api/routines":
+                    self._send_json(compute_routines(conn, target_date=qs.get("date")))
                     return
 
                 if path == "/api/analyst":
@@ -3793,6 +3804,189 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_error(str(exc), 403)
                     return
 
+                # ---------- Routines POST routes (v2.6.5-alpha) ----------
+                if path == "/api/routines":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Routine name is required.")
+                        return
+                    days_raw = body.get("days")
+                    if isinstance(days_raw, list):
+                        days_json = json.dumps(sorted({int(x) for x in days_raw if str(x).isdigit() and 0 <= int(x) <= 6}))
+                    else:
+                        days_json = str(body.get("days_json") or "[0,1,2,3,4,5,6]")
+                    cur = conn.execute(
+                        """INSERT INTO routines (
+                            name, category, icon, color_hex, description, frequency, days_json,
+                            time_of_day, scheduled_time, target_minutes, notify_enabled, is_active, sort_order, notes
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            name[:100],
+                            str(body.get("category") or "daily").strip().lower()[:32],
+                            str(body.get("icon") or "🔁").strip()[:8],
+                            str(body.get("color_hex") or "#10b981").strip()[:16],
+                            str(body.get("description") or "").strip()[:300],
+                            str(body.get("frequency") or "daily").strip().lower()[:24],
+                            days_json,
+                            str(body.get("time_of_day") or "anytime").strip().lower()[:24],
+                            str(body.get("scheduled_time") or "").strip()[:10],
+                            max(0, _to_int(body.get("target_minutes"), 0) or 0),
+                            1 if body.get("notify_enabled") in (True, 1, "1", "true", "on") else 0,
+                            0 if body.get("is_active") in (False, 0, "0", "false") else 1,
+                            _to_int(body.get("sort_order"), 0) or 0,
+                            str(body.get("notes") or "").strip()[:1000],
+                        ),
+                    )
+                    rid = int(cur.lastrowid)
+                    for idx, stp in enumerate(body.get("steps") or []):
+                        if not isinstance(stp, dict):
+                            continue
+                        st_title = (stp.get("title") or "").strip()
+                        if not st_title:
+                            continue
+                        conn.execute(
+                            """INSERT INTO routine_steps (routine_id, title, detail, duration_mins, sets_reps, target_qty, sort_order, is_required)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                            (
+                                rid,
+                                st_title[:140],
+                                str(stp.get("detail") or "").strip()[:240],
+                                max(0, _to_int(stp.get("duration_mins"), 0) or 0),
+                                str(stp.get("sets_reps") or "").strip()[:60],
+                                str(stp.get("target_qty") or "").strip()[:60],
+                                _to_int(stp.get("sort_order"), idx) if stp.get("sort_order") is not None else idx,
+                                0 if stp.get("is_required") in (False, 0, "0", "false") else 1,
+                            ),
+                        )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": rid}, 201)
+                    return
+
+                if path == "/api/routines/templates":
+                    tkey = str(body.get("template") or "").strip()
+                    tpl = ROUTINE_STARTER_TEMPLATES.get(tkey)
+                    if not tpl:
+                        self._send_error("Unknown routine template.")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO routines (
+                            name, category, icon, color_hex, description, frequency, days_json,
+                            time_of_day, scheduled_time, target_minutes, is_active
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""",
+                        (
+                            tpl["name"], tpl["category"], tpl["icon"], tpl["color_hex"], tpl["description"],
+                            tpl["frequency"], json.dumps(tpl["days"]), tpl["time_of_day"], tpl["scheduled_time"],
+                            int(tpl["target_minutes"]),
+                        ),
+                    )
+                    rid = int(cur.lastrowid)
+                    for idx, stp in enumerate(tpl["steps"]):
+                        conn.execute(
+                            """INSERT INTO routine_steps (routine_id, title, detail, duration_mins, sets_reps, sort_order, is_required)
+                               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                            (rid, stp["title"], stp.get("detail", ""), int(stp.get("duration_mins", 0)), stp.get("sets_reps", ""), idx, int(stp.get("is_required", 1))),
+                        )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": rid, "name": tpl["name"]}, 201)
+                    return
+
+                m_rts = re.fullmatch(r"/api/routines/(\d+)/toggle-step", path)
+                if m_rts:
+                    rid = int(m_rts.group(1))
+                    log_date = str(body.get("date") or dt.date.today().isoformat())[:10]
+                    step_id = _to_int(body.get("step_id"))
+                    checked = bool(body.get("checked"))
+                    steps = conn.execute("SELECT id, is_required FROM routine_steps WHERE routine_id = ?", (rid,)).fetchall()
+                    valid_ids = {int(s["id"]) for s in steps}
+                    req_ids = {int(s["id"]) for s in steps if int(s["is_required"])}
+                    row = conn.execute("SELECT * FROM routine_logs WHERE routine_id = ? AND log_date = ?", (rid, log_date)).fetchone()
+                    comp: list[int] = []
+                    if row:
+                        try:
+                            comp = [int(x) for x in json.loads(row["completed_steps_json"] or "[]") if int(x) in valid_ids]
+                        except Exception:
+                            comp = []
+                    if step_id and step_id in valid_ids:
+                        if checked and step_id not in comp:
+                            comp.append(step_id)
+                        elif not checked and step_id in comp:
+                            comp.remove(step_id)
+                    check_target = req_ids if req_ids else valid_ids
+                    is_all_done = bool(check_target) and check_target.issubset(set(comp))
+                    status = "completed" if is_all_done else ("in_progress" if comp else "pending")
+                    comp_at = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds") if is_all_done else ""
+                    conn.execute(
+                        """INSERT INTO routine_logs (routine_id, log_date, completed_steps_json, total_steps, status, completed_at)
+                           VALUES (?, ?, ?, ?, ?, ?)
+                           ON CONFLICT(routine_id, log_date) DO UPDATE SET
+                             completed_steps_json=excluded.completed_steps_json,
+                             total_steps=excluded.total_steps,
+                             status=excluded.status,
+                             completed_at=CASE WHEN excluded.status='completed' THEN excluded.completed_at ELSE '' END""",
+                        (rid, log_date, json.dumps(comp), len(valid_ids), status, comp_at),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "completed_steps": comp, "status": status, "total_steps": len(valid_ids)})
+                    return
+
+                m_rcmp = re.fullmatch(r"/api/routines/(\d+)/complete", path)
+                if m_rcmp:
+                    rid = int(m_rcmp.group(1))
+                    log_date = str(body.get("date") or dt.date.today().isoformat())[:10]
+                    act_st = str(body.get("status") or "completed").lower()
+                    if act_st == "reset":
+                        conn.execute("DELETE FROM routine_logs WHERE routine_id = ? AND log_date = ?", (rid, log_date))
+                        conn.commit()
+                        self._send_json({"ok": True, "status": "pending"})
+                        return
+                    steps = conn.execute("SELECT id FROM routine_steps WHERE routine_id = ?", (rid,)).fetchall()
+                    all_ids = [int(s["id"]) for s in steps]
+                    prev = conn.execute("SELECT * FROM routine_logs WHERE routine_id = ? AND log_date = ?", (rid, log_date)).fetchone()
+                    dur = _to_int(body.get("duration_mins"), int(prev["duration_mins"]) if prev else 0) or 0
+                    eff = _to_int(body.get("effort_rating"), int(prev["effort_rating"]) if prev else 0) or 0
+                    notes = str(body.get("notes") if "notes" in body else (prev["notes"] if prev else "")).strip()[:1000]
+                    comp_json = json.dumps(all_ids if act_st == "completed" else ([] if act_st == "skipped" else (json.loads(prev["completed_steps_json"] or "[]") if prev else [])))
+                    comp_at = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds") if act_st == "completed" else ""
+                    conn.execute(
+                        """INSERT INTO routine_logs (routine_id, log_date, completed_steps_json, total_steps, status, duration_mins, effort_rating, notes, completed_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           ON CONFLICT(routine_id, log_date) DO UPDATE SET
+                             completed_steps_json=excluded.completed_steps_json,
+                             total_steps=excluded.total_steps,
+                             status=excluded.status,
+                             duration_mins=excluded.duration_mins,
+                             effort_rating=excluded.effort_rating,
+                             notes=excluded.notes,
+                             completed_at=excluded.completed_at""",
+                        (rid, log_date, comp_json, len(all_ids), act_st, max(0, dur), max(0, min(5, eff)), notes, comp_at),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "status": act_st})
+                    return
+
+                m_rstep = re.fullmatch(r"/api/routines/(\d+)/steps", path)
+                if m_rstep:
+                    rid = int(m_rstep.group(1))
+                    st_title = (body.get("title") or "").strip()
+                    if not st_title:
+                        self._send_error("Step title is required.")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO routine_steps (routine_id, title, detail, duration_mins, sets_reps, target_qty, sort_order, is_required)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            rid, st_title[:140], str(body.get("detail") or "").strip()[:240],
+                            max(0, _to_int(body.get("duration_mins"), 0) or 0),
+                            str(body.get("sets_reps") or "").strip()[:60],
+                            str(body.get("target_qty") or "").strip()[:60],
+                            _to_int(body.get("sort_order"), 99) or 99,
+                            0 if body.get("is_required") in (False, 0, "0", "false") else 1,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid}, 201)
+                    return
+
             self._send_error("Not found", 404)
         except Exception as exc:
             traceback.print_exc()
@@ -5076,6 +5270,90 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True, "id": aid})
                     return
 
+                m_rt = re.fullmatch(r"/api/routines/(\d+)", path)
+                if m_rt:
+                    rid = int(m_rt.group(1))
+                    cur_r = conn.execute("SELECT * FROM routines WHERE id = ?", (rid,)).fetchone()
+                    if not cur_r:
+                        self._send_error("Routine not found", 404)
+                        return
+                    cur_d = dict(cur_r)
+                    days_raw = body.get("days")
+                    if isinstance(days_raw, list):
+                        days_json = json.dumps(sorted({int(x) for x in days_raw if str(x).isdigit() and 0 <= int(x) <= 6}))
+                    elif "days_json" in body:
+                        days_json = str(body.get("days_json") or "[0,1,2,3,4,5,6]")
+                    else:
+                        days_json = cur_d.get("days_json") or "[0,1,2,3,4,5,6]"
+                    conn.execute(
+                        """UPDATE routines SET
+                            name=?, category=?, icon=?, color_hex=?, description=?, frequency=?, days_json=?,
+                            time_of_day=?, scheduled_time=?, target_minutes=?, notify_enabled=?, is_active=?,
+                            sort_order=?, notes=?, updated_at=datetime('now')
+                           WHERE id=?""",
+                        (
+                            str(body.get("name") or cur_d["name"]).strip()[:100],
+                            str(body.get("category") or cur_d["category"]).strip().lower()[:32],
+                            str(body.get("icon") or cur_d.get("icon") or "🔁").strip()[:8],
+                            str(body.get("color_hex") or cur_d.get("color_hex") or "#10b981").strip()[:16],
+                            str(body.get("description") if "description" in body else cur_d.get("description") or "").strip()[:300],
+                            str(body.get("frequency") or cur_d["frequency"]).strip().lower()[:24],
+                            days_json,
+                            str(body.get("time_of_day") or cur_d.get("time_of_day") or "anytime").strip().lower()[:24],
+                            str(body.get("scheduled_time") if "scheduled_time" in body else cur_d.get("scheduled_time") or "").strip()[:10],
+                            max(0, _to_int(body.get("target_minutes"), cur_d.get("target_minutes") or 0) or 0),
+                            (1 if body.get("notify_enabled") in (True, 1, "1", "true", "on") else 0) if "notify_enabled" in body else int(cur_d.get("notify_enabled") or 0),
+                            (0 if body.get("is_active") in (False, 0, "0", "false") else 1) if "is_active" in body else int(cur_d.get("is_active") or 1),
+                            _to_int(body.get("sort_order"), cur_d.get("sort_order") or 0) or 0,
+                            str(body.get("notes") if "notes" in body else cur_d.get("notes") or "").strip()[:1000],
+                            rid,
+                        ),
+                    )
+                    if isinstance(body.get("steps"), list):
+                        keep_ids: list[int] = []
+                        for idx, stp in enumerate(body["steps"]):
+                            if not isinstance(stp, dict):
+                                continue
+                            st_title = (stp.get("title") or "").strip()
+                            if not st_title:
+                                continue
+                            sid = _to_int(stp.get("id"))
+                            if sid:
+                                conn.execute(
+                                    """UPDATE routine_steps SET title=?, detail=?, duration_mins=?, sets_reps=?, target_qty=?, sort_order=?, is_required=?
+                                       WHERE id=? AND routine_id=?""",
+                                    (
+                                        st_title[:140], str(stp.get("detail") or "").strip()[:240],
+                                        max(0, _to_int(stp.get("duration_mins"), 0) or 0),
+                                        str(stp.get("sets_reps") or "").strip()[:60],
+                                        str(stp.get("target_qty") or "").strip()[:60],
+                                        idx, 0 if stp.get("is_required") in (False, 0, "0", "false") else 1,
+                                        sid, rid,
+                                    ),
+                                )
+                                keep_ids.append(sid)
+                            else:
+                                c2 = conn.execute(
+                                    """INSERT INTO routine_steps (routine_id, title, detail, duration_mins, sets_reps, target_qty, sort_order, is_required)
+                                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                                    (
+                                        rid, st_title[:140], str(stp.get("detail") or "").strip()[:240],
+                                        max(0, _to_int(stp.get("duration_mins"), 0) or 0),
+                                        str(stp.get("sets_reps") or "").strip()[:60],
+                                        str(stp.get("target_qty") or "").strip()[:60],
+                                        idx, 0 if stp.get("is_required") in (False, 0, "0", "false") else 1,
+                                    ),
+                                )
+                                keep_ids.append(int(c2.lastrowid))
+                        if keep_ids:
+                            placeholders = ",".join("?" for _ in keep_ids)
+                            conn.execute(f"DELETE FROM routine_steps WHERE routine_id = ? AND id NOT IN ({placeholders})", [rid, *keep_ids])
+                        else:
+                            conn.execute("DELETE FROM routine_steps WHERE routine_id = ?", (rid,))
+                    conn.commit()
+                    self._send_json({"ok": True, "id": rid})
+                    return
+
                 m = re.fullmatch(r"/api/holdings/(\d+)", path)
                 if m:
                     hid = int(m.group(1))
@@ -5163,6 +5441,23 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/rules/(\d+)", "category_rules"),
                     (r"/api/budgets/(\d+)", "budgets"),
                 ]
+                m_rtdel = re.fullmatch(r"/api/routines/(\d+)", path)
+                if m_rtdel:
+                    rid = int(m_rtdel.group(1))
+                    conn.execute("DELETE FROM routine_steps WHERE routine_id = ?", (rid,))
+                    conn.execute("DELETE FROM routine_logs WHERE routine_id = ?", (rid,))
+                    conn.execute("DELETE FROM routines WHERE id = ?", (rid,))
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m_rsdel = re.fullmatch(r"/api/routines/steps/(\d+)", path)
+                if m_rsdel:
+                    conn.execute("DELETE FROM routine_steps WHERE id = ?", (int(m_rsdel.group(1)),))
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m_eadel = re.fullmatch(r"/api/email/accounts/(\d+)", path)
                 if m_eadel:
                     aid = int(m_eadel.group(1))

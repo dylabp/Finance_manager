@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "2.6.5-alpha",
+        "date": "2026-12-22",
+        "channel": "beta",
+        "title": "[ALPHA] Full Routines Module (Chores, Workouts & Habits) + Mail Auto-Load Remote Images Setting",
+        "highlights": [
+            "New optional Routines section (toggleable in Settings → Sections) for daily chores, workout routines, morning/evening resets, study blocks, cleaning, self-care, and custom routines.",
+            "Includes interactive Today checklist grouped by Morning/Afternoon/Evening/Anytime, built-in live stopwatch timer on any routine, 5 one-click Starter Templates, step builder with sets/reps/duration/required flags, flexible scheduling (Daily, Weekdays, Weekends, Weekly, Custom Days), Effort 1–5 rating, Pause/Duplicate, and Hub tie-ins (My Day, Daily Check-In, Life Hub Overview, Simple Launcher, Sidebar Colors & Reordering).",
+            "Full 4 Depth Modes: Simple (calm large checklist), Basic (Today + All Routines + Templates + Timer), Advanced (step details, sets/reps, effort, 30-day completion heatmap, pause/duplicate), and Analyst (7d/30d adherence, streak velocity, Day-of-Week success matrix, category breakdown, most-skipped step bottleneck detector).",
+            "Added crystal-clear 'Auto-load remote images' toggle inside both Settings → Mail and Mail Accounts & Preferences (synced live to open emails and kept private/off by default until enabled).",
+            "Schema upgraded to v20 (60 tables, adding routines, routine_steps, and routine_logs — covered by Backups & Lockdown Ledger).",
+        ],
+    },
+    {
         "version": "2.6.1-alpha",
         "date": "2026-12-22",
         "channel": "beta",

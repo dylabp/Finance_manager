@@ -2019,6 +2019,7 @@ window.PulseViews = (function () {
     ["calendar", "Calendar Summary", "Footer", "Bottom sidebar button aggregating every date into one calendar"],
     ["planner", "Planner", "Hub", "Day time-block, 7-day weekly board & agenda linked to Calendar & Reminders"],
     ["reminders", "Reminders", "Hub", "Apple Reminders / Todoist-style tasks with toggleable hub due feeds"],
+    ["routines", "Routines", "Hub", "Daily chores, workout routines, morning/evening resets, study blocks & streaks"],
   ];
 
   function renderSettings(settings, rules, budgets, categories, importLogs, diagnostics, state, categoryObjs = []) {
@@ -2130,7 +2131,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "2.6.1-alpha")} • Schema v${esc(diag.schema_version || 19)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "2.6.5-alpha")} • Schema v${esc(diag.schema_version || 20)}</span>
           </div>
 
       ${
@@ -2454,7 +2455,7 @@ window.PulseViews = (function () {
             const effSg = [...sgOrder.filter((x) => DEFAULT_SG.includes(x)), ...DEFAULT_SG.filter((x) => !sgOrder.includes(x))];
             const DEFAULT_MAIN_ITEMS = [
               ["complete_overview", "Life Hub Overview"], ["my_day", "My Day"], ["daily_checkin", "Daily Check-In"],
-              ["planner", "Planner"], ["calendar", "Calendar"], ["reminders", "Reminders"], ["email", "Mail"], ["overview", "Finance Dashboard"],
+              ["planner", "Planner"], ["calendar", "Calendar"], ["reminders", "Reminders"], ["routines", "Routines"], ["email", "Mail"], ["overview", "Finance Dashboard"],
               ["metrics", "Metrics & Trends"], ["transactions", "Transactions"], ["subscriptions", "Subscriptions & Bills"],
               ["accounts", "Accounts & Debts"], ["credit", "Credit Monitoring"], ["investments", "IRAs & Stocks"],
               ["k401", "401(k) & Retirement"], ["goals", "Goals"], ["spark", "Walmart Spark"], ["paystubs", "Jobs & Paystubs"],
@@ -3899,7 +3900,7 @@ window.PulseViews = (function () {
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
-              <div class="card-title">✉ Zero-Storage Live Mail <span class="badge badge-green" style="font-size:9.5px">0 B ON DISK</span> <span class="alpha-pill">ALPHA 2.6.1</span></div>
+              <div class="card-title">✉ Zero-Storage Live Mail <span class="badge badge-green" style="font-size:9.5px">0 B ON DISK</span> <span class="alpha-pill">ALPHA 2.6.5</span></div>
               <div class="card-subtitle">Manage IMAP/SMTP accounts, pick a layout, tune sorting/grouping, privacy rules, HTML rendering, composing &amp; shortcuts</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -4008,7 +4009,7 @@ window.PulseViews = (function () {
                   <input type="email" name="email_always_bcc" value="${esc(settings.email_always_bcc || "")}" placeholder="archive@example.com" />
                 </div>
                 <div class="form-field full" style="gap:7px">
-                  <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="email_default_block_images" ${settings.email_default_block_images !== "false" ? "checked" : ""} /> <span>Block external/remote images by default (inline <code>cid:</code> images still load offline)</span></label>
+                  <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="email_auto_load_images" ${settings.email_default_block_images === "false" ? "checked" : ""} /> <span>Auto-load remote images in emails (off = safer against tracking pixels; inline <code>cid:</code> images always load offline)</span></label>
                   <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="email_allow_links" ${settings.email_allow_links !== "false" ? "checked" : ""} /> Allow clicking links inside sandboxed emails (JS remains 100% blocked)</label>
                   <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="email_mark_read_open" ${settings.email_mark_read_open !== "false" ? "checked" : ""} /> Automatically mark email as read when opened</label>
                   <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="email_notif_enabled" ${settings.email_notif_enabled === "true" ? "checked" : ""} /> Desktop alert on new unread (subject-free for privacy)</label>
@@ -4260,7 +4261,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.6.1-alpha")} (schema v${esc(diag.schema_version || 19)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.6.5-alpha")} (schema v${esc(diag.schema_version || 20)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -4355,7 +4356,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "2.6.1-alpha")} • Schema v${esc(diag.schema_version || 19)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "2.6.5-alpha")} • Schema v${esc(diag.schema_version || 20)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -5984,6 +5985,7 @@ window.PulseViews = (function () {
       data.running ? ["Running", "running", "#ff5000"] : null,
       data.disc_golf ? ["Disc Golf", "disc_golf", "#84cc16"] : null,
       data.email_telemetry && data.email_telemetry.account_count > 0 ? ["Mail", "email", "#0ea5e9"] : null,
+      data.routines_summary && data.routines_summary.active_count > 0 ? ["Routines", "routines", "#10b981"] : null,
     ].filter(Boolean);
 
     return `
@@ -5999,6 +6001,7 @@ window.PulseViews = (function () {
           <button class="btn btn-primary btn-sm" data-nav="daily_checkin">✓ Daily Check-In</button>
           <button class="btn btn-ghost btn-sm" data-nav="my_day">☀ My Day</button>
           <button class="btn btn-ghost btn-sm" data-nav="email">✉ Mail${data.email_telemetry && data.email_telemetry.total_unread > 0 ? ` (${data.email_telemetry.total_unread})` : ""}</button>
+          ${data.routines_summary && data.routines_summary.due_today > 0 ? `<button class="btn btn-ghost btn-sm" data-nav="routines">🔁 Routines (${data.routines_summary.completed_today}/${data.routines_summary.due_today})</button>` : ""}
           <button class="btn btn-ghost btn-sm" data-action="add-tx">+ Transaction</button>
           ${data.subscriptions ? `<button class="btn btn-ghost btn-sm" data-action="add-sub">+ Sub / Bill</button>` : ""}
           ${data.assignments ? `<button class="btn btn-ghost btn-sm" data-action="add-assignment">+ Assignment</button>` : ""}
@@ -7921,6 +7924,7 @@ window.PulseViews = (function () {
         <div class="hub-quick-actions">
           <button class="btn btn-primary btn-sm" data-nav="daily_checkin">✓ Start Daily Check-In</button>
           <button class="btn btn-ghost btn-sm" data-nav="email">✉ Mail${data.email_telemetry && data.email_telemetry.total_unread > 0 ? ` (${data.email_telemetry.total_unread})` : ""}</button>
+          ${data.routines_summary && data.routines_summary.due_today > 0 ? `<button class="btn btn-ghost btn-sm" data-nav="routines">🔁 Routines (${data.routines_summary.completed_today}/${data.routines_summary.due_today})</button>` : ""}
           <button class="btn btn-ghost btn-sm" data-action="add-tx">+ Transaction</button>
           <button class="btn btn-ghost btn-sm" data-nav="calendar">📅 Calendar</button>
         </div>
@@ -7932,6 +7936,16 @@ window.PulseViews = (function () {
             ? `<strong class="${data.email_telemetry.total_unread > 0 ? "pos" : ""}">${data.email_telemetry.total_unread} unread</strong> across ${data.email_telemetry.unlocked_count}/${data.email_telemetry.account_count} unlocked account(s)`
             : `Locked (${data.email_telemetry.account_count} account(s) configured) — unlock in Mail to check inbox`}</span>
           <button type="button" class="btn btn-ghost btn-sm" data-nav="email">${data.email_telemetry.unlocked_count > 0 ? "Open Inbox →" : "Unlock Mail →"}</button>
+        </div>
+      ` : ""}
+
+      ${data.routines_summary && data.routines_summary.due_today > 0 ? `
+        <div class="mail-privacy-bar" style="margin-bottom:16px">
+          <span style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <span>🔁 <strong>Routines Today</strong>: <strong class="${data.routines_summary.pct === 100 ? "pos" : ""}">${data.routines_summary.completed_today}/${data.routines_summary.due_today}</strong> completed (${data.routines_summary.pct}%)</span>
+            <span class="progress-track" style="width:120px;height:6px;display:inline-block"><span class="progress-fill" style="width:${data.routines_summary.pct}%;background:var(--green)"></span></span>
+          </span>
+          <button type="button" class="btn btn-ghost btn-sm" data-nav="routines">Open Routines →</button>
         </div>
       ` : ""}
 
@@ -9649,6 +9663,7 @@ window.PulseViews = (function () {
     { view: "calendar", label: "Calendar", icon: "📅", grad: "linear-gradient(135deg,#ff453a,#d70015)", sec: "calendar" },
     { view: "planner", label: "Planner", icon: "🗓", grad: "linear-gradient(135deg,#10b981,#0284c7)", sec: "planner" },
     { view: "reminders", label: "Reminders", icon: "☑", grad: "linear-gradient(135deg,#0a84ff,#0051c7)", sec: "reminders" },
+    { view: "routines", label: "Routines", icon: "🔁", grad: "linear-gradient(135deg,#10b981,#0d9488)", sec: "routines" },
     { view: "email", label: "Mail", icon: "✉", grad: "linear-gradient(135deg,#0ea5e9,#2563eb)", sec: "email" },
     { view: "overview", label: "Money", icon: "◈", grad: "linear-gradient(135deg,#22c55e,#15803d)" },
     { view: "transactions", label: "Spending", icon: "⇄", grad: "linear-gradient(135deg,#3b82f6,#1d4ed8)" },
@@ -9974,6 +9989,7 @@ window.PulseViews = (function () {
     { key: "planner", icon: "🗓", defaultLabel: "Planner", group: "Hub" },
     { key: "calendar", icon: "📅", defaultLabel: "Calendar", group: "Hub" },
     { key: "reminders", icon: "☑", defaultLabel: "Reminders", group: "Hub" },
+    { key: "routines", icon: "🔁", defaultLabel: "Routines", group: "Hub" },
     { key: "email", icon: "✉", defaultLabel: "Mail", group: "Hub" },
     { key: "overview", icon: "◈", defaultLabel: "Finance Dashboard", group: "Hub" },
     { key: "metrics", icon: "∿", defaultLabel: "Metrics & Trends", group: "Finance" },
@@ -10303,7 +10319,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "2.6.1-alpha";
+    const appVer = meta.app_version || "2.6.5-alpha";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -10849,7 +10865,7 @@ window.PulseViews = (function () {
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
           <span class="badge badge-green" style="font-size:10px">ZERO DISK STORAGE</span>
           <span class="muted"><strong>${unlockedAccs.length}/${enabledCount}</strong> unlocked • RAM cache: <strong>${tel.ram_cache_entries || 0}</strong> (${tel.cache_ttl_sec || 90}s TTL) • Auto-poll: <strong>${pollMins > 0 ? `${pollMins}m` : "Off"}</strong></span>
-          <span class="alpha-pill">ALPHA v2.6.1</span>
+          <span class="alpha-pill">ALPHA v2.6.5</span>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button type="button" class="btn btn-ghost btn-sm" data-mail-act="clear-cache" title="Wipe all cached headers and messages from RAM">🧹 Clear RAM</button>
@@ -11300,6 +11316,303 @@ window.PulseViews = (function () {
     `;
   }
 
+  /* =====================================================
+   * ROUTINES MODULE (Chores, Workouts & Daily Habits)
+   * ===================================================== */
+  const RT_CAT_META = {
+    morning: ["Morning", "☀"],
+    evening: ["Evening", "🌙"],
+    chores: ["Chores", "🧹"],
+    workout: ["Workout", "🏋"],
+    study: ["Study", "📚"],
+    cleaning: ["Cleaning", "✨"],
+    self_care: ["Self-Care", "🧘"],
+    pet: ["Pet Care", "🐾"],
+    daily: ["Daily", "🔁"],
+    custom: ["Custom", "◈"],
+  };
+  const RT_DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const RT_TOD_META = {
+    morning: ["☀ Morning", 0],
+    afternoon: ["🌤 Afternoon", 1],
+    evening: ["🌙 Evening", 2],
+    anytime: ["🕒 Anytime", 3],
+  };
+
+  function _rtFreqLabel(r) {
+    const f = (r.frequency || "daily").toLowerCase();
+    if (f === "daily") return "Every day";
+    if (f === "weekdays") return "Weekdays (Mon–Fri)";
+    if (f === "weekends") return "Weekends (Sat–Sun)";
+    if (f === "weekly" || f === "custom_days") {
+      const ds = (r.days || []).map((i) => RT_DAY_SHORT[i] || "").filter(Boolean);
+      return ds.length ? ds.join(", ") : "Custom";
+    }
+    return f;
+  }
+
+  function _rtFmtTimer(sec) {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  }
+
+  function renderRoutines(data, state) {
+    const d = data || {};
+    const mode = (state && state.mode) || "basic";
+    const isSimple = mode === "simple";
+    const isAdv = mode === "advanced" || mode === "analyst";
+    const isAnalyst = mode === "analyst";
+    const rTab = (state && state.rtTab) || "today";
+    const catFilter = (state && state.rtCat) || "all";
+    const routines = d.routines || [];
+    const templates = d.templates || [];
+    const sum = d.summary || {};
+    const timers = (state && state.rtTimers) || {};
+
+    const matchCat = (r) => catFilter === "all" || (r.category || "custom") === catFilter;
+    const dueToday = routines.filter((r) => r.is_due_today && matchCat(r));
+    const allFiltered = routines.filter(matchCat);
+
+    const headerBar = `
+      <div class="hub-banner" style="margin-bottom:14px">
+        <div style="min-width:0">
+          <div class="hub-greeting">🔁 ${esc(d.day_label || "Routines")}</div>
+          <div class="hub-sub">${sum.completed_today || 0}/${sum.due_today || 0} routine(s) done (${sum.today_pct || 0}%) • ${sum.active_count || 0} active${sum.best_active_streak ? ` • Best streak: <strong>${sum.best_active_streak}d 🔥</strong>` : ""}</div>
+          <div class="progress-track" style="height:7px;max-width:340px;margin-top:8px"><div class="progress-fill" style="width:${sum.today_pct || 0}%;background:var(--green)"></div></div>
+        </div>
+        <div class="hub-quick-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-rt-date="-1">← Prev</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-rt-date="today">Today</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-rt-date="1">Next →</button>
+          <button type="button" class="btn btn-primary btn-sm" data-rt-act="add">+ New Routine</button>
+        </div>
+      </div>
+    `;
+
+    const kpiStrip = isSimple ? "" : `
+      <div class="grid g-4 mb-14">
+        <div class="kpi-card"><div class="kpi-label">Today's Progress</div><div class="kpi-value num ${sum.today_pct === 100 && sum.due_today > 0 ? "pos" : ""}">${sum.completed_today || 0}/${sum.due_today || 0}</div><div class="kpi-meta">${sum.today_pct || 0}% complete • ${sum.in_progress_today || 0} in progress</div></div>
+        <div class="kpi-card"><div class="kpi-label">7-Day Adherence</div><div class="kpi-value num">${sum.adherence_7d_pct || 0}%</div><div class="kpi-meta">30-day: ${sum.adherence_30d_pct || 0}%</div></div>
+        <div class="kpi-card"><div class="kpi-label">Best Active Streak</div><div class="kpi-value num">${sum.best_active_streak || 0}d</div><div class="kpi-meta">Scheduled days completed in a row</div></div>
+        <div class="kpi-card"><div class="kpi-label">Time Invested</div><div class="kpi-value num">${sum.minutes_7d || 0}m</div><div class="kpi-meta">Last 7d • ${sum.minutes_30d || 0}m in 30d</div></div>
+      </div>
+    `;
+
+    const tabsAndCats = `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+        <div class="subtab-bar" style="margin:0">
+          <button type="button" class="subtab-btn ${rTab === "today" ? "active" : ""}" data-rt-tab="today">Today (${sum.due_today || 0})</button>
+          <button type="button" class="subtab-btn ${rTab === "all" ? "active" : ""}" data-rt-tab="all">All Routines (${routines.length})</button>
+          ${isAdv ? `<button type="button" class="subtab-btn ${rTab === "history" ? "active" : ""}" data-rt-tab="history">History &amp; Trends</button>` : ""}
+        </div>
+        ${!isSimple ? `
+          <div style="display:flex;gap:5px;flex-wrap:wrap">
+            <button type="button" class="btn btn-sm ${catFilter === "all" ? "btn-primary" : "btn-ghost"}" style="padding:3px 9px;font-size:11px" data-rt-cat="all">All</button>
+            ${Object.entries(RT_CAT_META).filter(([k]) => k === "chores" || k === "workout" || k === "morning" || k === "evening" || k === "study" || routines.some((r) => r.category === k)).map(([k, [lbl, ico]]) => `
+              <button type="button" class="btn btn-sm ${catFilter === k ? "btn-primary" : "btn-ghost"}" style="padding:3px 9px;font-size:11px" data-rt-cat="${k}">${ico} ${lbl}</button>
+            `).join("")}
+          </div>
+        ` : ""}
+      </div>
+    `;
+
+    const templatesCard = `
+      <div class="card mb-16">
+        <div class="card-header"><div><div class="card-title">✨ Starter Routine Templates</div><div class="card-subtitle">Add ready-made routines in 1 click, then customize any step, sets/reps, or schedule</div></div></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px">
+          ${templates.map((t) => `
+            <div style="padding:12px;border-radius:11px;background:var(--surface-2);border:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:6px">
+              <div style="display:flex;align-items:center;gap:8px"><span style="font-size:18px">${esc(t.icon)}</span><strong style="font-size:13px">${esc(t.name)}</strong></div>
+              <div class="muted" style="font-size:11.5px;flex:1">${esc(t.description)}</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px" class="muted">
+                <span>${t.step_count} steps • ~${t.target_minutes}m</span>
+                <button type="button" class="btn btn-primary btn-sm" style="padding:3px 9px;font-size:11px" data-rt-tpl="${esc(t.key)}">+ Add</button>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+
+    const renderRoutineCard = (r) => {
+      const lg = r.today_log || {};
+      const compSet = new Set(lg.completed_steps || []);
+      const isDone = lg.status === "completed";
+      const isSkip = lg.status === "skipped";
+      const tm = timers[r.id] || { secs: 0, running: false };
+      const cMeta = RT_CAT_META[r.category] || ["Custom", "◈"];
+      return `
+        <div class="rt-card ${isDone ? "is-done" : ""} ${isSkip ? "is-skipped" : ""}" data-rt-card="${r.id}">
+          <div class="rt-card-top">
+            <div class="rt-title-row">
+              <span class="rt-icon-badge" style="background:${esc(r.color_hex || "#10b981")}22;color:${esc(r.color_hex || "#10b981")}">${esc(r.icon || cMeta[1])}</span>
+              <div style="min-width:0">
+                <div style="font-weight:800;font-size:14.5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  <span>${esc(r.name)}</span>
+                  ${isDone ? `<span class="badge badge-green" style="font-size:9.5px">Done ✓</span>` : isSkip ? `<span class="badge badge-neutral" style="font-size:9.5px">Skipped</span>` : ""}
+                </div>
+                <div class="muted" style="font-size:11.5px">${esc(cMeta[0])}${r.scheduled_time ? ` • ${esc(r.scheduled_time)}` : ""}${r.target_minutes ? ` • ~${r.target_minutes}m` : ""}${!isSimple && r.current_streak > 0 ? ` • 🔥 ${r.current_streak}d` : ""}</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:4px;align-items:center;flex-shrink:0">
+              ${!isSimple ? `<span class="rt-timer-pill ${tm.running ? "running" : ""}" data-rt-timer-disp="${r.id}">${_rtFmtTimer(tm.secs)}</span><button type="button" class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:11px" data-rt-timer="${r.id}" title="Start / Pause timer">${tm.running ? "⏸" : "▶"}</button>` : ""}
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:11px" data-rt-edit="${r.id}" title="Edit routine">✎</button>
+            </div>
+          </div>
+
+          ${r.steps && r.steps.length ? `
+            <div class="rt-steps">
+              ${r.steps.map((st) => {
+                const ck = compSet.has(Number(st.id)) || isDone;
+                return `<label class="rt-step-row ${ck ? "checked" : ""}">
+                  <input type="checkbox" class="rt-step-cb" data-rt-step="${r.id}|${st.id}" ${ck ? "checked" : ""} />
+                  <div style="min-width:0;flex:1">
+                    <div class="rt-step-title">${esc(st.title)}${!st.is_required ? ` <span class="muted" style="font-size:10px">(opt)</span>` : ""}</div>
+                    ${isAdv && st.detail ? `<div class="muted" style="font-size:11px">${esc(st.detail)}</div>` : ""}
+                  </div>
+                  <div class="rt-step-meta">
+                    ${st.sets_reps ? `<span class="badge badge-neutral" style="font-size:9.5px">${esc(st.sets_reps)}</span>` : ""}
+                    ${st.duration_mins ? `<span>${st.duration_mins}m</span>` : ""}
+                  </div>
+                </label>`;
+              }).join("")}
+            </div>
+          ` : r.description ? `<div class="muted" style="font-size:12.5px">${esc(r.description)}</div>` : ""}
+
+          <div style="display:flex;align-items:center;gap:8px;margin-top:auto">
+            <div class="progress-track" style="height:6px;flex:1"><div class="progress-fill" style="width:${lg.pct || 0}%;background:${esc(r.color_hex || "var(--green)")}"></div></div>
+            <span class="num muted" style="font-size:11px;min-width:34px;text-align:right">${lg.pct || 0}%</span>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;padding-top:6px;border-top:1px solid var(--border-subtle)">
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
+              ${!isDone
+                ? `<button type="button" class="btn btn-primary btn-sm" style="padding:4px 10px;font-size:11.5px" data-rt-complete="${r.id}|completed">✓ Complete</button>`
+                : `<button type="button" class="btn btn-ghost btn-sm" style="padding:4px 9px;font-size:11.5px" data-rt-complete="${r.id}|reset">↺ Undo</button>`}
+              ${!isDone && !isSkip ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:4px 8px;font-size:11.5px" data-rt-complete="${r.id}|skipped">Skip</button>` : ""}
+            </div>
+            ${isAdv ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:4px 8px;font-size:11.5px" data-rt-log="${r.id}">⏱ Log${lg.duration_mins ? ` (${lg.duration_mins}m)` : ""}${lg.effort_rating ? ` ★${lg.effort_rating}` : ""}</button>` : ""}
+          </div>
+        </div>
+      `;
+    };
+
+    let bodyHtml = "";
+    if (!routines.length) {
+      bodyHtml = `
+        <div class="card mb-16" style="text-align:center;padding:24px">
+          <div style="font-size:38px;margin-bottom:6px">🔁</div>
+          <h3 style="font-size:18px;font-weight:800;margin-bottom:6px">Build Your Daily Routines</h3>
+          <p class="muted" style="max-width:520px;margin:0 auto 14px;font-size:13px">Track morning/evening resets, home chores, workout routines with sets &amp; reps, study blocks, cleaning, or anything repeatable — with streaks and adherence stats.</p>
+          <button type="button" class="btn btn-primary" data-rt-act="add">+ Create Custom Routine</button>
+        </div>
+        ${templatesCard}
+      `;
+    } else if (rTab === "today") {
+      if (!dueToday.length) {
+        bodyHtml = `<div class="card" style="padding:26px;text-align:center"><div class="muted" style="font-size:13.5px">No routines scheduled for <strong>${esc(d.day_label)}</strong>${catFilter !== "all" ? ` in <strong>${esc(catFilter)}</strong>` : ""}. Check <strong>All Routines</strong> or add a new one!</div></div>`;
+      } else {
+        const grouped = {};
+        dueToday.forEach((r) => {
+          const tod = r.time_of_day || "anytime";
+          (grouped[tod] = grouped[tod] || []).push(r);
+        });
+        const orderedKeys = Object.keys(grouped).sort((a, b) => ((RT_TOD_META[a] || ["", 9])[1]) - ((RT_TOD_META[b] || ["", 9])[1]));
+        bodyHtml = orderedKeys.map((tod) => {
+          const lbl = (RT_TOD_META[tod] || [tod])[0];
+          const items = grouped[tod];
+          const dCnt = items.filter((x) => (x.today_log && x.today_log.status === "completed")).length;
+          return `
+            <div class="rt-group-hdr"><span>${esc(lbl)}</span><span>${dCnt}/${items.length} done</span></div>
+            <div class="rt-grid mb-12">${items.map(renderRoutineCard).join("")}</div>
+          `;
+        }).join("");
+      }
+    } else if (rTab === "all") {
+      bodyHtml = `
+        <div class="rt-grid mb-16">
+          ${allFiltered.map((r) => {
+            const cMeta = RT_CAT_META[r.category] || ["Custom", "◈"];
+            return `
+              <div class="rt-card ${r.is_active ? "" : "is-skipped"}">
+                <div class="rt-card-top">
+                  <div class="rt-title-row">
+                    <span class="rt-icon-badge" style="background:${esc(r.color_hex || "#10b981")}22;color:${esc(r.color_hex || "#10b981")}">${esc(r.icon || cMeta[1])}</span>
+                    <div>
+                      <div style="font-weight:800;font-size:14.5px">${esc(r.name)} ${r.is_active ? "" : `<span class="badge badge-neutral" style="font-size:9px">Paused</span>`}</div>
+                      <div class="muted" style="font-size:11.5px">${esc(cMeta[0])} • ${esc(_rtFreqLabel(r))}${r.scheduled_time ? ` @ ${esc(r.scheduled_time)}` : ""}</div>
+                    </div>
+                  </div>
+                  <span class="badge badge-neutral">${(r.steps || []).length} steps</span>
+                </div>
+                ${r.description ? `<div class="muted" style="font-size:12.5px">${esc(r.description)}</div>` : ""}
+                <div style="display:flex;gap:12px;font-size:11.5px;flex-wrap:wrap" class="muted">
+                  <span>Streak: <strong style="color:var(--text)">${r.current_streak || 0}d</strong> (best ${r.best_streak || 0}d)</span>
+                  <span>30d: <strong style="color:var(--text)">${r.adherence_30d || 0}%</strong></span>
+                  ${r.avg_duration_mins ? `<span>Avg: <strong style="color:var(--text)">${r.avg_duration_mins}m</strong></span>` : ""}
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border-subtle)">
+                  <button type="button" class="btn btn-primary btn-sm" style="padding:3px 9px;font-size:11px" data-rt-edit="${r.id}">✎ Edit</button>
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-rt-toggle-active="${r.id}|${r.is_active ? "0" : "1"}">${r.is_active ? "⏸ Pause" : "▶ Resume"}</button>
+                  ${isAdv ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-rt-dup="${r.id}">⧉ Duplicate</button>` : ""}
+                  <button type="button" class="btn btn-danger btn-sm" style="padding:3px 9px;font-size:11px;margin-left:auto" data-rt-del="${r.id}">Delete</button>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+        ${templatesCard}
+      `;
+    } else if (rTab === "history") {
+      const hm = d.heatmap_30d || [];
+      const dow = d.dow_stats || [];
+      const cats = d.category_breakdown || [];
+      const bn = d.step_bottlenecks || [];
+      bodyHtml = `
+        <div class="card mb-16">
+          <div class="card-header"><div class="card-title">📅 30-Day Routine Heatmap</div><span class="muted" style="font-size:11.5px">Darker green = higher daily completion %</span></div>
+          <div class="rt-heatmap">
+            ${hm.map((c) => {
+              const bg = c.due === 0 ? "var(--surface-2)" : c.pct === 0 ? "rgba(239,68,68,0.16)" : c.pct < 50 ? "rgba(0,200,5,0.2)" : c.pct < 100 ? "rgba(0,200,5,0.48)" : "var(--green)";
+              const fg = c.pct === 100 ? "#041104" : "var(--text-secondary)";
+              return `<div class="rt-hm-cell" style="background:${bg};color:${fg}" title="${esc(c.date)}: ${c.completed}/${c.due} (${c.pct}%)">${esc(c.date.slice(8))}</div>`;
+            }).join("")}
+          </div>
+        </div>
+        <div class="grid g-2 mb-16">
+          <div class="card">
+            <div class="card-header"><div class="card-title">📊 Completion by Day of Week</div></div>
+            <div class="rt-dow-bars">
+              ${dow.map((dw) => `
+                <div class="rt-dow-col" title="${dw.day}: ${dw.done}/${dw.due} (${dw.pct}%)">
+                  <span class="muted" style="font-size:10px">${dw.pct}%</span>
+                  <div class="rt-dow-bar" style="height:${Math.max(4, Math.round((dw.pct / 100) * 86))}px"></div>
+                  <strong style="font-size:11px">${dw.day}</strong>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">🏷 Category Breakdown (30d)</div></div>
+            ${cats.length ? `<div class="table-wrap"><table><thead><tr><th>Category</th><th class="right">Routines</th><th class="right">Adherence</th><th class="right">Time</th></tr></thead><tbody>
+              ${cats.map((c) => `<tr><td>${esc((RT_CAT_META[c.category] || [c.category, "◈"])[1])} ${esc((RT_CAT_META[c.category] || [c.category])[0])}</td><td class="right num">${c.count}</td><td class="right num"><strong>${c.adherence_30d}%</strong></td><td class="right num">${c.minutes_30d}m</td></tr>`).join("")}
+            </tbody></table></div>` : `<div class="muted" style="font-size:12.5px">No active routines yet.</div>`}
+          </div>
+        </div>
+        ${isAnalyst ? `
+          <div class="card">
+            <div class="card-header"><div class="card-title">🔬 Most-Skipped Step Bottlenecks</div><span class="muted" style="font-size:11.5px">Analyst mode • steps below 80% over logged days</span></div>
+            ${bn.length ? bn.map((b) => `<div class="list-row"><div><div class="list-title">${esc(b.routine_icon)} ${esc(b.step_title)}</div><div class="list-sub">${esc(b.routine_name)} • ${b.hits}/${b.logged_days} logged days</div></div><span class="badge ${b.completion_rate < 50 ? "badge-red" : "badge-amber"}">${b.completion_rate}%</span></div>`).join("") : `<div class="muted" style="font-size:12.5px">No bottleneck steps detected yet — keep checking off routines!</div>`}
+          </div>
+        ` : ""}
+      `;
+    }
+
+    return `${headerBar}${kpiStrip}${tabsAndCats}${bodyHtml}`;
+  }
+
   return {
     BUILTIN_ICONS,
     SIDEBAR_ITEMS_META,
@@ -11345,6 +11658,7 @@ window.PulseViews = (function () {
     renderPasswords,
     renderVaultSecurityFooter,
     renderReminders,
+    renderRoutines,
     renderEmail,
     renderTaxCenter,
     money,
