@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "2.6.0-alpha",
+        "date": "2026-12-22",
+        "channel": "beta",
+        "title": "[ALPHA] Full Zero-Storage Multi-Account Email Client (IMAP/SMTP) + Encrypted Credential Sync",
+        "highlights": [
+            "New full-featured live IMAP/SMTP Email Client (Mail in Hub sidebar, zero external dependencies): multi-account Unified Inbox, full folder tree & auto-mapping (Inbox, Starred, Sent, Drafts, Archive, Spam, Trash, custom folders + Create Folder), live IMAP search, filters, pagination, bulk actions, sandboxed HTML/Plain reading pane (remote images blocked by default), streaming attachment downloads, Compose/Reply/Reply-All/Forward/CC/BCC/Attachments/Signature, and Save Draft.",
+            "Strict Zero-Storage Privacy: NO email messages, headers, bodies, or attachments are EVER saved to SQLite, backups, logs, or disk — everything runs live in volatile RAM (90s TTL cache + Clear RAM Cache button). Only encrypted credentials (AES-256-GCM + PBKDF2-SHA256 310k via static/mail_crypto.js) are stored in email_accounts so they sync safely through Life_Ledger_Server.",
+            "Built-in presets for Gmail, iCloud, Outlook/M365, Yahoo, Fastmail, Zoho, GMX, Proton Mail Bridge (localhost), and Custom IMAP/SMTP with App Password guidance.",
+            "Full LifeLedger Hub tie-ins: 1-click actions from any email to Create Reminder, Add to Calendar, Save to Notes, Create Assignment, Log Transaction (auto-detects dollar amounts!), or Track Subscription; live sidebar unread badge; Life Hub Overview & My Day unread summary cards; Depth Modes (Simple / Basic / Advanced / Analyst email telemetry); toggleable in Sections; included in Lockdown Ledger.",
+            "Updated updater branch name to ALPHA (still accepts legacy ALPHA-CROSSPLAT seamlessly).",
+        ],
+    },
+    {
         "version": "2.5.0-alpha",
         "date": "2026-12-22",
         "channel": "beta",

@@ -71,6 +71,24 @@ from .db import (
     snapshot_account_balance,
     update_settings,
 )
+from .email_client import (
+    PROVIDER_PRESETS as EMAIL_PROVIDER_PRESETS,
+    clear_ram_cache as email_clear_ram_cache,
+    clear_session_password as email_clear_session_password,
+    create_folder as email_create_folder,
+    fetch_attachment_bytes as email_fetch_attachment_bytes,
+    fetch_message_detail as email_fetch_message_detail,
+    fetch_messages as email_fetch_messages,
+    get_ram_telemetry as email_get_ram_telemetry,
+    get_session_password as email_get_session_password,
+    get_unlocked_account_ids as email_get_unlocked_account_ids,
+    list_folders as email_list_folders,
+    mutate_messages as email_mutate_messages,
+    save_draft as email_save_draft,
+    send_email as email_send_email,
+    set_session_password as email_set_session_password,
+    test_connection as email_test_connection,
+)
 from .garmin import connect_garmin, disconnect_garmin, get_garmin_status, sync_garmin
 from .gps import parse_gps_file
 from .importer import commit_import, preview_import
@@ -226,6 +244,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                     in_tax_season = (td_obj.month in (1, 2, 3)) or (td_obj.month == 4 and td_obj.day <= 15)
                     tax_flash = (s_cur.get("tax_season_flash_enabled", "true") != "false") and (in_tax_season or s_cur.get("tax_season_force_show", "false") == "true")
                     ld_st = get_lockdown_status()
+                    email_tel = email_get_ram_telemetry()
+                    email_acc_cnt = conn.execute("SELECT COUNT(*) FROM email_accounts WHERE is_enabled = 1").fetchone()[0]
+                    email_tel["account_count"] = int(email_acc_cnt)
                     self._send_json(
                         {
                             "app_version": APP_VERSION,
@@ -239,6 +260,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             "checkin_blink_overridden": ci_muted,
                             "tax_season_flash": tax_flash,
                             "lockdown_active": ld_st["active"],
+                            "email_telemetry": email_tel,
                         }
                     )
                     return
@@ -304,7 +326,11 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/complete-overview":
                     rng = qs.get("range", "3M")
-                    self._send_json(compute_complete_overview(conn, rng))
+                    co = compute_complete_overview(conn, rng)
+                    et = email_get_ram_telemetry()
+                    et["account_count"] = int(conn.execute("SELECT COUNT(*) FROM email_accounts WHERE is_enabled = 1").fetchone()[0])
+                    co["email_telemetry"] = et
+                    self._send_json(co)
                     return
 
                 if path == "/api/metrics":
@@ -694,7 +720,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/my-day":
-                    self._send_json(compute_my_day(conn, target_date=qs.get("date")))
+                    md = compute_my_day(conn, target_date=qs.get("date"))
+                    et = email_get_ram_telemetry()
+                    et["account_count"] = int(conn.execute("SELECT COUNT(*) FROM email_accounts WHERE is_enabled = 1").fetchone()[0])
+                    md["email_telemetry"] = et
+                    self._send_json(md)
                     return
 
                 if path == "/api/daily-checkin":
@@ -880,6 +910,178 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/sync/export-snapshot":
                     self._send_json(export_sync_snapshot())
+                    return
+
+                # ---------- Zero-Storage Live Mail (RAM-only messages, encrypted creds only) ----------
+                if path == "/api/email/status":
+                    unlocked_ids = set(email_get_unlocked_account_ids())
+                    rows = [
+                        dict(r)
+                        for r in conn.execute(
+                            """SELECT id, label, email_address, display_name, provider,
+                                      imap_host, imap_port, imap_tls, smtp_host, smtp_port, smtp_tls,
+                                      username, signature, color_hex, is_default, is_enabled,
+                                      cred_enc_mode, sort_order,
+                                      CASE WHEN cred_ciphertext IS NOT NULL AND cred_ciphertext != '' THEN 1 ELSE 0 END AS has_saved_creds
+                               FROM email_accounts
+                               ORDER BY is_default DESC, sort_order ASC, id ASC"""
+                        ).fetchall()
+                    ]
+                    for r in rows:
+                        r["unlocked"] = int(r["id"]) in unlocked_ids
+                        r["has_saved_creds"] = bool(r["has_saved_creds"])
+                    self._send_json({
+                        "provider_presets": EMAIL_PROVIDER_PRESETS,
+                        "accounts": rows,
+                        "telemetry": email_get_ram_telemetry(),
+                    })
+                    return
+
+                if path == "/api/email/accounts":
+                    unlocked_ids = set(email_get_unlocked_account_ids())
+                    rows = [
+                        dict(r)
+                        for r in conn.execute(
+                            """SELECT * FROM email_accounts
+                               ORDER BY is_default DESC, sort_order ASC, id ASC"""
+                        ).fetchall()
+                    ]
+                    for r in rows:
+                        r["unlocked"] = int(r["id"]) in unlocked_ids
+                        r["has_saved_creds"] = bool(r.get("cred_ciphertext"))
+                    self._send_json({"accounts": rows, "provider_presets": EMAIL_PROVIDER_PRESETS})
+                    return
+
+                if path == "/api/email/folders":
+                    aid = _to_int(qs.get("account_id"))
+                    if not aid:
+                        self._send_error("account_id is required", 400)
+                        return
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone()
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    force = qs.get("force", "0") in ("1", "true", "yes")
+                    try:
+                        self._send_json(email_list_folders(dict(row), force=force))
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                    return
+
+                if path == "/api/email/messages":
+                    raw_aid = (qs.get("account_id") or "all").strip()
+                    folder = (qs.get("folder") or "INBOX").strip()
+                    search = (qs.get("search") or "").strip()
+                    fmode = (qs.get("filter") or "all").strip()
+                    lim = max(1, min(100, _to_int(qs.get("limit"), 40) or 40))
+                    off = max(0, _to_int(qs.get("offset"), 0) or 0)
+                    force = qs.get("force", "0") in ("1", "true", "yes")
+                    if raw_aid == "all":
+                        unlocked_ids = set(email_get_unlocked_account_ids())
+                        accs = [
+                            dict(r)
+                            for r in conn.execute(
+                                "SELECT * FROM email_accounts WHERE is_enabled = 1 ORDER BY is_default DESC, sort_order ASC, id ASC"
+                            ).fetchall()
+                            if int(r["id"]) in unlocked_ids
+                        ]
+                        if not accs:
+                            self._send_json({
+                                "ok": True,
+                                "account_id": "all",
+                                "folder": folder,
+                                "total": 0,
+                                "offset": off,
+                                "limit": lim,
+                                "messages": [],
+                                "errors": [],
+                                "latency_ms": 0.0,
+                                "telemetry": email_get_ram_telemetry(),
+                            })
+                            return
+                        merged: list[dict[str, Any]] = []
+                        errors: list[dict[str, Any]] = []
+                        total_all = 0
+                        max_ms = 0.0
+                        for a in accs:
+                            try:
+                                r = email_fetch_messages(a, folder=folder, search=search, filter_mode=fmode, limit=min(50, lim + off), offset=0, force=force)
+                                merged.extend(r.get("messages") or [])
+                                total_all += int(r.get("total") or 0)
+                                max_ms = max(max_ms, float(r.get("latency_ms") or 0.0))
+                            except Exception as exc:
+                                errors.append({"account_id": a["id"], "label": a.get("label") or a.get("email_address"), "error": str(exc)})
+                        merged.sort(key=lambda m: float(m.get("date_ts") or 0.0), reverse=True)
+                        page_slice = merged[off : off + lim]
+                        self._send_json({
+                            "ok": True,
+                            "account_id": "all",
+                            "folder": folder,
+                            "total": total_all,
+                            "offset": off,
+                            "limit": lim,
+                            "messages": page_slice,
+                            "errors": errors,
+                            "latency_ms": round(max_ms, 1),
+                            "telemetry": email_get_ram_telemetry(),
+                        })
+                        return
+                    aid = _to_int(raw_aid)
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        res = email_fetch_messages(dict(row), folder=folder, search=search, filter_mode=fmode, limit=lim, offset=off, force=force)
+                        res["telemetry"] = email_get_ram_telemetry()
+                        self._send_json(res)
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                    return
+
+                if path == "/api/email/message":
+                    aid = _to_int(qs.get("account_id"))
+                    uid = (qs.get("uid") or "").strip()
+                    folder = (qs.get("folder") or "INBOX").strip()
+                    mark_read = qs.get("mark_read", "1") not in ("0", "false", "no")
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        self._send_json(email_fetch_message_detail(dict(row), folder=folder, uid=uid, mark_read=mark_read))
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                    except FileNotFoundError as exc:
+                        self._send_error(str(exc), 404)
+                    return
+
+                if path == "/api/email/attachment":
+                    aid = _to_int(qs.get("account_id"))
+                    uid = (qs.get("uid") or "").strip()
+                    folder = (qs.get("folder") or "INBOX").strip()
+                    part_idx = _to_int(qs.get("part"), 0) or 0
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        fname, ctype, payload = email_fetch_attachment_bytes(dict(row), folder=folder, uid=uid, part_index=part_idx)
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                        return
+                    except FileNotFoundError as exc:
+                        self._send_error(str(exc), 404)
+                        return
+                    safe_name = re.sub(r'[^A-Za-z0-9._ -]+', '_', fname or "attachment").strip() or "attachment"
+                    self.send_response(200)
+                    self.send_header("Content-Type", ctype if "/" in (ctype or "") else "application/octet-stream")
+                    self.send_header("Content-Disposition", f'attachment; filename="{safe_name}"')
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    self.wfile.write(payload)
                     return
 
                 if path == "/api/system/log":
@@ -3389,6 +3591,167 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                # ---------- Zero-Storage Live Mail POST routes ----------
+                if path == "/api/email/accounts":
+                    label = (body.get("label") or "").strip() or (body.get("email_address") or "").strip()
+                    email_addr = (body.get("email_address") or "").strip()
+                    imap_host = (body.get("imap_host") or "").strip()
+                    smtp_host = (body.get("smtp_host") or "").strip()
+                    if not email_addr or not imap_host or not smtp_host:
+                        self._send_error("Email address, IMAP host, and SMTP host are required.")
+                        return
+                    is_def = 1 if body.get("is_default") in (True, 1, "1", "true", "on") else 0
+                    if is_def:
+                        conn.execute("UPDATE email_accounts SET is_default = 0")
+                    enc_mode = str(body.get("cred_enc_mode") or "none").strip()
+                    cur = conn.execute(
+                        """INSERT INTO email_accounts (
+                            label, email_address, display_name, provider,
+                            imap_host, imap_port, imap_tls, smtp_host, smtp_port, smtp_tls,
+                            username, signature, color_hex, is_default, is_enabled,
+                            cred_enc_mode, cred_salt, cred_iters, cred_iv, cred_ciphertext, sort_order
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            label[:80],
+                            email_addr[:160],
+                            str(body.get("display_name") or "").strip()[:100],
+                            str(body.get("provider") or "custom").strip()[:40],
+                            imap_host[:160],
+                            max(1, min(65535, _to_int(body.get("imap_port"), 993) or 993)),
+                            str(body.get("imap_tls") or "ssl").lower()[:16],
+                            smtp_host[:160],
+                            max(1, min(65535, _to_int(body.get("smtp_port"), 465) or 465)),
+                            str(body.get("smtp_tls") or "ssl").lower()[:16],
+                            str(body.get("username") or email_addr).strip()[:160],
+                            str(body.get("signature") or "")[:1000],
+                            str(body.get("color_hex") or "#3b82f6")[:16],
+                            is_def,
+                            0 if body.get("is_enabled") in (False, 0, "0", "false") else 1,
+                            enc_mode if enc_mode in ("passphrase", "none") else "none",
+                            str(body.get("cred_salt") or ""),
+                            _to_int(body.get("cred_iters"), 310000) or 310000,
+                            str(body.get("cred_iv") or ""),
+                            str(body.get("cred_ciphertext") or ""),
+                            _to_int(body.get("sort_order"), 0) or 0,
+                        ),
+                    )
+                    new_id = int(cur.lastrowid)
+                    conn.commit()
+                    sess_pw = body.get("session_password")
+                    if sess_pw is not None and str(sess_pw) != "":
+                        email_set_session_password(new_id, str(sess_pw))
+                    self._send_json({"ok": True, "id": new_id, "unlocked": email_get_session_password(new_id) is not None}, 201)
+                    return
+
+                if path == "/api/email/session/unlock":
+                    creds = body.get("credentials")
+                    unlocked = []
+                    if isinstance(creds, list):
+                        for item in creds:
+                            aid = _to_int(item.get("account_id"))
+                            pw = str(item.get("password") or "")
+                            if aid and pw:
+                                email_set_session_password(aid, pw)
+                                unlocked.append(aid)
+                    else:
+                        aid = _to_int(body.get("account_id"))
+                        pw = str(body.get("password") or "")
+                        if not aid or not pw:
+                            self._send_error("account_id and password are required.")
+                            return
+                        email_set_session_password(aid, pw)
+                        unlocked.append(aid)
+                    self._send_json({"ok": True, "unlocked": unlocked, "telemetry": email_get_ram_telemetry()})
+                    return
+
+                if path == "/api/email/session/lock":
+                    aid = _to_int(body.get("account_id"))
+                    email_clear_session_password(aid)
+                    self._send_json({"ok": True, "telemetry": email_get_ram_telemetry()})
+                    return
+
+                if path == "/api/email/cache/clear":
+                    aid = _to_int(body.get("account_id"))
+                    self._send_json(email_clear_ram_cache(aid))
+                    return
+
+                if path == "/api/email/test":
+                    aid = _to_int(body.get("account_id"))
+                    pw = str(body.get("password") or "")
+                    if aid and not body.get("imap_host"):
+                        row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone()
+                        if not row:
+                            self._send_error("Email account not found", 404)
+                            return
+                        acc = dict(row)
+                        if not pw:
+                            pw = email_get_session_password(aid) or ""
+                    else:
+                        acc = dict(body)
+                    if not pw:
+                        self._send_error("Enter password (or unlock account first) to test connection.", 400)
+                        return
+                    self._send_json(email_test_connection(acc, pw))
+                    return
+
+                if path == "/api/email/folders":
+                    aid = _to_int(body.get("account_id"))
+                    name = (body.get("name") or "").strip()
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        self._send_json(email_create_folder(dict(row), name))
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                    return
+
+                if path == "/api/email/actions":
+                    aid = _to_int(body.get("account_id"))
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    uids = body.get("uids") or []
+                    if not isinstance(uids, list):
+                        uids = [uids]
+                    try:
+                        self._send_json(email_mutate_messages(
+                            dict(row),
+                            str(body.get("folder") or "INBOX"),
+                            uids,
+                            str(body.get("action") or ""),
+                            str(body.get("target_folder") or ""),
+                        ))
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                    return
+
+                if path == "/api/email/send":
+                    aid = _to_int(body.get("account_id"))
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        self._send_json(email_send_email(dict(row), body))
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                    return
+
+                if path == "/api/email/drafts":
+                    aid = _to_int(body.get("account_id"))
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        self._send_json(email_save_draft(dict(row), body))
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                    return
+
             self._send_error("Not found", 404)
         except Exception as exc:
             traceback.print_exc()
@@ -4607,6 +4970,71 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                m_ea = re.fullmatch(r"/api/email/accounts/(\d+)", path)
+                if m_ea:
+                    aid = int(m_ea.group(1))
+                    cur_row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone()
+                    if not cur_row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    cur_d = dict(cur_row)
+                    is_def = 1 if body.get("is_default") in (True, 1, "1", "true", "on") else 0
+                    if is_def:
+                        conn.execute("UPDATE email_accounts SET is_default = 0 WHERE id != ?", (aid,))
+                    if body.get("update_creds") or body.get("cred_ciphertext"):
+                        enc_mode = str(body.get("cred_enc_mode") or "passphrase")
+                        salt = str(body.get("cred_salt") or "")
+                        iters = _to_int(body.get("cred_iters"), 310000) or 310000
+                        iv = str(body.get("cred_iv") or "")
+                        ct = str(body.get("cred_ciphertext") or "")
+                        if enc_mode == "none":
+                            salt, iv, ct = "", "", ""
+                    else:
+                        enc_mode = cur_d.get("cred_enc_mode") or "none"
+                        salt = cur_d.get("cred_salt") or ""
+                        iters = cur_d.get("cred_iters") or 310000
+                        iv = cur_d.get("cred_iv") or ""
+                        ct = cur_d.get("cred_ciphertext") or ""
+                    conn.execute(
+                        """UPDATE email_accounts SET
+                            label=?, email_address=?, display_name=?, provider=?,
+                            imap_host=?, imap_port=?, imap_tls=?, smtp_host=?, smtp_port=?, smtp_tls=?,
+                            username=?, signature=?, color_hex=?, is_default=?, is_enabled=?,
+                            cred_enc_mode=?, cred_salt=?, cred_iters=?, cred_iv=?, cred_ciphertext=?,
+                            sort_order=?, updated_at=datetime('now')
+                           WHERE id=?""",
+                        (
+                            str(body.get("label") or cur_d["label"]).strip()[:80],
+                            str(body.get("email_address") or cur_d["email_address"]).strip()[:160],
+                            str(body.get("display_name") if "display_name" in body else cur_d.get("display_name") or "").strip()[:100],
+                            str(body.get("provider") or cur_d.get("provider") or "custom").strip()[:40],
+                            str(body.get("imap_host") or cur_d["imap_host"]).strip()[:160],
+                            max(1, min(65535, _to_int(body.get("imap_port"), cur_d.get("imap_port") or 993) or 993)),
+                            str(body.get("imap_tls") or cur_d.get("imap_tls") or "ssl").lower()[:16],
+                            str(body.get("smtp_host") or cur_d["smtp_host"]).strip()[:160],
+                            max(1, min(65535, _to_int(body.get("smtp_port"), cur_d.get("smtp_port") or 465) or 465)),
+                            str(body.get("smtp_tls") or cur_d.get("smtp_tls") or "ssl").lower()[:16],
+                            str(body.get("username") or cur_d.get("username") or cur_d["email_address"]).strip()[:160],
+                            str(body.get("signature") if "signature" in body else cur_d.get("signature") or "")[:1000],
+                            str(body.get("color_hex") or cur_d.get("color_hex") or "#3b82f6")[:16],
+                            is_def,
+                            0 if body.get("is_enabled") in (False, 0, "0", "false") else 1,
+                            enc_mode,
+                            salt,
+                            iters,
+                            iv,
+                            ct,
+                            _to_int(body.get("sort_order"), cur_d.get("sort_order") or 0) or 0,
+                            aid,
+                        ),
+                    )
+                    conn.commit()
+                    sess_pw = body.get("session_password")
+                    if sess_pw is not None and str(sess_pw) != "":
+                        email_set_session_password(aid, str(sess_pw))
+                    self._send_json({"ok": True, "id": aid})
+                    return
+
                 m = re.fullmatch(r"/api/holdings/(\d+)", path)
                 if m:
                     hid = int(m.group(1))
@@ -4694,6 +5122,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/rules/(\d+)", "category_rules"),
                     (r"/api/budgets/(\d+)", "budgets"),
                 ]
+                m_eadel = re.fullmatch(r"/api/email/accounts/(\d+)", path)
+                if m_eadel:
+                    aid = int(m_eadel.group(1))
+                    email_clear_session_password(aid)
+                    conn.execute("DELETE FROM email_accounts WHERE id = ?", (aid,))
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m_mlogdel = re.fullmatch(r"/api/medications/logs/(\d+)", path)
                 if m_mlogdel:
                     lid = int(m_mlogdel.group(1))

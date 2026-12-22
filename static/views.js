@@ -1995,6 +1995,7 @@ window.PulseViews = (function () {
   const OPTIONAL_SECTIONS = [
     ["my_day", "My Day at a Glance", "Hub", "Calm daily sheet showing everything due, scheduled & overdue today"],
     ["daily_checkin", "Daily Check-In", "Hub", "Fast end-of-day log for transactions, wellness, habits & reflection"],
+    ["email", "Mail (Zero-Storage)", "Hub", "Live multi-account IMAP/SMTP client — zero emails saved on disk, encrypted passwords only"],
     ["metrics", "Metrics & Trends", "Finance", "Multi-chart analytics, savings rate & spending breakdowns"],
     ["subscriptions", "Subscriptions & Bills", "Finance", "Auto-renewals, recurring bills & automatic account pulls"],
     ["credit", "Credit Monitoring", "Finance", "Manual Equifax / Experian / TransUnion tracking & utilization targets"],
@@ -2128,7 +2129,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "2.5.4")} • Schema v${esc(diag.schema_version || 19)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "2.6.0-alpha")} • Schema v${esc(diag.schema_version || 19)}</span>
           </div>
 
       ${
@@ -2452,7 +2453,7 @@ window.PulseViews = (function () {
             const effSg = [...sgOrder.filter((x) => DEFAULT_SG.includes(x)), ...DEFAULT_SG.filter((x) => !sgOrder.includes(x))];
             const DEFAULT_MAIN_ITEMS = [
               ["complete_overview", "Life Hub Overview"], ["my_day", "My Day"], ["daily_checkin", "Daily Check-In"],
-              ["planner", "Planner"], ["calendar", "Calendar"], ["reminders", "Reminders"], ["overview", "Finance Dashboard"],
+              ["planner", "Planner"], ["calendar", "Calendar"], ["reminders", "Reminders"], ["email", "Mail"], ["overview", "Finance Dashboard"],
               ["metrics", "Metrics & Trends"], ["transactions", "Transactions"], ["subscriptions", "Subscriptions & Bills"],
               ["accounts", "Accounts & Debts"], ["credit", "Credit Monitoring"], ["investments", "IRAs & Stocks"],
               ["k401", "401(k) & Retirement"], ["goals", "Goals"], ["spark", "Walmart Spark"], ["paystubs", "Jobs & Paystubs"],
@@ -3227,14 +3228,14 @@ window.PulseViews = (function () {
             const brs = (g && g.branches) || {};
             const mainB = brs.main || {};
             const betaB = brs.Beta || {};
-            const alphaB = brs["ALPHA-CROSSPLAT"] || {};
+            const alphaB = brs.ALPHA || brs["ALPHA-CROSSPLAT"] || {};
             const commits = (g && g.commits) || [];
             return `
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
               <div class="card-title">🔄 GitHub Sync &amp; Updater <span class="badge badge-neutral" style="font-size:10px">github.com/dylabp/Finance_Manager</span></div>
-              <div class="card-subtitle">Update from GitHub, switch between <strong>main</strong> (stable), <strong>Beta</strong> (unstable) &amp; <strong>ALPHA-CROSSPLAT</strong> (extremely unstable), or backtrack to any commit</div>
+              <div class="card-subtitle">Update from GitHub, switch between <strong>main</strong> (stable), <strong>Beta</strong> (unstable) &amp; <strong>ALPHA</strong> (extremely unstable), or backtrack to any commit</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               <label class="checkbox-row" style="font-size:12px;margin-right:4px" title="Show a pop-up on launch when a newer commit exists on your active branch"><input type="checkbox" id="chk-update-popup" ${settings.update_popup_enabled !== "false" ? "checked" : ""} /> Notify on startup</label>
@@ -3258,7 +3259,7 @@ window.PulseViews = (function () {
                       <div style="display:flex;gap:8px;flex-wrap:wrap">
                         <button type="button" class="btn btn-primary btn-sm" data-git-init="main">🔗 Connect to main (Stable)</button>
                         <button type="button" class="btn btn-ghost btn-sm" style="border-color:rgba(245,185,66,0.5);color:#f5b942" data-git-init="Beta">⚠ Connect to Beta</button>
-                        <button type="button" class="btn btn-ghost btn-sm btn-alpha" data-git-init="ALPHA-CROSSPLAT">☢ Connect to ALPHA-CROSSPLAT</button>
+                        <button type="button" class="btn btn-ghost btn-sm btn-alpha" data-git-init="ALPHA">☢ Connect to ALPHA</button>
                       </div>
                     </div>
                   ` : ""}
@@ -3269,15 +3270,15 @@ window.PulseViews = (function () {
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
                       <button type="button" class="btn btn-primary btn-sm" data-gh-zip="main">⬇ Update main</button>
                       <button type="button" class="btn btn-ghost btn-sm" style="border-color:rgba(245,185,66,0.5);color:#f5b942" data-gh-zip="Beta">⚠ Update Beta</button>
-                      <button type="button" class="btn btn-ghost btn-sm btn-alpha" data-gh-zip="ALPHA-CROSSPLAT">☢ Update ALPHA-CROSSPLAT</button>
+                      <button type="button" class="btn btn-ghost btn-sm btn-alpha" data-gh-zip="ALPHA">☢ Update ALPHA</button>
                     </div>
                   </div>
                 </div>
               `
               : `
-                ${g.is_alpha ? `<div class="vault-security-banner danger" style="margin-top:0;margin-bottom:12px"><span>☢️</span><div><strong>EXTREMELY UNSTABLE: You are on the <code>ALPHA-CROSSPLAT</code> branch (v2.3.A-alpha).</strong> Experimental cross-platform &amp; E2EE sync code lives here and may break unexpectedly. Keep regular backups and switch back to <strong><code>main</code></strong> anytime for the stable release.</div></div>` : ""}
+                ${g.is_alpha ? `<div class="vault-security-banner danger" style="margin-top:0;margin-bottom:12px"><span>☢️</span><div><strong>EXTREMELY UNSTABLE: You are on the <code>${esc(g.branch || "ALPHA")}</code> branch (v2.6.0-alpha).</strong> Experimental Live Mail, cross-platform &amp; E2EE sync code lives here and may break unexpectedly. Keep regular backups and switch back to <strong><code>main</code></strong> anytime for the stable release.</div></div>` : ""}
                 ${g.is_beta ? `<div class="vault-security-banner warn" style="margin-top:0;margin-bottom:12px"><span>⚠️</span><div><strong>You are on the unstable <code>Beta</code> branch.</strong> Features here may change or have bugs. Switch to <strong><code>main</code></strong> anytime for the stable release.</div></div>` : ""}
-                ${g.detached ? `<div class="vault-security-banner warn" style="margin-top:0;margin-bottom:12px"><span>⏪</span><div><strong>Backtracked (Detached HEAD at <code>${esc(g.head_short)}</code>).</strong> You're running an older commit. Click <strong>Return to Latest main</strong>, <strong>Beta</strong>, or <strong>ALPHA-CROSSPLAT</strong> below to jump back up!</div></div>` : ""}
+                ${g.detached ? `<div class="vault-security-banner warn" style="margin-top:0;margin-bottom:12px"><span>⏪</span><div><strong>Backtracked (Detached HEAD at <code>${esc(g.head_short)}</code>).</strong> You're running an older commit. Click <strong>Return to Latest main</strong>, <strong>Beta</strong>, or <strong>ALPHA</strong> below to jump back up!</div></div>` : ""}
                 ${g.dirty ? `<div class="vault-security-banner danger" style="margin-top:0;margin-bottom:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
                   <div style="display:flex;gap:10px;align-items:flex-start;flex:1;min-width:240px">
                     <span>⚠️</span>
@@ -3316,14 +3317,14 @@ window.PulseViews = (function () {
 
                   <div style="background:var(--surface-2);border:1px solid ${g.is_alpha ? "#ef4444" : "rgba(239,68,68,0.28)"};border-radius:11px;padding:12px">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;flex-wrap:wrap">
-                      <strong><code>ALPHA-CROSSPLAT</code> <span class="alpha-pill">EXTREMELY UNSTABLE</span></strong>
+                      <strong><code>ALPHA</code> <span class="alpha-pill">EXTREMELY UNSTABLE</span></strong>
                       ${g.is_alpha ? `<span class="badge badge-red">Current (${esc(g.head_short)})</span>` : ""}
                     </div>
-                    ${alphaB.exists ? `<div class="muted" style="font-size:11.5px;margin-bottom:8px">Latest: <code>${esc(alphaB.tip_short)}</code> — ${esc(alphaB.tip_subject)} (${esc(alphaB.tip_date)})${g.is_alpha ? (alphaB.behind > 0 ? ` • <strong style="color:#f87171">${alphaB.behind} update(s) available!</strong>` : ` • <strong>Up to date</strong>`) : ""}</div>` : `<div class="muted" style="font-size:11.5px;margin-bottom:8px">Experimental cross-platform &amp; E2EE sync branch (v2.3.A).</div>`}
+                    ${alphaB.exists ? `<div class="muted" style="font-size:11.5px;margin-bottom:8px">Latest: <code>${esc(alphaB.tip_short)}</code> — ${esc(alphaB.tip_subject)} (${esc(alphaB.tip_date)})${g.is_alpha ? (alphaB.behind > 0 ? ` • <strong style="color:#f87171">${alphaB.behind} update(s) available!</strong>` : ` • <strong>Up to date</strong>`) : ""}</div>` : `<div class="muted" style="font-size:11.5px;margin-bottom:8px">Experimental Live Mail, cross-platform &amp; E2EE sync branch (v2.6.0-alpha).</div>`}
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
                       ${g.is_alpha
-                        ? `<button type="button" class="btn btn-danger btn-sm" data-git-pull="ALPHA-CROSSPLAT">⬇ Update ALPHA</button>`
-                        : `<button type="button" class="btn btn-ghost btn-sm btn-alpha" data-git-switch="ALPHA-CROSSPLAT">☢ Switch to ALPHA-CROSSPLAT</button>`}
+                        ? `<button type="button" class="btn btn-danger btn-sm" data-git-pull="ALPHA">⬇ Update ALPHA</button>`
+                        : `<button type="button" class="btn btn-ghost btn-sm btn-alpha" data-git-switch="ALPHA">☢ Switch to ALPHA</button>`}
                     </div>
                   </div>
                 </div>
@@ -4088,7 +4089,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.5.4")} (schema v${esc(diag.schema_version || 19)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.6.0-alpha")} (schema v${esc(diag.schema_version || 19)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -4183,7 +4184,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "2.5.4")} • Schema v${esc(diag.schema_version || 19)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "2.6.0-alpha")} • Schema v${esc(diag.schema_version || 19)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -5811,6 +5812,7 @@ window.PulseViews = (function () {
       data.wellness ? ["Wellness", "wellness", "#14b8a6"] : null,
       data.running ? ["Running", "running", "#ff5000"] : null,
       data.disc_golf ? ["Disc Golf", "disc_golf", "#84cc16"] : null,
+      data.email_telemetry && data.email_telemetry.account_count > 0 ? ["Mail", "email", "#0ea5e9"] : null,
     ].filter(Boolean);
 
     return `
@@ -5825,6 +5827,7 @@ window.PulseViews = (function () {
         <div class="hub-quick-actions">
           <button class="btn btn-primary btn-sm" data-nav="daily_checkin">✓ Daily Check-In</button>
           <button class="btn btn-ghost btn-sm" data-nav="my_day">☀ My Day</button>
+          <button class="btn btn-ghost btn-sm" data-nav="email">✉ Mail${data.email_telemetry && data.email_telemetry.total_unread > 0 ? ` (${data.email_telemetry.total_unread})` : ""}</button>
           <button class="btn btn-ghost btn-sm" data-action="add-tx">+ Transaction</button>
           ${data.subscriptions ? `<button class="btn btn-ghost btn-sm" data-action="add-sub">+ Sub / Bill</button>` : ""}
           ${data.assignments ? `<button class="btn btn-ghost btn-sm" data-action="add-assignment">+ Assignment</button>` : ""}
@@ -7746,10 +7749,20 @@ window.PulseViews = (function () {
         </div>
         <div class="hub-quick-actions">
           <button class="btn btn-primary btn-sm" data-nav="daily_checkin">✓ Start Daily Check-In</button>
+          <button class="btn btn-ghost btn-sm" data-nav="email">✉ Mail${data.email_telemetry && data.email_telemetry.total_unread > 0 ? ` (${data.email_telemetry.total_unread})` : ""}</button>
           <button class="btn btn-ghost btn-sm" data-action="add-tx">+ Transaction</button>
           <button class="btn btn-ghost btn-sm" data-nav="calendar">📅 Calendar</button>
         </div>
       </div>
+
+      ${data.email_telemetry && data.email_telemetry.account_count > 0 ? `
+        <div class="mail-privacy-bar" style="margin-bottom:16px">
+          <span>✉ <strong>Mail (Live RAM)</strong>: ${data.email_telemetry.unlocked_count > 0
+            ? `<strong class="${data.email_telemetry.total_unread > 0 ? "pos" : ""}">${data.email_telemetry.total_unread} unread</strong> across ${data.email_telemetry.unlocked_count}/${data.email_telemetry.account_count} unlocked account(s)`
+            : `Locked (${data.email_telemetry.account_count} account(s) configured) — unlock in Mail to check inbox`}</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-nav="email">${data.email_telemetry.unlocked_count > 0 ? "Open Inbox →" : "Unlock Mail →"}</button>
+        </div>
+      ` : ""}
 
       <div class="grid g-4 mb-16">
         <div class="kpi-card"><div class="kpi-label">Items Left Today</div><div class="kpi-value num ${s.overdue_count > 0 ? "neg" : ""}">${s.items_left}</div><div class="kpi-meta">${s.overdue_count} overdue</div></div>
@@ -9465,6 +9478,7 @@ window.PulseViews = (function () {
     { view: "calendar", label: "Calendar", icon: "📅", grad: "linear-gradient(135deg,#ff453a,#d70015)", sec: "calendar" },
     { view: "planner", label: "Planner", icon: "🗓", grad: "linear-gradient(135deg,#10b981,#0284c7)", sec: "planner" },
     { view: "reminders", label: "Reminders", icon: "☑", grad: "linear-gradient(135deg,#0a84ff,#0051c7)", sec: "reminders" },
+    { view: "email", label: "Mail", icon: "✉", grad: "linear-gradient(135deg,#0ea5e9,#2563eb)", sec: "email" },
     { view: "overview", label: "Money", icon: "◈", grad: "linear-gradient(135deg,#22c55e,#15803d)" },
     { view: "transactions", label: "Spending", icon: "⇄", grad: "linear-gradient(135deg,#3b82f6,#1d4ed8)" },
     { view: "subscriptions", label: "Bills", icon: "↻", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)", sec: "subscriptions" },
@@ -9789,6 +9803,7 @@ window.PulseViews = (function () {
     { key: "planner", icon: "🗓", defaultLabel: "Planner", group: "Hub" },
     { key: "calendar", icon: "📅", defaultLabel: "Calendar", group: "Hub" },
     { key: "reminders", icon: "☑", defaultLabel: "Reminders", group: "Hub" },
+    { key: "email", icon: "✉", defaultLabel: "Mail", group: "Hub" },
     { key: "overview", icon: "◈", defaultLabel: "Finance Dashboard", group: "Hub" },
     { key: "metrics", icon: "∿", defaultLabel: "Metrics & Trends", group: "Finance" },
     { key: "transactions", icon: "⇄", defaultLabel: "Transactions", group: "Finance" },
@@ -10117,7 +10132,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "2.5.4";
+    const appVer = meta.app_version || "2.6.0-alpha";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -10226,6 +10241,20 @@ window.PulseViews = (function () {
         actions: [
           `<button type="button" class="btn btn-primary btn-sm" data-help-settings="updates">🔄 Open Updates</button>`,
           `<button type="button" class="btn btn-ghost btn-sm" data-nav="changelog">≡ View Changelog</button>`,
+        ],
+      },
+      {
+        id: "mail",
+        title: "✉ Zero-Storage Live Mail (IMAP/SMTP & App Passwords)",
+        tags: "mail email imap smtp gmail icloud outlook yahoo fastmail proton bridge app password zero storage",
+        steps: [
+          `<strong>Zero Disk Storage Guarantee:</strong> Emails, headers, bodies, and attachments are <strong>never written to SQLite, backups, or disk</strong>. LifeLedger fetches them live over TLS and keeps only a bounded 90-second RAM cache.`,
+          `<strong>Encrypted Credentials Only:</strong> Email account passwords are encrypted client-side with <span class="help-code">AES-256-GCM</span> using your Mail Master Passphrase (or choose <em>Session Only</em> to never save even an encrypted password). Encrypted creds automatically sync double-encrypted when E2EE Cloud Sync is enabled.`,
+          `<strong>App Passwords Required:</strong> Gmail, iCloud, and Yahoo require an <strong>App-Specific Password</strong> (not your regular login password). Outlook personal accounts may restrict basic IMAP/SMTP in favor of OAuth2; Proton Mail works via local <strong>Proton Bridge</strong>.`,
+          `<strong>Hub Tie-Ins:</strong> From any open email, turn it directly into a <strong>Reminder</strong>, <strong>Calendar Appointment</strong>, <strong>Note</strong>, <strong>Assignment</strong>, <strong>Transaction</strong> (auto-fills detected amounts!), or <strong>Subscription</strong>.`,
+        ],
+        actions: [
+          `<button type="button" class="btn btn-primary btn-sm" data-nav="email">✉ Open Mail</button>`,
         ],
       },
       {
@@ -10507,6 +10536,420 @@ window.PulseViews = (function () {
     `;
   }
 
+  /* =====================================================
+   * ZERO-STORAGE LIVE MAIL CLIENT (ALPHA v2.6.0)
+   * ===================================================== */
+  function _mailFmtDate(iso) {
+    if (!iso) return "";
+    try {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return String(iso).slice(0, 16);
+      const now = new Date();
+      if (d.toDateString() === now.toDateString()) {
+        return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      }
+      return d.toLocaleDateString([], { month: "short", day: "numeric" });
+    } catch { return ""; }
+  }
+
+  function _mailFmtSize(bytes) {
+    const b = Number(bytes) || 0;
+    if (b < 1024) return `${b} B`;
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+    return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function _mailSenderName(raw) {
+    const s = String(raw || "").replace(/"/g, "").trim();
+    const m = s.match(/^([^<]+)</);
+    if (m && m[1].trim()) return m[1].trim();
+    return s.replace(/[<>]/g, "") || "Unknown";
+  }
+
+  function _mailFolderIcon(role) {
+    return ({ inbox: "📥", starred: "★", sent: "📤", drafts: "📝", archive: "🗄", spam: "⚠", trash: "🗑", custom: "📁" })[role] || "📁";
+  }
+
+  function _mailBuildSrcDoc(htmlStr, allowRemote) {
+    const cspImg = allowRemote ? "data: https: http:" : "data:";
+    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src ${cspImg}; font-src data:;"><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:13.5px;line-height:1.5;color:#111827;background:#ffffff;margin:14px;word-break:break-word;}img{max-width:100%;height:auto;}a{color:#2563eb;}table{max-width:100%;border-collapse:collapse;}pre{white-space:pre-wrap;}</style></head><body>${htmlStr || ""}</body></html>`;
+  }
+
+  function renderEmail(em, mode, settings) {
+    const accounts = em.accounts || [];
+    const presets = em.providerPresets || {};
+    const tel = em.telemetry || {};
+    const unlockedIds = new Set(tel.unlocked_account_ids || []);
+    const unlockedAccs = accounts.filter((a) => unlockedIds.has(Number(a.id)));
+    const enabledCount = accounts.filter((a) => Number(a.is_enabled) !== 0).length;
+    const savedCredCount = accounts.filter((a) => a.has_saved_creds).length;
+    const pollMins = Number((settings && settings.email_poll_mins) || 0);
+    const activeAccId = em.accountId || "all";
+    const activeFolder = em.folder || "INBOX";
+    const folders = em.foldersByAccount[activeAccId] || [];
+    const msgs = em.messages || [];
+    const selMsg = em.selectedMessage || null;
+    const selectedKeys = em.selectedKeys || new Set();
+    const isSimple = mode === "simple";
+    const isAdv = mode === "advanced" || mode === "analyst";
+    const isAnalyst = mode === "analyst";
+    const totalUnread = Number(tel.total_unread || 0);
+
+    const privacyBar = `
+      <div class="mail-privacy-bar">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <span class="badge badge-green" style="font-size:10px">ZERO DISK STORAGE</span>
+          <span class="muted"><strong>${unlockedAccs.length}/${enabledCount}</strong> unlocked • RAM cache: <strong>${tel.ram_cache_entries || 0}</strong> (${tel.cache_ttl_sec || 90}s TTL) • Auto-poll: <strong>${pollMins > 0 ? `${pollMins}m` : "Off"}</strong></span>
+          <span class="alpha-pill">ALPHA v2.6</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn btn-ghost btn-sm" data-mail-act="clear-cache" title="Wipe all cached headers and messages from RAM">🧹 Clear RAM</button>
+          ${unlockedAccs.length > 0 ? `<button type="button" class="btn btn-ghost btn-sm" data-mail-act="lock-all">🔒 Lock</button>` : ""}
+          ${savedCredCount > 0 && unlockedAccs.length < savedCredCount ? `<button type="button" class="btn btn-primary btn-sm" data-mail-act="unlock-prompt">🔓 Unlock</button>` : ""}
+          <button type="button" class="btn btn-ghost btn-sm" data-mail-act="accounts">⚙ Accounts (${accounts.length})</button>
+          ${unlockedAccs.length > 0 ? `<button type="button" class="btn btn-primary btn-sm" data-mail-act="compose">✉ Compose</button>` : ""}
+        </div>
+      </div>
+    `;
+
+    // No accounts yet -> onboarding setup card
+    if (!accounts.length) {
+      return `
+        ${privacyBar}
+        <div class="card" style="max-width:860px;margin:16px auto;text-align:center;padding:28px 24px">
+          <div style="font-size:42px;margin-bottom:8px">✉</div>
+          <h2 style="font-size:21px;font-weight:800;margin-bottom:6px">Zero-Storage Live Mail Client</h2>
+          <p class="muted" style="max-width:600px;margin:0 auto 18px;font-size:13.5px;line-height:1.55">
+            Connect multiple IMAP/SMTP accounts in one unified inbox. <strong>No emails, bodies, or attachments are ever saved to your database or disk</strong> — only your encrypted account credentials (optional) live in <code>email_accounts</code> so they can sync safely via E2EE Cloud Sync.
+          </p>
+          <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:20px">
+            ${Object.entries(presets).slice(0, 7).map(([, p]) => `<span class="badge badge-neutral">${esc(p.label.split(" / ")[0])}</span>`).join("")}
+          </div>
+          <button type="button" class="btn btn-primary" data-mail-act="add-account">+ Connect Your First Email Account</button>
+          <div class="muted" style="font-size:11.5px;margin-top:14px">
+            Tip: Gmail, iCloud &amp; Yahoo require an <strong>App Password</strong>. Outlook personal accounts may require OAuth2. Proton Mail works with local <strong>Proton Bridge</strong>.
+          </div>
+        </div>
+      `;
+    }
+
+    // Accounts exist but none unlocked -> unlock screen
+    if (!unlockedAccs.length) {
+      return `
+        ${privacyBar}
+        <div class="card" style="max-width:620px;margin:20px auto;padding:26px">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+            <span style="font-size:30px">🔒</span>
+            <div>
+              <h2 style="font-size:18px;font-weight:800">Mail Is Locked</h2>
+              <div class="muted" style="font-size:12.5px">${accounts.length} account(s) configured • Passwords stay encrypted at rest &amp; clear from RAM on exit or Lock.</div>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px">
+            ${accounts.map((a) => `
+              <div class="list-row" style="padding:9px 11px;border:1px solid var(--border-subtle);border-radius:10px">
+                <div style="display:flex;align-items:center;gap:9px;min-width:0">
+                  <span class="mail-acc-dot" style="background:${esc(a.color_hex || "#3b82f6")}"></span>
+                  <div style="min-width:0">
+                    <div class="list-title">${esc(a.label)}</div>
+                    <div class="list-sub">${esc(a.email_address)} • ${esc(a.provider)} • ${a.has_saved_creds ? "Encrypted password saved" : "Session-only (not saved)"}</div>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" data-mail-unlock-one="${a.id}">Unlock</button>
+              </div>
+            `).join("")}
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+            <button type="button" class="btn btn-ghost btn-sm" data-mail-act="accounts">Manage Accounts</button>
+            ${savedCredCount > 0 ? `<button type="button" class="btn btn-primary btn-sm" data-mail-act="unlock-prompt">🔓 Unlock All with Master Passphrase</button>` : `<button type="button" class="btn btn-primary btn-sm" data-mail-act="add-account">+ Add Account</button>`}
+          </div>
+        </div>
+      `;
+    }
+
+    // Analyst Telemetry Strip (computed purely in RAM)
+    let analystHtml = "";
+    if (isAnalyst) {
+      const nowSec = Date.now() / 1000;
+      const unreadLoaded = msgs.filter((m) => !m.seen).length;
+      const unreadRatio = msgs.length ? Math.round((unreadLoaded / msgs.length) * 100) : 0;
+      const under24 = msgs.filter((m) => m.date_ts && nowSec - m.date_ts < 86400).length;
+      const d1to7 = msgs.filter((m) => m.date_ts && nowSec - m.date_ts >= 86400 && nowSec - m.date_ts < 7 * 86400).length;
+      const over7 = msgs.filter((m) => m.date_ts && nowSec - m.date_ts >= 7 * 86400).length;
+      const totalBytes = msgs.reduce((s, m) => s + (Number(m.size_bytes) || 0), 0);
+      const senderCounts = {};
+      msgs.forEach((m) => {
+        const k = _mailSenderName(m.from);
+        senderCounts[k] = (senderCounts[k] || 0) + 1;
+      });
+      const topSenders = Object.entries(senderCounts).sort((a, b) => b[1] - a[1]).slice(0, 4);
+      const perAccTel = tel.unread_by_account || {};
+      analystHtml = `
+        <div class="grid g-4 mb-12">
+          <div class="kpi-card">
+            <div class="kpi-label">RAM Storage / Disk</div>
+            <div class="kpi-value num pos">0 B</div>
+            <div class="kpi-meta">${tel.ram_cache_entries || 0} RAM cache entries • ${tel.cache_ttl_sec || 90}s TTL</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Loaded Unread Ratio</div>
+            <div class="kpi-value num">${unreadRatio}%</div>
+            <div class="kpi-meta">${unreadLoaded}/${msgs.length} in view • ${totalUnread} total inbox unread</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Inbox Aging (Loaded)</div>
+            <div class="kpi-value num" style="font-size:17px">${under24} / ${d1to7} / ${over7}</div>
+            <div class="kpi-meta">&lt;24h / 1–7d / &gt;7d • Fetch ${_mailFmtSize(totalBytes)}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Last Fetch Latency</div>
+            <div class="kpi-value num">${em.lastLatencyMs || 0} ms</div>
+            <div class="kpi-meta">${unlockedAccs.map((a) => {
+              const info = perAccTel[a.id];
+              return info ? `${esc(a.label)}: ${info.latency_ms || 0}ms` : esc(a.label);
+            }).join(" • ")}</div>
+          </div>
+        </div>
+        ${topSenders.length ? `
+          <div class="mail-privacy-bar" style="margin-bottom:12px">
+            <span><strong>Top Senders (in RAM):</strong> ${topSenders.map(([n, c]) => `<span class="badge badge-neutral" style="margin-left:5px">${esc(n)} (${c})</span>`).join("")}</span>
+            <span class="muted">Zero message telemetry persists to disk</span>
+          </div>
+        ` : ""}
+      `;
+    }
+
+    const totalMatched = Number(em.total || 0);
+    const offset = Number(em.offset || 0);
+    const limit = Number(em.limit || 40);
+    const canPrev = offset > 0;
+    const canNext = offset + limit < totalMatched;
+
+    const listRowsHtml = em.loadingList
+      ? `<div class="muted" style="padding:28px;text-align:center">Syncing live headers over TLS…</div>`
+      : !msgs.length
+      ? `<div class="muted" style="padding:28px;text-align:center">No messages matched in <strong>${esc(activeFolder)}</strong>.</div>`
+      : msgs.map((m) => {
+          const mk = `${m.account_id}:${m.folder}:${m.uid}`;
+          const isSel = selMsg && selMsg.account_id === m.account_id && selMsg.folder === m.folder && selMsg.uid === m.uid;
+          return `
+            <div class="mail-msg-row ${m.seen ? "" : "unread"} ${isSel ? "selected" : ""}" data-mail-open="${esc(mk)}">
+              ${isAdv ? `<input type="checkbox" class="mail-row-cb" data-mail-sel="${esc(mk)}" ${selectedKeys.has(mk) ? "checked" : ""} style="margin-top:3px;flex-shrink:0;accent-color:var(--green)" />` : ""}
+              <button type="button" class="mail-star-btn ${m.flagged ? "on" : ""}" data-mail-star="${esc(mk)}|${m.flagged ? "0" : "1"}" title="Star / unstar">${m.flagged ? "★" : "☆"}</button>
+              <div class="mail-msg-main">
+                <div class="mail-msg-top">
+                  <span class="mail-msg-from">${esc(_mailSenderName(m.from))}</span>
+                  <span class="mail-msg-date">${esc(_mailFmtDate(m.date))}</span>
+                </div>
+                <div class="mail-msg-subj">${esc(m.subject || "(No subject)")}</div>
+                <div class="mail-msg-meta">
+                  ${activeAccId === "all" ? `<span class="mail-acc-dot" style="background:${esc(m.account_color || "#3b82f6")};width:7px;height:7px"></span><span>${esc(m.account_label || "")}</span>` : ""}
+                  ${m.answered ? `<span class="badge badge-neutral" style="font-size:9px;padding:0 4px">Replied</span>` : ""}
+                  ${isAdv && m.size_bytes ? `<span>${esc(_mailFmtSize(m.size_bytes))}</span>` : ""}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+    // Reader Pane
+    let readerHtml = "";
+    if (em.loadingMsg) {
+      readerHtml = `<div class="muted" style="padding:40px;text-align:center">Fetching message live from server…</div>`;
+    } else if (!selMsg) {
+      readerHtml = `
+        <div class="muted" style="padding:48px 24px;text-align:center;margin:auto">
+          <div style="font-size:32px;margin-bottom:8px">📭</div>
+          <div style="font-weight:700;margin-bottom:4px">Select an email to read</div>
+          <div style="font-size:12px">Opened messages are fetched live over TLS, sanitized, and displayed in a sandboxed frame.</div>
+        </div>
+      `;
+    } else {
+      const hasHtml = Boolean(selMsg.body_html);
+      const showHtml = hasHtml && em.renderMode !== "plain";
+      const hints = selMsg.hints || {};
+      const atts = selMsg.attachments || [];
+      readerHtml = `
+        <div class="mail-pane-head" style="flex-wrap:wrap">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            ${isSimple ? `<button type="button" class="btn btn-ghost btn-sm" data-mail-act="close-msg">← Back</button>` : ""}
+            <button type="button" class="btn btn-primary btn-sm" data-mail-act="reply">↩ Reply</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-mail-act="reply-all">↩↩ All</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-mail-act="forward">↪ Forward</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" data-mail-msg-act="toggle-read">${selMsg.seen ? "Mark Unread" : "Mark Read"}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-mail-msg-act="${selMsg.flagged ? "unstar" : "star"}">${selMsg.flagged ? "★ Starred" : "☆ Star"}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-mail-msg-act="archive">🗄 Archive</button>
+            <button type="button" class="btn btn-danger btn-sm" data-mail-msg-act="trash">🗑 Trash</button>
+          </div>
+        </div>
+        <div class="mail-reader-body">
+          <div>
+            <h3 style="font-size:18px;font-weight:800;line-height:1.3;margin-bottom:6px">${esc(selMsg.subject || "(No subject)")}</h3>
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:12.5px">
+              <div><strong>From:</strong> ${esc(selMsg.from || "")}</div>
+              <div class="muted">${esc(selMsg.date ? (Number.isNaN(new Date(selMsg.date).getTime()) ? selMsg.date : new Date(selMsg.date).toLocaleString([], { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })) : "")} • ${selMsg.latency_ms || 0} ms</div>
+            </div>
+            <div class="muted" style="font-size:12px;margin-top:2px"><strong>To:</strong> ${esc(selMsg.to || "")}${selMsg.cc ? ` • <strong>Cc:</strong> ${esc(selMsg.cc)}` : ""} • <span class="badge badge-neutral" style="font-size:9.5px">${esc(selMsg.account_label || "")}</span></div>
+          </div>
+
+          <div class="mail-hub-bar">
+            <span class="muted" style="font-size:11px;font-weight:700;margin-right:3px">Send to Hub:</span>
+            <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 8px;font-size:11.5px" data-mail-hub="reminder">☑ Reminder</button>
+            <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 8px;font-size:11.5px" data-mail-hub="calendar">📅 Calendar</button>
+            <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 8px;font-size:11.5px" data-mail-hub="note">✎ Note</button>
+            <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 8px;font-size:11.5px" data-mail-hub="assignment">📝 Assignment</button>
+            <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 8px;font-size:11.5px" data-mail-hub="tx">⇄ Transaction${hints.amount ? ` (${money(hints.amount)})` : ""}</button>
+            <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 8px;font-size:11.5px" data-mail-hub="sub">↻ Track Sub</button>
+          </div>
+
+          ${atts.length ? `
+            <div class="mail-att-list">
+              ${atts.map((at) => `<a class="mail-att-chip" href="/api/email/attachment?account_id=${encodeURIComponent(selMsg.account_id)}&folder=${encodeURIComponent(selMsg.folder)}&uid=${encodeURIComponent(selMsg.uid)}&part=${encodeURIComponent(at.index)}" download="${esc(at.filename)}">📎 <strong>${esc(at.filename)}</strong> <span class="muted">(${esc(_mailFmtSize(at.size_bytes))})</span></a>`).join("")}
+            </div>
+          ` : ""}
+
+          ${hasHtml ? `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11.5px">
+              <div style="display:flex;gap:6px">
+                <button type="button" class="btn btn-sm ${showHtml ? "btn-primary" : "btn-ghost"}" style="padding:3px 9px;font-size:11px" data-mail-view="html">HTML (Sandboxed)</button>
+                <button type="button" class="btn btn-sm ${!showHtml ? "btn-primary" : "btn-ghost"}" style="padding:3px 9px;font-size:11px" data-mail-view="plain">Plain Text</button>
+              </div>
+              ${showHtml ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-mail-act="toggle-remote-img">${em.allowRemoteImages ? "🛡 Hide Remote Images" : "🖼 Load Remote Images"}</button>` : ""}
+            </div>
+          ` : ""}
+
+          ${showHtml
+            ? `<iframe class="mail-reader-frame" sandbox="" referrerpolicy="no-referrer" srcdoc="${esc(_mailBuildSrcDoc(selMsg.body_html, em.allowRemoteImages))}"></iframe>`
+            : `<pre class="mail-plain-body">${esc(selMsg.body_text || "(Empty message)")}</pre>`}
+
+          ${isAdv && (selMsg.headers || []).length ? `
+            <details style="margin-top:4px;font-size:11.5px">
+              <summary class="muted" style="cursor:pointer;font-weight:700">Raw Message Headers (${selMsg.headers.length})</summary>
+              <div style="margin-top:6px;padding:8px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border-subtle);max-height:200px;overflow:auto;font-family:var(--mono);font-size:10.5px">
+                ${selMsg.headers.map((h) => `<div><strong>${esc(h.name)}:</strong> ${esc(h.value)}</div>`).join("")}
+              </div>
+            </details>
+          ` : ""}
+        </div>
+      `;
+    }
+
+    const errorsBanner = (em.errors || []).length
+      ? `<div class="vault-security-banner warn" style="margin-bottom:10px"><span>⚠</span><div>${em.errors.map((er) => `<strong>${esc(er.label)}:</strong> ${esc(er.error)}`).join(" • ")}</div></div>`
+      : "";
+
+    const toolbarHtml = `
+      <div class="mail-topbar">
+        <div class="mail-toolbar" style="flex:1;min-width:240px">
+          <input type="search" id="mail-search-input" value="${esc(em.search || "")}" placeholder="Search subject, sender, or body (live IMAP)…" style="flex:1;min-width:190px;max-width:360px" />
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-mail-search">Search</button>
+          <div class="subtab-bar" style="margin:0">
+            ${[["all", "All"], ["unread", "Unread"], ["starred", "Starred"]].map(([k, l]) => `<button type="button" class="subtab-btn ${(em.filter || "all") === k ? "active" : ""}" data-mail-filter="${k}">${l}</button>`).join("")}
+          </div>
+        </div>
+        <div class="mail-toolbar">
+          ${isAdv ? `<label class="checkbox-row" style="font-size:11.5px" title="When off, opening a message peeks without marking it read"><input type="checkbox" id="chk-mail-markread" ${em.markReadOnOpen !== false ? "checked" : ""} /> Mark read on open</label>` : ""}
+          <button type="button" class="btn btn-ghost btn-sm" data-mail-act="refresh">↻ Refresh</button>
+        </div>
+      </div>
+    `;
+
+    // Simple mode: clean single-column list OR full reader
+    if (isSimple) {
+      return `
+        ${privacyBar}
+        ${errorsBanner}
+        ${selMsg
+          ? `<div class="mail-pane" style="min-height:520px">${readerHtml}</div>`
+          : `
+            ${toolbarHtml}
+            <div class="mail-pane">
+              <div class="mail-pane-head">
+                <span>Inbox ${totalUnread ? `<span class="badge badge-blue">${totalUnread} unread</span>` : ""}</span>
+                <span class="muted">${totalMatched} message(s)</span>
+              </div>
+              <div class="mail-list-body">${listRowsHtml}</div>
+              <div class="mail-pager">
+                <button type="button" class="btn btn-ghost btn-sm" data-mail-page="-1" ${canPrev ? "" : "disabled"}>← Newer</button>
+                <span class="muted">${totalMatched ? `${offset + 1}–${Math.min(offset + msgs.length, totalMatched)} of ${totalMatched}` : "0"}</span>
+                <button type="button" class="btn btn-ghost btn-sm" data-mail-page="1" ${canNext ? "" : "disabled"}>Older →</button>
+              </div>
+            </div>
+          `}
+      `;
+    }
+
+    return `
+      ${privacyBar}
+      ${analystHtml}
+      ${errorsBanner}
+      ${toolbarHtml}
+      <div class="mail-shell">
+        <div class="mail-pane mail-folders">
+          <div class="mail-pane-head">
+            <span>Accounts &amp; Folders</span>
+            ${isAdv && activeAccId !== "all" ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:11px" data-mail-act="new-folder" title="Create folder">+</button>` : ""}
+          </div>
+          <div class="mail-folders-body">
+            <button type="button" class="mail-acc-chip ${activeAccId === "all" ? "active" : ""}" data-mail-acc="all">
+              <span>🌐</span><span style="flex:1">Unified Inbox</span>
+              ${totalUnread > 0 ? `<span class="badge badge-blue" style="font-size:9.5px;padding:1px 5px">${totalUnread}</span>` : ""}
+            </button>
+            <div class="muted" style="font-size:10px;text-transform:uppercase;letter-spacing:0.06em;padding:8px 8px 3px">Connected</div>
+            ${accounts.map((a) => {
+              const isUn = unlockedIds.has(Number(a.id));
+              const uCnt = (tel.unread_by_account && tel.unread_by_account[a.id] && tel.unread_by_account[a.id].unread) || 0;
+              return `<button type="button" class="mail-acc-chip ${String(activeAccId) === String(a.id) ? "active" : ""}" data-mail-acc="${a.id}">
+                <span class="mail-acc-dot" style="background:${esc(a.color_hex || "#3b82f6")}"></span>
+                <span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.label)}</span>
+                ${!isUn ? `<span title="Locked">🔒</span>` : uCnt > 0 ? `<span class="badge badge-neutral" style="font-size:9.5px;padding:1px 5px">${uCnt}</span>` : ""}
+              </button>`;
+            }).join("")}
+            ${activeAccId !== "all" && folders.length ? `
+              <div class="muted" style="font-size:10px;text-transform:uppercase;letter-spacing:0.06em;padding:10px 8px 3px">Folders</div>
+              ${folders.map((f) => `
+                <button type="button" class="mail-folder-btn ${activeFolder === f.name ? "active" : ""}" data-mail-folder="${esc(f.name)}">
+                  <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${_mailFolderIcon(f.role)} ${esc(f.name)}</span>
+                  ${f.unread > 0 ? `<span class="badge badge-blue" style="font-size:9.5px;padding:1px 5px">${f.unread}</span>` : ""}
+                </button>
+              `).join("")}
+            ` : ""}
+          </div>
+        </div>
+
+        <div class="mail-pane mail-list">
+          <div class="mail-pane-head">
+            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${activeAccId === "all" ? "Unified Inbox" : esc(activeFolder)}</span>
+            <span class="muted">${totalMatched} msg</span>
+          </div>
+          ${isAdv && selectedKeys.size > 0 ? `
+            <div class="mail-bulk-bar">
+              <strong>${selectedKeys.size} sel</strong>
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:10.5px" data-mail-bulk="mark_read">Read</button>
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:10.5px" data-mail-bulk="mark_unread">Unread</button>
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:10.5px" data-mail-bulk="star">★</button>
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:10.5px" data-mail-bulk="archive">Archive</button>
+              <button type="button" class="btn btn-danger btn-sm" style="padding:2px 6px;font-size:10.5px" data-mail-bulk="trash">Trash</button>
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:10.5px" data-mail-bulk="clear">✕</button>
+            </div>
+          ` : ""}
+          <div class="mail-list-body">${listRowsHtml}</div>
+          <div class="mail-pager">
+            <button type="button" class="btn btn-ghost btn-sm" data-mail-page="-1" ${canPrev ? "" : "disabled"}>← Newer</button>
+            <span class="muted">${totalMatched ? `${offset + 1}–${Math.min(offset + msgs.length, totalMatched)} of ${totalMatched}` : "0"}</span>
+            <button type="button" class="btn btn-ghost btn-sm" data-mail-page="1" ${canNext ? "" : "disabled"}>Older →</button>
+          </div>
+        </div>
+
+        <div class="mail-pane mail-reader">
+          ${readerHtml}
+        </div>
+      </div>
+    `;
+  }
+
   return {
     BUILTIN_ICONS,
     SIDEBAR_ITEMS_META,
@@ -10552,6 +10995,7 @@ window.PulseViews = (function () {
     renderPasswords,
     renderVaultSecurityFooter,
     renderReminders,
+    renderEmail,
     renderTaxCenter,
     money,
     pct,

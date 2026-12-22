@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "2.5.4"
+APP_VERSION = "2.6.0-alpha"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -174,6 +174,9 @@ DEFAULT_SETTINGS = {
     "k401_tax_bracket": "22",
     "k401_paychecks_per_year": "26",
     "date_format": "YYYY-MM-DD",
+    "email_poll_mins": "0",
+    "email_notif_enabled": "false",
+    "email_default_block_images": "true",
     "disabled_sections": "",
     "is_demo_active": "false",
     "has_started_fresh": "false",
@@ -1234,6 +1237,35 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
 
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS email_accounts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                label TEXT NOT NULL,
+                email_address TEXT NOT NULL,
+                display_name TEXT DEFAULT '',
+                provider TEXT NOT NULL DEFAULT 'gmail',
+                imap_host TEXT NOT NULL,
+                imap_port INTEGER NOT NULL DEFAULT 993,
+                imap_tls TEXT NOT NULL DEFAULT 'ssl',
+                smtp_host TEXT NOT NULL,
+                smtp_port INTEGER NOT NULL DEFAULT 465,
+                smtp_tls TEXT NOT NULL DEFAULT 'ssl',
+                username TEXT NOT NULL,
+                signature TEXT DEFAULT '',
+                color_hex TEXT DEFAULT '#3b82f6',
+                is_default INTEGER NOT NULL DEFAULT 0,
+                is_enabled INTEGER NOT NULL DEFAULT 1,
+                cred_enc_mode TEXT DEFAULT 'none',
+                cred_salt TEXT DEFAULT '',
+                cred_iters INTEGER DEFAULT 310000,
+                cred_iv TEXT DEFAULT '',
+                cred_ciphertext TEXT DEFAULT '',
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute(
@@ -1371,6 +1403,7 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "vehicles",
             "notes",
             "note_folders",
+            "email_accounts",
             "school_courses",
             "school_aid",
             "school_items",
@@ -1414,6 +1447,7 @@ BACKUP_TABLES = [
     "school_courses",
     "note_folders",
     "notes",
+    "email_accounts",
     "vehicles",
     "vehicle_odometer_logs",
     "vehicle_maintenance",

@@ -21,7 +21,8 @@ from .updater import apply_update_zip_bytes
 REPO_DISPLAY = "github.com/dylabp/Finance_Manager"
 REPO_HTTPS = "https://github.com/dylabp/Finance_Manager.git"
 REPO_ZIP_URL = "https://codeload.github.com/dylabp/Finance_Manager/zip/refs/heads/{branch}"
-ALLOWED_BRANCHES = ("main", "Beta", "ALPHA-CROSSPLAT")
+ALLOWED_BRANCHES = ("main", "Beta", "ALPHA")
+LEGACY_BRANCH_ALIASES = ("ALPHA-CROSSPLAT",)
 SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 
 
@@ -146,6 +147,13 @@ def get_git_status(fetch: bool = False, limit: int = 35) -> dict[str, Any]:
     for br in ALLOWED_BRANCHES:
         ref = f"origin/{br}"
         tip = _git(["rev-parse", "--short", ref])
+        if tip.returncode != 0 and br == "ALPHA":
+            for old_br in LEGACY_BRANCH_ALIASES:
+                alt = _git(["rev-parse", "--short", f"origin/{old_br}"])
+                if alt.returncode == 0:
+                    tip = alt
+                    ref = f"origin/{old_br}"
+                    break
         if tip.returncode == 0:
             ab = _git(["rev-list", "--left-right", "--count", f"HEAD...{ref}"])
             ahead = behind = 0
@@ -198,7 +206,7 @@ def get_git_status(fetch: bool = False, limit: int = 35) -> dict[str, Any]:
         "fetch_error": fetch_error,
         "branch": cur_branch,
         "is_beta": cur_branch.lower() == "beta",
-        "is_alpha": cur_branch == "ALPHA-CROSSPLAT",
+        "is_alpha": cur_branch in ("ALPHA", "ALPHA-CROSSPLAT"),
         "detached": detached,
         "head_sha": head_sha,
         "head_short": head_short,
@@ -228,12 +236,12 @@ def reset_local_code() -> dict[str, Any]:
 
 def switch_branch(branch: str, allow_beta: bool = False, allow_alpha: bool = False, force_clean: bool = False) -> dict[str, Any]:
     br = (branch or "").strip()
-    if br not in ALLOWED_BRANCHES:
-        raise ValueError(f"Unsupported branch '{br}'. Choose 'main', 'Beta', or 'ALPHA-CROSSPLAT'.")
+    if br not in ALLOWED_BRANCHES and br not in LEGACY_BRANCH_ALIASES:
+        raise ValueError(f"Unsupported branch '{br}'. Choose 'main', 'Beta', or 'ALPHA'.")
     if br == "Beta" and not allow_beta:
         raise ValueError("Confirmation required to switch to the unstable Beta branch.")
-    if br == "ALPHA-CROSSPLAT" and not allow_alpha:
-        raise ValueError("Confirmation required to switch to the EXTREMELY UNSTABLE ALPHA-CROSSPLAT branch.")
+    if br in ("ALPHA", "ALPHA-CROSSPLAT") and not allow_alpha:
+        raise ValueError("Confirmation required to switch to the EXTREMELY UNSTABLE ALPHA branch.")
     if not shutil.which("git") or not _is_git_repo():
         raise RuntimeError("Git repository is not available in this folder.")
 
@@ -276,7 +284,7 @@ def pull_latest(branch: str | None = None, force_clean: bool = False) -> dict[st
     if not target:
         cur = (_git(["symbolic-ref", "--short", "-q", "HEAD"]).stdout or "").strip()
         target = cur if cur in ALLOWED_BRANCHES else "main"
-    if target not in ALLOWED_BRANCHES:
+    if target not in ALLOWED_BRANCHES and target not in LEGACY_BRANCH_ALIASES:
         raise ValueError(f"Unsupported branch '{target}'.")
 
     backup_file = _safe_backup("pre-update")
@@ -345,12 +353,12 @@ def _ensure_local_excludes() -> None:
 def init_git_repo(branch: str = "main", allow_beta: bool = False, allow_alpha: bool = False) -> dict[str, Any]:
     """Convert an unzipped LifeLedger folder into a connected GitHub repo without touching data/."""
     br = (branch or "main").strip()
-    if br not in ALLOWED_BRANCHES:
-        raise ValueError(f"Unsupported branch '{br}'. Choose 'main', 'Beta', or 'ALPHA-CROSSPLAT'.")
+    if br not in ALLOWED_BRANCHES and br not in LEGACY_BRANCH_ALIASES:
+        raise ValueError(f"Unsupported branch '{br}'. Choose 'main', 'Beta', or 'ALPHA'.")
     if br == "Beta" and not allow_beta:
         raise ValueError("Confirmation required to connect to the unstable Beta branch.")
-    if br == "ALPHA-CROSSPLAT" and not allow_alpha:
-        raise ValueError("Confirmation required to connect to the EXTREMELY UNSTABLE ALPHA-CROSSPLAT branch.")
+    if br in ("ALPHA", "ALPHA-CROSSPLAT") and not allow_alpha:
+        raise ValueError("Confirmation required to connect to the EXTREMELY UNSTABLE ALPHA branch.")
     if not shutil.which("git"):
         raise RuntimeError("Git CLI is not installed on this system. Use Direct Cloud Update below instead.")
 
@@ -392,12 +400,12 @@ def init_git_repo(branch: str = "main", allow_beta: bool = False, allow_alpha: b
 def sync_from_github_zip(branch: str = "main", allow_beta: bool = False, allow_alpha: bool = False) -> dict[str, Any]:
     """Download the latest GitHub branch archive directly and apply it safely (no git CLI required)."""
     br = (branch or "main").strip()
-    if br not in ALLOWED_BRANCHES:
-        raise ValueError(f"Unsupported branch '{br}'. Choose 'main', 'Beta', or 'ALPHA-CROSSPLAT'.")
+    if br not in ALLOWED_BRANCHES and br not in LEGACY_BRANCH_ALIASES:
+        raise ValueError(f"Unsupported branch '{br}'. Choose 'main', 'Beta', or 'ALPHA'.")
     if br == "Beta" and not allow_beta:
         raise ValueError("Confirmation required to update from the unstable Beta branch.")
-    if br == "ALPHA-CROSSPLAT" and not allow_alpha:
-        raise ValueError("Confirmation required to update from the EXTREMELY UNSTABLE ALPHA-CROSSPLAT branch.")
+    if br in ("ALPHA", "ALPHA-CROSSPLAT") and not allow_alpha:
+        raise ValueError("Confirmation required to update from the EXTREMELY UNSTABLE ALPHA branch.")
 
     url = REPO_ZIP_URL.format(branch=br)
     backup_file = _safe_backup(f"pre-ghzip-{br.lower()}")
