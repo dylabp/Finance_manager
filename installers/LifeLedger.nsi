@@ -73,9 +73,9 @@ Section "LifeLedger" SecMain
   ; Start Menu & Desktop shortcuts (minimized console window)
   CreateDirectory "$SMPROGRAMS\LifeLedger"
   SetOutPath "$INSTDIR"
-  CreateShortCut "$SMPROGRAMS\LifeLedger\LifeLedger.lnk" "$INSTDIR\run.bat" "" "" 0 SW_SHOWMINNOACTIVE "" "LifeLedger Personal Life Hub"
+  CreateShortCut "$SMPROGRAMS\LifeLedger\LifeLedger.lnk" "$INSTDIR\run.bat" "" "" 0 SW_SHOWMINIMIZED "" "LifeLedger Personal Life Hub"
   CreateShortCut "$SMPROGRAMS\LifeLedger\Uninstall LifeLedger.lnk" "$INSTDIR\Uninstall.exe"
-  CreateShortCut "$DESKTOP\LifeLedger.lnk" "$INSTDIR\run.bat" "" "" 0 SW_SHOWMINNOACTIVE "" "LifeLedger Personal Life Hub"
+  CreateShortCut "$DESKTOP\LifeLedger.lnk" "$INSTDIR\run.bat" "" "" 0 SW_SHOWMINIMIZED "" "LifeLedger Personal Life Hub"
 
   ; Gentle Python check
   nsExec::ExecToStack 'cmd /c where py >nul 2>&1 || where python >nul 2>&1'
