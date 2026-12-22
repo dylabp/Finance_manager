@@ -54,18 +54,23 @@ jobs:
         run: choco install nsis -y
 
       - name: Build LifeLedger-Setup.exe
-        shell: cmd
+        shell: pwsh
         run: |
-          if not exist dist mkdir dist
-          set "VER=${{ github.ref_name }}"
-          if "%VER:~0,1%"=="v" (
-            set "VER=%VER:~1%"
-          ) else (
-            for /f "tokens=2 delims==" %%A in ('findstr /B "APP_VERSION" backend\db.py') do set "RAWVER=%%~A"
-            set "VER=%RAWVER: =%"
-            set "VER=%VER:"=%"
-          )
-          "C:\Program Files (x86)\NSIS\makensis.exe" /DAPP_VERSION=%VER% installers\LifeLedger.nsi
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $ref = "${{ github.ref_name }}"
+          if ($ref -match "^v(.+)$") {
+            $ver = $Matches[1]
+          } else {
+            $line = Select-String -Path "backend\db.py" -Pattern '^APP_VERSION\s*=\s*"([^"]+)"' | Select-Object -First 1
+            $ver = if ($line) { $line.Matches[0].Groups[1].Value } else { "2.1.2" }
+          }
+          Write-Host "Building LifeLedger-Setup.exe for version $ver"
+          $makensis = (Get-Command makensis -ErrorAction SilentlyContinue).Source
+          if (-not $makensis) { $makensis = "C:\Program Files (x86)\NSIS\makensis.exe" }
+          if (-not (Test-Path $makensis)) { throw "makensis.exe not found at $makensis" }
+          & $makensis "/DAPP_VERSION=$ver" "installers\LifeLedger.nsi"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item "dist\LifeLedger-Setup.exe" | Select-Object FullName, Length
 
       - uses: actions/upload-artifact@v4
         with:
