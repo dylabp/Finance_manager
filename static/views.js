@@ -2087,6 +2087,18 @@ window.PulseViews = (function () {
     let activeGroupLabel = "Settings";
     let activeTabLabel = tab;
     let activeTabIcon = "⚙";
+    let _sgOrder = [];
+    try { _sgOrder = JSON.parse((settings && settings.settings_group_order_json) || "[]") || []; } catch { _sgOrder = []; }
+    if (Array.isArray(_sgOrder) && _sgOrder.length) {
+      SETTINGS_GROUPS.sort((a, b) => {
+        const ia = _sgOrder.indexOf(a.label);
+        const ib = _sgOrder.indexOf(b.label);
+        if (ia === -1 && ib === -1) return 0;
+        if (ia === -1) return 1;
+        if (ib === -1) return -1;
+        return ia - ib;
+      });
+    }
     SETTINGS_GROUPS.forEach((grp) => {
       grp.items.forEach(([id, ico, lbl]) => {
         if (id === tab) { activeGroupLabel = grp.label; activeTabLabel = lbl; activeTabIcon = ico; }
@@ -2116,7 +2128,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "2.3.B-alpha")} • Schema v${esc(diag.schema_version || 19)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "2.5.0-alpha")} • Schema v${esc(diag.schema_version || 19)}</span>
           </div>
 
       ${
@@ -2330,6 +2342,21 @@ window.PulseViews = (function () {
               ["ui_show_simple_greeting", "Show Greeting Header on Simple Mode Home Grid"],
             ];
             return `
+        <div class="card mb-16" style="border-left:4px solid var(--blue)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">📦 Starter Category &amp; Auto-Rule Packs</div>
+              <div class="card-subtitle">Quickly load expanded merchant rules (Walmart, Amazon, Spark, 401(k), Pay-in-4, school, insurance &amp; more) without deleting your existing categories</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" data-cat-pack="clean">Clean Slate (4 cats)</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-cat-pack="basic">Basic (17 cats • ~38 rules)</button>
+            <button type="button" class="btn btn-primary btn-sm" data-cat-pack="advanced">Advanced (32 cats • ~105 rules)</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-cat-pack="max">Max Power (56 cats • ~190 rules)</button>
+          </div>
+        </div>
+
         <div class="card mb-16" style="border-left:4px solid var(--green)">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
@@ -2417,8 +2444,69 @@ window.PulseViews = (function () {
           ? (() => {
             let sbMap = {};
             try { sbMap = JSON.parse(settings.sidebar_custom_json || "{}") || {}; } catch { sbMap = {}; }
+            let sbOrder = {};
+            try { sbOrder = JSON.parse(settings.sidebar_order_json || "{}") || {}; } catch { sbOrder = {}; }
+            let sgOrder = [];
+            try { sgOrder = JSON.parse(settings.settings_group_order_json || "[]") || []; } catch { sgOrder = []; }
+            const DEFAULT_SG = ["Appearance", "Workspace", "Finance & Tools", "Security & Data", "System"];
+            const effSg = [...sgOrder.filter((x) => DEFAULT_SG.includes(x)), ...DEFAULT_SG.filter((x) => !sgOrder.includes(x))];
+            const DEFAULT_MAIN_ITEMS = [
+              ["complete_overview", "Life Hub Overview"], ["my_day", "My Day"], ["daily_checkin", "Daily Check-In"],
+              ["planner", "Planner"], ["calendar", "Calendar"], ["reminders", "Reminders"], ["overview", "Finance Dashboard"],
+              ["metrics", "Metrics & Trends"], ["transactions", "Transactions"], ["subscriptions", "Subscriptions & Bills"],
+              ["accounts", "Accounts & Debts"], ["credit", "Credit Monitoring"], ["investments", "IRAs & Stocks"],
+              ["k401", "401(k) & Retirement"], ["goals", "Goals"], ["spark", "Walmart Spark"], ["paystubs", "Jobs & Paystubs"],
+              ["work_schedule", "Work Schedule"], ["school", "School & Semesters"], ["assignments", "Assignments"],
+              ["vehicles", "Vehicles"], ["schedule", "Schedule & Upkeep"], ["notes", "Notes"],
+              ["safe_vault", "Safe & Vault"], ["passwords", "Passwords"], ["medications", "Medications"],
+            ];
+            const itemOrderArr = Array.isArray(sbOrder.items) ? sbOrder.items : [];
+            const sortedMainItems = [
+              ...itemOrderArr.map((k) => DEFAULT_MAIN_ITEMS.find((x) => x[0] === k)).filter(Boolean),
+              ...DEFAULT_MAIN_ITEMS.filter((x) => !itemOrderArr.includes(x[0])),
+            ];
             const SWATCHES = ["#00c805", "#0a84ff", "#a78bfa", "#ff5000", "#f5b942", "#ec4899", "#14b8a6", "#64748b"];
             return `
+        <div class="card mb-16" style="border-left:4px solid var(--blue)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">↕ Reorder Menus (Main Sidebar &amp; Settings)</div>
+              <div class="card-subtitle">Safely move items up or down within their groups — never hides or breaks navigation links or tree menus</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-order-reset">↺ Reset All Order</button>
+          </div>
+          <div class="grid g-2">
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:12px">
+              <div style="font-size:12px;font-weight:700;margin-bottom:8px">Settings Sidebar Groups</div>
+              <div id="sg-order-list" style="display:flex;flex-direction:column;gap:5px">
+                ${effSg.map((g, i) => `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--border-subtle)" data-sg-key="${esc(g)}">
+                    <span style="font-size:12.5px;font-weight:600">${esc(g)}</span>
+                    <div style="display:flex;gap:4px">
+                      <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px" data-sg-move="${i}|-1" ${i === 0 ? "disabled" : ""}>▲</button>
+                      <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px" data-sg-move="${i}|1" ${i === effSg.length - 1 ? "disabled" : ""}>▼</button>
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:12px">
+              <div style="font-size:12px;font-weight:700;margin-bottom:8px">Main Sidebar Items Order (within each group)</div>
+              <div id="sb-order-list" style="display:flex;flex-direction:column;gap:4px;max-height:240px;overflow:auto">
+                ${sortedMainItems.map(([k, lbl], i) => `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 9px;border-radius:8px;background:var(--surface);border:1px solid var(--border-subtle)" data-sbo-key="${esc(k)}">
+                    <span style="font-size:12px">${esc(lbl)}</span>
+                    <div style="display:flex;gap:4px">
+                      <button type="button" class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:10.5px" data-sbo-move="${i}|-1" ${i === 0 ? "disabled" : ""}>▲</button>
+                      <button type="button" class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:10.5px" data-sbo-move="${i}|1" ${i === sortedMainItems.length - 1 ? "disabled" : ""}>▼</button>
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
@@ -2461,6 +2549,21 @@ window.PulseViews = (function () {
             const customIcons = (state && state.lastData && state.lastData.customIcons) || [];
             const dirPath = (state && state.lastData && state.lastData.customIconsDir) || "data/custom_icons";
             return `
+        <div class="card mb-16" style="border-left:4px solid var(--blue)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">📦 Starter Category &amp; Auto-Rule Packs</div>
+              <div class="card-subtitle">Quickly load expanded merchant rules (Walmart, Amazon, Spark, 401(k), Pay-in-4, school, insurance &amp; more) without deleting your existing categories</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" data-cat-pack="clean">Clean Slate (4 cats)</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-cat-pack="basic">Basic (17 cats • ~38 rules)</button>
+            <button type="button" class="btn btn-primary btn-sm" data-cat-pack="advanced">Advanced (32 cats • ~105 rules)</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-cat-pack="max">Max Power (56 cats • ~190 rules)</button>
+          </div>
+        </div>
+
         <div class="card mb-16" style="border-left:4px solid var(--green)">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
@@ -3434,6 +3537,21 @@ window.PulseViews = (function () {
               rulesByCat[key].push(r);
             });
             return `
+        <div class="card mb-16" style="border-left:4px solid var(--blue)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">📦 Starter Category &amp; Auto-Rule Packs</div>
+              <div class="card-subtitle">Quickly load expanded merchant rules (Walmart, Amazon, Spark, 401(k), Pay-in-4, school, insurance &amp; more) without deleting your existing categories</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" data-cat-pack="clean">Clean Slate (4 cats)</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-cat-pack="basic">Basic (17 cats • ~38 rules)</button>
+            <button type="button" class="btn btn-primary btn-sm" data-cat-pack="advanced">Advanced (32 cats • ~105 rules)</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-cat-pack="max">Max Power (56 cats • ~190 rules)</button>
+          </div>
+        </div>
+
         <div class="card mb-16" style="border-left:4px solid var(--green)">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
@@ -3970,7 +4088,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.3.B-alpha")} (schema v${esc(diag.schema_version || 19)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.5.0-alpha")} (schema v${esc(diag.schema_version || 19)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -4065,7 +4183,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "2.3.B-alpha")} • Schema v${esc(diag.schema_version || 19)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "2.5.0-alpha")} • Schema v${esc(diag.schema_version || 19)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9999,7 +10117,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "2.3.B-alpha";
+    const appVer = meta.app_version || "2.5.0-alpha";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -10186,6 +10304,209 @@ window.PulseViews = (function () {
     `;
   }
 
+  function render401k(data, mode, state) {
+    const d = data || {};
+    const m = mode || "basic";
+    const isSimple = m === "simple";
+    const isAdv = m === "advanced" || m === "analyst";
+    const isAnalyst = m === "analyst";
+    const holdings = d.holdings || [];
+    const contribs = d.contributions || [];
+    const alloc = d.allocation || [];
+    const proj = d.projections || [];
+
+    return `
+      <div class="card-header" style="padding:0 0 12px;flex-wrap:wrap;gap:10px">
+        <div class="muted" style="font-size:12.5px">
+          ${d.year || new Date().getFullYear()} IRS Limit: <strong class="num">${money(d.irs_limit_effective || 23500)}</strong>
+          ${d.catchup_bonus > 0 ? `<span class="badge badge-blue">+$7,500 Catch-Up</span>` : ""}
+          • Employer Match: <strong>${esc(d.match_pct || 100)}% up to ${esc(d.match_cap_pct || 4)}%</strong>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-k401-add-contrib">+ Log Contribution</button>
+          ${isAdv ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-k401-add-holding">+ Add Fund</button>` : ""}
+          ${isAdv ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-k401-import">⇪ Import CSV / JSON</button>` : ""}
+          ${isAnalyst ? `<a class="btn btn-ghost btn-sm" href="/api/export/401k.csv">⇩ Export CSV</a>` : ""}
+        </div>
+      </div>
+
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label">401(k) Balance</div>
+          <div class="kpi-value num">${money(d.balance || 0)}</div>
+          <div class="kpi-sub">Vested: <strong>${money(d.vested_balance || 0)}</strong> (${esc(d.vesting_pct || 100)}%)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">YTD Employee Contributed</div>
+          <div class="kpi-value num">${money(d.ytd_employee_total || 0)}</div>
+          <div class="kpi-sub">${esc(d.limit_pct || 0)}% of ${money(d.irs_limit_effective || 23500)} limit</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">YTD Employer Match</div>
+          <div class="kpi-value num pos">+${money(d.ytd_employer_total || 0)}</div>
+          <div class="kpi-sub">${d.money_left_on_table > 0 ? `<span class="neg">Missing ${money(d.money_left_on_table)}/yr</span>` : `<span class="pos">Full match captured ✓</span>`}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Projected at Age ${esc(d.target_age || 65)}</div>
+          <div class="kpi-value num">${money(d.projected_retirement_base || 0)}</div>
+          <div class="kpi-sub">Est. 4% income: <strong>${money(d.monthly_4pct_income || 0)}/mo</strong></div>
+        </div>
+      </div>
+
+      <div class="card mb-16">
+        <div class="card-header">
+          <div>
+            <div class="card-title">IRS Annual Contribution Progress (${esc(d.year || new Date().getFullYear())})</div>
+            <div class="card-subtitle">${money(d.remaining_limit || 0)} remaining • ~${money(d.req_per_paycheck_to_max || 0)}/paycheck over ${esc(d.paychecks_left || 1)} paychecks left to max out</div>
+          </div>
+          <span class="badge ${d.limit_pct >= 100 ? "badge-green" : "badge-blue"}">${esc(d.limit_pct || 0)}%</span>
+        </div>
+        <div class="progress-track" style="height:12px;border-radius:99px;background:var(--surface-2);overflow:hidden">
+          <div style="height:100%;width:${Math.min(100, Number(d.limit_pct || 0))}%;background:var(--green);border-radius:99px"></div>
+        </div>
+        ${!isSimple ? `
+        <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;font-size:12px">
+          <span>Pre-Tax YTD: <strong class="num">${money(d.ytd_pretax || 0)}</strong></span>
+          <span>Roth 401(k) YTD: <strong class="num">${money(d.ytd_roth || 0)}</strong></span>
+          <span>Employer Match YTD: <strong class="num pos">${money(d.ytd_match || 0)}</strong></span>
+          <span>Est. Tax Saved (Pre-Tax): <strong class="num pos">${money(d.ytd_tax_savings_est || 0)}</strong></span>
+        </div>` : ""}
+      </div>
+
+      <div class="card mb-16">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Compound Growth Projection (Age ${esc(d.age || 24)} → ${esc(d.target_age || 65)})</div>
+            <div class="card-subtitle">${isAnalyst ? "3 Scenarios: Conservative / Base / Aggressive" : `Base projection at ${esc(d.expected_return || 7)}% annual return`} • ${money(d.planned_total_annual || 0)}/yr total inflow</div>
+          </div>
+        </div>
+        <canvas id="chart-k401-growth" class="chart-canvas" style="height:260px"></canvas>
+      </div>
+
+      ${isAdv ? `
+      <div class="grid g-2 mb-16">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Employer Match Optimizer &amp; Plan Settings</div>
+              <div class="card-subtitle">Change salary, deferral %, match formula &amp; vesting anytime</div>
+            </div>
+          </div>
+          <form id="k401-settings-form" class="form-grid">
+            <div class="form-field"><label>Annual Salary (\$)</label><input type="number" step="100" name="k401_annual_salary" value="${esc(d.annual_salary)}" /></div>
+            <div class="form-field"><label>Your Deferral (%)</label><input type="number" step="0.5" min="0" max="100" name="k401_employee_pct" value="${esc(d.employee_pct)}" /></div>
+            <div class="form-field"><label>Employer Match Rate (%)</label><input type="number" step="5" min="0" max="200" name="k401_match_pct" value="${esc(d.match_pct)}" /></div>
+            <div class="form-field"><label>Match Cap (% of Salary)</label><input type="number" step="0.5" min="0" max="100" name="k401_match_cap_pct" value="${esc(d.match_cap_pct)}" /></div>
+            <div class="form-field"><label>IRS Limit Base (\$)</label><input type="number" step="500" name="k401_irs_limit" value="${esc(d.irs_limit_base)}" /></div>
+            <div class="form-field"><label>Vesting (%)</label><input type="number" step="5" min="0" max="100" name="k401_vesting_pct" value="${esc(d.vesting_pct)}" /></div>
+            <div class="form-field"><label>Current Age</label><input type="number" min="16" max="85" name="k401_age" value="${esc(d.age)}" /></div>
+            <div class="form-field"><label>Target Retire Age</label><input type="number" min="25" max="90" name="k401_target_age" value="${esc(d.target_age)}" /></div>
+            <div class="form-field"><label>Expected Return (%)</label><input type="number" step="0.1" min="0" max="18" name="k401_expected_return" value="${esc(d.expected_return)}" /></div>
+            <div class="form-field"><label>Marginal Tax Bracket (%)</label><input type="number" step="1" min="0" max="50" name="k401_tax_bracket" value="${esc(d.tax_bracket)}" /></div>
+            <div class="form-field full" style="display:flex;flex-direction:row;justify-content:flex-end">
+              <button type="submit" class="btn btn-primary btn-sm">Save Plan Parameters</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Fee Drag &amp; Expense Ratio Analyzer</div>
+              <div class="card-subtitle">Compares your weighted ER against a 0.03% low-cost index baseline</div>
+            </div>
+            <span class="badge ${d.weighted_expense_ratio <= 0.12 ? "badge-green" : d.weighted_expense_ratio <= 0.4 ? "badge-amber" : "badge-red"}">${esc(d.weighted_expense_ratio)}% ER</span>
+          </div>
+          <div class="list-row"><span class="secondary">Annual Fee Cost (Current Balance)</span><strong class="num neg">${money(d.annual_fee_dollars || 0)}/yr</strong></div>
+          <div class="list-row"><span class="secondary">20-Year Compounded Fee Drag</span><strong class="num neg">${money(d.fee_drag_20y || 0)}</strong></div>
+          <div class="list-row"><span class="secondary">30-Year Compounded Fee Drag</span><strong class="num neg">${money(d.fee_drag_30y || 0)}</strong></div>
+          <div class="list-row"><span class="secondary">Annual Match Captured / Max</span><strong class="num">${money(d.captured_match_annual || 0)} / ${money(d.max_match_annual || 0)}</strong></div>
+          <div class="list-row"><span class="secondary">Unvested Employer Balance</span><strong class="num">${money(d.unvested_balance || 0)}</strong></div>
+          ${alloc.length ? `
+          <div style="font-size:11.5px;font-weight:700;color:var(--text-secondary);margin:12px 0 6px">Asset Allocation${isAnalyst ? " &amp; Drift vs Target" : ""}</div>
+          ${alloc.map((a) => `
+            <div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0">
+              <span>${esc(a.asset_class)}</span>
+              <span class="num"><strong>${esc(a.actual_pct)}%</strong>${isAnalyst && a.target_pct > 0 ? ` <span class="muted">(tgt ${esc(a.target_pct)}%, ${a.drift_pct >= 0 ? "+" : ""}${esc(a.drift_pct)}%)</span>` : ""} • ${money(a.balance)}</span>
+            </div>
+          `).join("")}` : ""}
+        </div>
+      </div>
+
+      <div class="card mb-16">
+        <div class="card-header">
+          <div>
+            <div class="card-title">401(k) Funds &amp; Holdings (${holdings.length})</div>
+            <div class="card-subtitle">Total holdings: ${money(d.holdings_total || 0)} • Import from Fidelity, Vanguard, Schwab, Empower CSV</div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-k401-add-holding-2">+ Add Fund</button>
+        </div>
+        ${holdings.length ? `<div class="table-wrap"><table>
+          <thead><tr><th>Ticker</th><th>Fund Name</th><th>Asset Class</th><th class="right">Shares</th><th class="right">ER %</th><th class="right">Balance</th><th class="right">Action</th></tr></thead>
+          <tbody>
+            ${holdings.map((h) => `<tr>
+              <td><strong>${esc(h.ticker)}</strong></td>
+              <td>${esc(h.name || "")}</td>
+              <td><span class="badge badge-neutral" style="font-size:10px">${esc(h.asset_class)}</span></td>
+              <td class="right num">${Number(h.shares || 0).toFixed(3)}</td>
+              <td class="right num">${Number(h.expense_ratio || 0).toFixed(2)}%</td>
+              <td class="right num"><strong>${money(h.balance || 0)}</strong></td>
+              <td class="right"><button type="button" class="link-btn danger" data-del-k401-holding="${esc(h.id)}">×</button></td>
+            </tr>`).join("")}
+          </tbody>
+        </table></div>` : `<div class="empty-state" style="padding:16px">No funds logged yet. Add funds manually or click <strong>⇪ Import CSV / JSON</strong> above.</div>`}
+      </div>
+      ` : ""}
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Contribution History (${contribs.length})</div>
+            <div class="card-subtitle">Pre-tax, Roth 401(k), employer match, profit-share &amp; fees</div>
+          </div>
+        </div>
+        ${contribs.length ? `<div class="table-wrap"><table>
+          <thead><tr><th>Date</th><th class="right">Pre-Tax</th><th class="right">Roth</th><th class="right">Employer Match</th><th class="right">Total</th><th class="right">Action</th></tr></thead>
+          <tbody>
+            ${contribs.map((c) => {
+              const tot = Number(c.employee_pretax || 0) + Number(c.employee_roth || 0) + Number(c.employer_match || 0) + Number(c.employer_profit_share || 0);
+              return `<tr>
+                <td class="num">${esc(c.date)}</td>
+                <td class="right num">${money(c.employee_pretax || 0)}</td>
+                <td class="right num">${money(c.employee_roth || 0)}</td>
+                <td class="right num pos">+${money(Number(c.employer_match || 0) + Number(c.employer_profit_share || 0))}</td>
+                <td class="right num"><strong>${money(tot)}</strong></td>
+                <td class="right"><button type="button" class="link-btn danger" data-del-k401-contrib="${esc(c.id)}">×</button></td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table></div>` : `<div class="empty-state" style="padding:16px">No contributions logged yet. Click <strong>+ Log Contribution</strong> to start tracking.</div>`}
+      </div>
+
+      ${isAnalyst && proj.length ? `
+      <div class="card mt-16">
+        <div class="card-header">
+          <div>
+            <div class="card-title">3-Scenario Retirement Projection Milestones</div>
+            <div class="card-subtitle">Conservative (${Math.max(1, Number(d.expected_return || 7) - 2)}%) • Base (${esc(d.expected_return || 7)}%) • Aggressive (${Number(d.expected_return || 7) + 2}%)</div>
+          </div>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Year</th><th>Age</th><th class="right">Conservative</th><th class="right">Base Case</th><th class="right">Aggressive</th></tr></thead>
+          <tbody>
+            ${proj.filter((_, idx) => idx === 0 || idx % 5 === 0 || idx === proj.length - 1).map((p) => `<tr>
+              <td class="num">${esc(p.year)}</td>
+              <td class="num">${esc(p.age)}</td>
+              <td class="right num">${money(p.conservative)}</td>
+              <td class="right num"><strong>${money(p.base)}</strong></td>
+              <td class="right num pos">${money(p.aggressive)}</td>
+            </tr>`).join("")}
+          </tbody>
+        </table></div>
+      </div>` : ""}
+    `;
+  }
+
   return {
     BUILTIN_ICONS,
     SIDEBAR_ITEMS_META,
@@ -10207,6 +10528,7 @@ window.PulseViews = (function () {
     renderPaystubs,
     renderTaxes,
     renderInvestments,
+    render401k,
     renderSettings,
     renderNotes,
     renderVehicles,

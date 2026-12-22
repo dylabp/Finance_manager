@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "2.5.0-alpha",
+        "date": "2026-12-22",
+        "channel": "beta",
+        "title": "[ALPHA-CROSSPLAT] 401(k) Retirement Module, Category/Rule Packs (Clean–Max), Settings Scroll Fix & Sidebar Reordering",
+        "highlights": [
+            "New full-fledged 401(k) & Retirement module (Simple/Basic/Advanced/Analyst): YTD Employee Pre-Tax vs Roth & Employer Match tracking, IRS annual limit progress (+ age 50+ catch-up), Employer Match Optimizer ('money left on the table'), Vesting tracker, Expense Ratio & 10/20/30-year Fee Drag Analyzer, 3-scenario compound growth projection (5%/7%/9%), Asset Allocation Drift, Pre-Tax savings estimator, and smart CSV/JSON statement importer (Fidelity, Vanguard, Schwab, Empower, generic).",
+            "Expanded default Categories & Auto-Rules into 4 selectable tiers (Clean Slate, Basic, Advanced with 32 categories & ~105 rules, Max Power with 56 categories & ~190 rules) selectable in the Start Fresh setup wizard and Settings → Workspace → Categories.",
+            "Fixed Settings sidebar jumping back to the top whenever clicking an option (preserves .settings-nav scrollTop across re-renders).",
+            "Added safe Menu & Sidebar Reordering inside Settings → Appearance → Sidebar Colors & Names: move main sidebar groups, sidebar items, and Settings groups Up/Down cleanly with Reset Order.",
+            "Schema upgraded to v20 (55 tables, incl. four01k_contributions & four01k_holdings covered by Backups & Lockdown Ledger).",
+        ],
+    },
+    {
         "version": "2.3.B-alpha",
         "date": "2026-12-22",
         "channel": "beta",

@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "2.3.B-alpha"
+APP_VERSION = "2.5.0-alpha"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -160,6 +160,19 @@ DEFAULT_SETTINGS = {
     "ui_simple_hints": "true",
     "ui_simple_hide_charts": "false",
     "sidebar_custom_json": "{}",
+    "sidebar_order_json": "{}",
+    "settings_group_order_json": "[]",
+    "k401_annual_salary": "55000",
+    "k401_employee_pct": "6",
+    "k401_match_pct": "100",
+    "k401_match_cap_pct": "4",
+    "k401_irs_limit": "23500",
+    "k401_age": "24",
+    "k401_target_age": "65",
+    "k401_vesting_pct": "100",
+    "k401_expected_return": "7.0",
+    "k401_tax_bracket": "22",
+    "k401_paychecks_per_year": "26",
     "date_format": "YYYY-MM-DD",
     "disabled_sections": "",
     "is_demo_active": "false",
@@ -1187,6 +1200,40 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
 
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS four01k_contributions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                account_id INTEGER,
+                employee_pretax REAL DEFAULT 0,
+                employee_roth REAL DEFAULT 0,
+                employer_match REAL DEFAULT 0,
+                employer_profit_share REAL DEFAULT 0,
+                fees REAL DEFAULT 0,
+                pay_period_salary REAL DEFAULT 0,
+                notes TEXT DEFAULT '',
+                is_demo INTEGER DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS four01k_holdings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ticker TEXT NOT NULL,
+                name TEXT DEFAULT '',
+                asset_class TEXT DEFAULT 'US Equity',
+                shares REAL DEFAULT 0,
+                price REAL DEFAULT 0,
+                balance REAL DEFAULT 0,
+                expense_ratio REAL DEFAULT 0.05,
+                target_pct REAL DEFAULT 0,
+                notes TEXT DEFAULT '',
+                is_demo INTEGER DEFAULT 0,
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute(
@@ -1206,51 +1253,19 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 )
                 conn.execute("UPDATE paystubs SET job_id = ? WHERE employer = ? AND job_id IS NULL", (cur.lastrowid, emp_name))
 
-        # Seed default rules if empty
+        # Seed default rules & categories if empty (uses expanded 'advanced' pack)
+        from .category_packs import apply_category_pack
         rule_count = conn.execute("SELECT COUNT(*) FROM category_rules").fetchone()[0]
-        if rule_count == 0:
-            conn.executemany(
-                "INSERT INTO category_rules (pattern, category, tx_type, is_tax_deductible, priority) VALUES (?, ?, ?, ?, ?)",
-                DEFAULT_RULES,
-            )
-
-        # Seed default Rocket-Money-style categories cleanly if empty / missing
-        cat_meta = {
-            "Groceries": ("🛒", "#00c805", "spending", 0),
-            "Dining & Fast Food": ("🍔", "#ff5000", "spending", 0),
-            "Gas & Fuel": ("⛽", "#f5b942", "spending", 0),
-            "Auto & Maintenance": ("🚗", "#f59e0b", "bills", 1),
-            "Rent & Housing": ("🏠", "#ef4444", "bills", 1),
-            "Utilities & Internet": ("💡", "#14b8a6", "bills", 1),
-            "Phone & Subscriptions": ("📱", "#ec4899", "bills", 1),
-            "Shopping & Retail": ("🛍", "#a78bfa", "spending", 0),
-            "Pay in 4 Installment": ("◔", "#f97316", "debt", 1),
-            "Credit Card Payment": ("💳", "#3b82f6", "debt", 1),
-            "Loan Payment": ("🏦", "#6366f1", "debt", 1),
-            "Student Loan": ("🎓", "#60a5fa", "debt", 1),
-            "Car Payment": ("🚙", "#eab308", "debt", 1),
-            "Entertainment": ("🎬", "#c084fc", "spending", 0),
-            "Health & Medical": ("♥", "#10b981", "bills", 1),
-            "Education": ("📚", "#38bdf8", "bills", 1),
-            "Spark Expense": ("⚡", "#f59e0b", "spending", 0),
-            "Taxes & Fees": ("§", "#94a3b8", "bills", 1),
-            "Transfer": ("⇄", "#64748b", "transfer", 0),
-            "Savings": ("◎", "#22c55e", "savings", 0),
-            "Investment": ("↗", "#00c805", "savings", 0),
-            "McDonald's Paycheck": ("💵", "#00c805", "income", 0),
-            "Walmart Spark": ("⚡", "#22c55e", "income", 0),
-            "Deposit": ("↓", "#10b981", "income", 0),
-            "Refund": ("↩", "#14b8a6", "income", 0),
-            "Other Income": ("＋", "#84cc16", "income", 0),
-            "Other": ("🏷", "#656f78", "other", 0),
-        }
-        for cname in DEFAULT_CATEGORIES:
-            ico, col, grp, is_fix = cat_meta.get(cname, ("🏷", "#656f78", "spending", 0))
-            conn.execute(
-                """INSERT OR IGNORE INTO categories (name, icon, color_hex, cat_group, is_fixed, is_system)
-                VALUES (?, ?, ?, ?, ?, 1)""",
-                (cname, ico, col, grp, is_fix),
-            )
+        cat_count = conn.execute("SELECT COUNT(*) FROM categories").fetchone()[0]
+        if rule_count == 0 and cat_count == 0:
+            apply_category_pack(conn, "advanced", replace=False)
+        else:
+            for cname in DEFAULT_CATEGORIES:
+                conn.execute(
+                    """INSERT OR IGNORE INTO categories (name, icon, color_hex, cat_group, is_fixed, is_system)
+                    VALUES (?, '🏷', '#656f78', 'spending', 0, 1)""",
+                    (cname,),
+                )
 
         # Ensure default reminder lists exist
         rem_list_cnt = conn.execute("SELECT COUNT(*) FROM reminder_lists").fetchone()[0]
@@ -1368,6 +1383,8 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "holding_price_history",
             "holdings",
             "ira_contributions",
+            "four01k_contributions",
+            "four01k_holdings",
             "balance_snapshots",
             "import_logs",
             "budgets",
@@ -1425,6 +1442,8 @@ BACKUP_TABLES = [
     "holdings",
     "holding_price_history",
     "ira_contributions",
+    "four01k_contributions",
+    "four01k_holdings",
     "category_rules",
     "categories",
     "budgets",

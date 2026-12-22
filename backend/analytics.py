@@ -5380,3 +5380,196 @@ def compute_medications(conn: sqlite3.Connection, target_date_str: str | None = 
             "total_due_30d": tot_due_30,
         },
     }
+
+
+def compute_401k(conn) -> dict[str, Any]:
+    """Compute comprehensive 401(k) & retirement metrics for Simple/Basic/Advanced/Analyst modes."""
+    s = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM settings").fetchall()}
+
+    def _sf(k: str, d: float) -> float:
+        try:
+            return float(s.get(k, d))
+        except (TypeError, ValueError):
+            return d
+
+    salary = max(0.0, _sf("k401_annual_salary", 55000.0))
+    emp_pct = max(0.0, min(100.0, _sf("k401_employee_pct", 6.0)))
+    match_pct = max(0.0, min(200.0, _sf("k401_match_pct", 100.0)))
+    match_cap_pct = max(0.0, min(100.0, _sf("k401_match_cap_pct", 4.0)))
+    base_limit = max(1.0, _sf("k401_irs_limit", 23500.0))
+    age = int(max(16, min(90, _sf("k401_age", 24))))
+    target_age = int(max(age + 1, min(95, _sf("k401_target_age", 65))))
+    vesting_pct = max(0.0, min(100.0, _sf("k401_vesting_pct", 100.0)))
+    exp_return = max(0.0, min(20.0, _sf("k401_expected_return", 7.0)))
+    tax_bracket = max(0.0, min(50.0, _sf("k401_tax_bracket", 22.0)))
+    paychecks_yr = max(1, int(_sf("k401_paychecks_per_year", 26)))
+
+    catchup_bonus = 7500.0 if age >= 50 else 0.0
+    effective_limit = base_limit + catchup_bonus
+
+    holdings = [dict(r) for r in conn.execute("SELECT * FROM four01k_holdings ORDER BY balance DESC, id DESC").fetchall()]
+    contributions = [dict(r) for r in conn.execute("SELECT * FROM four01k_contributions ORDER BY date DESC, id DESC").fetchall()]
+    k401_accounts = [dict(r) for r in conn.execute("SELECT id, name, balance, institution FROM accounts WHERE type = '401k' ORDER BY name").fetchall()]
+
+    holdings_total = round(sum(float(h.get("balance") or 0) for h in holdings), 2)
+    accounts_total = round(sum(float(a.get("balance") or 0) for a in k401_accounts), 2)
+    cur_year = str(dt.date.today().year)
+    ytd_rows = [c for c in contributions if str(c.get("date") or "").startswith(cur_year)]
+
+    ytd_pretax = round(sum(float(c.get("employee_pretax") or 0) for c in ytd_rows), 2)
+    ytd_roth = round(sum(float(c.get("employee_roth") or 0) for c in ytd_rows), 2)
+    ytd_match = round(sum(float(c.get("employer_match") or 0) for c in ytd_rows), 2)
+    ytd_ps = round(sum(float(c.get("employer_profit_share") or 0) for c in ytd_rows), 2)
+    ytd_fees = round(sum(float(c.get("fees") or 0) for c in ytd_rows), 2)
+    ytd_emp_total = round(ytd_pretax + ytd_roth, 2)
+    ytd_er_total = round(ytd_match + ytd_ps, 2)
+    ytd_all_total = round(ytd_emp_total + ytd_er_total, 2)
+
+    all_match_ps = sum(float(c.get("employer_match") or 0) + float(c.get("employer_profit_share") or 0) for c in contributions)
+    all_contrib_sum = sum(
+        float(c.get("employee_pretax") or 0)
+        + float(c.get("employee_roth") or 0)
+        + float(c.get("employer_match") or 0)
+        + float(c.get("employer_profit_share") or 0)
+        for c in contributions
+    )
+    balance = holdings_total if holdings_total > 0 else (accounts_total if accounts_total > 0 else round(all_contrib_sum, 2))
+    unvested_est = round(min(balance, all_match_ps * (1.0 - vesting_pct / 100.0)), 2) if all_match_ps > 0 else round(balance * (1.0 - vesting_pct / 100.0) * 0.25, 2)
+    if vesting_pct >= 100.0:
+        unvested_est = 0.0
+    vested_balance = round(max(0.0, balance - unvested_est), 2)
+
+    remaining_limit = round(max(0.0, effective_limit - ytd_emp_total), 2)
+    limit_pct = round(min(100.0, (ytd_emp_total / effective_limit) * 100.0), 1) if effective_limit > 0 else 0.0
+
+    # Paychecks left in calendar year
+    today = dt.date.today()
+    days_left = max(1, (dt.date(today.year, 12, 31) - today).days)
+    paychecks_left = max(1, int(round(days_left / (365.0 / paychecks_yr))))
+    req_per_paycheck_to_max = round(remaining_limit / paychecks_left, 2)
+
+    # Employer match optimizer
+    max_match_annual = round(salary * (match_cap_pct / 100.0) * (match_pct / 100.0), 2)
+    captured_match_annual = round(salary * (min(emp_pct, match_cap_pct) / 100.0) * (match_pct / 100.0), 2)
+    money_left_on_table = round(max(0.0, max_match_annual - captured_match_annual), 2)
+    planned_emp_annual = round(min(effective_limit, salary * (emp_pct / 100.0)), 2)
+    planned_total_annual = round(planned_emp_annual + captured_match_annual, 2)
+
+    # Weighted expense ratio & fee drag vs 0.03% index baseline
+    if holdings_total > 0:
+        weighted_er = sum(float(h.get("balance") or 0) * float(h.get("expense_ratio") or 0) for h in holdings) / holdings_total
+    else:
+        weighted_er = 0.05
+    annual_fee_dollars = round(balance * (weighted_er / 100.0), 2)
+    baseline_er = 0.03
+
+    def _project(years: int, rate_pct: float) -> float:
+        r = rate_pct / 100.0
+        bal = balance
+        for _ in range(years):
+            bal = bal * (1.0 + r) + planned_total_annual
+        return round(bal, 2)
+
+    years_to_ret = max(1, target_age - age)
+    projections = []
+    for yr in range(0, years_to_ret + 1):
+        projections.append({
+            "year": today.year + yr,
+            "age": age + yr,
+            "conservative": _project(yr, max(1.0, exp_return - 2.0)),
+            "base": _project(yr, exp_return),
+            "aggressive": _project(yr, exp_return + 2.0),
+        })
+
+    fee_drag_20 = round(max(0.0, _project(20, exp_return - baseline_er) - _project(20, exp_return - weighted_er)), 2)
+    fee_drag_30 = round(max(0.0, _project(30, exp_return - baseline_er) - _project(30, exp_return - weighted_er)), 2)
+    ret_base_bal = projections[-1]["base"] if projections else balance
+    monthly_4pct_income = round((ret_base_bal * 0.04) / 12.0, 2)
+
+    # Allocation & drift
+    alloc_map: dict[str, dict[str, float]] = {}
+    for h in holdings:
+        ac = h.get("asset_class") or "US Equity"
+        cur = alloc_map.setdefault(ac, {"balance": 0.0, "target_pct": 0.0})
+        cur["balance"] += float(h.get("balance") or 0)
+        cur["target_pct"] += float(h.get("target_pct") or 0)
+    allocation = []
+    for ac, v in sorted(alloc_map.items(), key=lambda kv: -kv[1]["balance"]):
+        act_pct = round((v["balance"] / holdings_total) * 100.0, 1) if holdings_total > 0 else 0.0
+        tgt_pct = round(v["target_pct"], 1)
+        allocation.append({
+            "asset_class": ac,
+            "balance": round(v["balance"], 2),
+            "actual_pct": act_pct,
+            "target_pct": tgt_pct,
+            "drift_pct": round(act_pct - tgt_pct, 1) if tgt_pct > 0 else 0.0,
+        })
+
+    # Monthly contributions history (last 12 months)
+    monthly_map: dict[str, dict[str, float]] = {}
+    for c in contributions:
+        ym = str(c.get("date") or "")[:7]
+        if not ym:
+            continue
+        m = monthly_map.setdefault(ym, {"employee": 0.0, "employer": 0.0, "total": 0.0})
+        emp_v = float(c.get("employee_pretax") or 0) + float(c.get("employee_roth") or 0)
+        er_v = float(c.get("employer_match") or 0) + float(c.get("employer_profit_share") or 0)
+        m["employee"] += emp_v
+        m["employer"] += er_v
+        m["total"] += emp_v + er_v
+    monthly_series = [{"month": k, **{kk: round(vv, 2) for kk, vv in v.items()}} for k, v in sorted(monthly_map.items())[-12:]]
+
+    return {
+        "year": today.year,
+        "balance": balance,
+        "holdings_total": holdings_total,
+        "accounts_total": accounts_total,
+        "vested_balance": vested_balance,
+        "unvested_balance": unvested_est,
+        "vesting_pct": vesting_pct,
+        "ytd_pretax": ytd_pretax,
+        "ytd_roth": ytd_roth,
+        "ytd_employee_total": ytd_emp_total,
+        "ytd_match": ytd_match,
+        "ytd_profit_share": ytd_ps,
+        "ytd_employer_total": ytd_er_total,
+        "ytd_total": ytd_all_total,
+        "ytd_fees": ytd_fees,
+        "ytd_tax_savings_est": round(ytd_pretax * (tax_bracket / 100.0), 2),
+        "irs_limit_base": base_limit,
+        "catchup_bonus": catchup_bonus,
+        "irs_limit_effective": effective_limit,
+        "remaining_limit": remaining_limit,
+        "limit_pct": limit_pct,
+        "paychecks_left": paychecks_left,
+        "req_per_paycheck_to_max": req_per_paycheck_to_max,
+        "annual_salary": salary,
+        "employee_pct": emp_pct,
+        "match_pct": match_pct,
+        "match_cap_pct": match_cap_pct,
+        "paychecks_per_year": paychecks_yr,
+        "max_match_annual": max_match_annual,
+        "captured_match_annual": captured_match_annual,
+        "money_left_on_table": money_left_on_table,
+        "planned_emp_annual": planned_emp_annual,
+        "planned_total_annual": planned_total_annual,
+        "weighted_expense_ratio": round(weighted_er, 4),
+        "annual_fee_dollars": annual_fee_dollars,
+        "fee_drag_20y": fee_drag_20,
+        "fee_drag_30y": fee_drag_30,
+        "age": age,
+        "target_age": target_age,
+        "years_to_retirement": years_to_ret,
+        "expected_return": exp_return,
+        "tax_bracket": tax_bracket,
+        "projected_retirement_base": ret_base_bal,
+        "projected_retirement_conservative": projections[-1]["conservative"] if projections else balance,
+        "projected_retirement_aggressive": projections[-1]["aggressive"] if projections else balance,
+        "monthly_4pct_income": monthly_4pct_income,
+        "projections": projections,
+        "allocation": allocation,
+        "monthly_series": monthly_series,
+        "holdings": holdings,
+        "contributions": contributions,
+        "k401_accounts": k401_accounts,
+    }

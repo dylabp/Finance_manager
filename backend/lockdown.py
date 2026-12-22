@@ -21,7 +21,7 @@ LOCKDOWN_GROUPS: dict[str, dict[str, Any]] = {
         "tables": [
             "accounts", "transactions", "balance_snapshots", "budgets", "goals",
             "credit_scores", "subscriptions", "subscription_charges", "holdings",
-            "holding_price_history", "ira_contributions", "import_logs",
+            "holding_price_history", "ira_contributions", "four01k_contributions", "four01k_holdings", "import_logs",
         ],
     },
     "income": {

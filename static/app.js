@@ -114,6 +114,7 @@
     school: ["School & Semesters", () => "Past & future terms, itemized costs, scholarships & linked student loans"],
     assignments: ["Assignments", () => "Track homework, exams & projects by class, priority & due date"],
     investments: ["IRAs & Stocks", () => "Retirement limits, stock positions & portfolio allocation"],
+    k401: ["401(k) & Retirement", () => "Employer match optimizer, vesting, fee drag, projections & CSV import"],
     spark: ["Walmart Spark", () => "Weekly gross pay, tips, mileage & tax deduction tracker"],
     paystubs: ["Jobs & Paystubs", () => "Manage multiple jobs, hourly/salary pay rates & W-2 paystubs"],
     work_schedule: ["Work Schedule", () => "Assign shifts, build repeating schedules & preview estimated pay"],
@@ -133,7 +134,7 @@
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v2.3.B-alpha"],
+    changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v2.5.0-alpha"],
   };
 
   let _autoSyncTimer = null;
@@ -511,6 +512,54 @@
     };
     document.querySelectorAll("#sidebar .nav-item[data-view]").forEach((btn) => styleBtn(btn, btn.dataset.view));
     document.querySelectorAll("#sidebar .nav-tree-toggle[data-tree-toggle]").forEach((btn) => styleBtn(btn, "tree:" + btn.dataset.treeToggle));
+    applySidebarOrder(s);
+  }
+
+  function applySidebarOrder(s) {
+    let sbOrder = {};
+    try { sbOrder = JSON.parse((s && s.sidebar_order_json) || "{}") || {}; } catch { sbOrder = {}; }
+    const order = Array.isArray(sbOrder.items) ? sbOrder.items : [];
+    if (!order.length) return;
+    const navList = document.getElementById("nav-list");
+    if (!navList) return;
+    // Reorder .nav-item buttons ONLY within their own .nav-section slice so groups & headers never break!
+    const children = Array.from(navList.children);
+    let slice = [];
+    const flush = () => {
+      const movable = slice.filter((el) => el.classList.contains("nav-item") && el.dataset.view);
+      if (movable.length < 2) { slice = []; return; }
+      const anchor = slice[slice.length - 1].nextSibling;
+      const sorted = [...movable].sort((a, b) => {
+        const ia = order.indexOf(a.dataset.view);
+        const ib = order.indexOf(b.dataset.view);
+        if (ia === -1 && ib === -1) return 0;
+        if (ia === -1) return 1;
+        if (ib === -1) return -1;
+        return ia - ib;
+      });
+      // Keep non-movable items (trees) after sorted plain items within the same section
+      const rest = slice.filter((el) => !movable.includes(el));
+      [...sorted, ...rest].forEach((el) => navList.insertBefore(el, anchor));
+      slice = [];
+    };
+    children.forEach((el) => {
+      if (el.classList.contains("nav-section") || el.classList.contains("nav-zone-label") || el.classList.contains("nav-zone-divider")) {
+        flush();
+      } else {
+        slice.push(el);
+      }
+    });
+    flush();
+  }
+
+  function renderSettingsPreserveScroll(html) {
+    const content = document.getElementById("content");
+    if (!content) return;
+    const prevNav = content.querySelector(".settings-nav");
+    const savedScroll = prevNav ? prevNav.scrollTop : 0;
+    content.innerHTML = html;
+    const nextNav = content.querySelector(".settings-nav");
+    if (nextNav && savedScroll > 0) nextNav.scrollTop = savedScroll;
   }
 
   function updateChrome() {
@@ -701,6 +750,12 @@
         state.lastData.investments = data;
         content.innerHTML = V.renderModuleModeStrip("investments", data, state) + V.renderInvestments(data);
         requestAnimationFrame(() => drawInvestmentCharts(data));
+      } else if (state.view === "k401") {
+        const data = await api("/api/401k");
+        state.lastData.k401 = data;
+        content.innerHTML = V.renderModuleModeStrip("k401", data, state) + V.render401k(data, state.mode, state);
+        bind401kEvents(data);
+        requestAnimationFrame(() => draw401kCharts(data));
       } else if (state.view === "settings") {
         // Render instantly from cache if available while refreshing fresh data
         const cached = state.lastData.settingsBundle;
@@ -5604,8 +5659,7 @@
           state.settingsTab = nextTab;
           const cached = state.lastData.settingsBundle;
           if (cached) {
-            const content = document.getElementById("content");
-            content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
+            renderSettingsPreserveScroll(V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []));
             bindSettingsEvents();
             bindDirectContentButtons();
           } else {
@@ -6014,11 +6068,79 @@
       if (state.view !== "settings") return;
       const cached = state.lastData.settingsBundle;
       if (cached) {
-        document.getElementById("content").innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
+        renderSettingsPreserveScroll(V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []));
         bindSettingsEvents();
         bindDirectContentButtons();
       }
     };
+
+    // Starter Category & Auto-Rule Packs (Clean / Basic / Advanced / Max)
+    document.querySelectorAll("[data-cat-pack]").forEach((btn) => {
+      btn.onclick = async () => {
+        const pid = btn.dataset.catPack;
+        if (!confirm(`Load the "${pid}" category & auto-rule pack?\n\nExisting categories and custom rules will be kept — only missing ones are added.`)) return;
+        try {
+          const res = await api("/api/system/apply-category-pack", { method: "POST", body: JSON.stringify({ pack_id: pid, replace: false }) });
+          await loadMeta();
+          const [rulesRes, catsRes] = await Promise.all([api("/api/rules"), api("/api/categories")]);
+          if (state.lastData.settingsBundle) {
+            state.lastData.settingsBundle.rules = rulesRes.rules || [];
+            state.lastData.settingsBundle.categoryObjs = catsRes.categories || [];
+          }
+          toast(`Added ${res.added_categories} categories & ${res.added_rules} auto-rules!`);
+          rerenderSettingsCached();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    });
+
+    // Safe Menu Reordering (Settings groups + Main Sidebar items)
+    document.querySelectorAll("[data-sg-move]").forEach((btn) => {
+      btn.onclick = async () => {
+        const [idxS, dirS] = btn.dataset.sgMove.split("|");
+        const idx = Number(idxS), dir = Number(dirS);
+        const rows = Array.from(document.querySelectorAll("#sg-order-list [data-sg-key]")).map((el) => el.dataset.sgKey);
+        const swap = idx + dir;
+        if (swap < 0 || swap >= rows.length) return;
+        [rows[idx], rows[swap]] = [rows[swap], rows[idx]];
+        const raw = JSON.stringify(rows);
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ settings_group_order_json: raw }) });
+        state.meta.settings.settings_group_order_json = raw;
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings.settings_group_order_json = raw;
+        rerenderSettingsCached();
+      };
+    });
+    document.querySelectorAll("[data-sbo-move]").forEach((btn) => {
+      btn.onclick = async () => {
+        const [idxS, dirS] = btn.dataset.sboMove.split("|");
+        const idx = Number(idxS), dir = Number(dirS);
+        const rows = Array.from(document.querySelectorAll("#sb-order-list [data-sbo-key]")).map((el) => el.dataset.sboKey);
+        const swap = idx + dir;
+        if (swap < 0 || swap >= rows.length) return;
+        [rows[idx], rows[swap]] = [rows[swap], rows[idx]];
+        const raw = JSON.stringify({ items: rows });
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ sidebar_order_json: raw }) });
+        state.meta.settings.sidebar_order_json = raw;
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings.sidebar_order_json = raw;
+        applySidebarOrder(state.meta.settings);
+        rerenderSettingsCached();
+      };
+    });
+    const ordResetBtn = document.getElementById("btn-order-reset");
+    if (ordResetBtn) {
+      ordResetBtn.onclick = async () => {
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ settings_group_order_json: "[]", sidebar_order_json: "{}" }) });
+        state.meta.settings.settings_group_order_json = "[]";
+        state.meta.settings.sidebar_order_json = "{}";
+        if (state.lastData.settingsBundle) {
+          state.lastData.settingsBundle.settings.settings_group_order_json = "[]";
+          state.lastData.settingsBundle.settings.sidebar_order_json = "{}";
+        }
+        toast("Menu order reset! Refresh to restore original DOM order.");
+        rerenderSettingsCached();
+      };
+    }
 
     const gitCheckBtn = document.getElementById("btn-git-check");
     const updPopupChk = document.getElementById("chk-update-popup");
@@ -8116,14 +8238,21 @@
       },
     ];
     let pickedPreset = "blank";
+    let pickedCatPack = "advanced";
+    const CAT_PACKS_UI = [
+      { id: "clean", title: "Clean Slate", desc: "4 core categories, 0 rules" },
+      { id: "basic", title: "Basic", desc: "17 cats, ~38 rules" },
+      { id: "advanced", title: "Advanced", desc: "32 cats, ~105 rules" },
+      { id: "max", title: "Max Power", desc: "56 cats, ~190 rules" },
+    ];
     const html = `
       <div id="sf-step-1" style="display:flex;flex-direction:column;gap:14px">
         <div class="vault-security-banner warn" style="margin-top:0">
           <span>🧹</span>
-          <div><strong>Start Fresh &amp; Pick a Starter Preset:</strong> Clears all accounts, transactions, Spark logs, paystubs, goals, school, notes, vehicles, workouts, runs, planner blocks, and sample records. Restarting the server will <strong>never</strong> switch back to sample data.</div>
+          <div><strong>Start Fresh &amp; Full Setup Wizard:</strong> Clears all accounts, transactions, Spark logs, paystubs, goals, school, notes, vehicles, workouts, runs, planner blocks, 401(k), and sample records. Restarting the server will <strong>never</strong> switch back to sample data.</div>
         </div>
         <div>
-          <div style="font-size:12px;font-weight:700;margin-bottom:8px">Choose your starting setup:</div>
+          <div style="font-size:12px;font-weight:700;margin-bottom:8px">1. Choose your hub preset:</div>
           <div class="sf-preset-grid" id="sf-preset-grid">
             ${STARTER_PRESETS.map((p) => `
               <button type="button" class="sf-preset-card ${p.id === pickedPreset ? "active" : ""}" data-sf-preset="${p.id}">
@@ -8133,9 +8262,20 @@
             `).join("")}
           </div>
         </div>
+        <div>
+          <div style="font-size:12px;font-weight:700;margin-bottom:8px">2. Choose your Categories &amp; Auto-Rules pack:</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px">
+            ${CAT_PACKS_UI.map((cp) => `
+              <button type="button" class="sf-preset-card ${cp.id === pickedCatPack ? "active" : ""}" data-sf-catpack="${cp.id}">
+                <span class="sf-p-title"><span>${esc(cp.title)}</span></span>
+                <span class="sf-p-desc">${esc(cp.desc)}</span>
+              </button>
+            `).join("")}
+          </div>
+        </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn btn-ghost btn-sm" id="sf-cancel">Cancel</button>
-          <button type="button" class="btn btn-danger btn-sm" id="sf-confirm-clear">✕ Clear All Data &amp; Apply Preset</button>
+          <button type="button" class="btn btn-danger btn-sm" id="sf-confirm-clear">✕ Clear All Data &amp; Apply Setup</button>
         </div>
       </div>
 
@@ -8179,6 +8319,12 @@
         document.querySelectorAll("[data-sf-preset]").forEach((b) => b.classList.toggle("active", b.dataset.sfPreset === pickedPreset));
       };
     });
+    document.querySelectorAll("[data-sf-catpack]").forEach((btn) => {
+      btn.onclick = () => {
+        pickedCatPack = btn.dataset.sfCatpack;
+        document.querySelectorAll("[data-sf-catpack]").forEach((b) => b.classList.toggle("active", b.dataset.sfCatpack === pickedCatPack));
+      };
+    });
 
     document.getElementById("sf-cancel").onclick = closeModal;
     document.getElementById("sf-confirm-clear").onclick = async () => {
@@ -8187,6 +8333,7 @@
       btn.textContent = "Applying...";
       try {
         await api("/api/data/clear", { method: "POST" });
+        await api("/api/system/apply-category-pack", { method: "POST", body: JSON.stringify({ pack_id: pickedCatPack, replace: true }) });
         const presetObj = STARTER_PRESETS.find((p) => p.id === pickedPreset) || STARTER_PRESETS[0];
         await api("/api/settings", { method: "PUT", body: JSON.stringify(presetObj.settings) });
         if (presetObj.settings.layout_mode === "simple") state.simpleHome = true;
@@ -10677,6 +10824,7 @@
     else if (state.view === "credit") openCreditModal();
     else if (state.view === "notes") document.querySelector("[data-action='add-note']")?.click();
     else if (state.view === "investments") openHoldingModal();
+    else if (state.view === "k401") open401kContribModal();
     else openTransactionModal();
   };
   document.getElementById("btn-quick-import").onclick = () => {
@@ -10789,6 +10937,7 @@
       if (state.view === "paystubs" && state.lastData.paystubs) drawPaystubCharts(state.lastData.paystubs);
       if (state.view === "school" && state.lastData.school) drawSchoolCharts(state.lastData.school);
       if (state.view === "investments" && state.lastData.investments) drawInvestmentCharts(state.lastData.investments);
+      if (state.view === "k401" && state.lastData.k401) draw401kCharts(state.lastData.k401);
       if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
       if (state.view === "wellness" && state.lastData.wellness) drawWellnessCharts(state.lastData.wellness);
       if (state.view === "disc_golf" && state.lastData.disc_golf) drawDiscGolfCharts(state.lastData.disc_golf);
@@ -10912,7 +11061,7 @@
       const editing = Boolean(ae && content && content.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
       if (!editing && state.lastData.settingsBundle) {
         const c = state.lastData.settingsBundle;
-        content.innerHTML = V.renderSettings(c.settings, c.rules, c.budgets, state.meta.categories, c.logs, c.diag, state, c.categoryObjs || []);
+        renderSettingsPreserveScroll(V.renderSettings(c.settings, c.rules, c.budgets, state.meta.categories, c.logs, c.diag, state, c.categoryObjs || []));
         bindSettingsEvents();
         bindDirectContentButtons();
       }
@@ -11597,6 +11746,258 @@
         renderCurrentView();
       };
     } catch {}
+  }
+
+  // =========================================================
+  // 401(k) & Retirement Module (Simple / Basic / Advanced / Analyst)
+  // =========================================================
+  function draw401kCharts(data) {
+    const canvas = document.getElementById("chart-k401-growth");
+    if (!canvas || !data || !(data.projections || []).length) return;
+    const proj = data.projections;
+    if (state.mode !== "analyst" && C && typeof C.drawRobinhoodLine === "function") {
+      C.drawRobinhoodLine(canvas, {
+        height: 260,
+        points: proj.map((p) => ({ label: `Age ${p.age}`, date: String(p.year), value: Number(p.base || 0) })),
+        valueKey: "value",
+        seriesName: "Projected Balance",
+        color: "#00c805",
+        showGrid: true,
+      });
+      return;
+    }
+    // Clean 3-scenario multi-series canvas chart (Conservative / Base / Aggressive) for Analyst mode
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(300, canvas.clientWidth || 800);
+    const h = 260;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    canvas.style.height = h + "px";
+    const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    const pad = { l: 68, r: 20, t: 28, b: 30 };
+    const pw = w - pad.l - pad.r;
+    const ph = h - pad.t - pad.b;
+    const maxV = Math.max(1, ...proj.map((p) => Number(p.aggressive || p.base || 0))) * 1.05;
+    const xAt = (i) => pad.l + (proj.length > 1 ? (i / (proj.length - 1)) * pw : pw / 2);
+    const yAt = (v) => pad.t + ph - (v / maxV) * ph;
+
+    // Grid & Y labels
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.fillStyle = "#8fa0b2";
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let g = 0; g <= 4; g++) {
+      const val = (maxV * g) / 4;
+      const y = yAt(val);
+      ctx.beginPath();
+      ctx.moveTo(pad.l, y);
+      ctx.lineTo(w - pad.r, y);
+      ctx.stroke();
+      const lbl = val >= 1e6 ? `$${(val / 1e6).toFixed(1)}M` : val >= 1e3 ? `$${Math.round(val / 1e3)}k` : `$${Math.round(val)}`;
+      ctx.fillText(lbl, pad.l - 8, y);
+    }
+
+    // X labels
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const step = Math.max(1, Math.floor(proj.length / 7));
+    for (let i = 0; i < proj.length; i += step) {
+      ctx.fillText(`Age ${proj[i].age}`, xAt(i), h - pad.b + 8);
+    }
+    if ((proj.length - 1) % step !== 0) {
+      ctx.fillText(`Age ${proj[proj.length - 1].age}`, xAt(proj.length - 1), h - pad.b + 8);
+    }
+
+    const lines = [
+      { key: "conservative", color: "#60a5fa", label: `Conservative (${Math.max(1, Number(data.expected_return || 7) - 2)}%)` },
+      { key: "base", color: "#00c805", label: `Base (${data.expected_return || 7}%)` },
+      { key: "aggressive", color: "#a78bfa", label: `Aggressive (${Number(data.expected_return || 7) + 2}%)` },
+    ];
+    lines.forEach((ln) => {
+      ctx.strokeStyle = ln.color;
+      ctx.lineWidth = ln.key === "base" ? 2.6 : 1.9;
+      ctx.beginPath();
+      proj.forEach((p, i) => {
+        const x = xAt(i), y = yAt(Number(p[ln.key] || 0));
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    });
+
+    // Legend
+    let lx = pad.l;
+    ctx.font = "11.5px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    lines.forEach((ln) => {
+      ctx.fillStyle = ln.color;
+      ctx.fillRect(lx, 10, 12, 3);
+      ctx.fillStyle = "#d5e0eb";
+      ctx.fillText(ln.label, lx + 17, 11.5);
+      lx += ctx.measureText(ln.label).width + 38;
+    });
+  }
+
+  function open401kContribModal() {
+    const html = `
+      <form id="k401-contrib-form" class="form-grid">
+        <div class="form-field"><label>Date</label><input type="date" name="date" value="${localTodayStr()}" required /></div>
+        <div class="form-field"><label>Employee Pre-Tax (\$)</label><input type="number" step="0.01" name="employee_pretax" value="0" /></div>
+        <div class="form-field"><label>Employee Roth 401(k) (\$)</label><input type="number" step="0.01" name="employee_roth" value="0" /></div>
+        <div class="form-field"><label>Employer Match (\$)</label><input type="number" step="0.01" name="employer_match" value="0" /></div>
+        <div class="form-field"><label>Profit Share (\$)</label><input type="number" step="0.01" name="employer_profit_share" value="0" /></div>
+        <div class="form-field"><label>Plan Fees (\$)</label><input type="number" step="0.01" name="fees" value="0" /></div>
+        <div class="form-field full"><label>Notes</label><input name="notes" placeholder="Biweekly paycheck contribution" /></div>
+        <div class="form-field full" style="display:flex;flex-direction:row;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('modal-close').click()">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Save Contribution</button>
+        </div>
+      </form>
+    `;
+    openModal("Log 401(k) Contribution", html, false, { skipAutoMode: true });
+    document.getElementById("k401-contrib-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/401k/contributions", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast("401(k) contribution logged!");
+        renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+
+  function open401kHoldingModal() {
+    const html = `
+      <form id="k401-holding-form" class="form-grid">
+        <div class="form-field"><label>Ticker / Code</label><input name="ticker" required placeholder="FXAIX" /></div>
+        <div class="form-field"><label>Fund Name</label><input name="name" placeholder="Fidelity 500 Index" /></div>
+        <div class="form-field">
+          <label>Asset Class</label>
+          <select name="asset_class">
+            ${["US Equity", "International", "Bonds", "Target Date", "Cash / Stable", "Real Estate"].map((a) => `<option value="${a}">${a}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field"><label>Balance (\$)</label><input type="number" step="0.01" name="balance" required /></div>
+        <div class="form-field"><label>Shares</label><input type="number" step="0.0001" name="shares" value="0" /></div>
+        <div class="form-field"><label>Expense Ratio (%)</label><input type="number" step="0.01" name="expense_ratio" value="0.03" /></div>
+        <div class="form-field"><label>Target Allocation (%)</label><input type="number" step="0.5" name="target_pct" value="0" /></div>
+        <div class="form-field full" style="display:flex;flex-direction:row;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('modal-close').click()">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Add Fund</button>
+        </div>
+      </form>
+    `;
+    openModal("Add 401(k) Fund / Holding", html, false, { skipAutoMode: true });
+    document.getElementById("k401-holding-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/401k/holdings", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast("401(k) fund added!");
+        renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+
+  function open401kImportModal() {
+    let previewed = null;
+    const html = `
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="muted" style="font-size:12px;line-height:1.45">Auto-detects <strong>Fidelity, Vanguard, Schwab, Empower, Principal</strong> &amp; generic CSV/JSON exports (both holdings &amp; contributions).</div>
+        <input type="file" id="k401-imp-file" accept=".csv,.json,.txt" />
+        <textarea id="k401-imp-text" rows="6" placeholder="Paste CSV or JSON rows here..." style="width:100%;font-family:monospace;font-size:11.5px;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--text)"></textarea>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <select id="k401-imp-kind">
+            <option value="auto">Auto-Detect Type</option>
+            <option value="holdings">Holdings / Funds</option>
+            <option value="contributions">Contributions</option>
+          </select>
+          <label class="checkbox-row" style="font-size:12px"><input type="checkbox" id="k401-imp-replace" /> Replace existing holdings</label>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-k401-imp-prev">Preview</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-k401-imp-commit" disabled>Commit Import</button>
+        </div>
+        <div id="k401-imp-preview" class="muted" style="font-size:12px"></div>
+      </div>
+    `;
+    openModal("Import 401(k) CSV / JSON", html, true, { skipAutoMode: true });
+    document.getElementById("k401-imp-file").onchange = async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      document.getElementById("k401-imp-text").value = await f.text();
+    };
+    document.getElementById("btn-k401-imp-prev").onclick = async () => {
+      try {
+        const res = await api("/api/401k/import", {
+          method: "POST",
+          body: JSON.stringify({
+            content: document.getElementById("k401-imp-text").value,
+            kind: document.getElementById("k401-imp-kind").value,
+            mode: "preview",
+          }),
+        });
+        previewed = res;
+        document.getElementById("k401-imp-preview").innerHTML = `Detected <strong>${esc(res.count)}</strong> ${esc(res.kind)} row(s). Click <strong>Commit Import</strong> to save.`;
+        document.getElementById("btn-k401-imp-commit").disabled = !res.count;
+      } catch (err) { toast(err.message, true); }
+    };
+    document.getElementById("btn-k401-imp-commit").onclick = async () => {
+      if (!previewed) return;
+      try {
+        const res = await api("/api/401k/import", {
+          method: "POST",
+          body: JSON.stringify({
+            content: document.getElementById("k401-imp-text").value,
+            kind: document.getElementById("k401-imp-kind").value,
+            replace_existing: document.getElementById("k401-imp-replace").checked,
+            mode: "commit",
+          }),
+        });
+        closeModal();
+        toast(`Imported ${res.inserted || 0} ${res.kind} row(s)!`);
+        renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+
+  function bind401kEvents() {
+    const addC = document.getElementById("btn-k401-add-contrib");
+    if (addC) addC.onclick = open401kContribModal;
+    const addH = document.getElementById("btn-k401-add-holding");
+    if (addH) addH.onclick = open401kHoldingModal;
+    const addH2 = document.getElementById("btn-k401-add-holding-2");
+    if (addH2) addH2.onclick = open401kHoldingModal;
+    const impBtn = document.getElementById("btn-k401-import");
+    if (impBtn) impBtn.onclick = open401kImportModal;
+    const setF = document.getElementById("k401-settings-form");
+    if (setF) {
+      setF.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await api("/api/settings", { method: "PUT", body: JSON.stringify(formToObj(setF)) });
+          await loadMeta();
+          toast("401(k) plan parameters saved!");
+          renderCurrentView();
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    document.querySelectorAll("[data-del-k401-holding]").forEach((btn) => {
+      btn.onclick = async () => {
+        if (!confirm("Delete this 401(k) fund?")) return;
+        await api(`/api/401k/holdings/${btn.dataset.delK401Holding}`, { method: "DELETE" });
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-del-k401-contrib]").forEach((btn) => {
+      btn.onclick = async () => {
+        if (!confirm("Delete this 401(k) contribution entry?")) return;
+        await api(`/api/401k/contributions/${btn.dataset.delK401Contrib}`, { method: "DELETE" });
+        renderCurrentView();
+      };
+    });
   }
 
   // Boot

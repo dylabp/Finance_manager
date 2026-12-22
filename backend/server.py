@@ -16,6 +16,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .analytics import (
+    compute_401k,
     compute_analyst_report,
     compute_assignments,
     compute_calendar,
@@ -45,6 +46,8 @@ from .analytics import (
     compute_work_schedule,
     fetch_accounts_summary,
 )
+from .category_packs import apply_category_pack, list_category_packs
+from .k401_import import parse_401k_import
 from .changelog import CHANGELOG
 from .ical import fetch_ics_url, normalize_feed_url, parse_ics_events
 from .udisc import parse_udisc_csv
@@ -238,6 +241,30 @@ class PulseHandler(BaseHTTPRequestHandler):
                             "lockdown_active": ld_st["active"],
                         }
                     )
+                    return
+
+                if path == "/api/categories/packs":
+                    self._send_json({"packs": list_category_packs()})
+                    return
+
+                if path == "/api/401k":
+                    self._send_json(compute_401k(conn))
+                    return
+
+                if path == "/api/export/401k.csv":
+                    rows = conn.execute("SELECT date, employee_pretax, employee_roth, employer_match, employer_profit_share, fees, notes FROM four01k_contributions ORDER BY date DESC").fetchall()
+                    buf = io.StringIO()
+                    w = csv.writer(buf)
+                    w.writerow(["Date", "Employee Pre-Tax", "Employee Roth", "Employer Match", "Employer Profit Share", "Fees", "Notes"])
+                    for r in rows:
+                        w.writerow([r["date"], r["employee_pretax"], r["employee_roth"], r["employer_match"], r["employer_profit_share"], r["fees"], r["notes"]])
+                    data = buf.getvalue().encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/csv; charset=utf-8")
+                    self.send_header("Content-Disposition", 'attachment; filename="lifeledger-401k-contributions.csv"')
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
                     return
 
                 if path == "/api/categories":
@@ -1004,6 +1031,102 @@ class PulseHandler(BaseHTTPRequestHandler):
                         os._exit(0)
 
                     threading.Thread(target=_do_shutdown, daemon=True).start()
+                    return
+
+                if path == "/api/system/apply-category-pack":
+                    try:
+                        pid = str(body.get("pack_id") or "advanced")
+                        rep = bool(body.get("replace", False))
+                        res = apply_category_pack(conn, pid, replace=rep)
+                        conn.commit()
+                        self._send_json(res)
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/401k/contributions":
+                    cur = conn.execute(
+                        """INSERT INTO four01k_contributions (
+                            date, account_id, employee_pretax, employee_roth, employer_match,
+                            employer_profit_share, fees, pay_period_salary, notes
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            (body.get("date") or dt.date.today().isoformat())[:10],
+                            _to_int(body.get("account_id")),
+                            round(_to_float(body.get("employee_pretax")), 2),
+                            round(_to_float(body.get("employee_roth")), 2),
+                            round(_to_float(body.get("employer_match")), 2),
+                            round(_to_float(body.get("employer_profit_share")), 2),
+                            round(_to_float(body.get("fees")), 2),
+                            round(_to_float(body.get("pay_period_salary")), 2),
+                            str(body.get("notes") or "")[:240],
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid}, 201)
+                    return
+
+                if path == "/api/401k/holdings":
+                    tkr = str(body.get("ticker") or "").strip().upper()[:24]
+                    if not tkr:
+                        self._send_error("Ticker / Fund symbol is required")
+                        return
+                    sh = _to_float(body.get("shares"))
+                    pr = _to_float(body.get("price"))
+                    bal = _to_float(body.get("balance"))
+                    if bal <= 0 and sh > 0 and pr > 0:
+                        bal = sh * pr
+                    cur = conn.execute(
+                        """INSERT INTO four01k_holdings (
+                            ticker, name, asset_class, shares, price, balance, expense_ratio, target_pct, notes
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            tkr,
+                            str(body.get("name") or tkr).strip()[:96],
+                            str(body.get("asset_class") or "US Equity")[:40],
+                            round(sh, 4),
+                            round(pr, 4),
+                            round(bal, 2),
+                            round(_to_float(body.get("expense_ratio"), 0.05), 4),
+                            round(_to_float(body.get("target_pct")), 2),
+                            str(body.get("notes") or "")[:240],
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid}, 201)
+                    return
+
+                if path == "/api/401k/import":
+                    try:
+                        raw = str(body.get("content") or "")
+                        fkind = str(body.get("kind") or "auto")
+                        mode = str(body.get("mode") or "preview")
+                        parsed_imp = parse_401k_import(raw, force_kind=fkind)
+                        if mode == "commit":
+                            inserted = 0
+                            if parsed_imp["kind"] == "holdings":
+                                if bool(body.get("replace_existing", False)):
+                                    conn.execute("DELETE FROM four01k_holdings")
+                                for r in parsed_imp["rows"]:
+                                    conn.execute(
+                                        """INSERT INTO four01k_holdings (ticker, name, asset_class, shares, price, balance, expense_ratio, target_pct, notes)
+                                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Imported')""",
+                                        (r["ticker"], r["name"], r["asset_class"], r["shares"], r["price"], r["balance"], r["expense_ratio"], r["target_pct"]),
+                                    )
+                                    inserted += 1
+                            else:
+                                for r in parsed_imp["rows"]:
+                                    conn.execute(
+                                        """INSERT INTO four01k_contributions (date, employee_pretax, employee_roth, employer_match, employer_profit_share, fees, notes)
+                                           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                                        (r["date"], r["employee_pretax"], r["employee_roth"], r["employer_match"], r["employer_profit_share"], r["fees"], r["notes"]),
+                                    )
+                                    inserted += 1
+                            conn.commit()
+                            parsed_imp["inserted"] = inserted
+                        self._send_json(parsed_imp)
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
                     return
 
                 if path == "/api/data/clear":
@@ -3281,6 +3404,60 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(update_settings(body))
                     return
 
+                m_kc = re.fullmatch(r"/api/401k/contributions/(\d+)", path)
+                if m_kc:
+                    cid = int(m_kc.group(1))
+                    conn.execute(
+                        """UPDATE four01k_contributions SET
+                            date=?, employee_pretax=?, employee_roth=?, employer_match=?,
+                            employer_profit_share=?, fees=?, pay_period_salary=?, notes=?
+                           WHERE id=?""",
+                        (
+                            (body.get("date") or dt.date.today().isoformat())[:10],
+                            round(_to_float(body.get("employee_pretax")), 2),
+                            round(_to_float(body.get("employee_roth")), 2),
+                            round(_to_float(body.get("employer_match")), 2),
+                            round(_to_float(body.get("employer_profit_share")), 2),
+                            round(_to_float(body.get("fees")), 2),
+                            round(_to_float(body.get("pay_period_salary")), 2),
+                            str(body.get("notes") or "")[:240],
+                            cid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m_kh = re.fullmatch(r"/api/401k/holdings/(\d+)", path)
+                if m_kh:
+                    hid = int(m_kh.group(1))
+                    sh = _to_float(body.get("shares"))
+                    pr = _to_float(body.get("price"))
+                    bal = _to_float(body.get("balance"))
+                    if bal <= 0 and sh > 0 and pr > 0:
+                        bal = sh * pr
+                    conn.execute(
+                        """UPDATE four01k_holdings SET
+                            ticker=?, name=?, asset_class=?, shares=?, price=?, balance=?,
+                            expense_ratio=?, target_pct=?, notes=?, updated_at=datetime('now')
+                           WHERE id=?""",
+                        (
+                            str(body.get("ticker") or "").strip().upper()[:24],
+                            str(body.get("name") or "").strip()[:96],
+                            str(body.get("asset_class") or "US Equity")[:40],
+                            round(sh, 4),
+                            round(pr, 4),
+                            round(bal, 2),
+                            round(_to_float(body.get("expense_ratio"), 0.05), 4),
+                            round(_to_float(body.get("target_pct")), 2),
+                            str(body.get("notes") or "")[:240],
+                            hid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 if path == "/api/icon":
                     allowed = {
                         "accounts", "transactions", "reminders", "reminder_lists",
@@ -4474,6 +4651,8 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 patterns = [
                     (r"/api/accounts/(\d+)", "accounts"),
+                    (r"/api/401k/contributions/(\d+)", "four01k_contributions"),
+                    (r"/api/401k/holdings/(\d+)", "four01k_holdings"),
                     (r"/api/transactions/(\d+)", "transactions"),
                     (r"/api/spark/(\d+)", "spark_entries"),
                     (r"/api/paystubs/(\d+)", "paystubs"),
