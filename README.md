@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `v2.0.0` (Database Schema `v17`, `49` SQLite tables)
+**Current Version:** `v2.1.0` (Database Schema `v19`, `53` SQLite tables)
 
 A modern, local-first **Personal Life Hub** uniting personal finance, work schedules & PTO, taxes, school, vehicles, reminders, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, and an interactive calendar — completely customizable with **9 Themes**, **6 Layouts**, **4 Depth Modes**, and a **Custom Icon Library**.
 
@@ -68,6 +68,7 @@ You can also toggle silent **Background Autostart on Login** for **Linux KDE Pla
 
 ### Built-In GitHub Updater (`Settings → System → Updates`)
 - Check for updates, switch between stable **`main`** and unstable **`Beta`**, or backtrack to any commit with automatic pre-update safety backups.
+- **Installed from a ZIP archive?** Click **1-Click Connect to GitHub** (auto-protects `data/` and unlocks full branch switching + commit rollback) or use **Direct Cloud Update** (works even without Git installed).
 - **Rollback caution:** Rolling back to any **pre-1.23 commit on `main` (or `Beta`)** may leave the built-in updater unstable and require downloading **`lifeledger-portable.zip`** from GitHub Releases or performing a clean reinstall to recover. Your **`data/`** folder and backups always stay safe.
 
 ### Drop-In ZIP & Manual Updates
@@ -104,12 +105,12 @@ You can also toggle silent **Background Autostart on Login** for **Linux KDE Pla
 
 ## Core Hub Modules
 
-- **Hub:** Life Hub Overview, **My Day at a Glance**, **Daily Check-In** (actual shift time + orange blinking reminder), **Calendar** (Month / Week / Hourly Day / 30-Day / iCloud & Google `.ics` sync + read-only Cash Flow overlay), and **Reminders** (smart/custom lists, section headers, subtasks, recurrence & 10 toggleable hub feeds).
-- **Finance & Wealth:** Accounts & Debts (with Pay buttons), Transactions (smart BHFCU/credit-union CSV importer & merchant cleaner), Subscriptions & Bills, Credit Monitoring, IRAs & Stocks (daily prices), Goals, and Metrics & Trends.
+- **Hub:** Life Hub Overview, **My Day at a Glance**, **Daily Check-In** (actual shift time + orange blinking reminder), **Planner** (Day Timeline, 7-Day Weekly Board, 14-Day Agenda, Top 3 Priorities & Inbox), **Calendar** (Month / Week / Hourly Day / 30-Day / iCloud & Google `.ics` sync + read-only Cash Flow overlay), and **Reminders** (smart/custom lists, section headers, subtasks, recurrence & 10 toggleable hub feeds).
+- **Finance & Wealth:** Accounts & Debts (with **Pay** and dedicated **⇄ Internal Transfer** buttons), Transactions (smart BHFCU/credit-union CSV importer & merchant cleaner), Subscriptions & Bills, Credit Monitoring, IRAs & Stocks (daily prices), Goals, and Metrics & Trends.
 - **Income & Taxes:** Walmart Spark (IRS mileage deduction, Dec 31 odometer photo reminder & Stride CSV importer), Jobs & Paystubs, Work Schedule & **Time Off Overrides**, collapsible **Taxes** dropdown with **Tax Center** & **Tax Estimator**.
 - **School & Life:** School & Semesters (linked to student loans), Assignments, Vehicles (multi-car garage & AutoZone-style logs), Schedule & Upkeep, and Notes.
 - **Zero-Knowledge Security:** Client-side `AES-256-GCM` + `PBKDF2-SHA256` (210k iterations) **Safe & Vault**, **Password Manager** (importer + missing-field audit), and **Lockdown Ledger** (full-app or selective SQLite encryption & scrub).
-- **Hobbies & Health:** Disc Golf (hole-by-hole custom par, UDisc import, bag + stability override, PBs), Wellness, and Running Log (offline Strava-style GPX/TCX/Garmin sync, full-width zoomable maps, PBs & shoe wear).
+- **Hobbies & Health:** Disc Golf (hole-by-hole custom par, UDisc import, bag + stability override, PBs), **Medications** (Apple Health-style daily/weekly/PRN/one-time doses, supply refills & adherence analytics), Wellness, and Running Log (offline Strava-style GPX/TCX/Garmin sync, full-width zoomable maps, PBs & shoe wear).
 
 ---
 
@@ -117,6 +118,7 @@ You can also toggle silent **Background Autostart on Login** for **Linux KDE Pla
 
 Open the **Changelog** tab in the app to filter between **All**, **Releases**, and **Betas**.
 
+- **v2.1.0 (Release)** — Added **Planner** module (Day Timeline, 7-Day Board, 14-Day Agenda linked to Calendar & Reminders), Apple Health-style **Medications** system (daily/PRN/one-time, refills & adherence analytics), **Sidebar Colors & Custom Labels** + collapsible headers + `Ctrl+B` slide-out toggle, dedicated **Internal Account Transfers** (`POST /api/transfers`), **5 Start-Fresh Presets**, **GitHub Sync Updater for ZIP installs** (1-click Connect + Direct Cloud Update), and **KDE Plasma / Windows taskbar pinning & icon fixes**.
 - **v2.0.0 (Release)** — Full UI overhaul promoted to `main`: **9 Themes** (Robinhood, Apple Frosted Light/Dark, Windows Vista Aero, Midnight, Nord, Dark/Light & Custom Hex Builder), **6 Layouts** (incl. Simplified / Kid Mode), **Simple Mode & Customize UI**, grouped **Settings** with search, overhauled **Categories & Auto-Rules** cards, **Work Time Off**, **Custom Icon Picker & Library**, expanded **Developer Mode** (DB Inspector & read-only SQL runner), and Settings input/checkbox click fix (`#content button[data-btn-shape]`).
 - **v2.0.A – v2.0.0.3 (Beta / Pre-Release)** — Theme Engine, Layout Engine, Simple Mode, Clutter Customizer, Time Off overrides, Custom Icons, Dev Mode Inspector, Categories card overhaul, and `data-btn-shape` focus fix.
 - **v1.23.0 (Release)** — Merged Reminders Hub, Tax Center, Lockdown Ledger, Desktop Notifications & Autostart, GitHub Updater & Auto-Backups, Daily Check-In shift time & blink override, Stride CSV Importer, Changelog filter, and Developer Mode.

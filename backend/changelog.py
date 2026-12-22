@@ -2,6 +2,22 @@
 
 CHANGELOG = [
     {
+        "version": "2.1.0",
+        "date": "2026-12-21",
+        "channel": "release",
+        "title": "Release v2.1.0 — Planner, Apple Health Medications, Sidebar Customization, Internal Transfers, ZIP GitHub Sync & Taskbar Pinning",
+        "highlights": [
+            "Promoted all v2.1 Beta milestones (2.1.A – 2.1.D-beta) to stable main release v2.1.0 (Schema v19, 53 SQLite tables).",
+            "New Planner Module: unified Day Timeline (6 AM–10 PM), 7-Day Weekly Board, and 14-Day Agenda live-linked to Calendar, Reminders, Assignments, Work Shifts, Bills/Subs, Upkeep, Appointments, Workouts & Running — with Daily Focus / Top 3 Priorities, Brain Dump, and Overdue/Unscheduled Inbox.",
+            "New Apple Health-Style Medications System: daily, weekly, interval, as-needed (PRN), and one-time doses with progress ring, Take/Skip/Undo, refill supply tracking & low-stock alerts, prescriber/pharmacy/Rx details, 30-day adherence bar chart, and full Simple/Basic/Advanced/Analyst mode adaptation.",
+            "Sidebar Upgrades: collapsible section headers, desktop & mobile slide-in/out sidebar toggle (Ctrl+B), and Settings → Appearance → Sidebar Colors & Names to color-code or rename any sidebar button across all 9 themes.",
+            "Dedicated Internal Account Transfers (POST /api/transfers): atomic balance updates across cash & debt accounts, reversal on delete, excluded from spending/income metrics, with dedicated ⇄ Transfer buttons on Accounts & Transactions.",
+            "5 Start-Fresh Presets: Blank Clean Slate, Finance Only, College Student, Gig Driver & Hustler, and Minimalist / Easy Mode.",
+            "GitHub Sync Updater for ZIP Installs: 1-click Connect to GitHub (auto-excludes data/) and Direct Cloud Update (no git CLI required) right inside Settings → Updates.",
+            "Fixed Taskbar Pinning & Icons on CachyOS KDE Plasma (Wayland/X11, Catppuccin & all themes via XDG hicolor + StartupWMClass=lifeledger + app.setDesktopName) and Windows (app.setAppUserModelId + Start Menu shortcut).",
+        ],
+    },
+    {
         "version": "2.1.D-beta",
         "date": "2026-12-21",
         "channel": "beta",
