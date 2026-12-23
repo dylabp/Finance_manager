@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `v3.14.0` (Database Schema `v23`, `66` SQLite tables — paired with `Life_Ledger_Server v1.6.5`)
+**Current Version:** `v3.15.0` (Database Schema `v23`, `66` SQLite tables — paired with `Life_Ledger_Server v1.6.6`)
 
 A modern, local-first **Personal Life Hub** uniting personal finance, **Shopping List**, **Routines**, **Mail Client**, work schedules & PTO, taxes, school, vehicles, reminders, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, interactive calendar, and an optional zero-knowledge **iPhone / Mobile PWA** (`/m/`) — completely customizable with **Themes**, **Layouts**, **4 Depth Modes**, and a **Custom Icon Library**.
 
@@ -150,6 +150,7 @@ Want multi-user, zero-knowledge end-to-end encrypted sync on your own home serve
 
 Open the **Changelog** tab in the app to filter between **All**, **Releases**, and **Betas**.
 
+- **v3.15.0 (Release — `main`)** — **Remember Sign-In & Non-Extractable Key Handles + Lockdown Ledger Integration**: Added `static/device_key_store.js` storing opaque `extractable: false` CryptoKeys for Desktop E2EE Sync & **Lockdown Ledger** (auto-unlocks on restart when opted in; Forget Saved Key buttons in Settings); added `saved_people` & `disc_golf_courses` to Lockdown's `hobbies` scope; added **Keep me signed in (90 days)** right on the Mobile Sign-In screen and Lockdown Ledger status card inside `More → Settings → Account & Security`. Paired with `Life_Ledger_Server v1.6.6`.
 - **v3.14.0 (Release — `main`)** — **Calm Daily-Focus Mobile App & Settings Strictly Inside Settings**: Removed all inline `Basic/Adv` toggles, `⚙` buttons, header mode pill, layout-switch prompts, and `"Layout updated"` toast spam outside Settings; refocused default mobile bottom bar on **Today, Shop, Tasks, Meds, More**; added **Financial Glimpse** (balances + bills due) & **Medications Today** to `Today`; and reorganized `More` to list everything else with **Settings** pinned cleanly at the bottom (all layouts & customization inside). Paired with `Life_Ledger_Server v1.6.5`.
 - **v3.13.0 (Release — `main`)** — **Mobile Navigation Polish, Renamed Home Grid & True Tab Resets**: Renamed `Divisions` → `Home` (zero `desktop` copy on mobile); fixed tapping `Home` / `More` / any bottom tab to reset nested sub-views & scroll to top; added dynamic sub-page header titles and a `‹ Back` button on off-bar views (`Data`, `Analytics`, `Everything`); hid the floating `+` button on `More` / `Data` / `Analytics` / `Everything`; and tightened narrow-phone header & card wrapping. Paired with `Life_Ledger_Server v1.6.4`.
 - **v3.12.0 (Release — `main`)** — **Clear Version Badges & Smarter Mobile Default Bottom Bars**: Made version clearly visible on Mobile (header subtitle, Sign-In/Unlock footers, More) and Desktop (brand badge, sidebar footer, Settings); removed raw `Data` from every default Mobile bottom bar (now **Home, Today, Shop, More**); replaced `Everything`/`Browse All Data` links on main screens with focused daily quick actions (`Check-In`, `+ Round`, `+ Run`, `Shop`). Paired with `Life_Ledger_Server v1.6.3`.

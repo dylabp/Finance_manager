@@ -48,7 +48,8 @@ LOCKDOWN_GROUPS: dict[str, dict[str, Any]] = {
         "label": "Hobbies & Health",
         "desc": "Disc golf bag/rounds/scores, personal bests, wellness logs/workouts & running log/shoes",
         "tables": [
-            "disc_golf_discs", "disc_golf_rounds", "disc_golf_scores", "personal_best_overrides",
+            "disc_golf_discs", "disc_golf_courses", "disc_golf_rounds", "disc_golf_scores",
+            "saved_people", "personal_best_overrides",
             "wellness_workouts", "wellness_daily", "running_shoes", "runs", "daily_checkins",
             "medications", "medication_logs",
         ],

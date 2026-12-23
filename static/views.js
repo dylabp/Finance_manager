@@ -2993,7 +2993,12 @@ window.PulseViews = (function () {
                 <label>Confirm Passphrase / PIN</label>
                 <input type="password" name="confirm" minlength="4" required autocomplete="new-password" />
               </div>
-              <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+              <label class="checkbox-row" style="font-size:12.5px;gap:8px">
+                <input type="checkbox" name="remember_key" id="ld-remember-engage" checked />
+                <span>Remember unlock key on this computer (skip prompt on next restart)</span>
+              </label>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-ld-forget-key">Forget Saved Key</button>
                 <button type="submit" class="btn btn-primary" id="btn-engage-lockdown">🔒 Encrypt &amp; Engage Lockdown</button>
               </div>
             </form>
@@ -3168,6 +3173,10 @@ window.PulseViews = (function () {
                   <label>Enter Sync Encryption Passphrase</label>
                   <input type="password" name="passphrase" required autocomplete="current-password" placeholder="Unlock DEK into memory" />
                 </div>
+                <label class="checkbox-row full" style="font-size:12px;gap:8px">
+                  <input type="checkbox" name="remember_key" checked />
+                  <span>Keep me signed in &amp; remember key on this computer (non-extractable handle)</span>
+                </label>
                 <div class="form-field full">
                   <button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">🔓 Unlock Sync Encryption</button>
                 </div>
@@ -3180,6 +3189,7 @@ window.PulseViews = (function () {
               <div class="list-row"><span class="secondary">Key Epoch</span><strong class="num">Epoch ${esc((sy.keystore && sy.keystore.key_epoch) || 1)}</strong></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-lock">🔒 Lock Now</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-forget-key">Forget Saved Key</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-change-pass">Change Passphrase</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-open-recover">Use Recovery Key</button>
               </div>

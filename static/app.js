@@ -6218,6 +6218,13 @@
         toast(`Saved lockdown scope (${picked.length} groups).`);
       };
     }
+    const ldForgetBtn = document.getElementById("btn-ld-forget-key");
+    if (ldForgetBtn) {
+      ldForgetBtn.onclick = async () => {
+        if (window.LifeLedgerDeviceKeys) await window.LifeLedgerDeviceKeys.clearLockdownKey();
+        toast("Saved Lockdown unlock key cleared from this computer.");
+      };
+    }
     const ldEngageForm = document.getElementById("lockdown-engage-form");
     if (ldEngageForm) {
       ldEngageForm.onsubmit = async (e) => {
@@ -6229,6 +6236,8 @@
         const picked = Array.from(document.querySelectorAll(".ld-scope-cb")).filter((cb) => cb.checked).map((cb) => cb.value);
         if (!picked.length) { toast("Select at least one data group to lock down.", true); return; }
         if (!confirm(`Encrypt & lock down ${picked.length} data group(s) now?\n\nPlaintext rows for selected sections will be scrubbed from SQLite until unlocked with your passphrase. Forgotten passphrases CANNOT be recovered!`)) return;
+        const rememberCb = document.getElementById("ld-remember-engage");
+        const remember = Boolean(rememberCb && rememberCb.checked);
         const btn = document.getElementById("btn-engage-lockdown");
         btn.disabled = true;
         btn.textContent = "Encrypting ledger...";
@@ -6236,6 +6245,12 @@
           const pt = await api(`/api/lockdown/export?scopes=${encodeURIComponent(picked.join(","))}`);
           const enc = await VC.encryptLockdownPayload(f.secret, pt, picked);
           const res = await api("/api/lockdown/engage", { method: "POST", body: JSON.stringify(enc) });
+          if (remember && window.LifeLedgerDeviceKeys && VC.deriveLockdownKey) {
+            const lk = await VC.deriveLockdownKey(f.secret, enc);
+            await window.LifeLedgerDeviceKeys.setLockdownKey(lk, enc.kdf_salt, res.locked_at || "");
+          } else if (window.LifeLedgerDeviceKeys) {
+            await window.LifeLedgerDeviceKeys.clearLockdownKey();
+          }
           await loadMeta();
           toast(`Lockdown engaged! Encrypted ${res.scrubbed_rows} rows (${res.size_kb} KB).`);
           bindLockdownUnlockForm();
@@ -9907,7 +9922,16 @@
       try {
         const blob = await api("/api/lockdown/blob");
         const secret = form.querySelector('[name="secret"]').value;
+        const rememberCb = document.getElementById("lockdown-remember-cb");
+        const remember = Boolean(rememberCb && rememberCb.checked);
         const pt = await VC.decryptLockdownPayload(secret, blob);
+        if (remember && window.LifeLedgerDeviceKeys && VC.deriveLockdownKey) {
+          const lk = await VC.deriveLockdownKey(secret, blob);
+          await window.LifeLedgerDeviceKeys.setLockdownKey(lk, blob.kdf_salt, blob.locked_at || "");
+          try { localStorage.setItem("ll_desk_stay_asked", "1"); } catch {}
+        } else if (window.LifeLedgerDeviceKeys) {
+          await window.LifeLedgerDeviceKeys.clearLockdownKey();
+        }
         const res = await api("/api/lockdown/unlock", { method: "POST", body: JSON.stringify({ payload: pt }) });
         form.reset();
         await loadMeta();
@@ -9920,6 +9944,39 @@
         btn.textContent = "🔓 Decrypt & Unlock Ledger";
       }
     };
+  }
+
+  async function tryAutoUnlockLockdown() {
+    if (!(state.meta && state.meta.lockdown_active)) return false;
+    const DK = window.LifeLedgerDeviceKeys;
+    const VC = window.PulseVaultCrypto;
+    if (!DK || !VC || !VC.decryptLockdownWithKey) return false;
+    try {
+      const saved = await DK.getLockdownKey();
+      if (!saved || !saved.key) return false;
+      const blob = await api("/api/lockdown/blob");
+      if (saved.kdf_salt && blob.kdf_salt && saved.kdf_salt !== blob.kdf_salt) return false;
+      const pt = await VC.decryptLockdownWithKey(saved.key, blob);
+      const res = await api("/api/lockdown/unlock", { method: "POST", body: JSON.stringify({ payload: pt }) });
+      await loadMeta();
+      toast(`Lockdown auto-unlocked using saved device key (${res.restored_rows} rows).`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function tryRestoreDesktopSyncKey() {
+    const DK = window.LifeLedgerDeviceKeys;
+    const SC = window.PulseSyncCrypto;
+    if (!DK || !SC || !SC.restoreRuntimeKey) return false;
+    try {
+      const handle = await DK.getSyncKey();
+      if (handle && handle.dek) {
+        return SC.restoreRuntimeKey(handle);
+      }
+    } catch {}
+    return false;
   }
 
   function bindTaxCenterEvents(data) {
@@ -12454,8 +12511,12 @@
       <form id="quick-sync-unlock-form" class="form-grid">
         <div class="form-field full">
           <label>Enter Sync Encryption Passphrase to Unlock &amp; Sync</label>
-          <input type="password" name="passphrase" required autocomplete="current-password" placeholder="Passphrase (held in RAM only)" />
+          <input type="password" name="passphrase" required autocomplete="current-password" placeholder="Passphrase" />
         </div>
+        <label class="checkbox-row full" style="font-size:12px;gap:8px">
+          <input type="checkbox" name="remember_key" checked />
+          <span>Keep me signed in &amp; remember key on this computer</span>
+        </label>
         <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
           <button type="button" class="btn btn-ghost btn-sm" id="btn-qsu-open-settings">Open Sync Settings</button>
           <button type="submit" class="btn btn-primary btn-sm">🔓 Unlock &amp; Sync</button>
@@ -12475,6 +12536,12 @@
         const f = formToObj(e.target);
         const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
         await window.PulseSyncCrypto.unlockWithPassphrase(f.passphrase, state.sync.keystore, uid);
+        if (e.target.remember_key && e.target.remember_key.checked && window.LifeLedgerDeviceKeys) {
+          await window.LifeLedgerDeviceKeys.setSyncKey(window.PulseSyncCrypto.getRuntimeKey());
+          try { localStorage.setItem("ll_desk_stay_asked", "1"); } catch {}
+        } else if (window.LifeLedgerDeviceKeys) {
+          await window.LifeLedgerDeviceKeys.clearSyncKey();
+        }
         closeModal();
         updateSidebarSyncBtn();
         await runSmartSync();
@@ -12617,7 +12684,13 @@
           const f = formToObj(e.target);
           const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
           await window.PulseSyncCrypto.unlockWithPassphrase(f.passphrase, state.sync.keystore, uid);
-          toast("Sync encryption unlocked in RAM!");
+          if (e.target.remember_key && e.target.remember_key.checked && window.LifeLedgerDeviceKeys) {
+            await window.LifeLedgerDeviceKeys.setSyncKey(window.PulseSyncCrypto.getRuntimeKey());
+            try { localStorage.setItem("ll_desk_stay_asked", "1"); } catch {}
+          } else if (window.LifeLedgerDeviceKeys) {
+            await window.LifeLedgerDeviceKeys.clearSyncKey();
+          }
+          toast("Sync encryption unlocked!");
           updateSidebarSyncBtn();
           rerenderSettingsCached();
         } catch (err) {
@@ -12633,6 +12706,16 @@
         updateSidebarSyncBtn();
         rerenderSettingsCached();
         toast("Sync encryption locked (RAM key cleared).");
+      };
+    }
+    const forgetSyncKeyBtn = document.getElementById("btn-sync-forget-key");
+    if (forgetSyncKeyBtn) {
+      forgetSyncKeyBtn.onclick = async () => {
+        if (window.LifeLedgerDeviceKeys) await window.LifeLedgerDeviceKeys.clearSyncKey();
+        window.PulseSyncCrypto.lock();
+        updateSidebarSyncBtn();
+        rerenderSettingsCached();
+        toast("Saved Sync key removed from this computer.");
       };
     }
     const recBtn = document.getElementById("btn-sync-open-recover");
@@ -15148,6 +15231,8 @@
   // Boot
   (async function init() {
     await loadMeta();
+    await tryAutoUnlockLockdown();
+    await tryRestoreDesktopSyncKey();
     updatePersonalHubSidebar();
     api("/api/sync/config").then((cfg) => { state.sync.config = cfg; updateSidebarSyncBtn(); }).catch(() => {});
     scheduleEmailPoll();

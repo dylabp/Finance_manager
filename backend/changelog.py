@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "3.15.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.15.0 — Remember Sign-In & Non-Extractable Key Handles + Lockdown Ledger Integration",
+        "highlights": [
+            "New static/device_key_store.js (Desktop): IndexedDB store holding ONLY opaque non-extractable Web Crypto CryptoKey handles (extractable: false) — never saves raw passphrases or key bytes on disk.",
+            "Integrated Remember Sign-In / Key with Desktop E2EE Sync: checkbox on both Sync Unlock modals, auto-restores runtime key on app start, plus Forget Saved Key button in Settings → Sync & Cloud.",
+            "Integrated Remember Unlock Key with Lockdown Ledger (Desktop): checkboxes on BOTH Lockdown Engage and Lockdown Unlock overlay, automatic non-extractable AES-256-GCM unlock on restart when saved, plus Forget Saved Key button in Settings → Lockdown Ledger. Also added Schema v23 tables (saved_people, disc_golf_courses) to Lockdown's hobbies scope.",
+            "Mobile Sign-In & Lockdown parity: added 'Keep me signed in on this phone (90 days)' checkbox right on the Sign-In screen (passes keep_signed_in to Sync Server v1.6+) and added a Lockdown Ledger status card inside More → Settings → Account & Security.",
+        ],
+    },
+    {
         "version": "3.14.0",
         "date": "2026-12-22",
         "channel": "release",
