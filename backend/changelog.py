@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "3.0.4-alpha",
+        "date": "2026-12-22",
+        "channel": "beta",
+        "title": "[ALPHA] iPhone PWA Phase 4: Safe & Vault / Passwords Lookup, Face ID Lock, Themes & Pull-to-Refresh",
+        "highlights": [
+            "Added Safe & Vault + Password Manager quick lookup inside mobile PWA (reusing Desktop's exact static/vault_crypto.js AES-256-GCM + PBKDF2-SHA256 210k engine with its separate Vault passphrase kept strictly in RAM).",
+            "Password lookup includes search, missing-info flags (title/username/password/URL), show/hide toggle, 1-tap copy username/password (with 30s auto-clear hint), and + Add Login / + Add Safe Note.",
+            "Added optional Face ID / Touch ID WebAuthn platform biometric app lock on iPhone Safari/PWA (with graceful fallback to passphrase lock on devices without platform biometrics).",
+            "Added 5 switchable mobile Visual Themes (Robinhood Dark, Apple Frosted, Catppuccin Mocha, Midnight Cyan, Light Minimal) persisted locally.",
+            "Added native Pull-to-Refresh sync gesture at the top of the app + improved PWA update banner detection from /sync/v1/health.",
+            "Paired with Life_Ledger_Server v0.7: hardened Git updater with safe.directory, core.autocrlf=false, clean reset over ZIP/Cloud files, and concise error summaries.",
+        ],
+    },
+    {
         "version": "3.0.3-alpha",
         "date": "2026-12-22",
         "channel": "beta",
