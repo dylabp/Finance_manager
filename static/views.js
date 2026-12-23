@@ -4399,10 +4399,11 @@ window.PulseViews = (function () {
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
                 <div>
                   <div style="font-weight:700;font-size:13px;color:#93c5fd">🌐 Personal Hub Website Viewer</div>
-                  <div class="muted" style="font-size:11.5px">Open <strong>hub.pizzahouse.games</strong> (or any personal site URL) directly from LifeLedger in a sandboxed app window or browser.</div>
+                  <div class="muted" style="font-size:11.5px">Open <strong>hub.pizzahouse.games</strong> (or any custom domain you enter) right inside LifeLedger or in a dedicated sandboxed app window.</div>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
-                  <button type="button" class="btn btn-primary btn-sm" id="btn-dev-open-hub">🌐 Open Personal Hub</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-dev-embed-hub">📥 View Inside App</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-open-hub">🪟 App Window</button>
                 </div>
               </div>
               <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
@@ -11377,12 +11378,35 @@ window.PulseViews = (function () {
     return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
   }
 
+  function renderPersonalHub(state) {
+    const rawUrl = ((state.meta && state.meta.settings && state.meta.settings.personal_hub_url) || "https://hub.pizzahouse.games").trim();
+    const safeUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : "https://hub.pizzahouse.games";
+    return `
+      <div class="card" style="padding:10px 12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0">
+          <strong style="font-size:13.5px">🌐 Personal Hub</strong>
+          <code style="font-size:11.5px;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(safeUrl)}</code>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-phub-reload">↻ Reload</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-phub-win">🪟 Open in App Window</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-phub-browser">↗ OS Browser</button>
+        </div>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden;height:calc(100vh - 180px);min-height:480px">
+        <iframe id="personal-hub-iframe" src="${esc(safeUrl)}" style="width:100%;height:100%;border:none;background:#0b0e11" sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
+      </div>
+      <div class="muted" style="font-size:11.5px;margin-top:6px">If a site blocks embedding (via <code>X-Frame-Options</code> / CSP), click <strong>🪟 Open in App Window</strong> to view it in its own clean LifeLedger window.</div>
+    `;
+  }
+
   function renderShopping(data, state) {
     const d = data || { lists: [], items: [], accounts: [], aisles: [], summary: {} };
     const mode = state.mode || "basic";
     const isSimple = mode === "simple";
-    const isAdv = mode === "advanced" || mode === "analyst";
-    const isAnalyst = mode === "analyst";
+    const checklistOnly = isSimple || (state.meta && state.meta.settings && state.meta.settings.shopping_simple_mode === "true");
+    const isAdv = !checklistOnly && (mode === "advanced" || mode === "analyst");
+    const isAnalyst = !checklistOnly && mode === "analyst";
     const lists = d.lists || [];
     const activeId = state.shoppingListId ? Number(state.shoppingListId) : (lists[0] ? Number(lists[0].id) : 0);
     const activeList = lists.find((l) => Number(l.id) === activeId) || lists[0] || null;
@@ -11411,7 +11435,7 @@ window.PulseViews = (function () {
             <div style="font-weight:600;font-size:${isSimple ? "15.5px" : "13.5px"}">${esc(it.name)} ${it.priority === "high" ? `<span class="badge badge-red">High</span>` : ""}</div>
             ${!isSimple ? `<div class="muted" style="font-size:11.5px">${[qtyTxt, it.store, it.notes].filter(Boolean).map(esc).join(" • ")}</div>` : ""}
           </div>
-          ${estVal > 0 ? `<strong class="num" style="font-size:12.5px">${money(estVal)}</strong>` : ""}
+          ${!checklistOnly && estVal > 0 ? `<strong class="num" style="font-size:12.5px">${money(estVal)}</strong>` : ""}
           ${isAdv ? `
             <div style="display:flex;gap:4px">
               <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:11px" data-shop-rem="${it.id}" title="Send to Reminder">☑</button>
@@ -11442,7 +11466,7 @@ window.PulseViews = (function () {
     ` : "";
 
     return `
-      ${!isSimple ? `
+      ${!checklistOnly ? `
       <div class="grid g-4 mb-16">
         <div class="kpi-card"><div class="kpi-label">Open Items</div><div class="kpi-value num">${sum.open_count || 0}</div><div class="kpi-meta">${lists.length} list(s) active</div></div>
         <div class="kpi-card"><div class="kpi-label">Checked Off</div><div class="kpi-value num pos">${sum.checked_count || 0}</div><div class="kpi-meta">${sum.completion_pct || 0}% complete</div></div>
@@ -11460,8 +11484,9 @@ window.PulseViews = (function () {
             `).join("")}
             <button type="button" class="btn btn-ghost btn-sm" id="btn-shop-new-list">+ New List</button>
           </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            ${activeList && chkIts.length ? `<button type="button" class="btn btn-primary btn-sm" id="btn-shop-checkout">💳 Log Checked → Expense</button>` : ""}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            ${!isSimple ? `<label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer" class="muted"><input type="checkbox" id="chk-shop-simple" ${checklistOnly ? "checked" : ""} style="accent-color:var(--green);color-scheme:dark" /> Simple Checklist (no prices)</label>` : ""}
+            ${!checklistOnly && activeList && chkIts.length ? `<button type="button" class="btn btn-primary btn-sm" id="btn-shop-checkout">💳 Log Checked → Expense</button>` : ""}
             ${activeList && chkIts.length ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-shop-clear">🧹 Clear Checked</button>` : ""}
             ${activeList && lists.length > 1 ? `<button type="button" class="btn btn-danger btn-sm" id="btn-shop-del-list" data-list-id="${activeList.id}">Delete List</button>` : ""}
           </div>
@@ -11469,9 +11494,9 @@ window.PulseViews = (function () {
 
         <form id="shop-quick-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <input type="text" id="shop-quick-input" placeholder='Quick add (e.g. "2 gal Milk", "Apples", "3 pk Batteries")...' style="flex:1;min-width:220px" required />
-          ${!isSimple ? `<input type="number" step="0.01" min="0" id="shop-quick-price" placeholder="Est. $" style="width:92px" />` : ""}
+          ${!checklistOnly ? `<input type="number" step="0.01" min="0" id="shop-quick-price" placeholder="Est. $" style="width:92px" />` : ""}
           <button type="submit" class="btn btn-primary">+ Add</button>
-          ${!isSimple ? `<button type="button" class="btn btn-ghost" id="btn-shop-add-modal">Detailed Add</button>` : ""}
+          ${!checklistOnly ? `<button type="button" class="btn btn-ghost" id="btn-shop-add-modal">Detailed Add</button>` : ""}
         </form>
         ${!isSimple ? `<div style="margin-top:8px"><input type="text" id="shop-search-input" value="${esc(state.shoppingSearch || "")}" placeholder="Filter items by name, aisle, store, or notes..." style="max-width:340px" /></div>` : ""}
       </div>
@@ -11799,6 +11824,7 @@ window.PulseViews = (function () {
     renderReminders,
     renderRoutines,
     renderShopping,
+    renderPersonalHub,
     renderEmail,
     renderTaxCenter,
     money,

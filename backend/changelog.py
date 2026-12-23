@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "3.1.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.1.0 — Standalone Phone-First Setup, Simple Checklist Shopping & Custom In-App Personal Hub",
+        "highlights": [
+            "Standalone mobile onboarding (mobile/starter.js): new users can now start and use LifeLedger 100% from their phone without ever touching the desktop app! Includes Welcome screen, Start Fresh Setup Wizard (presets, starting checking balance, starter categories/rules, simple shopping toggle), realistic Load Sample Data option, and 1-tap Remove Sample Data.",
+            "Added Simple Checklist-Only mode (no prices!) on both Desktop and Mobile Shopping Lists — hides price KPIs, dollar badges, price input, and Log → Expense for a calm, fast grocery checklist (auto-active in Simple depth mode).",
+            "Upgraded Personal Hub viewer (hub.pizzahouse.games or ANY custom domain): opens right inside a LifeLedger tab via sandboxed iframe (with Reload & OS Browser controls) OR inside a dedicated sandboxed LifeLedger App Window (supports any custom URL via frameName='LifeLedgerPersonalHub').",
+            "Paired with Life_Ledger_Server v1.1 bundling mobile PWA v3.1.0.",
+        ],
+    },
+    {
         "version": "3.0.0",
         "date": "2026-12-22",
         "channel": "release",

@@ -127,12 +127,14 @@ function getIconPath() {
 }
 
 function openPersonalHubWin(targetUrl) {
+  let hostTitle = "Personal Hub";
+  try { hostTitle = new URL(targetUrl).hostname || "Personal Hub"; } catch (_) {}
   const win = new BrowserWindow({
     width: 1280,
     height: 860,
     minWidth: 720,
     minHeight: 520,
-    title: "PizzaHouse Hub",
+    title: hostTitle,
     backgroundColor: "#0b0e11",
     autoHideMenuBar: true,
     icon: getIconPath(),
@@ -173,11 +175,14 @@ function createWindow(url) {
     if (!title || title.startsWith("http")) e.preventDefault();
   });
 
-  // Open personal hub (hub.pizzahouse.games) in a sandboxed app window; other external links go to OS browser
+  // Open Personal Hub (hub.pizzahouse.games or ANY user-configured custom domain) in a sandboxed app window
   const origin = new URL(url).origin;
-  mainWindow.webContents.setWindowOpenHandler(({ url: navUrl }) => {
+  mainWindow.webContents.setWindowOpenHandler(({ url: navUrl, frameName }) => {
     if (navUrl.startsWith(origin)) return { action: "allow" };
-    if (navUrl.startsWith("https://hub.pizzahouse.games")) {
+    if (
+      /^https?:\/\//i.test(navUrl) &&
+      (frameName === "LifeLedgerPersonalHub" || navUrl.startsWith("https://hub.pizzahouse.games"))
+    ) {
       openPersonalHubWin(navUrl);
       return { action: "deny" };
     }

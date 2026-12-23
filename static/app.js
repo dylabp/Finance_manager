@@ -167,6 +167,7 @@
     reminders: ["Reminders", () => "Apple Reminders & Todoist-style tasks with toggleable hub due feeds"],
     routines: ["Routines", () => "Daily chores, workouts, morning/evening resets, study blocks & streaks"],
     shopping: ["Shopping List", () => "Multi-store grocery & shopping lists with aisle grouping & expense checkout"],
+    personal_hub: ["Personal Hub", () => "Embedded custom web hub (hub.pizzahouse.games or any domain)"],
     email: ["Mail", () => "Zero-storage live IMAP/SMTP inbox • 5 layouts & smart sorting"],
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
@@ -910,6 +911,9 @@
         await loadAndRenderRoutines();
       } else if (state.view === "shopping") {
         await loadAndRenderShopping();
+      } else if (state.view === "personal_hub") {
+        content.innerHTML = V.renderPersonalHub(state);
+        bindPersonalHubEvents();
       } else if (state.view === "email") {
         await loadAndRenderEmail();
       } else if (state.view === "calendar") {
@@ -6205,6 +6209,16 @@
           state.lastData.settingsBundle.settings.update_popup_enabled = val;
         }
         toast(updPopupChk.checked ? "Startup update pop-up enabled." : "Startup update pop-up disabled.");
+      };
+    }
+    const devEmbedHub = document.getElementById("btn-dev-embed-hub");
+    if (devEmbedHub) {
+      devEmbedHub.onclick = async () => {
+        const url = (document.getElementById("dev-hub-url")?.value || "").trim() || "https://hub.pizzahouse.games";
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ personal_hub_url: url }) });
+        state.meta.settings.personal_hub_url = url;
+        state.view = "personal_hub";
+        await renderCurrentView();
       };
     }
     const devOpenHub = document.getElementById("btn-dev-open-hub");
@@ -13574,13 +13588,24 @@
     if (!el) return;
     const show = (state.meta.settings && state.meta.settings.personal_hub_sidebar) === "true";
     el.classList.toggle("hidden", !show);
-    el.onclick = () => openPersonalHubWindow();
+    el.onclick = () => { state.view = "personal_hub"; renderCurrentView(); };
+  }
+
+  function bindPersonalHubEvents() {
+    const url = (state.meta.settings && state.meta.settings.personal_hub_url) || "https://hub.pizzahouse.games";
+    const rl = document.getElementById("btn-phub-reload");
+    if (rl) rl.onclick = () => { const ifr = document.getElementById("personal-hub-iframe"); if (ifr) ifr.src = url; };
+    const wn = document.getElementById("btn-phub-win");
+    if (wn) wn.onclick = () => openPersonalHubWindow(url);
+    const br = document.getElementById("btn-phub-browser");
+    if (br) br.onclick = async () => { await api("/api/open-personal-hub", { method: "POST", body: JSON.stringify({ url }) }); toast("Opened in browser."); };
   }
 
   async function openPersonalHubWindow(urlOverride = "") {
     const raw = (urlOverride || (state.meta.settings && state.meta.settings.personal_hub_url) || "https://hub.pizzahouse.games").trim();
     if (!/^https?:\/\//i.test(raw)) { toast("URL must start with https:// or http://", "err"); return; }
-    const w = window.open(raw, "_blank", "noopener");
+    // frameName "LifeLedgerPersonalHub" signals electron/main.js to open ANY custom domain in a clean sandboxed app window!
+    const w = window.open(raw, "LifeLedgerPersonalHub", "width=1280,height=860");
     if (!w) {
       try { await api("/api/open-personal-hub", { method: "POST", body: JSON.stringify({ url: raw }) }); } catch {}
     }
@@ -13704,6 +13729,13 @@
       if (!confirm("Remove all checked items from this list?")) return;
       const res = await api(`/api/shopping/lists/${state.shoppingListId}/clear-checked`, { method: "POST", body: "{}" });
       toast(`Cleared ${res.deleted || 0} checked item(s).`);
+      await loadAndRenderShopping();
+    };
+    const simpleChk = document.getElementById("chk-shop-simple");
+    if (simpleChk) simpleChk.onchange = async () => {
+      const val = simpleChk.checked ? "true" : "false";
+      await api("/api/settings", { method: "PUT", body: JSON.stringify({ shopping_simple_mode: val }) });
+      state.meta.settings.shopping_simple_mode = val;
       await loadAndRenderShopping();
     };
     const delListBtn = document.getElementById("btn-shop-del-list");
