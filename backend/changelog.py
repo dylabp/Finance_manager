@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "3.12.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.12.0 — Clear Version Badges & Smarter Mobile Default Bottom Bars",
+        "highlights": [
+            "Version clearly visible everywhere: added v3.12.0 to the Mobile header subtitle, Sign-In & Unlock screens (plus More & Account), and to the Desktop sidebar footer alongside the top brand badge and Settings header.",
+            "Removed Data from all default Mobile bottom navigation bars (stays inside More → Data, Reports & Everything and Divisions' Everything & Tools card, and can still be pinned via Customize Bottom Bar).",
+            "Focused Mobile main screens on daily actions: Divisions Home default bar is now Divisions, Today, Shop, More; removed the Everything quick-chip from Divisions and the 'Browse All Data' button from Basic Today so everyday screens stay calm and purposeful.",
+        ],
+    },
+    {
         "version": "3.11.0",
         "date": "2026-12-22",
         "channel": "release",
