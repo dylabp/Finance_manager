@@ -2016,6 +2016,7 @@ window.PulseViews = (function () {
     ["wellness", "Wellness", "Health", "Workouts, streaks, weight, sleep, water, steps & mood trends"],
     ["medications", "Medications", "Health", "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     ["running", "Running Log", "Hobbies", "Offline Strava-style runs, GPS import (GPX/TCX), splits, PRs & shoes"],
+    ["everything", "Everything (Full Archive)", "System", "Scrollable top-to-bottom full database archive tab"],
     ["calendar", "Calendar Summary", "Footer", "Bottom sidebar button aggregating every date into one calendar"],
     ["planner", "Planner", "Hub", "Day time-block, 7-day weekly board & agenda linked to Calendar & Reminders"],
     ["reminders", "Reminders", "Hub", "Apple Reminders / Todoist-style tasks with toggleable hub due feeds"],
@@ -10409,6 +10410,42 @@ window.PulseViews = (function () {
       swatchBg: "#f4ede0", accent: "#2d6a4f", danger: "#b53d2a",
     },
     {
+      id: "everforest", name: "Everforest Deep", badge: "New",
+      desc: "Warm earthy woodland slate with soft sage green & muted terracotta highlights.",
+      previewBg: "#232a2e", previewSide: "#283035", previewCard: "#2d353b", previewText: "#d3c6aa",
+      swatchBg: "#232a2e", accent: "#a7c080", danger: "#e67e80",
+    },
+    {
+      id: "rose_pine", name: "Rosé Pine", badge: "New",
+      desc: "Velvet dusk plum with calm seafoam cyan, muted iris & rose accents.",
+      previewBg: "#191724", previewSide: "#1c1929", previewCard: "#1f1d2e", previewText: "#e0def4",
+      swatchBg: "#191724", accent: "#9ccfd8", danger: "#eb6f92",
+    },
+    {
+      id: "ayu_mirage", name: "Ayu Mirage", badge: "New",
+      desc: "Balanced cool blue-slate paired with crisp honey-gold highlights.",
+      previewBg: "#1f2430", previewSide: "#212734", previewCard: "#242936", previewText: "#cccac2",
+      swatchBg: "#1f2430", accent: "#ffcc66", danger: "#f28779",
+    },
+    {
+      id: "ocean_breeze", name: "Ocean Breeze", badge: "Light",
+      desc: "Bright airy coastal white & sea-glass blue — super crisp daytime readability.",
+      previewBg: "#f0f7fb", previewSide: "#f7fbfe", previewCard: "#ffffff", previewText: "#0f293d",
+      swatchBg: "#f0f7fb", accent: "#0284c7", danger: "#e11d48",
+    },
+    {
+      id: "espresso", name: "Espresso Warm", badge: "New",
+      desc: "Cozy roasted-coffee dark palette accented with warm caramel & sage.",
+      previewBg: "#1a1410", previewSide: "#201813", previewCard: "#241c16", previewText: "#f3e8dc",
+      swatchBg: "#1a1410", accent: "#d4a373", danger: "#e07a5f",
+    },
+    {
+      id: "cyber_mint", name: "Cyberpunk Mint", badge: "Vibrant",
+      desc: "Deep indigo-black canvas lit with electric mint, cyan & magenta.",
+      previewBg: "#080b12", previewSide: "#0c101b", previewCard: "#0f1522", previewText: "#e6fff9",
+      swatchBg: "#080b12", accent: "#00f5d4", danger: "#ff3864",
+    },
+    {
       id: "custom", name: "Custom Palette", badge: "Builder",
       desc: "Your personalized hex colors from the Advanced Theme Builder below.",
       previewBg: "linear-gradient(135deg,#0b0f14,#1a222d)", previewSide: "rgba(255,255,255,0.08)", previewCard: "var(--surface)", previewText: "var(--text)",
@@ -10446,6 +10483,16 @@ window.PulseViews = (function () {
       id: "focus", name: "Zen Focus Mode", badge: "",
       desc: "Hides the sidebar into a slide-out ☰ menu for calm, distraction-free reading & budgeting.",
       wire: `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px"><div style="width:100%;height:14%;background:var(--surface-2);border-radius:5px"></div><div style="width:74%;flex:1;background:var(--green-soft);border:1px solid var(--green);border-radius:6px"></div></div>`,
+    },
+    {
+      id: "airy", name: "Airy Spacious", badge: "New",
+      desc: "Extra card padding, generous whitespace, and rounded calm spacing throughout.",
+      wire: `<div style="width:20%;background:var(--surface-2);border-radius:6px"></div><div style="flex:1;display:flex;flex-direction:column;gap:8px;padding:4px"><div style="flex:1;background:var(--surface-2);border-radius:10px"></div><div style="flex:1;background:var(--green-soft);border:1px solid var(--green);border-radius:10px"></div></div>`,
+    },
+    {
+      id: "editorial", name: "Wide Editorial", badge: "New",
+      desc: "Single-column centered reading layout — super easy to scan top to bottom.",
+      wire: `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px"><div style="width:66%;flex:1;background:var(--surface-2);border-radius:8px"></div><div style="width:66%;flex:1;background:var(--green-soft);border:1px solid var(--green);border-radius:8px"></div></div>`,
     },
   ];
 

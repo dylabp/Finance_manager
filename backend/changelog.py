@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "3.11.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.11.0 — Hide/Disable Entire Tabs, 6 New Global Themes, Airy Layouts & Mobile Breathing Room",
+        "highlights": [
+            "Show / Hide Entire Tabs (Mobile & Desktop — works in ANY mode): turn off any feature or tab you don't use (hidden from the bottom bar, Divisions cards, Data menus, and desktop sidebar). Added 'Everything' to Desktop's toggleable sections too.",
+            "Added 6 new global themes to BOTH Desktop & Mobile (now 22+ themes): Everforest Deep, Rosé Pine, Ayu Mirage, Ocean Breeze (light), Espresso Warm, and Cyberpunk Mint.",
+            "Added new layouts to BOTH platforms: Mobile adds Airy Spacious (new calm default), Pill Nav, and Editorial Feed (10 total); Desktop adds Airy Spacious and Wide Editorial (8 total). Also moved Mobile's App Layout picker out of Advanced-only so anyone can pick a layout easily.",
+            "Generous Mobile Default Spacing Overhaul: increased default card padding (14→18px), card gap (12→16px), row spacing, button height, chip spacing, and switched focus preset cards to a clean single column on narrow phones so nothing looks smashed together.",
+        ],
+    },
+    {
         "version": "3.10.0",
         "date": "2026-12-22",
         "channel": "release",
