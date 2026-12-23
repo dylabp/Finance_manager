@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "3.4.1",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "v3.4.1 — Personal Hub & MC World Maps Quick Links (*.pizzahouse.games)",
+        "highlights": [
+            "Expanded Personal Hub Website Viewer in Settings → Developer Mode to support multiple quick links (pre-seeded with PizzaHouse Hub & MC World Map at map.pizzahouse.games), plus add/remove any custom site or map URL.",
+            "Updated Electron window handler to open all *.pizzahouse.games subdomains (and any link launched as LifeLedgerPersonalHub) right inside a sandboxed LifeLedger app window.",
+        ],
+    },
+    {
         "version": "3.4.0",
         "date": "2026-12-22",
         "channel": "release",

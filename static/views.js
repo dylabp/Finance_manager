@@ -4572,16 +4572,40 @@ window.PulseViews = (function () {
             <div style="background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.38);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;flex-direction:column;gap:8px">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
                 <div>
-                  <div style="font-weight:700;font-size:13px;color:#93c5fd">🌐 Personal Hub Website Viewer</div>
-                  <div class="muted" style="font-size:11.5px">Open <strong>hub.pizzahouse.games</strong> (or any personal site URL) directly from LifeLedger in a sandboxed app window or browser.</div>
+                  <div style="font-weight:700;font-size:13px;color:#93c5fd">🌐 Personal Hub &amp; Maps Viewer</div>
+                  <div class="muted" style="font-size:11.5px">Open <strong>hub.pizzahouse.games</strong>, <strong>map.pizzahouse.games</strong> (Minecraft world map), or any custom site right in a sandboxed LifeLedger window.</div>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
-                  <button type="button" class="btn btn-primary btn-sm" id="btn-dev-open-hub">🌐 Open Personal Hub</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-dev-open-hub">🌐 Open Hub</button>
                 </div>
               </div>
-              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+              <div style="display:flex;gap:6px;flex-wrap:wrap" id="dev-hub-links">
+                ${(() => {
+                  let links = [];
+                  try { links = JSON.parse(settings.personal_hub_links_json || "[]"); } catch { links = []; }
+                  if (!Array.isArray(links) || !links.length) {
+                    links = [
+                      { label: "PizzaHouse Hub", url: "https://hub.pizzahouse.games", icon: "🌐" },
+                      { label: "MC World Map", url: "https://map.pizzahouse.games", icon: "🗺️" },
+                    ];
+                  }
+                  return links.map((l, idx) => `
+                    <span style="display:inline-flex;align-items:center;gap:2px;background:var(--surface-2);border:1px solid var(--border);border-radius:999px;padding:2px 4px 2px 2px">
+                      <button type="button" class="btn btn-ghost btn-xs" style="border:none" data-hub-open="${esc(l.url)}">${esc(l.icon || "🔗")} ${esc(l.label || l.url)}</button>
+                      <button type="button" class="btn btn-ghost btn-xs" style="border:none;padding:0 5px;opacity:0.65" data-hub-del="${idx}" title="Remove">×</button>
+                    </span>
+                  `).join("");
+                })()}
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <input type="text" id="dev-hub-add-icon" placeholder="🗺️" style="width:48px;text-align:center" />
+                <input type="text" id="dev-hub-add-label" placeholder="Label (e.g. Live Map)" style="width:160px" />
+                <input type="url" id="dev-hub-add-url" placeholder="https://map.pizzahouse.games" style="flex:1;min-width:200px" />
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-add-hub-link">+ Add Link</button>
+              </div>
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid rgba(59,130,246,0.2);padding-top:8px">
                 <input type="url" id="dev-hub-url" value="${esc(settings.personal_hub_url || "https://hub.pizzahouse.games")}" placeholder="https://hub.pizzahouse.games" style="flex:1;min-width:220px" />
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-save-hub">Save URL</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-save-hub">Save Default URL</button>
                 <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer"><input type="checkbox" id="chk-dev-hub-sidebar" ${settings.personal_hub_sidebar === "true" ? "checked" : ""} /> Show link in sidebar</label>
               </div>
             </div>

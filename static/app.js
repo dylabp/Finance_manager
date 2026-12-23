@@ -6309,6 +6309,46 @@
     if (devOpenHub) {
       devOpenHub.onclick = () => openPersonalHubWindow(document.getElementById("dev-hub-url")?.value);
     }
+    const getHubLinks = () => {
+      try {
+        const parsed = JSON.parse((state.meta.settings && state.meta.settings.personal_hub_links_json) || "[]");
+        if (Array.isArray(parsed) && parsed.length) return parsed;
+      } catch {}
+      return [
+        { label: "PizzaHouse Hub", url: "https://hub.pizzahouse.games", icon: "🌐" },
+        { label: "MC World Map", url: "https://map.pizzahouse.games", icon: "🗺️" },
+      ];
+    };
+    const saveHubLinks = async (links) => {
+      const jsonStr = JSON.stringify(links);
+      await api("/api/settings", { method: "PUT", body: JSON.stringify({ personal_hub_links_json: jsonStr }) });
+      state.meta.settings.personal_hub_links_json = jsonStr;
+      rerenderSettingsCached();
+    };
+    document.querySelectorAll("[data-hub-open]").forEach((b) => {
+      b.onclick = () => openPersonalHubWindow(b.dataset.hubOpen);
+    });
+    document.querySelectorAll("[data-hub-del]").forEach((b) => {
+      b.onclick = async () => {
+        const idx = Number(b.dataset.hubDel);
+        const list = getHubLinks().filter((_, i) => i !== idx);
+        await saveHubLinks(list);
+        toast("Removed hub link.");
+      };
+    });
+    const devAddHubLink = document.getElementById("btn-dev-add-hub-link");
+    if (devAddHubLink) {
+      devAddHubLink.onclick = async () => {
+        const icon = (document.getElementById("dev-hub-add-icon")?.value || "").trim() || "🗺️";
+        const label = (document.getElementById("dev-hub-add-label")?.value || "").trim();
+        const url = (document.getElementById("dev-hub-add-url")?.value || "").trim();
+        if (!/^https?:\/\//i.test(url)) { toast("URL must start with https:// or http://", true); return; }
+        const list = getHubLinks();
+        list.push({ icon, label: label || url.replace(/^https?:\/\//i, ""), url });
+        await saveHubLinks(list);
+        toast("Added quick link ✓");
+      };
+    }
     const devSaveHub = document.getElementById("btn-dev-save-hub");
     if (devSaveHub) {
       devSaveHub.onclick = async () => {
@@ -13753,7 +13793,7 @@
   async function openPersonalHubWindow(urlOverride = "") {
     const raw = (urlOverride || (state.meta.settings && state.meta.settings.personal_hub_url) || "https://hub.pizzahouse.games").trim();
     if (!/^https?:\/\//i.test(raw)) { toast("URL must start with https:// or http://", "err"); return; }
-    const w = window.open(raw, "_blank", "noopener");
+    const w = window.open(raw, "LifeLedgerPersonalHub", "noopener");
     if (!w) {
       try { await api("/api/open-personal-hub", { method: "POST", body: JSON.stringify({ url: raw }) }); } catch {}
     }

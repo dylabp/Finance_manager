@@ -173,11 +173,16 @@ function createWindow(url) {
     if (!title || title.startsWith("http")) e.preventDefault();
   });
 
-  // Open personal hub (hub.pizzahouse.games) in a sandboxed app window; other external links go to OS browser
+  // Open personal hub (*.pizzahouse.games or explicit LifeLedgerPersonalHub window) in a sandboxed app window
   const origin = new URL(url).origin;
-  mainWindow.webContents.setWindowOpenHandler(({ url: navUrl }) => {
+  mainWindow.webContents.setWindowOpenHandler(({ url: navUrl, frameName }) => {
     if (navUrl.startsWith(origin)) return { action: "allow" };
-    if (navUrl.startsWith("https://hub.pizzahouse.games")) {
+    let isPizza = false;
+    try {
+      const h = new URL(navUrl).hostname.toLowerCase();
+      isPizza = h === "pizzahouse.games" || h.endsWith(".pizzahouse.games");
+    } catch {}
+    if (frameName === "LifeLedgerPersonalHub" || isPizza) {
       openPersonalHubWin(navUrl);
       return { action: "deny" };
     }
