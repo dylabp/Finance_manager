@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "3.0.2-alpha",
+        "date": "2026-12-22",
+        "channel": "beta",
+        "title": "[ALPHA] iPhone PWA Phase 2: Focus Presets, 4 Data Modes & Touch-First Daily Forms",
+        "highlights": [
+            "Added 5 App Focus Presets (All-Around Hub, Finance, Disc Golf, Running, Health & Routines) that dynamically reshape the bottom navigation tabs and primary home view without touching any synced data.",
+            "Added Simple / Basic / Advanced / Analyst depth modes right in the mobile header & More tab — progressive disclosure keeps default cards calm while surfacing swipeable KPI strips, 30-day routine heatmaps, spend breakdowns, and tap-to-expand detail sheets.",
+            "Added full touch-first creation/logging sheets (encrypted locally & auto-synced): Quick + Transaction / Internal Transfer (updates account balances atomically), Daily Check-In, full Routines (step checkboxes, live stopwatch timer, + New Routine, Effort 1–5 log), Reminders add/edit/delete, Medications Take/Skip dose logging (tracks pills remaining), Disc Golf hole-by-hole round logger (par 3 default + custom par toggle), Running quick log + shoe wear bars, Wellness workout/vitals log, and Notes.",
+            "Fixed Life_Ledger_Server v0.5 updater hardcoded 'main' bug — auto-detects 'master' vs 'main' for Git CLI and Direct Cloud ZIP updates.",
+        ],
+    },
+    {
         "version": "3.0.1-alpha",
         "date": "2026-12-22",
         "channel": "beta",
