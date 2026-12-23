@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `v3.1.0` (Database Schema `v21`, `61` SQLite tables — paired with `Life_Ledger_Server v1.1`)
+**Current Version:** `v3.2.0` (Database Schema `v21`, `61` SQLite tables — paired with `Life_Ledger_Server v1.2`)
 
 A modern, local-first **Personal Life Hub** uniting personal finance, **Shopping List**, **Routines**, **Mail Client**, work schedules & PTO, taxes, school, vehicles, reminders, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, interactive calendar, and an optional zero-knowledge **iPhone / Mobile PWA** (`/m/`) — completely customizable with **Themes**, **Layouts**, **4 Depth Modes**, and a **Custom Icon Library**.
 
@@ -150,6 +150,7 @@ Want multi-user, zero-knowledge end-to-end encrypted sync on your own home serve
 
 Open the **Changelog** tab in the app to filter between **All**, **Releases**, and **Betas**.
 
+- **v3.2.0 (Release — `main`)** — **Mobile Analytics & Data Usage Dashboard** (`mobile/analytics.js`: 6-month Cash Flow, Net Worth ratio & savings rate, 30d spending breakdown, credit score trend, 8-week running mileage + shoe wear, disc golf vs par, 14-day routine adherence, wellness averages, low-med alerts, shopping & Spark `$/hr`, plus live Phone & Server quota/storage breakdown & Top Largest Synced Tables) and **100% Phone-Only Independence** (set up **Safe & Vault / Password Manager** directly on phone + `+ Account`, `+ Goal`, and `+ Sub` sheets).
 - **v3.1.0 (Release — `main`)** — Standalone **phone-first setup** (`mobile/starter.js`: Start Fresh Wizard, Load/Remove Sample Data — zero desktop app needed!), **Simple Checklist-Only Shopping List** (hide prices on Desktop & Mobile), and **Custom In-App Personal Hub Viewer** (embedded iframe tab + sandboxed Electron App Window for `hub.pizzahouse.games` or any custom domain!).
 - **v3.0.0 (Release — `main`)** — Merged `ALPHA` → `main`! Complete **Mobile PWA** (Phases 1–6 bundled in `Life_Ledger_Server v1.0` at `/m/`), cross-platform **Shopping List** (Schema `v21`, 61 tables, smart parser, aisle grouping, Checkout → Expense, Send to Reminder/Notes), **Personal Hub Viewer** (`hub.pizzahouse.games` in Developer Mode), genuine Windows `electron/icon.ico` + bundled Electron runtime in `LifeLedger-Setup.exe` (fixes taskbar icon & Chrome pinning!), native **Ubuntu `.deb` + AppImage** and **CachyOS/Arch `.pkg.tar.zst` + AppImage** release packages, and fixed GitHub Actions release publishing.
 - **v3.0.1-alpha (Alpha — `ALPHA` branch)** — Added **iPhone Mobile PWA Phase 1** (`mobile/` + `package_pwa.py`, bundled into `Life_Ledger_Server` `v0.4` at `/m/`): zero-knowledge `AES-256-GCM` offline IndexedDB cache, opt-in **Stay Signed In** via non-extractable `CryptoKey`, admin-approval gate, conflict resolution sheet, auto-sync on focus/reconnect, and live **Today / Money / Tasks / More** mobile tabs (with quick Reminder & Routine check-offs).

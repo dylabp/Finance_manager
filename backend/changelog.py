@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "3.2.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.2.0 — Mobile Analytics, Phone/Server Storage Usage & Full Phone-Only Independence",
+        "highlights": [
+            "New Mobile Analytics & Storage Dashboard (mobile/analytics.js): rich zero-dependency SVG/CSS charts right on your phone — 6-Month Cash Flow, Net Worth / Cash vs Debt Ratio & Savings Rate, Spending by Category (30d), Credit Score Trend, 8-Week Running Mileage + Active Shoe Wear, Disc Golf Scores vs Par, 14-Day Routine Adherence & Wellness Averages, Low Medication Alerts, and Shopping / Spark $/hr Insights.",
+            "Live Phone & Server Data Usage telemetry (no PC or Admin Console needed!): displays your personal Sync Server Quota from /sync/v1/me (used / quota bar, latest revision), On-Device Storage estimate & persistence badge, Snapshot JSON & Estimated Encrypted Payload sizes, SW cache size, localStorage bytes, and Top Largest Synced Tables bar chart.",
+            "Complete Phone-Only Independence: users can now set up Safe & Vault / Password Manager directly on their phone (zero desktop app required!) using client-side PBKDF2-SHA256 + AES-256-GCM encryption, plus quick + Account (Money), + Goal (Goals), and + Sub (Bills) creation sheets.",
+            "Paired with Life_Ledger_Server v1.2 bundling mobile PWA v3.2.0.",
+        ],
+    },
+    {
         "version": "3.1.0",
         "date": "2026-12-22",
         "channel": "release",
