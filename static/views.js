@@ -2286,6 +2286,66 @@ window.PulseViews = (function () {
             </div>
           </div>
         </div>
+
+        <div class="card mb-16" style="border-left:4px solid var(--purple)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">✨ Limitless Appearance Engine &amp; Theme Sharing <span class="badge badge-green">v3.4</span></div>
+              <div class="card-subtitle">Control page width, sidebar size, shadows, background wallpaper/gradient, custom CSS &amp; export/import your full look as JSON</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-export-theme">⬇ Export Theme</button>
+              <label class="btn btn-ghost btn-sm" style="cursor:pointer;margin:0">⬆ Import Theme<input type="file" id="inp-import-theme" accept=".json,application/json" style="display:none" /></label>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-limitless">↺ Reset</button>
+            </div>
+          </div>
+          <div class="grid g-3 mb-12">
+            <div class="form-field">
+              <label>Content Max Width</label>
+              <select id="sel-max-w">
+                ${[
+                  ["960px", "Narrow (960px)"],
+                  ["1200px", "Comfortable (1200px)"],
+                  ["1420px", "Standard (1420px)"],
+                  ["1680px", "Wide (1680px)"],
+                  ["100%", "Ultra-Wide (Full 100%)"],
+                ].map(([v, l]) => `<option value="${v}" ${(settings.ui_content_max_w || "1420px") === v ? "selected" : ""}>${l}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Sidebar Width: <strong id="lbl-sidebar-w">${esc(settings.ui_sidebar_w || "244")}px</strong></label>
+              <input type="range" min="196" max="340" step="4" id="rng-sidebar-w" value="${esc(settings.ui_sidebar_w || "244")}" />
+            </div>
+            <div class="form-field">
+              <label>Card Shadow Style</label>
+              <select id="sel-shadow-style">
+                ${[
+                  ["none", "Flat (No Shadow)"],
+                  ["soft", "Soft Elevation"],
+                  ["deep", "Deep Float"],
+                  ["glow", "Accent Glow"],
+                ].map(([v, l]) => `<option value="${v}" ${(settings.ui_shadow_style || "none") === v ? "selected" : ""}>${l}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+          <div class="grid g-2 mb-12">
+            <div class="form-field">
+              <label>Card Opacity (Translucency): <strong id="lbl-card-opacity">${esc(settings.ui_card_opacity || "100")}%</strong></label>
+              <input type="range" min="45" max="100" step="1" id="rng-card-opacity" value="${esc(settings.ui_card_opacity || "100")}" />
+            </div>
+            <div class="form-field">
+              <label>Background Gradient or Image URL</label>
+              <input class="input" id="inp-bg-image" value="${esc(settings.ui_bg_image || "")}" placeholder="e.g. radial-gradient(circle at top, #132a1e, #000)" />
+            </div>
+          </div>
+          <div class="form-field mb-12">
+            <label>Custom CSS Override <span class="muted" style="font-size:11px">(applied live on every screen — cleared safely with Reset)</span></label>
+            <textarea class="input" id="txt-custom-css" rows="4" style="font-family:var(--mono);font-size:12px" placeholder="/* Example: .card { border-width: 1px; } */">${esc(settings.ui_custom_css || "")}</textarea>
+          </div>
+          <div style="display:flex;justify-content:flex-end">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-limitless">💾 Save Limitless Styles</button>
+          </div>
+        </div>
         `;
           })()
           : tab === "layouts"
@@ -8447,6 +8507,13 @@ window.PulseViews = (function () {
         accounts: "See all your bank balances, cards, and loans in one clean list.",
         transactions: "Review money coming in and going out.",
         reminders: "Check off your to-do list for today and upcoming days.",
+        shopping: "Check off groceries and household items — switch on Simple Checklist to hide prices.",
+        planner: "Organize your day in simple time blocks linked to your calendar and reminders.",
+        routines: "Check off daily chores, habits, and workout steps one by one.",
+        medications: "Tap Taken or Skipped to track your daily medications and supplements.",
+        k401: "Watch your retirement savings grow over time.",
+        mail: "Read and reply to your emails with zero local email storage.",
+        tax_center: "Follow your step-by-step checklist when filing taxes each year.",
       };
       const txt = hints[view];
       if (!txt) return "";

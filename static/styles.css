@@ -4857,3 +4857,24 @@ html[data-mode="simple"] .med-dose-row .btn {
   .rt-grid { grid-template-columns: 1fr; }
   .rt-heatmap { grid-template-columns: repeat(10, minmax(0, 1fr)); }
 }
+
+/* ---- v3.4.0: Limitless Theme Engine CSS hooks ---- */
+.content {
+  max-width: var(--ui-content-max-w, 1420px);
+}
+.sidebar {
+  width: var(--ui-sidebar-w, 244px);
+}
+.card {
+  box-shadow: var(--ui-card-shadow, none);
+}
+body.ll-has-bg-img {
+  background-image: var(--app-bg-image, none);
+  background-size: cover;
+  background-attachment: fixed;
+  background-position: center;
+}
+body.ll-has-card-opacity .card {
+  backdrop-filter: blur(var(--ui-blur, 16px));
+  -webkit-backdrop-filter: blur(var(--ui-blur, 16px));
+}

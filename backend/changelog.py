@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "3.4.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.4.0 — Final Major Feature Update: Limitless Customization & Complete 4-Mode Coverage",
+        "highlights": [
+            "Desktop Limitless Appearance Engine (Settings → Themes): customize Content Max Width (960px–100%), Sidebar Width (196–340px), Card Opacity/Translucency (45–100%), Card Shadow Style (Flat/Soft/Deep/Glow), Background Gradient or Image URL, Live Custom CSS Override, and 1-click Export/Import Theme Profile JSON.",
+            "Complete 4-Mode Coverage (Simple / Basic / Advanced / Analyst) across every Desktop module including Shopping, Planner, Routines, Medications, 401(k), Mail, and Tax Center plain-English Simple Mode guidance.",
+            "Mobile Limitless Studio (More → Visual Theme & Custom Colors): 1-tap presets (Simple+, Minimal, Default, Max Data), Font Family selector (Sans/Rounded/Serif/Mono), Background Gradient/Image URL, Live Custom CSS Override, and Theme JSON Export/Import.",
+            "Mobile 4-Mode Upgrades on Bills (annualized/daily/avg), Goals (total saved/remaining/target date), Tasks (open/overdue/high-priority/completion rate) + X-LifeLedger-Client: mobile header supporting Life_Ledger_Server v1.3.1's instant terminal mobile-access kill switch.",
+        ],
+    },
+    {
         "version": "3.3.0",
         "date": "2026-12-22",
         "channel": "release",
