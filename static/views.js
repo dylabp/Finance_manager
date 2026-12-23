@@ -2074,6 +2074,7 @@ window.PulseViews = (function () {
         label: "Security & Data",
         items: [
           ["vault", "🔐", "Safe & Vault"],
+          ["joint", "👥", "Household & Joint"],
           ["protected", "🔒", "Protected Data"],
           ["lockdown", "🛡️", "Lockdown Ledger"],
           ["sync", "🔄", "Sync & Cloud (E2EE)"],
@@ -2846,6 +2847,81 @@ window.PulseViews = (function () {
             : `<div class="muted" style="font-size:12px;padding:10px 0">No notifications sent in this session yet. Click <strong>🔔 Send Test</strong> above to verify!</div>`}
         </div>
         `;
+          })()
+          : tab === "joint"
+          ? (() => {
+            const j = (state && state.lastData && state.lastData.joint) || { members: [], tables: [], scopes: [], finance: {}, joint_counts: {} };
+            const f = j.finance || {};
+            const mems = j.members || [];
+            const scopes = j.scopes || [];
+            const tbls = j.tables || [];
+            return `
+            <div class="card mb-16" style="border-left:4px solid var(--green)">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">👥 Household &amp; Joint Accounts <span class="badge badge-green">All Modules</span></div>
+                  <div class="card-subtitle">Share accounts, bills, budgets, shopping lists, reminders, routines, vehicles &amp; more across household members inside the same encrypted account — with automatic split tracking.</div>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-joint-refresh">↻ Refresh</button>
+              </div>
+              <div class="grid g-4 mb-16">
+                <div class="kpi-card"><div class="kpi-label">Joint Net Worth</div><div class="kpi-value num">${money(f.joint_net || 0)}</div><div class="kpi-meta">${f.joint_accounts || 0} shared account(s)</div></div>
+                <div class="kpi-card"><div class="kpi-label">Joint Monthly Bills</div><div class="kpi-value num neg">${money(f.joint_bills_monthly || 0)}</div><div class="kpi-meta">${f.joint_bills_count || 0} active shared bill(s)</div></div>
+                <div class="kpi-card"><div class="kpi-label">30d Joint Spending</div><div class="kpi-value num">${money(f.joint_spend_30d || 0)}</div><div class="kpi-meta">Split: ${money(f.primary_share_spend_30d || 0)} / ${money(f.partner_share_spend_30d || 0)}</div></div>
+                <div class="kpi-card"><div class="kpi-label">Total Shared Items</div><div class="kpi-value num">${j.total_joint_items || 0}</div><div class="kpi-meta">${mems.length} member(s)</div></div>
+              </div>
+              <form id="joint-add-member-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:12px">
+                <div class="form-field" style="width:52px"><label>Icon</label><input class="input" name="emoji" value="👤" style="text-align:center" /></div>
+                <div class="form-field" style="flex:1;min-width:160px"><label>Member Name</label><input class="input" name="name" required placeholder="e.g. Alex, Partner" /></div>
+                <div class="form-field" style="width:130px"><label>Role</label><select class="input" name="role"><option>Owner</option><option selected>Partner</option><option>Family</option><option>Roommate</option></select></div>
+                <div class="form-field" style="width:110px"><label>Default Split %</label><input class="input" type="number" min="0" max="100" step="1" name="default_split_pct" value="50" /></div>
+                <button type="submit" class="btn btn-primary btn-sm" style="height:38px">+ Add Member</button>
+              </form>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                ${mems.length ? mems.map((m) => `
+                  <span style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);font-size:12.5px">
+                    <span>${esc(m.emoji || "👤")} <strong>${esc(m.name)}</strong></span>
+                    <span class="badge badge-neutral">${esc(m.role)} • ${m.default_split_pct}%</span>
+                    <button type="button" class="btn btn-ghost btn-xs" style="border:none;padding:0 4px" data-joint-del-mem="${esc(m.id)}">×</button>
+                  </span>
+                `).join("") : `<span class="muted" style="font-size:12.5px">No household members added yet — add yourself and a partner/roommate above to start splitting anything!</span>`}
+              </div>
+            </div>
+
+            <div class="card mb-16">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">🏷 Tag Any Item as Joint / Shared or Personal</div>
+                  <div class="card-subtitle">Works across Finance, Shopping, Reminders, Routines, Notes, Vehicles, School, Work, Running &amp; Disc Golf.</div>
+                </div>
+              </div>
+              <form id="joint-scope-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;align-items:end">
+                <div class="form-field"><label>Module</label><select class="input" name="table_name">${tbls.map((t) => `<option value="${esc(t.table)}">${esc(t.label)}</option>`).join("")}</select></div>
+                <div class="form-field"><label>Item ID #</label><input class="input" type="number" min="1" required name="record_id" placeholder="e.g. 1" /></div>
+                <div class="form-field"><label>Ownership</label><select class="input" name="scope"><option value="joint">Joint / Shared</option><option value="personal">Personal Only</option><option value="member">Specific Member</option></select></div>
+                <div class="form-field"><label>Member (optional)</label><select class="input" name="member_id"><option value="">— Any —</option>${mems.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join("")}</select></div>
+                <div class="form-field"><label>Split %</label><input class="input" type="number" min="0" max="100" step="1" name="split_pct" value="50" /></div>
+                <button type="submit" class="btn btn-primary btn-sm" style="height:38px">Save Tag</button>
+              </form>
+              ${scopes.length ? `
+                <div class="table-wrap mt-12">
+                  <table><thead><tr><th>Module</th><th>Item #</th><th>Scope</th><th>Split %</th><th class="right">Action</th></tr></thead>
+                  <tbody>${scopes.slice(0, 60).map((s) => `
+                    <tr><td><strong>${esc(s.table_name)}</strong></td><td class="mono">#${esc(s.record_id)}</td><td><span class="badge ${s.scope === "joint" ? "badge-green" : "badge-neutral"}">${esc(s.scope)}</span></td><td class="mono">${esc(s.split_pct)}%</td>
+                    <td class="right"><button type="button" class="btn btn-ghost btn-xs" data-joint-clr="${esc(s.table_name)}|${esc(s.record_id)}">Remove</button></td></tr>`).join("")}
+                  </tbody></table>
+                </div>` : `<div class="muted mt-12" style="font-size:12px">No items tagged as Joint/Shared yet.</div>`}
+            </div>
+
+            <div class="card" style="border-left:4px solid var(--amber)">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">🔗 Experimental: Link Two Separate Sync Accounts</div>
+                  <div class="card-subtitle">Want two completely separate logins on your <strong>Life_Ledger_Server</strong> to share a zero-knowledge encrypted space? Manage account links under <strong>Settings → Developer Mode</strong> (server <code>v1.7.0+</code>).</div>
+                </div>
+              </div>
+              <div class="muted" style="font-size:12px">Encrypted client-side with a shared passphrase agreed between both users — your sync server only relays opaque ciphertext and never sees your data.</div>
+            </div>`;
           })()
           : tab === "protected"
           ? (() => {

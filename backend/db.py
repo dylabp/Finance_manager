@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "3.15.0"
+APP_VERSION = "3.16.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1464,6 +1464,34 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         if "teammates_json" not in run_cols:
             conn.execute("ALTER TABLE runs ADD COLUMN teammates_json TEXT DEFAULT '[]'")
 
+        # Household / Joint Accounts & Shared Spaces (Schema v24)
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS household_members (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'Partner',
+                emoji TEXT DEFAULT '👤',
+                color TEXT DEFAULT '#3b82f6',
+                default_split_pct REAL NOT NULL DEFAULT 50.0,
+                is_primary INTEGER NOT NULL DEFAULT 0,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS joint_scopes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                table_name TEXT NOT NULL,
+                record_id INTEGER NOT NULL,
+                scope TEXT NOT NULL DEFAULT 'joint',
+                member_id INTEGER,
+                split_pct REAL NOT NULL DEFAULT 50.0,
+                updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE(table_name, record_id)
+            )"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_joint_scopes_scope ON joint_scopes(scope, table_name)")
+
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute(
@@ -1585,6 +1613,8 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "disc_golf_courses",
             "disc_golf_discs",
             "saved_people",
+            "household_members",
+            "joint_scopes",
             "personal_best_overrides",
             "external_events",
             "calendar_feeds",
@@ -1675,6 +1705,8 @@ BACKUP_TABLES = [
     "disc_golf_rounds",
     "disc_golf_scores",
     "saved_people",
+            "household_members",
+            "joint_scopes",
     "personal_best_overrides",
     "calendar_feeds",
     "external_events",
@@ -1750,7 +1782,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 23,
+        "schema_version": 24,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1776,7 +1808,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "LifeLedger",
-            "schema_version": 23,
+            "schema_version": 24,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }

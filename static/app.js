@@ -852,7 +852,7 @@
           content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
           bindSettingsEvents();
         }
-        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, ldRes, notifRes, iconsRes, syncCfgRes, emailStatRes, locksRes] = await Promise.all([
+        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, ldRes, notifRes, iconsRes, syncCfgRes, emailStatRes, locksRes, jointRes] = await Promise.all([
           api("/api/settings"),
           api("/api/rules"),
           api("/api/budgets"),
@@ -867,6 +867,7 @@
           api("/api/sync/config").catch(() => null),
           api("/api/email/status").catch(() => null),
           api("/api/locks").catch(() => null),
+          api("/api/joint").catch(() => null),
         ]);
         if (_mySeq !== _renderSeq || state.view !== "settings") return;
         if (emailStatRes) {
@@ -879,6 +880,7 @@
         if (gitRes) state.lastData.gitStatus = gitRes;
         if (ldRes) state.lastData.lockdown = ldRes;
         if (locksRes) state.lastData.locks = locksRes;
+        if (jointRes) state.lastData.joint = jointRes;
         if (notifRes) state.lastData.notifStatus = notifRes;
         if (syncCfgRes) {
           state.sync.config = syncCfgRes;
@@ -6151,6 +6153,48 @@
         document.querySelectorAll(".ld-scope-cb").forEach((cb) => { cb.checked = moneyOnly.has(cb.value); });
       };
     }
+    // Household & Joint Accounts bindings
+    const jRefresh = document.getElementById("btn-joint-refresh");
+    if (jRefresh) jRefresh.onclick = () => renderCurrentView();
+    const jAddMem = document.getElementById("joint-add-member-form");
+    if (jAddMem) jAddMem.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api("/api/joint/members", { method: "POST", body: JSON.stringify(formToObj(jAddMem)) });
+        if (res.summary) state.lastData.joint = res.summary;
+        toast("Added household member 👥");
+        renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+    document.querySelectorAll("[data-joint-del-mem]").forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm("Remove this household member and their personal tags?")) return;
+        const res = await api(`/api/joint/members/${b.dataset.jointDelMem}`, { method: "DELETE" });
+        if (res.summary) state.lastData.joint = res.summary;
+        toast("Member removed.");
+        renderCurrentView();
+      };
+    });
+    const jScopeForm = document.getElementById("joint-scope-form");
+    if (jScopeForm) jScopeForm.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api("/api/joint/scope", { method: "POST", body: JSON.stringify(formToObj(jScopeForm)) });
+        if (res.summary) state.lastData.joint = res.summary;
+        toast("Saved joint/shared tag ✓");
+        renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+    document.querySelectorAll("[data-joint-clr]").forEach((b) => {
+      b.onclick = async () => {
+        const [table_name, record_id] = b.dataset.jointClr.split("|");
+        const res = await api("/api/joint/scope/clear", { method: "POST", body: JSON.stringify({ table_name, record_id: Number(record_id) }) });
+        if (res.summary) state.lastData.joint = res.summary;
+        toast("Removed shared tag.");
+        renderCurrentView();
+      };
+    });
+
     // Protected Data ("Prevent Overwrites") bindings
     const protRefresh = document.getElementById("btn-prot-refresh");
     if (protRefresh) protRefresh.onclick = () => renderCurrentView();

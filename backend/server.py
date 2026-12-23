@@ -62,6 +62,13 @@ from .locks import (
     unlock_record,
     update_protection_settings,
 )
+from .joint import (
+    add_member as joint_add_member,
+    clear_scope as joint_clear_scope,
+    compute_joint_summary,
+    delete_member as joint_delete_member,
+    set_scope as joint_set_scope,
+)
 from .k401_import import parse_401k_import
 from .changelog import CHANGELOG
 from .ical import fetch_ics_url, normalize_feed_url, parse_ics_events
@@ -627,6 +634,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                         "settings": get_protection_settings(conn),
                         "tables": PROTECTABLE_TABLES,
                     })
+                    return
+
+                if path == "/api/joint":
+                    self._send_json(compute_joint_summary(conn))
                     return
 
                 if path == "/api/locks/settings":
@@ -2429,6 +2440,36 @@ class PulseHandler(BaseHTTPRequestHandler):
                         options["account_id"] = body.get("account_id")
                     result = preview_import(content, filename, conn, mapping, invert, options)
                     self._send_json(result)
+                    return
+
+                if path == "/api/joint/members":
+                    try:
+                        mem = joint_add_member(conn, body)
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, "member": mem, "summary": compute_joint_summary(conn)}, 201)
+                    return
+
+                if path == "/api/joint/scope":
+                    try:
+                        sc = joint_set_scope(
+                            conn,
+                            str(body.get("table_name") or ""),
+                            int(body.get("record_id") or 0),
+                            scope=str(body.get("scope") or "joint"),
+                            member_id=_to_int(body.get("member_id")) if body.get("member_id") not in (None, "") else None,
+                            split_pct=float(body.get("split_pct") if body.get("split_pct") not in (None, "") else 50.0),
+                        )
+                    except (ValueError, TypeError) as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, "scope": sc, "summary": compute_joint_summary(conn)}, 201)
+                    return
+
+                if path == "/api/joint/scope/clear":
+                    ok = joint_clear_scope(conn, str(body.get("table_name") or ""), int(body.get("record_id") or 0))
+                    self._send_json({"ok": ok, "summary": compute_joint_summary(conn)})
                     return
 
                 if path == "/api/locks":
@@ -6348,6 +6389,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_json(delete_backup_file(m_bdel.group(1)))
                     except Exception as exc:
                         self._send_error(str(exc), 400)
+                    return
+
+                m_jmdel = re.fullmatch(r"/api/joint/members/(\d+)", path)
+                if m_jmdel:
+                    ok = joint_delete_member(conn, int(m_jmdel.group(1)))
+                    self._send_json({"ok": ok, "summary": compute_joint_summary(conn)})
                     return
 
                 m_lkdel = re.fullmatch(r"/api/locks/(\d+)", path)

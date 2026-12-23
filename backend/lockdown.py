@@ -41,7 +41,7 @@ LOCKDOWN_GROUPS: dict[str, dict[str, Any]] = {
             "vehicles", "vehicle_odometer_logs", "vehicle_maintenance", "vehicle_records",
             "upkeep_items", "appointments", "note_folders", "notes", "reminder_lists", "reminders",
             "planner_blocks", "planner_daily", "email_accounts", "routines", "routine_steps", "routine_logs",
-            "shopping_lists", "shopping_items",
+            "shopping_lists", "shopping_items", "household_members", "joint_scopes",
         ],
     },
     "hobbies": {

@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "3.16.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v3.16.0 — Universal Household & Joint Accounts, Linked Sync Accounts (Beta) & Clean Mobile Advanced Drawer",
+        "highlights": [
+            "New Household & Joint Accounts system (Schema v24, backend/joint.py): add household members & tag ANY item across 23 modules (accounts, transactions, bills, goals, shopping lists, reminders, routines, notes, vehicles, school, work, running, disc golf, health) as Joint/Shared, Personal, or specific Member with automatic split calculations.",
+            "New Settings → Security & Data → Household & Joint tab (Desktop) with live Joint Net Worth, Joint Monthly Bills, 30d Joint Spending & split math, member management, and universal tagging.",
+            "Added collapsible Advanced section at the bottom of Mobile More (keeps everyday UX calm & uncluttered): houses Household & Joint Accounts, Experimental Linked Accounts, Export Backup, and Developer Tools.",
+            "Experimental Linked Accounts (same sync server, Life_Ledger_Server v1.7.0+): request, accept, or revoke links between two separate logins sharing an opaque E2EE encrypted space.",
+        ],
+    },
+    {
         "version": "3.15.0",
         "date": "2026-12-22",
         "channel": "release",
