@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "3.16.0"
+APP_VERSION = "3.17.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -194,6 +194,9 @@ DEFAULT_SETTINGS = {
     "personal_hub_url": "https://hub.pizzahouse.games",
     "personal_hub_links_json": '[{"label":"PizzaHouse Hub","url":"https://hub.pizzahouse.games","icon":"🌐"},{"label":"MC World Map","url":"https://map.pizzahouse.games","icon":"🗺️"}]',
     "personal_hub_sidebar": "false",
+    "my_day_remind_spark": "true",
+    "my_day_spark_schedule": "sunday",
+    "mail_local_store": "false",
     "anger_mgmt_enabled": "false",
     "hunter_tracker_enabled": "false",
     "hunter_current_status": "Definitely \"5 minutes away\"",
@@ -1492,6 +1495,30 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_joint_scopes_scope ON joint_scopes(scope, table_name)")
 
+        # Optional Local Email Storage Cache (Schema v25 — STRICTLY OFF by default!)
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS mail_cache (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                account_id INTEGER NOT NULL,
+                folder TEXT NOT NULL DEFAULT 'INBOX',
+                uid TEXT NOT NULL,
+                message_id TEXT DEFAULT '',
+                subject TEXT DEFAULT '',
+                from_addr TEXT DEFAULT '',
+                to_addr TEXT DEFAULT '',
+                date_iso TEXT DEFAULT '',
+                snippet TEXT DEFAULT '',
+                body_text TEXT DEFAULT '',
+                body_html TEXT DEFAULT '',
+                is_seen INTEGER NOT NULL DEFAULT 0,
+                is_flagged INTEGER NOT NULL DEFAULT 0,
+                has_attachments INTEGER NOT NULL DEFAULT 0,
+                cached_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE(account_id, folder, uid)
+            )"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_mail_cache_acc_folder ON mail_cache(account_id, folder, date_iso DESC)")
+
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute(
@@ -1636,6 +1663,7 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "notes",
             "note_folders",
             "email_accounts",
+            "mail_cache",
             "routine_logs",
             "routine_steps",
             "routines",
@@ -1686,6 +1714,7 @@ BACKUP_TABLES = [
     "note_folders",
     "notes",
     "email_accounts",
+            "mail_cache",
     "routines",
     "routine_steps",
     "routine_logs",
@@ -1782,7 +1811,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 24,
+        "schema_version": 25,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1808,7 +1837,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "LifeLedger",
-            "schema_version": 24,
+            "schema_version": 25,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }

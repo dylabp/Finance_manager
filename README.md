@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `v3.16.0` (Database Schema `v24`, `68` SQLite tables — paired with `Life_Ledger_Server v1.7.0`)
+**Current Version:** `v3.17.0` (Database Schema `v25`, `69` SQLite tables — paired with `Life_Ledger_Server v1.7.1`)
 
 A modern, local-first **Personal Life Hub** uniting personal finance, **Shopping List**, **Routines**, **Mail Client**, work schedules & PTO, taxes, school, vehicles, reminders, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, interactive calendar, and an optional zero-knowledge **iPhone / Mobile PWA** (`/m/`) — completely customizable with **Themes**, **Layouts**, **4 Depth Modes**, and a **Custom Icon Library**.
 
@@ -150,6 +150,7 @@ Want multi-user, zero-knowledge end-to-end encrypted sync on your own home serve
 
 Open the **Changelog** tab in the app to filter between **All**, **Releases**, and **Betas**.
 
+- **v3.17.0 (Release — `main`)** — **Prominent Mobile Daily Check-In** on `Today`, configurable **Spark Reminder** in `My Day`/`Today` (auto-hidden when Spark is disabled), optional **Local Email Storage Cache** (Schema `v25` `mail_cache`, OFF by default), and full route/settings/table overlap audit.
 - **v3.16.0 (Release — `main`)** — **Universal Household & Joint Accounts** (Schema `v24`, `backend/joint.py`: add members & tag items across 23 modules with automatic split calculations), **Experimental Linked Accounts** (`Life_Ledger_Server v1.7.0+`), and clean collapsible **Advanced** drawer at the bottom of Mobile `More`.
 - **v3.15.0 (Release — `main`)** — **Remember Sign-In & Non-Extractable Key Handles + Lockdown Ledger Integration**: Added `static/device_key_store.js` storing opaque `extractable: false` CryptoKeys for Desktop E2EE Sync & **Lockdown Ledger** (auto-unlocks on restart when opted in; Forget Saved Key buttons in Settings); added `saved_people` & `disc_golf_courses` to Lockdown's `hobbies` scope; added **Keep me signed in (90 days)** right on the Mobile Sign-In screen and Lockdown Ledger status card inside `More → Settings → Account & Security`. Paired with `Life_Ledger_Server v1.6.6`.
 - **v3.14.0 (Release — `main`)** — **Calm Daily-Focus Mobile App & Settings Strictly Inside Settings**: Removed all inline `Basic/Adv` toggles, `⚙` buttons, header mode pill, layout-switch prompts, and `"Layout updated"` toast spam outside Settings; refocused default mobile bottom bar on **Today, Shop, Tasks, Meds, More**; added **Financial Glimpse** (balances + bills due) & **Medications Today** to `Today`; and reorganized `More` to list everything else with **Settings** pinned cleanly at the bottom (all layouts & customization inside). Paired with `Life_Ledger_Server v1.6.5`.

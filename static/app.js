@@ -7064,6 +7064,14 @@
     const msManAcc = document.getElementById("btn-ms-manage-acc");
     if (msManAcc) msManAcc.onclick = () => openEmailAccountsModal();
     const msClearRam = document.getElementById("btn-ms-clear-ram");
+    const msClrLocal = document.getElementById("btn-ms-clear-local-mail");
+    if (msClrLocal) {
+      msClrLocal.onclick = async () => {
+        if (!confirm("Delete all locally cached emails from SQLite? Your email provider inbox is untouched.")) return;
+        const r = await api("/api/email/local-cache/clear", { method: "POST", body: "{}" });
+        toast(`Cleared ${r.deleted || 0} cached email(s) from local DB.`);
+      };
+    }
     if (msClearRam) msClearRam.onclick = async () => {
       const r = await api("/api/email/cache/clear", { method: "POST", body: "{}" });
       toast(`Cleared ${r.cleared_entries || 0} cached entries from RAM.`);
@@ -7116,6 +7124,7 @@
           email_notif_enabled: fd.get("email_notif_enabled") ? "true" : "false",
           email_warn_no_subject: fd.get("email_warn_no_subject") ? "true" : "false",
           email_shortcuts_enabled: fd.get("email_shortcuts_enabled") ? "true" : "false",
+          mail_local_store: fd.get("mail_local_store") ? "true" : "false",
         };
         if (payload.email_notif_enabled === "true" && "Notification" in window && Notification.permission === "default") {
           try { await Notification.requestPermission(); } catch {}

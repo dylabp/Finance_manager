@@ -640,6 +640,36 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_joint_summary(conn))
                     return
 
+                if path == "/api/email/cache":
+                    st_cfg = get_settings(conn)
+                    enabled = str(st_cfg.get("mail_local_store") or "false").lower() == "true"
+                    cnt_row = conn.execute("SELECT COUNT(*), COALESCE(SUM(length(COALESCE(body_text,'')) + length(COALESCE(body_html,'')) + length(COALESCE(subject,''))), 0) FROM mail_cache").fetchone()
+                    self._send_json({
+                        "enabled": enabled,
+                        "message_count": int(cnt_row[0] or 0),
+                        "approx_bytes": int(cnt_row[1] or 0),
+                    })
+                    return
+
+                if path == "/api/email/cache/messages":
+                    acc_f = _to_int(qs.get("account_id", [""])[0])
+                    q_f = (qs.get("q", [""])[0] or "").strip().lower()
+                    sql = "SELECT id, account_id, folder, uid, message_id, subject, from_addr, to_addr, date_iso, snippet, is_seen, is_flagged, has_attachments, cached_at FROM mail_cache"
+                    params: list[Any] = []
+                    wh = []
+                    if acc_f:
+                        wh.append("account_id = ?")
+                        params.append(acc_f)
+                    if q_f:
+                        wh.append("(lower(subject) LIKE ? OR lower(from_addr) LIKE ? OR lower(snippet) LIKE ?)")
+                        like = f"%{q_f}%"
+                        params.extend([like, like, like])
+                    if wh:
+                        sql += " WHERE " + " AND ".join(wh)
+                    sql += " ORDER BY date_iso DESC, id DESC LIMIT 150"
+                    self._send_json({"messages": [dict(r) for r in conn.execute(sql, tuple(params)).fetchall()]})
+                    return
+
                 if path == "/api/locks/settings":
                     self._send_json({
                         "settings": get_protection_settings(conn),
@@ -782,7 +812,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     hunter_on = str(settings_map.get("hunter_tracker_enabled") or "false").lower() == "true"
                     tables_out: dict[str, list[dict[str, Any]]] = {}
                     counts_out: dict[str, int] = {}
-                    skip_tables = {"vault_items", "vault_files", "vault_config", "email_accounts"}
+                    skip_tables = {"vault_items", "vault_files", "vault_config", "email_accounts", "mail_cache"}
                     if not anger_on:
                         skip_tables.add("anger_logs")
                     if not hunter_on:
@@ -2440,6 +2470,51 @@ class PulseHandler(BaseHTTPRequestHandler):
                         options["account_id"] = body.get("account_id")
                     result = preview_import(content, filename, conn, mapping, invert, options)
                     self._send_json(result)
+                    return
+
+                if path == "/api/email/local-cache/clear":
+                    rc = conn.execute("DELETE FROM mail_cache")
+                    conn.commit()
+                    self._send_json({"ok": True, "deleted": int(rc.rowcount or 0)})
+                    return
+
+                if path == "/api/email/cache/store":
+                    st_cfg = get_settings(conn)
+                    if str(st_cfg.get("mail_local_store") or "false").lower() != "true":
+                        self._send_error("Local email storage is disabled. Enable it in Settings → Mail first.", 403)
+                        return
+                    msgs = body.get("messages") or []
+                    acc_id = _to_int(body.get("account_id")) or 0
+                    folder = str(body.get("folder") or "INBOX")[:80]
+                    saved = 0
+                    for m in msgs[:200]:
+                        uid = str(m.get("uid") or "").strip()[:80]
+                        if not uid:
+                            continue
+                        conn.execute(
+                            """INSERT INTO mail_cache (
+                                account_id, folder, uid, message_id, subject, from_addr, to_addr,
+                                date_iso, snippet, body_text, body_html, is_seen, is_flagged, has_attachments
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            ON CONFLICT(account_id, folder, uid) DO UPDATE SET
+                                subject=excluded.subject, snippet=excluded.snippet,
+                                body_text=COALESCE(NULLIF(excluded.body_text,''), mail_cache.body_text),
+                                body_html=COALESCE(NULLIF(excluded.body_html,''), mail_cache.body_html),
+                                is_seen=excluded.is_seen, is_flagged=excluded.is_flagged,
+                                cached_at=datetime('now')""",
+                            (
+                                acc_id, folder, uid, str(m.get("message_id") or "")[:200],
+                                str(m.get("subject") or "")[:300], str(m.get("from_addr") or m.get("from") or "")[:240],
+                                str(m.get("to_addr") or m.get("to") or "")[:240], str(m.get("date_iso") or m.get("date") or "")[:64],
+                                str(m.get("snippet") or "")[:400], str(m.get("body_text") or "")[:200000],
+                                str(m.get("body_html") or "")[:400000],
+                                1 if m.get("is_seen") else 0, 1 if m.get("is_flagged") else 0,
+                                1 if m.get("has_attachments") else 0,
+                            ),
+                        )
+                        saved += 1
+                    conn.commit()
+                    self._send_json({"ok": True, "saved": saved})
                     return
 
                 if path == "/api/joint/members":

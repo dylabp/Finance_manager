@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "3.17.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v3.17.0 — Prominent Mobile Daily Check-In, Configurable Spark Reminder, Opt-In Local Mail Cache & Overlap Audit",
+        "highlights": [
+            "Promoted Daily Check-In to the #1 hero card at the top of the default Mobile Today tab (amber Pending / green Done Today status, live Sleep / Steps / Shift Hrs pills, big Start/Update button).",
+            "Added configurable Spark reminder in My Day (Desktop) & Today (Mobile): respects disabled Spark section, configurable schedule (Sunday weekly, Friday–Sunday, Daily, Off via my_day_remind_spark / my_day_spark_schedule), and auto-clears once logged for the week.",
+            "Added optional Local Email Sync & Storage (Schema v25 mail_cache table — STRICTLY OFF by default via mail_local_store): browse/search cached emails offline, excluded from cloud sync exports, and 1-click Clear Local Mail DB inside Settings → Mail.",
+            "Audited all routes (0 duplicates), DEFAULT_SETTINGS (0 duplicates), BACKUP_TABLES (all 69 tables matched 1:1), and drop-in creation flows across both Desktop & Mobile.",
+        ],
+    },
+    {
         "version": "3.16.0",
         "date": "2026-12-23",
         "channel": "release",

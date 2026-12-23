@@ -4357,6 +4357,7 @@ window.PulseViews = (function () {
                   <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="email_notif_enabled" ${settings.email_notif_enabled === "true" ? "checked" : ""} /> Desktop alert on new unread (subject-free for privacy)</label>
                   <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="email_warn_no_subject" ${settings.email_warn_no_subject !== "false" ? "checked" : ""} /> Warn before sending without a subject</label>
                   <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="email_shortcuts_enabled" ${settings.email_shortcuts_enabled !== "false" ? "checked" : ""} /> Enable Mail keyboard shortcuts</label>
+                  <label class="checkbox-row" style="font-size:12px;border-top:1px solid var(--border-subtle);padding-top:7px"><input type="checkbox" name="mail_local_store" ${settings.mail_local_store === "true" ? "checked" : ""} /> <span><strong>Locally store &amp; cache synced emails in SQLite (OFF by default)</strong> — keeps a local copy for offline browsing/search. Excluded from cloud sync unless you export a backup.</span></label>
                 </div>
               </div>
             </div>
@@ -4366,6 +4367,7 @@ window.PulseViews = (function () {
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-ms-clear-ram">🧹 Clear RAM Cache (${tel.ram_cache_entries || 0})</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-ms-clear-local-mail">🗑 Clear Local Mail DB</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-ms-lock-all">🔒 Lock All Accounts</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-ms-export-mail">⬇ Export Mail Offline (.mbox / .zip)</button>
               </div>
@@ -4495,6 +4497,15 @@ window.PulseViews = (function () {
             </div>
             <div class="form-field">
               <label class="checkbox-row"><input type="checkbox" name="auto_log_spark_tx" ${settings.auto_log_spark_tx !== "false" ? "checked" : ""} /> Default: auto-log Spark payouts to ledger</label>
+            </div>
+            <div class="form-field">
+              <label>My Day / Today Spark Log Reminder</label>
+              <select name="my_day_spark_schedule">
+                <option value="sunday" ${(settings.my_day_spark_schedule || "sunday") === "sunday" ? "selected" : ""}>Weekly (Sundays)</option>
+                <option value="friday" ${settings.my_day_spark_schedule === "friday" ? "selected" : ""}>Weekend (Fri–Sun)</option>
+                <option value="daily" ${settings.my_day_spark_schedule === "daily" ? "selected" : ""}>Daily</option>
+                <option value="off" ${settings.my_day_spark_schedule === "off" ? "selected" : ""}>Off</option>
+              </select>
             </div>
             <div class="form-field">
               <label class="checkbox-row"><input type="checkbox" name="auto_log_paystub_tx" ${settings.auto_log_paystub_tx !== "false" ? "checked" : ""} /> Default: auto-log paystubs to ledger</label>
@@ -8761,6 +8772,13 @@ window.PulseViews = (function () {
             ? `<strong class="${data.email_telemetry.total_unread > 0 ? "pos" : ""}">${data.email_telemetry.total_unread} unread</strong> across ${data.email_telemetry.unlocked_count}/${data.email_telemetry.account_count} unlocked account(s)`
             : `Locked (${data.email_telemetry.account_count} account(s) configured) — unlock in Mail to check inbox`}</span>
           <button type="button" class="btn btn-ghost btn-sm" data-nav="email">${data.email_telemetry.unlocked_count > 0 ? "Open Inbox →" : "Unlock Mail →"}</button>
+        </div>
+      ` : ""}
+
+      ${data.spark_reminder && data.spark_reminder.enabled && data.spark_reminder.due_today ? `
+        <div class="mail-privacy-bar" style="margin-bottom:16px;border-left:4px solid var(--amber)">
+          <span>⚡ <strong>Spark Reminder:</strong> ${esc(data.spark_reminder.message)} <span class="muted">(${esc(data.spark_reminder.schedule)} • configure in Settings → Taxes &amp; Work)</span></span>
+          <button type="button" class="btn btn-primary btn-sm" data-nav="spark">+ Log Spark</button>
         </div>
       ` : ""}
 

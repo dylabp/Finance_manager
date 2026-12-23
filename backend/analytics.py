@@ -4440,6 +4440,7 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
             if u["status"] == "overdue" or u["days_left"] <= 0:
                 upkeep_due.append(u)
 
+    spark_reminder: dict[str, Any] = {"enabled": False}
     if "spark" not in disabled:
         rem = _spark_odo_reminder(settings, today)
         if rem["is_active_window"] and not rem["is_done"]:
@@ -4451,6 +4452,29 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
                 "status": "overdue" if rem["days_until"] < 0 else "due_soon",
                 "nav": "spark",
             })
+        remind_on = str(settings.get("my_day_remind_spark", "true")).lower() not in ("false", "0", "off", "no")
+        sched = str(settings.get("my_day_spark_schedule", "sunday")).lower()
+        wk_start = (today - dt.timedelta(days=today.weekday())).isoformat()
+        logged_wk = int(conn.execute("SELECT COUNT(*) FROM spark_entries WHERE week_end >= ? OR week_start >= ?", (wk_start, wk_start)).fetchone()[0]) > 0
+        logged_today = int(conn.execute("SELECT COUNT(*) FROM spark_entries WHERE week_start = ? OR week_end = ?", (today_s, today_s)).fetchone()[0]) > 0
+        due_now = False
+        if remind_on and sched != "off":
+            if sched == "daily":
+                due_now = not logged_today
+            elif sched == "friday":
+                due_now = (today.weekday() in (4, 5, 6)) and (not logged_wk)
+            else:  # default: sunday weekly closeout
+                due_now = (today.weekday() == 6) and (not logged_wk)
+        spark_reminder = {
+            "enabled": remind_on and sched != "off",
+            "schedule": sched,
+            "logged_this_week": logged_wk,
+            "logged_today": logged_today,
+            "due_today": due_now,
+            "week_start": wk_start,
+            "message": "Log today's Spark mileage & earnings" if sched == "daily" else "Log this week's Spark mileage & earnings",
+            "odo_reminder": rem if (rem["is_active_window"] and not rem["is_done"]) else None,
+        }
 
     # Vehicle maintenance overdue
     veh_alerts = []
@@ -4513,6 +4537,7 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
         "workouts_today": workouts_today,
         "runs_today": runs_today,
         "wellness_today": well_today,
+        "spark_reminder": spark_reminder,
         "summary": {
             "items_left": items_left,
             "overdue_count": overdue_cnt,
