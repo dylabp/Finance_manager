@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "3.19.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v3.19.0 — Mobile Navigation Rescue, Full Focus Presets, Clean Theme Switching & Dev Fix",
+        "highlights": [
+            "Fixed trapped Mobile screens & sheets: every off-bar page (Money/Transactions, Bills, Goals, Tasks, Shop, Meds, Routines, Wellness, Disc Golf, Running, Data, Analytics, Everything) now gets BOTH a sticky top-left header ‹ Back button AND an inline ‹ Back pill, and every bottom sheet gets a sticky always-visible × Close button + Escape key support.",
+            "Replaced accidental confirm-to-delete on tapping a Mobile transaction row with a safe Transaction Detail/Edit/Delete sheet.",
+            "Fixed ReferenceError crash in Mobile Developer Mode & Hunter Tracker (getPref → readPref) and added a 1-tap Reset Experimental & UI button.",
+            "Expanded & cleaned Focus Presets to cover Daily Focus, All-Around Life, Everyday (No Workouts — hides Disc Golf/Running/Workouts), Essentials (No Extra Vault Lock Prompts), Finance, Health & Routines, Disc Golf, Running, Running & Disc Golf Combined, and Home Grid Hybrids.",
+            "Cleaned up Today Spark reminder copy ('Import Spark' instead of 'Import Stride / Spark') and auto-hid it on non-gig presets (Disc Golf, Running, Sports, Health). Stride remains cleanly inside the Import Hub.",
+            "Fixed built-in Mobile theme chips so selecting any theme clears leftover custom color overrides (themes always apply cleanly), plus responsive single-column clamp on narrow phones for 2-col/bento layouts.",
+        ],
+    },
+    {
         "version": "3.18.0",
         "date": "2026-12-23",
         "channel": "release",
