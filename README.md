@@ -90,10 +90,10 @@ This is a single-user/shared-database setup, not multi-user access control. Do n
 
 Want multi-user, zero-knowledge end-to-end encrypted sync on your own home server (no shared password, admin-approved accounts, opaque `AES-256-GCM` ciphertext only)?
 
-- **Standalone Server Repo (`v0.8`):** **[https://github.com/dylabp/Life_Ledger_Server](https://github.com/dylabp/Life_Ledger_Server)**
+- **Standalone Server Repo (`v0.9`):** **[https://github.com/dylabp/Life_Ledger_Server](https://github.com/dylabp/Life_Ledger_Server)**
 - Anyone can self-host their own private instance (pure Python stdlib + SQLite, Docker, `systemd`, built-in Web Console, bundled iPhone PWA at `/m/`, metadata-only **Database** inspector tab, up to **100 GB** per-user quotas, hardened Git + Cloud ZIP updater, and step-by-step **Cloudflare Tunnel** guide).
 - Sync is **100% optional** — LifeLedger stays fully local-first with no account or server required unless you opt in.
-- Desktop E2EE sync UI and the **iPhone PWA source (`mobile/`)** live on the **`ALPHA`** branch (`v3.0.5-alpha` Phase 5 complete: offline cache, pending sync queue, *No Internet vs. Server Down* heartbeat banner, uptime monitor guide, and **Full Desktop Data View**).
+- E2EE sync UI and the **mobile PWA source (`mobile/`)** live on the **`ALPHA`** branch (`v3.0.6-alpha` Phase 6: full color/radius/density/text/UI customization, **All Categories Explorer** covering 58 tables + 9-tile KPI grid, and warning-gated **Developer Mode** w/ experimental layout overrides).
 
 ## Updating, Backups & Sharing
 

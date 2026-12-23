@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "3.0.6-alpha",
+        "date": "2026-12-22",
+        "channel": "beta",
+        "title": "[ALPHA] iPhone PWA Phase 6: Full Color/Layout Customization, All 58 Categories & Developer Mode",
+        "highlights": [
+            "Removed 'Desktop' labeling across the mobile PWA — now cleanly titled 'All Data Hub' / 'Full Data Explorer' with 9-tile KPI summary grid and ALL synced LifeLedger categories (58 tables across 10 groups, incl. note_folders, reminder_lists, routine_steps, import_logs, settings & Vault metadata).",
+            "Expanded mobile appearance customization: custom hex color pickers (Accent, Background, Card, Text, Negative, Warning + 1-tap Reset), Card Corner Radius (Sharp/Soft/Round/Pill), Layout Density (Cozy/Normal/Compact/Ultra), Text Size (90%–120%), and UI toggles (hide FAB, hide subtitle, hide sync pill, icon-only bottom nav).",
+            "Added warning-gated mobile Developer Mode: experimental layout overrides (Standard, Dense Data-Rich, Wide Bento, 2-Column Grid, Terminal Mono), live sync/state inspector, raw snapshot table browser, offline/server-down/update banner simulators, SW cache flush, and Reset UI Prefs.",
+        ],
+    },
+    {
         "version": "3.0.5-alpha",
         "date": "2026-12-22",
         "channel": "beta",
