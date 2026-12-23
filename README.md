@@ -1,9 +1,9 @@
-# LifeLedger (`v4.7.0`)
+# LifeLedger (`v4.7.1`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v4.7.0` (Database Schema `v25`, `69` SQLite tables)  
-**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v2.7.0`, bundles Mobile PWA `v4.7.0`)
+**Current Version:** `v4.7.1` (Database Schema `v25`, `69` SQLite tables)  
+**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v2.7.1`, bundles Mobile PWA `v4.7.1`)
 
 ---
 
@@ -70,6 +70,16 @@ The **Portable ZIP** (`lifeledger-portable.zip`) is the easiest, cleanest, and m
 - **Does my data leave my computer?** No. Everything lives in local SQLite (`data/pulse_finance.db`). Cloud Sync, Mail, Stock Prices, Garmin, and Calendar Feeds are all 100% opt-in.
 - **What if I forget my Sync or Vault passphrase?** LifeLedger uses zero-knowledge encryption — there is no backdoor or reset. Save your **24-word Recovery Key** offline when setting up E2EE Sync.
 - **Can I use it just on my iPhone?** Yes! Deploy **[LifeLedger Sync Server v2.0.0](https://github.com/dylabp/Life_Ledger_Server)** and open `/m/` in Safari → **Share → Add to Home Screen**. Export **iPhone Alarms (`.ics`)** in **More → Settings → Check-In & Notifications** for reliable Lock Screen & Apple Watch reminders.
+
+---
+
+## Security & Privacy Risks *(Please Read)*
+- **Local-Only Desktop Mode:** Lowest risk — zero external server connections. Keep regular backups of your `data/` folder.
+- **Cloud E2EE Sync / Mobile PWA:** Your data is **ALWAYS encrypted on-device (AES-256-GCM)** before upload, whether you know the server admin or not. However, the server can still see **metadata** (username, IP address, timestamps, device names, blob size), and whoever controls the server serves the Mobile web app files.
+- **Keep Me Signed In (90 days):** Convenient, but anyone holding your unlocked phone or computer stays signed in until you sign out or revoke the session.
+- **Lost Passphrase + Recovery Key:** Zero-knowledge encryption means nobody (including the server admin) can recover your data without one of them.
+- **Developer Mode / Custom CSS / Muted Updates:** Experimental tools can corrupt data, custom CSS can hide buttons, and muting update pop-ups can delay security fixes.
+- **Biometric Lock Off:** Without Face ID / Touch ID enabled on Mobile, anyone using your unlocked phone can view your data.
 
 ---
 

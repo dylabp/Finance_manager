@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "4.7.1",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.7.1 — Active Risks Summary & Inline Risk Warnings",
+        "highlights": [
+            "Added red 'Active Risks' summary card at the bottom of Mobile Settings showing every currently enabled option that carries a security, privacy, or data risk.",
+            "Added inline risk warnings when enabling risky toggles (Keep me signed in, mute update pop-up, disable auto-push, silence critical alerts).",
+            "Added Security & Privacy Risks section to README.md.",
+            "Paired with Life_Ledger_Server v2.7.1 (root server iPhone Home Screen icon/manifest & responsive mobile layout).",
+        ],
+    },
+    {
         "version": "4.7.0",
         "date": "2026-12-23",
         "channel": "release",
