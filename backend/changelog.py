@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "4.3.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.3.0 — Ultra-Customizable Mobile Notifications & Server Alert Polling",
+        "highlights": [
+            "Upgraded Mobile PWA notifications (More → Settings → Check-In & Alerts) with Delivery Style (Banner + Push / Banner Only / Push Only / Silent), Quiet Hours with overnight wrap & optional security bypass, Admin Alert minimum priority filter, haptic/vibration toggle, 8 individual category toggles, and Reset Defaults.",
+            "Added automatic polling of Admin Broadcasts & Security Alerts from Life_Ledger_Server v2.3.0 (GET /sync/v1/notifications) with deduplicated dismissible banners and recent alerts inbox.",
+            "Kept honest iOS PWA note + 1-tap iPhone Alarms (.ics) export for guaranteed Lock Screen & Apple Watch reminders.",
+            "Paired with Life_Ledger_Server v2.3.0 (security & DDoS hardening + Admin Notifications).",
+        ],
+    },
+    {
         "version": "4.2.0",
         "date": "2026-12-23",
         "channel": "release",
