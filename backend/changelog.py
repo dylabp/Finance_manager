@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "4.1.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.1.0 — First-Class Workouts & Running Hub (Combined / Separate / Workouts Only / Running Only)",
+        "highlights": [
+            "Promoted Workouts out of Wellness so Wellness & Vitals stays cleanly focused on sleep, water, steps, weight & mood.",
+            "Added new fitness_nav_mode setting (Desktop: Settings → General & Hub; Mobile: More → Settings → Layouts & Tabs): Combined (unified Workouts & Running hub — default), Separate (Workouts + Running Log as distinct entries), Workouts Only, or Running Only — zero data ever deleted.",
+            "Added standalone Workouts tab on Mobile with 1-tap segmented pills (Workouts | Running | Vitals) in combined mode so switching takes one tap.",
+            "Paired with Life_Ledger_Server v2.1.0 (bundles Mobile PWA v4.1.0).",
+        ],
+    },
+    {
         "version": "4.0.0",
         "date": "2026-12-23",
         "channel": "release",

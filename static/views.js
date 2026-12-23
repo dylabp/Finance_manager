@@ -4345,6 +4345,15 @@ window.PulseViews = (function () {
                 <input type="number" step="0.5" name="checkin_sleep_goal_hrs" value="${esc(settings.checkin_sleep_goal_hrs || "7.5")}" />
               </div>
               <div class="form-field">
+                <label>Workouts &amp; Running Layout</label>
+                <select name="fitness_nav_mode">
+                  <option value="combined" ${(!settings.fitness_nav_mode || settings.fitness_nav_mode === "combined") ? "selected" : ""}>Combined (Workouts &amp; Running hub — Default)</option>
+                  <option value="separate" ${settings.fitness_nav_mode === "separate" ? "selected" : ""}>Separate (Workouts + Running Log)</option>
+                  <option value="workouts_only" ${settings.fitness_nav_mode === "workouts_only" ? "selected" : ""}>Workouts Only (hides Running)</option>
+                  <option value="running_only" ${settings.fitness_nav_mode === "running_only" ? "selected" : ""}>Running Only (hides Workouts)</option>
+                </select>
+              </div>
+              <div class="form-field">
                 <label>Theme</label>
                 <select name="theme">
                   <option value="dark" ${(!settings.theme || settings.theme === "dark") ? "selected" : ""}>Clean Dark (Default)</option>

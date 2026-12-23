@@ -671,6 +671,16 @@
     document.querySelectorAll("[data-section-key]").forEach((el) => {
       el.classList.toggle("hidden", disabled.has(el.dataset.sectionKey));
     });
+    // Fitness Navigation Mode: combined | separate | workouts_only | running_only (v4.1.0)
+    const fitMode = String(stAll.fitness_nav_mode || "combined");
+    const wellOn = !disabled.has("wellness");
+    const runOn = !disabled.has("running");
+    const fitCombEl = document.getElementById("nav-fitness-combined");
+    const fitWorkSep = document.getElementById("nav-workouts-separate");
+    const fitRunSep = document.getElementById("nav-running-separate");
+    if (fitCombEl) fitCombEl.classList.toggle("hidden", !(fitMode === "combined" && (wellOn || runOn)));
+    if (fitWorkSep) fitWorkSep.classList.toggle("hidden", !(wellOn && (fitMode === "separate" || fitMode === "workouts_only")));
+    if (fitRunSep) fitRunSep.classList.toggle("hidden", !(runOn && (fitMode === "separate" || fitMode === "running_only")));
     // Hide section group headers whose following buttons are all hidden
     document.querySelectorAll("[data-nav-group]").forEach((hdr) => {
       let next = hdr.nextElementSibling;
@@ -683,7 +693,8 @@
     });
 
     document.querySelectorAll(".nav-item").forEach((b) => {
-      b.classList.toggle("active", b.dataset.view === state.view);
+      const subMatch = b.dataset.subtab ? (b.dataset.view === state.view && ((b.dataset.view === "wellness" && b.dataset.subtab === state.wellnessTab) || (b.dataset.view === "running" && b.dataset.subtab === state.runTab))) : (b.dataset.view === state.view);
+      b.classList.toggle("active", subMatch);
     });
     // Sync collapsible tree open states & active child highlight
     Object.entries(state.openTrees || {}).forEach(([k, isOpen]) => {
@@ -11055,9 +11066,11 @@
         } else if (state.view === "wellness") {
           state.wellnessTab = navBtn.dataset.subtab;
           state.openTrees.wellness = true;
+          state.openTrees.fitness = true;
         } else if (state.view === "running") {
           state.runTab = navBtn.dataset.subtab;
           state.openTrees.running = true;
+          state.openTrees.fitness = true;
         }
       }
       document.getElementById("sidebar").classList.remove("open");
