@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "3.2.0"
+APP_VERSION = "3.3.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -193,7 +193,6 @@ DEFAULT_SETTINGS = {
     "email_shortcuts_enabled": "true",
     "personal_hub_url": "https://hub.pizzahouse.games",
     "personal_hub_sidebar": "false",
-    "shopping_simple_mode": "false",
     "disabled_sections": "",
     "is_demo_active": "false",
     "has_started_fresh": "false",
@@ -1378,6 +1377,22 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_shopping_items_list ON shopping_items(list_id)")
 
+        # Protected / Locked Records (Schema v22 — prevents unintended edits, deletes & import overwrites)
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS record_locks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                table_name TEXT NOT NULL,
+                record_id INTEGER,
+                scope TEXT NOT NULL DEFAULT 'record',
+                lock_date TEXT DEFAULT '',
+                reason TEXT DEFAULT '',
+                source TEXT DEFAULT 'manual',
+                locked_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE(table_name, record_id)
+            )"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_record_locks_tbl_date ON record_locks(table_name, lock_date)")
+
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute(
@@ -1521,6 +1536,7 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "routines",
             "shopping_items",
             "shopping_lists",
+            "record_locks",
             "school_courses",
             "school_aid",
             "school_items",
@@ -1570,6 +1586,7 @@ BACKUP_TABLES = [
     "routine_logs",
     "shopping_lists",
     "shopping_items",
+    "record_locks",
     "vehicles",
     "vehicle_odometer_logs",
     "vehicle_maintenance",
@@ -1654,7 +1671,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 21,
+        "schema_version": 22,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1680,7 +1697,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "LifeLedger",
-            "schema_version": 21,
+            "schema_version": 22,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }

@@ -2,15 +2,25 @@
 
 CHANGELOG = [
     {
+        "version": "3.3.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.3.0 — Protected Data (Prevent Overwrites) & Granular Mobile Biometrics",
+        "highlights": [
+            "New Protected Data system (Schema v22, backend/locks.py, Settings → Security & Data → Protected Data): lock individual records, entire dates (such as verified work shifts), or whole data types so imports, schedule rebuilds, edits, or deletes return HTTP 409 and never overwrite them until unlocked.",
+            "Auto-protect rules: auto-protect actual shift times entered in Daily Check-In (ON by default — prevents scheduled/re-imported shifts from overwriting actual worked hours), optional auto-protect for imported bank transactions, and optional auto-protect for imported activity logs.",
+            "Granular Mobile Face ID / Touch ID Lock (bundled in Life_Ledger_Server v1.3): choose whether biometrics protect the ENTIRE app on launch/reopen OR only specific features (Safe & Vault, Money/Bills, Analytics, JSON Export, Force Pull / Forget Device) with configurable re-lock timeout (Always / 1m / 5m / 15m).",
+            "Paired with Life_Ledger_Server v1.3 adding configurable automatic SQLite database backups & Admin backup management.",
+        ],
+    },
+    {
         "version": "3.2.0",
         "date": "2026-12-22",
         "channel": "release",
         "title": "Release v3.2.0 — Mobile Analytics, Phone/Server Storage Usage & Full Phone-Only Independence",
         "highlights": [
-            "New Mobile Analytics & Storage Dashboard (mobile/analytics.js): rich zero-dependency SVG/CSS charts right on your phone — 6-Month Cash Flow, Net Worth / Cash vs Debt Ratio & Savings Rate, Spending by Category (30d), Credit Score Trend, 8-Week Running Mileage + Active Shoe Wear, Disc Golf Scores vs Par, 14-Day Routine Adherence & Wellness Averages, Low Medication Alerts, and Shopping / Spark $/hr Insights.",
-            "Live Phone & Server Data Usage telemetry (no PC or Admin Console needed!): displays your personal Sync Server Quota from /sync/v1/me (used / quota bar, latest revision), On-Device Storage estimate & persistence badge, Snapshot JSON & Estimated Encrypted Payload sizes, SW cache size, localStorage bytes, and Top Largest Synced Tables bar chart.",
-            "Complete Phone-Only Independence: users can now set up Safe & Vault / Password Manager directly on their phone (zero desktop app required!) using client-side PBKDF2-SHA256 + AES-256-GCM encryption, plus quick + Account (Money), + Goal (Goals), and + Sub (Bills) creation sheets.",
-            "Paired with Life_Ledger_Server v1.2 bundling mobile PWA v3.2.0.",
+            "Added mobile/analytics.js dashboard (6-Month Cash Flow, Net Worth ratio & savings rate, 30d spending breakdown, credit score trend, 8-week running mileage + shoe wear, disc golf vs par, 14-day routine adherence, wellness averages, low-med alerts, shopping & Spark $/hr) plus live Phone & Server quota/storage breakdown and Top Largest Synced Tables.",
+            "Complete Phone-Only Independence: set up Safe & Vault / Password Manager directly on phone + quick + Account, + Goal, and + Sub creation sheets.",
         ],
     },
     {
@@ -19,10 +29,7 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v3.1.0 — Standalone Phone-First Setup, Simple Checklist Shopping & Custom In-App Personal Hub",
         "highlights": [
-            "Standalone mobile onboarding (mobile/starter.js): new users can now start and use LifeLedger 100% from their phone without ever touching the desktop app! Includes Welcome screen, Start Fresh Setup Wizard (presets, starting checking balance, starter categories/rules, simple shopping toggle), realistic Load Sample Data option, and 1-tap Remove Sample Data.",
-            "Added Simple Checklist-Only mode (no prices!) on both Desktop and Mobile Shopping Lists — hides price KPIs, dollar badges, price input, and Log → Expense for a calm, fast grocery checklist (auto-active in Simple depth mode).",
-            "Upgraded Personal Hub viewer (hub.pizzahouse.games or ANY custom domain): opens right inside a LifeLedger tab via sandboxed iframe (with Reload & OS Browser controls) OR inside a dedicated sandboxed LifeLedger App Window (supports any custom URL via frameName='LifeLedgerPersonalHub').",
-            "Paired with Life_Ledger_Server v1.1 bundling mobile PWA v3.1.0.",
+            "Added mobile/starter.js standalone phone onboarding (Start Fresh Wizard, Load/Remove Sample Data), Simple Checklist-Only Shopping List (no prices), and custom in-app Personal Hub viewer.",
         ],
     },
     {

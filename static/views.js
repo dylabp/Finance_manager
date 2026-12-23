@@ -2073,6 +2073,7 @@ window.PulseViews = (function () {
         label: "Security & Data",
         items: [
           ["vault", "🔐", "Safe & Vault"],
+          ["protected", "🔒", "Protected Data"],
           ["lockdown", "🛡️", "Lockdown Ledger"],
           ["sync", "🔄", "Sync & Cloud (E2EE)"],
           ["backups", "💾", "Backups"],
@@ -2704,6 +2705,119 @@ window.PulseViews = (function () {
             : `<div class="muted" style="font-size:12px;padding:10px 0">No notifications sent in this session yet. Click <strong>🔔 Send Test</strong> above to verify!</div>`}
         </div>
         `;
+          })()
+          : tab === "protected"
+          ? (() => {
+            const lkData = (state && state.lastData && state.lastData.locks) || { locks: [], settings: {}, tables: [] };
+            const lkCfg = lkData.settings || {};
+            const lockedTables = lkCfg.locked_tables || {};
+            const tablesList = lkData.tables || [];
+            const lockRows = lkData.locks || [];
+            const todayIso = new Date().toISOString().slice(0, 10);
+            return `
+            <div class="card" style="margin-bottom:14px">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">🔒 Protected Data <span class="badge badge-green">Prevent Overwrites</span></div>
+                  <div class="muted" style="font-size:12px">Lock specific records, entire dates (like a verified work shift), or whole data types so imports, schedule rebuilds, edits, or deletes can't accidentally overwrite them until you unlock them.</div>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-prot-refresh">↻ Refresh</button>
+              </div>
+              <form id="prot-rules-form" style="display:flex;flex-direction:column;gap:10px">
+                <label class="toggle-row" style="display:flex;gap:9px;align-items:center;cursor:pointer">
+                  <input type="checkbox" id="prot-auto-shifts" ${lkCfg.auto_protect_actual_shifts !== false ? "checked" : ""} />
+                  <span><strong>Auto-protect actual shift times</strong> <span class="muted" style="font-size:12px">— When you enter actual shift hours in Daily Check-In, lock that day so schedule rebuilds or re-imports never overwrite it.</span></span>
+                </label>
+                <label class="toggle-row" style="display:flex;gap:9px;align-items:center;cursor:pointer">
+                  <input type="checkbox" id="prot-auto-tx" ${lkCfg.auto_protect_imported_tx ? "checked" : ""} />
+                  <span><strong>Auto-protect imported bank transactions</strong> <span class="muted" style="font-size:12px">— Newly imported CSV/OFX transactions start locked against edits or deletes.</span></span>
+                </label>
+                <label class="toggle-row" style="display:flex;gap:9px;align-items:center;cursor:pointer">
+                  <input type="checkbox" id="prot-auto-act" ${lkCfg.auto_protect_imported_activity ? "checked" : ""} />
+                  <span><strong>Auto-protect imported runs, disc golf &amp; Spark logs</strong> <span class="muted" style="font-size:12px">— Flag imported activity logs as protected by default.</span></span>
+                </label>
+                <div style="border-top:1px solid var(--border-subtle);padding-top:10px">
+                  <div style="font-size:12px;font-weight:700;margin-bottom:8px">Protect Entire Data Types (Blocks Edits, Deletes &amp; Bulk Imports)</div>
+                  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:6px">
+                    ${tablesList.map((t) => `
+                      <label style="display:flex;gap:7px;align-items:center;padding:6px 9px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border-subtle);font-size:12px;cursor:pointer">
+                        <input type="checkbox" class="prot-tbl-cb" value="${esc(t.table)}" ${lockedTables[t.table] ? "checked" : ""} />
+                        <span>${esc(t.label)}</span>
+                      </label>
+                    `).join("")}
+                  </div>
+                </div>
+                <div style="display:flex;justify-content:flex-end">
+                  <button type="submit" class="btn btn-primary btn-sm">💾 Save Protection Rules</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card" style="margin-bottom:14px">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">➕ Lock a Date or Specific Item</div>
+                  <div class="muted" style="font-size:12px">Example: lock <strong>Work Shifts</strong> on a date after verifying your hours so nothing else overwrites that day.</div>
+                </div>
+              </div>
+              <form id="prot-add-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px;align-items:end">
+                <div class="field">
+                  <label>Data Type</label>
+                  <select class="input" name="table_name" id="prot-add-tbl">
+                    ${tablesList.map((t) => `<option value="${esc(t.table)}">${esc(t.label)}</option>`).join("")}
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Lock Mode</label>
+                  <select class="input" name="scope" id="prot-add-scope">
+                    <option value="date">Entire Date</option>
+                    <option value="record">Single Item ID</option>
+                  </select>
+                </div>
+                <div class="field" id="prot-add-date-wrap">
+                  <label>Date</label>
+                  <input class="input" type="date" name="lock_date" value="${todayIso}" />
+                </div>
+                <div class="field hidden" id="prot-add-id-wrap">
+                  <label>Item ID #</label>
+                  <input class="input" type="number" min="1" name="record_id" placeholder="e.g. 42" />
+                </div>
+                <div class="field">
+                  <label>Reason (optional)</label>
+                  <input class="input" name="reason" placeholder="e.g. Verified shift hours" />
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm" style="height:38px">🔒 Lock Now</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Currently Locked Items &amp; Dates <span class="badge ${lockRows.length ? "badge-green" : "badge-neutral"}">${lockRows.length}</span></div>
+                  <div class="muted" style="font-size:12px">Unlock any entry here to make it editable or replaceable again.</div>
+                </div>
+              </div>
+              ${lockRows.length ? `
+                <div class="table-wrap">
+                  <table class="table">
+                    <thead><tr><th>Data Type</th><th>Scope</th><th>Target</th><th>Reason</th><th>Source</th><th style="text-align:right">Action</th></tr></thead>
+                    <tbody>
+                      ${lockRows.map((r) => `
+                        <tr>
+                          <td><strong>${esc(r.label || r.table_name)}</strong></td>
+                          <td><span class="badge ${r.scope === "date" ? "badge-amber" : "badge-blue"}">${esc(r.scope)}</span></td>
+                          <td class="mono">${r.scope === "date" ? esc(r.lock_date) : "#" + esc(r.record_id)}</td>
+                          <td class="muted">${esc(r.reason || "")}</td>
+                          <td><span class="badge badge-neutral">${esc(r.source || "manual")}</span></td>
+                          <td style="text-align:right"><button type="button" class="btn btn-ghost btn-xs" data-prot-unlock="${esc(r.id)}">🔓 Unlock</button></td>
+                        </tr>
+                      `).join("")}
+                    </tbody>
+                  </table>
+                </div>
+              ` : `<div class="muted" style="font-size:12.5px">No individual records or dates are locked yet. Actual shift times entered in Daily Check-In will appear here automatically.</div>`}
+            </div>
+            `;
           })()
           : tab === "lockdown"
           ? (() => {

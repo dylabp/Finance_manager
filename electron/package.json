@@ -1,7 +1,7 @@
 {
   "name": "dylans-tracker",
   "productName": "LifeLedger",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "Standalone offline desktop wrapper for LifeLedger",
   "main": "main.js",
   "private": true

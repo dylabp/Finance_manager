@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `v3.2.0` (Database Schema `v21`, `61` SQLite tables — paired with `Life_Ledger_Server v1.2`)
+**Current Version:** `v3.3.0` (Database Schema `v22`, `62` SQLite tables — paired with `Life_Ledger_Server v1.3`)
 
 A modern, local-first **Personal Life Hub** uniting personal finance, **Shopping List**, **Routines**, **Mail Client**, work schedules & PTO, taxes, school, vehicles, reminders, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, interactive calendar, and an optional zero-knowledge **iPhone / Mobile PWA** (`/m/`) — completely customizable with **Themes**, **Layouts**, **4 Depth Modes**, and a **Custom Icon Library**.
 
@@ -91,7 +91,7 @@ This is a single-user/shared-database setup, not multi-user access control. Do n
 
 Want multi-user, zero-knowledge end-to-end encrypted sync on your own home server (no shared password, admin-approved accounts, opaque `AES-256-GCM` ciphertext only)?
 
-- **Standalone Server Repo (`v1.1`):** **[https://github.com/dylabp/Life_Ledger_Server](https://github.com/dylabp/Life_Ledger_Server)**
+- **Standalone Server Repo (`v1.0`):** **[https://github.com/dylabp/Life_Ledger_Server](https://github.com/dylabp/Life_Ledger_Server)**
 - Anyone can self-host their own private instance (pure Python stdlib + SQLite, Docker, `systemd`, built-in Web Console, bundled mobile PWA at `/m/`, metadata-only **Database** inspector tab, up to **100 GB** per-user quotas, hardened Git + Cloud ZIP updater, and step-by-step **Cloudflare Tunnel** guide).
 - Sync is **100% optional** — LifeLedger stays fully local-first with no account or server required unless you opt in.
 - Included in **`v3.0.0`** on **`main`**! The mobile PWA source (`mobile/`) is bundled cleanly into `Life_Ledger_Server/pwa/` with `package_pwa.py` (all 6 phases complete: All Data Hub + 60 synced categories, Shopping List, Themes/Colors/Radius/Density/UI toggles, Developer Mode, Face ID / Touch ID lock, Safe & Vault / Passwords lookup, CSV/GPX/TCX/JSON imports, offline cache, pending sync queue, and smart *No Internet vs. Server Down* heartbeat).
@@ -150,8 +150,9 @@ Want multi-user, zero-knowledge end-to-end encrypted sync on your own home serve
 
 Open the **Changelog** tab in the app to filter between **All**, **Releases**, and **Betas**.
 
-- **v3.2.0 (Release — `main`)** — **Mobile Analytics & Data Usage Dashboard** (`mobile/analytics.js`: 6-month Cash Flow, Net Worth ratio & savings rate, 30d spending breakdown, credit score trend, 8-week running mileage + shoe wear, disc golf vs par, 14-day routine adherence, wellness averages, low-med alerts, shopping & Spark `$/hr`, plus live Phone & Server quota/storage breakdown & Top Largest Synced Tables) and **100% Phone-Only Independence** (set up **Safe & Vault / Password Manager** directly on phone + `+ Account`, `+ Goal`, and `+ Sub` sheets).
-- **v3.1.0 (Release — `main`)** — Standalone **phone-first setup** (`mobile/starter.js`: Start Fresh Wizard, Load/Remove Sample Data — zero desktop app needed!), **Simple Checklist-Only Shopping List** (hide prices on Desktop & Mobile), and **Custom In-App Personal Hub Viewer** (embedded iframe tab + sandboxed Electron App Window for `hub.pizzahouse.games` or any custom domain!).
+- **v3.3.0 (Release — `main`)** — **Protected Data ("Prevent Overwrites")** (Schema `v22`: lock individual records, dates like verified work shifts, or entire data types against edits/deletes/imports; auto-protects actual shift hours entered in Daily Check-In) and **Granular Mobile Biometric Lock** (protect the entire app OR only Safe & Vault, Money/Bills, Analytics, Exports, or Security actions with configurable timeout).
+- **v3.2.0 (Release — `main`)** — Mobile **Analytics & Storage Dashboard** (`mobile/analytics.js`), live phone & server quota usage, phone-only **Safe & Vault** setup, and `+ Account` / `+ Goal` / `+ Sub` sheets.
+- **v3.1.0 (Release — `main`)** — Standalone **phone-first setup** (`mobile/starter.js`), **Simple Checklist-Only Shopping List** (no prices), and custom **Personal Hub** viewer.
 - **v3.0.0 (Release — `main`)** — Merged `ALPHA` → `main`! Complete **Mobile PWA** (Phases 1–6 bundled in `Life_Ledger_Server v1.0` at `/m/`), cross-platform **Shopping List** (Schema `v21`, 61 tables, smart parser, aisle grouping, Checkout → Expense, Send to Reminder/Notes), **Personal Hub Viewer** (`hub.pizzahouse.games` in Developer Mode), genuine Windows `electron/icon.ico` + bundled Electron runtime in `LifeLedger-Setup.exe` (fixes taskbar icon & Chrome pinning!), native **Ubuntu `.deb` + AppImage** and **CachyOS/Arch `.pkg.tar.zst` + AppImage** release packages, and fixed GitHub Actions release publishing.
 - **v3.0.1-alpha (Alpha — `ALPHA` branch)** — Added **iPhone Mobile PWA Phase 1** (`mobile/` + `package_pwa.py`, bundled into `Life_Ledger_Server` `v0.4` at `/m/`): zero-knowledge `AES-256-GCM` offline IndexedDB cache, opt-in **Stay Signed In** via non-extractable `CryptoKey`, admin-approval gate, conflict resolution sheet, auto-sync on focus/reconnect, and live **Today / Money / Tasks / More** mobile tabs (with quick Reminder & Routine check-offs).
 - **v2.6.5 (Release)** — Added Zero-Storage Live IMAP/SMTP **Mail Client** (5 layouts, 11 sorting options, `Settings → Mail`, inline `cid:` images & `<style>` HTML fidelity, auto-load remote images toggle, Hub tie-ins) and full optional **Routines** module (chores, workouts w/ sets×reps, starter templates, stopwatch timer, 30-day heatmap & Analyst bottlenecks).
