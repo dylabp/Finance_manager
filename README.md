@@ -90,10 +90,10 @@ This is a single-user/shared-database setup, not multi-user access control. Do n
 
 Want multi-user, zero-knowledge end-to-end encrypted sync on your own home server (no shared password, admin-approved accounts, opaque `AES-256-GCM` ciphertext only)?
 
-- **Standalone Server Repo (`v0.5`):** **[https://github.com/dylabp/Life_Ledger_Server](https://github.com/dylabp/Life_Ledger_Server)**
-- Anyone can self-host their own private instance (pure Python stdlib + SQLite, Docker, `systemd`, built-in Web Console, bundled iPhone PWA at `/m/`, Admin Auto-Updater with `master`/`main` branch auto-detection, and step-by-step **Cloudflare Tunnel** guide).
+- **Standalone Server Repo (`v0.6`):** **[https://github.com/dylabp/Life_Ledger_Server](https://github.com/dylabp/Life_Ledger_Server)**
+- Anyone can self-host their own private instance (pure Python stdlib + SQLite, Docker, `systemd`, built-in Web Console, bundled iPhone PWA at `/m/`, metadata-only **Database** inspector tab, up to **100 GB** per-user quotas, resilient multi-URL Cloud ZIP + Git updater, and step-by-step **Cloudflare Tunnel** guide).
 - Sync is **100% optional** — LifeLedger stays fully local-first with no account or server required unless you opt in.
-- Desktop E2EE sync UI and the **iPhone PWA source (`mobile/`)** live on the **`ALPHA`** branch (`v3.0.2-alpha` Phase 2: 5 Focus Presets, 4 Data Depth Modes, touch-first daily logging forms).
+- Desktop E2EE sync UI and the **iPhone PWA source (`mobile/`)** live on the **`ALPHA`** branch (`v3.0.3-alpha` Phase 3: 100% client-side phone imports for Bank/BHFCU CSV, UDisc CSV, Stride/Spark CSV, GPX/TCX runs, and JSON backups).
 
 ## Updating, Backups & Sharing
 

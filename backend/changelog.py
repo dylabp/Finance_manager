@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "3.0.3-alpha",
+        "date": "2026-12-22",
+        "channel": "beta",
+        "title": "[ALPHA] iPhone PWA Phase 3: Client-Side Phone Imports + Server Database Page & 100 GB Quotas",
+        "highlights": [
+            "Added 100% browser-local Phone Importers inside mobile/importers.js — pick files straight from iPhone Files / Downloads, preview parsed rows & duplicates, encrypt with AES-256-GCM, and sync (plaintext files NEVER touch the sync server).",
+            "Supported formats: Bank / BHFCU CSV (auto-detects header row, cleans merchant names, applies category_rules, updates account balances), UDisc CSV (classic & modern multi-player rounds with exact hole pars & scores), Stride Mileage / Spark Earnings CSV (Mon–Sun weekly spark_entries buckets), GPX / Garmin TCX runs (distance, moving time, splits, elevation, HR, downsampled track), and LifeLedger JSON backup restore/merge.",
+            "Added direct ⇪ Import shortcuts on Money, Disc Golf Rounds, Runs, Quick Add, and a dedicated Import Data card in More.",
+            "Paired with Life_Ledger_Server v0.6: resilient multi-URL GitHub Cloud ZIP updater, raised per-user storage quota ceiling from 2 GB to 100 GB, and a new metadata-only Admin Database tab.",
+        ],
+    },
+    {
         "version": "3.0.2-alpha",
         "date": "2026-12-22",
         "channel": "beta",

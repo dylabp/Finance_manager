@@ -1,4 +1,4 @@
-const CACHE_NAME = "lifeledger-shell-v15";
+const CACHE_NAME = "lifeledger-shell-v16";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
