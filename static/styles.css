@@ -4878,3 +4878,71 @@ body.ll-has-card-opacity .card {
   backdrop-filter: blur(var(--ui-blur, 16px));
   -webkit-backdrop-filter: blur(var(--ui-blur, 16px));
 }
+
+/* ---- v3.5.0: Expanded Desktop Theme Gallery (16+ themes) ---- */
+[data-theme="catppuccin"] {
+  --bg: #1e1e2e; --bg-elevated: #181825; --surface: #252538; --surface-2: #313244; --surface-hover: #3b3d54;
+  --border: #45475a; --border-subtle: rgba(205,214,244,0.09); --text: #cdd6f4; --text-secondary: #a6adc8; --text-muted: #7f849c;
+  --green: #a6e3a1; --green-soft: rgba(166,227,161,0.16); --red: #f38ba8; --red-soft: rgba(243,139,168,0.16);
+  --blue: #89b4fa; --amber: #f9e2af; --purple: #cba6f7; --accent-fg: #11111b; --topbar-bg: rgba(30,30,46,0.88);
+}
+[data-theme="tokyo_night"] {
+  --bg: #1a1b26; --bg-elevated: #16161e; --surface: #212333; --surface-2: #292e42; --surface-hover: #343b55;
+  --border: #3b4261; --border-subtle: rgba(192,202,245,0.09); --text: #c0caf5; --text-secondary: #9aa5ce; --text-muted: #6c77a0;
+  --green: #7aa2f7; --green-soft: rgba(122,162,247,0.16); --red: #f7768e; --red-soft: rgba(247,118,142,0.16);
+  --blue: #7dcfff; --amber: #e0af68; --purple: #bb9af7; --accent-fg: #12141e; --topbar-bg: rgba(26,27,38,0.88);
+}
+[data-theme="dracula"] {
+  --bg: #21222c; --bg-elevated: #191a21; --surface: #282a36; --surface-2: #343746; --surface-hover: #3e4154;
+  --border: #44475a; --border-subtle: rgba(248,248,242,0.09); --text: #f8f8f2; --text-secondary: #c7c9d6; --text-muted: #8b91b0;
+  --green: #50fa7b; --green-soft: rgba(80,250,123,0.15); --red: #ff5555; --red-soft: rgba(255,85,85,0.16);
+  --blue: #8be9fd; --amber: #f1fa8c; --purple: #bd93f9; --accent-fg: #14151c; --topbar-bg: rgba(33,34,44,0.88);
+}
+[data-theme="gruvbox"] {
+  --bg: #1d2021; --bg-elevated: #17191a; --surface: #282828; --surface-2: #32302f; --surface-hover: #3c3836;
+  --border: #504945; --border-subtle: rgba(235,219,178,0.09); --text: #ebdbb2; --text-secondary: #d5c4a1; --text-muted: #a89984;
+  --green: #b8bb26; --green-soft: rgba(184,187,38,0.16); --red: #fb4934; --red-soft: rgba(251,73,52,0.16);
+  --blue: #83a598; --amber: #fabd2f; --purple: #d3869b; --accent-fg: #1d2021; --topbar-bg: rgba(29,32,33,0.9);
+}
+[data-theme="solarized_dark"] {
+  --bg: #002b36; --bg-elevated: #00222b; --surface: #073642; --surface-2: #0d4452; --surface-hover: #145363;
+  --border: #1e5c6b; --border-subtle: rgba(238,232,213,0.09); --text: #eee8d5; --text-secondary: #b5c3c6; --text-muted: #839496;
+  --green: #2aa198; --green-soft: rgba(42,161,152,0.18); --red: #dc322f; --red-soft: rgba(220,50,47,0.18);
+  --blue: #268bd2; --amber: #b58900; --purple: #6c71c4; --accent-fg: #002129; --topbar-bg: rgba(0,43,54,0.9);
+}
+[data-theme="forest_sage"] {
+  --bg: #0b1410; --bg-elevated: #08100c; --surface: #122019; --surface-2: #192c22; --surface-hover: #21382c;
+  --border: #284536; --border-subtle: rgba(212,245,224,0.08); --text: #e9f5ee; --text-secondary: #a8c7b6; --text-muted: #709480;
+  --green: #4ade80; --green-soft: rgba(74,222,128,0.16); --red: #fb7185; --red-soft: rgba(251,113,133,0.16);
+  --blue: #38bdf8; --amber: #fbbf24; --purple: #a78bfa; --accent-fg: #051f10; --topbar-bg: rgba(11,20,16,0.88);
+}
+[data-theme="sunset_synth"] {
+  --bg: #120b1f; --bg-elevated: #0d0717; --surface: #1d1230; --surface-2: #281942; --surface-hover: #352157;
+  --border: #4b2d75; --border-subtle: rgba(244,114,182,0.14); --text: #fdf2f8; --text-secondary: #d8b4fe; --text-muted: #a78bfa;
+  --green: #f472b6; --green-soft: rgba(244,114,182,0.18); --red: #fb7185; --red-soft: rgba(251,113,133,0.18);
+  --blue: #38bdf8; --amber: #fbbf24; --purple: #c084fc; --accent-fg: #1b0614; --topbar-bg: rgba(18,11,31,0.88);
+}
+[data-theme="paper_sepia"] {
+  --bg: #f4ede0; --bg-elevated: #fbf6ec; --surface: #fffaf0; --surface-2: #ede3d0; --surface-hover: #e3d6be;
+  --border: #d4c4a8; --border-subtle: rgba(74,58,36,0.12); --text: #2e2418; --text-secondary: #5c4b37; --text-muted: #85725c;
+  --green: #2d6a4f; --green-soft: rgba(45,106,79,0.14); --red: #b53d2a; --red-soft: rgba(181,61,42,0.14);
+  --blue: #2f5d8a; --amber: #b36b00; --purple: #6e4f7e; --accent-fg: #fffaf0; --topbar-bg: rgba(244,237,224,0.92);
+}
+
+/* Custom Layout Editor CSS Variables */
+.content .grid { gap: var(--ui-card-gap, 16px); }
+.card { padding: var(--ui-card-pad, 18px); }
+html[data-custom-cols="1"] .grid.g-2,
+html[data-custom-cols="1"] .grid.g-3,
+html[data-custom-cols="1"] .grid.g-4 { grid-template-columns: 1fr !important; }
+html[data-custom-cols="2"] .grid.g-3,
+html[data-custom-cols="2"] .grid.g-4 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+html[data-custom-cols="3"] .grid.g-2,
+html[data-custom-cols="3"] .grid.g-4 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+html[data-custom-cols="4"] .grid.g-2,
+html[data-custom-cols="4"] .grid.g-3 { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+.saved-preset-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.saved-preset-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px 5px 10px;
+  border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: 12px;
+}

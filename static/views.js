@@ -2161,7 +2161,7 @@ window.PulseViews = (function () {
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
-              <div class="card-title">🎨 Themes Gallery <span class="beta-pill">v2.0</span></div>
+              <div class="card-title">🎨 Themes Gallery <span class="badge badge-green">17 Themes</span></div>
               <div class="card-subtitle">Pick a complete visual identity — changes apply live across cards, sidebars, topbars, buttons &amp; modals</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -2342,7 +2342,26 @@ window.PulseViews = (function () {
             <label>Custom CSS Override <span class="muted" style="font-size:11px">(applied live on every screen — cleared safely with Reset)</span></label>
             <textarea class="input" id="txt-custom-css" rows="4" style="font-family:var(--mono);font-size:12px" placeholder="/* Example: .card { border-width: 1px; } */">${esc(settings.ui_custom_css || "")}</textarea>
           </div>
-          <div style="display:flex;justify-content:flex-end">
+          <div style="border-top:1px solid var(--border-subtle);padding-top:12px;margin-top:8px">
+            <div style="font-size:12px;font-weight:700;margin-bottom:6px">💾 Saved Custom Theme Library</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <input class="input" id="inp-save-theme-name" placeholder="Name your theme (e.g. My Neon Green)" style="flex:1;min-width:180px" />
+              <button type="button" class="btn btn-primary btn-sm" id="btn-save-named-theme">+ Save Current as Theme</button>
+            </div>
+            <div class="saved-preset-list" id="saved-themes-list">
+              ${(() => {
+                let list = [];
+                try { list = JSON.parse(settings.saved_custom_themes_json || "[]"); } catch { list = []; }
+                if (!Array.isArray(list) || !list.length) return `<span class="muted" style="font-size:12px">No saved custom themes yet — tweak any colors, shapes, or CSS and save it here!</span>`;
+                return list.map((t, i) => `
+                  <span class="saved-preset-chip">
+                    <button type="button" class="btn btn-ghost btn-xs" style="border:none" data-load-custom-theme="${i}">🎨 ${esc(t.name)}</button>
+                    <button type="button" class="btn btn-ghost btn-xs" style="border:none;padding:0 4px;opacity:0.65" data-del-custom-theme="${i}">×</button>
+                  </span>`).join("");
+              })()}
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;margin-top:10px">
             <button type="button" class="btn btn-primary btn-sm" id="btn-save-limitless">💾 Save Limitless Styles</button>
           </div>
         </div>
@@ -2377,6 +2396,54 @@ window.PulseViews = (function () {
           <div class="vault-security-banner" style="margin-top:16px">
             <span>💡</span>
             <div><strong>Tip:</strong> Try <strong>Simplified / Kid Mode</strong> for friends, parents, or quick mobile-like checks — it replaces the sidebar with big colorful iPhone-style app tiles and puts a huge <strong>← Home Apps</strong> button at the top left of every screen.</div>
+          </div>
+        </div>
+
+        <div class="card mb-16" style="border-left:4px solid var(--green)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">📐 Custom Layout Editor <span class="badge badge-green">v3.5</span></div>
+              <div class="card-subtitle">Design your own exact workspace layout (columns, card spacing, padding, nav shell) and save unlimited named presets</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-custom-layout">↺ Reset Layout Overrides</button>
+          </div>
+          <div class="grid g-3 mb-12">
+            <div class="form-field">
+              <label>Grid Columns Override</label>
+              <select id="sel-ly-cols">
+                ${[
+                  ["auto", "Auto (Default)"],
+                  ["1", "1 Column (Stack)"],
+                  ["2", "2 Columns"],
+                  ["3", "3 Columns"],
+                  ["4", "4 Columns (Wide)"],
+                ].map(([v, l]) => `<option value="${v}" ${(settings.ui_grid_cols || "auto") === v ? "selected" : ""}>${l}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Card Gap: <strong id="lbl-ly-gap">${esc(settings.ui_card_gap || "16")}px</strong></label>
+              <input type="range" min="4" max="36" step="2" id="rng-ly-gap" value="${esc(settings.ui_card_gap || "16")}" />
+            </div>
+            <div class="form-field">
+              <label>Card Padding: <strong id="lbl-ly-pad">${esc(settings.ui_card_pad || "18")}px</strong></label>
+              <input type="range" min="6" max="34" step="2" id="rng-ly-pad" value="${esc(settings.ui_card_pad || "18")}" />
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <input class="input" id="inp-save-layout-name" placeholder="Name your layout (e.g. Ultra Bento)" style="flex:1;min-width:180px" />
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-named-layout">+ Save Custom Layout</button>
+          </div>
+          <div class="saved-preset-list" id="saved-layouts-list">
+            ${(() => {
+              let list = [];
+              try { list = JSON.parse(settings.saved_custom_layouts_json || "[]"); } catch { list = []; }
+              if (!Array.isArray(list) || !list.length) return `<span class="muted" style="font-size:12px">No saved custom layouts yet — pick a shell, tune columns/gaps/padding, and save it here!</span>`;
+              return list.map((l, i) => `
+                <span class="saved-preset-chip">
+                  <button type="button" class="btn btn-ghost btn-xs" style="border:none" data-load-custom-layout="${i}">🧩 ${esc(l.name)}</button>
+                  <button type="button" class="btn btn-ghost btn-xs" style="border:none;padding:0 4px;opacity:0.65" data-del-custom-layout="${i}">×</button>
+                </span>`).join("");
+            })()}
           </div>
         </div>
         `;
@@ -4572,17 +4639,40 @@ window.PulseViews = (function () {
             <div style="background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.38);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;flex-direction:column;gap:8px">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
                 <div>
-                  <div style="font-weight:700;font-size:13px;color:#93c5fd">🌐 Personal Hub Website Viewer</div>
-                  <div class="muted" style="font-size:11.5px">Open <strong>hub.pizzahouse.games</strong> (or any custom domain you enter) right inside LifeLedger or in a dedicated sandboxed app window.</div>
+                  <div style="font-weight:700;font-size:13px;color:#93c5fd">🌐 Personal Hub &amp; Maps Viewer</div>
+                  <div class="muted" style="font-size:11.5px">Open <strong>hub.pizzahouse.games</strong>, <strong>map.pizzahouse.games</strong> (Minecraft world map), or any custom site right in a sandboxed LifeLedger window.</div>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
-                  <button type="button" class="btn btn-primary btn-sm" id="btn-dev-embed-hub">📥 View Inside App</button>
-                  <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-open-hub">🪟 App Window</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-dev-open-hub">🌐 Open Hub</button>
                 </div>
               </div>
-              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+              <div style="display:flex;gap:6px;flex-wrap:wrap" id="dev-hub-links">
+                ${(() => {
+                  let links = [];
+                  try { links = JSON.parse(settings.personal_hub_links_json || "[]"); } catch { links = []; }
+                  if (!Array.isArray(links) || !links.length) {
+                    links = [
+                      { label: "PizzaHouse Hub", url: "https://hub.pizzahouse.games", icon: "🌐" },
+                      { label: "MC World Map", url: "https://map.pizzahouse.games", icon: "🗺️" },
+                    ];
+                  }
+                  return links.map((l, idx) => `
+                    <span style="display:inline-flex;align-items:center;gap:2px;background:var(--surface-2);border:1px solid var(--border);border-radius:999px;padding:2px 4px 2px 2px">
+                      <button type="button" class="btn btn-ghost btn-xs" style="border:none" data-hub-open="${esc(l.url)}">${esc(l.icon || "🔗")} ${esc(l.label || l.url)}</button>
+                      <button type="button" class="btn btn-ghost btn-xs" style="border:none;padding:0 5px;opacity:0.65" data-hub-del="${idx}" title="Remove">×</button>
+                    </span>
+                  `).join("");
+                })()}
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <input type="text" id="dev-hub-add-icon" placeholder="🗺️" style="width:48px;text-align:center" />
+                <input type="text" id="dev-hub-add-label" placeholder="Label (e.g. Live Map)" style="width:160px" />
+                <input type="url" id="dev-hub-add-url" placeholder="https://map.pizzahouse.games" style="flex:1;min-width:200px" />
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-add-hub-link">+ Add Link</button>
+              </div>
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid rgba(59,130,246,0.2);padding-top:8px">
                 <input type="url" id="dev-hub-url" value="${esc(settings.personal_hub_url || "https://hub.pizzahouse.games")}" placeholder="https://hub.pizzahouse.games" style="flex:1;min-width:220px" />
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-save-hub">Save URL</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-save-hub">Save Default URL</button>
                 <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer"><input type="checkbox" id="chk-dev-hub-sidebar" ${settings.personal_hub_sidebar === "true" ? "checked" : ""} /> Show link in sidebar</label>
               </div>
             </div>
@@ -9815,6 +9905,54 @@ window.PulseViews = (function () {
       swatchBg: "#2e3440", accent: "#88c0d0", danger: "#bf616a",
     },
     {
+      id: "catppuccin", name: "Catppuccin Mocha", badge: "Popular",
+      desc: "Cozy pastel dark palette with lavender highlights, mint gains & soft rose losses.",
+      previewBg: "#1e1e2e", previewSide: "#181825", previewCard: "#252538", previewText: "#cdd6f4",
+      swatchBg: "#1e1e2e", accent: "#a6e3a1", danger: "#f38ba8",
+    },
+    {
+      id: "tokyo_night", name: "Tokyo Night", badge: "New",
+      desc: "Crisp Japanese neon-night indigo with electric blue accents & coral warnings.",
+      previewBg: "#1a1b26", previewSide: "#16161e", previewCard: "#212333", previewText: "#c0caf5",
+      swatchBg: "#1a1b26", accent: "#7aa2f7", danger: "#f7768e",
+    },
+    {
+      id: "dracula", name: "Dracula", badge: "New",
+      desc: "Iconic high-contrast slate with neon mint, purple highlights & vivid crimson.",
+      previewBg: "#21222c", previewSide: "#191a21", previewCard: "#282a36", previewText: "#f8f8f2",
+      swatchBg: "#282a36", accent: "#50fa7b", danger: "#ff5555",
+    },
+    {
+      id: "gruvbox", name: "Gruvbox Warm", badge: "Retro",
+      desc: "Earthy retro espresso palette with warm olive green & terracotta accents.",
+      previewBg: "#1d2021", previewSide: "#17191a", previewCard: "#282828", previewText: "#ebdbb2",
+      swatchBg: "#282828", accent: "#b8bb26", danger: "#fb4934",
+    },
+    {
+      id: "solarized_dark", name: "Solarized Dark", badge: "New",
+      desc: "Balanced precision teal-slate engineered for minimal long-session glare.",
+      previewBg: "#002b36", previewSide: "#00222b", previewCard: "#073642", previewText: "#eee8d5",
+      swatchBg: "#002b36", accent: "#2aa198", danger: "#dc322f",
+    },
+    {
+      id: "forest_sage", name: "Forest Sage", badge: "New",
+      desc: "Deep evergreen woodland canvas paired with vibrant emerald & soft rose.",
+      previewBg: "#0b1410", previewSide: "#08100c", previewCard: "#122019", previewText: "#e9f5ee",
+      swatchBg: "#0b1410", accent: "#4ade80", danger: "#fb7185",
+    },
+    {
+      id: "sunset_synth", name: "Synthwave Sunset", badge: "Vibrant",
+      desc: "Midnight violet aesthetic lit with neon magenta, sky cyan & golden amber.",
+      previewBg: "linear-gradient(135deg,#120b1f,#2b1055)", previewSide: "#0d0717", previewCard: "#1d1230", previewText: "#fdf2f8",
+      swatchBg: "#120b1f", accent: "#f472b6", danger: "#fb7185",
+    },
+    {
+      id: "paper_sepia", name: "Paper Sepia", badge: "Light",
+      desc: "Warm cream notebook paper with forest ink & terracotta accents — easy on the eyes.",
+      previewBg: "#f4ede0", previewSide: "#fbf6ec", previewCard: "#fffaf0", previewText: "#2e2418",
+      swatchBg: "#f4ede0", accent: "#2d6a4f", danger: "#b53d2a",
+    },
+    {
       id: "custom", name: "Custom Palette", badge: "Builder",
       desc: "Your personalized hex colors from the Advanced Theme Builder below.",
       previewBg: "linear-gradient(135deg,#0b0f14,#1a222d)", previewSide: "rgba(255,255,255,0.08)", previewCard: "var(--surface)", previewText: "var(--text)",
@@ -11559,35 +11697,12 @@ window.PulseViews = (function () {
     return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
   }
 
-  function renderPersonalHub(state) {
-    const rawUrl = ((state.meta && state.meta.settings && state.meta.settings.personal_hub_url) || "https://hub.pizzahouse.games").trim();
-    const safeUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : "https://hub.pizzahouse.games";
-    return `
-      <div class="card" style="padding:10px 12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-        <div style="display:flex;align-items:center;gap:8px;min-width:0">
-          <strong style="font-size:13.5px">🌐 Personal Hub</strong>
-          <code style="font-size:11.5px;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(safeUrl)}</code>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-phub-reload">↻ Reload</button>
-          <button type="button" class="btn btn-primary btn-sm" id="btn-phub-win">🪟 Open in App Window</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-phub-browser">↗ OS Browser</button>
-        </div>
-      </div>
-      <div class="card" style="padding:0;overflow:hidden;height:calc(100vh - 180px);min-height:480px">
-        <iframe id="personal-hub-iframe" src="${esc(safeUrl)}" style="width:100%;height:100%;border:none;background:#0b0e11" sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
-      </div>
-      <div class="muted" style="font-size:11.5px;margin-top:6px">If a site blocks embedding (via <code>X-Frame-Options</code> / CSP), click <strong>🪟 Open in App Window</strong> to view it in its own clean LifeLedger window.</div>
-    `;
-  }
-
   function renderShopping(data, state) {
     const d = data || { lists: [], items: [], accounts: [], aisles: [], summary: {} };
     const mode = state.mode || "basic";
     const isSimple = mode === "simple";
-    const checklistOnly = isSimple || (state.meta && state.meta.settings && state.meta.settings.shopping_simple_mode === "true");
-    const isAdv = !checklistOnly && (mode === "advanced" || mode === "analyst");
-    const isAnalyst = !checklistOnly && mode === "analyst";
+    const isAdv = mode === "advanced" || mode === "analyst";
+    const isAnalyst = mode === "analyst";
     const lists = d.lists || [];
     const activeId = state.shoppingListId ? Number(state.shoppingListId) : (lists[0] ? Number(lists[0].id) : 0);
     const activeList = lists.find((l) => Number(l.id) === activeId) || lists[0] || null;
@@ -11616,7 +11731,7 @@ window.PulseViews = (function () {
             <div style="font-weight:600;font-size:${isSimple ? "15.5px" : "13.5px"}">${esc(it.name)} ${it.priority === "high" ? `<span class="badge badge-red">High</span>` : ""}</div>
             ${!isSimple ? `<div class="muted" style="font-size:11.5px">${[qtyTxt, it.store, it.notes].filter(Boolean).map(esc).join(" • ")}</div>` : ""}
           </div>
-          ${!checklistOnly && estVal > 0 ? `<strong class="num" style="font-size:12.5px">${money(estVal)}</strong>` : ""}
+          ${estVal > 0 ? `<strong class="num" style="font-size:12.5px">${money(estVal)}</strong>` : ""}
           ${isAdv ? `
             <div style="display:flex;gap:4px">
               <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:11px" data-shop-rem="${it.id}" title="Send to Reminder">☑</button>
@@ -11647,7 +11762,7 @@ window.PulseViews = (function () {
     ` : "";
 
     return `
-      ${!checklistOnly ? `
+      ${!isSimple ? `
       <div class="grid g-4 mb-16">
         <div class="kpi-card"><div class="kpi-label">Open Items</div><div class="kpi-value num">${sum.open_count || 0}</div><div class="kpi-meta">${lists.length} list(s) active</div></div>
         <div class="kpi-card"><div class="kpi-label">Checked Off</div><div class="kpi-value num pos">${sum.checked_count || 0}</div><div class="kpi-meta">${sum.completion_pct || 0}% complete</div></div>
@@ -11665,9 +11780,8 @@ window.PulseViews = (function () {
             `).join("")}
             <button type="button" class="btn btn-ghost btn-sm" id="btn-shop-new-list">+ New List</button>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            ${!isSimple ? `<label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer" class="muted"><input type="checkbox" id="chk-shop-simple" ${checklistOnly ? "checked" : ""} style="accent-color:var(--green);color-scheme:dark" /> Simple Checklist (no prices)</label>` : ""}
-            ${!checklistOnly && activeList && chkIts.length ? `<button type="button" class="btn btn-primary btn-sm" id="btn-shop-checkout">💳 Log Checked → Expense</button>` : ""}
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${activeList && chkIts.length ? `<button type="button" class="btn btn-primary btn-sm" id="btn-shop-checkout">💳 Log Checked → Expense</button>` : ""}
             ${activeList && chkIts.length ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-shop-clear">🧹 Clear Checked</button>` : ""}
             ${activeList && lists.length > 1 ? `<button type="button" class="btn btn-danger btn-sm" id="btn-shop-del-list" data-list-id="${activeList.id}">Delete List</button>` : ""}
           </div>
@@ -11675,9 +11789,9 @@ window.PulseViews = (function () {
 
         <form id="shop-quick-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <input type="text" id="shop-quick-input" placeholder='Quick add (e.g. "2 gal Milk", "Apples", "3 pk Batteries")...' style="flex:1;min-width:220px" required />
-          ${!checklistOnly ? `<input type="number" step="0.01" min="0" id="shop-quick-price" placeholder="Est. $" style="width:92px" />` : ""}
+          ${!isSimple ? `<input type="number" step="0.01" min="0" id="shop-quick-price" placeholder="Est. $" style="width:92px" />` : ""}
           <button type="submit" class="btn btn-primary">+ Add</button>
-          ${!checklistOnly ? `<button type="button" class="btn btn-ghost" id="btn-shop-add-modal">Detailed Add</button>` : ""}
+          ${!isSimple ? `<button type="button" class="btn btn-ghost" id="btn-shop-add-modal">Detailed Add</button>` : ""}
         </form>
         ${!isSimple ? `<div style="margin-top:8px"><input type="text" id="shop-search-input" value="${esc(state.shoppingSearch || "")}" placeholder="Filter items by name, aisle, store, or notes..." style="max-width:340px" /></div>` : ""}
       </div>
@@ -12005,7 +12119,6 @@ window.PulseViews = (function () {
     renderReminders,
     renderRoutines,
     renderShopping,
-    renderPersonalHub,
     renderEmail,
     renderTaxCenter,
     money,

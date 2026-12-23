@@ -167,7 +167,6 @@
     reminders: ["Reminders", () => "Apple Reminders & Todoist-style tasks with toggleable hub due feeds"],
     routines: ["Routines", () => "Daily chores, workouts, morning/evening resets, study blocks & streaks"],
     shopping: ["Shopping List", () => "Multi-store grocery & shopping lists with aisle grouping & expense checkout"],
-    personal_hub: ["Personal Hub", () => "Embedded custom web hub (hub.pizzahouse.games or any domain)"],
     email: ["Mail", () => "Zero-storage live IMAP/SMTP inbox • 5 layouts & smart sorting"],
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
@@ -495,6 +494,15 @@
     } else if (userCssEl) {
       userCssEl.remove();
     }
+
+    // ---- v3.5.0: Custom Layout Editor CSS variables ----
+    const cols = String(s.ui_grid_cols || "auto");
+    if (cols && cols !== "auto") root.setAttribute("data-custom-cols", cols);
+    else root.removeAttribute("data-custom-cols");
+    const cGap = Math.max(4, Math.min(36, Number(s.ui_card_gap || 16)));
+    const cPad = Math.max(6, Math.min(34, Number(s.ui_card_pad || 18)));
+    root.style.setProperty("--ui-card-gap", `${cGap}px`);
+    root.style.setProperty("--ui-card-pad", `${cPad}px`);
 
     // Build Topbar Ribbon & Floating Dock & Simple Mode Home Grid
     const dis = disabled || getDisabledSections();
@@ -953,9 +961,6 @@
         await loadAndRenderRoutines();
       } else if (state.view === "shopping") {
         await loadAndRenderShopping();
-      } else if (state.view === "personal_hub") {
-        content.innerHTML = V.renderPersonalHub(state);
-        bindPersonalHubEvents();
       } else if (state.view === "email") {
         await loadAndRenderEmail();
       } else if (state.view === "calendar") {
@@ -6309,19 +6314,49 @@
         toast(updPopupChk.checked ? "Startup update pop-up enabled." : "Startup update pop-up disabled.");
       };
     }
-    const devEmbedHub = document.getElementById("btn-dev-embed-hub");
-    if (devEmbedHub) {
-      devEmbedHub.onclick = async () => {
-        const url = (document.getElementById("dev-hub-url")?.value || "").trim() || "https://hub.pizzahouse.games";
-        await api("/api/settings", { method: "PUT", body: JSON.stringify({ personal_hub_url: url }) });
-        state.meta.settings.personal_hub_url = url;
-        state.view = "personal_hub";
-        await renderCurrentView();
-      };
-    }
     const devOpenHub = document.getElementById("btn-dev-open-hub");
     if (devOpenHub) {
       devOpenHub.onclick = () => openPersonalHubWindow(document.getElementById("dev-hub-url")?.value);
+    }
+    const getHubLinks = () => {
+      try {
+        const parsed = JSON.parse((state.meta.settings && state.meta.settings.personal_hub_links_json) || "[]");
+        if (Array.isArray(parsed) && parsed.length) return parsed;
+      } catch {}
+      return [
+        { label: "PizzaHouse Hub", url: "https://hub.pizzahouse.games", icon: "🌐" },
+        { label: "MC World Map", url: "https://map.pizzahouse.games", icon: "🗺️" },
+      ];
+    };
+    const saveHubLinks = async (links) => {
+      const jsonStr = JSON.stringify(links);
+      await api("/api/settings", { method: "PUT", body: JSON.stringify({ personal_hub_links_json: jsonStr }) });
+      state.meta.settings.personal_hub_links_json = jsonStr;
+      rerenderSettingsCached();
+    };
+    document.querySelectorAll("[data-hub-open]").forEach((b) => {
+      b.onclick = () => openPersonalHubWindow(b.dataset.hubOpen);
+    });
+    document.querySelectorAll("[data-hub-del]").forEach((b) => {
+      b.onclick = async () => {
+        const idx = Number(b.dataset.hubDel);
+        const list = getHubLinks().filter((_, i) => i !== idx);
+        await saveHubLinks(list);
+        toast("Removed hub link.");
+      };
+    });
+    const devAddHubLink = document.getElementById("btn-dev-add-hub-link");
+    if (devAddHubLink) {
+      devAddHubLink.onclick = async () => {
+        const icon = (document.getElementById("dev-hub-add-icon")?.value || "").trim() || "🗺️";
+        const label = (document.getElementById("dev-hub-add-label")?.value || "").trim();
+        const url = (document.getElementById("dev-hub-add-url")?.value || "").trim();
+        if (!/^https?:\/\//i.test(url)) { toast("URL must start with https:// or http://", true); return; }
+        const list = getHubLinks();
+        list.push({ icon, label: label || url.replace(/^https?:\/\//i, ""), url });
+        await saveHubLinks(list);
+        toast("Added quick link ✓");
+      };
     }
     const devSaveHub = document.getElementById("btn-dev-save-hub");
     if (devSaveHub) {
@@ -7127,6 +7162,93 @@
         impTheme.value = "";
       }
     };
+
+    // ---- v3.5.0: Saved Custom Theme & Layout Libraries ----
+    const THEME_KEYS = (k) => k.startsWith("theme_") || k.startsWith("ui_") || k === "theme" || k === "layout_mode" || k.startsWith("mode_show_");
+    const getSavedThemes = () => { try { const a = JSON.parse(state.meta.settings.saved_custom_themes_json || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
+    const getSavedLayouts = () => { try { const a = JSON.parse(state.meta.settings.saved_custom_layouts_json || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
+    const btnSaveNamedTh = document.getElementById("btn-save-named-theme");
+    if (btnSaveNamedTh) btnSaveNamedTh.onclick = async () => {
+      const name = (document.getElementById("inp-save-theme-name")?.value || "").trim();
+      if (!name) { toast("Enter a name for your custom theme.", true); return; }
+      const snap = {};
+      Object.keys(state.meta.settings || {}).forEach((k) => { if (THEME_KEYS(k)) snap[k] = state.meta.settings[k]; });
+      const list = getSavedThemes();
+      list.push({ name, settings: snap });
+      await saveThemePrefs({ saved_custom_themes_json: JSON.stringify(list) });
+      toast(`Saved custom theme "${name}" 🎨`);
+      rerenderSettingsCached();
+    };
+    document.querySelectorAll("[data-load-custom-theme]").forEach((b) => {
+      b.onclick = async () => {
+        const item = getSavedThemes()[Number(b.dataset.loadCustomTheme)];
+        if (!item || !item.settings) return;
+        await saveThemePrefs(item.settings);
+        toast(`Applied theme "${item.name}" ✨`);
+        rerenderSettingsCached();
+      };
+    });
+    document.querySelectorAll("[data-del-custom-theme]").forEach((b) => {
+      b.onclick = async () => {
+        const list = getSavedThemes().filter((_, i) => i !== Number(b.dataset.delCustomTheme));
+        await saveThemePrefs({ saved_custom_themes_json: JSON.stringify(list) });
+        toast("Deleted custom theme.");
+        rerenderSettingsCached();
+      };
+    });
+    const selLyCols = document.getElementById("sel-ly-cols");
+    if (selLyCols) selLyCols.onchange = () => saveThemePrefs({ ui_grid_cols: selLyCols.value });
+    const rngGap = document.getElementById("rng-ly-gap");
+    if (rngGap) {
+      rngGap.oninput = () => { const l = document.getElementById("lbl-ly-gap"); if (l) l.textContent = `${rngGap.value}px`; state.meta.settings.ui_card_gap = rngGap.value; applyThemeAndLayout(state.meta.settings); };
+      rngGap.onchange = () => saveThemePrefs({ ui_card_gap: rngGap.value });
+    }
+    const rngPad = document.getElementById("rng-ly-pad");
+    if (rngPad) {
+      rngPad.oninput = () => { const l = document.getElementById("lbl-ly-pad"); if (l) l.textContent = `${rngPad.value}px`; state.meta.settings.ui_card_pad = rngPad.value; applyThemeAndLayout(state.meta.settings); };
+      rngPad.onchange = () => saveThemePrefs({ ui_card_pad: rngPad.value });
+    }
+    const btnResetLy = document.getElementById("btn-reset-custom-layout");
+    if (btnResetLy) btnResetLy.onclick = async () => {
+      await saveThemePrefs({ ui_grid_cols: "auto", ui_card_gap: "16", ui_card_pad: "18" });
+      toast("Layout overrides reset.");
+      rerenderSettingsCached();
+    };
+    const btnSaveNamedLy = document.getElementById("btn-save-named-layout");
+    if (btnSaveNamedLy) btnSaveNamedLy.onclick = async () => {
+      const name = (document.getElementById("inp-save-layout-name")?.value || "").trim();
+      if (!name) { toast("Enter a name for your custom layout.", true); return; }
+      const snap = {
+        layout_mode: state.meta.settings.layout_mode || "sidebar",
+        ui_grid_cols: state.meta.settings.ui_grid_cols || "auto",
+        ui_card_gap: state.meta.settings.ui_card_gap || "16",
+        ui_card_pad: state.meta.settings.ui_card_pad || "18",
+        ui_content_max_w: state.meta.settings.ui_content_max_w || "1420px",
+        ui_sidebar_w: state.meta.settings.ui_sidebar_w || "244",
+      };
+      const list = getSavedLayouts();
+      list.push({ name, settings: snap });
+      await saveThemePrefs({ saved_custom_layouts_json: JSON.stringify(list) });
+      toast(`Saved custom layout "${name}" 🧩`);
+      rerenderSettingsCached();
+    };
+    document.querySelectorAll("[data-load-custom-layout]").forEach((b) => {
+      b.onclick = async () => {
+        const item = getSavedLayouts()[Number(b.dataset.loadCustomLayout)];
+        if (!item || !item.settings) return;
+        await saveThemePrefs(item.settings);
+        toast(`Applied layout "${item.name}" 🧩`);
+        rerenderSettingsCached();
+      };
+    });
+    document.querySelectorAll("[data-del-custom-layout]").forEach((b) => {
+      b.onclick = async () => {
+        const list = getSavedLayouts().filter((_, i) => i !== Number(b.dataset.delCustomLayout));
+        await saveThemePrefs({ saved_custom_layouts_json: JSON.stringify(list) });
+        toast("Deleted custom layout.");
+        rerenderSettingsCached();
+      };
+    });
 
     const custForm = document.getElementById("customize-ui-form");
     if (custForm) {
@@ -13761,24 +13883,13 @@
     if (!el) return;
     const show = (state.meta.settings && state.meta.settings.personal_hub_sidebar) === "true";
     el.classList.toggle("hidden", !show);
-    el.onclick = () => { state.view = "personal_hub"; renderCurrentView(); };
-  }
-
-  function bindPersonalHubEvents() {
-    const url = (state.meta.settings && state.meta.settings.personal_hub_url) || "https://hub.pizzahouse.games";
-    const rl = document.getElementById("btn-phub-reload");
-    if (rl) rl.onclick = () => { const ifr = document.getElementById("personal-hub-iframe"); if (ifr) ifr.src = url; };
-    const wn = document.getElementById("btn-phub-win");
-    if (wn) wn.onclick = () => openPersonalHubWindow(url);
-    const br = document.getElementById("btn-phub-browser");
-    if (br) br.onclick = async () => { await api("/api/open-personal-hub", { method: "POST", body: JSON.stringify({ url }) }); toast("Opened in browser."); };
+    el.onclick = () => openPersonalHubWindow();
   }
 
   async function openPersonalHubWindow(urlOverride = "") {
     const raw = (urlOverride || (state.meta.settings && state.meta.settings.personal_hub_url) || "https://hub.pizzahouse.games").trim();
     if (!/^https?:\/\//i.test(raw)) { toast("URL must start with https:// or http://", "err"); return; }
-    // frameName "LifeLedgerPersonalHub" signals electron/main.js to open ANY custom domain in a clean sandboxed app window!
-    const w = window.open(raw, "LifeLedgerPersonalHub", "width=1280,height=860");
+    const w = window.open(raw, "LifeLedgerPersonalHub", "noopener");
     if (!w) {
       try { await api("/api/open-personal-hub", { method: "POST", body: JSON.stringify({ url: raw }) }); } catch {}
     }
@@ -13902,13 +14013,6 @@
       if (!confirm("Remove all checked items from this list?")) return;
       const res = await api(`/api/shopping/lists/${state.shoppingListId}/clear-checked`, { method: "POST", body: "{}" });
       toast(`Cleared ${res.deleted || 0} checked item(s).`);
-      await loadAndRenderShopping();
-    };
-    const simpleChk = document.getElementById("chk-shop-simple");
-    if (simpleChk) simpleChk.onchange = async () => {
-      const val = simpleChk.checked ? "true" : "false";
-      await api("/api/settings", { method: "PUT", body: JSON.stringify({ shopping_simple_mode: val }) });
-      state.meta.settings.shopping_simple_mode = val;
       await loadAndRenderShopping();
     };
     const delListBtn = document.getElementById("btn-shop-del-list");

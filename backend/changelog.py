@@ -2,6 +2,28 @@
 
 CHANGELOG = [
     {
+        "version": "3.5.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.5.0 — 16+ Themes, App Layout Presets & Custom Theme/Layout Editors (Desktop & Mobile)",
+        "highlights": [
+            "Expanded BOTH Desktop (17 total) and Mobile (16 total) with 8+ new handcrafted themes: Catppuccin Mocha, Tokyo Night, Dracula, Gruvbox Warm, Solarized Dark, Forest Sage, Synthwave Sunset, Paper Sepia, Apple Frosted Light/Dark, Windows Vista Aero, Nord Calm, Obsidian & Robinhood.",
+            "New Saved Custom Theme Library on Desktop & Mobile: full hex color editor (10 slots on Mobile, 6+ on Desktop), font family, corner radius, background gradient/image, custom CSS, and save/load/delete unlimited named custom themes.",
+            "New App Layout Presets & Custom Layout Editor on Desktop & Mobile: transform the entire Mobile app shell (Bottom Bar, Floating Dock, Top Tabs, 2-Col Grid, Wide Bento, Compact List, Terminal) with live Card Gap, Card Padding, Grid Columns override, and save/load/delete unlimited named custom layouts.",
+            "Paired with Life_Ledger_Server v1.4 bundling mobile PWA v3.5.0.",
+        ],
+    },
+    {
+        "version": "3.4.1",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "v3.4.1 — Personal Hub & MC World Maps Quick Links (*.pizzahouse.games)",
+        "highlights": [
+            "Expanded Personal Hub Website Viewer in Settings → Developer Mode to support multiple quick links (pre-seeded with PizzaHouse Hub & MC World Map at map.pizzahouse.games), plus add/remove any custom site or map URL.",
+            "Updated Electron window handler to open all *.pizzahouse.games subdomains (and any link launched as LifeLedgerPersonalHub) right inside a sandboxed LifeLedger app window.",
+        ],
+    },
+    {
         "version": "3.4.0",
         "date": "2026-12-22",
         "channel": "release",
