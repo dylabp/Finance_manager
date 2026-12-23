@@ -102,7 +102,10 @@ def parse_401k_import(raw_text: str, force_kind: str = "auto") -> dict[str, Any]
 
     # JSON support
     if text.startswith("{") or text.startswith("["):
-        obj = json.loads(text)
+        try:
+            obj = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Invalid JSON format: {exc.msg}") from exc
         items = obj if isinstance(obj, list) else (obj.get("holdings") or obj.get("contributions") or obj.get("rows") or [])
         if not isinstance(items, list):
             raise ValueError("JSON must be an array or contain 'holdings'/'contributions'.")

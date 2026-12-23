@@ -6254,35 +6254,8 @@
         document.querySelectorAll(".ld-scope-cb").forEach((cb) => { cb.checked = moneyOnly.has(cb.value); });
       };
     }
-    // Master Feature Switches (v3.18.0)
-    document.querySelectorAll(".master-feature-cb").forEach((cb) => {
-      cb.onchange = async () => {
-        const key = cb.dataset.masterKey;
-        const val = cb.checked ? "true" : "false";
-        try {
-          await api("/api/settings", { method: "PUT", body: JSON.stringify({ [key]: val }) });
-          state.meta.settings[key] = val;
-          if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) {
-            state.lastData.settingsBundle.settings[key] = val;
-          }
-          updateChrome();
-          toast(cb.checked ? "Feature enabled ✓" : "Feature hidden everywhere (data kept safe)");
-          renderCurrentView();
-        } catch (err) { toast(err.message, true); }
-      };
-    });
-    const masterAllBtn = document.getElementById("btn-master-enable-all");
-    if (masterAllBtn) masterAllBtn.onclick = async () => {
-      const updates = {
-        feature_sync_enabled: "true",
-        feature_lockdown_enabled: "true",
-        feature_vault_enabled: "true",
-        feature_joint_enabled: "true",
-        feature_mail_enabled: "true",
-        feature_hub_viewer_enabled: "true",
-        feature_notifications_enabled: "true",
-        feature_dev_mode_enabled: "true",
-      };
+    // Master Feature Switches & Module Presets (v4.0.0)
+    const _applyMasterUpdate = async (updates, msg) => {
       try {
         await api("/api/settings", { method: "PUT", body: JSON.stringify(updates) });
         Object.assign(state.meta.settings, updates);
@@ -6290,10 +6263,58 @@
           Object.assign(state.lastData.settingsBundle.settings, updates);
         }
         updateChrome();
-        toast("All platform features enabled ✓");
+        toast(msg);
         renderCurrentView();
       } catch (err) { toast(err.message, true); }
     };
+    document.querySelectorAll(".master-feature-cb").forEach((cb) => {
+      cb.onchange = () => {
+        const key = cb.dataset.masterKey;
+        const val = cb.checked ? "true" : "false";
+        _applyMasterUpdate({ [key]: val }, cb.checked ? "Feature enabled ✓" : "Feature hidden everywhere (data kept safe)");
+      };
+    });
+    document.querySelectorAll(".master-sec-cb").forEach((cb) => {
+      cb.onchange = () => {
+        const sec = cb.dataset.masterSec;
+        const cur = new Set(String(state.meta.settings.disabled_sections || "").split(",").map((s) => s.trim()).filter(Boolean));
+        if (cb.checked) cur.delete(sec);
+        else cur.add(sec);
+        _applyMasterUpdate({ disabled_sections: [...cur].join(",") }, cb.checked ? "Module enabled ✓" : "Module hidden everywhere (data kept safe)");
+      };
+    });
+    const ALL_MASTER_SEC_KEYS = ["my_day","daily_checkin","planner","calendar","reminders","routines","shopping","notes","metrics","subscriptions","credit","investments","k401","goals","spark","paystubs","work_schedule","taxes","school","assignments","vehicles","schedule","passwords","medications","wellness","running","disc_golf","everything"];
+    document.querySelectorAll("[data-master-preset]").forEach((btn) => {
+      btn.onclick = () => {
+        const p = btn.dataset.masterPreset;
+        const allFeatOn = {
+          feature_sync_enabled: "true", feature_lockdown_enabled: "true", feature_vault_enabled: "true",
+          feature_joint_enabled: "true", feature_mail_enabled: "true", feature_hub_viewer_enabled: "true",
+          feature_notifications_enabled: "true", feature_dev_mode_enabled: "true",
+        };
+        let keep = new Set(ALL_MASTER_SEC_KEYS);
+        let feat = { ...allFeatOn };
+        let label = "All features enabled ✓";
+        if (p === "finance") {
+          keep = new Set(["my_day","metrics","subscriptions","credit","investments","k401","goals","paystubs","taxes"]);
+          feat = { ...allFeatOn, feature_mail_enabled: "false", feature_hub_viewer_enabled: "false", feature_dev_mode_enabled: "false" };
+          label = "Finance Only preset applied 💰";
+        } else if (p === "everyday") {
+          keep = new Set(["my_day","daily_checkin","planner","calendar","reminders","routines","shopping","notes","subscriptions","goals","paystubs","vehicles","schedule","medications","wellness"]);
+          feat = { ...allFeatOn, feature_hub_viewer_enabled: "false", feature_dev_mode_enabled: "false" };
+          label = "Everyday Life preset applied ☀";
+        } else if (p === "student") {
+          keep = new Set(["my_day","daily_checkin","planner","calendar","reminders","notes","subscriptions","goals","paystubs","work_schedule","taxes","school","assignments"]);
+          feat = { ...allFeatOn, feature_hub_viewer_enabled: "false", feature_dev_mode_enabled: "false" };
+          label = "Student + Finance preset applied 🎓";
+        } else if (p === "private_local") {
+          feat = { ...allFeatOn, feature_sync_enabled: "false", feature_mail_enabled: "false", feature_hub_viewer_enabled: "false", feature_dev_mode_enabled: "false" };
+          label = "Private Local Only preset applied 🛡";
+        }
+        const disabled = ALL_MASTER_SEC_KEYS.filter((k) => !keep.has(k));
+        _applyMasterUpdate({ ...feat, disabled_sections: disabled.join(",") }, label);
+      };
+    });
 
     // Household & Joint Accounts bindings
     const jRefresh = document.getElementById("btn-joint-refresh");

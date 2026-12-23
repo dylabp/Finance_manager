@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "4.0.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.0.0 — Final Milestone Release: Complete Master Control Center, Hardened Importers, Neutral Themes & Full Docs",
+        "highlights": [
+            "Massively expanded Master Feature Switches (Settings → General & Hub) to cover all 8 platform/security features AND all 28 optional modules (Hub, Finance, Work, Taxes, School, Life, Assets, Health, Hobbies), plus 5 one-click Master Presets (Everything On, Finance Only, Everyday Life, Student + Finance, Private Local Only). Turning anything off hides it everywhere without deleting saved data.",
+            "Hardened importers after full boundary-case fuzz testing: bank CSV importer now strictly skips garbage/disclaimer footer rows with invalid dates & zero amounts (reports skipped_invalid), 401(k) importer catches bad JSON cleanly, and GPX/TCX parser catches corrupt XML & invalid coordinates cleanly.",
+            "Balanced default themes & modes: Clean Dark is now the neutral default (with Robinhood OLED proudly kept right beside it, plus Apple Frosted, Vista Aero, Catppuccin, Nord, Light & 15+ more), and Simple / Basic (default) / Advanced / Analyst are all selectable straight from Master Settings.",
+            "Rebuilt GitHub Release workflow so the clean portable ZIP (lifeledger-portable.zip) is always built & published reliably (optional native installers run non-blocking).",
+            "Overhauled README.md with a super friendly non-technical quick start at the top and a deep developer architecture & API guide at the bottom.",
+            "Paired with Life_Ledger_Server v2.0.0 (built-in Server Changelog tab, 0 CSP inline styles, bundled Mobile PWA v4.0.0).",
+        ],
+    },
+    {
         "version": "3.20.0",
         "date": "2026-12-23",
         "channel": "release",

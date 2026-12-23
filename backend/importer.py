@@ -299,21 +299,27 @@ def detect_header_row(all_rows: list[list[str]], max_scan: int = 25) -> tuple[in
     return best_idx, unique_headers, detect_csv_mapping(unique_headers) if best_mapping else best_mapping, preamble
 
 
-def parse_date_flex(raw: str) -> str:
+def strict_parse_date(raw: str) -> str | None:
     s = (raw or "").strip()
     if not s:
-        return dt.date.today().isoformat()
-    # OFX format YYYYMMDD...
+        return None
     m = re.match(r"^(\d{4})(\d{2})(\d{2})", s)
     if m:
-        return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
+        try:
+            return dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3))).isoformat()
+        except ValueError:
+            return None
     token = s.split()[0] if " " in s and any(ch.isdigit() for ch in s.split()[0]) and ("/" in s.split()[0] or "-" in s.split()[0]) else s[:20].strip()
     for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%Y/%m/%d", "%d/%m/%Y", "%b %d, %Y", "%B %d, %Y", "%m-%d-%Y"):
         try:
             return dt.datetime.strptime(token, fmt).date().isoformat()
         except ValueError:
             continue
-    return dt.date.today().isoformat()
+    return None
+
+
+def parse_date_flex(raw: str) -> str:
+    return strict_parse_date(raw) or dt.date.today().isoformat()
 
 
 def parse_amount_flex(raw: str | float | int | None) -> float:
@@ -557,13 +563,17 @@ def preview_import(
     detected_header_row = 1
     used_delimiter = ","
     fmt = "csv"
+    skipped_invalid = 0
 
     if ext in ("ofx", "qfx"):
         fmt = "ofx"
         raw_rows = parse_ofx(content)
     elif ext == "json":
         fmt = "json"
-        data = json.loads(content)
+        try:
+            data = json.loads(content)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Invalid JSON file: {exc.msg}") from exc
         items = data if isinstance(data, list) else data.get("transactions", [])
         for it in items:
             signed = parse_amount_flex(it.get("amount"))
@@ -644,10 +654,14 @@ def preview_import(
 
                 if not full_desc and not signed:
                     continue
+                parsed_d = strict_parse_date(d_val)
+                if d_val.strip() and parsed_d is None and signed == 0.0:
+                    skipped_invalid += 1
+                    continue
 
                 raw_rows.append(
                     {
-                        "date": parse_date_flex(d_val),
+                        "date": parsed_d or dt.date.today().isoformat(),
                         "description": (full_desc or "Imported transaction").strip(),
                         "merchant": (desc_val or full_desc or "").strip(),
                         "signed_amount": signed,
@@ -734,6 +748,7 @@ def preview_import(
         "new_count": len(parsed_rows) - dup_count,
         "duplicate_count": dup_count,
         "filtered_out": filtered_out,
+        "skipped_invalid": skipped_invalid,
         "cleaned_count": cleaned_count,
         "options": {
             "clean_names": clean_names,

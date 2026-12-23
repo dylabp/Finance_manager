@@ -4167,38 +4167,109 @@ window.PulseViews = (function () {
         `
           : tab === "general"
           ? (() => {
-            const masterSwitches = [
-              ["feature_sync_enabled", "🔄 Cloud E2EE Sync", "Optional encrypted backup & multi-device sync with Life_Ledger_Server."],
-              ["feature_lockdown_enabled", "🛡️ Lockdown Ledger", "Encrypt & lock selected personal data categories with a passphrase."],
-              ["feature_vault_enabled", "🔐 Safe & Vault", "Encrypted document safe & sensitive record storage."],
-              ["feature_joint_enabled", "👥 Household & Joint", "Multiple household members, shared accounts, job assignment & split tracking."],
-              ["feature_mail_enabled", "✉ Built-in Mail Client", "Optional IMAP/SMTP email client inside LifeLedger."],
-              ["feature_hub_viewer_enabled", "🌐 Personal Hub Viewer", "In-app launcher for hub.pizzahouse.games, maps & custom web links."],
-              ["feature_notifications_enabled", "🔔 Notifications & Autostart", "Desktop reminders & silent login background service."],
-              ["feature_dev_mode_enabled", "🧪 Developer Mode", "SQLite inspector, diagnostics & indicator test tools."],
+            const masterGroups = [
+              {
+                title: "Platform, Security & Sync",
+                kind: "feature",
+                items: [
+                  ["feature_sync_enabled", "🔄 Cloud E2EE Sync", "Optional encrypted backup & multi-device sync with Life_Ledger_Server."],
+                  ["feature_lockdown_enabled", "🛡️ Lockdown Ledger", "Encrypt & lock selected personal data categories with a passphrase."],
+                  ["feature_vault_enabled", "🔐 Safe & Vault", "Encrypted document safe & sensitive record storage."],
+                  ["feature_joint_enabled", "👥 Household & Joint", "Household members, shared accounts, job assignment & split tracking."],
+                  ["feature_mail_enabled", "✉ Built-in Mail Client", "Optional live IMAP/SMTP email client inside LifeLedger."],
+                  ["feature_hub_viewer_enabled", "🌐 Personal Hub Viewer", "In-app launcher for custom sites & world maps."],
+                  ["feature_notifications_enabled", "🔔 Notifications & Autostart", "Desktop reminders & silent login background service."],
+                  ["feature_dev_mode_enabled", "🧪 Developer Mode", "SQLite inspector, diagnostics & indicator test tools."],
+                ],
+              },
+              {
+                title: "Hub & Daily Productivity",
+                kind: "section",
+                items: [
+                  ["my_day", "☀ My Day", "Calm daily glance showing due items & schedules."],
+                  ["daily_checkin", "✓ Daily Check-In", "Morning / midday / evening habits, sleep & shift log."],
+                  ["planner", "🗓 Planner", "Day time-block & weekly board linked to Calendar."],
+                  ["calendar", "📅 Calendar", "Master calendar aggregating every date."],
+                  ["reminders", "☑ Reminders", "Task lists with toggleable due feeds."],
+                  ["routines", "🔁 Routines", "Daily chores, checklists, timers & streaks."],
+                  ["shopping", "🛒 Shopping List", "Multi-store grocery lists & expense checkout."],
+                  ["notes", "✎ Notes", "Folders, tags & linked personal notes."],
+                ],
+              },
+              {
+                title: "Finance, Work & Taxes",
+                kind: "section",
+                items: [
+                  ["metrics", "∿ Metrics & Trends", "Multi-chart analytics & savings rates."],
+                  ["subscriptions", "↻ Subscriptions & Bills", "Recurring bills & auto-pay tracking."],
+                  ["credit", "★ Credit Monitoring", "Equifax / Experian / TransUnion scores & utilization."],
+                  ["investments", "↗ IRAs & Stocks", "Holdings, prices, 1D moves & IRA caps."],
+                  ["k401", "🏛 401(k) & Retirement", "Contributions, employer match & projections."],
+                  ["goals", "◎ Savings Goals", "Targets & progress pace calculators."],
+                  ["spark", "⚡ Walmart Spark", "Gig pay, tips, mileage & IRS deductions."],
+                  ["paystubs", "◫ Jobs & Paystubs", "Multiple jobs, hourly/salary & paystubs."],
+                  ["work_schedule", "◴ Work Schedule", "Shifts, PTO/time off & projected pay."],
+                  ["taxes", "§ Tax Center & Estimator", "Filing checklist + federal/SE/state estimates."],
+                ],
+              },
+              {
+                title: "School, Life & Assets",
+                kind: "section",
+                items: [
+                  ["school", "🎓 School & Semesters", "Semesters, costs, scholarships & aid."],
+                  ["assignments", "📝 Assignments", "Homework, exams & priority sorting."],
+                  ["vehicles", "🚗 Vehicles", "Multi-car garage, odometer & maintenance."],
+                  ["schedule", "◷ Upkeep & Appointments", "Home maintenance & renewals."],
+                  ["passwords", "🔑 Passwords", "Zero-knowledge password manager (uses Vault lock)."],
+                ],
+              },
+              {
+                title: "Health, Fitness & Hobbies",
+                kind: "section",
+                items: [
+                  ["medications", "💊 Medications", "Apple Health-style meds, doses & refills."],
+                  ["wellness", "♥ Wellness", "Sleep, water, steps, mood & workouts."],
+                  ["running", "🏃 Running Log", "Offline GPS runs, splits, PBs & shoes."],
+                  ["disc_golf", "🥏 Disc Golf", "Rounds, courses, bag & scorecards."],
+                  ["everything", "∞ Everything Archive", "Top-to-bottom full database view."],
+                ],
+              },
             ];
             return `
         <div class="card mb-16" style="border-left:4px solid var(--green)">
-          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
-              <div class="card-title">Master Feature Switches <span class="badge badge-green">Instant</span></div>
-              <div class="card-subtitle">Turn optional platform features completely ON or OFF. Turning a feature off hides it everywhere across the sidebar, Settings, and Mobile app — <strong>your saved data stays safe</strong> if you turn it back on later.</div>
+              <div class="card-title">Master Control Center — Feature Switches <span class="badge badge-green">v4.0</span></div>
+              <div class="card-subtitle">Turn <strong>any</strong> LifeLedger module or platform feature completely ON or OFF. Disabled features disappear everywhere across the sidebar, Settings &amp; Mobile app — <strong>zero data is ever deleted</strong>.</div>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-master-enable-all">Enable All</button>
           </div>
-          <form id="master-features-form">
-            <div class="grid g-2">
-              ${masterSwitches.map(([k, title, desc]) => {
-                const enabled = settings[k] !== "false";
-                return `<label class="section-card-row ${enabled ? "" : "is-disabled"}" style="cursor:pointer;display:flex;gap:10px;align-items:flex-start">
-                  <div style="flex:1">
-                    <div style="font-weight:700;font-size:13.5px">${esc(title)}</div>
-                    <div class="muted" style="font-size:11.5px;margin-top:2px">${esc(desc)}</div>
-                  </div>
-                  <input type="checkbox" class="master-feature-cb" name="${k}" data-master-key="${k}" ${enabled ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--green);margin-top:2px;flex-shrink:0;cursor:pointer" />
-                </label>`;
-              }).join("")}
-            </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+            <button type="button" class="btn btn-primary btn-sm" data-master-preset="all">✦ Everything On</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-master-preset="finance">💰 Finance Only</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-master-preset="everyday">☀ Everyday Life</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-master-preset="student">🎓 Student + Finance</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-master-preset="private_local">🛡 Private Local Only</button>
+          </div>
+          <form id="master-features-form" style="display:flex;flex-direction:column;gap:16px">
+            ${masterGroups.map((grp) => `
+              <div>
+                <div style="font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;opacity:0.78;margin-bottom:8px">${esc(grp.title)}</div>
+                <div class="grid g-2">
+                  ${grp.items.map(([k, title, desc]) => {
+                    const enabled = grp.kind === "feature" ? settings[k] !== "false" : !disabledSet.has(k);
+                    const cls = grp.kind === "feature" ? "master-feature-cb" : "master-sec-cb";
+                    const attr = grp.kind === "feature" ? `data-master-key="${k}"` : `data-master-sec="${k}"`;
+                    return `<label class="section-card-row ${enabled ? "" : "is-disabled"}" style="cursor:pointer;display:flex;gap:10px;align-items:flex-start">
+                      <div style="flex:1">
+                        <div style="font-weight:700;font-size:13px">${esc(title)}</div>
+                        <div class="muted" style="font-size:11.5px;margin-top:2px">${esc(desc)}</div>
+                      </div>
+                      <input type="checkbox" class="${cls}" name="${k}" ${attr} ${enabled ? "checked" : ""} style="width:19px;height:19px;accent-color:var(--green);margin-top:2px;flex-shrink:0;cursor:pointer" />
+                    </label>`;
+                  }).join("")}
+                </div>
+              </div>
+            `).join("")}
           </form>
         </div>
 
@@ -4217,8 +4288,9 @@ window.PulseViews = (function () {
               <div class="form-field">
                 <label>Default App Mode</label>
                 <select name="mode">
-                  <option value="basic" ${settings.mode === "basic" ? "selected" : ""}>Basic (Clean &amp; fast)</option>
-                  <option value="advanced" ${settings.mode === "advanced" ? "selected" : ""}>Advanced (Full ledger &amp; fields)</option>
+                  <option value="simple" ${settings.mode === "simple" ? "selected" : ""}>Simple (Big tiles, kid-friendly &amp; calm)</option>
+                  <option value="basic" ${(!settings.mode || settings.mode === "basic") ? "selected" : ""}>Basic (Default — clean &amp; easy)</option>
+                  <option value="advanced" ${settings.mode === "advanced" ? "selected" : ""}>Advanced (Full ledger &amp; controls)</option>
                   <option value="analyst" ${settings.mode === "analyst" ? "selected" : ""}>Data Analyst (Every metric &amp; stat)</option>
                 </select>
               </div>
@@ -4275,8 +4347,12 @@ window.PulseViews = (function () {
               <div class="form-field">
                 <label>Theme</label>
                 <select name="theme">
-                  <option value="dark" ${settings.theme !== "light" ? "selected" : ""}>Dark (Robinhood)</option>
-                  <option value="light" ${settings.theme === "light" ? "selected" : ""}>Light</option>
+                  <option value="dark" ${(!settings.theme || settings.theme === "dark") ? "selected" : ""}>Clean Dark (Default)</option>
+                  <option value="light" ${settings.theme === "light" ? "selected" : ""}>Clean Light</option>
+                  <option value="robinhood" ${settings.theme === "robinhood" ? "selected" : ""}>Robinhood OLED</option>
+                  <option value="midnight" ${settings.theme === "midnight" ? "selected" : ""}>Midnight Slate</option>
+                  <option value="apple_frosted" ${settings.theme === "apple_frosted" ? "selected" : ""}>Apple Frosted Light</option>
+                  <option value="apple_frosted_dark" ${settings.theme === "apple_frosted_dark" ? "selected" : ""}>Apple Frosted Dark</option>
                 </select>
               </div>
               <div class="form-field">
@@ -10566,7 +10642,7 @@ window.PulseViews = (function () {
    * ===================================================== */
   const THEME_PRESETS = [
     {
-      id: "robinhood", name: "Robinhood", badge: "Signature",
+      id: "robinhood", name: "Robinhood OLED", badge: "Popular",
       desc: "Pure OLED black canvas, tight typography, electric green & crisp hairline cards.",
       previewBg: "#000000", previewSide: "#080b09", previewCard: "#101412", previewText: "#f7faf8",
       swatchBg: "#000000", accent: "#00c805", danger: "#ff5000",
@@ -10590,9 +10666,9 @@ window.PulseViews = (function () {
       swatchBg: "#10557c", accent: "#1d8ee6", danger: "#cc2929",
     },
     {
-      id: "dark", name: "Obsidian Dark", badge: "Classic",
-      desc: "Balanced dark charcoal workspace built for long sessions & crisp readability.",
-      previewBg: "#000000", previewSide: "#0d1012", previewCard: "#181d22", previewText: "#f5f7f8",
+      id: "dark", name: "Clean Dark", badge: "Default",
+      desc: "Balanced dark charcoal workspace built for everyday clarity & long sessions.",
+      previewBg: "#0b0f14", previewSide: "#0d1012", previewCard: "#181d22", previewText: "#f5f7f8",
       swatchBg: "#0d1012", accent: "#00c805", danger: "#ff5000",
     },
     {

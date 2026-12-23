@@ -201,8 +201,18 @@ def _compute_metrics_from_points(points: list[dict[str, Any]], filename: str, fm
     }
 
 
+def _safe_float(val: Any) -> float | None:
+    try:
+        return float(str(val).strip())
+    except (TypeError, ValueError):
+        return None
+
+
 def parse_gpx(content: str, filename: str = "run.gpx") -> dict[str, Any]:
-    root = ET.fromstring(content.lstrip("\ufeff"))
+    try:
+        root = ET.fromstring((content or "").lstrip("\ufeff"))
+    except ET.ParseError as exc:
+        raise ValueError(f"Invalid GPX XML file: {exc}") from exc
     title = ""
     points: list[dict[str, Any]] = []
 
@@ -211,8 +221,8 @@ def parse_gpx(content: str, filename: str = "run.gpx") -> dict[str, Any]:
         if tag == "name" and not title and elem.text:
             title = elem.text.strip()
         elif tag == "trkpt":
-            lat = float(elem.attrib["lat"]) if "lat" in elem.attrib else None
-            lon = float(elem.attrib["lon"]) if "lon" in elem.attrib else None
+            lat = _safe_float(elem.attrib.get("lat")) if "lat" in elem.attrib else None
+            lon = _safe_float(elem.attrib.get("lon")) if "lon" in elem.attrib else None
             ele = None
             ts = None
             hr = None
@@ -220,7 +230,7 @@ def parse_gpx(content: str, filename: str = "run.gpx") -> dict[str, Any]:
             for child in elem.iter():
                 ct = _strip_ns(child.tag)
                 if ct == "ele" and child.text:
-                    ele = float(child.text.strip())
+                    ele = _safe_float(child.text)
                 elif ct == "time" and child.text:
                     ts = _parse_iso_ts(child.text)
                 elif ct == "hr" and child.text:
@@ -241,7 +251,10 @@ def parse_gpx(content: str, filename: str = "run.gpx") -> dict[str, Any]:
 
 
 def parse_tcx(content: str, filename: str = "run.tcx") -> dict[str, Any]:
-    root = ET.fromstring(content.lstrip("\ufeff"))
+    try:
+        root = ET.fromstring((content or "").lstrip("\ufeff"))
+    except ET.ParseError as exc:
+        raise ValueError(f"Invalid TCX XML file: {exc}") from exc
     title = ""
     tcx_cals = 0
     points: list[dict[str, Any]] = []
@@ -260,13 +273,13 @@ def parse_tcx(content: str, filename: str = "run.tcx") -> dict[str, Any]:
             for child in elem.iter():
                 ct = _strip_ns(child.tag)
                 if ct == "LatitudeDegrees" and child.text:
-                    lat = float(child.text.strip())
+                    lat = _safe_float(child.text)
                 elif ct == "LongitudeDegrees" and child.text:
-                    lon = float(child.text.strip())
+                    lon = _safe_float(child.text)
                 elif ct == "AltitudeMeters" and child.text:
-                    ele = float(child.text.strip())
+                    ele = _safe_float(child.text)
                 elif ct == "DistanceMeters" and child.text:
-                    dist_m = float(child.text.strip())
+                    dist_m = _safe_float(child.text)
                 elif ct == "Time" and child.text:
                     ts = _parse_iso_ts(child.text)
                 elif ct == "HeartRateBpm":

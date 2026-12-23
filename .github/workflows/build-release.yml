@@ -1,4 +1,4 @@
-name: Build Release Installers
+name: Build Release
 
 on:
   push:
@@ -10,18 +10,30 @@ permissions:
   contents: write
 
 jobs:
-  build-linux-ubuntu:
-    runs-on: ubuntu-22.04
+  # Primary, zero-dependency release artifact — guaranteed fast & reliable
+  build-portable-zip:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Build portable ZIP
+      - name: Build clean portable ZIP
         run: python3 package_clean.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable-zip
+          path: lifeledger-portable.zip
 
+  # Optional native Linux installers (never block release publishing)
+  build-linux-installers:
+    runs-on: ubuntu-22.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Install Linux packaging deps & download Electron runtime
         run: |
           sudo apt-get update
@@ -32,34 +44,31 @@ jobs:
           unzip -q /tmp/electron.zip -d /tmp/electron-dist
           curl -fSL -o /tmp/appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
           chmod +x /tmp/appimagetool
-
-      - name: Build Ubuntu AppImage, Ubuntu .deb, and CachyOS/Arch .AppImage + .pkg.tar.zst
+      - name: Build AppImage, .deb & Arch package
         run: |
           chmod +x installers/build_appimage.sh installers/build_deb.sh installers/build_arch_pkg.sh
           ELECTRON_DIST_DIR=/tmp/electron-dist APPIMAGETOOL=/tmp/appimagetool APPIMAGE_EXTRACT_AND_RUN=1 OUT_APPIMAGE="$PWD/dist/LifeLedger-Ubuntu-x86_64.AppImage" ./installers/build_appimage.sh
           cp dist/LifeLedger-Ubuntu-x86_64.AppImage dist/LifeLedger-CachyOS-Arch-x86_64.AppImage
           ./installers/build_deb.sh
           ./installers/build_arch_pkg.sh
-
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-artifacts
+          name: linux-installers
           path: |
             dist/LifeLedger-Ubuntu-x86_64.AppImage
             dist/LifeLedger-Ubuntu-amd64.deb
             dist/LifeLedger-CachyOS-Arch-x86_64.AppImage
             dist/LifeLedger-CachyOS-Arch-x86_64.pkg.tar.zst
-            lifeledger-portable.zip
 
-  build-windows-exe:
+  # Optional native Windows installer (never block release publishing)
+  build-windows-installer:
     runs-on: windows-latest
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-
       - name: Install NSIS
         run: choco install nsis -y
-
-      - name: Download Electron Windows runtime (for real icon & taskbar pinning)
+      - name: Download Electron Windows runtime
         shell: pwsh
         run: |
           $ver = "v34.3.0"
@@ -67,7 +76,6 @@ jobs:
           Invoke-WebRequest -Uri "https://github.com/electron/electron/releases/download/$ver/electron-$ver-win32-x64.zip" -OutFile $zip
           New-Item -ItemType Directory -Force -Path electron-runtime | Out-Null
           Expand-Archive -Path $zip -DestinationPath electron-runtime -Force
-
       - name: Build LifeLedger-Setup.exe
         shell: pwsh
         run: |
@@ -77,40 +85,35 @@ jobs:
             $ver = $Matches[1]
           } else {
             $line = Select-String -Path "backend\db.py" -Pattern '^APP_VERSION\s*=\s*"([^"]+)"' | Select-Object -First 1
-            $ver = if ($line) { $line.Matches[0].Groups[1].Value } else { "3.0.0" }
+            $ver = if ($line) { $line.Matches[0].Groups[1].Value } else { "4.0.0" }
           }
-          Write-Host "Building LifeLedger-Setup.exe for version $ver"
           $makensis = (Get-Command makensis -ErrorAction SilentlyContinue).Source
           if (-not $makensis) { $makensis = "C:\Program Files (x86)\NSIS\makensis.exe" }
-          if (-not (Test-Path $makensis)) { throw "makensis.exe not found at $makensis" }
           & $makensis "/DAPP_VERSION=$ver" "/DHAS_ELECTRON_RUNTIME=1" "installers\LifeLedger.nsi"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-Item "dist\LifeLedger-Setup.exe" | Select-Object FullName, Length
-
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-artifacts
+          name: windows-installer
           path: dist/LifeLedger-Setup.exe
 
   publish-release:
-    if: always() && startsWith(github.ref, 'refs/tags/v') && (needs.build-linux-ubuntu.result == 'success' || needs.build-windows-exe.result == 'success')
-    needs: [build-linux-ubuntu, build-windows-exe]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.build-portable-zip.result == 'success'
+    needs: [build-portable-zip, build-linux-installers, build-windows-installer]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
-
-      - name: Attach installers to GitHub Release
+      - name: Attach release assets to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           fail_on_unmatched_files: false
           files: |
+            release-assets/lifeledger-portable.zip
             release-assets/LifeLedger-Ubuntu-x86_64.AppImage
             release-assets/LifeLedger-Ubuntu-amd64.deb
             release-assets/LifeLedger-CachyOS-Arch-x86_64.AppImage
             release-assets/LifeLedger-CachyOS-Arch-x86_64.pkg.tar.zst
             release-assets/LifeLedger-Setup.exe
-            release-assets/lifeledger-portable.zip
           generate_release_notes: true
