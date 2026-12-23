@@ -495,6 +495,15 @@
       userCssEl.remove();
     }
 
+    // ---- v3.5.0: Custom Layout Editor CSS variables ----
+    const cols = String(s.ui_grid_cols || "auto");
+    if (cols && cols !== "auto") root.setAttribute("data-custom-cols", cols);
+    else root.removeAttribute("data-custom-cols");
+    const cGap = Math.max(4, Math.min(36, Number(s.ui_card_gap || 16)));
+    const cPad = Math.max(6, Math.min(34, Number(s.ui_card_pad || 18)));
+    root.style.setProperty("--ui-card-gap", `${cGap}px`);
+    root.style.setProperty("--ui-card-pad", `${cPad}px`);
+
     // Build Topbar Ribbon & Floating Dock & Simple Mode Home Grid
     const dis = disabled || getDisabledSections();
     const navItems = (V.SIMPLE_APPS || []).filter((a) => !a.sec || !dis.has(a.sec));
@@ -7153,6 +7162,93 @@
         impTheme.value = "";
       }
     };
+
+    // ---- v3.5.0: Saved Custom Theme & Layout Libraries ----
+    const THEME_KEYS = (k) => k.startsWith("theme_") || k.startsWith("ui_") || k === "theme" || k === "layout_mode" || k.startsWith("mode_show_");
+    const getSavedThemes = () => { try { const a = JSON.parse(state.meta.settings.saved_custom_themes_json || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
+    const getSavedLayouts = () => { try { const a = JSON.parse(state.meta.settings.saved_custom_layouts_json || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
+    const btnSaveNamedTh = document.getElementById("btn-save-named-theme");
+    if (btnSaveNamedTh) btnSaveNamedTh.onclick = async () => {
+      const name = (document.getElementById("inp-save-theme-name")?.value || "").trim();
+      if (!name) { toast("Enter a name for your custom theme.", true); return; }
+      const snap = {};
+      Object.keys(state.meta.settings || {}).forEach((k) => { if (THEME_KEYS(k)) snap[k] = state.meta.settings[k]; });
+      const list = getSavedThemes();
+      list.push({ name, settings: snap });
+      await saveThemePrefs({ saved_custom_themes_json: JSON.stringify(list) });
+      toast(`Saved custom theme "${name}" 🎨`);
+      rerenderSettingsCached();
+    };
+    document.querySelectorAll("[data-load-custom-theme]").forEach((b) => {
+      b.onclick = async () => {
+        const item = getSavedThemes()[Number(b.dataset.loadCustomTheme)];
+        if (!item || !item.settings) return;
+        await saveThemePrefs(item.settings);
+        toast(`Applied theme "${item.name}" ✨`);
+        rerenderSettingsCached();
+      };
+    });
+    document.querySelectorAll("[data-del-custom-theme]").forEach((b) => {
+      b.onclick = async () => {
+        const list = getSavedThemes().filter((_, i) => i !== Number(b.dataset.delCustomTheme));
+        await saveThemePrefs({ saved_custom_themes_json: JSON.stringify(list) });
+        toast("Deleted custom theme.");
+        rerenderSettingsCached();
+      };
+    });
+    const selLyCols = document.getElementById("sel-ly-cols");
+    if (selLyCols) selLyCols.onchange = () => saveThemePrefs({ ui_grid_cols: selLyCols.value });
+    const rngGap = document.getElementById("rng-ly-gap");
+    if (rngGap) {
+      rngGap.oninput = () => { const l = document.getElementById("lbl-ly-gap"); if (l) l.textContent = `${rngGap.value}px`; state.meta.settings.ui_card_gap = rngGap.value; applyThemeAndLayout(state.meta.settings); };
+      rngGap.onchange = () => saveThemePrefs({ ui_card_gap: rngGap.value });
+    }
+    const rngPad = document.getElementById("rng-ly-pad");
+    if (rngPad) {
+      rngPad.oninput = () => { const l = document.getElementById("lbl-ly-pad"); if (l) l.textContent = `${rngPad.value}px`; state.meta.settings.ui_card_pad = rngPad.value; applyThemeAndLayout(state.meta.settings); };
+      rngPad.onchange = () => saveThemePrefs({ ui_card_pad: rngPad.value });
+    }
+    const btnResetLy = document.getElementById("btn-reset-custom-layout");
+    if (btnResetLy) btnResetLy.onclick = async () => {
+      await saveThemePrefs({ ui_grid_cols: "auto", ui_card_gap: "16", ui_card_pad: "18" });
+      toast("Layout overrides reset.");
+      rerenderSettingsCached();
+    };
+    const btnSaveNamedLy = document.getElementById("btn-save-named-layout");
+    if (btnSaveNamedLy) btnSaveNamedLy.onclick = async () => {
+      const name = (document.getElementById("inp-save-layout-name")?.value || "").trim();
+      if (!name) { toast("Enter a name for your custom layout.", true); return; }
+      const snap = {
+        layout_mode: state.meta.settings.layout_mode || "sidebar",
+        ui_grid_cols: state.meta.settings.ui_grid_cols || "auto",
+        ui_card_gap: state.meta.settings.ui_card_gap || "16",
+        ui_card_pad: state.meta.settings.ui_card_pad || "18",
+        ui_content_max_w: state.meta.settings.ui_content_max_w || "1420px",
+        ui_sidebar_w: state.meta.settings.ui_sidebar_w || "244",
+      };
+      const list = getSavedLayouts();
+      list.push({ name, settings: snap });
+      await saveThemePrefs({ saved_custom_layouts_json: JSON.stringify(list) });
+      toast(`Saved custom layout "${name}" 🧩`);
+      rerenderSettingsCached();
+    };
+    document.querySelectorAll("[data-load-custom-layout]").forEach((b) => {
+      b.onclick = async () => {
+        const item = getSavedLayouts()[Number(b.dataset.loadCustomLayout)];
+        if (!item || !item.settings) return;
+        await saveThemePrefs(item.settings);
+        toast(`Applied layout "${item.name}" 🧩`);
+        rerenderSettingsCached();
+      };
+    });
+    document.querySelectorAll("[data-del-custom-layout]").forEach((b) => {
+      b.onclick = async () => {
+        const list = getSavedLayouts().filter((_, i) => i !== Number(b.dataset.delCustomLayout));
+        await saveThemePrefs({ saved_custom_layouts_json: JSON.stringify(list) });
+        toast("Deleted custom layout.");
+        rerenderSettingsCached();
+      };
+    });
 
     const custForm = document.getElementById("customize-ui-form");
     if (custForm) {

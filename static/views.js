@@ -2161,7 +2161,7 @@ window.PulseViews = (function () {
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
-              <div class="card-title">🎨 Themes Gallery <span class="beta-pill">v2.0</span></div>
+              <div class="card-title">🎨 Themes Gallery <span class="badge badge-green">17 Themes</span></div>
               <div class="card-subtitle">Pick a complete visual identity — changes apply live across cards, sidebars, topbars, buttons &amp; modals</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -2342,7 +2342,26 @@ window.PulseViews = (function () {
             <label>Custom CSS Override <span class="muted" style="font-size:11px">(applied live on every screen — cleared safely with Reset)</span></label>
             <textarea class="input" id="txt-custom-css" rows="4" style="font-family:var(--mono);font-size:12px" placeholder="/* Example: .card { border-width: 1px; } */">${esc(settings.ui_custom_css || "")}</textarea>
           </div>
-          <div style="display:flex;justify-content:flex-end">
+          <div style="border-top:1px solid var(--border-subtle);padding-top:12px;margin-top:8px">
+            <div style="font-size:12px;font-weight:700;margin-bottom:6px">💾 Saved Custom Theme Library</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <input class="input" id="inp-save-theme-name" placeholder="Name your theme (e.g. My Neon Green)" style="flex:1;min-width:180px" />
+              <button type="button" class="btn btn-primary btn-sm" id="btn-save-named-theme">+ Save Current as Theme</button>
+            </div>
+            <div class="saved-preset-list" id="saved-themes-list">
+              ${(() => {
+                let list = [];
+                try { list = JSON.parse(settings.saved_custom_themes_json || "[]"); } catch { list = []; }
+                if (!Array.isArray(list) || !list.length) return `<span class="muted" style="font-size:12px">No saved custom themes yet — tweak any colors, shapes, or CSS and save it here!</span>`;
+                return list.map((t, i) => `
+                  <span class="saved-preset-chip">
+                    <button type="button" class="btn btn-ghost btn-xs" style="border:none" data-load-custom-theme="${i}">🎨 ${esc(t.name)}</button>
+                    <button type="button" class="btn btn-ghost btn-xs" style="border:none;padding:0 4px;opacity:0.65" data-del-custom-theme="${i}">×</button>
+                  </span>`).join("");
+              })()}
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;margin-top:10px">
             <button type="button" class="btn btn-primary btn-sm" id="btn-save-limitless">💾 Save Limitless Styles</button>
           </div>
         </div>
@@ -2377,6 +2396,54 @@ window.PulseViews = (function () {
           <div class="vault-security-banner" style="margin-top:16px">
             <span>💡</span>
             <div><strong>Tip:</strong> Try <strong>Simplified / Kid Mode</strong> for friends, parents, or quick mobile-like checks — it replaces the sidebar with big colorful iPhone-style app tiles and puts a huge <strong>← Home Apps</strong> button at the top left of every screen.</div>
+          </div>
+        </div>
+
+        <div class="card mb-16" style="border-left:4px solid var(--green)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">📐 Custom Layout Editor <span class="badge badge-green">v3.5</span></div>
+              <div class="card-subtitle">Design your own exact workspace layout (columns, card spacing, padding, nav shell) and save unlimited named presets</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-custom-layout">↺ Reset Layout Overrides</button>
+          </div>
+          <div class="grid g-3 mb-12">
+            <div class="form-field">
+              <label>Grid Columns Override</label>
+              <select id="sel-ly-cols">
+                ${[
+                  ["auto", "Auto (Default)"],
+                  ["1", "1 Column (Stack)"],
+                  ["2", "2 Columns"],
+                  ["3", "3 Columns"],
+                  ["4", "4 Columns (Wide)"],
+                ].map(([v, l]) => `<option value="${v}" ${(settings.ui_grid_cols || "auto") === v ? "selected" : ""}>${l}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Card Gap: <strong id="lbl-ly-gap">${esc(settings.ui_card_gap || "16")}px</strong></label>
+              <input type="range" min="4" max="36" step="2" id="rng-ly-gap" value="${esc(settings.ui_card_gap || "16")}" />
+            </div>
+            <div class="form-field">
+              <label>Card Padding: <strong id="lbl-ly-pad">${esc(settings.ui_card_pad || "18")}px</strong></label>
+              <input type="range" min="6" max="34" step="2" id="rng-ly-pad" value="${esc(settings.ui_card_pad || "18")}" />
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <input class="input" id="inp-save-layout-name" placeholder="Name your layout (e.g. Ultra Bento)" style="flex:1;min-width:180px" />
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-named-layout">+ Save Custom Layout</button>
+          </div>
+          <div class="saved-preset-list" id="saved-layouts-list">
+            ${(() => {
+              let list = [];
+              try { list = JSON.parse(settings.saved_custom_layouts_json || "[]"); } catch { list = []; }
+              if (!Array.isArray(list) || !list.length) return `<span class="muted" style="font-size:12px">No saved custom layouts yet — pick a shell, tune columns/gaps/padding, and save it here!</span>`;
+              return list.map((l, i) => `
+                <span class="saved-preset-chip">
+                  <button type="button" class="btn btn-ghost btn-xs" style="border:none" data-load-custom-layout="${i}">🧩 ${esc(l.name)}</button>
+                  <button type="button" class="btn btn-ghost btn-xs" style="border:none;padding:0 4px;opacity:0.65" data-del-custom-layout="${i}">×</button>
+                </span>`).join("");
+            })()}
           </div>
         </div>
         `;
@@ -9836,6 +9903,54 @@ window.PulseViews = (function () {
       desc: "Muted Arctic palette with frost-blue accents & low eye-strain contrast.",
       previewBg: "#242933", previewSide: "#2e3440", previewCard: "#3b4252", previewText: "#eceff4",
       swatchBg: "#2e3440", accent: "#88c0d0", danger: "#bf616a",
+    },
+    {
+      id: "catppuccin", name: "Catppuccin Mocha", badge: "Popular",
+      desc: "Cozy pastel dark palette with lavender highlights, mint gains & soft rose losses.",
+      previewBg: "#1e1e2e", previewSide: "#181825", previewCard: "#252538", previewText: "#cdd6f4",
+      swatchBg: "#1e1e2e", accent: "#a6e3a1", danger: "#f38ba8",
+    },
+    {
+      id: "tokyo_night", name: "Tokyo Night", badge: "New",
+      desc: "Crisp Japanese neon-night indigo with electric blue accents & coral warnings.",
+      previewBg: "#1a1b26", previewSide: "#16161e", previewCard: "#212333", previewText: "#c0caf5",
+      swatchBg: "#1a1b26", accent: "#7aa2f7", danger: "#f7768e",
+    },
+    {
+      id: "dracula", name: "Dracula", badge: "New",
+      desc: "Iconic high-contrast slate with neon mint, purple highlights & vivid crimson.",
+      previewBg: "#21222c", previewSide: "#191a21", previewCard: "#282a36", previewText: "#f8f8f2",
+      swatchBg: "#282a36", accent: "#50fa7b", danger: "#ff5555",
+    },
+    {
+      id: "gruvbox", name: "Gruvbox Warm", badge: "Retro",
+      desc: "Earthy retro espresso palette with warm olive green & terracotta accents.",
+      previewBg: "#1d2021", previewSide: "#17191a", previewCard: "#282828", previewText: "#ebdbb2",
+      swatchBg: "#282828", accent: "#b8bb26", danger: "#fb4934",
+    },
+    {
+      id: "solarized_dark", name: "Solarized Dark", badge: "New",
+      desc: "Balanced precision teal-slate engineered for minimal long-session glare.",
+      previewBg: "#002b36", previewSide: "#00222b", previewCard: "#073642", previewText: "#eee8d5",
+      swatchBg: "#002b36", accent: "#2aa198", danger: "#dc322f",
+    },
+    {
+      id: "forest_sage", name: "Forest Sage", badge: "New",
+      desc: "Deep evergreen woodland canvas paired with vibrant emerald & soft rose.",
+      previewBg: "#0b1410", previewSide: "#08100c", previewCard: "#122019", previewText: "#e9f5ee",
+      swatchBg: "#0b1410", accent: "#4ade80", danger: "#fb7185",
+    },
+    {
+      id: "sunset_synth", name: "Synthwave Sunset", badge: "Vibrant",
+      desc: "Midnight violet aesthetic lit with neon magenta, sky cyan & golden amber.",
+      previewBg: "linear-gradient(135deg,#120b1f,#2b1055)", previewSide: "#0d0717", previewCard: "#1d1230", previewText: "#fdf2f8",
+      swatchBg: "#120b1f", accent: "#f472b6", danger: "#fb7185",
+    },
+    {
+      id: "paper_sepia", name: "Paper Sepia", badge: "Light",
+      desc: "Warm cream notebook paper with forest ink & terracotta accents — easy on the eyes.",
+      previewBg: "#f4ede0", previewSide: "#fbf6ec", previewCard: "#fffaf0", previewText: "#2e2418",
+      swatchBg: "#f4ede0", accent: "#2d6a4f", danger: "#b53d2a",
     },
     {
       id: "custom", name: "Custom Palette", badge: "Builder",

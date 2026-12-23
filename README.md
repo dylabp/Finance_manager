@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `v3.4.1` (Database Schema `v22`, `62` SQLite tables — paired with `Life_Ledger_Server v1.3.1`)
+**Current Version:** `v3.5.0` (Database Schema `v22`, `62` SQLite tables — paired with `Life_Ledger_Server v1.4`)
 
 A modern, local-first **Personal Life Hub** uniting personal finance, **Shopping List**, **Routines**, **Mail Client**, work schedules & PTO, taxes, school, vehicles, reminders, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, interactive calendar, and an optional zero-knowledge **iPhone / Mobile PWA** (`/m/`) — completely customizable with **Themes**, **Layouts**, **4 Depth Modes**, and a **Custom Icon Library**.
 
@@ -150,6 +150,7 @@ Want multi-user, zero-knowledge end-to-end encrypted sync on your own home serve
 
 Open the **Changelog** tab in the app to filter between **All**, **Releases**, and **Betas**.
 
+- **v3.5.0 (Release — `main`)** — **16+ Built-In Themes, 7 Mobile App Layouts & Full Custom Theme/Layout Editors** on both Desktop & Mobile: Catppuccin Mocha, Tokyo Night, Dracula, Gruvbox Warm, Solarized Dark, Forest Sage, Synthwave Sunset, Paper Sepia + save/load/delete unlimited named **Custom Themes** & **Custom Layouts** (grid columns, card gap/padding, nav shell, 10-color mobile editor). Paired with `Life_Ledger_Server v1.4`.
 - **v3.4.1 (Patch — `main`)** — Expanded **Personal Hub & Maps Viewer** to support multiple quick links (pre-seeded with `hub.pizzahouse.games` & `map.pizzahouse.games` for Minecraft world maps, plus add/remove any custom URL) and opens all `*.pizzahouse.games` subdomains inside a sandboxed LifeLedger window.
 - **v3.4.0 (Release — `main`)** — **Limitless Customization & Complete 4-Mode Coverage** across both Desktop & Mobile: page max width, sidebar width, card opacity/translucency, shadow styles, custom background gradient/image URL, live custom CSS overrides, 1-click Theme JSON Export/Import, Simple+/Minimal/Default/Max Data mobile presets, and full `Simple / Basic / Advanced / Analyst` views across every module. Paired with `Life_Ledger_Server v1.3.1` terminal mobile kill switch.
 - **v3.3.0 (Release — `main`)** — **Protected Data ("Prevent Overwrites")** (Schema `v22`: lock individual records, dates like verified work shifts, or entire data types against edits/deletes/imports; auto-protects actual shift hours entered in Daily Check-In) and **Granular Mobile Biometric Lock** (protect the entire app OR only Safe & Vault, Money/Bills, Analytics, Exports, or Security actions with configurable timeout).
