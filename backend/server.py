@@ -112,6 +112,14 @@ from .lockdown import engage_lockdown, export_scopes_plaintext, get_lockdown_sta
 from .notifier import check_and_send_notifications, get_notification_capabilities, get_recent_notifications, send_desktop_notification
 from .prices import record_price_snapshot, refresh_daily_prices, sync_investment_account_balances
 from .shortcuts import create_desktop_shortcut
+from .shopping import (
+    AISLES as SHOPPING_AISLES,
+    ensure_default_list,
+    get_shopping_overview,
+    get_shopping_summary_widget,
+    guess_aisle,
+    parse_quick_item,
+)
 from .stride_import import commit_stride_import, preview_stride_import
 from .subscriptions import charge_subscription_now, process_due_subscriptions
 from .sync_local import (
@@ -674,7 +682,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     bundle = {
                         "app": "LifeLedger",
                         "type": "encrypted_vault_backup",
-                        "schema_version": 15,
+                        "schema_version": 21,
                         "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
                         "vault_config": dict(cfg) if cfg else None,
                         "vault_items": items,
@@ -737,11 +745,17 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/daily-checkin":
                     dci = compute_daily_checkin(conn, target_date=qs.get("date"))
                     dci["routines_summary"] = compute_routines_summary(conn, target_date=qs.get("date"))
+                    dci["shopping_summary"] = get_shopping_summary_widget(conn)
                     self._send_json(dci)
                     return
 
                 if path == "/api/routines":
                     self._send_json(compute_routines(conn, target_date=qs.get("date")))
+                    return
+
+                if path == "/api/shopping":
+                    lid = _to_int(qs.get("list_id"))
+                    self._send_json(get_shopping_overview(conn, list_id=lid))
                     return
 
                 if path == "/api/analyst":
@@ -3987,6 +4001,168 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True, "id": cur.lastrowid}, 201)
                     return
 
+                if path == "/api/open-personal-hub":
+                    s = get_settings(conn)
+                    raw_url = str(body.get("url") or s.get("personal_hub_url") or "https://hub.pizzahouse.games").strip()
+                    if not (raw_url.startswith("https://") or raw_url.startswith("http://")):
+                        self._send_error("Personal Hub URL must start with https:// or http://.")
+                        return
+                    try:
+                        import webbrowser as _wb
+                        _wb.open(raw_url)
+                    except Exception:
+                        pass
+                    self._send_json({"ok": True, "url": raw_url})
+                    return
+
+                if path == "/api/shopping/lists":
+                    nm = (body.get("name") or "").strip()
+                    if not nm:
+                        self._send_error("List name is required.")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO shopping_lists (name, icon, store, color_hex, budget_est, notes, sort_order)
+                           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            nm[:80],
+                            str(body.get("icon") or "🛒").strip()[:8],
+                            str(body.get("store") or "").strip()[:80],
+                            str(body.get("color_hex") or "#00c805").strip()[:16],
+                            max(0.0, _to_float(body.get("budget_est"), 0.0)),
+                            str(body.get("notes") or "").strip()[:300],
+                            _to_int(body.get("sort_order"), 10) or 10,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid}, 201)
+                    return
+
+                if path == "/api/shopping/items":
+                    raw_name = (body.get("name") or "").strip()
+                    if not raw_name:
+                        self._send_error("Item name is required.")
+                        return
+                    parsed_item = parse_quick_item(raw_name) if body.get("smart_parse", True) else {"name": raw_name[:140], "quantity": 1.0, "unit": "", "aisle": guess_aisle(raw_name)}
+                    lid = _to_int(body.get("list_id")) or ensure_default_list(conn)
+                    qty = _to_float(body.get("quantity"), parsed_item["quantity"])
+                    if qty <= 0:
+                        qty = parsed_item["quantity"]
+                    unit = str(body.get("unit") if body.get("unit") not in (None, "") else parsed_item["unit"]).strip()[:24]
+                    aisle = str(body.get("aisle") or parsed_item["aisle"] or "Other").strip()[:40]
+                    cur = conn.execute(
+                        """INSERT INTO shopping_items (list_id, name, quantity, unit, aisle, store, est_price, priority, notes)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            lid,
+                            parsed_item["name"],
+                            round(qty, 2),
+                            unit,
+                            aisle,
+                            str(body.get("store") or "").strip()[:80],
+                            max(0.0, _to_float(body.get("est_price"), 0.0)),
+                            str(body.get("priority") or "normal").strip().lower()[:16],
+                            str(body.get("notes") or "").strip()[:300],
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid, "parsed": parsed_item}, 201)
+                    return
+
+                m_stog = re.fullmatch(r"/api/shopping/items/(\d+)/toggle", path)
+                if m_stog:
+                    iid = int(m_stog.group(1))
+                    row = conn.execute("SELECT is_checked FROM shopping_items WHERE id = ?", (iid,)).fetchone()
+                    if not row:
+                        self._send_error("Item not found.", 404)
+                        return
+                    new_v = 0 if row["is_checked"] else 1
+                    conn.execute(
+                        "UPDATE shopping_items SET is_checked=?, checked_at=?, updated_at=datetime('now') WHERE id=?",
+                        (new_v, dt.datetime.now().isoformat(timespec="seconds") if new_v else "", iid),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": iid, "is_checked": new_v})
+                    return
+
+                m_srem = re.fullmatch(r"/api/shopping/items/(\d+)/to-reminder", path)
+                if m_srem:
+                    iid = int(m_srem.group(1))
+                    row = conn.execute("SELECT * FROM shopping_items WHERE id = ?", (iid,)).fetchone()
+                    if not row:
+                        self._send_error("Item not found.", 404)
+                        return
+                    it = dict(row)
+                    title = f"Buy {it['name']}" + (f" ({it['store']})" if it.get("store") else "")
+                    cur = conn.execute(
+                        "INSERT INTO reminders (title, due_date, priority, notes) VALUES (?, ?, ?, ?)",
+                        (title[:140], (body.get("due_date") or dt.date.today().isoformat()), it.get("priority") or "medium", f"From Shopping List: qty {it.get('quantity', 1)} {it.get('unit') or ''}".strip()),
+                    )
+                    conn.execute("UPDATE shopping_items SET reminder_id=? WHERE id=?", (cur.lastrowid, iid))
+                    conn.commit()
+                    self._send_json({"ok": True, "reminder_id": cur.lastrowid})
+                    return
+
+                m_snote = re.fullmatch(r"/api/shopping/items/(\d+)/to-note", path)
+                if m_snote:
+                    iid = int(m_snote.group(1))
+                    row = conn.execute("SELECT * FROM shopping_items WHERE id = ?", (iid,)).fetchone()
+                    if not row:
+                        self._send_error("Item not found.", 404)
+                        return
+                    it = dict(row)
+                    cur = conn.execute(
+                        "INSERT INTO notes (title, content, tags) VALUES (?, ?, ?)",
+                        (f"Shopping: {it['name']}", f"Item: {it['name']}\nQty: {it.get('quantity', 1)} {it.get('unit') or ''}\nAisle: {it.get('aisle')}\nStore: {it.get('store') or '—'}\nEst. Price: ${float(it.get('est_price') or 0):.2f}\nNotes: {it.get('notes') or ''}", "shopping"),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "note_id": cur.lastrowid})
+                    return
+
+                m_sclr = re.fullmatch(r"/api/shopping/lists/(\d+)/clear-checked", path)
+                if m_sclr:
+                    lid = int(m_sclr.group(1))
+                    rc = conn.execute("DELETE FROM shopping_items WHERE list_id=? AND is_checked=1", (lid,))
+                    conn.commit()
+                    self._send_json({"ok": True, "deleted": int(rc.rowcount or 0)})
+                    return
+
+                m_schk = re.fullmatch(r"/api/shopping/lists/(\d+)/checkout", path)
+                if m_schk:
+                    lid = int(m_schk.group(1))
+                    lst = conn.execute("SELECT * FROM shopping_lists WHERE id=?", (lid,)).fetchone()
+                    checked = [dict(r) for r in conn.execute("SELECT * FROM shopping_items WHERE list_id=? AND is_checked=1", (lid,)).fetchall()]
+                    if not checked:
+                        self._send_error("No checked items to log as an expense.")
+                        return
+                    est_sum = sum(float(x.get("est_price") or 0) * max(1.0, float(x.get("quantity") or 1)) for x in checked)
+                    amt = round(max(0.0, _to_float(body.get("amount"), est_sum)), 2)
+                    if amt <= 0:
+                        self._send_error("Enter a positive checkout total amount.")
+                        return
+                    acc_id = _to_int(body.get("account_id"))
+                    store_name = (body.get("merchant") or (lst["store"] if lst else "") or (lst["name"] if lst else "Shopping")).strip()
+                    category = (body.get("category") or "Groceries").strip()
+                    tx_date = (body.get("date") or dt.date.today().isoformat())[:10]
+                    names_txt = ", ".join(x["name"] for x in checked[:8]) + (f" (+{len(checked) - 8} more)" if len(checked) > 8 else "")
+                    cur = conn.execute(
+                        """INSERT INTO transactions (date, account_id, description, merchant, category, type, amount, source, notes, is_demo)
+                           VALUES (?, ?, ?, ?, ?, 'expense', ?, 'shopping_list', ?, 0)""",
+                        (tx_date, acc_id, f"Shopping Trip: {store_name}", store_name, category, amt, f"Checked items: {names_txt}"),
+                    )
+                    if acc_id:
+                        arow = conn.execute("SELECT type, balance FROM accounts WHERE id=?", (acc_id,)).fetchone()
+                        if arow:
+                            is_liab = arow["type"] in ("credit_card", "pay_in_4", "student_loan", "car_loan", "loan")
+                            delta = amt if is_liab else -amt
+                            conn.execute("UPDATE accounts SET balance = ROUND(balance + ?, 2) WHERE id=?", (delta, acc_id))
+                    cleared = 0
+                    if body.get("clear_checked", True):
+                        rc = conn.execute("DELETE FROM shopping_items WHERE list_id=? AND is_checked=1", (lid,))
+                        cleared = int(rc.rowcount or 0)
+                    conn.commit()
+                    self._send_json({"ok": True, "transaction_id": cur.lastrowid, "amount": amt, "cleared": cleared})
+                    return
+
             self._send_error("Not found", 404)
         except Exception as exc:
             traceback.print_exc()
@@ -5270,6 +5446,60 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True, "id": aid})
                     return
 
+                m_slput = re.fullmatch(r"/api/shopping/lists/(\d+)", path)
+                if m_slput:
+                    lid = int(m_slput.group(1))
+                    row = conn.execute("SELECT * FROM shopping_lists WHERE id=?", (lid,)).fetchone()
+                    if not row:
+                        self._send_error("List not found", 404)
+                        return
+                    d = dict(row)
+                    conn.execute(
+                        """UPDATE shopping_lists SET name=?, icon=?, store=?, color_hex=?, budget_est=?, notes=?, is_active=?, updated_at=datetime('now') WHERE id=?""",
+                        (
+                            (body.get("name") or d["name"]).strip()[:80],
+                            str(body.get("icon") if body.get("icon") is not None else d["icon"]).strip()[:8],
+                            str(body.get("store") if body.get("store") is not None else d["store"]).strip()[:80],
+                            str(body.get("color_hex") or d["color_hex"]).strip()[:16],
+                            max(0.0, _to_float(body.get("budget_est"), d["budget_est"] or 0.0)),
+                            str(body.get("notes") if body.get("notes") is not None else d["notes"]).strip()[:300],
+                            1 if body.get("is_active", d["is_active"]) not in (False, 0, "0", "false") else 0,
+                            lid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": lid})
+                    return
+
+                m_siput = re.fullmatch(r"/api/shopping/items/(\d+)", path)
+                if m_siput:
+                    iid = int(m_siput.group(1))
+                    row = conn.execute("SELECT * FROM shopping_items WHERE id=?", (iid,)).fetchone()
+                    if not row:
+                        self._send_error("Item not found", 404)
+                        return
+                    d = dict(row)
+                    chk = 1 if body.get("is_checked", d["is_checked"]) not in (False, 0, "0", "false") else 0
+                    conn.execute(
+                        """UPDATE shopping_items SET list_id=?, name=?, quantity=?, unit=?, aisle=?, store=?, est_price=?, priority=?, is_checked=?, notes=?, updated_at=datetime('now') WHERE id=?""",
+                        (
+                            _to_int(body.get("list_id")) or d["list_id"],
+                            (body.get("name") or d["name"]).strip()[:140],
+                            max(0.01, _to_float(body.get("quantity"), d["quantity"] or 1.0)),
+                            str(body.get("unit") if body.get("unit") is not None else d["unit"]).strip()[:24],
+                            str(body.get("aisle") or d["aisle"] or "Other").strip()[:40],
+                            str(body.get("store") if body.get("store") is not None else d["store"]).strip()[:80],
+                            max(0.0, _to_float(body.get("est_price"), d["est_price"] or 0.0)),
+                            str(body.get("priority") or d["priority"] or "normal").strip().lower()[:16],
+                            chk,
+                            str(body.get("notes") if body.get("notes") is not None else d["notes"]).strip()[:300],
+                            iid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": iid})
+                    return
+
                 m_rt = re.fullmatch(r"/api/routines/(\d+)", path)
                 if m_rt:
                     rid = int(m_rt.group(1))
@@ -5441,6 +5671,22 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/rules/(\d+)", "category_rules"),
                     (r"/api/budgets/(\d+)", "budgets"),
                 ]
+                m_sldel = re.fullmatch(r"/api/shopping/lists/(\d+)", path)
+                if m_sldel:
+                    lid = int(m_sldel.group(1))
+                    conn.execute("DELETE FROM shopping_items WHERE list_id=?", (lid,))
+                    conn.execute("DELETE FROM shopping_lists WHERE id=?", (lid,))
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m_sidel = re.fullmatch(r"/api/shopping/items/(\d+)", path)
+                if m_sidel:
+                    conn.execute("DELETE FROM shopping_items WHERE id=?", (int(m_sidel.group(1)),))
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m_rtdel = re.fullmatch(r"/api/routines/(\d+)", path)
                 if m_rtdel:
                     rid = int(m_rtdel.group(1))

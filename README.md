@@ -2,9 +2,9 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `v2.1.2` (Database Schema `v19`, `53` SQLite tables)
+**Current Version:** `v3.0.0` (Database Schema `v21`, `61` SQLite tables — paired with `Life_Ledger_Server v1.0`)
 
-A modern, local-first **Personal Life Hub** uniting personal finance, work schedules & PTO, taxes, school, vehicles, reminders, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, and an interactive calendar — completely customizable with **9 Themes**, **6 Layouts**, **4 Depth Modes**, and a **Custom Icon Library**.
+A modern, local-first **Personal Life Hub** uniting personal finance, **Shopping List**, **Routines**, **Mail Client**, work schedules & PTO, taxes, school, vehicles, reminders, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, interactive calendar, and an optional zero-knowledge **iPhone / Mobile PWA** (`/m/`) — completely customizable with **Themes**, **Layouts**, **4 Depth Modes**, and a **Custom Icon Library**.
 
 Built for **Linux** and **Windows** with **zero external dependencies** (Python stdlib + SQLite + vanilla HTML/CSS/Canvas + zero-npm system Electron wrapper). By default, personal data stays on the computer running the app inside `data/pulse_finance.db`; optional self-hosting lets your devices use that same database remotely.
 
@@ -13,8 +13,9 @@ Built for **Linux** and **Windows** with **zero external dependencies** (Python 
 ## Download & Step-by-Step Installation
 
 > **Where to download:** Grab the latest installer or portable bundle from **[Releases](https://github.com/dylabp/Finance_Manager/releases)** on GitHub:
-> - **Linux (easiest):** `LifeLedger-x86_64.AppImage` *(self-contained desktop app — data saved safely in `~/.local/share/lifeledger/data`)*
-> - **Windows (easiest):** `LifeLedger-Setup.exe` *(per-user installer with Start Menu/Desktop shortcuts & uninstaller that keeps your `data/` safe)*
+> - **Linux (CachyOS / Arch):** `LifeLedger-CachyOS-Arch-x86_64.pkg.tar.zst` (`sudo pacman -U ...`) or `LifeLedger-CachyOS-Arch-x86_64.AppImage`
+> - **Linux (Ubuntu / Debian):** `LifeLedger-Ubuntu-amd64.deb` (`sudo apt install ./...`) or `LifeLedger-Ubuntu-x86_64.AppImage` *(universal Ubuntu 22.04+ glibc AppImage)*
+> - **Windows 10 / 11 (easiest):** `LifeLedger-Setup.exe` *(per-user installer with bundled Electron runtime, real `.ico` taskbar icon & proper pinning — keeps `data/` safe!)*
 > - **Portable / Any OS:** `lifeledger-portable.zip` *(extract & run, works anywhere with Python 3)*
 
 ### Option 1: Linux (CachyOS / Arch / Ubuntu / Fedora / any distro)
@@ -90,10 +91,10 @@ This is a single-user/shared-database setup, not multi-user access control. Do n
 
 Want multi-user, zero-knowledge end-to-end encrypted sync on your own home server (no shared password, admin-approved accounts, opaque `AES-256-GCM` ciphertext only)?
 
-- **Standalone Server Repo (`v0.9`):** **[https://github.com/dylabp/Life_Ledger_Server](https://github.com/dylabp/Life_Ledger_Server)**
-- Anyone can self-host their own private instance (pure Python stdlib + SQLite, Docker, `systemd`, built-in Web Console, bundled iPhone PWA at `/m/`, metadata-only **Database** inspector tab, up to **100 GB** per-user quotas, hardened Git + Cloud ZIP updater, and step-by-step **Cloudflare Tunnel** guide).
+- **Standalone Server Repo (`v1.0`):** **[https://github.com/dylabp/Life_Ledger_Server](https://github.com/dylabp/Life_Ledger_Server)**
+- Anyone can self-host their own private instance (pure Python stdlib + SQLite, Docker, `systemd`, built-in Web Console, bundled mobile PWA at `/m/`, metadata-only **Database** inspector tab, up to **100 GB** per-user quotas, hardened Git + Cloud ZIP updater, and step-by-step **Cloudflare Tunnel** guide).
 - Sync is **100% optional** — LifeLedger stays fully local-first with no account or server required unless you opt in.
-- E2EE sync UI and the **mobile PWA source (`mobile/`)** live on the **`ALPHA`** branch (`v3.0.6-alpha` Phase 6: full color/radius/density/text/UI customization, **All Categories Explorer** covering 58 tables + 9-tile KPI grid, and warning-gated **Developer Mode** w/ experimental layout overrides).
+- Included in **`v3.0.0`** on **`main`**! The mobile PWA source (`mobile/`) is bundled cleanly into `Life_Ledger_Server/pwa/` with `package_pwa.py` (all 6 phases complete: All Data Hub + 60 synced categories, Shopping List, Themes/Colors/Radius/Density/UI toggles, Developer Mode, Face ID / Touch ID lock, Safe & Vault / Passwords lookup, CSV/GPX/TCX/JSON imports, offline cache, pending sync queue, and smart *No Internet vs. Server Down* heartbeat).
 
 ## Updating, Backups & Sharing
 
@@ -149,6 +150,7 @@ Want multi-user, zero-knowledge end-to-end encrypted sync on your own home serve
 
 Open the **Changelog** tab in the app to filter between **All**, **Releases**, and **Betas**.
 
+- **v3.0.0 (Release — `main`)** — Merged `ALPHA` → `main`! Complete **Mobile PWA** (Phases 1–6 bundled in `Life_Ledger_Server v1.0` at `/m/`), cross-platform **Shopping List** (Schema `v21`, 61 tables, smart parser, aisle grouping, Checkout → Expense, Send to Reminder/Notes), **Personal Hub Viewer** (`hub.pizzahouse.games` in Developer Mode), genuine Windows `electron/icon.ico` + bundled Electron runtime in `LifeLedger-Setup.exe` (fixes taskbar icon & Chrome pinning!), native **Ubuntu `.deb` + AppImage** and **CachyOS/Arch `.pkg.tar.zst` + AppImage** release packages, and fixed GitHub Actions release publishing.
 - **v3.0.1-alpha (Alpha — `ALPHA` branch)** — Added **iPhone Mobile PWA Phase 1** (`mobile/` + `package_pwa.py`, bundled into `Life_Ledger_Server` `v0.4` at `/m/`): zero-knowledge `AES-256-GCM` offline IndexedDB cache, opt-in **Stay Signed In** via non-extractable `CryptoKey`, admin-approval gate, conflict resolution sheet, auto-sync on focus/reconnect, and live **Today / Money / Tasks / More** mobile tabs (with quick Reminder & Routine check-offs).
 - **v2.6.5 (Release)** — Added Zero-Storage Live IMAP/SMTP **Mail Client** (5 layouts, 11 sorting options, `Settings → Mail`, inline `cid:` images & `<style>` HTML fidelity, auto-load remote images toggle, Hub tie-ins) and full optional **Routines** module (chores, workouts w/ sets×reps, starter templates, stopwatch timer, 30-day heatmap & Analyst bottlenecks).
 - **v2.1.2 (Release)** — Added real **Linux AppImage (`LifeLedger-x86_64.AppImage`)** and **Windows NSIS Installer (`LifeLedger-Setup.exe`)** build scripts + automated **GitHub Actions release workflow** (`.github/workflows/build-release.yml`), `LIFELEDGER_DATA_DIR` persistent storage for AppImage, AppImage notice in `Settings → Updates`, and updated `Help & Guide` + `README.md`.

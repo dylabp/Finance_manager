@@ -36,9 +36,14 @@ def _log(msg: str) -> None:
 
 
 def _find_electron() -> str | None:
+    root = Path(__file__).resolve().parent
     env_bin = os.environ.get("PULSE_ELECTRON")
     if env_bin and Path(env_bin).is_file():
         return env_bin
+    for rel in ("electron-runtime/electron.exe", "electron-runtime/electron"):
+        bundled = root / rel
+        if bundled.is_file():
+            return str(bundled)
     on_path = shutil.which("electron")
     if on_path:
         return on_path
@@ -117,8 +122,13 @@ def _open_standalone(url: str, force_browser: bool = False) -> None:
         browser_cmd = _find_app_mode_browser()
         if browser_cmd:
             try:
+                extra = [f"--app={url}", "--window-size=1440,920", "--class=LifeLedger", "--no-first-run"]
+                if sys.platform == "win32":
+                    prof = DATA_DIR / "app_browser_profile"
+                    prof.mkdir(parents=True, exist_ok=True)
+                    extra.append(f"--user-data-dir={prof}")
                 subprocess.Popen(
-                    browser_cmd + [f"--app={url}", "--window-size=1440,920"],
+                    browser_cmd + extra,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     start_new_session=True,

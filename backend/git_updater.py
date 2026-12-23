@@ -1,4 +1,4 @@
-"""Safe GitHub updater, branch switcher (main / Beta), and commit rollback for LifeLedger.
+"""Safe GitHub updater, branch switcher (main / Beta / ALPHA), and commit rollback for LifeLedger.
 
 Targets github.com/dylabp/Finance_Manager using the local git CLI when installed.
 Never touches data/ (gitignored) and always creates an automatic safety backup first.
@@ -28,7 +28,13 @@ SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 
 def _git(args: list[str], timeout: int = 20) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["git", "-c", "core.fileMode=false", *args],
+        [
+            "git",
+            "-c", "safe.directory=*",
+            "-c", "core.fileMode=false",
+            "-c", "core.autocrlf=false",
+            *args,
+        ],
         cwd=str(PROJECT_ROOT),
         capture_output=True,
         text=True,

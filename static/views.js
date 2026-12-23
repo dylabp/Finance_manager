@@ -2020,6 +2020,7 @@ window.PulseViews = (function () {
     ["planner", "Planner", "Hub", "Day time-block, 7-day weekly board & agenda linked to Calendar & Reminders"],
     ["reminders", "Reminders", "Hub", "Apple Reminders / Todoist-style tasks with toggleable hub due feeds"],
     ["routines", "Routines", "Hub", "Daily chores, workout routines, morning/evening resets, study blocks & streaks"],
+    ["shopping", "Shopping List", "Hub", "Multi-store grocery & shopping lists with smart add, aisle grouping & expense checkout"],
   ];
 
   function renderSettings(settings, rules, budgets, categories, importLogs, diagnostics, state, categoryObjs = []) {
@@ -2455,7 +2456,7 @@ window.PulseViews = (function () {
             const effSg = [...sgOrder.filter((x) => DEFAULT_SG.includes(x)), ...DEFAULT_SG.filter((x) => !sgOrder.includes(x))];
             const DEFAULT_MAIN_ITEMS = [
               ["complete_overview", "Life Hub Overview"], ["my_day", "My Day"], ["daily_checkin", "Daily Check-In"],
-              ["planner", "Planner"], ["calendar", "Calendar"], ["reminders", "Reminders"], ["routines", "Routines"], ["email", "Mail"], ["overview", "Finance Dashboard"],
+              ["planner", "Planner"], ["calendar", "Calendar"], ["reminders", "Reminders"], ["routines", "Routines"], ["shopping", "Shopping List"], ["email", "Mail"], ["overview", "Finance Dashboard"],
               ["metrics", "Metrics & Trends"], ["transactions", "Transactions"], ["subscriptions", "Subscriptions & Bills"],
               ["accounts", "Accounts & Debts"], ["credit", "Credit Monitoring"], ["investments", "IRAs & Stocks"],
               ["k401", "401(k) & Retirement"], ["goals", "Goals"], ["spark", "Walmart Spark"], ["paystubs", "Jobs & Paystubs"],
@@ -4392,6 +4393,22 @@ window.PulseViews = (function () {
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-backup-now">💾 Backup Now</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-copy-diag">📋 Copy Diagnostics</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-hard-reload">↻ Hard Reload UI</button>
+              </div>
+            </div>
+            <div style="background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.38);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;flex-direction:column;gap:8px">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                <div>
+                  <div style="font-weight:700;font-size:13px;color:#93c5fd">🌐 Personal Hub Website Viewer</div>
+                  <div class="muted" style="font-size:11.5px">Open <strong>hub.pizzahouse.games</strong> (or any personal site URL) directly from LifeLedger in a sandboxed app window or browser.</div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-dev-open-hub">🌐 Open Personal Hub</button>
+                </div>
+              </div>
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                <input type="url" id="dev-hub-url" value="${esc(settings.personal_hub_url || "https://hub.pizzahouse.games")}" placeholder="https://hub.pizzahouse.games" style="flex:1;min-width:220px" />
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-save-hub">Save URL</button>
+                <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer"><input type="checkbox" id="chk-dev-hub-sidebar" ${settings.personal_hub_sidebar === "true" ? "checked" : ""} /> Show link in sidebar</label>
               </div>
             </div>
             <div style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.4);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
@@ -9664,6 +9681,7 @@ window.PulseViews = (function () {
     { view: "planner", label: "Planner", icon: "🗓", grad: "linear-gradient(135deg,#10b981,#0284c7)", sec: "planner" },
     { view: "reminders", label: "Reminders", icon: "☑", grad: "linear-gradient(135deg,#0a84ff,#0051c7)", sec: "reminders" },
     { view: "routines", label: "Routines", icon: "🔁", grad: "linear-gradient(135deg,#10b981,#0d9488)", sec: "routines" },
+    { view: "shopping", label: "Shopping List", icon: "🛒", grad: "linear-gradient(135deg,#00c805,#059669)", sec: "shopping" },
     { view: "email", label: "Mail", icon: "✉", grad: "linear-gradient(135deg,#0ea5e9,#2563eb)", sec: "email" },
     { view: "overview", label: "Money", icon: "◈", grad: "linear-gradient(135deg,#22c55e,#15803d)" },
     { view: "transactions", label: "Spending", icon: "⇄", grad: "linear-gradient(135deg,#3b82f6,#1d4ed8)" },
@@ -9990,6 +10008,7 @@ window.PulseViews = (function () {
     { key: "calendar", icon: "📅", defaultLabel: "Calendar", group: "Hub" },
     { key: "reminders", icon: "☑", defaultLabel: "Reminders", group: "Hub" },
     { key: "routines", icon: "🔁", defaultLabel: "Routines", group: "Hub" },
+    { key: "shopping", icon: "🛒", defaultLabel: "Shopping List", group: "Hub" },
     { key: "email", icon: "✉", defaultLabel: "Mail", group: "Hub" },
     { key: "overview", icon: "◈", defaultLabel: "Finance Dashboard", group: "Hub" },
     { key: "metrics", icon: "∿", defaultLabel: "Metrics & Trends", group: "Finance" },
@@ -11358,6 +11377,126 @@ window.PulseViews = (function () {
     return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
   }
 
+  function renderShopping(data, state) {
+    const d = data || { lists: [], items: [], accounts: [], aisles: [], summary: {} };
+    const mode = state.mode || "basic";
+    const isSimple = mode === "simple";
+    const isAdv = mode === "advanced" || mode === "analyst";
+    const isAnalyst = mode === "analyst";
+    const lists = d.lists || [];
+    const activeId = state.shoppingListId ? Number(state.shoppingListId) : (lists[0] ? Number(lists[0].id) : 0);
+    const activeList = lists.find((l) => Number(l.id) === activeId) || lists[0] || null;
+    const allItems = (d.items || []).filter((it) => !activeList || Number(it.list_id) === Number(activeList.id));
+    const q = (state.shoppingSearch || "").trim().toLowerCase();
+    const items = allItems.filter((it) => !q || `${it.name} ${it.aisle} ${it.store} ${it.notes}`.toLowerCase().includes(q));
+    const openIts = items.filter((x) => !x.is_checked);
+    const chkIts = items.filter((x) => x.is_checked);
+    const sum = d.summary || {};
+
+    // Group open items by aisle
+    const byAisle = {};
+    openIts.forEach((it) => {
+      const a = it.aisle || "Other";
+      (byAisle[a] = byAisle[a] || []).push(it);
+    });
+    const aisleKeys = Object.keys(byAisle).sort();
+
+    const itemRow = (it) => {
+      const qtyTxt = Number(it.quantity || 1) !== 1 || it.unit ? `${it.quantity}${it.unit ? " " + it.unit : "×"}` : "";
+      const estVal = Number(it.est_price || 0) * Math.max(1, Number(it.quantity || 1));
+      return `
+        <div class="list-row" style="padding:${isSimple ? "12px 10px" : "8px 10px"};border-bottom:1px solid var(--border-subtle);align-items:center;gap:10px">
+          <input type="checkbox" data-shop-toggle="${it.id}" ${it.is_checked ? "checked" : ""} style="width:19px;height:19px;accent-color:var(--green);color-scheme:dark;cursor:pointer;flex-shrink:0" />
+          <div style="flex:1;min-width:0;${it.is_checked ? "text-decoration:line-through;opacity:0.58" : ""}">
+            <div style="font-weight:600;font-size:${isSimple ? "15.5px" : "13.5px"}">${esc(it.name)} ${it.priority === "high" ? `<span class="badge badge-red">High</span>` : ""}</div>
+            ${!isSimple ? `<div class="muted" style="font-size:11.5px">${[qtyTxt, it.store, it.notes].filter(Boolean).map(esc).join(" • ")}</div>` : ""}
+          </div>
+          ${estVal > 0 ? `<strong class="num" style="font-size:12.5px">${money(estVal)}</strong>` : ""}
+          ${isAdv ? `
+            <div style="display:flex;gap:4px">
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:11px" data-shop-rem="${it.id}" title="Send to Reminder">☑</button>
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:11px" data-shop-note="${it.id}" title="Save to Notes">✎</button>
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:11px" data-shop-edit="${it.id}" title="Edit">✏</button>
+            </div>
+          ` : ""}
+          <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:11px;color:#f87171" data-shop-del="${it.id}" title="Delete">✕</button>
+        </div>
+      `;
+    };
+
+    const analystHtml = isAnalyst ? `
+      <div class="grid g-2 mb-16">
+        <div class="card">
+          <div class="card-title">Spend Estimate by Aisle</div>
+          ${(sum.by_aisle || []).length ? (sum.by_aisle || []).map((a) => `
+            <div class="list-row"><span>${esc(a.aisle)} <span class="muted">(${a.open} open / ${a.checked} done)</span></span><strong class="num">${money(a.est_total)}</strong></div>
+          `).join("") : `<div class="muted">No items yet.</div>`}
+        </div>
+        <div class="card">
+          <div class="card-title">Breakdown by Store</div>
+          ${(sum.by_store || []).length ? (sum.by_store || []).map((s) => `
+            <div class="list-row"><span>${esc(s.store)} <span class="muted">(${s.open} open)</span></span><strong class="num">${money(s.est_total)}</strong></div>
+          `).join("") : `<div class="muted">Assign stores to items for store breakdowns.</div>`}
+        </div>
+      </div>
+    ` : "";
+
+    return `
+      ${!isSimple ? `
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card"><div class="kpi-label">Open Items</div><div class="kpi-value num">${sum.open_count || 0}</div><div class="kpi-meta">${lists.length} list(s) active</div></div>
+        <div class="kpi-card"><div class="kpi-label">Checked Off</div><div class="kpi-value num pos">${sum.checked_count || 0}</div><div class="kpi-meta">${sum.completion_pct || 0}% complete</div></div>
+        <div class="kpi-card"><div class="kpi-label">Est. Open Total</div><div class="kpi-value num">${money(sum.est_open_total || 0)}</div><div class="kpi-meta">Unchecked cart estimate</div></div>
+        <div class="kpi-card"><div class="kpi-label">Est. Checked Total</div><div class="kpi-value num pos">${money(sum.est_checked_total || 0)}</div><div class="kpi-meta">Ready for Expense checkout</div></div>
+      </div>` : ""}
+
+      <div class="card mb-16">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${lists.map((l) => `
+              <button type="button" class="btn ${activeList && Number(l.id) === Number(activeList.id) ? "btn-primary" : "btn-ghost"} btn-sm" data-shop-list="${l.id}">
+                ${esc(l.icon || "🛒")} ${esc(l.name)} <span class="badge" style="margin-left:4px">${l.open_count || 0}</span>
+              </button>
+            `).join("")}
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-shop-new-list">+ New List</button>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${activeList && chkIts.length ? `<button type="button" class="btn btn-primary btn-sm" id="btn-shop-checkout">💳 Log Checked → Expense</button>` : ""}
+            ${activeList && chkIts.length ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-shop-clear">🧹 Clear Checked</button>` : ""}
+            ${activeList && lists.length > 1 ? `<button type="button" class="btn btn-danger btn-sm" id="btn-shop-del-list" data-list-id="${activeList.id}">Delete List</button>` : ""}
+          </div>
+        </div>
+
+        <form id="shop-quick-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <input type="text" id="shop-quick-input" placeholder='Quick add (e.g. "2 gal Milk", "Apples", "3 pk Batteries")...' style="flex:1;min-width:220px" required />
+          ${!isSimple ? `<input type="number" step="0.01" min="0" id="shop-quick-price" placeholder="Est. $" style="width:92px" />` : ""}
+          <button type="submit" class="btn btn-primary">+ Add</button>
+          ${!isSimple ? `<button type="button" class="btn btn-ghost" id="btn-shop-add-modal">Detailed Add</button>` : ""}
+        </form>
+        ${!isSimple ? `<div style="margin-top:8px"><input type="text" id="shop-search-input" value="${esc(state.shoppingSearch || "")}" placeholder="Filter items by name, aisle, store, or notes..." style="max-width:340px" /></div>` : ""}
+      </div>
+
+      ${analystHtml}
+
+      <div class="card mb-16">
+        <div class="card-title">${activeList ? `${esc(activeList.icon || "🛒")} ${esc(activeList.name)}` : "Shopping List"} ${activeList && activeList.store ? `<span class="badge badge-neutral">${esc(activeList.store)}</span>` : ""}</div>
+        ${aisleKeys.length ? aisleKeys.map((aisle) => `
+          <div style="margin-top:12px">
+            <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);padding:4px 10px;background:var(--surface-2);border-radius:7px;margin-bottom:4px">${esc(aisle)} (${byAisle[aisle].length})</div>
+            ${byAisle[aisle].map(itemRow).join("")}
+          </div>
+        `).join("") : `<div class="muted" style="padding:18px;text-align:center">List is empty — add items above (smart qty parsing like <code>2 gal Milk</code> supported!).</div>`}
+      </div>
+
+      ${chkIts.length ? `
+        <div class="card">
+          <div class="card-title">Checked Off (${chkIts.length})</div>
+          ${chkIts.map(itemRow).join("")}
+        </div>
+      ` : ""}
+    `;
+  }
+
   function renderRoutines(data, state) {
     const d = data || {};
     const mode = (state && state.mode) || "basic";
@@ -11659,6 +11798,7 @@ window.PulseViews = (function () {
     renderVaultSecurityFooter,
     renderReminders,
     renderRoutines,
+    renderShopping,
     renderEmail,
     renderTaxCenter,
     money,

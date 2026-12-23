@@ -1,13 +1,17 @@
 ; NSIS Installer Script for LifeLedger (Windows 10 / 11)
 ; Builds: dist\LifeLedger-Setup.exe
 ; Installs per-user (no admin required) and preserves data\ on upgrades and uninstall!
+; Uses electron\icon.ico + optional bundled electron-runtime\ for real Windows taskbar pinning & icon!
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "2.1.2"
+  !define APP_VERSION "3.0.0"
 !endif
+
+!define MUI_ICON "..\electron\icon.ico"
+!define MUI_UNICON "..\electron\icon.ico"
 
 Name "LifeLedger ${APP_VERSION}"
 OutFile "..\dist\LifeLedger-Setup.exe"
@@ -21,7 +25,12 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_RUN "$INSTDIR\run.bat"
+!ifdef HAS_ELECTRON_RUNTIME
+  !define MUI_FINISHPAGE_RUN "$INSTDIR\electron-runtime\electron.exe"
+  !define MUI_FINISHPAGE_RUN_PARAMETERS '"$INSTDIR\electron"'
+!else
+  !define MUI_FINISHPAGE_RUN "$INSTDIR\run.bat"
+!endif
 !define MUI_FINISHPAGE_RUN_TEXT "Launch LifeLedger now"
 !insertmacro MUI_PAGE_FINISH
 
@@ -53,29 +62,50 @@ Section "LifeLedger" SecMain
   SetOutPath "$INSTDIR\static"
   File /r "..\static\*.*"
 
+  SetOutPath "$INSTDIR\mobile"
+  File /r "..\mobile\*.*"
+
   SetOutPath "$INSTDIR\electron"
   File /r "..\electron\*.*"
 
   SetOutPath "$INSTDIR\sample_data"
   File /r /x "__pycache__" /x "*.pyc" "..\sample_data\*.*"
 
-  ; Create uninstaller & Add/Remove Programs entry
+  !ifdef HAS_ELECTRON_RUNTIME
+    SetOutPath "$INSTDIR\electron-runtime"
+    File /r "..\electron-runtime\*.*"
+  !endif
+
+  ; Hidden VBS launcher fallback (no flashing console window when Electron isn't bundled)
+  FileOpen $1 "$INSTDIR\Launch LifeLedger.vbs" w
+  FileWrite $1 'Set WshShell = CreateObject("WScript.Shell")$\r$\n'
+  FileWrite $1 'WshShell.CurrentDirectory = "$INSTDIR"$\r$\n'
+  FileWrite $1 'WshShell.Run Chr(34) & "$INSTDIR\run.bat" & Chr(34), 0, False$\r$\n'
+  FileClose $1
+
+  ; Create uninstaller & Add/Remove Programs entry (with real icon!)
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "Software\LifeLedger" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LifeLedger" "DisplayName" "LifeLedger"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LifeLedger" "DisplayVersion" "${APP_VERSION}"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LifeLedger" "DisplayIcon" "$INSTDIR\electron\icon.ico"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LifeLedger" "Publisher" "LifeLedger Personal Project"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LifeLedger" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LifeLedger" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LifeLedger" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LifeLedger" "NoRepair" 1
 
-  ; Start Menu & Desktop shortcuts (minimized console window)
+  ; Start Menu & Desktop shortcuts with REAL LifeLedger icon (never defaults to Chrome!)
   CreateDirectory "$SMPROGRAMS\LifeLedger"
   SetOutPath "$INSTDIR"
-  CreateShortCut "$SMPROGRAMS\LifeLedger\LifeLedger.lnk" "$INSTDIR\run.bat" "" "" 0 SW_SHOWMINIMIZED "" "LifeLedger Personal Life Hub"
-  CreateShortCut "$SMPROGRAMS\LifeLedger\Uninstall LifeLedger.lnk" "$INSTDIR\Uninstall.exe"
-  CreateShortCut "$DESKTOP\LifeLedger.lnk" "$INSTDIR\run.bat" "" "" 0 SW_SHOWMINIMIZED "" "LifeLedger Personal Life Hub"
+  !ifdef HAS_ELECTRON_RUNTIME
+    CreateShortCut "$SMPROGRAMS\LifeLedger\LifeLedger.lnk" "$INSTDIR\electron-runtime\electron.exe" '"$INSTDIR\electron"' "$INSTDIR\electron\icon.ico" 0 SW_SHOWNORMAL "" "LifeLedger Personal Life Hub"
+    CreateShortCut "$DESKTOP\LifeLedger.lnk" "$INSTDIR\electron-runtime\electron.exe" '"$INSTDIR\electron"' "$INSTDIR\electron\icon.ico" 0 SW_SHOWNORMAL "" "LifeLedger Personal Life Hub"
+  !else
+    CreateShortCut "$SMPROGRAMS\LifeLedger\LifeLedger.lnk" "wscript.exe" '"$INSTDIR\Launch LifeLedger.vbs"' "$INSTDIR\electron\icon.ico" 0 SW_SHOWNORMAL "" "LifeLedger Personal Life Hub"
+    CreateShortCut "$DESKTOP\LifeLedger.lnk" "wscript.exe" '"$INSTDIR\Launch LifeLedger.vbs"' "$INSTDIR\electron\icon.ico" 0 SW_SHOWNORMAL "" "LifeLedger Personal Life Hub"
+  !endif
+  CreateShortCut "$SMPROGRAMS\LifeLedger\Uninstall LifeLedger.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\electron\icon.ico" 0
 
   ; Gentle Python check
   nsExec::ExecToStack 'cmd /c where py >nul 2>&1 || where python >nul 2>&1'
@@ -90,6 +120,7 @@ Section "Uninstall"
   Delete "$INSTDIR\app.py"
   Delete "$INSTDIR\run.bat"
   Delete "$INSTDIR\run.sh"
+  Delete "$INSTDIR\Launch LifeLedger.vbs"
   Delete "$INSTDIR\setup-garmin.bat"
   Delete "$INSTDIR\setup-garmin.sh"
   Delete "$INSTDIR\Create Shortcut (Windows).bat"
@@ -101,7 +132,9 @@ Section "Uninstall"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir /r "$INSTDIR\backend"
   RMDir /r "$INSTDIR\static"
+  RMDir /r "$INSTDIR\mobile"
   RMDir /r "$INSTDIR\electron"
+  RMDir /r "$INSTDIR\electron-runtime"
   RMDir /r "$INSTDIR\sample_data"
   RMDir "$INSTDIR"
 

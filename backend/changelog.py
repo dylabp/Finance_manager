@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "3.0.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.0.0 — Mobile PWA (All 6 Phases), Shopping List, Native Linux/Windows Packages & Personal Hub Viewer",
+        "highlights": [
+            "Official v3.0.0 release merging ALPHA into main! Includes the complete zero-knowledge Mobile PWA (Phases 1–6) bundled at /m/ inside Life_Ledger_Server v1.0.",
+            "New cross-platform Shopping List module (Schema v21, 61 tables, synced between Desktop & Mobile): multiple store lists, smart quantity/unit parser ('2 gal Milk'), auto aisle grouping, 4 depth modes, Send to Reminder / Notes, and 1-click Checkout → Finance Expense transaction (updates account balances atomically).",
+            "Fixed Windows icon & taskbar pinning: generated genuine electron/icon.ico, updated LifeLedger.nsi & app.py with dedicated profile + hidden VBS fallback, and bundled the Windows Electron runtime in GitHub Actions so pinned taskbar icons stay LifeLedger instead of defaulting to Chrome.",
+            "Fixed GitHub Actions Releases publishing & expanded Linux packages: publishes LifeLedger-Ubuntu-x86_64.AppImage, LifeLedger-Ubuntu-amd64.deb, LifeLedger-CachyOS-Arch-x86_64.AppImage, LifeLedger-CachyOS-Arch-x86_64.pkg.tar.zst, LifeLedger-Setup.exe, and lifeledger-portable.zip on every v* release tag.",
+            "Added Personal Hub Website Viewer (hub.pizzahouse.games) inside Settings → System → Developer Mode with editable URL, sandboxed Electron window launch, and optional sidebar shortcut toggle.",
+            "Mobile PWA highlights: 6 Focus Presets (incl. All Data Hub), 58-category Explorer w/ 9-tile KPI grid, 4 Depth Modes, 5 Themes + custom hex color/radius/density/text/UI controls, Developer Mode w/ experimental layouts & simulators, Face ID / Touch ID lock, Safe & Vault / Passwords lookup, client-side CSV/GPX/TCX/JSON imports, offline cache, pending sync queue, smart No Internet vs. Server Down heartbeat, and pull-to-refresh.",
+        ],
+    },
+    {
         "version": "3.0.6-alpha",
         "date": "2026-12-22",
         "channel": "beta",
