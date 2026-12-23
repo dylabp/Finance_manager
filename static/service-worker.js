@@ -1,14 +1,14 @@
-const CACHE_NAME = "lifeledger-shell-v26";
+const CACHE_NAME = "lifeledger-shell-v27";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
-  "/styles.css?v=3.5.0",
-  "/vault_crypto.js?v=3.5.0",
-  "/sync_crypto.js?v=3.5.0",
-  "/mail_crypto.js?v=3.5.0",
-  "/charts.js?v=3.5.0",
-  "/views.js?v=3.5.0",
-  "/app.js?v=3.5.0",
+  "/styles.css?v=3.6.0",
+  "/vault_crypto.js?v=3.6.0",
+  "/sync_crypto.js?v=3.6.0",
+  "/mail_crypto.js?v=3.6.0",
+  "/charts.js?v=3.6.0",
+  "/views.js?v=3.6.0",
+  "/app.js?v=3.6.0",
   "/apple-touch-icon.png",
 ];
 

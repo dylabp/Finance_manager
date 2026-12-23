@@ -92,6 +92,7 @@ from .email_client import (
     clear_session_password as email_clear_session_password,
     create_folder as email_create_folder,
     empty_folder as email_empty_folder,
+    export_messages_archive as email_export_messages_archive,
     fetch_attachment_bytes as email_fetch_attachment_bytes,
     fetch_message_detail as email_fetch_message_detail,
     fetch_messages as email_fetch_messages,
@@ -123,6 +124,17 @@ from .git_updater import (
 from .lockdown import engage_lockdown, export_scopes_plaintext, get_lockdown_status, read_lockdown_blob, unlock_lockdown
 from .notifier import check_and_send_notifications, get_notification_capabilities, get_recent_notifications, send_desktop_notification
 from .prices import record_price_snapshot, refresh_daily_prices, sync_investment_account_balances
+from .storage import (
+    clear_garmin_tokens,
+    clear_storage_table,
+    delete_custom_icon,
+    get_storage_overview,
+    prune_local_backups,
+    pull_sample_data_from_repo,
+    reset_to_fresh_install,
+    truncate_log_file,
+    vacuum_database,
+)
 from .shortcuts import create_desktop_shortcut
 from .shopping import (
     AISLES as SHOPPING_AISLES,
@@ -836,6 +848,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(get_diagnostics(str(host), int(port)))
                     return
 
+                if path == "/api/storage/overview":
+                    self._send_json(get_storage_overview())
+                    return
+
                 if path == "/api/dev/db-tables":
                     tables = []
                     for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC").fetchall():
@@ -1164,6 +1180,45 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self.send_header("X-Content-Type-Options", "nosniff")
                     self.end_headers()
                     self.wfile.write(raw_bytes)
+                    return
+
+                if path == "/api/email/export":
+                    aid = _to_int(qs.get("account_id"))
+                    folder = (qs.get("folder") or "INBOX").strip()
+                    fmt = (qs.get("format") or "mbox").strip().lower()
+                    lim_raw = qs.get("limit")
+                    lim = 200 if lim_raw in (None, "") else (_to_int(lim_raw, 200) or 0)
+                    uids_raw = (qs.get("uids") or "").strip()
+                    uids = [u.strip() for u in uids_raw.split(",") if u.strip()] if uids_raw else None
+                    inc_ts = qs.get("include_trash_spam", "0") in ("1", "true", "yes")
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        fname, ctype, data_bytes, cnt = email_export_messages_archive(
+                            dict(row),
+                            folder=folder,
+                            fmt=fmt,
+                            limit=lim,
+                            uids=uids,
+                            include_trash_spam=inc_ts,
+                        )
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                        return
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self.send_response(200)
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                    self.send_header("Content-Length", str(len(data_bytes)))
+                    self.send_header("X-LifeLedger-Exported-Count", str(cnt))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    self.wfile.write(data_bytes)
                     return
 
                 if path == "/api/system/log":
@@ -1760,6 +1815,79 @@ class PulseHandler(BaseHTTPRequestHandler):
                         return
                     try:
                         self._send_json(delete_sample_data())
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
+                    return
+
+                if path == "/api/dev/pull-sample-data":
+                    try:
+                        self._send_json(pull_sample_data_from_repo(body.get("branch")))
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
+                    return
+
+                if path == "/api/dev/fresh-install":
+                    if (body.get("confirm") or "") != "FRESH_INSTALL":
+                        self._send_error("Confirmation string 'FRESH_INSTALL' is required.", 400)
+                        return
+                    try:
+                        self._send_json(reset_to_fresh_install(
+                            create_backup=bool(body.get("create_backup", True)),
+                            pull_from_repo=bool(body.get("pull_from_repo", True)),
+                            clear_sync=bool(body.get("clear_sync", False)),
+                        ))
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
+                    return
+
+                if path == "/api/storage/vacuum":
+                    try:
+                        self._send_json(vacuum_database())
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
+                    return
+
+                if path == "/api/storage/truncate-log":
+                    try:
+                        self._send_json(truncate_log_file())
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
+                    return
+
+                if path == "/api/storage/clear-table":
+                    tname = (body.get("table") or "").strip()
+                    if (body.get("confirm") or "") != tname:
+                        self._send_error(f"Confirmation must match table name '{tname}'.", 400)
+                        return
+                    try:
+                        self._send_json(clear_storage_table(tname))
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
+                    return
+
+                if path == "/api/storage/delete-backups":
+                    if (body.get("confirm") or "") != "DELETE_BACKUPS":
+                        self._send_error("Confirmation string 'DELETE_BACKUPS' is required.", 400)
+                        return
+                    try:
+                        keep = _to_int(body.get("keep_latest"), 0) or 0
+                        self._send_json(prune_local_backups(keep_latest=keep))
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
+                    return
+
+                if path == "/api/storage/delete-icon":
+                    try:
+                        self._send_json(delete_custom_icon(body.get("filename") or ""))
+                    except (ValueError, FileNotFoundError) as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/storage/clear-garmin-tokens":
+                    try:
+                        self._send_json(clear_garmin_tokens())
                     except Exception as exc:
                         self._send_error(str(exc), 500)
                     return

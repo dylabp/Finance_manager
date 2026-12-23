@@ -885,6 +885,9 @@
           if (state.settingsTab === "sync" && syncCfgRes.has_token) {
             loadSyncState({ includeRemote: true, rerender: true }).catch(() => {});
           }
+          if (state.settingsTab === "storage") {
+            loadStorageState({ includeSync: Boolean(syncCfgRes.has_token), rerender: true }).catch(() => {});
+          }
         }
         if (iconsRes) {
           state.lastData.customIcons = iconsRes.icons || [];
@@ -5773,6 +5776,7 @@
         else {
           doSwitch();
           if (nextTab === "sync") loadSyncState({ includeRemote: true, rerender: true }).catch(() => {});
+          if (nextTab === "storage") loadStorageState({ includeSync: true, rerender: true }).catch(() => {});
         }
       };
     });
@@ -6377,6 +6381,331 @@
         toast(devHubSb.checked ? "Personal Hub added to sidebar." : "Personal Hub hidden from sidebar.");
       };
     }
+    const devPullSampleBtn = document.getElementById("btn-dev-pull-sample");
+    if (devPullSampleBtn) {
+      devPullSampleBtn.onclick = async () => {
+        devPullSampleBtn.disabled = true;
+        const orig = devPullSampleBtn.textContent;
+        devPullSampleBtn.textContent = "Pulling from repo…";
+        try {
+          const res = await api("/api/dev/pull-sample-data", { method: "POST", body: "{}" });
+          toast(res.message || "Sample data pulled from repo!");
+          const diag = await api("/api/system/diagnostics").catch(() => null);
+          if (diag && state.lastData.settingsBundle) state.lastData.settingsBundle.diag = diag;
+          rerenderSettingsCached();
+        } catch (err) {
+          toast(`Pull failed: ${err.message}`, true);
+        } finally {
+          devPullSampleBtn.disabled = false;
+          devPullSampleBtn.textContent = orig;
+        }
+      };
+    }
+    const devFreshBtn = document.getElementById("btn-dev-fresh-install");
+    if (devFreshBtn) {
+      devFreshBtn.onclick = () => {
+        const hasSample = !(state.lastData.settingsBundle && state.lastData.settingsBundle.diag && state.lastData.settingsBundle.diag.has_sample_data === false);
+        const html = `
+          <form id="dev-fresh-form" style="display:flex;flex-direction:column;gap:12px">
+            <div class="vault-security-banner danger" style="margin-top:0">
+              <span>⚠️</span>
+              <div><strong>Reset to Fresh Install?</strong><br/>This replaces all current accounts, transactions, logs, notes, and settings with the default fresh-install sample dataset (pulled from <code>github.com/dylabp/Finance_Manager</code>).</div>
+            </div>
+            <label class="checkbox-row" style="font-size:12.5px"><input type="checkbox" name="create_backup" checked /> <span>Create an automatic safety backup before wiping (recommended)</span></label>
+            <label class="checkbox-row" style="font-size:12.5px"><input type="checkbox" name="pull_from_repo" ${hasSample ? "" : "checked"} /> <span>Re-pull fresh <code>sample_data/seed.py</code> from GitHub repo (falls back to local/git if offline)</span></label>
+            <label class="checkbox-row" style="font-size:12.5px"><input type="checkbox" name="clear_sync" /> <span>Also disconnect local Sync session &amp; clear browser <code>localStorage</code></span></label>
+            <div class="form-field">
+              <label>Type <code>FRESH_INSTALL</code> to confirm:</label>
+              <input name="confirm" placeholder="FRESH_INSTALL" required autocomplete="off" />
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px">
+              <button type="button" class="btn btn-ghost btn-sm" id="fi-cancel">Cancel</button>
+              <button type="submit" class="btn btn-danger btn-sm">♻️ Reset to Fresh Install</button>
+            </div>
+          </form>
+        `;
+        openModal("Reset to Fresh Install (Sample Data)", html, false);
+        document.getElementById("fi-cancel").onclick = closeModal;
+        document.getElementById("dev-fresh-form").onsubmit = async (e) => {
+          e.preventDefault();
+          const f = formToObj(e.target);
+          if (f.confirm !== "FRESH_INSTALL") {
+            toast("Please type FRESH_INSTALL exactly.", true);
+            return;
+          }
+          const btn = e.target.querySelector("button[type='submit']");
+          btn.disabled = true;
+          btn.textContent = "Resetting…";
+          try {
+            const res = await api("/api/dev/fresh-install", {
+              method: "POST",
+              body: JSON.stringify({
+                confirm: "FRESH_INSTALL",
+                create_backup: Boolean(e.target.create_backup.checked),
+                pull_from_repo: Boolean(e.target.pull_from_repo.checked),
+                clear_sync: Boolean(e.target.clear_sync.checked),
+              }),
+            });
+            if (e.target.clear_sync.checked) {
+              try { localStorage.clear(); } catch {}
+              try { sessionStorage.clear(); } catch {}
+            }
+            closeModal();
+            toast(`${res.message}${res.backup_file ? ` (backup: ${res.backup_file})` : ""}`);
+            setTimeout(() => window.location.reload(), 650);
+          } catch (err) {
+            toast(`Reset failed: ${err.message}`, true);
+            btn.disabled = false;
+            btn.textContent = "♻️ Reset to Fresh Install";
+          }
+        };
+      };
+    }
+
+    // ---- Storage & Sync Data Tab Handlers (v3.6.0) ----
+    const storRefresh = document.getElementById("btn-stor-refresh");
+    if (storRefresh) {
+      storRefresh.onclick = async () => {
+        storRefresh.disabled = true;
+        storRefresh.textContent = "Scanning…";
+        try {
+          await loadStorageState({ includeSync: true, rerender: true });
+          toast("Storage & Sync data refreshed!");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const doVacuum = async (btn) => {
+      if (btn) btn.disabled = true;
+      try {
+        const res = await api("/api/storage/vacuum", { method: "POST", body: "{}" });
+        toast(res.message || "Database compacted!");
+        await loadStorageState({ includeSync: false, rerender: true });
+      } catch (err) { toast(err.message, true); }
+      finally { if (btn) btn.disabled = false; }
+    };
+    const storVac1 = document.getElementById("btn-stor-vacuum");
+    if (storVac1) storVac1.onclick = () => doVacuum(storVac1);
+    const storVac2 = document.getElementById("btn-stor-vacuum-2");
+    if (storVac2) storVac2.onclick = () => doVacuum(storVac2);
+
+    const storClearLog = document.getElementById("btn-stor-clear-log");
+    if (storClearLog) storClearLog.onclick = async () => {
+      if (!confirm("Clear the local server log file (data/pulse-finance.log)?")) return;
+      try {
+        const res = await api("/api/storage/truncate-log", { method: "POST", body: "{}" });
+        toast(res.message || "Log cleared.");
+        await loadStorageState({ includeSync: false, rerender: true });
+      } catch (err) { toast(err.message, true); }
+    };
+    const storClearGarmin = document.getElementById("btn-stor-clear-garmin");
+    if (storClearGarmin) storClearGarmin.onclick = async () => {
+      if (!confirm("Delete cached Garmin session tokens? You'll need to sign in again next time you sync Garmin.")) return;
+      try {
+        const res = await api("/api/storage/clear-garmin-tokens", { method: "POST", body: "{}" });
+        toast(res.message || "Garmin tokens cleared.");
+        await loadStorageState({ includeSync: false, rerender: true });
+      } catch (err) { toast(err.message, true); }
+    };
+    const storPullSample = document.getElementById("btn-stor-pull-sample");
+    if (storPullSample) storPullSample.onclick = async () => {
+      storPullSample.disabled = true;
+      try {
+        const res = await api("/api/dev/pull-sample-data", { method: "POST", body: "{}" });
+        toast(res.message || "Sample data pulled!");
+        await loadStorageState({ includeSync: false, rerender: true });
+      } catch (err) { toast(err.message, true); }
+      finally { storPullSample.disabled = false; }
+    };
+    const storDelSample = document.getElementById("btn-stor-del-sample");
+    if (storDelSample) storDelSample.onclick = () => {
+      const alt = document.getElementById("btn-delete-sample-data");
+      if (alt) { alt.click(); return; }
+      const html = `
+        <form id="stor-del-sample-form" style="display:flex;flex-direction:column;gap:12px">
+          <div class="vault-security-banner warn" style="margin-top:0"><span>⚠️</span><div>Permanently deletes <code>sample_data/</code> from disk. Your real data is untouched, and you can pull it back anytime from Developer Mode.</div></div>
+          <div class="form-field"><label>Type <code>DELETE_SAMPLE_DATA</code> to confirm:</label><input name="confirm" required autocomplete="off" placeholder="DELETE_SAMPLE_DATA" /></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn btn-ghost btn-sm" id="sds-cancel">Cancel</button><button type="submit" class="btn btn-danger btn-sm">Delete Folder</button></div>
+        </form>`;
+      openModal("Delete sample_data/", html, false);
+      document.getElementById("sds-cancel").onclick = closeModal;
+      document.getElementById("stor-del-sample-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const f = formToObj(e.target);
+        if (f.confirm !== "DELETE_SAMPLE_DATA") return toast("Type DELETE_SAMPLE_DATA exactly.", true);
+        try {
+          const res = await api("/api/system/delete-sample-data", { method: "POST", body: JSON.stringify({ confirm: "DELETE_SAMPLE_DATA" }) });
+          closeModal();
+          toast(res.message || "sample_data/ deleted.");
+          await loadStorageState({ includeSync: false, rerender: true });
+        } catch (err) { toast(err.message, true); }
+      };
+    };
+    const storBackupNow = document.getElementById("btn-stor-backup-now");
+    if (storBackupNow) storBackupNow.onclick = async () => {
+      storBackupNow.disabled = true;
+      try {
+        const res = await api("/api/backups/run", { method: "POST", body: JSON.stringify({ reason: "manual-storage" }) });
+        toast(res.filename ? `Created ${res.filename}` : "Backup created!");
+        await loadStorageState({ includeSync: false, rerender: true });
+      } catch (err) { toast(err.message, true); }
+      finally { storBackupNow.disabled = false; }
+    };
+    const storPruneBackups = document.getElementById("btn-stor-prune-backups");
+    if (storPruneBackups) storPruneBackups.onclick = async () => {
+      if (!confirm("Delete all older local backups and keep only the 3 most recent?")) return;
+      try {
+        const res = await api("/api/storage/delete-backups", { method: "POST", body: JSON.stringify({ confirm: "DELETE_BACKUPS", keep_latest: 3 }) });
+        toast(res.message || "Pruned old backups.");
+        await loadStorageState({ includeSync: false, rerender: true });
+      } catch (err) { toast(err.message, true); }
+    };
+    const storDelAllBackups = document.getElementById("btn-stor-del-all-backups");
+    if (storDelAllBackups) storDelAllBackups.onclick = async () => {
+      if (!confirm("Permanently delete ALL local backup JSON files? Your live database stays untouched.")) return;
+      try {
+        const res = await api("/api/storage/delete-backups", { method: "POST", body: JSON.stringify({ confirm: "DELETE_BACKUPS", keep_latest: 0 }) });
+        toast(res.message || "Deleted local backups.");
+        await loadStorageState({ includeSync: false, rerender: true });
+      } catch (err) { toast(err.message, true); }
+    };
+    document.querySelectorAll("[data-stor-del-backup]").forEach((btn) => {
+      btn.onclick = async () => {
+        const fn = btn.dataset.storDelBackup;
+        if (!confirm(`Delete backup file "${fn}"?`)) return;
+        try {
+          await api(`/api/backups/${encodeURIComponent(fn)}`, { method: "DELETE" });
+          toast(`Deleted ${fn}`);
+          await loadStorageState({ includeSync: false, rerender: true });
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-stor-del-icon]").forEach((btn) => {
+      btn.onclick = async () => {
+        const fn = btn.dataset.storDelIcon;
+        if (!confirm(`Delete custom icon "${fn}"?`)) return;
+        try {
+          await api("/api/storage/delete-icon", { method: "POST", body: JSON.stringify({ filename: fn }) });
+          toast(`Deleted icon ${fn}`);
+          await loadStorageState({ includeSync: false, rerender: true });
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    const storTblSearch = document.getElementById("stor-table-search");
+    if (storTblSearch) {
+      storTblSearch.oninput = () => {
+        state.storageTableSearch = storTblSearch.value;
+        const pos = storTblSearch.selectionStart;
+        rerenderSettingsCached();
+        const el = document.getElementById("stor-table-search");
+        if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
+      };
+    }
+    document.querySelectorAll("[data-stor-clear-table]").forEach((btn) => {
+      btn.onclick = async () => {
+        const tbl = btn.dataset.storClearTable;
+        const typed = prompt(`Permanently clear ALL rows from SQLite table "${tbl}"?\n\nType ${tbl} to confirm:`);
+        if (typed !== tbl) return;
+        try {
+          const res = await api("/api/storage/clear-table", { method: "POST", body: JSON.stringify({ table: tbl, confirm: tbl }) });
+          toast(res.message || `Cleared ${tbl}.`);
+          await loadStorageState({ includeSync: false, rerender: true });
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-stor-del-ls]").forEach((btn) => {
+      btn.onclick = async () => {
+        const k = btn.dataset.storDelLs;
+        if (!confirm(`Delete localStorage key "${k}"?`)) return;
+        try { localStorage.removeItem(k); } catch {}
+        state.lastData.browserStorage = await inspectBrowserStorage();
+        rerenderSettingsCached();
+        toast(`Removed "${k}".`);
+      };
+    });
+    const storClearSs = document.getElementById("btn-stor-clear-ss");
+    if (storClearSs) storClearSs.onclick = async () => {
+      try { sessionStorage.clear(); } catch {}
+      state.lastData.browserStorage = await inspectBrowserStorage();
+      rerenderSettingsCached();
+      toast("sessionStorage cleared.");
+    };
+    const storClearLs = document.getElementById("btn-stor-clear-ls");
+    if (storClearLs) storClearLs.onclick = async () => {
+      if (!confirm("Clear ALL browser localStorage keys for LifeLedger? (Local database data is NOT affected.)")) return;
+      try { localStorage.clear(); } catch {}
+      state.lastData.browserStorage = await inspectBrowserStorage();
+      rerenderSettingsCached();
+      toast("localStorage cleared.");
+    };
+    const storClearCaches = document.getElementById("btn-stor-clear-caches");
+    if (storClearCaches) storClearCaches.onclick = async () => {
+      if (!confirm("Delete all Service Worker offline shell caches? They will rebuild cleanly on next load.")) return;
+      try {
+        if (window.caches) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+      } catch {}
+      state.lastData.browserStorage = await inspectBrowserStorage();
+      rerenderSettingsCached();
+      toast("Service Worker caches cleared.");
+    };
+    const storSyncRef = document.getElementById("btn-stor-sync-refresh");
+    if (storSyncRef) storSyncRef.onclick = async () => {
+      storSyncRef.disabled = true;
+      try {
+        await loadSyncState({ includeRemote: true, rerender: true });
+        toast("Sync storage refreshed!");
+      } catch (err) { toast(err.message, true); }
+      finally { storSyncRef.disabled = false; }
+    };
+    document.querySelectorAll("[data-stor-dl-rev]").forEach((btn) => {
+      btn.onclick = async () => {
+        const rev = btn.dataset.storDlRev;
+        try {
+          const res = await syncRelay("GET", `/sync/v1/blobs/${encodeURIComponent(rev)}`);
+          if (!res.ok) throw new Error((res.data && res.data.error) || `HTTP ${res.status}`);
+          downloadJsonFile(`lifeledger-sync-rev-${rev}.encrypted.json`, res.data);
+          toast(`Downloaded encrypted revision r${rev}.`);
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-stor-dl-syncbak]").forEach((btn) => {
+      btn.onclick = async () => {
+        const bid = btn.dataset.storDlSyncbak;
+        try {
+          const res = await syncRelay("GET", `/sync/v1/backups/${encodeURIComponent(bid)}`);
+          if (!res.ok) throw new Error((res.data && res.data.error) || `HTTP ${res.status}`);
+          downloadJsonFile(`lifeledger-cloud-backup-${bid}.encrypted.json`, res.data);
+          toast(`Downloaded encrypted cloud backup #${bid}.`);
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-stor-del-syncbak]").forEach((btn) => {
+      btn.onclick = async () => {
+        const bid = btn.dataset.storDelSyncbak;
+        if (!confirm(`Delete encrypted cloud backup #${bid} from the sync server?`)) return;
+        try {
+          const res = await syncRelay("DELETE", `/sync/v1/backups/${encodeURIComponent(bid)}`);
+          if (!res.ok) throw new Error((res.data && res.data.error) || `HTTP ${res.status}`);
+          await loadSyncState({ includeRemote: true, rerender: true });
+          toast(`Deleted cloud backup #${bid}.`);
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-stor-revoke-dev]").forEach((btn) => {
+      btn.onclick = async () => {
+        const sid = btn.dataset.storRevokeDev;
+        if (!confirm("Revoke this device session on the sync server?")) return;
+        try {
+          const res = await syncRelay("POST", `/sync/v1/devices/${encodeURIComponent(sid)}/revoke`, {});
+          if (!res.ok) throw new Error((res.data && res.data.error) || `HTTP ${res.status}`);
+          await loadSyncState({ includeRemote: true, rerender: true });
+          toast("Device session revoked.");
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+
     const devShutBtn = document.getElementById("btn-dev-shutdown");
     if (devShutBtn) {
       devShutBtn.onclick = async () => {
@@ -6556,6 +6885,11 @@
       toast("Mail locked & RAM wiped.");
       await refreshEmailStatus().catch(() => {});
       rerenderSettingsCached();
+    };
+    const msExportMail = document.getElementById("btn-ms-export-mail");
+    if (msExportMail) msExportMail.onclick = async () => {
+      await refreshEmailStatus().catch(() => {});
+      openEmailExportModal();
     };
     document.querySelectorAll("[data-ms-layout-card]").forEach((card) => {
       card.onclick = () => {
@@ -11413,6 +11747,177 @@
     }, 120);
   });
 
+  function downloadJsonFile(filename, data) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function inspectBrowserStorage() {
+    const localKeys = [];
+    let localBytes = 0;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        const val = localStorage.getItem(key) || "";
+        const bytes = (key.length + val.length) * 2;
+        localBytes += bytes;
+        localKeys.push({ key, bytes, preview: val.slice(0, 80) });
+      }
+      localKeys.sort((a, b) => b.bytes - a.bytes);
+    } catch {}
+    let sessionBytes = 0;
+    try {
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const key = sessionStorage.key(i);
+        const val = sessionStorage.getItem(key) || "";
+        sessionBytes += (key.length + val.length) * 2;
+      }
+    } catch {}
+    const cachesList = [];
+    try {
+      if (window.caches) {
+        const names = await caches.keys();
+        for (const name of names) {
+          const c = await caches.open(name);
+          const keys = await c.keys();
+          cachesList.push({ name, entries: keys.length });
+        }
+      }
+    } catch {}
+    let estimate = null;
+    try {
+      if (navigator.storage && navigator.storage.estimate) {
+        estimate = await navigator.storage.estimate();
+      }
+    } catch {}
+    return { localKeys, localBytes, sessionBytes, caches: cachesList, estimate };
+  }
+
+  async function loadStorageState({ includeSync = true, rerender = false } = {}) {
+    const [ov, br] = await Promise.all([
+      api("/api/storage/overview").catch(() => null),
+      inspectBrowserStorage(),
+    ]);
+    if (ov) state.lastData.storageOverview = ov;
+    state.lastData.browserStorage = br;
+    if (includeSync) {
+      await loadSyncState({ includeRemote: true, rerender: false }).catch(() => {});
+    }
+    if (rerender && state.view === "settings" && state.settingsTab === "storage" && state.lastData.settingsBundle) {
+      const c = state.lastData.settingsBundle;
+      renderSettingsPreserveScroll(V.renderSettings(c.settings, c.rules, c.budgets, state.meta.categories, c.logs, c.diag, state, c.categoryObjs || []));
+      bindSettingsEvents();
+    }
+  }
+
+  function openEmailExportModal(defaultAccId = null, defaultFolder = null) {
+    const em = state.email || {};
+    const unlockedAccs = (em.accounts || []).filter((a) => a.unlocked);
+    if (!unlockedAccs.length) {
+      toast("Unlock at least one Mail account first to export emails offline.", true);
+      if (state.view !== "email") {
+        state.view = "email";
+        renderCurrentView();
+      }
+      return;
+    }
+    const selAccId = (defaultAccId && unlockedAccs.some((a) => String(a.id) === String(defaultAccId)))
+      ? Number(defaultAccId)
+      : (em.accountId && em.accountId !== "all" && unlockedAccs.some((a) => String(a.id) === String(em.accountId)))
+        ? Number(em.accountId)
+        : Number(unlockedAccs[0].id);
+    const buildFolderOpts = (aid) => {
+      const fls = (em.foldersByAccount && em.foldersByAccount[aid]) || [];
+      const base = [
+        `<option value="__ALL__">📦 ALL Folders (excl. Trash & Spam) → .zip</option>`,
+        `<option value="INBOX" ${(defaultFolder || em.folder || "INBOX") === "INBOX" ? "selected" : ""}>📥 INBOX</option>`,
+      ];
+      fls.filter((f) => f.name !== "INBOX").forEach((f) => {
+        base.push(`<option value="${V.esc(f.name)}" ${(defaultFolder || em.folder) === f.name ? "selected" : ""}>${V.esc(f.name)}</option>`);
+      });
+      return base.join("");
+    };
+    const html = `
+      <form id="mail-export-form" style="display:flex;flex-direction:column;gap:12px">
+        <div class="vault-security-banner secure" style="margin-top:0">
+          <span>💾</span>
+          <div><strong>Offline Mail Download (Read-Only)</strong><br/>Uses IMAP <code>BODY.PEEK[]</code> so read/unread flags never change. Files download directly to your computer — LifeLedger keeps <strong>0 B</strong> of mail on disk.</div>
+        </div>
+        <div class="form-field">
+          <label>Account</label>
+          <select name="account_id" id="me-acc-sel">
+            ${unlockedAccs.map((a) => `<option value="${a.id}" ${Number(a.id) === selAccId ? "selected" : ""}>${V.esc(a.label)} (${V.esc(a.email_address)})</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Folder / Scope</label>
+          <select name="folder" id="me-folder-sel">${buildFolderOpts(selAccId)}</select>
+        </div>
+        <div class="grid g-2">
+          <div class="form-field">
+            <label>Format</label>
+            <select name="format" id="me-fmt-sel">
+              <option value="mbox">.mbox (Thunderbird / Apple Mail)</option>
+              <option value="zip">.zip (Individual .eml + manifest.json)</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>Max Messages per Folder</label>
+            <select name="limit">
+              <option value="50">Latest 50</option>
+              <option value="200" selected>Latest 200</option>
+              <option value="500">Latest 500</option>
+              <option value="1000">Latest 1,000</option>
+              <option value="0">All (up to 2,000)</option>
+            </select>
+          </div>
+        </div>
+        <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="include_trash_spam" /> Include Trash &amp; Spam (when exporting ALL folders)</label>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="me-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">⬇ Download Offline Archive</button>
+        </div>
+      </form>
+    `;
+    openModal("Download Mail Offline", html, false);
+    document.getElementById("me-cancel").onclick = closeModal;
+    const accSel = document.getElementById("me-acc-sel");
+    const folSel = document.getElementById("me-folder-sel");
+    const fmtSel = document.getElementById("me-fmt-sel");
+    accSel.onchange = () => { folSel.innerHTML = buildFolderOpts(Number(accSel.value)); };
+    folSel.onchange = () => {
+      if (folSel.value === "__ALL__") { fmtSel.value = "zip"; fmtSel.disabled = true; }
+      else fmtSel.disabled = false;
+    };
+    document.getElementById("mail-export-form").onsubmit = (e) => {
+      e.preventDefault();
+      const f = formToObj(e.target);
+      const fmt = f.folder === "__ALL__" ? "zip" : (f.format || "mbox");
+      const qs = new URLSearchParams({
+        account_id: String(f.account_id),
+        folder: String(f.folder || "INBOX"),
+        format: fmt,
+        limit: String(f.limit ?? "200"),
+        include_trash_spam: e.target.include_trash_spam.checked ? "1" : "0",
+      });
+      const a = document.createElement("a");
+      a.href = `/api/email/export?${qs.toString()}`;
+      a.download = "";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast("Preparing offline mail download in the background…");
+      closeModal();
+    };
+  }
+
   // =========================================================
   // Zero-Knowledge E2EE Sync Controller (ALPHA 2.3.A)
   // =========================================================
@@ -11522,7 +12027,7 @@
       state.sync.lastError = err.message || String(err);
     }
     updateSidebarSyncBtn();
-    if (rerender && state.view === "settings" && state.settingsTab === "sync") {
+    if (rerender && state.view === "settings" && (state.settingsTab === "sync" || state.settingsTab === "storage")) {
       const content = document.getElementById("content");
       const ae = document.activeElement;
       const editing = Boolean(ae && content && content.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
@@ -13253,6 +13758,7 @@
           renderCurrentView();
         }
         else if (a === "add-account") openEmailAccountFormModal(null);
+        else if (a === "export") openEmailExportModal();
         else if (a === "unlock-prompt") openEmailUnlockModal(null);
         else if (a === "compose") openEmailComposeModal();
         else if (a === "toggle-threads") {
@@ -13489,6 +13995,25 @@
           if (!groups[gk]) groups[gk] = { account_id: p.account_id, folder: p.folder, uids: [] };
           groups[gk].uids.push(p.uid);
         });
+        if (act === "export-mbox" || act === "export-zip") {
+          const fmt = act === "export-zip" ? "zip" : "mbox";
+          Object.values(groups).forEach((g) => {
+            const qs = new URLSearchParams({
+              account_id: String(g.account_id),
+              folder: String(g.folder),
+              format: fmt,
+              uids: g.uids.join(","),
+            });
+            const a = document.createElement("a");
+            a.href = `/api/email/export?${qs.toString()}`;
+            a.download = "";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          });
+          toast(`Downloading ${em.selectedKeys.size} selected email(s) as .${fmt}…`);
+          return;
+        }
         try {
           for (const g of Object.values(groups)) {
             await api("/api/email/actions", { method: "POST", body: JSON.stringify({ account_id: g.account_id, folder: g.folder, uids: g.uids, action: act }) });

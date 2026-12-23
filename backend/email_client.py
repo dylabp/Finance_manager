@@ -19,12 +19,14 @@ import email
 import email.policy
 import email.utils
 import imaplib
+import io
 import mimetypes
 import re
 import smtplib
 import ssl
 import threading
 import time
+import zipfile
 from email.header import decode_header, make_header
 from email.message import EmailMessage
 from typing import Any
@@ -1000,6 +1002,185 @@ def save_draft(acc: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
         with _LOCK:
             _clear_cache_locked(int(acc["id"]))
         return {"ok": True, "folder": drafts, "message": f"Draft saved to {drafts}."}
+    finally:
+        try:
+            imap.logout()
+        except Exception:
+            pass
+
+
+def _safe_export_name(raw: str, fallback: str = "item", max_len: int = 60) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._ -]+", "_", str(raw or "")).strip(" ._")
+    return (cleaned[:max_len].strip(" ._")) or fallback
+
+
+def _to_mbox_entry(raw_bytes: bytes, fallback_sender: str = "MAILER-DAEMON") -> bytes:
+    """Format a raw RFC822 message into a valid RFC 4155 mbox entry."""
+    msg = email.message_from_bytes(raw_bytes, policy=email.policy.default)
+    from_hdr = str(msg.get("From") or "")
+    _, sender_addr = email.utils.parseaddr(from_hdr)
+    sender = sender_addr if sender_addr and "@" in sender_addr else fallback_sender
+    date_hdr = str(msg.get("Date") or "")
+    try:
+        dt_obj = email.utils.parsedate_to_datetime(date_hdr)
+        if dt_obj.tzinfo is not None:
+            dt_obj = dt_obj.astimezone(dt.timezone.utc)
+        asctime_str = dt_obj.strftime("%a %b %e %H:%M:%S %Y")
+    except Exception:
+        asctime_str = dt.datetime.now(dt.timezone.utc).strftime("%a %b %e %H:%M:%S %Y")
+    body = raw_bytes.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    body = re.sub(rb"(?m)^>*From ", rb">\g<0>", body)
+    if not body.endswith(b"\n"):
+        body += b"\n"
+    sep = f"From {sender} {asctime_str}\n".encode("utf-8", errors="replace")
+    return sep + body + b"\n"
+
+
+def export_messages_archive(
+    acc: dict[str, Any],
+    folder: str = "INBOX",
+    fmt: str = "mbox",
+    limit: int = 200,
+    uids: list[str] | None = None,
+    include_trash_spam: bool = False,
+) -> tuple[str, str, bytes, int]:
+    """Export one folder, selected UIDs, or all folders ('__ALL__') offline.
+
+    Strictly read-only (uses BODY.PEEK[]) so server read/unread flags never change.
+    Writes ZERO emails to SQLite or disk — streams bytes straight to browser download.
+    Returns (filename, content_type, data_bytes, exported_count).
+    """
+    import json as _json
+
+    fmt_clean = str(fmt or "mbox").strip().lower()
+    if fmt_clean not in ("mbox", "zip"):
+        fmt_clean = "mbox"
+    export_all = str(folder or "").strip() == "__ALL__"
+    if export_all:
+        fmt_clean = "zip"
+
+    acc_slug = _safe_export_name(acc.get("label") or acc.get("email_address") or "mail", "mail", 32)
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    cap = 2000
+    lim = cap if int(limit or 0) <= 0 else max(1, min(cap, int(limit)))
+
+    pw = _get_password_or_raise(acc)
+    imap = _connect_imap(acc, pw)
+    try:
+        target_folders: list[str] = []
+        if export_all:
+            typ, data = imap.list()
+            if typ == "OK" and data:
+                for row in data:
+                    if isinstance(row, tuple):
+                        row = row[0]
+                    p = _parse_list_line(row)
+                    if not p:
+                        continue
+                    if not include_trash_spam and p["role"] in ("trash", "spam"):
+                        continue
+                    target_folders.append(p["name"])
+            if not target_folders:
+                target_folders = ["INBOX"]
+        else:
+            target_folders = [str(folder or "INBOX").strip()]
+
+        clean_uids = [re.sub(r"[^0-9]", "", str(u)) for u in (uids or []) if re.sub(r"[^0-9]", "", str(u))]
+        exported_count = 0
+
+        if fmt_clean == "mbox":
+            f_name = target_folders[0]
+            sel_typ, _ = imap.select(_quote_mailbox(f_name), readonly=True)
+            if sel_typ != "OK":
+                raise RuntimeError(f"Could not open folder '{f_name}'.")
+            if clean_uids:
+                uid_list = [u.encode("ascii") for u in clean_uids[:cap]]
+            else:
+                sr_typ, sr_data = imap.uid("search", None, "ALL")
+                all_uids = sr_data[0].split() if (sr_typ == "OK" and sr_data and sr_data[0]) else []
+                uid_list = list(reversed(all_uids))[:lim]
+
+            chunks: list[bytes] = []
+            batch_size = 20
+            for i in range(0, len(uid_list), batch_size):
+                batch = uid_list[i : i + batch_size]
+                uid_set = b",".join(batch).decode("ascii")
+                f_typ, f_data = imap.uid("fetch", uid_set, "(UID BODY.PEEK[])")
+                if f_typ != "OK" or not f_data:
+                    continue
+                for item in f_data:
+                    if not isinstance(item, tuple) or len(item) < 2:
+                        continue
+                    chunks.append(_to_mbox_entry(item[1]))
+                    exported_count += 1
+
+            folder_slug = _safe_export_name(f_name, "folder", 32)
+            fname = f"lifeledger-mail-{acc_slug}-{folder_slug}-{stamp}.mbox"
+            return fname, "application/mbox", b"".join(chunks), exported_count
+
+        # ZIP archive of individual .eml files + manifest.json
+        buf = io.BytesIO()
+        manifest_items: list[dict[str, Any]] = []
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            for f_name in target_folders:
+                sel_typ, _ = imap.select(_quote_mailbox(f_name), readonly=True)
+                if sel_typ != "OK":
+                    continue
+                if clean_uids and not export_all:
+                    uid_list = [u.encode("ascii") for u in clean_uids[:cap]]
+                else:
+                    sr_typ, sr_data = imap.uid("search", None, "ALL")
+                    all_uids = sr_data[0].split() if (sr_typ == "OK" and sr_data and sr_data[0]) else []
+                    uid_list = list(reversed(all_uids))[:lim]
+
+                folder_dir = _safe_export_name(f_name, "folder", 40)
+                batch_size = 20
+                for i in range(0, len(uid_list), batch_size):
+                    batch = uid_list[i : i + batch_size]
+                    uid_set = b",".join(batch).decode("ascii")
+                    f_typ, f_data = imap.uid("fetch", uid_set, "(UID BODY.PEEK[])")
+                    if f_typ != "OK" or not f_data:
+                        continue
+                    for item in f_data:
+                        if not isinstance(item, tuple) or len(item) < 2:
+                            continue
+                        meta_line, raw_bytes = item[0], item[1]
+                        m_uid = _UID_RE.search(meta_line)
+                        uid_s = m_uid.group(1).decode("ascii") if m_uid else str(exported_count + 1)
+                        msg = email.message_from_bytes(raw_bytes, policy=email.policy.default)
+                        subj = _decode_str(msg.get("Subject")) or "(No subject)"
+                        frm = _decode_str(msg.get("From"))
+                        to_v = _decode_str(msg.get("To"))
+                        dt_iso, _ = _parse_date_iso(str(msg.get("Date") or ""))
+                        subj_slug = _safe_export_name(subj, "message", 48)
+                        arc_name = f"{folder_dir}/{uid_s}-{subj_slug}.eml"
+                        zf.writestr(arc_name, raw_bytes)
+                        manifest_items.append({
+                            "folder": f_name,
+                            "uid": uid_s,
+                            "subject": subj,
+                            "from": frm,
+                            "to": to_v,
+                            "date": dt_iso,
+                            "size_bytes": len(raw_bytes),
+                            "file": arc_name,
+                        })
+                        exported_count += 1
+
+            manifest = {
+                "app": "LifeLedger",
+                "exported_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                "account_label": acc.get("label") or "",
+                "email_address": acc.get("email_address") or "",
+                "scope": "all_folders" if export_all else target_folders[0],
+                "message_count": exported_count,
+                "messages": manifest_items,
+            }
+            zf.writestr("manifest.json", _json.dumps(manifest, indent=2).encode("utf-8"))
+
+        scope_slug = "all-folders" if export_all else _safe_export_name(target_folders[0], "folder", 32)
+        fname = f"lifeledger-mail-{acc_slug}-{scope_slug}-{stamp}.zip"
+        return fname, "application/zip", buf.getvalue(), exported_count
     finally:
         try:
             imap.logout()

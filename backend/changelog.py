@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "3.6.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.6.0 — Storage & Sync Data Manager, Offline Mail Export & Fresh-Install Reset",
+        "highlights": [
+            "New Settings → Storage & Sync Data tab: full stacked breakdown and management of everything taking up local disk (SQLite database, WAL/SHM, reclaimable freelist + VACUUM, per-table dbstat sizes & clear, server log, local backups, custom icons, Garmin tokens, sample_data/), browser storage (localStorage keys, sessionStorage, Service Worker caches, quota estimate), and live Sync Cloud storage (quota meter, encrypted revisions, cloud backups with download/delete, authorized devices with revoke, and admin server overview).",
+            "Offline Desktop Mail Export: download individual messages (.eml), entire folders (.mbox for Thunderbird / Apple Mail), selected messages (.mbox / .zip), or full account archives (.zip of .eml files + manifest.json) read-only using BODY.PEEK[] without changing read/unread flags or storing emails on disk.",
+            "Developer Mode → Reset to Fresh Install: 1-click modal that optionally creates a safety backup, pulls fresh sample_data/seed.py from github.com/dylabp/Finance_Manager (with local/git fallback), resets settings to defaults, and reloads starter sample data. Also adds a standalone Pull Sample Data Only button.",
+        ],
+    },
+    {
         "version": "3.5.0",
         "date": "2026-12-22",
         "channel": "release",
