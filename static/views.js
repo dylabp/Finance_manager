@@ -3235,7 +3235,7 @@ window.PulseViews = (function () {
           <span>🔒</span>
           <div>
             <strong>Optional Zero-Knowledge E2EE Sync <span class="badge badge-green">E2EE</span></strong><br/>
-            Local PC/Linux mode stays 100% independent — no account required unless you turn this on. Everything is encrypted on your device with <strong>AES-256-GCM</strong> before upload; the sync server stores only opaque ciphertext, wrapped key envelopes, and account metadata. <strong>No shared password &amp; no server-side data access.</strong>
+            Local PC/Linux mode stays 100% independent — no external server is contacted unless you turn this on. <strong>External server warning:</strong> whether you know the server admin or not, turning on sync sends your data to an external server — it is <strong>ALWAYS encrypted on your device with AES-256-GCM before upload</strong>. The server sees only opaque ciphertext, wrapped key envelopes, and account metadata (username, IP, timestamps, storage size) — <strong>never plaintext data or your encryption key.</strong>
           </div>
         </div>
 

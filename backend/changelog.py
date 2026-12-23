@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "4.4.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.4.0 — Mobile Help & Import Guides, Advanced Settings & External Server Privacy Notices",
+        "highlights": [
+            "Added complete searchable Help & Import Guides inside Mobile Settings (More → Settings → Help & Import Guides): exact CSV/OFX/GPX export guides for Chase, BofA, Capital One, Wells Fargo, Citi, Discover, Amex, Mint/Monarch/YNAB/Rocket Money, Fidelity/Vanguard/Schwab/Robinhood, Garmin/Strava/Apple Health, UDisc, Stride & Spark, plus iPhone Files import steps and troubleshooting.",
+            "Kept Mobile Basic Settings super clean (+1 Help & Guides row) and added a dedicated Advanced Preferences screen (default opening tab, currency symbol, compact numbers, Privacy Mask ••••, date format, week start, confirm deletes, auto-push edits, auto-sync on resume, clear sync queue & safe preference reset).",
+            "Added clear, honest External Server & E2EE Privacy Notices on Mobile Sign-In, Mobile Account & Security, and Desktop Sync Settings.",
+            "Added generic zero-knowledge push & notificationclick handlers to mobile/sw.js and honest closed-app push explanation + strategy selector inside Check-In & Notifications.",
+            "Paired with Life_Ledger_Server v2.4.0 (bundles Mobile PWA v4.4.0).",
+        ],
+    },
+    {
         "version": "4.3.0",
         "date": "2026-12-23",
         "channel": "release",
