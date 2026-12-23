@@ -2107,6 +2107,19 @@ window.PulseViews = (function () {
         return ia - ib;
       });
     }
+    const MASTER_TAB_GATES = {
+      sync: settings.feature_sync_enabled !== "false",
+      storage: settings.feature_sync_enabled !== "false",
+      lockdown: settings.feature_lockdown_enabled !== "false",
+      vault: settings.feature_vault_enabled !== "false",
+      joint: settings.feature_joint_enabled !== "false",
+      mail: settings.feature_mail_enabled !== "false",
+      notifications: settings.feature_notifications_enabled !== "false",
+      developer: settings.feature_dev_mode_enabled !== "false",
+    };
+    if (tab in MASTER_TAB_GATES && !MASTER_TAB_GATES[tab]) {
+      tab = "general";
+    }
     SETTINGS_GROUPS.forEach((grp) => {
       grp.items.forEach(([id, ico, lbl]) => {
         if (id === tab) { activeGroupLabel = grp.label; activeTabLabel = lbl; activeTabIcon = ico; }
@@ -2117,7 +2130,10 @@ window.PulseViews = (function () {
     const showAllSettings = (state && (state.mode === "advanced" || state.mode === "analyst" || state.showAllSettings)) || ADV_SETTINGS_TABS.has(tab);
     const visibleGroups = SETTINGS_GROUPS.map((grp) => ({
       ...grp,
-      items: showAllSettings ? grp.items : grp.items.filter(([id]) => !ADV_SETTINGS_TABS.has(id)),
+      items: grp.items.filter(([id]) => {
+        if (id in MASTER_TAB_GATES && !MASTER_TAB_GATES[id]) return false;
+        return showAllSettings || !ADV_SETTINGS_TABS.has(id);
+      }),
     })).filter((grp) => grp.items.length > 0);
 
     return `
@@ -2850,17 +2866,36 @@ window.PulseViews = (function () {
           })()
           : tab === "joint"
           ? (() => {
-            const j = (state && state.lastData && state.lastData.joint) || { members: [], tables: [], scopes: [], finance: {}, joint_counts: {} };
+            const j = (state && state.lastData && state.lastData.joint) || { members: [], tables: [], scopes: [], finance: {}, joint_counts: {}, member_counts: {} };
             const f = j.finance || {};
             const mems = j.members || [];
             const scopes = j.scopes || [];
             const tbls = j.tables || [];
+            const memById = Object.fromEntries(mems.map((m) => [String(m.id), m]));
+            const enabledSet = new Set(
+              String(settings.joint_enabled_modules || "jobs,accounts,transactions,subscriptions,goals,shopping_lists,reminders,routines,vehicles,notes")
+                .split(",").map((s) => s.trim()).filter(Boolean)
+            );
+            const activeTbls = tbls.filter((t) => enabledSet.has(t.table));
+            const tagTbls = activeTbls.length ? activeTbls : tbls;
+            const sy = (state && state.sync) || {};
+            const syncCfg = sy.config || {};
+            const syncOn = settings.feature_sync_enabled !== "false";
+            const signedIn = Boolean(syncCfg.has_token);
+            const links = (state && state.lastData && Array.isArray(state.lastData.syncLinks)) ? state.lastData.syncLinks : [];
+            const groups = [];
+            const groupMap = {};
+            tbls.forEach((t) => {
+              const g = t.group || "Other";
+              if (!groupMap[g]) { groupMap[g] = []; groups.push([g, groupMap[g]]); }
+              groupMap[g].push(t);
+            });
             return `
             <div class="card mb-16" style="border-left:4px solid var(--green)">
               <div class="card-header">
                 <div>
                   <div class="card-title">👥 Household &amp; Joint Accounts <span class="badge badge-green">All Modules</span></div>
-                  <div class="card-subtitle">Share accounts, bills, budgets, shopping lists, reminders, routines, vehicles &amp; more across household members inside the same encrypted account — with automatic split tracking.</div>
+                  <div class="card-subtitle">Add household members, choose which modules show owner/split pickers (including <strong>Jobs</strong>, <strong>Accounts</strong>, <strong>Transactions</strong> &amp; <strong>Subscriptions</strong>), and link separate sync logins right here.</div>
                 </div>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-joint-refresh">↻ Refresh</button>
               </div>
@@ -2868,7 +2903,7 @@ window.PulseViews = (function () {
                 <div class="kpi-card"><div class="kpi-label">Joint Net Worth</div><div class="kpi-value num">${money(f.joint_net || 0)}</div><div class="kpi-meta">${f.joint_accounts || 0} shared account(s)</div></div>
                 <div class="kpi-card"><div class="kpi-label">Joint Monthly Bills</div><div class="kpi-value num neg">${money(f.joint_bills_monthly || 0)}</div><div class="kpi-meta">${f.joint_bills_count || 0} active shared bill(s)</div></div>
                 <div class="kpi-card"><div class="kpi-label">30d Joint Spending</div><div class="kpi-value num">${money(f.joint_spend_30d || 0)}</div><div class="kpi-meta">Split: ${money(f.primary_share_spend_30d || 0)} / ${money(f.partner_share_spend_30d || 0)}</div></div>
-                <div class="kpi-card"><div class="kpi-label">Total Shared Items</div><div class="kpi-value num">${j.total_joint_items || 0}</div><div class="kpi-meta">${mems.length} member(s)</div></div>
+                <div class="kpi-card"><div class="kpi-label">Total Shared Items</div><div class="kpi-value num">${j.total_joint_items || 0}</div><div class="kpi-meta">${mems.length} member(s) • ${(j.joint_counts && j.joint_counts.jobs) || 0} shared job(s)</div></div>
               </div>
               <form id="joint-add-member-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:12px">
                 <div class="form-field" style="width:52px"><label>Icon</label><input class="input" name="emoji" value="👤" style="text-align:center" /></div>
@@ -2881,46 +2916,104 @@ window.PulseViews = (function () {
                 ${mems.length ? mems.map((m) => `
                   <span style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);font-size:12.5px">
                     <span>${esc(m.emoji || "👤")} <strong>${esc(m.name)}</strong></span>
-                    <span class="badge badge-neutral">${esc(m.role)} • ${m.default_split_pct}%</span>
+                    <span class="badge badge-neutral">${esc(m.role)} • ${m.default_split_pct}%${(j.member_counts && j.member_counts[String(m.id)]) ? ` • ${j.member_counts[String(m.id)]} assigned` : ""}</span>
                     <button type="button" class="btn btn-ghost btn-xs" style="border:none;padding:0 4px" data-joint-del-mem="${esc(m.id)}">×</button>
                   </span>
-                `).join("") : `<span class="muted" style="font-size:12.5px">No household members added yet — add yourself and a partner/roommate above to start splitting anything!</span>`}
+                `).join("") : `<span class="muted" style="font-size:12.5px">No household members added yet — add 2+ people above and an <strong>Assign To / Owner</strong> dropdown automatically appears in Jobs, Accounts &amp; Transactions!</span>`}
               </div>
+            </div>
+
+            <div class="card mb-16">
+              <div class="card-header" style="flex-wrap:wrap;gap:8px">
+                <div>
+                  <div class="card-title">🧩 Modules With Member / Joint Assignment</div>
+                  <div class="card-subtitle">Pick exactly which areas show ownership assignment (e.g. Jobs, Accounts, Transactions, Subscriptions, Goals, Shopping, Reminders…).</div>
+                </div>
+                <div style="display:flex;gap:6px">
+                  <button type="button" class="btn btn-ghost btn-xs" id="btn-joint-mods-core">Core Money &amp; Jobs</button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btn-joint-mods-all">Enable All</button>
+                </div>
+              </div>
+              <form id="joint-modules-form">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+                  ${groups.map(([gName, items]) => `
+                    <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px">
+                      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;opacity:0.75;margin-bottom:6px">${esc(gName)}</div>
+                      <div style="display:grid;gap:6px">
+                        ${items.map((t) => `<label class="checkbox-row" style="font-size:12px"><input type="checkbox" class="joint-mod-cb" value="${esc(t.table)}" ${enabledSet.has(t.table) ? "checked" : ""} /> ${esc(t.label)}</label>`).join("")}
+                      </div>
+                    </div>
+                  `).join("")}
+                </div>
+                <div style="display:flex;justify-content:flex-end;margin-top:12px">
+                  <button type="submit" class="btn btn-primary btn-sm">Save Enabled Modules</button>
+                </div>
+              </form>
             </div>
 
             <div class="card mb-16">
               <div class="card-header">
                 <div>
-                  <div class="card-title">🏷 Tag Any Item as Joint / Shared or Personal</div>
-                  <div class="card-subtitle">Works across Finance, Shopping, Reminders, Routines, Notes, Vehicles, School, Work, Running &amp; Disc Golf.</div>
+                  <div class="card-title">🏷 Tag Any Item as Joint / Shared, Personal, or Member</div>
+                  <div class="card-subtitle">Works on every enabled module above (Jobs, Accounts, Transactions, Bills, Reminders, Routines, Vehicles &amp; more).</div>
                 </div>
               </div>
               <form id="joint-scope-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;align-items:end">
-                <div class="form-field"><label>Module</label><select class="input" name="table_name">${tbls.map((t) => `<option value="${esc(t.table)}">${esc(t.label)}</option>`).join("")}</select></div>
+                <div class="form-field"><label>Module</label><select class="input" name="table_name">${tagTbls.map((t) => `<option value="${esc(t.table)}">${esc(t.label)}</option>`).join("")}</select></div>
                 <div class="form-field"><label>Item ID #</label><input class="input" type="number" min="1" required name="record_id" placeholder="e.g. 1" /></div>
                 <div class="form-field"><label>Ownership</label><select class="input" name="scope"><option value="joint">Joint / Shared</option><option value="personal">Personal Only</option><option value="member">Specific Member</option></select></div>
-                <div class="form-field"><label>Member (optional)</label><select class="input" name="member_id"><option value="">— Any —</option>${mems.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join("")}</select></div>
+                <div class="form-field"><label>Member (if Member)</label><select class="input" name="member_id"><option value="">— Any —</option>${mems.map((m) => `<option value="${m.id}">${esc(m.emoji || "👤")} ${esc(m.name)}</option>`).join("")}</select></div>
                 <div class="form-field"><label>Split %</label><input class="input" type="number" min="0" max="100" step="1" name="split_pct" value="50" /></div>
                 <button type="submit" class="btn btn-primary btn-sm" style="height:38px">Save Tag</button>
               </form>
               ${scopes.length ? `
                 <div class="table-wrap mt-12">
-                  <table><thead><tr><th>Module</th><th>Item #</th><th>Scope</th><th>Split %</th><th class="right">Action</th></tr></thead>
-                  <tbody>${scopes.slice(0, 60).map((s) => `
-                    <tr><td><strong>${esc(s.table_name)}</strong></td><td class="mono">#${esc(s.record_id)}</td><td><span class="badge ${s.scope === "joint" ? "badge-green" : "badge-neutral"}">${esc(s.scope)}</span></td><td class="mono">${esc(s.split_pct)}%</td>
-                    <td class="right"><button type="button" class="btn btn-ghost btn-xs" data-joint-clr="${esc(s.table_name)}|${esc(s.record_id)}">Remove</button></td></tr>`).join("")}
+                  <table><thead><tr><th>Module</th><th>Item #</th><th>Owner / Scope</th><th>Split %</th><th class="right">Action</th></tr></thead>
+                  <tbody>${scopes.slice(0, 60).map((s) => {
+                    const mm = s.member_id != null ? memById[String(s.member_id)] : null;
+                    const scopeLbl = s.scope === "member" && mm ? `${mm.emoji || "👤"} ${mm.name}` : s.scope;
+                    return `<tr><td><strong>${esc(s.table_name)}</strong></td><td class="mono">#${esc(s.record_id)}</td><td><span class="badge ${s.scope === "joint" ? "badge-green" : s.scope === "member" ? "badge-blue" : "badge-neutral"}">${esc(scopeLbl)}</span></td><td class="mono">${esc(s.split_pct)}%</td>
+                    <td class="right"><button type="button" class="btn btn-ghost btn-xs" data-joint-clr="${esc(s.table_name)}|${esc(s.record_id)}">Remove</button></td></tr>`;
+                  }).join("")}
                   </tbody></table>
-                </div>` : `<div class="muted mt-12" style="font-size:12px">No items tagged as Joint/Shared yet.</div>`}
+                </div>` : `<div class="muted mt-12" style="font-size:12px">No items tagged yet. When you have 2+ members, you can assign items directly while adding/editing Jobs, Accounts &amp; Transactions!</div>`}
             </div>
 
-            <div class="card" style="border-left:4px solid var(--amber)">
-              <div class="card-header">
+            <div class="card" style="border-left:4px solid var(--blue)">
+              <div class="card-header" style="flex-wrap:wrap;gap:8px">
                 <div>
-                  <div class="card-title">🔗 Experimental: Link Two Separate Sync Accounts</div>
-                  <div class="card-subtitle">Want two completely separate logins on your <strong>Life_Ledger_Server</strong> to share a zero-knowledge encrypted space? Manage account links under <strong>Settings → Developer Mode</strong> (server <code>v1.7.0+</code>).</div>
+                  <div class="card-title">🔗 Linked Household Accounts (Same Sync Server)</div>
+                  <div class="card-subtitle">Link two separate logins on your <strong>Life_Ledger_Server</strong> (v1.7.0+) to share a zero-knowledge encrypted space. Your sync server only relays opaque ciphertext and never sees your data.</div>
                 </div>
+                ${syncOn && signedIn ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-joint-links-refresh">↻ Check Links</button>` : ""}
               </div>
-              <div class="muted" style="font-size:12px">Encrypted client-side with a shared passphrase agreed between both users — your sync server only relays opaque ciphertext and never sees your data.</div>
+              ${!syncOn
+                ? `<div class="muted" style="font-size:12.5px">Cloud E2EE Sync is currently turned off in <strong>Settings → General &amp; Hub</strong>. Local household members above work 100% offline with zero server needed!</div>`
+                : !signedIn
+                ? `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                    <span class="muted" style="font-size:12.5px">Sign in to your sync server first to request or accept links with another user. Local household members work offline anytime.</span>
+                    <button type="button" class="btn btn-primary btn-sm" data-settings-tab="sync">Open Sync Settings →</button>
+                  </div>`
+                : `
+                  <form id="joint-link-req-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:12px">
+                    <div class="form-field" style="flex:1;min-width:190px"><label>Partner Sync Username</label><input class="input" name="username" required placeholder="e.g. partner_user" /></div>
+                    <button type="submit" class="btn btn-primary btn-sm" style="height:38px">+ Send Link Request</button>
+                  </form>
+                  ${links.length
+                    ? links.map((l) => `
+                        <div class="list-row">
+                          <div>
+                            <strong>${esc(l.partner_username || l.username || "User")}</strong>
+                            <span class="badge ${l.status === "accepted" ? "badge-green" : l.status === "revoked" ? "badge-neutral" : "badge-amber"}" style="margin-left:6px">${esc(l.status || "pending")}</span>
+                            <span class="muted" style="font-size:11.5px;margin-left:6px">${esc(l.direction || "")}</span>
+                          </div>
+                          <div style="display:flex;gap:6px">
+                            ${l.status === "pending" && l.direction === "incoming" ? `<button type="button" class="btn btn-primary btn-xs" data-joint-link-act="accept|${esc(l.id)}">Accept</button>` : ""}
+                            ${l.status !== "revoked" ? `<button type="button" class="btn btn-danger btn-xs" data-joint-link-act="revoke|${esc(l.id)}">Revoke</button>` : ""}
+                          </div>
+                        </div>`).join("")
+                    : `<div class="muted" style="font-size:12px">No linked sync accounts yet. Enter a username on your sync server above or click <strong>↻ Check Links</strong>.</div>`}
+                `}
             </div>`;
           })()
           : tab === "protected"
@@ -3141,11 +3234,12 @@ window.PulseViews = (function () {
         <div class="vault-security-banner secure mb-16" style="margin-top:0">
           <span>🔒</span>
           <div>
-            <strong>Optional Zero-Knowledge E2EE Sync <span class="alpha-pill">ALPHA 2.3.A</span></strong><br/>
+            <strong>Optional Zero-Knowledge E2EE Sync <span class="badge badge-green">E2EE</span></strong><br/>
             Local PC/Linux mode stays 100% independent — no account required unless you turn this on. Everything is encrypted on your device with <strong>AES-256-GCM</strong> before upload; the sync server stores only opaque ciphertext, wrapped key envelopes, and account metadata. <strong>No shared password &amp; no server-side data access.</strong>
           </div>
         </div>
 
+        ${sy.versionWarning ? `<div class="vault-security-banner warn mb-16" style="margin-top:0"><span>ℹ️</span><div>${esc(sy.versionWarning)}</div></div>` : ""}
         ${sy.pendingMessage ? `<div class="vault-security-banner warn mb-16" style="margin-top:0"><span>⏳</span><div>${esc(sy.pendingMessage)}</div></div>` : ""}
         ${sy.lastError ? `<div class="vault-security-banner danger mb-16" style="margin-top:0"><span>⚠️</span><div>${esc(sy.lastError)}</div></div>` : ""}
 
@@ -4072,10 +4166,45 @@ window.PulseViews = (function () {
         </div>
         `
           : tab === "general"
-          ? `
+          ? (() => {
+            const masterSwitches = [
+              ["feature_sync_enabled", "🔄 Cloud E2EE Sync", "Optional encrypted backup & multi-device sync with Life_Ledger_Server."],
+              ["feature_lockdown_enabled", "🛡️ Lockdown Ledger", "Encrypt & lock selected personal data categories with a passphrase."],
+              ["feature_vault_enabled", "🔐 Safe & Vault", "Encrypted document safe & sensitive record storage."],
+              ["feature_joint_enabled", "👥 Household & Joint", "Multiple household members, shared accounts, job assignment & split tracking."],
+              ["feature_mail_enabled", "✉ Built-in Mail Client", "Optional IMAP/SMTP email client inside LifeLedger."],
+              ["feature_hub_viewer_enabled", "🌐 Personal Hub Viewer", "In-app launcher for hub.pizzahouse.games, maps & custom web links."],
+              ["feature_notifications_enabled", "🔔 Notifications & Autostart", "Desktop reminders & silent login background service."],
+              ["feature_dev_mode_enabled", "🧪 Developer Mode", "SQLite inspector, diagnostics & indicator test tools."],
+            ];
+            return `
+        <div class="card mb-16" style="border-left:4px solid var(--green)">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">Master Feature Switches <span class="badge badge-green">Instant</span></div>
+              <div class="card-subtitle">Turn optional platform features completely ON or OFF. Turning a feature off hides it everywhere across the sidebar, Settings, and Mobile app — <strong>your saved data stays safe</strong> if you turn it back on later.</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-master-enable-all">Enable All</button>
+          </div>
+          <form id="master-features-form">
+            <div class="grid g-2">
+              ${masterSwitches.map(([k, title, desc]) => {
+                const enabled = settings[k] !== "false";
+                return `<label class="section-card-row ${enabled ? "" : "is-disabled"}" style="cursor:pointer;display:flex;gap:10px;align-items:flex-start">
+                  <div style="flex:1">
+                    <div style="font-weight:700;font-size:13.5px">${esc(title)}</div>
+                    <div class="muted" style="font-size:11.5px;margin-top:2px">${esc(desc)}</div>
+                  </div>
+                  <input type="checkbox" class="master-feature-cb" name="${k}" data-master-key="${k}" ${enabled ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--green);margin-top:2px;flex-shrink:0;cursor:pointer" />
+                </label>`;
+              }).join("")}
+            </div>
+          </form>
+        </div>
+
         <div class="grid g-2">
           <div class="card">
-            <div class="card-header"><div class="card-title">Personal Profile, Theme &amp; Alert Thresholds</div></div>
+            <div class="card-header"><div class="card-title">Personal Profile, Startup &amp; Alert Thresholds</div></div>
             <form id="settings-form" class="form-grid">
               <div class="form-field">
                 <label>Display Name</label>
@@ -4186,7 +4315,8 @@ window.PulseViews = (function () {
             }
           </div>
         </div>
-        `
+        `;
+          })()
           : tab === "finance"
           ? `
         <div class="grid g-2">
@@ -5159,7 +5289,7 @@ window.PulseViews = (function () {
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-hard-reload">↻ Hard Reload UI</button>
               </div>
             </div>
-            <div style="background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.38);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;flex-direction:column;gap:8px">
+            ${settings.feature_hub_viewer_enabled !== "false" ? `<div style="background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.38);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;flex-direction:column;gap:8px">` : `<div class="hidden" style="display:none">`}
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
                 <div>
                   <div style="font-weight:700;font-size:13px;color:#93c5fd">🌐 Personal Hub &amp; Maps Viewer</div>

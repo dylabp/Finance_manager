@@ -291,9 +291,14 @@ class PulseHandler(BaseHTTPRequestHandler):
                     email_tel = email_get_ram_telemetry()
                     email_acc_cnt = conn.execute("SELECT COUNT(*) FROM email_accounts WHERE is_enabled = 1").fetchone()[0]
                     email_tel["account_count"] = int(email_acc_cnt)
+                    joint_members_meta = [dict(r) for r in conn.execute("SELECT id, name, emoji, role, color, default_split_pct, is_primary FROM household_members WHERE is_active = 1 ORDER BY is_primary DESC, id ASC").fetchall()]
+                    joint_scopes_meta = {}
+                    for jr in conn.execute("SELECT table_name, record_id, scope, member_id, split_pct FROM joint_scopes WHERE table_name IN ('jobs','accounts','transactions','subscriptions','goals')").fetchall():
+                        joint_scopes_meta[f"{jr['table_name']}:{jr['record_id']}"] = dict(jr)
                     self._send_json(
                         {
                             "app_version": APP_VERSION,
+                            "schema_version": 25,
                             "account_types": ACCOUNT_TYPES,
                             "categories": cat_names,
                             "category_objects": cat_rows,
@@ -305,6 +310,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                             "tax_season_flash": tax_flash,
                             "lockdown_active": ld_st["active"],
                             "email_telemetry": email_tel,
+                            "joint_members": joint_members_meta,
+                            "joint_scopes_map": joint_scopes_meta,
                         }
                     )
                     return
@@ -764,7 +771,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     bundle = {
                         "app": "LifeLedger",
                         "type": "encrypted_vault_backup",
-                        "schema_version": 21,
+                        "schema_version": 25,
                         "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
                         "vault_config": dict(cfg) if cfg else None,
                         "vault_items": items,

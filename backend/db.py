@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "3.17.0"
+APP_VERSION = "3.18.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -197,6 +197,15 @@ DEFAULT_SETTINGS = {
     "my_day_remind_spark": "true",
     "my_day_spark_schedule": "sunday",
     "mail_local_store": "false",
+    "feature_sync_enabled": "true",
+    "feature_lockdown_enabled": "true",
+    "feature_vault_enabled": "true",
+    "feature_joint_enabled": "true",
+    "feature_mail_enabled": "true",
+    "feature_hub_viewer_enabled": "true",
+    "feature_notifications_enabled": "true",
+    "feature_dev_mode_enabled": "true",
+    "joint_enabled_modules": "jobs,accounts,transactions,subscriptions,goals,shopping_lists,reminders,routines,vehicles,notes",
     "anger_mgmt_enabled": "false",
     "hunter_tracker_enabled": "false",
     "hunter_current_status": "Definitely \"5 minutes away\"",

@@ -28,6 +28,7 @@ JOINT_TABLES: list[dict[str, str]] = [
     {"table": "upkeep_items", "label": "Upkeep & Maintenance", "group": "Life"},
     {"table": "appointments", "label": "Appointments", "group": "Life"},
     {"table": "assignments", "label": "School Assignments", "group": "School"},
+    {"table": "jobs", "label": "Jobs & Employers", "group": "Work & Pay"},
     {"table": "work_shifts", "label": "Work Shifts", "group": "Work & Pay"},
     {"table": "paystubs", "label": "Paystubs", "group": "Work & Pay"},
     {"table": "spark_entries", "label": "Spark / Gig Entries", "group": "Work & Pay"},
@@ -189,9 +190,13 @@ def compute_joint_summary(conn: sqlite3.Connection) -> dict[str, Any]:
 
     # Counts across other shared areas
     counts_by_table: dict[str, int] = {}
+    member_counts: dict[str, int] = {}
     for s in scopes:
         if s["scope"] == "joint":
             counts_by_table[s["table_name"]] = counts_by_table.get(s["table_name"], 0) + 1
+        elif s["scope"] == "member" and s.get("member_id") is not None:
+            mk = str(s["member_id"])
+            member_counts[mk] = member_counts.get(mk, 0) + 1
 
     split_ratio = 50.0
     if members:
@@ -203,6 +208,7 @@ def compute_joint_summary(conn: sqlite3.Connection) -> dict[str, Any]:
         "tables": JOINT_TABLES,
         "scopes": scopes,
         "joint_counts": counts_by_table,
+        "member_counts": member_counts,
         "total_joint_items": sum(counts_by_table.values()),
         "finance": {
             "joint_cash": round(joint_cash, 2),

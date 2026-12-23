@@ -297,10 +297,33 @@ def export_sync_snapshot() -> dict[str, Any]:
 
 
 def apply_remote_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
-    """Create a safety auto-backup first, then apply a decrypted remote snapshot."""
+    """Create a safety auto-backup first, then apply a decrypted remote snapshot.
+    Handles older or newer schema versions gracefully with non-blocking warnings."""
     if not isinstance(payload, dict) or not isinstance(payload.get("tables"), dict):
         raise ValueError("Decrypted snapshot is invalid (missing 'tables' object).")
+    local_schema = 25
+    remote_schema = 0
+    try:
+        remote_schema = int(payload.get("schema_version") or 0)
+    except (TypeError, ValueError):
+        remote_schema = 0
+    warnings: list[str] = []
+    if remote_schema and remote_schema != local_schema:
+        if remote_schema > local_schema:
+            warnings.append(
+                f"Remote snapshot is from a newer schema (v{remote_schema} vs local v{local_schema}). "
+                "Compatible data was applied safely; update this app when convenient to see new fields."
+            )
+        else:
+            warnings.append(
+                f"Remote snapshot is from an older schema (v{remote_schema} vs local v{local_schema}). "
+                "Your data was applied safely and new settings used their defaults."
+            )
     backup_info = run_auto_backup(reason="pre-sync", force=True)
     res = restore_full_backup(payload)
     res["backup_file"] = backup_info.get("filename") or ""
+    res["remote_schema_version"] = remote_schema or None
+    res["local_schema_version"] = local_schema
+    res["schema_mismatch"] = bool(remote_schema and remote_schema != local_schema)
+    res["warnings"] = warnings
     return res

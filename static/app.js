@@ -652,9 +652,20 @@
 
   function updateChrome() {
     const disabled = getDisabledSections();
+    const stAll = (state.meta && state.meta.settings) || {};
+    if (stAll.feature_mail_enabled === "false") disabled.add("email");
+    if (stAll.feature_vault_enabled === "false") disabled.add("safe_vault");
     // Redirect gracefully if current view was disabled
     if (disabled.has(state.view)) {
       state.view = "complete_overview";
+    }
+    const syncBtnSidebar = document.getElementById("btn-sidebar-sync");
+    if (syncBtnSidebar) {
+      syncBtnSidebar.classList.toggle("hidden", stAll.feature_sync_enabled === "false");
+    }
+    const hubNavBtn = document.getElementById("nav-personal-hub");
+    if (hubNavBtn && stAll.feature_hub_viewer_enabled === "false") {
+      hubNavBtn.classList.add("hidden");
     }
     // Hide/show section-gated nav buttons & footer calendar button
     document.querySelectorAll("[data-section-key]").forEach((el) => {
@@ -730,7 +741,9 @@
     }
     const ldOv = document.getElementById("lockdown-overlay");
     if (ldOv) {
-      ldOv.classList.toggle("hidden", !(state.meta && state.meta.lockdown_active));
+      const ldActive = Boolean(state.meta && state.meta.lockdown_active);
+      const ldEnabled = (state.meta && state.meta.settings && state.meta.settings.feature_lockdown_enabled) !== "false";
+      ldOv.classList.toggle("hidden", !ldActive || (!ldEnabled && !ldActive));
     }
     if (typeof updateSidebarMailBadge === "function") updateSidebarMailBadge();
   }
@@ -887,6 +900,19 @@
           updateSidebarSyncBtn();
           if (state.settingsTab === "sync" && syncCfgRes.has_token) {
             loadSyncState({ includeRemote: true, rerender: true }).catch(() => {});
+          }
+          if (state.settingsTab === "joint" && syncCfgRes.has_token && (settings.feature_sync_enabled !== "false")) {
+            syncRelay("GET", "/sync/v1/links").then((lr) => {
+              if (lr && lr.ok) {
+                state.lastData.syncLinks = (lr.data && lr.data.links) || [];
+                if (state.view === "settings" && state.settingsTab === "joint" && state.lastData.settingsBundle) {
+                  const c = state.lastData.settingsBundle;
+                  renderSettingsPreserveScroll(V.renderSettings(c.settings, c.rules, c.budgets, state.meta.categories, c.logs, c.diag, state, c.categoryObjs || []));
+                  bindSettingsEvents();
+                  bindDirectContentButtons();
+                }
+              }
+            }).catch(() => {});
           }
           if (state.settingsTab === "storage") {
             loadStorageState({ includeSync: Boolean(syncCfgRes.has_token), rerender: true }).catch(() => {});
@@ -1237,6 +1263,59 @@
     });
   }
 
+  /* ---------- Household / Joint Owner Picker Helpers (v3.18.0) ---------- */
+  function _getJointMembers() {
+    if (state.meta && Array.isArray(state.meta.joint_members)) return state.meta.joint_members;
+    if (state.lastData && state.lastData.joint && Array.isArray(state.lastData.joint.members)) return state.lastData.joint.members;
+    return [];
+  }
+  function _isJointModuleEnabled(tableName) {
+    const st = (state.meta && state.meta.settings) || {};
+    if (st.feature_joint_enabled === "false") return false;
+    const raw = String(st.joint_enabled_modules || "jobs,accounts,transactions,subscriptions,goals,shopping_lists,reminders,routines,vehicles,notes");
+    const set = new Set(raw.split(",").map((s) => s.trim()).filter(Boolean));
+    return set.has(tableName);
+  }
+  function buildJointAssignField(tableName, existingId = null) {
+    const mems = _getJointMembers();
+    if (mems.length < 2 || !_isJointModuleEnabled(tableName)) return "";
+    const cur = (existingId != null && state.meta && state.meta.joint_scopes_map)
+      ? state.meta.joint_scopes_map[`${tableName}:${existingId}`]
+      : null;
+    let curVal = "";
+    if (cur) {
+      if (cur.scope === "member" && cur.member_id != null) curVal = `member:${cur.member_id}`;
+      else curVal = cur.scope || "";
+    }
+    return `<div class="form-field full">
+      <label>👥 Assign To / Owner (Household)</label>
+      <select name="joint_assign">
+        <option value="" ${curVal === "" ? "selected" : ""}>— Default / Unassigned —</option>
+        <option value="joint" ${curVal === "joint" ? "selected" : ""}>👥 Joint / Shared (50/50 or default split)</option>
+        <option value="personal" ${curVal === "personal" ? "selected" : ""}>👤 Personal Only</option>
+        ${mems.map((m) => `<option value="member:${m.id}" ${curVal === `member:${m.id}` ? "selected" : ""}>${V.esc(m.emoji || "👤")} ${V.esc(m.name)} (${V.esc(m.role || "Member")})</option>`).join("")}
+      </select>
+    </div>`;
+  }
+  async function applyJointAssignFromForm(formEl, tableName, recordId) {
+    const sel = formEl && formEl.querySelector ? formEl.querySelector('select[name="joint_assign"]') : null;
+    if (!sel || !recordId) return;
+    const val = sel.value;
+    try {
+      if (!val) {
+        await api("/api/joint/scope/clear", { method: "POST", body: JSON.stringify({ table_name: tableName, record_id: Number(recordId) }) });
+        if (state.meta && state.meta.joint_scopes_map) delete state.meta.joint_scopes_map[`${tableName}:${recordId}`];
+      } else if (val.startsWith("member:")) {
+        const member_id = Number(val.slice(7));
+        const res = await api("/api/joint/scope", { method: "POST", body: JSON.stringify({ table_name: tableName, record_id: Number(recordId), scope: "member", member_id }) });
+        if (state.meta && state.meta.joint_scopes_map && res.scope) state.meta.joint_scopes_map[`${tableName}:${recordId}`] = res.scope;
+      } else {
+        const res = await api("/api/joint/scope", { method: "POST", body: JSON.stringify({ table_name: tableName, record_id: Number(recordId), scope: val }) });
+        if (state.meta && state.meta.joint_scopes_map && res.scope) state.meta.joint_scopes_map[`${tableName}:${recordId}`] = res.scope;
+      }
+    } catch {}
+  }
+
   /* ---------- Modals for Adding / Editing ---------- */
   function openTransactionModal(existing = null) {
     const tx = existing || { date: todayISO(), type: "expense", category: "Groceries", status: "cleared", account_id: state.accounts[0]?.id || "" };
@@ -1287,6 +1366,7 @@
         <label class="checkbox-row"><input type="checkbox" name="is_tax_deductible" ${tx.is_tax_deductible ? "checked" : ""} /> Tax deductible (1099 / business)</label>
       </div>
       ${!existing ? `<div class="form-field"><label class="checkbox-row"><input type="checkbox" name="update_balance" checked /> Update account balance</label></div>` : ""}
+      ${buildJointAssignField("transactions", existing ? existing.id : null)}
       <div class="modal-actions full">
         <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
         <button type="submit" class="btn btn-primary">${existing ? "Save Changes" : "Add Transaction"}</button>
@@ -1296,9 +1376,15 @@
     document.getElementById("tx-modal-form").onsubmit = async (e) => {
       e.preventDefault();
       const payload = formToObj(e.target);
+      delete payload.joint_assign;
       try {
+        let savedId = existing ? existing.id : null;
         if (existing) await api(`/api/transactions/${existing.id}`, { method: "PUT", body: JSON.stringify(payload) });
-        else await api("/api/transactions", { method: "POST", body: JSON.stringify(payload) });
+        else {
+          const created = await api("/api/transactions", { method: "POST", body: JSON.stringify(payload) });
+          savedId = created && created.id;
+        }
+        if (savedId) await applyJointAssignFromForm(e.target, "transactions", savedId);
         closeModal();
         toast(existing ? "Transaction updated" : "Transaction added");
         await renderCurrentView();
@@ -1369,6 +1455,7 @@
         <label>Notes / Last 4 digits</label>
         <input name="notes" value="${V.esc(a.notes || "")}" />
       </div>
+      ${buildJointAssignField("accounts", existing ? existing.id : null)}
       <div class="modal-actions full">
         <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
         <button type="submit" class="btn btn-primary">${existing ? "Save Account" : "Add Account"}</button>
@@ -1378,9 +1465,15 @@
     document.getElementById("acc-modal-form").onsubmit = async (e) => {
       e.preventDefault();
       const payload = formToObj(e.target);
+      delete payload.joint_assign;
       try {
+        let savedId = existing ? existing.id : null;
         if (existing) await api(`/api/accounts/${existing.id}`, { method: "PUT", body: JSON.stringify(payload) });
-        else await api("/api/accounts", { method: "POST", body: JSON.stringify(payload) });
+        else {
+          const created = await api("/api/accounts", { method: "POST", body: JSON.stringify(payload) });
+          savedId = created && created.id;
+        }
+        if (savedId) await applyJointAssignFromForm(e.target, "accounts", savedId);
         closeModal();
         toast(existing ? "Account updated" : "Account added");
         await renderCurrentView();
@@ -1533,6 +1626,7 @@
       <div class="form-field full">
         <label class="checkbox-row"><input type="checkbox" name="is_active" ${j.is_active !== 0 ? "checked" : ""} /> Active job (include in projected annual income)</label>
       </div>
+      ${buildJointAssignField("jobs", existing ? existing.id : null)}
       <div class="modal-actions full">
         <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
         <button type="submit" class="btn btn-primary">${existing ? "Save Job" : "Add Job"}</button>
@@ -1541,9 +1635,16 @@
     openModal(existing ? `Edit Job — ${j.name}` : "Add New Job", html);
     document.getElementById("job-modal-form").onsubmit = async (e) => {
       e.preventDefault();
+      const payload = formToObj(e.target);
+      delete payload.joint_assign;
       try {
-        if (existing) await api(`/api/jobs/${existing.id}`, { method: "PUT", body: JSON.stringify(formToObj(e.target)) });
-        else await api("/api/jobs", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        let savedId = existing ? existing.id : null;
+        if (existing) await api(`/api/jobs/${existing.id}`, { method: "PUT", body: JSON.stringify(payload) });
+        else {
+          const created = await api("/api/jobs", { method: "POST", body: JSON.stringify(payload) });
+          savedId = created && created.id;
+        }
+        if (savedId) await applyJointAssignFromForm(e.target, "jobs", savedId);
         closeModal();
         toast(existing ? "Job updated!" : "Job added!");
         await renderCurrentView();
@@ -6153,6 +6254,47 @@
         document.querySelectorAll(".ld-scope-cb").forEach((cb) => { cb.checked = moneyOnly.has(cb.value); });
       };
     }
+    // Master Feature Switches (v3.18.0)
+    document.querySelectorAll(".master-feature-cb").forEach((cb) => {
+      cb.onchange = async () => {
+        const key = cb.dataset.masterKey;
+        const val = cb.checked ? "true" : "false";
+        try {
+          await api("/api/settings", { method: "PUT", body: JSON.stringify({ [key]: val }) });
+          state.meta.settings[key] = val;
+          if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) {
+            state.lastData.settingsBundle.settings[key] = val;
+          }
+          updateChrome();
+          toast(cb.checked ? "Feature enabled ✓" : "Feature hidden everywhere (data kept safe)");
+          renderCurrentView();
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    const masterAllBtn = document.getElementById("btn-master-enable-all");
+    if (masterAllBtn) masterAllBtn.onclick = async () => {
+      const updates = {
+        feature_sync_enabled: "true",
+        feature_lockdown_enabled: "true",
+        feature_vault_enabled: "true",
+        feature_joint_enabled: "true",
+        feature_mail_enabled: "true",
+        feature_hub_viewer_enabled: "true",
+        feature_notifications_enabled: "true",
+        feature_dev_mode_enabled: "true",
+      };
+      try {
+        await api("/api/settings", { method: "PUT", body: JSON.stringify(updates) });
+        Object.assign(state.meta.settings, updates);
+        if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) {
+          Object.assign(state.lastData.settingsBundle.settings, updates);
+        }
+        updateChrome();
+        toast("All platform features enabled ✓");
+        renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+
     // Household & Joint Accounts bindings
     const jRefresh = document.getElementById("btn-joint-refresh");
     if (jRefresh) jRefresh.onclick = () => renderCurrentView();
@@ -6161,7 +6303,10 @@
       e.preventDefault();
       try {
         const res = await api("/api/joint/members", { method: "POST", body: JSON.stringify(formToObj(jAddMem)) });
-        if (res.summary) state.lastData.joint = res.summary;
+        if (res.summary) {
+          state.lastData.joint = res.summary;
+          if (state.meta) state.meta.joint_members = res.summary.members || [];
+        }
         toast("Added household member 👥");
         renderCurrentView();
       } catch (err) { toast(err.message, true); }
@@ -6170,9 +6315,71 @@
       b.onclick = async () => {
         if (!confirm("Remove this household member and their personal tags?")) return;
         const res = await api(`/api/joint/members/${b.dataset.jointDelMem}`, { method: "DELETE" });
-        if (res.summary) state.lastData.joint = res.summary;
+        if (res.summary) {
+          state.lastData.joint = res.summary;
+          if (state.meta) state.meta.joint_members = res.summary.members || [];
+        }
         toast("Member removed.");
         renderCurrentView();
+      };
+    });
+    const jModsForm = document.getElementById("joint-modules-form");
+    if (jModsForm) jModsForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const picked = [...jModsForm.querySelectorAll(".joint-mod-cb:checked")].map((cb) => cb.value);
+      const val = picked.join(",");
+      try {
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ joint_enabled_modules: val }) });
+        state.meta.settings.joint_enabled_modules = val;
+        if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) {
+          state.lastData.settingsBundle.settings.joint_enabled_modules = val;
+        }
+        toast(`Saved ${picked.length} module(s) for household assignment ✓`);
+        renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+    const jModsCore = document.getElementById("btn-joint-mods-core");
+    if (jModsCore) jModsCore.onclick = () => {
+      const core = new Set(["jobs", "accounts", "transactions", "subscriptions", "goals"]);
+      document.querySelectorAll(".joint-mod-cb").forEach((cb) => { cb.checked = core.has(cb.value); });
+    };
+    const jModsAll = document.getElementById("btn-joint-mods-all");
+    if (jModsAll) jModsAll.onclick = () => {
+      document.querySelectorAll(".joint-mod-cb").forEach((cb) => { cb.checked = true; });
+    };
+    const jLinksRefresh = document.getElementById("btn-joint-links-refresh");
+    if (jLinksRefresh) jLinksRefresh.onclick = async () => {
+      try {
+        const res = await syncRelay("GET", "/sync/v1/links");
+        if (!res.ok) throw new Error((res.data && res.data.error) || "Update Life_Ledger_Server to v1.7.0+ for linked accounts.");
+        state.lastData.syncLinks = (res.data && res.data.links) || [];
+        renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+    const jLinkReq = document.getElementById("joint-link-req-form");
+    if (jLinkReq) jLinkReq.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const username = (jLinkReq.querySelector('[name="username"]')?.value || "").trim();
+        const res = await syncRelay("POST", "/sync/v1/links/request", { username, scopes: ["finance", "shopping", "reminders"] });
+        if (!res.ok) throw new Error((res.data && res.data.error) || "Could not send link request.");
+        toast("Link request sent! 🔗");
+        const listRes = await syncRelay("GET", "/sync/v1/links").catch(() => null);
+        if (listRes && listRes.ok) state.lastData.syncLinks = (listRes.data && listRes.data.links) || [];
+        renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+    document.querySelectorAll("[data-joint-link-act]").forEach((b) => {
+      b.onclick = async () => {
+        const [act, id] = b.dataset.jointLinkAct.split("|");
+        try {
+          const res = await syncRelay("POST", `/sync/v1/links/${id}/${act}`, {});
+          if (!res.ok) throw new Error((res.data && res.data.error) || `Could not ${act} link.`);
+          toast(`Link ${act}ed.`);
+          const listRes = await syncRelay("GET", "/sync/v1/links").catch(() => null);
+          if (listRes && listRes.ok) state.lastData.syncLinks = (listRes.data && listRes.data.links) || [];
+          renderCurrentView();
+        } catch (err) { toast(err.message, true); }
       };
     });
     const jScopeForm = document.getElementById("joint-scope-form");
@@ -12504,6 +12711,12 @@
         key_epoch: blob.key_epoch,
       });
       const applied = await api("/api/sync/apply-snapshot", { method: "POST", body: JSON.stringify({ snapshot: decrypted }) });
+      if (applied && Array.isArray(applied.warnings) && applied.warnings.length) {
+        state.sync.versionWarning = applied.warnings.join(" ");
+        toast(`Synced with note: ${applied.warnings[0]}`);
+      } else {
+        state.sync.versionWarning = "";
+      }
       const newRev = Number(targetRev ? blob.rev : (res.data.latest_rev || blob.rev || 0));
       const ts = new Date().toISOString().slice(0, 19);
       state.sync.config = await api("/api/sync/config", {
@@ -12635,6 +12848,13 @@
           if (!res.ok) throw new Error((res.data && res.data.error) || `HTTP ${res.status}`);
           state.sync.health = res.data;
           state.sync.lastError = "";
+          const localVer = (state.meta && state.meta.app_version) || "";
+          const remotePwa = res.data && res.data.pwa_version;
+          if (remotePwa && localVer && remotePwa !== localVer) {
+            state.sync.versionWarning = `Version note: server bundles Mobile PWA v${remotePwa} while this desktop app is v${localVer}. Sync still works safely — update when convenient.`;
+          } else {
+            state.sync.versionWarning = "";
+          }
           toast("Connected to LifeLedger E2EE Sync Server!");
           rerenderSettingsCached();
         } catch (err) {
@@ -12854,9 +13074,14 @@
             blob_type: "backup",
             key_epoch: bak.key_epoch,
           });
-          await api("/api/sync/apply-snapshot", { method: "POST", body: JSON.stringify({ snapshot: dec }) });
+          const appliedBak = await api("/api/sync/apply-snapshot", { method: "POST", body: JSON.stringify({ snapshot: dec }) });
           await loadMeta();
-          toast(`Restored cloud backup "${bak.label || bid}"!`);
+          if (appliedBak && Array.isArray(appliedBak.warnings) && appliedBak.warnings.length) {
+            state.sync.versionWarning = appliedBak.warnings.join(" ");
+            toast(`Restored "${bak.label || bid}" with note: ${appliedBak.warnings[0]}`);
+          } else {
+            toast(`Restored cloud backup "${bak.label || bid}"!`);
+          }
           await loadSyncState({ includeRemote: true, rerender: true });
         } catch (err) {
           toast(err.message, true);
@@ -14680,7 +14905,8 @@
   function updatePersonalHubSidebar() {
     const el = document.getElementById("nav-personal-hub");
     if (el) {
-      const show = (state.meta.settings && state.meta.settings.personal_hub_sidebar) === "true";
+      const st = (state.meta && state.meta.settings) || {};
+      const show = st.feature_hub_viewer_enabled !== "false" && st.personal_hub_sidebar === "true";
       el.classList.toggle("hidden", !show);
       el.onclick = () => openPersonalHubWindow();
     }

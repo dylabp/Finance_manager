@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "3.18.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v3.18.0 — Master Feature Switches, Household Owner Assignment & Version-Mismatch Resilience",
+        "highlights": [
+            "Revamped Settings → General & Hub into Master Settings with 8 instant Master Feature Switches (Sync, Lockdown Ledger, Safe & Vault, Household & Joint, Mail Client, Personal Hub Viewer, Notifications & Autostart, Developer Mode). Disabled features disappear completely from sidebar, Settings & Mobile More while keeping saved data safe.",
+            "Expanded Household & Joint Accounts: added Jobs & Employers to JOINT_TABLES, added customizable Enabled Assignment Modules checkboxes (jobs, accounts, transactions, subscriptions, goals, shopping, reminders, routines, vehicles, notes & more), and added automatic Assign To / Owner dropdowns inside Add/Edit Job, Account & Transaction modals when 2+ household members exist.",
+            "Moved Linked Household Accounts (same sync server) out of Developer Mode directly into Settings → Household & Joint (Desktop) and More → Household & Joint (Mobile), plus Jobs ownership quick-tagger on Mobile.",
+            "Added calm non-blocking version/schema mismatch warnings across Desktop & Mobile sync so out-of-sync app/server or snapshot versions never crash or block your data.",
+        ],
+    },
+    {
         "version": "3.17.0",
         "date": "2026-12-23",
         "channel": "release",
