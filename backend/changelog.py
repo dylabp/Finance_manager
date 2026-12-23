@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "4.5.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.5.0 — Unified Daily Check-In w/ Auto Med-Time Alerts, Update Popup & Settings Cleanup",
+        "highlights": [
+            "Removed the duplicate '+ Daily Check-In' button inside Desktop Workouts/Wellness so there is one unified Daily Check-In.",
+            "Removed the standalone Medications button from the default Desktop sidebar (kept the full manager 1 click away via Health & Wellness → Manage Medications).",
+            "Integrated Medications Due Today directly into Mobile Daily Check-In with 1-tap Take/Skip, auto-created medication-time check-in notifications (even if a med is the only item due at that hour), and custom Check-In prompts.",
+            "Added Mobile Update Pop-Up on launch (Update Now / Ignore / Don't Show Again + toggle in Account & Security) with notification when a newer version is ready.",
+            "Removed duplicate header/nav visibility toggles from Appearance → Layout Studio so they live cleanly inside Advanced Preferences.",
+            "Paired with Life_Ledger_Server v2.5.0 (bundles Mobile PWA v4.5.0).",
+        ],
+    },
+    {
         "version": "4.4.0",
         "date": "2026-12-23",
         "channel": "release",

@@ -4344,6 +4344,9 @@ window.PulseViews = (function () {
                 <label>Daily Sleep Goal (hrs)</label>
                 <input type="number" step="0.5" name="checkin_sleep_goal_hrs" value="${esc(settings.checkin_sleep_goal_hrs || "7.5")}" />
               </div>
+              <div class="form-field full">
+                <label class="checkbox-row"><input type="checkbox" name="checkin_auto_meds" ${settings.checkin_auto_meds !== "false" ? "checked" : ""} /> <strong>Auto-create Medication Check-Ins</strong> — show meds due today inside Daily Check-In and alert at each med's exact scheduled time (even if it's the only thing due then)</label>
+              </div>
               <div class="form-field">
                 <label>Workouts &amp; Running Layout</label>
                 <select name="fitness_nav_mode">
@@ -7933,8 +7936,8 @@ window.PulseViews = (function () {
             <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-well-tab="metrics">Health Summary</button>
             <button class="subtab-btn ${tab === "workouts" ? "active" : ""}" data-well-tab="workouts">Workouts &amp; Logs (${s.total_workouts})</button>
           </div>
-          <div style="display:flex;gap:8px">
-            <button class="btn btn-ghost btn-sm" data-action="add-daily-wellness">+ Daily Check-In</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-ghost btn-sm" data-nav="medications">💊 Manage Medications</button>
             <button class="btn btn-primary btn-sm" data-action="add-workout">+ Log Workout</button>
           </div>
         </div>
