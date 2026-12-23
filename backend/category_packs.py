@@ -36,6 +36,8 @@ BASIC_CATS = [
     ("Transfer", "⇄", "#64748b", "transfer", 0),
     ("Paycheck / Income", "💵", "#00c805", "income", 0),
     ("Other", "🏷", "#656f78", "other", 0),
+    ("Coffee & Drinks", "☕", "#a16207", "spending", 0),
+    ("Pets", "🐾", "#f472b6", "spending", 0),
 ]
 
 BASIC_RULES = [
@@ -77,6 +79,10 @@ BASIC_RULES = [
     ("schwab", "Investment", "investment", 0, 85),
     ("direct dep", "Paycheck / Income", "income", 0, 92),
     ("payroll", "Paycheck / Income", "income", 0, 92),
+    ("dunkin", "Coffee & Drinks", "expense", 0, 82),
+    ("panera", "Dining & Fast Food", "expense", 0, 80),
+    ("petsmart", "Pets", "expense", 0, 85),
+    ("chewy", "Pets", "expense", 0, 85),
 ]
 
 ADVANCED_EXTRA_CATS = [

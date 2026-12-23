@@ -12631,21 +12631,54 @@
 
   function openSyncConflictModal(remoteRev) {
     const localRev = Number((state.sync.config && state.sync.config.last_rev) || 0);
+    const lastSync = (state.sync.config && state.sync.config.last_sync_at) || "—";
+    const devName = (state.sync.config && state.sync.config.device_name) || "This Computer";
     const html = `
       <div style="display:flex;flex-direction:column;gap:12px">
         <div class="vault-security-banner warn" style="margin:0">
           <span>⚠️</span>
-          <div><strong>Sync Revision Conflict Detected</strong><br/>Your device expects <strong>rev ${esc(localRev)}</strong>, but the server already has <strong>rev ${esc(remoteRev)}</strong> (likely updated from another device).</div>
+          <div><strong>Sync Revision Conflict Detected</strong><br/>Nothing has been overwritten yet. Another device uploaded a newer snapshot while this device had changes.</div>
         </div>
-        <div class="muted" style="font-size:12.5px;line-height:1.5">Choose how to resolve safely. Pulling remote always saves an automatic <code>pre-sync</code> backup first so you never lose local records.</div>
+        <div class="card" style="padding:10px 12px;margin:0;background:var(--surface-2)">
+          <div class="list-row"><span class="secondary">This Device (${esc(devName)})</span><strong class="num">rev ${esc(localRev)}</strong></div>
+          <div class="list-row"><span class="secondary">Server Latest Snapshot</span><strong class="num">rev ${esc(remoteRev)}</strong></div>
+          <div class="list-row"><span class="secondary">Last Synced</span><span class="mono" style="font-size:11.5px">${esc(String(lastSync).slice(0, 19).replace("T", " "))}</span></div>
+        </div>
+        <div class="muted" style="font-size:12px;line-height:1.45">No sensitive balances, notes, or vault data are displayed until you enter your encryption passphrase below. Pulling remote always saves a local <code>pre-sync</code> backup first.</div>
+        <div id="sync-conflict-diff" class="hidden"></div>
         <div style="display:flex;flex-direction:column;gap:8px">
-          <button type="button" class="btn btn-primary btn-sm" id="btn-conflict-use-remote">⇩ Use Remote (rev ${esc(remoteRev)}) — backup local first</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-conflict-keep-local">⇧ Keep Local &amp; Overwrite Server (creates rev ${esc(remoteRev + 1)})</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-conflict-use-remote">⇩ Keep Server (rev ${esc(remoteRev)}) — backup local first</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-conflict-keep-local">⇧ Keep This Device &amp; Overwrite Server (creates rev ${esc(remoteRev + 1)})</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-conflict-inspect">🔍 Unlock &amp; Compare Record Counts</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-conflict-save-both">💾 Save Both (download local JSON + pull rev ${esc(remoteRev)})</button>
         </div>
       </div>
     `;
     openModal("Resolve Sync Conflict", html, false, { skipAutoMode: true });
+    document.getElementById("btn-conflict-inspect").onclick = () => {
+      const box = document.getElementById("sync-conflict-diff");
+      box.classList.remove("hidden");
+      box.innerHTML = `<form id="sync-cf-pw-form" style="display:flex;gap:8px;align-items:center"><input type="password" id="sync-cf-pw" placeholder="Enter sync encryption passphrase…" required style="flex:1" /><button type="submit" class="btn btn-primary btn-sm">Compare</button></form>`;
+      document.getElementById("sync-cf-pw-form").onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
+          await window.PulseSyncCrypto.unlockWithPassphrase(document.getElementById("sync-cf-pw").value, state.sync.keystore, uid);
+          const remRes = await syncRelay("GET", "/sync/v1/blobs/latest");
+          const remSnap = await window.PulseSyncCrypto.decryptBlob(remRes.data.blob, { user_id: uid, blob_type: "snapshot" });
+          const locSnap = await api("/api/sync/export-snapshot");
+          const lt = (locSnap && locSnap.tables) || {};
+          const rt = (remSnap && remSnap.tables) || {};
+          const keys = [...new Set([...Object.keys(lt), ...Object.keys(rt)])].sort();
+          const diffs = keys.map((k) => [k, (lt[k] || []).length, (rt[k] || []).length]).filter(([, a, b]) => a !== b);
+          box.innerHTML = diffs.length
+            ? `<div class="card" style="padding:10px;margin:0;font-size:12px"><strong>Record Count Diff (Local vs Server)</strong>${diffs.map(([k, a, b]) => `<div class="list-row"><span>${esc(k)}</span><span>${a} vs <strong>${b}</strong></span></div>`).join("")}</div>`
+            : `<div class="vault-security-banner secure" style="margin:0;font-size:12px">Table row counts match — differences are edits inside existing rows.</div>`;
+        } catch (err) {
+          box.innerHTML = `<div class="vault-security-banner danger" style="margin:0;font-size:12px">${esc(err.message)}</div>`;
+        }
+      };
+    };
     document.getElementById("btn-conflict-use-remote").onclick = async () => {
       closeModal();
       await pullEncryptedSnapshot(remoteRev);
@@ -13029,6 +13062,36 @@
     if (recBtn) recBtn.onclick = () => openRecoverPassphraseModal(rerenderSettingsCached);
     const chpBtn = document.getElementById("btn-sync-change-pass");
     if (chpBtn) chpBtn.onclick = () => openChangePassphraseModal(rerenderSettingsCached);
+    const regenRecBtn = document.getElementById("btn-sync-regen-recovery");
+    if (regenRecBtn) {
+      regenRecBtn.onclick = () => {
+        openModal(
+          "Generate New Recovery Key",
+          `<form id="sync-regen-rec-form" class="form-grid">
+            <div class="muted form-field full" style="font-size:12px;line-height:1.45">Your original 24 words aren't stored anywhere in plaintext. Enter your sync encryption passphrase to verify your identity and issue a brand-new 24-word recovery key for your <strong>exact same encrypted data</strong>.</div>
+            <div class="form-field full"><label>Sync Encryption Passphrase</label><input type="password" name="passphrase" required autocomplete="current-password" placeholder="Enter your sync passphrase" /></div>
+            <div class="form-field full"><button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">🛟 Generate New 24-Word Key</button></div>
+          </form>`,
+          false,
+          { skipAutoMode: true }
+        );
+        document.getElementById("sync-regen-rec-form").onsubmit = async (e) => {
+          e.preventDefault();
+          try {
+            const pw = e.target.passphrase.value;
+            const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
+            const out = await window.PulseSyncCrypto.regenerateRecoveryKey(pw, state.sync.keystore, uid);
+            const putRes = await syncRelay("PUT", "/sync/v1/keystore", out.keystore);
+            if (!putRes.ok) throw new Error((putRes.data && putRes.data.error) || "Failed to update keystore.");
+            state.sync.keystore = out.keystore;
+            closeModal();
+            openRecoveryKeyModal(out.recoveryKey);
+          } catch (err) {
+            toast(err.message, true);
+          }
+        };
+      };
+    }
 
     const autoChk = document.getElementById("chk-sync-auto");
     if (autoChk) {

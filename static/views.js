@@ -3361,6 +3361,7 @@ window.PulseViews = (function () {
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-lock">🔒 Lock Now</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-forget-key">Forget Saved Key</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-change-pass">Change Passphrase</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-regen-recovery">🛟 New Recovery Key</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-open-recover">Use Recovery Key</button>
               </div>
             `}

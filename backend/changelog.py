@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "4.6.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.6.0 — Themes, Recovery Key Rotation, Password-Gated Conflict Diff & Mobile Touch Fix",
+        "highlights": [
+            "Added 2 new Mobile themes (Slate Indigo & Warm Sand), refined card elevation shadows, and expanded Basic category packs with Coffee & Drinks and Pets (+ dunkin, panera, petsmart, chewy auto-rules).",
+            "Fixed mobile touch/tap responsiveness across Settings & Notifications menus (min-width: 0 grid guards, touch-action: manipulation, safe Notification.requestPermission() wrapper, and removed duplicate visibility toggles).",
+            "Added Generate New Recovery Key (password-verified) on both Desktop & Mobile so signed-in users can safely rotate to a fresh 24-word recovery key without re-encrypting existing data.",
+            "Upgraded Sync Conflict dialogs on Desktop & Mobile to show safe metadata first and gate record-count diff comparison behind your sync encryption passphrase.",
+            "Paired with Life_Ledger_Server v2.6.0 (automated Linux, Windows, Portable ZIP & Docker GHCR releases).",
+        ],
+    },
+    {
         "version": "4.5.0",
         "date": "2026-12-23",
         "channel": "release",
