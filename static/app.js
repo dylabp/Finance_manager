@@ -5807,6 +5807,10 @@
   }
 
   function bindSettingsEvents() {
+    const toggleAdvBtn = document.getElementById("btn-toggle-adv-settings");
+    if (toggleAdvBtn) {
+      toggleAdvBtn.onclick = () => { state.showAllSettings = !state.showAllSettings; renderCurrentView(); };
+    }
     // Live search filter for the grouped Settings sidebar
     const setSearch = document.getElementById("settings-nav-search");
     const applySettingsFilter = () => {

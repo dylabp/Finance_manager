@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "3.9.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.9.0 — Clean Sub-Menu Mobile Settings, Customizable Bottom Bar & Server Admin Keep Signed In",
+        "highlights": [
+            "Redesigned Mobile More / Settings into calm, iOS-style sub-menus (App Focus & Bottom Bar, People & Courses, Data/Reports/Everything, Notes, Appearance, Account & Security) with a Basic vs Advanced Settings Detail toggle right at the top — dense hex pickers, CSS overrides, server diagnostics, devices & Developer Mode stay hidden until Advanced is enabled.",
+            "Customizable Mobile Bottom Navigation Bar: removed Everything from every default bottom tab bar (now neatly inside More → Data, Reports & Everything) and added a drag-free ↑/↓ tab customizer so users can pick 2–6 tabs per preset or reset to default anytime.",
+            "Decluttered Mobile Today tab in Basic mode (fewer reminders, no noisy cashflow/bills strips until Advanced).",
+            "Streamlined Desktop Settings in Simple/Basic mode: dense technical tabs stay tucked behind a clean 'Show Advanced Settings →' toggle (automatically visible in Advanced/Analyst modes).",
+            "Paired with Life_Ledger_Server v1.6 adding opt-in 'Keep me signed in locally on this device (90 days)' on the Sync Server / Admin Web Console.",
+        ],
+    },
+    {
         "version": "3.8.0",
         "date": "2026-12-22",
         "channel": "release",

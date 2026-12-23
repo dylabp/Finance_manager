@@ -2111,11 +2111,18 @@ window.PulseViews = (function () {
       });
     });
 
+    const ADV_SETTINGS_TABS = new Set(["customize", "sidebar_style", "graphs", "lockdown", "storage", "rules", "advanced", "developer"]);
+    const showAllSettings = (state && (state.mode === "advanced" || state.mode === "analyst" || state.showAllSettings)) || ADV_SETTINGS_TABS.has(tab);
+    const visibleGroups = SETTINGS_GROUPS.map((grp) => ({
+      ...grp,
+      items: showAllSettings ? grp.items : grp.items.filter(([id]) => !ADV_SETTINGS_TABS.has(id)),
+    })).filter((grp) => grp.items.length > 0);
+
     return `
       <div class="settings-shell">
         <aside class="settings-nav" aria-label="Settings categories">
           <input type="search" class="settings-nav-search" id="settings-nav-search" placeholder="Search settings…" value="${esc((state && state.settingsSearch) || "")}" autocomplete="off" />
-          ${SETTINGS_GROUPS.map((grp) => `
+          ${visibleGroups.map((grp) => `
             <div class="settings-nav-group" data-settings-group="${esc(grp.label)}">
               <div class="settings-nav-group-label">${esc(grp.label)}</div>
               ${grp.items.map(([id, ico, lbl]) => `
@@ -2126,6 +2133,11 @@ window.PulseViews = (function () {
               `).join("")}
             </div>
           `).join("")}
+          ${!(state && (state.mode === "advanced" || state.mode === "analyst")) ? `
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-adv-settings" style="width:100%;margin-top:10px;justify-content:center">
+              ${showAllSettings ? "Hide Advanced Settings" : "Show Advanced Settings →"}
+            </button>
+          ` : ""}
         </aside>
         <div class="settings-pane">
           <div class="settings-pane-hdr">
