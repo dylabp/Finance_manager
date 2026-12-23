@@ -1,9 +1,9 @@
-# LifeLedger (`v4.6.0`)
+# LifeLedger (`v4.7.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v4.6.0` (Database Schema `v25`, `69` SQLite tables)  
-**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v2.6.0`, bundles Mobile PWA `v4.6.0`)
+**Current Version:** `v4.7.0` (Database Schema `v25`, `69` SQLite tables)  
+**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v2.7.0`, bundles Mobile PWA `v4.7.0`)
 
 ---
 
@@ -77,7 +77,8 @@ The **Portable ZIP** (`lifeledger-portable.zip`) is the easiest, cleanest, and m
 
 Open the **Changelog** tab inside the app for the complete history (filterable by **All / Releases / Betas**).
 
-- **`v4.6.0` (Current)** — **Slate Indigo & Warm Sand themes**, Coffee & Pets starter categories/rules, **password-verified Recovery Key rotation**, **password-gated Sync Conflict diff**, and **Mobile Settings/Notifications touch fix** (`Life_Ledger_Server v2.6.0`).
+- **`v4.7.0` (Current)** — Subtle Mobile header **`⋯` Options & Advanced** menu across every tab + Pill Nav / Floating Dock rounded highlight overhang fix (`Life_Ledger_Server v2.7.0`).
+- **`v4.6.0`** — **Slate Indigo & Warm Sand themes**, Coffee & Pets starter categories/rules, **password-verified Recovery Key rotation**, **password-gated Sync Conflict diff**, and **Mobile Settings/Notifications touch fix** (`Life_Ledger_Server v2.6.0`).
 - **`v4.5.0`** — Unified Daily Check-In w/ auto med-time alerts, Mobile launch update pop-up & Settings de-duplication.
 - **`v4.4.0`** — **Mobile Help & Import Guides**, expanded **Advanced Preferences** (default tab, currency, compact numbers, privacy mask, sync toggles), honest **External Server & E2EE Privacy Notices** across Mobile & Desktop, and `sw.js` Web Push handler + closed-app push guide (`Life_Ledger_Server v2.4.0`).
 - **`v4.3.0`** — **Ultra-Customizable Mobile Notifications** (Delivery Style, Quiet Hours w/ security bypass, priority filter, 8 category toggles, haptic toggle, Server Alert polling & Reset Defaults), paired with `Life_Ledger_Server v2.3.0`.

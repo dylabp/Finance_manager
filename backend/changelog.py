@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "4.7.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.7.0 — Mobile Section Options (⋯), Pill Bar Polish & Server Security Monitor",
+        "highlights": [
+            "Added a compact, subtle '⋯' Options button to the Mobile header opening a context-aware Advanced menu for every module (Disc Golf courses/bag/stats/UDisc, Running shoes/PBs/GPX, Wellness/Meds, Money/CSV import, etc.) with live Simple/Basic/Advanced/Analyst switching.",
+            "Fixed rounded bottom bar overhang & square focus outlines on Pill Nav, Floating Dock, and segmented controls.",
+            "Paired with Life_Ledger_Server v2.7.0 (in-depth Security & Traffic Monitor tab, live request log, posture checklist, persistent security events & beginner cybersecurity glossary).",
+        ],
+    },
+    {
         "version": "4.6.0",
         "date": "2026-12-23",
         "channel": "release",
