@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "3.0.5-alpha",
+        "date": "2026-12-22",
+        "channel": "beta",
+        "title": "[ALPHA] iPhone PWA Phase 5: Offline Queue, Server-Down Heartbeat, Uptime Guide & Full Desktop Data View",
+        "highlights": [
+            "Smart connectivity & heartbeat monitor distinguishes Offline (No Internet) vs. Server Unreachable / Down vs. Online (shows latency ms & last heartbeat UTC, with 1-tap Retry Connection while keeping all encrypted local data editable).",
+            "Added Pending Sync Queue viewer inside More (shows queued local edits, offline shell cache readiness, IndexedDB storage estimate, persistent storage status, Retry Sync Now, and Emergency JSON Export).",
+            "Added step-by-step External Uptime Monitor setup guide (UptimeRobot / Freshping / Healthchecks.io against /sync/v1/health) for push alerts on your phone even when LifeLedger is closed.",
+            "Added Full Desktop Data View (All Data explorer + 'Full Hub' focus option) surfacing all synced LifeLedger categories (Finance, Investing/IRA/401k, Work/Paystubs/Spark, School, Vehicles/Upkeep, Planner/Calendar, Health/Routines/Meds/Runs, Disc Golf, Notes/Goals) with search and tap-to-inspect drill-downs (IMAP Mail remains Desktop-only; Vault/Passwords stay behind their separate passphrase).",
+            "Paired with Life_Ledger_Server v0.8: double-hardened Git updater using symbolic-ref + reset --hard origin/<branch> to avoid untracked checkout aborts over ZIP/Cloud installs.",
+        ],
+    },
+    {
         "version": "3.0.4-alpha",
         "date": "2026-12-22",
         "channel": "beta",
