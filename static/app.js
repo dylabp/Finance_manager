@@ -456,6 +456,46 @@
       CUSTOM_VAR_KEYS.forEach((k) => root.style.removeProperty(k));
     }
 
+    // ---- v3.4.0: Limitless Appearance Engine ----
+    const maxW = String(s.ui_content_max_w || "1420px");
+    root.style.setProperty("--ui-content-max-w", maxW === "100%" ? "none" : maxW);
+    const sbW = Math.max(196, Math.min(340, Number(s.ui_sidebar_w || 244)));
+    root.style.setProperty("--ui-sidebar-w", `${sbW}px`);
+    const shMap = {
+      none: "none",
+      soft: "0 8px 24px rgba(0,0,0,0.24)",
+      deep: "0 18px 42px rgba(0,0,0,0.48)",
+      glow: "0 0 0 1px var(--green-soft), 0 12px 32px var(--green-glow)",
+    };
+    root.style.setProperty("--ui-card-shadow", shMap[s.ui_shadow_style || "none"] || "none");
+    const cOp = Math.max(45, Math.min(100, Number(s.ui_card_opacity || 100)));
+    document.body.classList.toggle("ll-has-card-opacity", cOp < 100);
+    if (cOp < 100) {
+      root.style.setProperty("--card-bg", `color-mix(in srgb, var(--surface) ${cOp}%, transparent)`);
+    } else if (theme !== "custom") {
+      root.style.removeProperty("--card-bg");
+    }
+    const bgImg = String(s.ui_bg_image || "").trim();
+    document.body.classList.toggle("ll-has-bg-img", Boolean(bgImg));
+    if (bgImg) {
+      const cssBg = (bgImg.includes("gradient(") || bgImg.includes("url(")) ? bgImg : `url("${bgImg.replace(/"/g, "")}")`;
+      root.style.setProperty("--app-bg-image", cssBg);
+    } else {
+      root.style.removeProperty("--app-bg-image");
+    }
+    let userCssEl = document.getElementById("ll-user-custom-css");
+    const rawUserCss = String(s.ui_custom_css || "");
+    if (rawUserCss.trim()) {
+      if (!userCssEl) {
+        userCssEl = document.createElement("style");
+        userCssEl.id = "ll-user-custom-css";
+        document.head.appendChild(userCssEl);
+      }
+      userCssEl.textContent = rawUserCss;
+    } else if (userCssEl) {
+      userCssEl.remove();
+    }
+
     // Build Topbar Ribbon & Floating Dock & Simple Mode Home Grid
     const dis = disabled || getDisabledSections();
     const navItems = (V.SIMPLE_APPS || []).filter((a) => !a.sec || !dis.has(a.sec));
@@ -7012,6 +7052,81 @@
         };
       }
     }
+
+    // ---- v3.4.0: Limitless Appearance Engine bindings ----
+    const limSave = document.getElementById("btn-save-limitless");
+    const sbWRng = document.getElementById("rng-sidebar-w");
+    const opRng = document.getElementById("rng-card-opacity");
+    if (sbWRng) sbWRng.oninput = () => {
+      const l = document.getElementById("lbl-sidebar-w");
+      if (l) l.textContent = `${sbWRng.value}px`;
+      state.meta.settings.ui_sidebar_w = sbWRng.value;
+      applyThemeAndLayout(state.meta.settings);
+    };
+    if (opRng) opRng.oninput = () => {
+      const l = document.getElementById("lbl-card-opacity");
+      if (l) l.textContent = `${opRng.value}%`;
+      state.meta.settings.ui_card_opacity = opRng.value;
+      applyThemeAndLayout(state.meta.settings);
+    };
+    if (limSave) limSave.onclick = async () => {
+      const payload = {
+        ui_content_max_w: document.getElementById("sel-max-w")?.value || "1420px",
+        ui_sidebar_w: sbWRng?.value || "244",
+        ui_shadow_style: document.getElementById("sel-shadow-style")?.value || "none",
+        ui_card_opacity: opRng?.value || "100",
+        ui_bg_image: document.getElementById("inp-bg-image")?.value || "",
+        ui_custom_css: document.getElementById("txt-custom-css")?.value || "",
+      };
+      await saveThemePrefs(payload);
+      toast("Saved Limitless Appearance styles ✨");
+    };
+    const limReset = document.getElementById("btn-reset-limitless");
+    if (limReset) limReset.onclick = async () => {
+      await saveThemePrefs({
+        ui_content_max_w: "1420px", ui_sidebar_w: "244", ui_shadow_style: "none",
+        ui_card_opacity: "100", ui_bg_image: "", ui_custom_css: "",
+      });
+      toast("Limitless styles reset to defaults.");
+      rerenderSettingsCached();
+    };
+    const expTheme = document.getElementById("btn-export-theme");
+    if (expTheme) expTheme.onclick = () => {
+      const s = state.meta.settings || {};
+      const keys = Object.keys(s).filter((k) => k.startsWith("theme_") || k.startsWith("ui_") || k === "theme" || k === "layout_mode" || k.startsWith("mode_show_"));
+      const profile = { app: "LifeLedger", type: "theme_profile_v1", exported_at: new Date().toISOString(), settings: {} };
+      keys.forEach((k) => { profile.settings[k] = s[k]; });
+      const blob = new Blob([JSON.stringify(profile, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `lifeledger-theme-${(s.theme || "custom")}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      toast("Exported theme profile JSON ✓");
+    };
+    const impTheme = document.getElementById("inp-import-theme");
+    if (impTheme) impTheme.onchange = async () => {
+      const file = impTheme.files && impTheme.files[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        const cfg = (parsed && parsed.settings && typeof parsed.settings === "object") ? parsed.settings : parsed;
+        const clean = {};
+        Object.keys(cfg || {}).forEach((k) => {
+          if (k.startsWith("theme_") || k.startsWith("ui_") || k === "theme" || k === "layout_mode" || k.startsWith("mode_show_")) {
+            clean[k] = String(cfg[k] ?? "");
+          }
+        });
+        if (!Object.keys(clean).length) throw new Error("No theme settings found in file.");
+        await saveThemePrefs(clean);
+        toast(`Imported ${Object.keys(clean).length} theme setting(s) ✨`);
+        rerenderSettingsCached();
+      } catch (err) {
+        toast("Theme import failed: " + ((err && err.message) || err), true);
+      } finally {
+        impTheme.value = "";
+      }
+    };
 
     const custForm = document.getElementById("customize-ui-form");
     if (custForm) {
