@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `v3.19.0` (Database Schema `v25`, `69` SQLite tables — paired with `Life_Ledger_Server v1.7.3`)
+**Current Version:** `v3.20.0` (Database Schema `v25`, `69` SQLite tables — paired with `Life_Ledger_Server v1.7.4`)
 
 A modern, local-first **Personal Life Hub** uniting personal finance, **Shopping List**, **Routines**, **Mail Client**, work schedules & PTO, taxes, school, vehicles, reminders, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, interactive calendar, and an optional zero-knowledge **iPhone / Mobile PWA** (`/m/`) — completely customizable with **Themes**, **Layouts**, **4 Depth Modes**, and a **Custom Icon Library**.
 
@@ -150,6 +150,7 @@ Want multi-user, zero-knowledge end-to-end encrypted sync on your own home serve
 
 Open the **Changelog** tab in the app to filter between **All**, **Releases**, and **Betas**.
 
+- **v3.20.0 (Release — `main`)** — **Custom Check-In Schedules** (`Morning` / `Midday` / `Evening` / `Split` / `Custom`, customizable fields), **Smart Sleep Labels** (`Sleep — last night`), and **Mobile / iOS Notifications** (in-app/SW alerts + 1-tap **iPhone Alarms `.ics`** export for Lock Screen & Apple Watch).
 - **v3.19.0 (Release — `main`)** — **Mobile Navigation Rescue** (sticky top-left `‹ Back` on every off-bar view, sticky `×` close button + `Escape` on every sheet, safe Transaction Edit/Delete sheet), **`getPref` crash fix** in Dev Mode, **complete Focus Presets** (`Everyday (No Workouts)`, `Essentials (No Vault Lock)`, `Running & Disc Golf`, plus all classics/hybrids), cleaner `Import Spark` Today card, and clean theme switching (clears stale custom color overrides).
 - **v3.18.0 (Release — `main`)** — **Master Feature Switches** (revamped `Settings → General & Hub` — hide optional features completely while keeping data safe), **Household Owner Assignment** (including `Jobs`, customizable modules, live owner dropdowns in Job/Account/Transaction modals), **Linked Accounts** moved into `Household & Joint`, and **non-blocking version/schema mismatch warnings**.
 - **v3.17.0 (Release — `main`)** — **Prominent Mobile Daily Check-In** on `Today`, configurable **Spark Reminder** in `My Day`/`Today` (auto-hidden when Spark is disabled), optional **Local Email Storage Cache** (Schema `v25` `mail_cache`, OFF by default), and full route/settings/table overlap audit.

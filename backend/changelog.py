@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "3.20.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v3.20.0 — Custom Check-In Schedules, Smart Sleep Labels & Mobile/iOS Notifications",
+        "highlights": [
+            "Added customizable Check-In scheduling on Desktop & Mobile (Morning, Midday / Lunch, Evening, Split Morning+Evening, Custom) with separate reminder times (checkin_morning_time, checkin_midday_time, checkin_reminder_time) and custom field toggles (checkin_fields).",
+            "Added smart Sleep labeling: when checking in during the afternoon/evening without sleep entered earlier, it explicitly asks for 'Sleep — last night (hrs)' with a calm hint.",
+            "Added Mobile & iOS Notifications settings (More → Settings → Check-In & Notifications): Notification API / Service Worker alerts + Test Alert button, individual toggles (Check-In, Meds, Reminders, Bills), honest iOS Home Screen PWA behavior note, and 1-tap Export iPhone Alarms (.ics) with recurring VALARM calendar alerts for reliable Lock Screen & Apple Watch notifications even when the app is closed.",
+        ],
+    },
+    {
         "version": "3.19.0",
         "date": "2026-12-23",
         "channel": "release",

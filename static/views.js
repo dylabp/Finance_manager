@@ -4239,7 +4239,25 @@ window.PulseViews = (function () {
                 </select>
               </div>
               <div class="form-field">
-                <label>Daily Check-In Reminder Time</label>
+                <label>Daily Check-In Schedule</label>
+                <select name="checkin_schedule">
+                  <option value="morning" ${settings.checkin_schedule === "morning" ? "selected" : ""}>Morning (asks sleep right away)</option>
+                  <option value="midday" ${settings.checkin_schedule === "midday" ? "selected" : ""}>Midday / Lunch</option>
+                  <option value="evening" ${(!settings.checkin_schedule || settings.checkin_schedule === "evening") ? "selected" : ""}>Evening (sleep = night before)</option>
+                  <option value="split" ${settings.checkin_schedule === "split" ? "selected" : ""}>Split (Morning + Evening)</option>
+                  <option value="custom" ${settings.checkin_schedule === "custom" ? "selected" : ""}>Custom Time</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label>Morning Check-In Time</label>
+                <input type="time" name="checkin_morning_time" value="${esc(settings.checkin_morning_time || "08:30")}" />
+              </div>
+              <div class="form-field">
+                <label>Midday / Lunch Check-In Time</label>
+                <input type="time" name="checkin_midday_time" value="${esc(settings.checkin_midday_time || "12:30")}" />
+              </div>
+              <div class="form-field">
+                <label>Evening / Main Check-In Reminder</label>
                 <input type="time" name="checkin_reminder_time" value="${esc(settings.checkin_reminder_time || "20:00")}" />
               </div>
               <div class="form-field">
@@ -9071,7 +9089,7 @@ window.PulseViews = (function () {
           <div><div class="card-title">3. Wellness, Habits &amp; Evening Reflection</div><div class="card-subtitle">Goals: ${g.water_oz} oz water • ${Number(g.steps).toLocaleString()} steps • ${g.sleep_hrs}h sleep</div></div>
         </div>
         <form id="checkin-save-form" class="form-grid">
-          <div class="form-field"><label>Sleep (hrs)</label><input type="number" step="0.25" name="sleep_hours" value="${w.sleep_hours ?? ""}" placeholder="${g.sleep_hrs}" /></div>
+          <div class="form-field"><label>${(new Date().getHours() >= 12 && (w.sleep_hours == null || w.sleep_hours === "")) ? "Sleep — last night (hrs)" : "Sleep (hrs)"}</label><input type="number" step="0.25" name="sleep_hours" value="${w.sleep_hours ?? ""}" placeholder="${g.sleep_hrs}" /></div>
           <div class="form-field"><label>Water (oz)</label><input type="number" name="water_oz" value="${w.water_oz ?? ""}" placeholder="${g.water_oz}" /></div>
           <div class="form-field"><label>Steps</label><input type="number" name="steps" value="${w.steps ?? ""}" placeholder="${g.steps}" /></div>
           <div class="form-field"><label>Weight (lbs, optional)</label><input type="number" step="0.1" name="weight_lbs" value="${w.weight_lbs ?? ""}" /></div>

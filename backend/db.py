@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "3.19.0"
+APP_VERSION = "3.20.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -63,7 +63,11 @@ DEFAULT_SETTINGS = {
     "credit_target_score": "750",
     "credit_util_target_pct": "10",
     "credit_checkin_days": "30",
+    "checkin_schedule": "evening",
+    "checkin_morning_time": "08:30",
+    "checkin_midday_time": "12:30",
     "checkin_reminder_time": "20:00",
+    "checkin_fields": "sleep,water,steps,weight,mood,energy,shift,reflection",
     "checkin_water_goal_oz": "80",
     "checkin_steps_goal": "8000",
     "checkin_sleep_goal_hrs": "7.5",
