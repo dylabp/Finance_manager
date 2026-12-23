@@ -9,11 +9,13 @@
 (function () {
   "use strict";
 
-  const PWA_VERSION = "3.0.0";
+  const PWA_VERSION = "3.3.0";
   const Store = window.LifeLedgerPWAStore;
   const Crypto = window.PulseSyncCrypto;
   const VaultCrypto = window.PulseVaultCrypto;
   const Importers = window.LifeLedgerMobileImporters;
+  const Starter = window.LifeLedgerMobileStarter;
+  const Analytics = window.LifeLedgerMobileAnalytics;
 
   const THEMES = [
     ["robinhood", "Robinhood Dark", "#00c805"],
@@ -189,6 +191,8 @@
     pendingQueue: [],
     offlineCacheReady: false,
     storageInfo: null,
+    meUsage: null,
+    cacheStats: null,
     dataSearch: "",
     shopListId: 0,
     devUnlocked: false,
@@ -200,7 +204,7 @@
   };
 
   function ensureValidTab() {
-    if (state.tab === "data" || state.tab === "shopping") return;
+    if (state.tab === "data" || state.tab === "shopping" || state.tab === "analytics") return;
     const preset = FOCUS_PRESETS[state.focus] || FOCUS_PRESETS.all;
     if (!preset.tabs.some(([k]) => k === state.tab)) {
       state.tab = preset.tabs[0][0];
@@ -439,6 +443,20 @@
 
   async function fetchDevices() {
     try { state.devices = (await api("/sync/v1/devices")).devices || []; } catch {}
+  }
+
+  async function loadAnalyticsUsage() {
+    await checkOfflineReadiness();
+    if (Analytics && Analytics.computeCacheStats) {
+      try { state.cacheStats = await Analytics.computeCacheStats(); } catch {}
+    }
+    if (state.auth && state.auth.token && navigator.onLine) {
+      try {
+        const me = await api("/sync/v1/me");
+        state.meUsage = me && me.user ? me.user : me;
+      } catch {}
+    }
+    if (state.screen === "app" && state.tab === "analytics") render();
   }
 
   async function pullLatestFromServer({ force = false, silent = false } = {}) {
@@ -1366,8 +1384,49 @@
     for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
     return btoa(s);
   }
+  const BIO_SCOPES = [
+    ["whole_app", "Entire App (on launch & reopen)"],
+    ["vault", "Safe & Vault / Passwords"],
+    ["money", "Money, Accounts & Bills tabs"],
+    ["analytics", "Analytics & Storage Usage tab"],
+    ["exports", "Export JSON Backup"],
+    ["security", "Force Pull / Forget Device"],
+  ];
+  const BIO_DEFAULT_SCOPES = { whole_app: true, vault: true, money: false, analytics: false, exports: false, security: false };
+  const _bioPassedAt = {}; // scope -> epoch ms
+
+  function getBioScopes() {
+    const saved = readJsonPref("bio_scopes", null);
+    if (!saved || typeof saved !== "object") return { ...BIO_DEFAULT_SCOPES };
+    const out = {};
+    BIO_SCOPES.forEach(([k]) => { out[k] = Boolean(saved[k]); });
+    return out;
+  }
+  function getBioTimeoutSecs() {
+    const v = Number(readPref("bio_timeout_s", "60"));
+    return Number.isFinite(v) && v >= 0 ? v : 60;
+  }
   function hasBioEnabled() {
     return Boolean(readPref("bio_cred_id", ""));
+  }
+  function hasBioScope(scope) {
+    if (!hasBioEnabled()) return false;
+    return Boolean(getBioScopes()[scope]);
+  }
+  async function requireBioScope(scope, label, onSuccess) {
+    if (!hasBioScope(scope)) { onSuccess(); return; }
+    const ttlMs = getBioTimeoutSecs() * 1000;
+    if (ttlMs > 0 && _bioPassedAt[scope] && (Date.now() - _bioPassedAt[scope]) < ttlMs) {
+      onSuccess();
+      return;
+    }
+    const ok = await verifyBiometricLock();
+    if (ok) {
+      _bioPassedAt[scope] = Date.now();
+      onSuccess();
+    } else {
+      toast(`Face ID / Touch ID required to access ${label}.`, true);
+    }
   }
   async function isBioAvailable() {
     try {
@@ -1455,11 +1514,42 @@
     const cfg = cfgs[0] || null;
     if (!cfg || !cfg.kdf_salt) {
       openSheet(`
-        <h3>🔐 Safe &amp; Vault / Passwords</h3>
-        <div class="m-banner">No encrypted Vault is synced yet. Set up <strong>Safe &amp; Vault</strong> in LifeLedger first (uses its own separate passphrase), then sync!</div>
-        <button type="button" class="m-btn sm" id="mv-close-empty">Close</button>
+        <h3>🔐 Set Up Safe &amp; Vault on Phone</h3>
+        <div class="m-muted" style="font-size:12.5px">No PC app needed! Create your separate <strong>Vault passphrase</strong> (AES-256-GCM • PBKDF2-SHA256) to encrypt passwords, warranties &amp; private docs right on this phone. It is synced strictly encrypted.</div>
+        <div class="m-banner warn" style="font-size:11.5px">Use a strong passphrase you will remember (10+ characters recommended). We cannot recover a forgotten Vault passphrase.</div>
+        <div id="mv-setup-err" class="m-banner err hidden"></div>
+        <form id="mv-setup-form" style="display:flex;flex-direction:column;gap:9px">
+          <div class="m-field"><label>Vault Master Passphrase (or 6+ digit PIN)</label><input class="m-input" type="password" name="secret" required minlength="4" autocomplete="new-password" placeholder="At least 10 chars recommended" /></div>
+          <div class="m-field"><label>Confirm Passphrase</label><input class="m-input" type="password" name="confirm" required minlength="4" autocomplete="new-password" placeholder="Repeat passphrase" /></div>
+          <div class="m-field"><label>Hint (optional — stored unencrypted inside synced vault config)</label><input class="m-input" name="hint" placeholder="Optional memory hint" /></div>
+          <div class="m-btn-row">
+            <button type="button" class="m-btn" id="mv-close-empty">Cancel</button>
+            <button type="submit" class="m-btn primary" id="mv-setup-btn">Create Vault</button>
+          </div>
+        </form>
       `);
       document.getElementById("mv-close-empty").onclick = closeSheet;
+      document.getElementById("mv-setup-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const errBox = document.getElementById("mv-setup-err");
+        const s1 = e.target.secret.value;
+        const s2 = e.target.confirm.value;
+        const hint = e.target.hint.value.trim();
+        if (s1 !== s2) { errBox.textContent = "Passphrases do not match."; errBox.classList.remove("hidden"); return; }
+        const btn = document.getElementById("mv-setup-btn");
+        btn.disabled = true; btn.textContent = "Creating…";
+        try {
+          const newCfg = await VaultCrypto.setup(s1, { hint });
+          const cfgArr = ensureTable("vault_config");
+          cfgArr.splice(0, cfgArr.length, { id: 1, ...newCfg, created_at: new Date().toISOString() });
+          await commitLocalEdit("Safe & Vault created on phone 🔐");
+          openVaultSheet(initialScope);
+        } catch (err) {
+          errBox.textContent = (err && err.message) || "Could not create Vault.";
+          errBox.classList.remove("hidden");
+          btn.disabled = false; btn.textContent = "Create Vault";
+        }
+      };
       return;
     }
 
@@ -1977,9 +2067,76 @@
     `;
   }
 
+  function openFirstRunWizard() {
+    if (!Starter) { toast("Setup module failed to load — reload app.", true); return; }
+    openSheet(`
+      <h3>🚀 Start Fresh on Your Phone</h3>
+      <div class="m-muted" style="font-size:12px">No PC or desktop setup needed — choose a starter preset below. Everything encrypts locally with AES-256-GCM and syncs to your server.</div>
+      <form id="m-setup-form" style="display:flex;flex-direction:column;gap:10px">
+        <div class="m-field"><label>Your Name</label><input class="m-input" name="userName" value="${esc((state.auth && state.auth.username) || "You")}" required /></div>
+        <div class="m-field"><label>Starter Preset</label>
+          <select class="m-select" name="preset">
+            <option value="all">✦ All-Around Hub (Checking + Groceries + Daily Reset)</option>
+            <option value="finance">💰 Finance Starter (Checking + Categories + Rules)</option>
+            <option value="disc_golf">🥏 Disc Golf Tracker</option>
+            <option value="running">🏃 Running Log</option>
+            <option value="health">♥ Health &amp; Routines</option>
+            <option value="clean">🧱 Clean Slate (Blank, minimal)</option>
+          </select>
+        </div>
+        <div class="m-grid-2">
+          <div class="m-field"><label>Starting Checking ($)</label><input class="m-input" type="number" step="0.01" inputmode="decimal" name="startingBalance" placeholder="0.00" /></div>
+          <div class="m-field"><label>Categories &amp; Rules</label>
+            <select class="m-select" name="categoryTier">
+              <option value="basic">Basic (14 cats)</option>
+              <option value="advanced">Advanced (25 cats)</option>
+              <option value="none">Clean Slate (0)</option>
+            </select>
+          </div>
+        </div>
+        <label class="m-toggle-row"><input type="checkbox" class="m-row-check" name="simpleShopping" /><span>Use simple checklist-only Shopping List (no prices)</span></label>
+        <div class="m-btn-row">
+          <button type="button" class="m-btn" id="msw-cancel">Cancel</button>
+          <button type="submit" class="m-btn primary">Create &amp; Sync</button>
+        </div>
+      </form>
+    `);
+    document.getElementById("msw-cancel").onclick = closeSheet;
+    document.getElementById("m-setup-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const preset = f.preset.value;
+      const simpleShop = Boolean(f.simpleShopping.checked);
+      state.snapshot = Starter.buildStarterSnapshot({
+        userName: f.userName.value.trim(),
+        preset,
+        startingBalance: f.startingBalance.value || 0,
+        categoryTier: f.categoryTier.value,
+        simpleShopping: simpleShop,
+      });
+      if (simpleShop) savePref("shop_simple", "1");
+      if (FOCUS_PRESETS[preset]) { state.focus = preset; savePref("focus", preset); }
+      ensureValidTab();
+      closeSheet();
+      await commitLocalEdit("LifeLedger initialized! 🎉");
+    };
+  }
+
   function renderTodayTab() {
     if (!state.snapshot) {
-      return `<div class="m-card" style="text-align:center;padding:26px 18px"><div style="font-size:38px">☁️</div><div style="font-size:17px;font-weight:800">No Synced Snapshot Yet</div><div class="m-sec" style="font-size:13px">Push from desktop LifeLedger, or tap + to start creating right on your iPhone!</div><button type="button" class="m-btn primary" id="btn-empty-sync">↻ Pull Latest Snapshot</button></div>`;
+      return `
+        <div class="m-card m-card-hero" style="text-align:center;padding:24px 16px;gap:12px">
+          <div style="font-size:40px">✦</div>
+          <div style="font-size:20px;font-weight:800">Welcome to LifeLedger</div>
+          <div class="m-sec" style="font-size:13px">Start right here on your phone — no PC app required! Pick a setup option below, or pull an existing sync.</div>
+          <button type="button" class="m-btn primary" id="btn-empty-wizard">🚀 Start Fresh Setup Wizard</button>
+          <button type="button" class="m-btn" id="btn-empty-sample">🧪 Load Sample Data (Explore)</button>
+          <div class="m-grid-2">
+            <button type="button" class="m-btn sm" data-open-imp="json">📦 Import Backup</button>
+            <button type="button" class="m-btn sm" id="btn-empty-sync">↻ Pull Sync</button>
+          </div>
+        </div>
+      `;
     }
     const net = computeNetSummary();
     const fin = computeFinanceStats30d();
@@ -2013,6 +2170,7 @@
           <div class="m-hstat"><div class="m-hstat-lbl">Savings Rate</div><div class="m-hstat-val">${fin.savingsRate}%</div></div>
           <div class="m-hstat"><div class="m-hstat-lbl">Routines Today</div><div class="m-hstat-val">${rPct}%</div></div>
         </div>
+        <button type="button" class="m-btn sm" id="btn-today-analytics" style="width:100%">📊 Open Full Analytics &amp; Storage Usage →</button>
       ` : ""}
 
       ${routines.length ? `
@@ -2058,7 +2216,7 @@
     ];
     return `
       <div class="m-card m-card-hero">
-        <div class="m-card-title"><span>Net Worth</span><div style="display:flex;gap:6px"><button type="button" class="m-pill neutral" style="border:none;cursor:pointer" data-open-imp="bank">⇪ Import</button><button type="button" class="m-pill green" style="border:none;cursor:pointer" id="btn-money-add-tx">+ Transaction</button></div></div>
+        <div class="m-card-title"><span>Net Worth</span><div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="m-pill neutral" style="border:none;cursor:pointer" id="btn-money-add-acc">+ Account</button><button type="button" class="m-pill neutral" style="border:none;cursor:pointer" data-open-imp="bank">⇪ Import</button><button type="button" class="m-pill green" style="border:none;cursor:pointer" id="btn-money-add-tx">+ Tx</button></div></div>
         <div class="m-hero-val">${money(net.netWorth)}</div>
         <div class="m-kpi-row">
           <div class="m-kpi"><div class="m-kpi-lbl">Cash</div><div class="m-kpi-val m-pos">${money(net.cash)}</div></div>
@@ -2107,8 +2265,8 @@
         <div class="m-muted" style="font-size:12px">${subs.filter((s) => (s.status || "active") === "active").length} active recurring items</div>
       </div>
       <div class="m-card">
-        <div class="m-card-title"><span>All Subscriptions &amp; Bills</span></div>
-        ${subs.length ? subs.map((s) => `<div class="m-row"><div class="m-row-main"><div class="m-row-title">${esc(s.name)}</div><div class="m-row-sub">Due ${esc(s.next_due_date || "—")} • ${esc(s.frequency || "monthly")}</div></div><strong class="m-num m-neg">${money(s.amount)}</strong></div>`).join("") : `<div class="m-muted" style="font-size:13px">No subscriptions synced yet.</div>`}
+        <div class="m-card-title"><span>All Subscriptions &amp; Bills</span><button type="button" class="m-btn sm" style="min-height:28px;padding:2px 9px;font-size:11.5px" id="btn-sub-add">+ Sub</button></div>
+        ${subs.length ? subs.map((s) => `<div class="m-row"><div class="m-row-main"><div class="m-row-title">${esc(s.name)}</div><div class="m-row-sub">Due ${esc(s.next_due_date || "—")} • ${esc(s.frequency || s.billing_cycle || "monthly")}</div></div><strong class="m-num m-neg">${money(s.amount)}</strong></div>`).join("") : `<div class="m-muted" style="font-size:13px">No subscriptions yet — tap + Sub to add one.</div>`}
       </div>
     `;
   }
@@ -2117,11 +2275,11 @@
     const goals = tbl("goals");
     return `
       <div class="m-card">
-        <div class="m-card-title"><span>◎ Savings Goals</span><span class="m-pill green">${goals.length}</span></div>
+        <div class="m-card-title"><span>◎ Savings Goals</span><div style="display:flex;gap:6px;align-items:center"><span class="m-pill green">${goals.length}</span><button type="button" class="m-btn sm" style="min-height:28px;padding:2px 9px;font-size:11.5px" id="btn-goal-add">+ Goal</button></div></div>
         ${goals.length ? goals.map((g) => {
           const p = g.target_amount > 0 ? Math.min(100, Math.round((Number(g.current_amount || 0) / Number(g.target_amount)) * 100)) : 0;
           return `<div class="m-row" style="flex-direction:column;align-items:stretch;gap:6px"><div style="display:flex;justify-content:space-between"><strong>${esc(g.icon || "◎")} ${esc(g.name)}</strong><span class="m-num m-sec">${money(g.current_amount)} / ${money(g.target_amount)} (${p}%)</span></div><div class="m-progress"><span style="width:${p}%"></span></div></div>`;
-        }).join("") : `<div class="m-muted" style="font-size:13px">No goals synced yet.</div>`}
+        }).join("") : `<div class="m-muted" style="font-size:13px">No goals yet — tap + Goal to create one.</div>`}
       </div>
     `;
   }
@@ -2409,7 +2567,7 @@
     const sparkMi = tbl("spark_entries").reduce((a, w) => a + Number(w.mileage || 0), 0);
     return `
       <div class="m-card m-card-hero">
-        <div class="m-card-title"><span>🗂 All Categories Explorer</span><span class="m-pill green">${totalRows} rows</span></div>
+        <div class="m-card-title"><span>🗂 All Categories Explorer</span><div style="display:flex;gap:6px"><button type="button" class="m-pill blue" style="border:none;cursor:pointer" id="btn-all-open-analytics">📊 Analytics</button><span class="m-pill green">${totalRows} rows</span></div></div>
         <div class="m-kpi-grid-3">
           <div class="m-kpi-mini"><span>Net Worth</span><strong class="${net.netWorth >= 0 ? "m-pos" : "m-neg"}">${money(net.netWorth)}</strong></div>
           <div class="m-kpi-mini"><span>30d Spend</span><strong class="m-neg">${money(fin.exp)}</strong></div>
@@ -2568,6 +2726,7 @@
     return lists;
   }
   function renderShoppingTab() {
+    const simpleShop = isSimple() || readPref("shop_simple", "0") === "1";
     const lists = tbl("shopping_lists").length ? tbl("shopping_lists") : [{ id: 1, name: "Groceries", icon: "🛒", store: "Walmart" }];
     const active = lists.find((l) => Number(l.id) === Number(state.shopListId)) || lists[0];
     const items = tbl("shopping_items").filter((it) => Number(it.list_id) === Number(active.id));
@@ -2585,19 +2744,20 @@
           <input type="checkbox" class="m-row-check" data-ms-tog="${esc(it.id)}" ${it.is_checked ? "checked" : ""} />
           <div class="m-row-main" style="${it.is_checked ? "text-decoration:line-through;opacity:0.55" : ""}">
             <div class="m-row-title">${esc(it.name)}</div>
-            ${qtyTxt || it.store ? `<div class="m-row-sub">${[qtyTxt, it.store].filter(Boolean).map(esc).join(" • ")}</div>` : ""}
+            ${!simpleShop && (qtyTxt || it.store) ? `<div class="m-row-sub">${[qtyTxt, it.store].filter(Boolean).map(esc).join(" • ")}</div>` : (qtyTxt ? `<div class="m-row-sub">${esc(qtyTxt)}</div>` : "")}
           </div>
-          ${val > 0 ? `<strong class="m-num" style="font-size:12.5px">${money(val)}</strong>` : ""}
+          ${!simpleShop && val > 0 ? `<strong class="m-num" style="font-size:12.5px">${money(val)}</strong>` : ""}
           <button type="button" class="m-btn danger sm" style="min-height:28px;padding:2px 8px;font-size:11px" data-ms-del="${esc(it.id)}">✕</button>
         </div>`;
     };
     return `
       <div class="m-card m-card-hero">
         <div class="m-card-title"><span>${esc(active.icon || "🛒")} ${esc(active.name)}</span><span class="m-pill green">${openIts.length} open</span></div>
+        ${!simpleShop ? `
         <div class="m-kpi-row">
           <div class="m-kpi"><div class="m-kpi-lbl">Est. Cart</div><div class="m-kpi-val">${money(estOpen)}</div></div>
           <div class="m-kpi"><div class="m-kpi-lbl">Checked</div><div class="m-kpi-val m-pos">${money(estChk)}</div></div>
-        </div>
+        </div>` : ""}
         <div class="m-chip-row">
           ${lists.map((l) => `<button type="button" class="m-chip ${Number(l.id) === Number(active.id) ? "active" : ""}" data-ms-list="${esc(l.id)}">${esc(l.icon || "🛒")} ${esc(l.name)}</button>`).join("")}
           <button type="button" class="m-chip" id="btn-ms-new-list">+ List</button>
@@ -2606,7 +2766,8 @@
           <input class="m-input" id="m-shop-inp" placeholder='Add item (e.g. "2 gal Milk")…' required style="flex:1" />
           <button type="submit" class="m-btn primary sm">+</button>
         </form>
-        ${chkIts.length ? `<div class="m-btn-row"><button type="button" class="m-btn primary sm" id="btn-ms-checkout">💳 Log → Expense</button><button type="button" class="m-btn sm" id="btn-ms-clear">Clear Checked</button></div>` : ""}
+        ${!isSimple() ? `<label class="m-toggle-row" style="font-size:12px"><input type="checkbox" class="m-row-check" id="chk-ms-simple" ${simpleShop ? "checked" : ""} /><span>Simple checklist only (hide prices)</span></label>` : ""}
+        ${chkIts.length ? `<div class="m-btn-row">${!simpleShop ? `<button type="button" class="m-btn primary sm" id="btn-ms-checkout">💳 Log → Expense</button>` : ""}<button type="button" class="m-btn sm" id="btn-ms-clear">Clear Checked</button></div>` : ""}
       </div>
       ${Object.keys(byAisle).sort().map((aisle) => `
         <div class="m-card">
@@ -2671,6 +2832,21 @@
     const usageMb = state.storageInfo && state.storageInfo.usage ? (state.storageInfo.usage / 1048576).toFixed(2) + " MB" : "—";
     const srvUrl = `${window.location.origin}/sync/v1/health`;
     return `
+      <div class="m-card">
+        <div class="m-card-title"><span>🚀 Setup, Sample Data &amp; Start Fresh</span>${Starter && Starter.hasSampleData(state.snapshot) ? `<span class="m-pill amber">Sample Active</span>` : ""}</div>
+        <div class="m-row-sub">Use LifeLedger completely standalone on your phone — load demo data to explore or start fresh with presets anytime.</div>
+        <div class="m-grid-2">
+          <button type="button" class="m-btn sm" id="btn-more-wizard">🚀 Start Fresh</button>
+          <button type="button" class="m-btn sm" id="btn-more-sample">🧪 Load Sample</button>
+        </div>
+        ${Starter && Starter.hasSampleData(state.snapshot) ? `<button type="button" class="m-btn danger sm" id="btn-more-clear-sample">🗑 Remove Sample Data</button>` : ""}
+      </div>
+
+      <div class="m-card">
+        <div class="m-card-title"><span>📊 Analytics &amp; Storage Usage</span><button type="button" class="m-pill green" style="border:none;cursor:pointer" id="btn-open-analytics">Open →</button></div>
+        <div class="m-row-sub">Cash flow charts, spending breakdown, running/disc golf trends, habit adherence, plus live phone &amp; server storage quota usage.</div>
+      </div>
+
       <div class="m-card">
         <div class="m-card-title"><span>🗂 Full Data Explorer</span><button type="button" class="m-pill green" style="border:none;cursor:pointer" id="btn-open-all-data">Open All →</button></div>
         <div class="m-row-sub">Browse every synced LifeLedger category with live KPIs (401k, Investing, School, Vehicles, Paystubs, Spark, Planner, Health, Disc Golf, Vault metadata &amp; more).</div>
@@ -2766,9 +2942,20 @@
       </div>
 
       <div class="m-card">
-        <div class="m-card-title"><span>🧬 Face ID / Touch ID Lock</span></div>
-        <label class="m-toggle-row"><input type="checkbox" class="m-row-check" id="chk-bio-lock" ${hasBioEnabled() ? "checked" : ""} /><span>Require Face ID / Touch ID when reopening app</span></label>
-        <div class="m-row-sub" style="font-size:11.5px">Uses WebAuthn platform biometrics on iPhone Safari/PWA; falls back to passphrase lock if unavailable.</div>
+        <div class="m-card-title"><span>🧬 Face ID / Touch ID Lock</span>${hasBioEnabled() ? `<span class="m-pill green">Active</span>` : `<span class="m-pill neutral">Off</span>`}</div>
+        <label class="m-toggle-row"><input type="checkbox" class="m-row-check" id="chk-bio-lock" ${hasBioEnabled() ? "checked" : ""} /><span>Enable Face ID / Touch ID protection</span></label>
+        ${hasBioEnabled() ? `
+          <div class="m-an-subhdr" style="margin-top:4px">Choose What Requires Biometrics</div>
+          ${BIO_SCOPES.map(([k, lbl]) => `
+            <label class="m-toggle-row"><input type="checkbox" class="m-row-check" data-bio-scope="${k}" ${getBioScopes()[k] ? "checked" : ""} /><span>${esc(lbl)}</span></label>
+          `).join("")}
+          <div class="m-field" style="margin-top:4px"><label>Re-lock Timeout</label>
+            <div class="m-seg-row">
+              ${[["0", "Always"], ["60", "1 min"], ["300", "5 min"], ["900", "15 min"]].map(([v, lbl]) => `<button type="button" class="${String(getBioTimeoutSecs()) === v ? "active" : ""}" data-bio-ttl="${v}">${lbl}</button>`).join("")}
+            </div>
+          </div>
+        ` : ""}
+        <div class="m-row-sub" style="font-size:11.5px">Protect the entire app OR only selected features. Uses WebAuthn platform biometrics on iPhone Safari/PWA.</div>
       </div>
 
       <div class="m-card">
@@ -2796,6 +2983,119 @@
         <div class="m-sec"><strong>IMAP Mail:</strong> PC/Linux app only (zero-storage live RAM client).</div>
       </div>
     `;
+  }
+
+  function openAddAccountSheet() {
+    openSheet(`
+      <h3>+ Add Account</h3>
+      <form id="m-acc-form" style="display:flex;flex-direction:column;gap:9px">
+        <div class="m-field"><label>Account Name</label><input class="m-input" name="name" required placeholder="e.g. Main Checking" /></div>
+        <div class="m-grid-2">
+          <div class="m-field"><label>Type</label>
+            <select class="m-select" name="type">
+              <option value="checking">Checking</option>
+              <option value="savings">Savings</option>
+              <option value="cash">Cash</option>
+              <option value="credit_card">Credit Card</option>
+              <option value="roth_ira">Roth IRA</option>
+              <option value="brokerage">Brokerage</option>
+              <option value="401k">401(k)</option>
+              <option value="loan">Loan / Debt</option>
+            </select>
+          </div>
+          <div class="m-field"><label>Starting Balance</label><input class="m-input" type="number" step="0.01" name="balance" value="0" /></div>
+        </div>
+        <div class="m-btn-row"><button type="button" class="m-btn" id="m-acc-cancel">Cancel</button><button type="submit" class="m-btn primary">Save Account</button></div>
+      </form>
+    `);
+    document.getElementById("m-acc-cancel").onclick = closeSheet;
+    document.getElementById("m-acc-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const arr = ensureTable("accounts");
+      arr.push({ id: nextId(arr), name: f.name.value.trim(), type: f.type.value, balance: Math.round(Number(f.balance.value || 0) * 100) / 100, is_demo: 0 });
+      closeSheet();
+      await commitLocalEdit("Account added 🏦");
+    };
+  }
+
+  function openAddGoalSheet() {
+    openSheet(`
+      <h3>+ Add Savings Goal</h3>
+      <form id="m-goal-form" style="display:flex;flex-direction:column;gap:9px">
+        <div class="m-field"><label>Goal Name</label><input class="m-input" name="name" required placeholder="e.g. Emergency Fund" /></div>
+        <div class="m-grid-2">
+          <div class="m-field"><label>Target ($)</label><input class="m-input" type="number" step="0.01" min="0" name="target_amount" required placeholder="1000" /></div>
+          <div class="m-field"><label>Saved So Far ($)</label><input class="m-input" type="number" step="0.01" min="0" name="current_amount" value="0" /></div>
+        </div>
+        <div class="m-field"><label>Target Date (optional)</label><input class="m-input" type="date" name="target_date" /></div>
+        <div class="m-btn-row"><button type="button" class="m-btn" id="m-goal-cancel">Cancel</button><button type="submit" class="m-btn primary">Save Goal</button></div>
+      </form>
+    `);
+    document.getElementById("m-goal-cancel").onclick = closeSheet;
+    document.getElementById("m-goal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const arr = ensureTable("goals");
+      arr.push({ id: nextId(arr), name: f.name.value.trim(), icon: "◎", target_amount: Math.max(0, Number(f.target_amount.value || 0)), current_amount: Math.max(0, Number(f.current_amount.value || 0)), target_date: f.target_date.value || "", is_demo: 0 });
+      closeSheet();
+      await commitLocalEdit("Goal created ◎");
+    };
+  }
+
+  function openAddSubSheet() {
+    openSheet(`
+      <h3>+ Add Subscription / Bill</h3>
+      <form id="m-sub-form" style="display:flex;flex-direction:column;gap:9px">
+        <div class="m-field"><label>Name</label><input class="m-input" name="name" required placeholder="e.g. Spotify, Internet" /></div>
+        <div class="m-grid-2">
+          <div class="m-field"><label>Amount ($)</label><input class="m-input" type="number" step="0.01" min="0" name="amount" required placeholder="14.99" /></div>
+          <div class="m-field"><label>Cycle</label>
+            <select class="m-select" name="frequency">
+              <option value="monthly">Monthly</option>
+              <option value="weekly">Weekly</option>
+              <option value="biweekly">Biweekly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="annual">Yearly</option>
+            </select>
+          </div>
+        </div>
+        <div class="m-field"><label>Next Due Date</label><input class="m-input" type="date" name="next_due_date" value="${todayISO()}" /></div>
+        <div class="m-btn-row"><button type="button" class="m-btn" id="m-sub-cancel">Cancel</button><button type="submit" class="m-btn primary">Save Sub</button></div>
+      </form>
+    `);
+    document.getElementById("m-sub-cancel").onclick = closeSheet;
+    document.getElementById("m-sub-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const arr = ensureTable("subscriptions");
+      const freq = f.frequency.value;
+      arr.push({ id: nextId(arr), name: f.name.value.trim(), amount: Math.max(0, Number(f.amount.value || 0)), frequency: freq, billing_cycle: freq, next_due_date: f.next_due_date.value || todayISO(), status: "active", active: 1, is_demo: 0 });
+      closeSheet();
+      await commitLocalEdit("Subscription added ↻");
+    };
+  }
+
+  function renderAnalyticsTab() {
+    if (!Analytics) return `<div class="m-card"><div class="m-muted">Analytics module missing — reload app.</div></div>`;
+    return Analytics.render({
+      snapshot: state.snapshot,
+      localRev: state.localRev,
+      dirty: state.dirty,
+      pendingQueue: state.pendingQueue,
+      connState: state.connState,
+      heartbeatMs: state.heartbeatMs,
+      offlineCacheReady: state.offlineCacheReady,
+      storageInfo: state.storageInfo,
+      meUsage: state.meUsage,
+      cacheStats: state.cacheStats,
+      hasSample: Boolean(Starter && Starter.hasSampleData(state.snapshot)),
+      esc,
+      money,
+      fmtPace,
+      computeNetSummary,
+      computeFinanceStats30d,
+    });
   }
 
   function renderNav() {
@@ -2832,6 +3132,7 @@
       const t = state.tab;
       const body = t === "money" ? renderMoneyTab()
         : t === "data" ? renderAllDataTab()
+        : t === "analytics" ? renderAnalyticsTab()
         : t === "shopping" ? renderShoppingTab()
         : t === "bills" ? renderBillsTab()
         : t === "goals" ? renderGoalsTab()
@@ -2929,7 +3230,15 @@
 
   function bindAppEvents() {
     document.querySelectorAll("[data-m-tab]").forEach((b) => {
-      b.onclick = () => { state.tab = b.dataset.mTab; render(); if (state.tab === "more") fetchDevices().then(render); };
+      b.onclick = () => {
+        const nextTab = b.dataset.mTab;
+        const go = () => { state.tab = nextTab; render(); if (state.tab === "more") fetchDevices().then(render); };
+        if (nextTab === "money" || nextTab === "bills" || nextTab === "goals") {
+          requireBioScope("money", "Money & Bills", go);
+        } else {
+          go();
+        }
+      };
     });
     const modeChip = document.getElementById("btn-mode-chip");
     if (modeChip) modeChip.onclick = openModeFocusSheet;
@@ -2941,6 +3250,27 @@
     if (bannerRetry) bannerRetry.onclick = async () => { await fetchHealth(); if (state.connState === "online") await syncNow(); render(); };
     const openAllData = document.getElementById("btn-open-all-data");
     if (openAllData) openAllData.onclick = () => { state.tab = "data"; render(); };
+    const goAnalytics = () => requireBioScope("analytics", "Analytics & Storage", () => { state.tab = "analytics"; render(); loadAnalyticsUsage(); });
+    ["btn-open-analytics", "btn-all-open-analytics", "btn-today-analytics"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.onclick = goAnalytics;
+    });
+    const anRef = document.getElementById("btn-an-refresh");
+    if (anRef) anRef.onclick = async () => { await fetchHealth(); await loadAnalyticsUsage(); toast("Stats refreshed ✓"); };
+    const anExp = document.getElementById("btn-an-export");
+    if (anExp) anExp.onclick = () => requireBioScope("exports", "JSON Export", exportDecryptedBackup);
+    const anClr = document.getElementById("btn-an-clear-sample");
+    if (anClr) anClr.onclick = async () => {
+      if (!Starter || !confirm("Remove all sample demo items? Your own real items will stay untouched.")) return;
+      const cnt = Starter.clearSampleData(state.snapshot);
+      await commitLocalEdit(`Removed ${cnt} sample item(s) ✓`);
+    };
+    const mAddAcc = document.getElementById("btn-money-add-acc");
+    if (mAddAcc) mAddAcc.onclick = openAddAccountSheet;
+    const mAddGoal = document.getElementById("btn-goal-add");
+    if (mAddGoal) mAddGoal.onclick = openAddGoalSheet;
+    const mAddSub = document.getElementById("btn-sub-add");
+    if (mAddSub) mAddSub.onclick = openAddSubSheet;
     // Mobile Shopping List bindings
     document.querySelectorAll("[data-ms-list]").forEach((b) => {
       b.onclick = () => { state.shopListId = Number(b.dataset.msList); render(); };
@@ -3027,6 +3357,34 @@
     if (moreRq) moreRq.onclick = async () => { await fetchHealth(); await syncNow(); await checkOfflineReadiness(); render(); };
     const emptySync = document.getElementById("btn-empty-sync");
     if (emptySync) emptySync.onclick = () => pullLatestFromServer({ force: true });
+    const emptyWiz = document.getElementById("btn-empty-wizard");
+    if (emptyWiz) emptyWiz.onclick = openFirstRunWizard;
+    const emptySample = document.getElementById("btn-empty-sample");
+    if (emptySample) emptySample.onclick = async () => {
+      if (!Starter) return;
+      state.snapshot = Starter.buildSampleSnapshot((state.auth && state.auth.username) || "Demo User");
+      await commitLocalEdit("Loaded sample data! 🧪");
+    };
+    const moreWiz = document.getElementById("btn-more-wizard");
+    if (moreWiz) moreWiz.onclick = openFirstRunWizard;
+    const moreSample = document.getElementById("btn-more-sample");
+    if (moreSample) moreSample.onclick = async () => {
+      if (!Starter) return;
+      if (state.snapshot && !confirm("Replace current data with fresh sample data? (Export a backup first if needed.)")) return;
+      state.snapshot = Starter.buildSampleSnapshot((state.auth && state.auth.username) || "Demo User");
+      await commitLocalEdit("Sample data loaded! 🧪");
+    };
+    const moreClearSample = document.getElementById("btn-more-clear-sample");
+    if (moreClearSample) moreClearSample.onclick = async () => {
+      if (!Starter || !confirm("Remove all sample demo items? Your own real items will stay untouched.")) return;
+      const cnt = Starter.clearSampleData(state.snapshot);
+      await commitLocalEdit(`Removed ${cnt} sample item(s) ✓`);
+    };
+    const msSimpleChk = document.getElementById("chk-ms-simple");
+    if (msSimpleChk) msSimpleChk.onchange = () => {
+      savePref("shop_simple", msSimpleChk.checked ? "1" : "0");
+      render();
+    };
     const confBtn = document.getElementById("btn-open-conflict");
     if (confBtn) confBtn.onclick = () => showConflictSheet(state.conflictRemoteRev);
     const updBanner = document.getElementById("btn-apply-pwa-upd");
@@ -3056,7 +3414,7 @@
       b.onclick = () => openImportHubSheet(b.dataset.openImp || "");
     });
     document.querySelectorAll("[data-open-vault]").forEach((b) => {
-      b.onclick = () => openVaultSheet(b.dataset.openVault || "password");
+      b.onclick = () => requireBioScope("vault", "Safe & Vault", () => openVaultSheet(b.dataset.openVault || "password"));
     });
     document.querySelectorAll("[data-more-theme]").forEach((b) => {
       b.onclick = () => { state.theme = applyTheme(b.dataset.moreTheme); savePref("theme", state.theme); render(); };
@@ -3092,11 +3450,30 @@
         if (!avail) { bioChk.checked = false; toast("Face ID / Touch ID isn't available on this device/browser.", true); return; }
         const ok = await enableBiometricLock();
         if (!ok) bioChk.checked = false;
+        else render();
       } else {
         savePref("bio_cred_id", "");
+        Object.keys(_bioPassedAt).forEach((k) => delete _bioPassedAt[k]);
         toast("Biometric lock disabled.");
+        render();
       }
     };
+    document.querySelectorAll("[data-bio-scope]").forEach((cb) => {
+      cb.onchange = () => {
+        const cur = getBioScopes();
+        cur[cb.dataset.bioScope] = cb.checked;
+        saveJsonPref("bio_scopes", cur);
+        delete _bioPassedAt[cb.dataset.bioScope];
+        toast("Biometric protection updated.");
+      };
+    });
+    document.querySelectorAll("[data-bio-ttl]").forEach((btn) => {
+      btn.onclick = () => {
+        savePref("bio_timeout_s", btn.dataset.bioTtl);
+        toast("Re-lock timeout saved.");
+        render();
+      };
+    });
     bindPullToRefresh();
 
     document.querySelectorAll("[data-m-rem]").forEach((cb) => { cb.onchange = () => toggleReminder(cb.dataset.mRem, cb.checked); });
@@ -3135,9 +3512,9 @@
     const ms = document.getElementById("btn-more-sync");
     if (ms) ms.onclick = syncNow;
     const mp = document.getElementById("btn-more-pull");
-    if (mp) mp.onclick = () => { if (state.dirty && !confirm("Discard unsynced phone changes?")) return; pullLatestFromServer({ force: true }); };
+    if (mp) mp.onclick = () => requireBioScope("security", "Force Pull", () => { if (state.dirty && !confirm("Discard unsynced phone changes?")) return; pullLatestFromServer({ force: true }); });
     const me = document.getElementById("btn-more-export");
-    if (me) me.onclick = exportDecryptedBackup;
+    if (me) me.onclick = () => requireBioScope("exports", "JSON Export", exportDecryptedBackup);
     const mcu = document.getElementById("btn-more-check-upd");
     if (mcu) mcu.onclick = async () => {
       await fetchHealth();
@@ -3156,11 +3533,11 @@
     const ml = document.getElementById("btn-more-lock");
     if (ml) ml.onclick = async () => { Crypto.lock(); state.snapshot = null; await fetchKeystore().catch(() => {}); state.screen = "unlock"; render(); };
     const mf = document.getElementById("btn-more-forget");
-    if (mf) mf.onclick = async () => {
+    if (mf) mf.onclick = () => requireBioScope("security", "Forget Device", async () => {
       if (!confirm("Sign out and wipe local keys & cached snapshots from this iPhone?")) return;
       try { await api("/sync/v1/auth/logout", { method: "POST", body: "{}" }); } catch {}
       Crypto.lock(); await Store.wipeAll(); state.auth = null; state.snapshot = null; state.dirty = false; state.localRev = 0; state.screen = "auth"; render();
-    };
+    });
     document.querySelectorAll("[data-revoke-dev]").forEach((b) => {
       b.onclick = async () => {
         if (!confirm("Revoke this device session?")) return;
@@ -3206,7 +3583,7 @@
         const keyHandle = await Store.getDeviceKey();
         if (keyHandle && keyHandle.dek && Crypto.restoreRuntimeKey(keyHandle)) {
           await loadEncryptedLocalSnapshot();
-          if (hasBioEnabled() && !state.bioUnlocked) { state.screen = "bio"; render(); return; }
+          if (hasBioScope("whole_app") && !state.bioUnlocked) { state.screen = "bio"; render(); return; }
           state.screen = "app"; render();
           if (navigator.onLine) {
             pullLatestFromServer({ silent: true }); fetchDevices();
@@ -3227,8 +3604,10 @@
       state.hiddenAt = Date.now();
       if (VaultCrypto && VaultCrypto.isUnlocked()) VaultCrypto.lock();
     } else if (document.visibilityState === "visible" && state.screen === "app") {
-      if (hasBioEnabled() && state.hiddenAt && (Date.now() - state.hiddenAt) > 60000) {
-        state.bioUnlocked = false; state.screen = "bio"; render(); return;
+      if (hasBioScope("whole_app") && state.hiddenAt && (Date.now() - state.hiddenAt) > (getBioTimeoutSecs() * 1000)) {
+        state.bioUnlocked = false;
+        Object.keys(_bioPassedAt).forEach((k) => delete _bioPassedAt[k]);
+        state.screen = "bio"; render(); return;
       }
       if (navigator.onLine) syncNow().catch(() => {});
     }

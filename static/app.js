@@ -802,7 +802,7 @@
           content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
           bindSettingsEvents();
         }
-        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, ldRes, notifRes, iconsRes, syncCfgRes, emailStatRes] = await Promise.all([
+        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, ldRes, notifRes, iconsRes, syncCfgRes, emailStatRes, locksRes] = await Promise.all([
           api("/api/settings"),
           api("/api/rules"),
           api("/api/budgets"),
@@ -816,6 +816,7 @@
           api("/api/icons").catch(() => null),
           api("/api/sync/config").catch(() => null),
           api("/api/email/status").catch(() => null),
+          api("/api/locks").catch(() => null),
         ]);
         if (_mySeq !== _renderSeq || state.view !== "settings") return;
         if (emailStatRes) {
@@ -827,6 +828,7 @@
         if (backupsRes) state.lastData.backups = backupsRes;
         if (gitRes) state.lastData.gitStatus = gitRes;
         if (ldRes) state.lastData.lockdown = ldRes;
+        if (locksRes) state.lastData.locks = locksRes;
         if (notifRes) state.lastData.notifStatus = notifRes;
         if (syncCfgRes) {
           state.sync.config = syncCfgRes;
@@ -5984,6 +5986,62 @@
         document.querySelectorAll(".ld-scope-cb").forEach((cb) => { cb.checked = moneyOnly.has(cb.value); });
       };
     }
+    // Protected Data ("Prevent Overwrites") bindings
+    const protRefresh = document.getElementById("btn-prot-refresh");
+    if (protRefresh) protRefresh.onclick = () => renderCurrentView();
+    const protScope = document.getElementById("prot-add-scope");
+    if (protScope) {
+      protScope.onchange = () => {
+        const isDate = protScope.value === "date";
+        const dw = document.getElementById("prot-add-date-wrap");
+        const iw = document.getElementById("prot-add-id-wrap");
+        if (dw) dw.classList.toggle("hidden", !isDate);
+        if (iw) iw.classList.toggle("hidden", isDate);
+      };
+    }
+    const protRulesForm = document.getElementById("prot-rules-form");
+    if (protRulesForm) {
+      protRulesForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const locked_tables = {};
+        protRulesForm.querySelectorAll(".prot-tbl-cb").forEach((cb) => {
+          if (cb.checked) locked_tables[cb.value] = true;
+        });
+        const res = await api("/api/locks/settings", {
+          method: "PUT",
+          body: JSON.stringify({
+            auto_protect_actual_shifts: Boolean(document.getElementById("prot-auto-shifts")?.checked),
+            auto_protect_imported_tx: Boolean(document.getElementById("prot-auto-tx")?.checked),
+            auto_protect_imported_activity: Boolean(document.getElementById("prot-auto-act")?.checked),
+            locked_tables,
+          }),
+        });
+        if (state.lastData.locks) state.lastData.locks.settings = res.settings || {};
+        toast("Saved Protected Data rules ✓");
+      };
+    }
+    const protAddForm = document.getElementById("prot-add-form");
+    if (protAddForm) {
+      protAddForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const f = formToObj(protAddForm);
+        try {
+          await api("/api/locks", { method: "POST", body: JSON.stringify(f) });
+          toast("Locked & protected against overwrites 🔒");
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message || "Could not lock item.", true);
+        }
+      };
+    }
+    document.querySelectorAll("[data-prot-unlock]").forEach((btn) => {
+      btn.onclick = async () => {
+        await api(`/api/locks/${btn.dataset.protUnlock}`, { method: "DELETE" });
+        toast("Unlocked 🔓");
+        renderCurrentView();
+      };
+    });
+
     const ldScopesForm = document.getElementById("lockdown-scopes-form");
     if (ldScopesForm) {
       ldScopesForm.onsubmit = async (e) => {

@@ -2,6 +2,37 @@
 
 CHANGELOG = [
     {
+        "version": "3.3.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.3.0 — Protected Data (Prevent Overwrites) & Granular Mobile Biometrics",
+        "highlights": [
+            "New Protected Data system (Schema v22, backend/locks.py, Settings → Security & Data → Protected Data): lock individual records, entire dates (such as verified work shifts), or whole data types so imports, schedule rebuilds, edits, or deletes return HTTP 409 and never overwrite them until unlocked.",
+            "Auto-protect rules: auto-protect actual shift times entered in Daily Check-In (ON by default — prevents scheduled/re-imported shifts from overwriting actual worked hours), optional auto-protect for imported bank transactions, and optional auto-protect for imported activity logs.",
+            "Granular Mobile Face ID / Touch ID Lock (bundled in Life_Ledger_Server v1.3): choose whether biometrics protect the ENTIRE app on launch/reopen OR only specific features (Safe & Vault, Money/Bills, Analytics, JSON Export, Force Pull / Forget Device) with configurable re-lock timeout (Always / 1m / 5m / 15m).",
+            "Paired with Life_Ledger_Server v1.3 adding configurable automatic SQLite database backups & Admin backup management.",
+        ],
+    },
+    {
+        "version": "3.2.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.2.0 — Mobile Analytics, Phone/Server Storage Usage & Full Phone-Only Independence",
+        "highlights": [
+            "Added mobile/analytics.js dashboard (6-Month Cash Flow, Net Worth ratio & savings rate, 30d spending breakdown, credit score trend, 8-week running mileage + shoe wear, disc golf vs par, 14-day routine adherence, wellness averages, low-med alerts, shopping & Spark $/hr) plus live Phone & Server quota/storage breakdown and Top Largest Synced Tables.",
+            "Complete Phone-Only Independence: set up Safe & Vault / Password Manager directly on phone + quick + Account, + Goal, and + Sub creation sheets.",
+        ],
+    },
+    {
+        "version": "3.1.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.1.0 — Standalone Phone-First Setup, Simple Checklist Shopping & Custom In-App Personal Hub",
+        "highlights": [
+            "Added mobile/starter.js standalone phone onboarding (Start Fresh Wizard, Load/Remove Sample Data), Simple Checklist-Only Shopping List (no prices), and custom in-app Personal Hub viewer.",
+        ],
+    },
+    {
         "version": "3.0.0",
         "date": "2026-12-22",
         "channel": "release",

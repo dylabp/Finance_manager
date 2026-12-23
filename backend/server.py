@@ -50,6 +50,18 @@ from .analytics import (
     fetch_accounts_summary,
 )
 from .category_packs import apply_category_pack, list_category_packs
+from .locks import (
+    PROTECTABLE_TABLES,
+    RecordLockedError,
+    assert_unlocked,
+    get_lock_info,
+    get_protection_settings,
+    list_locks,
+    lock_record,
+    unlock_by_id,
+    unlock_record,
+    update_protection_settings,
+)
 from .k401_import import parse_401k_import
 from .changelog import CHANGELOG
 from .ical import fetch_ics_url, normalize_feed_url, parse_ics_events
@@ -593,6 +605,23 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/lockdown/status":
                     self._send_json(get_lockdown_status())
+                    return
+
+                if path == "/api/locks":
+                    t_filter = (qs.get("table", [""])[0] or "").strip()
+                    q_filter = (qs.get("q", [""])[0] or "").strip()
+                    self._send_json({
+                        "locks": list_locks(conn, table_name=t_filter, search=q_filter),
+                        "settings": get_protection_settings(conn),
+                        "tables": PROTECTABLE_TABLES,
+                    })
+                    return
+
+                if path == "/api/locks/settings":
+                    self._send_json({
+                        "settings": get_protection_settings(conn),
+                        "tables": PROTECTABLE_TABLES,
+                    })
                     return
 
                 if path == "/api/lockdown/export":
@@ -1159,6 +1188,11 @@ class PulseHandler(BaseHTTPRequestHandler):
         try:
             body = self._read_json()
             with get_conn() as conn:
+                if path == "/api/locks/settings":
+                    cfg = update_protection_settings(conn, body)
+                    self._send_json({"ok": True, "settings": cfg})
+                    return
+
                 if path == "/api/settings":
                     self._send_json(update_settings(body))
                     return
@@ -2052,6 +2086,35 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(result)
                     return
 
+                if path == "/api/locks":
+                    tname = str(body.get("table_name") or "").strip()
+                    sc = str(body.get("scope") or "record").strip()
+                    rid = _to_int(body.get("record_id")) if body.get("record_id") not in (None, "") else None
+                    ldate = str(body.get("lock_date") or "").strip()[:10]
+                    reason = str(body.get("reason") or "").strip()
+                    try:
+                        rec = lock_record(conn, tname, rid, scope=sc, lock_date=ldate, reason=reason, source="manual")
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, "lock": rec}, 201)
+                    return
+
+                if path == "/api/locks/unlock":
+                    lid = _to_int(body.get("id"))
+                    if lid:
+                        ok = unlock_by_id(conn, lid)
+                        self._send_json({"ok": ok})
+                        return
+                    cnt = unlock_record(
+                        conn,
+                        str(body.get("table_name") or "").strip(),
+                        _to_int(body.get("record_id")) if body.get("record_id") not in (None, "") else None,
+                        str(body.get("lock_date") or "").strip()[:10],
+                    )
+                    self._send_json({"ok": cnt > 0, "unlocked": cnt})
+                    return
+
                 if path == "/api/import/commit":
                     rows = body.get("rows") or []
                     acc_id = _to_int(body.get("account_id"))
@@ -2059,7 +2122,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                     fmt = body.get("format") or "csv"
                     skip_dups = bool(body.get("skip_duplicates", True))
                     update_bal = bool(body.get("update_balance", False))
-                    res = commit_import(conn, rows, acc_id, filename, fmt, skip_dups, update_bal)
+                    prot_imp = body.get("protect_imported") if "protect_imported" in body else None
+                    res = commit_import(conn, rows, acc_id, filename, fmt, skip_dups, update_bal, protect_imported=prot_imp)
+                    if res.get("error") and res.get("imported", 0) == 0:
+                        self._send_json(res, 409)
+                        return
                     self._send_json(res, 201)
                     return
 
@@ -2754,6 +2821,18 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                     cur_ci = conn.execute("SELECT * FROM daily_checkins WHERE date = ?", (d,)).fetchone()
                     cur_d = dict(cur_ci) if cur_ci else {}
+                    entering_shift = (
+                        (act_start not in (None, ""))
+                        or (act_end not in (None, ""))
+                        or (act_hours is not None)
+                    )
+                    if entering_shift and cur_d.get("actual_shift_hours") is not None:
+                        ci_lock = get_lock_info(conn, "daily_checkins", lock_date=d)
+                        if ci_lock and not body.get("allow_locked_override"):
+                            # Preserve protected actual shift values unless explicitly unlocked
+                            if act_start != cur_d.get("actual_shift_start", "") or act_end != cur_d.get("actual_shift_end", "") or act_hours != cur_d.get("actual_shift_hours"):
+                                self._send_json({"error": f"Actual shift data for {d} is Protected (Locked). Unlock it in Settings → Protected Data to change it.", "locked": True, "lock": ci_lock}, 409)
+                                return
                     final_start = cur_d.get("actual_shift_start", "") if act_start is None else act_start
                     final_end = cur_d.get("actual_shift_end", "") if act_end is None else act_end
                     final_hours = cur_d.get("actual_shift_hours") if "actual_shift_hours" not in body else act_hours
@@ -2788,6 +2867,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                             final_as_r, completed_at, final_start, final_end, final_hours, final_override,
                         ),
                     )
+                    if entering_shift and get_protection_settings(conn).get("auto_protect_actual_shifts"):
+                        lock_record(conn, "work_shifts", scope="date", lock_date=d, reason="Actual shift time entered in Check-In", source="checkin")
+                        lock_record(conn, "daily_checkins", scope="date", lock_date=d, reason="Actual shift time entered in Check-In", source="checkin")
                     # Optional inline wellness upsert
                     if any(body.get(k) not in (None, "") for k in ("weight_lbs", "sleep_hours", "water_oz", "steps", "energy", "mood", "soreness")):
                         conn.execute(
@@ -3106,6 +3188,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     base_date = dt.date.fromisoformat(base_date_s[:10])
 
                     created = 0
+                    skipped_protected = 0
                     if repeat_weekly and repeat_days:
                         rgrp = uuid.uuid4().hex[:10]
                         day_ints = {int(d) for d in repeat_days}
@@ -3116,6 +3199,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                                 sd = wk0 + dt.timedelta(days=7 * w + d_idx)
                                 if sd < base_date:
                                     continue
+                                if get_lock_info(conn, "work_shifts", lock_date=sd.isoformat()):
+                                    skipped_protected += 1
+                                    continue
                                 conn.execute(
                                     """INSERT INTO work_shifts (
                                         job_id, job_name, date, start_time, end_time, unpaid_break_mins,
@@ -3125,6 +3211,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                                 )
                                 created += 1
                     else:
+                        try:
+                            assert_unlocked(conn, "work_shifts", lock_date=base_date.isoformat(), action="add shift")
+                        except RecordLockedError as rle:
+                            self._send_json({"error": str(rle), "locked": True, "lock": rle.lock_info}, 409)
+                            return
                         conn.execute(
                             """INSERT INTO work_shifts (
                                 job_id, job_name, date, start_time, end_time, unpaid_break_mins,
@@ -3134,7 +3225,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                         )
                         created = 1
                     conn.commit()
-                    self._send_json({"ok": True, "created": created}, 201)
+                    self._send_json({"ok": True, "created": created, "skipped_protected": skipped_protected}, 201)
                     return
 
                 if path == "/api/upkeep":
@@ -4174,6 +4265,11 @@ class PulseHandler(BaseHTTPRequestHandler):
         try:
             body = self._read_json()
             with get_conn() as conn:
+                if path == "/api/locks/settings":
+                    cfg = update_protection_settings(conn, body)
+                    self._send_json({"ok": True, "settings": cfg})
+                    return
+
                 if path == "/api/settings":
                     self._send_json(update_settings(body))
                     return
@@ -5096,6 +5192,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                 m = re.fullmatch(r"/api/shifts/(\d+)/status", path)
                 if m:
                     sid = int(m.group(1))
+                    try:
+                        assert_unlocked(conn, "work_shifts", sid, action="change shift status")
+                    except RecordLockedError as rle:
+                        self._send_json({"error": str(rle), "locked": True, "lock": rle.lock_info}, 409)
+                        return
                     st = body.get("status") or "completed"
                     conn.execute("UPDATE work_shifts SET status=? WHERE id=?", (st, sid))
                     conn.commit()
@@ -5356,6 +5457,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                     old = conn.execute("SELECT * FROM transactions WHERE id = ?", (tid,)).fetchone()
                     if not old:
                         self._send_error("Transaction not found", 404)
+                        return
+                    try:
+                        assert_unlocked(conn, "transactions", tid, lock_date=str(old["date"] or ""), action="edit transaction")
+                    except RecordLockedError as rle:
+                        self._send_json({"error": str(rle), "locked": True, "lock": rle.lock_info}, 409)
                         return
                     conn.execute(
                         """UPDATE transactions SET
@@ -5744,10 +5850,21 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_error(str(exc), 400)
                     return
 
+                m_lkdel = re.fullmatch(r"/api/locks/(\d+)", path)
+                if m_lkdel:
+                    ok = unlock_by_id(conn, int(m_lkdel.group(1)))
+                    self._send_json({"ok": ok})
+                    return
+
                 for pat, table in patterns:
                     m = re.fullmatch(pat, path)
                     if m:
                         rid = int(m.group(1))
+                        try:
+                            assert_unlocked(conn, table, rid, action="delete")
+                        except RecordLockedError as rle:
+                            self._send_json({"error": str(rle), "locked": True, "lock": rle.lock_info}, 409)
+                            return
                         if table in ("spark_entries", "paystubs"):
                             row = conn.execute(f"SELECT synced_transaction_id FROM {table} WHERE id = ?", (rid,)).fetchone()
                             if row and row["synced_transaction_id"]:

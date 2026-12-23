@@ -758,10 +758,26 @@ def commit_import(
     fmt: str,
     skip_duplicates: bool = True,
     update_balance: bool = False,
+    protect_imported: bool | None = None,
 ) -> dict[str, Any]:
+    from .locks import get_lock_info, get_protection_settings, lock_record
+
+    prot_cfg = get_protection_settings(conn)
+    if prot_cfg["locked_tables"].get("transactions"):
+        return {
+            "imported": 0,
+            "skipped_duplicates": 0,
+            "skipped_protected": len(rows),
+            "excluded": 0,
+            "error": "All Transactions are Protected (Locked). Disable table protection in Settings → Protected Data to import.",
+        }
+    do_lock = bool(prot_cfg["auto_protect_imported_tx"]) if protect_imported is None else bool(protect_imported)
+
     imported = 0
     skipped = 0
+    skipped_protected = 0
     excluded = 0
+    locked_created = 0
     net_delta = 0.0
     source_tag = f"{fmt}_import" if fmt in ("csv", "ofx", "json", "tsv") else "csv_import"
 
@@ -770,6 +786,9 @@ def commit_import(
             excluded += 1
             continue
         date = parse_date_flex(str(r.get("date", "")))
+        if date and get_lock_info(conn, "transactions", lock_date=date):
+            skipped_protected += 1
+            continue
         desc = str(r.get("raw_description") or r.get("description") or "Imported transaction").strip()
         merch = str(r.get("merchant") or desc).strip()
         amount = round(abs(parse_amount_flex(r.get("amount", 0))), 2)
@@ -787,13 +806,24 @@ def commit_import(
         else:
             ihash = f"{ihash}_{imported}_{skipped}"
 
-        conn.execute(
+        cur = conn.execute(
             """INSERT INTO transactions (
                 date, account_id, description, merchant, category, type, amount,
                 source, status, is_tax_deductible, import_hash, is_demo
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
             (date, account_id, desc, merch, category, tx_type, amount, source_tag, status, is_ded, ihash),
         )
+        if do_lock and cur.lastrowid:
+            lock_record(
+                conn,
+                "transactions",
+                int(cur.lastrowid),
+                scope="record",
+                lock_date=date,
+                reason=f"Imported from {filename or 'file'}",
+                source="import",
+            )
+            locked_created += 1
         imported += 1
         if tx_type in ("income", "deposit", "refund"):
             net_delta += amount
@@ -812,4 +842,10 @@ def commit_import(
         (filename or "upload.csv", fmt or "csv", imported, skipped, account_id),
     )
     conn.commit()
-    return {"imported": imported, "skipped_duplicates": skipped, "excluded": excluded}
+    return {
+        "imported": imported,
+        "skipped_duplicates": skipped,
+        "skipped_protected": skipped_protected,
+        "locked_created": locked_created,
+        "excluded": excluded,
+    }
