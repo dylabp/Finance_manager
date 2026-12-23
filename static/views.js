@@ -7872,12 +7872,65 @@ window.PulseViews = (function () {
     const s = data.summary;
     const tab = state.wellnessTab || "metrics";
     const metric = state.wellnessMetric || "weight";
+    const td = data.today_daily || {};
+    const medsDue = Array.isArray(data.meds_due_today) ? data.meds_due_today : [];
+    const ms = data.meds_stats || {};
+
+    const appleHealthCards = tab === "metrics" ? `
+      <div class="card mb-16">
+        <div class="card-header" style="flex-wrap:wrap;gap:8px">
+          <div>
+            <div class="card-title">♥ Health Summary <span class="badge badge-green">Today</span></div>
+            <div class="card-subtitle">Organized like Apple Health — sleep, medications due today, activity, hydration, body &amp; mind.</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-ghost btn-sm" data-nav="medications">💊 Full Medications →</button>
+            <button class="btn btn-ghost btn-sm" data-well-tab="workouts">💪 Workouts →</button>
+          </div>
+        </div>
+        <div class="grid g-3">
+          <div class="kpi-card" style="border-left:3px solid var(--purple, #a78bfa)">
+            <div class="kpi-label"><span>😴 Sleep (last night)</span><span class="badge badge-neutral">Sleep</span></div>
+            <div class="kpi-value num">${td.sleep_hours ? `${td.sleep_hours}h` : (s.avg_sleep ? `${s.avg_sleep}h avg` : "—")}</div>
+            <div class="kpi-meta">${td.sleep_hours ? `30d avg: ${s.avg_sleep || "—"}h` : "Not logged today — tap Check-In"}</div>
+          </div>
+          <div class="kpi-card" style="border-left:3px solid var(--blue)">
+            <div class="kpi-label"><span>Steps &amp; Activity</span><span class="badge badge-neutral">Activity</span></div>
+            <div class="kpi-value num">${td.steps ? Number(td.steps).toLocaleString() : s.avg_steps.toLocaleString()}</div>
+            <div class="kpi-meta">${s.week_workouts} workout(s) this week (${s.week_minutes}m)</div>
+          </div>
+          <div class="kpi-card" style="border-left:3px solid #06b6d4">
+            <div class="kpi-label"><span>Hydration</span><span class="badge badge-neutral">Water</span></div>
+            <div class="kpi-value num">${td.water_oz ? `${td.water_oz} oz` : `${s.avg_water_oz} oz`}</div>
+            <div class="kpi-meta">${td.water_oz ? `30d avg: ${s.avg_water_oz} oz` : "30d average"}</div>
+          </div>
+          <div class="kpi-card" style="border-left:3px solid var(--amber)">
+            <div class="kpi-label"><span>Body &amp; Weight</span><span class="badge badge-neutral">Body</span></div>
+            <div class="kpi-value num">${s.latest_weight ? `${s.latest_weight} lb` : "—"}</div>
+            <div class="kpi-meta ${s.weight_delta <= 0 ? "pos" : ""}">${s.weight_delta > 0 ? "+" : ""}${s.weight_delta} lb change</div>
+          </div>
+          <div class="kpi-card" style="border-left:3px solid var(--green)">
+            <div class="kpi-label"><span>Mind &amp; Mood</span><span class="badge badge-neutral">Mood</span></div>
+            <div class="kpi-value num">${td.mood ? `${td.mood}/5` : `${s.avg_mood}/5`}</div>
+            <div class="kpi-meta">${td.energy ? `Energy ${td.energy}/5 • ` : ""}Streak: ${s.streak_days}d</div>
+          </div>
+          <div class="kpi-card" style="border-left:3px solid #f43f5e">
+            <div class="kpi-label"><span>💊 Meds Due Today</span><span class="badge ${medsDue.length && ms.taken_today >= ms.total_due_today ? "badge-green" : "badge-amber"}">${ms.taken_today || 0}/${medsDue.length}</span></div>
+            ${medsDue.length
+              ? `<div style="display:flex;flex-direction:column;gap:4px;margin-top:6px">
+                  ${medsDue.slice(0, 4).map((m) => `<div style="display:flex;justify-content:space-between;font-size:12px"><span>${esc(m.name)}${(m.dosage_display || m.dosage) ? ` <span class="muted">${esc(m.dosage_display || m.dosage)}</span>` : ""}</span><span class="badge ${m.status === "taken" ? "badge-green" : "badge-neutral"}" style="font-size:10px">${m.status === "taken" ? "Taken ✓" : "Due"}</span></div>`).join("")}
+                </div>`
+              : `<div class="muted" style="font-size:12px;margin-top:6px">No medications due today.</div>`}
+            <div class="kpi-meta" style="margin-top:6px">${ms.as_needed_count ? `${ms.as_needed_count} as-needed in full Medications` : "Only meds scheduled for today appear here"}</div>
+          </div>
+        </div>
+      </div>` : "";
 
     return `
       <div class="card mb-16">
         <div class="card-header" style="margin-bottom:0;flex-wrap:wrap">
           <div class="subtabs">
-            <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-well-tab="metrics">Overview &amp; Metrics</button>
+            <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-well-tab="metrics">Health Summary</button>
             <button class="subtab-btn ${tab === "workouts" ? "active" : ""}" data-well-tab="workouts">Workouts &amp; Logs (${s.total_workouts})</button>
           </div>
           <div style="display:flex;gap:8px">
@@ -7887,28 +7940,7 @@ window.PulseViews = (function () {
         </div>
       </div>
 
-      <div class="grid g-4 mb-16">
-        <div class="kpi-card">
-          <div class="kpi-label"><span>Active Streak</span><span class="badge badge-green">Daily</span></div>
-          <div class="kpi-value pos num">${s.streak_days} <span style="font-size:14px;color:var(--text-muted)">days</span></div>
-          <div class="kpi-meta">${s.week_workouts} workouts this week (${s.week_minutes}m)</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">30-Day Activity</div>
-          <div class="kpi-value num">${s.minutes_30d} <span style="font-size:14px;color:var(--text-muted)">min</span></div>
-          <div class="kpi-meta">${s.calories_30d.toLocaleString()} cal • ${s.distance_30d} mi</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Latest Weight</div>
-          <div class="kpi-value num">${s.latest_weight ? `${s.latest_weight} lb` : "—"}</div>
-          <div class="kpi-meta ${s.weight_delta <= 0 ? "pos" : ""}">${s.weight_delta > 0 ? "+" : ""}${s.weight_delta} lb change</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Avg Sleep / Water / Steps</div>
-          <div class="kpi-value num">${s.avg_sleep || "—"}h</div>
-          <div class="kpi-meta">${s.avg_water_oz} oz water • ${s.avg_steps.toLocaleString()} steps • Mood ${s.avg_mood}/5</div>
-        </div>
-      </div>
+      ${appleHealthCards}
 
       ${
         tab === "metrics"

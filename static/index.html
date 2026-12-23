@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LifeLedger v4.1.0</title>
+  <title>LifeLedger v4.2.0</title>
   <meta name="theme-color" content="#0d1115" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=4.1.0" />
+  <link rel="stylesheet" href="/styles.css?v=4.2.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -23,13 +23,13 @@
           </svg>
         </div>
         <div>
-          <div class="brand-name">LifeLedger <span class="badge badge-green" style="font-size:9.5px;padding:1px 6px;vertical-align:middle">v4.1.0</span></div>
+          <div class="brand-name">LifeLedger <span class="badge badge-green" style="font-size:9.5px;padding:1px 6px;vertical-align:middle">v4.2.0</span></div>
           <div class="brand-sub">Personal Life Hub</div>
         </div>
       </div>
 
       <nav class="nav-list" id="nav-list">
-        <div class="nav-section">Hub</div>
+        <div class="nav-section">Today &amp; Planning</div>
         <button class="nav-item active" data-view="complete_overview">
           <span class="nav-icon">✦</span>
           <span>Life Hub Overview</span>
@@ -62,37 +62,32 @@
           <span class="nav-icon">🛒</span>
           <span>Shopping List</span>
         </button>
-        <button class="nav-item hidden" id="nav-personal-hub" data-action="open-personal-hub">
-          <span class="nav-icon">🌐</span>
-          <span>PizzaHouse Hub</span>
+        <button class="nav-item" data-view="notes" data-section-key="notes">
+          <span class="nav-icon">✎</span>
+          <span>Notes</span>
         </button>
-        <button class="nav-item" data-view="email" data-section-key="email">
-          <span class="nav-icon">✉</span>
-          <span>Mail</span>
-          <span id="sidebar-mail-badge" class="badge badge-blue hidden" style="margin-left:auto;font-size:9.5px;padding:1px 6px">0</span>
-        </button>
+
+        <div class="nav-zone-label nav-zone-finance">Money &amp; Wealth</div>
+        <div class="nav-section" data-nav-group="finance">Money</div>
         <button class="nav-item" data-view="overview">
           <span class="nav-icon">◈</span>
           <span>Finance Dashboard</span>
-        </button>
-
-        <div class="nav-zone-label nav-zone-finance">Finance &amp; Wealth</div>
-        <div class="nav-section" data-nav-group="finance">Finance</div>
-        <button class="nav-item" data-view="metrics" data-section-key="metrics">
-          <span class="nav-icon">∿</span>
-          <span>Metrics &amp; Trends</span>
         </button>
         <button class="nav-item" data-view="transactions">
           <span class="nav-icon">⇄</span>
           <span>Transactions</span>
         </button>
+        <button class="nav-item" data-view="accounts">
+          <span class="nav-icon">▤</span>
+          <span>Accounts &amp; Debts</span>
+        </button>
         <button class="nav-item" data-view="subscriptions" data-section-key="subscriptions">
           <span class="nav-icon">↻</span>
           <span>Subscriptions &amp; Bills</span>
         </button>
-        <button class="nav-item" data-view="accounts">
-          <span class="nav-icon">▤</span>
-          <span>Accounts &amp; Debts</span>
+        <button class="nav-item" data-view="goals" data-section-key="goals">
+          <span class="nav-icon">◎</span>
+          <span>Goals</span>
         </button>
         <button class="nav-item" data-view="credit" data-section-key="credit">
           <span class="nav-icon">★</span>
@@ -106,16 +101,12 @@
           <span class="nav-icon">🏛</span>
           <span>401(k) &amp; Retirement</span>
         </button>
-        <button class="nav-item" data-view="goals" data-section-key="goals">
-          <span class="nav-icon">◎</span>
-          <span>Goals</span>
+        <button class="nav-item" data-view="metrics" data-section-key="metrics">
+          <span class="nav-icon">∿</span>
+          <span>Metrics &amp; Trends</span>
         </button>
 
-        <div class="nav-section" data-nav-group="income">Income &amp; Taxes</div>
-        <button class="nav-item" data-view="spark" data-section-key="spark">
-          <span class="nav-icon">⚡</span>
-          <span>Walmart Spark</span>
-        </button>
+        <div class="nav-section" data-nav-group="income">Work &amp; Taxes</div>
         <button class="nav-item" data-view="paystubs" data-section-key="paystubs">
           <span class="nav-icon">◫</span>
           <span id="nav-job-label">Jobs &amp; Paystubs</span>
@@ -123,6 +114,10 @@
         <button class="nav-item" data-view="work_schedule" data-section-key="work_schedule">
           <span class="nav-icon">◴</span>
           <span>Work Schedule</span>
+        </button>
+        <button class="nav-item" data-view="spark" data-section-key="spark">
+          <span class="nav-icon">⚡</span>
+          <span>Walmart Spark</span>
         </button>
         <div data-section-key="taxes">
           <button class="nav-tree-toggle" data-tree-toggle="taxes">
@@ -137,56 +132,15 @@
         </div>
 
         <div class="nav-zone-divider"></div>
-        <div class="nav-zone-label nav-zone-life">School, Life &amp; Hobbies</div>
-        <div class="nav-section" data-nav-group="school">School</div>
-        <button class="nav-item" data-view="school" data-section-key="school">
-          <span class="nav-icon">🎓</span>
-          <span>School &amp; Semesters</span>
-        </button>
-        <button class="nav-item" data-view="assignments" data-section-key="assignments">
-          <span class="nav-icon">☑</span>
-          <span>Assignments</span>
-        </button>
-
-        <div class="nav-section" data-nav-group="misc">Life &amp; Assets</div>
-        <button class="nav-item" data-view="vehicles" data-section-key="vehicles">
-          <span class="nav-icon">🚗</span>
-          <span>Vehicles</span>
-        </button>
-        <button class="nav-item" data-view="schedule" data-section-key="schedule">
-          <span class="nav-icon">◷</span>
-          <span>Schedule &amp; Upkeep</span>
-        </button>
-        <button class="nav-item" data-view="notes" data-section-key="notes">
-          <span class="nav-icon">✎</span>
-          <span>Notes</span>
-        </button>
-        <button class="nav-item" data-view="safe_vault" data-section-key="safe_vault">
-          <span class="nav-icon">🔐</span>
-          <span>Safe &amp; Vault</span>
-        </button>
-        <button class="nav-item" data-view="passwords" data-section-key="passwords">
-          <span class="nav-icon">🔑</span>
-          <span>Passwords</span>
-        </button>
-
-        <div class="nav-section" data-nav-group="hobbies">Hobbies &amp; Health</div>
-        <div data-section-key="disc_golf">
-          <button class="nav-tree-toggle" data-tree-toggle="disc_golf">
-            <span class="nav-icon">◎</span>
-            <span>Disc Golf</span>
-            <span class="nav-tree-caret">▸</span>
-          </button>
-          <div class="nav-tree-children" data-tree-children="disc_golf">
-            <button class="nav-tree-child" data-view="disc_golf" data-subtab="metrics">Overview &amp; Metrics</button>
-            <button class="nav-tree-child" data-view="disc_golf" data-subtab="rounds">Rounds &amp; Scores</button>
-            <button class="nav-tree-child" data-view="disc_golf" data-subtab="pbs">Personal Bests</button>
-            <button class="nav-tree-child" data-view="disc_golf" data-subtab="bag">My Bag</button>
-          </div>
-        </div>
+        <div class="nav-zone-label nav-zone-life">Health, Life &amp; School</div>
+        <div class="nav-section" data-nav-group="hobbies">Health &amp; Fitness</div>
         <button class="nav-item" data-view="wellness" data-subtab="metrics" data-section-key="wellness" id="nav-wellness-vitals">
           <span class="nav-icon">♥</span>
-          <span>Wellness &amp; Vitals</span>
+          <span>Health &amp; Wellness</span>
+        </button>
+        <button class="nav-item" data-view="medications" data-section-key="medications">
+          <span class="nav-icon">💊</span>
+          <span>Medications</span>
         </button>
         <div id="nav-fitness-combined" data-section-key="wellness">
           <button class="nav-tree-toggle" data-tree-toggle="fitness">
@@ -206,14 +160,6 @@
           <span class="nav-icon">💪</span>
           <span>Workouts</span>
         </button>
-        <button class="nav-item" data-view="medications" data-section-key="medications">
-          <span class="nav-icon">💊</span>
-          <span>Medications</span>
-        </button>
-        <button class="nav-item" data-view="anger" id="nav-anger-btn" style="display:none">
-          <span class="nav-icon">🧘</span>
-          <span>Anger Management</span>
-        </button>
         <div id="nav-running-separate" data-section-key="running" class="hidden">
           <button class="nav-tree-toggle" data-tree-toggle="running">
             <span class="nav-icon">🏃</span>
@@ -227,6 +173,60 @@
             <button class="nav-tree-child" data-view="running" data-subtab="shoes">My Shoes</button>
           </div>
         </div>
+        <div data-section-key="disc_golf">
+          <button class="nav-tree-toggle" data-tree-toggle="disc_golf">
+            <span class="nav-icon">◎</span>
+            <span>Disc Golf</span>
+            <span class="nav-tree-caret">▸</span>
+          </button>
+          <div class="nav-tree-children" data-tree-children="disc_golf">
+            <button class="nav-tree-child" data-view="disc_golf" data-subtab="metrics">Overview &amp; Metrics</button>
+            <button class="nav-tree-child" data-view="disc_golf" data-subtab="rounds">Rounds &amp; Scores</button>
+            <button class="nav-tree-child" data-view="disc_golf" data-subtab="pbs">Personal Bests</button>
+            <button class="nav-tree-child" data-view="disc_golf" data-subtab="bag">My Bag</button>
+          </div>
+        </div>
+        <button class="nav-item" data-view="anger" id="nav-anger-btn" style="display:none">
+          <span class="nav-icon">🧘</span>
+          <span>Anger Management</span>
+        </button>
+
+        <div class="nav-section" data-nav-group="school">School &amp; Life</div>
+        <button class="nav-item" data-view="school" data-section-key="school">
+          <span class="nav-icon">🎓</span>
+          <span>School &amp; Semesters</span>
+        </button>
+        <button class="nav-item" data-view="assignments" data-section-key="assignments">
+          <span class="nav-icon">☑</span>
+          <span>Assignments</span>
+        </button>
+        <button class="nav-item" data-view="vehicles" data-section-key="vehicles">
+          <span class="nav-icon">🚗</span>
+          <span>Vehicles</span>
+        </button>
+        <button class="nav-item" data-view="schedule" data-section-key="schedule">
+          <span class="nav-icon">◷</span>
+          <span>Upkeep &amp; Appointments</span>
+        </button>
+
+        <div class="nav-section" data-nav-group="misc">Tools &amp; Security</div>
+        <button class="nav-item" data-view="email" data-section-key="email">
+          <span class="nav-icon">✉</span>
+          <span>Mail</span>
+          <span id="sidebar-mail-badge" class="badge badge-blue hidden" style="margin-left:auto;font-size:9.5px;padding:1px 6px">0</span>
+        </button>
+        <button class="nav-item" data-view="safe_vault" data-section-key="safe_vault">
+          <span class="nav-icon">🔐</span>
+          <span>Safe &amp; Vault</span>
+        </button>
+        <button class="nav-item" data-view="passwords" data-section-key="passwords">
+          <span class="nav-icon">🔑</span>
+          <span>Passwords</span>
+        </button>
+        <button class="nav-item hidden" id="nav-personal-hub" data-action="open-personal-hub">
+          <span class="nav-icon">🌐</span>
+          <span>PizzaHouse Hub</span>
+        </button>
 
         <div class="nav-section">System</div>
         <button class="nav-item" data-view="settings">
@@ -258,7 +258,7 @@
           <span>● Sample data active</span>
           <button class="link-btn danger" id="btn-clear-demo">Start fresh</button>
         </div>
-        <div class="privacy-note">LifeLedger <strong>v4.1.0</strong> • Schema v25 • Local-first SQLite</div>
+        <div class="privacy-note">LifeLedger <strong>v4.2.0</strong> • Schema v25 • Local-first SQLite</div>
       </div>
     </aside>
 
@@ -336,13 +336,13 @@
   <!-- Toasts -->
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="/device_key_store.js?v=4.1.0"></script>
-  <script src="/vault_crypto.js?v=4.1.0"></script>
-  <script src="/sync_crypto.js?v=4.1.0"></script>
-  <script src="/mail_crypto.js?v=4.1.0"></script>
-  <script src="/charts.js?v=4.1.0"></script>
-  <script src="/views.js?v=4.1.0"></script>
-  <script src="/app.js?v=4.1.0"></script>
+  <script src="/device_key_store.js?v=4.2.0"></script>
+  <script src="/vault_crypto.js?v=4.2.0"></script>
+  <script src="/sync_crypto.js?v=4.2.0"></script>
+  <script src="/mail_crypto.js?v=4.2.0"></script>
+  <script src="/charts.js?v=4.2.0"></script>
+  <script src="/views.js?v=4.2.0"></script>
+  <script src="/app.js?v=4.2.0"></script>
   <script>
     const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent)
       || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

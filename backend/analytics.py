@@ -3210,9 +3210,23 @@ def compute_wellness(conn: sqlite3.Connection) -> dict[str, Any]:
         "water": [{"date": d["date"], "label": _parse_date(d["date"]).strftime("%b %d"), "value": int(d["water_oz"])} for d in daily_asc if d.get("water_oz")],
     }
 
+    today_daily = next((d for d in daily if d.get("date") == today.isoformat()), None)
+    meds_due_today: list[dict[str, Any]] = []
+    meds_stats: dict[str, Any] = {}
+    try:
+        med_res = compute_medications(conn, today.isoformat())
+        meds_due_today = med_res.get("due_today") or []
+        meds_stats = med_res.get("stats") or {}
+    except Exception:
+        meds_due_today = []
+        meds_stats = {}
+
     return {
         "workouts": workouts,
         "daily": daily,
+        "today_daily": today_daily,
+        "meds_due_today": meds_due_today,
+        "meds_stats": meds_stats,
         "weekly_bars": weekly_bars,
         "type_breakdown": type_breakdown,
         "trends": trends,

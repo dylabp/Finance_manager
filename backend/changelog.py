@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "4.2.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.2.0 — Apple Health–Style Wellness Summary (Meds Due Today Only) & Reorganized Navigation",
+        "highlights": [
+            "Rebuilt Wellness on both Desktop & Mobile into a clean Apple Health–style Health Summary broken into scannable cards: Sleep (last night), Hydration, Steps & Activity, Body & Weight, Mind & Mood, and Medications Due Today.",
+            "Filtered Medications Due Today strictly to meds actually scheduled for today (daily, matching weekday, or today's one-time dose — as-needed/PRN meds stay neatly in the full Medications manager).",
+            "Fixed Mobile Today medication log key matching (med_id vs medication_id) so taking a med immediately shows 'Taken ✓' across Today, Health Summary, and Medications.",
+            "Reorganized the entire Desktop sidebar into 6 intuitive groups (Today & Planning, Money & Wealth, Work & Taxes, Health & Fitness, School & Life, Tools & Security) and kept Health & Wellness visible in Mobile's Everyday (No Workouts) preset.",
+            "Paired with Life_Ledger_Server v2.2.0 (bundles Mobile PWA v4.2.0).",
+        ],
+    },
+    {
         "version": "4.1.0",
         "date": "2026-12-23",
         "channel": "release",

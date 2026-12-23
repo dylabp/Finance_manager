@@ -1,9 +1,9 @@
-# LifeLedger (`v4.1.0`)
+# LifeLedger (`v4.2.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v4.1.0` (Database Schema `v25`, `69` SQLite tables)  
-**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v2.1.0`, bundles Mobile PWA `v4.1.0`)
+**Current Version:** `v4.2.0` (Database Schema `v25`, `69` SQLite tables)  
+**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v2.2.0`, bundles Mobile PWA `v4.2.0`)
 
 ---
 
@@ -77,7 +77,8 @@ The **Portable ZIP** (`lifeledger-portable.zip`) is the easiest, cleanest, and m
 
 Open the **Changelog** tab inside the app for the complete history (filterable by **All / Releases / Betas**).
 
-- **`v4.1.0` (Current)** — **First-Class Workouts & Running Hub**: unburied **Workouts** from Wellness and added `fitness_nav_mode` (**Combined** default, **Separate**, **Workouts Only**, **Running Only**) on both Desktop & Mobile.
+- **`v4.2.0` (Current)** — **Apple Health–Style Wellness Summary** (Sleep, Hydration, Steps, Body, Mood & **only Medications Due Today**), Mobile med-log sync fix, and full **6-group sidebar reorganization** across Desktop & Mobile.
+- **`v4.1.0`** — **First-Class Workouts & Running Hub**: unburied **Workouts** from Wellness and added `fitness_nav_mode` (**Combined** default, **Separate**, **Workouts Only**, **Running Only**) on both Desktop & Mobile.
 - **`v4.0.0`** — **Final Milestone Release**: Expanded **Master Control Center** (all 36 features + 5 one-click presets), hardened CSV/OFX/401(k)/GPX/TCX importers, neutral **Clean Dark** default (with **Robinhood OLED** right alongside), guaranteed Portable ZIP release workflow, complete User + Developer README, paired with `Life_Ledger_Server v2.0.0`.
 - **`v3.20.0`** — Custom Check-In schedules (Morning/Midday/Evening/Split), smart *Sleep — last night* label, and Mobile/iOS notifications + `.ics` alarm export.
 - **`v3.19.0`** — Mobile navigation rescue (sticky `‹ Back` on every off-bar page, sticky `× Close` on every sheet), safe Transaction Edit/Delete sheet, `getPref` fix, 12 clean focus presets, clean theme switching.
