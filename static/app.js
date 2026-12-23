@@ -166,6 +166,7 @@
     planner: ["Planner", () => "Day blocks, weekly board & agenda linked to your hub"],
     reminders: ["Reminders", () => "Apple Reminders & Todoist-style tasks with toggleable hub due feeds"],
     routines: ["Routines", () => "Daily chores, workouts, morning/evening resets, study blocks & streaks"],
+    shopping: ["Shopping List", () => "Multi-store grocery & shopping lists with aisle grouping & expense checkout"],
     email: ["Mail", () => "Zero-storage live IMAP/SMTP inbox • 5 layouts & smart sorting"],
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
@@ -907,6 +908,8 @@
         bindRemindersEvents();
       } else if (state.view === "routines") {
         await loadAndRenderRoutines();
+      } else if (state.view === "shopping") {
+        await loadAndRenderShopping();
       } else if (state.view === "email") {
         await loadAndRenderEmail();
       } else if (state.view === "calendar") {
@@ -6204,6 +6207,29 @@
         toast(updPopupChk.checked ? "Startup update pop-up enabled." : "Startup update pop-up disabled.");
       };
     }
+    const devOpenHub = document.getElementById("btn-dev-open-hub");
+    if (devOpenHub) {
+      devOpenHub.onclick = () => openPersonalHubWindow(document.getElementById("dev-hub-url")?.value);
+    }
+    const devSaveHub = document.getElementById("btn-dev-save-hub");
+    if (devSaveHub) {
+      devSaveHub.onclick = async () => {
+        const url = (document.getElementById("dev-hub-url")?.value || "").trim() || "https://hub.pizzahouse.games";
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ personal_hub_url: url }) });
+        state.meta.settings.personal_hub_url = url;
+        toast("Personal Hub URL saved!");
+      };
+    }
+    const devHubSb = document.getElementById("chk-dev-hub-sidebar");
+    if (devHubSb) {
+      devHubSb.onchange = async () => {
+        const val = devHubSb.checked ? "true" : "false";
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ personal_hub_sidebar: val }) });
+        state.meta.settings.personal_hub_sidebar = val;
+        updatePersonalHubSidebar();
+        toast(devHubSb.checked ? "Personal Hub added to sidebar." : "Personal Hub hidden from sidebar.");
+      };
+    }
     const devShutBtn = document.getElementById("btn-dev-shutdown");
     if (devShutBtn) {
       devShutBtn.onclick = async () => {
@@ -10955,6 +10981,7 @@
     else if (state.view === "investments") openHoldingModal();
     else if (state.view === "k401") open401kContribModal();
     else if (state.view === "routines") openRoutineModal(null);
+    else if (state.view === "shopping") openShoppingItemModal(null);
     else if (state.view === "email") openEmailComposeModal();
     else openTransactionModal();
   };
@@ -13542,9 +13569,186 @@
     }
   });
 
+  function updatePersonalHubSidebar() {
+    const el = document.getElementById("nav-personal-hub");
+    if (!el) return;
+    const show = (state.meta.settings && state.meta.settings.personal_hub_sidebar) === "true";
+    el.classList.toggle("hidden", !show);
+    el.onclick = () => openPersonalHubWindow();
+  }
+
+  async function openPersonalHubWindow(urlOverride = "") {
+    const raw = (urlOverride || (state.meta.settings && state.meta.settings.personal_hub_url) || "https://hub.pizzahouse.games").trim();
+    if (!/^https?:\/\//i.test(raw)) { toast("URL must start with https:// or http://", "err"); return; }
+    const w = window.open(raw, "_blank", "noopener");
+    if (!w) {
+      try { await api("/api/open-personal-hub", { method: "POST", body: JSON.stringify({ url: raw }) }); } catch {}
+    }
+    toast(`Opening ${raw}`);
+  }
+
+  async function loadAndRenderShopping() {
+    const q = state.shoppingListId ? `?list_id=${encodeURIComponent(state.shoppingListId)}` : "";
+    const data = await api(`/api/shopping${q}`);
+    state.lastData.shopping = data;
+    if (!state.shoppingListId && data.lists && data.lists[0]) state.shoppingListId = data.lists[0].id;
+    const content = document.getElementById("content");
+    if (content) {
+      content.innerHTML = V.renderShopping(data, state);
+      bindShoppingEvents();
+    }
+  }
+
+  function openShoppingItemModal(existing = null) {
+    const d = state.lastData.shopping || { lists: [], aisles: [] };
+    const it = existing || { list_id: state.shoppingListId || (d.lists[0]?.id || 1), name: "", quantity: 1, unit: "", aisle: "Other", store: "", est_price: "", priority: "normal", notes: "" };
+    openModal(existing ? "Edit Shopping Item" : "Add Shopping Item", `
+      <form id="shop-item-form" class="form-grid">
+        <div class="field full"><label>Item Name</label><input name="name" required value="${esc(it.name)}" placeholder="e.g. Organic Whole Milk" /></div>
+        <div class="field"><label>List</label><select name="list_id">${(d.lists || []).map((l) => `<option value="${l.id}" ${Number(l.id) === Number(it.list_id) ? "selected" : ""}>${esc(l.icon || "🛒")} ${esc(l.name)}</option>`).join("")}</select></div>
+        <div class="field"><label>Aisle</label><select name="aisle">${(d.aisles || ["Other"]).map((a) => `<option ${a === it.aisle ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
+        <div class="field"><label>Quantity</label><input type="number" step="0.01" min="0.01" name="quantity" value="${esc(it.quantity ?? 1)}" /></div>
+        <div class="field"><label>Unit</label><input name="unit" value="${esc(it.unit || "")}" placeholder="gal, lb, pk, oz" /></div>
+        <div class="field"><label>Est. Unit Price ($)</label><input type="number" step="0.01" min="0" name="est_price" value="${esc(it.est_price || "")}" /></div>
+        <div class="field"><label>Store</label><input name="store" value="${esc(it.store || "")}" placeholder="e.g. Walmart, Costco" /></div>
+        <div class="field"><label>Priority</label><select name="priority"><option value="normal" ${it.priority === "normal" ? "selected" : ""}>Normal</option><option value="high" ${it.priority === "high" ? "selected" : ""}>High</option><option value="low" ${it.priority === "low" ? "selected" : ""}>Low</option></select></div>
+        <div class="field full"><label>Notes</label><textarea name="notes" rows="2">${esc(it.notes || "")}</textarea></div>
+        <div class="field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Item</button>
+        </div>
+      </form>
+    `);
+    document.getElementById("shop-item-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      body.smart_parse = false;
+      if (existing) await api(`/api/shopping/items/${existing.id}`, { method: "PUT", body: JSON.stringify(body) });
+      else await api("/api/shopping/items", { method: "POST", body: JSON.stringify(body) });
+      closeModal();
+      toast(existing ? "Item updated!" : "Item added!");
+      await loadAndRenderShopping();
+    };
+  }
+
+  function bindShoppingEvents() {
+    document.querySelectorAll("[data-shop-list]").forEach((b) => {
+      b.onclick = () => { state.shoppingListId = Number(b.dataset.shopList); loadAndRenderShopping(); };
+    });
+    const newListBtn = document.getElementById("btn-shop-new-list");
+    if (newListBtn) newListBtn.onclick = () => {
+      openModal("New Shopping List", `
+        <form id="shop-newlist-form" class="form-grid">
+          <div class="field full"><label>List Name</label><input name="name" required placeholder="e.g. Costco Run, Hardware Store" /></div>
+          <div class="field"><label>Icon</label><input name="icon" value="🛒" maxlength="4" /></div>
+          <div class="field"><label>Default Store</label><input name="store" placeholder="e.g. Costco" /></div>
+          <div class="field full" style="display:flex;justify-content:flex-end;gap:8px">
+            <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary">Create List</button>
+          </div>
+        </form>
+      `);
+      document.getElementById("shop-newlist-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const body = Object.fromEntries(new FormData(e.target).entries());
+        const res = await api("/api/shopping/lists", { method: "POST", body: JSON.stringify(body) });
+        state.shoppingListId = res.id;
+        closeModal();
+        toast("Shopping list created!");
+        await loadAndRenderShopping();
+      };
+    };
+    const qForm = document.getElementById("shop-quick-form");
+    if (qForm) qForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const inp = document.getElementById("shop-quick-input");
+      const priceEl = document.getElementById("shop-quick-price");
+      const nm = (inp.value || "").trim();
+      if (!nm) return;
+      await api("/api/shopping/items", { method: "POST", body: JSON.stringify({ list_id: state.shoppingListId, name: nm, est_price: priceEl ? Number(priceEl.value || 0) : 0, smart_parse: true }) });
+      inp.value = "";
+      if (priceEl) priceEl.value = "";
+      toast("Added to list!");
+      await loadAndRenderShopping();
+      document.getElementById("shop-quick-input")?.focus();
+    };
+    const addModalBtn = document.getElementById("btn-shop-add-modal");
+    if (addModalBtn) addModalBtn.onclick = () => openShoppingItemModal(null);
+    const searchEl = document.getElementById("shop-search-input");
+    if (searchEl) searchEl.oninput = () => {
+      state.shoppingSearch = searchEl.value;
+      const pos = searchEl.selectionStart || searchEl.value.length;
+      const content = document.getElementById("content");
+      content.innerHTML = V.renderShopping(state.lastData.shopping, state);
+      bindShoppingEvents();
+      const nxt = document.getElementById("shop-search-input");
+      if (nxt) { nxt.focus(); try { nxt.setSelectionRange(pos, pos); } catch {} }
+    };
+    document.querySelectorAll("[data-shop-toggle]").forEach((cb) => {
+      cb.onchange = async () => { await api(`/api/shopping/items/${cb.dataset.shopToggle}/toggle`, { method: "POST", body: "{}" }); await loadAndRenderShopping(); };
+    });
+    document.querySelectorAll("[data-shop-del]").forEach((b) => {
+      b.onclick = async () => { await api(`/api/shopping/items/${b.dataset.shopDel}`, { method: "DELETE" }); toast("Removed item."); await loadAndRenderShopping(); };
+    });
+    document.querySelectorAll("[data-shop-edit]").forEach((b) => {
+      b.onclick = () => { const it = (state.lastData.shopping?.items || []).find((x) => String(x.id) === b.dataset.shopEdit); if (it) openShoppingItemModal(it); };
+    });
+    document.querySelectorAll("[data-shop-rem]").forEach((b) => {
+      b.onclick = async () => { await api(`/api/shopping/items/${b.dataset.shopRem}/to-reminder`, { method: "POST", body: "{}" }); toast("Sent to Reminders ☑"); };
+    });
+    document.querySelectorAll("[data-shop-note]").forEach((b) => {
+      b.onclick = async () => { await api(`/api/shopping/items/${b.dataset.shopNote}/to-note`, { method: "POST", body: "{}" }); toast("Saved to Notes ✎"); };
+    });
+    const clrBtn = document.getElementById("btn-shop-clear");
+    if (clrBtn) clrBtn.onclick = async () => {
+      if (!confirm("Remove all checked items from this list?")) return;
+      const res = await api(`/api/shopping/lists/${state.shoppingListId}/clear-checked`, { method: "POST", body: "{}" });
+      toast(`Cleared ${res.deleted || 0} checked item(s).`);
+      await loadAndRenderShopping();
+    };
+    const delListBtn = document.getElementById("btn-shop-del-list");
+    if (delListBtn) delListBtn.onclick = async () => {
+      if (!confirm("Delete this shopping list and all its items?")) return;
+      await api(`/api/shopping/lists/${delListBtn.dataset.listId}`, { method: "DELETE" });
+      state.shoppingListId = null;
+      toast("Deleted list.");
+      await loadAndRenderShopping();
+    };
+    const chkBtn = document.getElementById("btn-shop-checkout");
+    if (chkBtn) chkBtn.onclick = () => {
+      const d = state.lastData.shopping || { lists: [], accounts: [], items: [] };
+      const lst = d.lists.find((l) => Number(l.id) === Number(state.shoppingListId)) || d.lists[0];
+      const est = lst ? Number(lst.est_checked_total || 0) : 0;
+      openModal("💳 Log Checked Items → Expense", `
+        <form id="shop-checkout-form" class="form-grid">
+          <div class="field"><label>Total Amount ($)</label><input type="number" step="0.01" min="0.01" name="amount" required value="${est > 0 ? est.toFixed(2) : ""}" placeholder="0.00" /></div>
+          <div class="field"><label>Date</label><input type="date" name="date" value="${d.today || ""}" required /></div>
+          <div class="field"><label>Store / Merchant</label><input name="merchant" value="${esc(lst?.store || lst?.name || "Groceries")}" required /></div>
+          <div class="field"><label>Category</label><input name="category" value="Groceries" /></div>
+          <div class="field full"><label>Account</label><select name="account_id"><option value="">— No account —</option>${(d.accounts || []).map((a) => `<option value="${a.id}">${esc(a.name)} (${V.money(a.balance)})</option>`).join("")}</select></div>
+          <div class="field full"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" name="clear_checked" checked /> Clear checked items after logging expense</label></div>
+          <div class="field full" style="display:flex;justify-content:flex-end;gap:8px">
+            <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary">Log Expense</button>
+          </div>
+        </form>
+      `);
+      document.getElementById("shop-checkout-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const body = Object.fromEntries(new FormData(e.target).entries());
+        body.clear_checked = Boolean(e.target.clear_checked.checked);
+        const res = await api(`/api/shopping/lists/${state.shoppingListId}/checkout`, { method: "POST", body: JSON.stringify(body) });
+        closeModal();
+        toast(`Logged ${V.money(res.amount)} expense! (${res.cleared} checked cleared)`);
+        await loadAndRenderShopping();
+      };
+    };
+  }
+
   // Boot
   (async function init() {
     await loadMeta();
+    updatePersonalHubSidebar();
     api("/api/sync/config").then((cfg) => { state.sync.config = cfg; updateSidebarSyncBtn(); }).catch(() => {});
     scheduleEmailPoll();
     const startView = (state.meta.settings && state.meta.settings.default_start_view) || "complete_overview";

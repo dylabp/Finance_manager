@@ -371,6 +371,21 @@
     return { unlocked: _activeDek !== null, key_epoch: _activeEpoch, user_id: _activeUserId };
   }
 
+  // Returns the opaque non-extractable CryptoKey handle (never raw bytes) for
+  // opt-in "Stay signed in" storage inside the device's local IndexedDB.
+  function getRuntimeKey() {
+    if (!_activeDek) return null;
+    return { dek: _activeDek, key_epoch: _activeEpoch, user_id: _activeUserId };
+  }
+
+  function restoreRuntimeKey(handle) {
+    if (!handle || !handle.dek) return false;
+    _activeDek = handle.dek;
+    _activeEpoch = Number(handle.key_epoch || 1);
+    _activeUserId = handle.user_id != null ? Number(handle.user_id) : null;
+    return true;
+  }
+
   root.PulseSyncCrypto = {
     PBKDF2_ITERS,
     generateRecoveryKey,
@@ -386,5 +401,7 @@
     lock,
     isUnlocked,
     getInfo,
+    getRuntimeKey,
+    restoreRuntimeKey,
   };
 })(typeof window !== "undefined" ? window : globalThis);

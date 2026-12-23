@@ -115,11 +115,34 @@ function stopBackend() {
 }
 
 function getIconPath() {
+  if (process.platform === "win32") {
+    const ico = path.join(__dirname, "icon.ico");
+    if (fs.existsSync(ico)) return ico;
+  }
   const png = path.join(__dirname, "icon.png");
   if (fs.existsSync(png)) return png;
   const svg = path.join(__dirname, "icon.svg");
   if (fs.existsSync(svg)) return svg;
   return undefined;
+}
+
+function openPersonalHubWin(targetUrl) {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    minWidth: 720,
+    minHeight: 520,
+    title: "PizzaHouse Hub",
+    backgroundColor: "#0b0e11",
+    autoHideMenuBar: true,
+    icon: getIconPath(),
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  win.loadURL(targetUrl);
 }
 
 function createWindow(url) {
@@ -150,10 +173,14 @@ function createWindow(url) {
     if (!title || title.startsWith("http")) e.preventDefault();
   });
 
-  // Open external links in the OS browser instead of navigating inside the desktop app
+  // Open personal hub (hub.pizzahouse.games) in a sandboxed app window; other external links go to OS browser
   const origin = new URL(url).origin;
   mainWindow.webContents.setWindowOpenHandler(({ url: navUrl }) => {
     if (navUrl.startsWith(origin)) return { action: "allow" };
+    if (navUrl.startsWith("https://hub.pizzahouse.games")) {
+      openPersonalHubWin(navUrl);
+      return { action: "deny" };
+    }
     shell.openExternal(navUrl);
     return { action: "deny" };
   });

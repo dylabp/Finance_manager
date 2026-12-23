@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "2.6.5"
+APP_VERSION = "3.0.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -191,6 +191,8 @@ DEFAULT_SETTINGS = {
     "email_warn_no_subject": "true",
     "email_always_bcc": "",
     "email_shortcuts_enabled": "true",
+    "personal_hub_url": "https://hub.pizzahouse.games",
+    "personal_hub_sidebar": "false",
     "disabled_sections": "",
     "is_demo_active": "false",
     "has_started_fresh": "false",
@@ -1334,6 +1336,47 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
 
+        # Shopping Lists (groceries, household, hardware, store runs — synced seamlessly to mobile PWA)
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS shopping_lists (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                icon TEXT DEFAULT '🛒',
+                store TEXT DEFAULT '',
+                color_hex TEXT DEFAULT '#00c805',
+                budget_est REAL DEFAULT 0,
+                notes TEXT DEFAULT '',
+                is_active INTEGER NOT NULL DEFAULT 1,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                is_demo INTEGER DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS shopping_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                list_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                quantity REAL DEFAULT 1,
+                unit TEXT DEFAULT '',
+                aisle TEXT DEFAULT 'Other',
+                store TEXT DEFAULT '',
+                est_price REAL DEFAULT 0,
+                priority TEXT DEFAULT 'normal',
+                is_checked INTEGER NOT NULL DEFAULT 0,
+                checked_at TEXT DEFAULT '',
+                reminder_id INTEGER,
+                notes TEXT DEFAULT '',
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                is_demo INTEGER DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (list_id) REFERENCES shopping_lists(id) ON DELETE CASCADE
+            )"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_shopping_items_list ON shopping_items(list_id)")
+
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute(
@@ -1475,6 +1518,8 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "routine_logs",
             "routine_steps",
             "routines",
+            "shopping_items",
+            "shopping_lists",
             "school_courses",
             "school_aid",
             "school_items",
@@ -1522,6 +1567,8 @@ BACKUP_TABLES = [
     "routines",
     "routine_steps",
     "routine_logs",
+    "shopping_lists",
+    "shopping_items",
     "vehicles",
     "vehicle_odometer_logs",
     "vehicle_maintenance",
@@ -1606,7 +1653,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 20,
+        "schema_version": 21,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1632,7 +1679,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "LifeLedger",
-            "schema_version": 20,
+            "schema_version": 21,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }

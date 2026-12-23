@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Bundle LifeLedger Mobile PWA from Finance_manager into Life_Ledger_Server/pwa/.
+
+Single source of truth stays inside Finance_manager/mobile/ and static/sync_crypto.js.
+Run this after updating Finance_manager/mobile/ before packaging or pushing Life_Ledger_Server.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+MOBILE_DIR = ROOT / "mobile"
+STATIC_DIR = ROOT / "static"
+DEFAULT_TARGET = ROOT.parent / "lifeledger-sync-server" / "pwa"
+
+
+def read_app_version() -> str:
+    txt = (ROOT / "backend" / "db.py").read_text(encoding="utf-8")
+    m = re.search(r'^APP_VERSION\s*=\s*"([^"]+)"', txt, re.M)
+    return m.group(1) if m else "3.0.1-alpha"
+
+
+def bundle(target: Path) -> None:
+    if not MOBILE_DIR.is_dir():
+        raise SystemExit(f"Missing mobile/ directory at {MOBILE_DIR}")
+    target.mkdir(parents=True, exist_ok=True)
+    # Remove stale files inside target only
+    for old in list(target.iterdir()):
+        if old.is_file():
+            old.unlink()
+        elif old.is_dir():
+            shutil.rmtree(old)
+
+    copied = []
+    for src in sorted(MOBILE_DIR.iterdir()):
+        if src.is_file():
+            shutil.copy2(src, target / src.name)
+            copied.append(src.name)
+
+    for shared in ("sync_crypto.js", "vault_crypto.js", "apple-touch-icon.png"):
+        sp = STATIC_DIR / shared
+        if not sp.is_file():
+            raise SystemExit(f"Missing shared asset: {sp}")
+        shutil.copy2(sp, target / shared)
+        copied.append(shared)
+
+    ver = read_app_version()
+    meta = {
+        "pwa_version": ver,
+        "bundled_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "source_repo": "github.com/dylabp/Finance_manager",
+        "files": sorted(copied),
+    }
+    (target / "pwa_version.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    print(f"Bundled LifeLedger Mobile PWA v{ver} ({len(copied)} assets) -> {target}")
+
+
+if __name__ == "__main__":
+    out_dir = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else DEFAULT_TARGET
+    bundle(out_dir)

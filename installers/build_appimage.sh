@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
 APPDIR="$DIST_DIR/LifeLedger.AppDir"
-OUT_APPIMAGE="$DIST_DIR/LifeLedger-x86_64.AppImage"
+OUT_APPIMAGE="${OUT_APPIMAGE:-$DIST_DIR/LifeLedger-x86_64.AppImage}"
 
 rm -rf "$APPDIR"
 mkdir -p "$APPDIR/usr/lib/lifeledger" "$APPDIR/usr/share/icons/hicolor/256x256/apps" "$APPDIR/usr/share/icons/hicolor/scalable/apps"
