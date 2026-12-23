@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `v3.9.0` (Database Schema `v23`, `66` SQLite tables — paired with `Life_Ledger_Server v1.6`)
+**Current Version:** `v3.10.0` (Database Schema `v23`, `66` SQLite tables — paired with `Life_Ledger_Server v1.6.1`)
 
 A modern, local-first **Personal Life Hub** uniting personal finance, **Shopping List**, **Routines**, **Mail Client**, work schedules & PTO, taxes, school, vehicles, reminders, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, interactive calendar, and an optional zero-knowledge **iPhone / Mobile PWA** (`/m/`) — completely customizable with **Themes**, **Layouts**, **4 Depth Modes**, and a **Custom Icon Library**.
 
@@ -150,6 +150,7 @@ Want multi-user, zero-knowledge end-to-end encrypted sync on your own home serve
 
 Open the **Changelog** tab in the app to filter between **All**, **Releases**, and **Betas**.
 
+- **v3.10.0 (Release — `main`)** — **Divisions Home as Main Starting Layout + Hybrid & Classic Branches**: Made **Divisions Home** the default starting layout on Mobile, added **Hybrid Mix** layouts (`Divisions + Hub Mix` & `Divisions + Sports Mix`), kept all **Classic / No-Divisions** layouts as alternatives, added a one-tap header `⊞ Divisions` button (hideable) plus `Switch to Dedicated Layout →` inside divisions, and grouped Desktop Simplified Home into matching Division sections. Paired with `Life_Ledger_Server v1.6.1`.
 - **v3.9.0 (Release — `main`)** — **Clean Sub-Menu Mobile Settings, Customizable Bottom Bar & Server Admin Keep Signed In**: Rebuilt Mobile `More / Settings` into calm iOS-style sub-menus with a Basic/Advanced Settings Detail toggle; removed `Everything` from default bottom nav bars (now inside `More → Data, Reports & Everything`) and added a full **Customize Bottom Bar** editor; decluttered Mobile `Today` and tucked Desktop advanced settings tabs behind `Show Advanced Settings →` in Simple/Basic mode. Paired with `Life_Ledger_Server v1.6` (opt-in 90-day **Keep me signed in locally** on Admin Web Console).
 - **v3.8.0 (Release — `main`)** — **Mobile Overhaul, Divisions Mode, Per-Preset Basic/Advanced, People & Course Presets & Everything Tab**: Independent Basic/Advanced settings & feature toggles per mobile preset; new **Divisions Home** launcher preset; **Schema v23** adding `saved_people` & `disc_golf_courses` presets plus `runs.teammates_json` across Desktop & Mobile; fully playable mobile Disc Golf (course presets, teammate chips, hole-by-hole `−/+` steppers, Bag editor, leaderboard, course breakdown), Running (buddy tags, Basic/Advanced form, Shoes editor, 8w bar chart, Riegel PRs), and Finance (debt ratio, top categories, search/filters, quick goal top-ups); and the new **Everything** full-data scrollable tab at the bottom of Desktop & Mobile nav.
 - **v3.7.0 (Release — `main`)** — **Dev-Gated Anger Management & Hunter Tracker (Joke)**: Added fully fledged Anger Management & Cooldown Center (always disabled unless enabled in Developer Mode, linked into Wellness, Check-In, Notes & Reminders) and the pure-joke Hunter Tracker (strictly Dev Mode only) on both Desktop and Mobile PWA.

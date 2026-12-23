@@ -10482,24 +10482,46 @@ window.PulseViews = (function () {
     { view: "help", label: "Help", icon: "❓", grad: "linear-gradient(135deg,#0ea5e9,#0369a1)" },
   ];
 
+  const SIMPLE_DIVISIONS = [
+    { label: "Daily Hub & Tasks", views: ["complete_overview", "my_day", "daily_checkin", "calendar", "planner", "reminders", "routines", "shopping", "email"] },
+    { label: "Finance & Wealth", views: ["overview", "transactions", "subscriptions", "accounts", "goals"] },
+    { label: "Disc Golf & Running", views: ["disc_golf", "running"] },
+    { label: "Health & Wellness", views: ["wellness", "medications"] },
+    { label: "Work & School", views: ["spark", "paystubs", "tax_center", "school", "assignments"] },
+    { label: "Life, Cars & Vault", views: ["vehicles", "notes", "safe_vault", "passwords"] },
+    { label: "Settings & Full Archive", views: ["settings", "everything", "help"] },
+  ];
+
   function renderSimpleLauncher(state, disabledSet) {
     const dis = disabledSet || new Set();
     const apps = SIMPLE_APPS.filter((a) => !a.sec || !dis.has(a.sec));
     const h = new Date().getHours();
     const greet = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+    const renderTile = (a) => `
+      <button type="button" class="simple-app-tile" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""}>
+        <div class="simple-app-icon" style="background:${a.grad}">${a.icon}</div>
+        <div class="simple-app-label">${esc(a.label)}</div>
+      </button>`;
+    const groupedHtml = SIMPLE_DIVISIONS.map((div) => {
+      const items = div.views.map((vw) => apps.find((a) => a.view === vw && (!a.settingsTab || a.settingsTab === "general"))).filter(Boolean);
+      if (div.label === "Settings & Full Archive") {
+        const themesTile = apps.find((a) => a.view === "settings" && a.settingsTab === "themes");
+        if (themesTile) items.splice(1, 0, themesTile);
+        if (!dis.has("everything")) items.push({ view: "everything", label: "Everything", icon: "∞", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)" });
+      }
+      if (!items.length) return "";
+      return `
+        <div style="margin-bottom:22px">
+          <div style="font-size:12px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-muted);margin:0 0 10px 4px">${esc(div.label)}</div>
+          <div class="simple-grid" style="margin-top:0">${items.map(renderTile).join("")}</div>
+        </div>`;
+    }).join("");
     return `
       <div class="simple-hero">
         <h2>${greet} 👋</h2>
-        <div class="muted" style="font-size:14px">Tap any app below to open it — switch layouts anytime inside <strong>Themes</strong> or <strong>Settings</strong></div>
+        <div class="muted" style="font-size:14px">Choose a division below — switch layouts anytime inside <strong>Themes</strong> or <strong>Settings</strong></div>
       </div>
-      <div class="simple-grid">
-        ${apps.map((a) => `
-          <button type="button" class="simple-app-tile" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""}>
-            <div class="simple-app-icon" style="background:${a.grad}">${a.icon}</div>
-            <div class="simple-app-label">${esc(a.label)}</div>
-          </button>
-        `).join("")}
-      </div>
+      ${groupedHtml}
     `;
   }
 

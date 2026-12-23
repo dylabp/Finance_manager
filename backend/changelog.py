@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "3.10.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.10.0 — Divisions Home as Main Starting Layout + Hybrid & Classic Branches",
+        "highlights": [
+            "Made Divisions Home the default main starting layout on Mobile (all new users start on Divisions, and the Setup Wizard defaults to Divisions Home).",
+            "Organized all mobile layouts into 3 clean groups branching off Divisions: Main Starting Layout (Divisions Home), Hybrid Mix (Divisions + Hub Mix & Divisions + Sports Mix), and Classic Alternatives without Divisions (All-Around Hub, Finance, Disc Golf, Running, Health & Routines, All Data Hub).",
+            "Added a quick one-tap ⊞ Divisions button in the mobile header (hideable in Appearance) and a 'Switch to Dedicated [Division] Layout →' action inside each division so every layout connects seamlessly.",
+            "Grouped Desktop Simplified Home launcher into matching Division sections (Daily Hub & Tasks, Finance & Wealth, Disc Golf & Running, Health & Wellness, Work & School, Life/Cars/Vault, Settings & Full Archive) including an Everything tile.",
+        ],
+    },
+    {
         "version": "3.9.0",
         "date": "2026-12-22",
         "channel": "release",
