@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "3.13.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.13.0 — Mobile Navigation Polish, Renamed Home Grid & True Tab Resets",
+        "highlights": [
+            "Renamed 'Divisions' to 'Home' across mobile navigation, layout presets, headers, and settings — removed all mentions of 'desktop' from mobile user copy.",
+            "Fixed iOS-style tab reset & scroll-to-top: tapping Home from inside a life area now resets straight back to the Home grid; tapping More from a sub-menu resets straight back to More; re-tapping Data or Everything clears search and scrolls smoothly to the top.",
+            "Added dynamic header titles for every view & sub-page (e.g. Appearance, App Focus & Bar, Disc Golf, Running, All Categories) and added a ‹ Back button on off-bar pages (Data, Analytics, Everything) so you're never stuck.",
+            "Hidden the floating + Quick Add button on More, Data, Analytics & Everything screens so it never covers toggles or search bars, and polished narrow-phone header/card wrapping.",
+        ],
+    },
+    {
         "version": "3.12.0",
         "date": "2026-12-22",
         "channel": "release",
