@@ -5089,6 +5089,24 @@ window.PulseViews = (function () {
                 <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer"><input type="checkbox" id="chk-dev-hub-sidebar" ${settings.personal_hub_sidebar === "true" ? "checked" : ""} /> Show link in sidebar</label>
               </div>
             </div>
+            <div style="background:rgba(167,139,250,0.09);border:1px solid rgba(167,139,250,0.38);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;flex-direction:column;gap:10px">
+              <div>
+                <div style="font-weight:700;font-size:13px;color:#c4b5fd">🧪 Hidden &amp; Joke Tabs (Always Disabled by Default)</div>
+                <div class="muted" style="font-size:11.5px">Toggle optional Dev-only tabs. <strong>Anger Management</strong> is genuinely useful &amp; links across Wellness, Notes, Reminders &amp; Check-In once enabled. <strong>Hunter Tracker</strong> is a pure joke tab that stays strictly inside Developer Mode.</div>
+              </div>
+              <div class="grid g-2" style="gap:10px">
+                <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
+                  <label class="checkbox-row" style="font-size:12.5px;font-weight:700"><input type="checkbox" id="chk-dev-anger-enabled" ${settings.anger_mgmt_enabled === "true" ? "checked" : ""} /> 🧘 Enable Anger Management Tab</label>
+                  <div class="muted" style="font-size:11px">Adds breathing timers, trigger log, reframe toolkit &amp; trends to the sidebar (always OFF unless toggled here).</div>
+                  ${settings.anger_mgmt_enabled === "true" ? `<button type="button" class="btn btn-primary btn-sm" data-nav="anger" style="align-self:flex-start">🧘 Open Anger Management →</button>` : `<span class="badge badge-neutral" style="align-self:flex-start">Disabled</span>`}
+                </div>
+                <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
+                  <label class="checkbox-row" style="font-size:12.5px;font-weight:700"><input type="checkbox" id="chk-dev-hunter-enabled" ${settings.hunter_tracker_enabled === "true" ? "checked" : ""} /> 🕵️ Enable Hunter Tracker (Joke — Dev Only)</label>
+                  <div class="muted" style="font-size:11px">Pure friend-lore joke tracker ("5 mins away" ETA predictor, excuse generator &amp; sighting log). Never shown in main sidebar.</div>
+                  ${settings.hunter_tracker_enabled === "true" ? `<button type="button" class="btn btn-ghost btn-sm" data-nav="hunter" style="align-self:flex-start;border-color:rgba(245,158,11,0.5);color:var(--amber)">🕵️ Open Hunter Tab →</button>` : `<span class="badge badge-neutral" style="align-self:flex-start">Disabled</span>`}
+                </div>
+              </div>
+            </div>
             <div style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.4);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
               <div>
                 <div style="font-weight:700;font-size:13px;color:var(--amber)">♻️ Reset to Fresh Install (Pull Sample Data from Repo)</div>
@@ -12498,6 +12516,302 @@ window.PulseViews = (function () {
     return `${headerBar}${kpiStrip}${tabsAndCats}${bodyHtml}`;
   }
 
+  /* =====================================================
+   * ANGER MANAGEMENT & COOLDOWN SUITE (v3.7.0 — Dev-gated)
+   * ===================================================== */
+  function renderAngerManagement(data, settings, state) {
+    const s = settings || {};
+    const logs = (data && data.logs) || [];
+    const sum = (data && data.summary) || {};
+    const linked = (data && data.linked) || {};
+    const well = linked.wellness_today || null;
+    const chk = linked.latest_checkin || null;
+    const hunterOn = s.hunter_tracker_enabled === "true";
+    const filtTrig = String((state && state.angerFilterTrigger) || "all");
+    const filtRows = filtTrig === "all" ? logs : logs.filter((r) => String(r.trigger_category || "other") === filtTrig);
+    const weekly = sum.weekly_counts || [];
+    const maxWk = Math.max(1, ...weekly.map((w) => Number(w.count || 0)));
+    const trigLabels = {
+      work: "💼 Work",
+      traffic: "🚗 Traffic / Driving",
+      finance: "💸 Finance / Bills",
+      disc_golf: "🥏 Disc Golf (Tree Kick)",
+      school: "🎓 School / Exams",
+      family: "🏠 Family / Friends",
+      online: "📱 Online / Tech",
+      sleep: "😴 Tired / Hangry",
+      hunter: "🕵️ Hunter Being Late",
+      other: "⚡ Other",
+    };
+    const intColor = (v) => {
+      const n = Number(v || 0);
+      if (n >= 8) return "badge-red";
+      if (n >= 5) return "badge-amber";
+      return "badge-green";
+    };
+    return `
+      <div class="card mb-16" style="border-left:4px solid var(--green)">
+        <div class="card-header" style="flex-wrap:wrap;gap:10px">
+          <div>
+            <div class="card-title">🧘 Anger Management &amp; Cooldown Center <span class="badge badge-neutral" style="font-size:9.5px">Dev-Enabled</span></div>
+            <div class="card-subtitle">Actually helpful calm-down tools, guided breathing, trigger tracking, cognitive reframes &amp; wellness links</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-anger-add">+ Log Incident / Trigger</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nav="wellness">♥ Wellness</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nav="notes">✎ Notes</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nav="reminders">☑ Reminders</button>
+            ${hunterOn ? `<button type="button" class="btn btn-ghost btn-sm" data-nav="hunter" style="color:var(--amber)">🕵️ Check Hunter</button>` : ""}
+          </div>
+        </div>
+        <div class="grid g-4">
+          <div class="kpi-card">
+            <div class="kpi-label">Incidents Logged</div>
+            <div class="kpi-value num">${esc(sum.total_incidents || 0)}</div>
+            <div class="kpi-meta">${esc(sum.today_count || 0)} today</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Days Since High (7+)</div>
+            <div class="kpi-value num pos">${sum.days_since_high == null ? "—" : `${esc(sum.days_since_high)}d`}</div>
+            <div class="kpi-meta">${sum.days_since_high == null ? "No 7+ incidents yet" : "Keep the calm streak going"}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Avg Before → After</div>
+            <div class="kpi-value num">${sum.total_incidents ? `${esc(sum.avg_before)} → ${esc(sum.avg_after || "—")}` : "—"}</div>
+            <div class="kpi-meta">${sum.avg_drop ? `Avg drop: −${esc(sum.avg_drop)} pts` : "Log after-score to track relief"}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Top Trigger / Best Tool</div>
+            <div class="kpi-value" style="font-size:15px">${sum.top_trigger ? esc(trigLabels[sum.top_trigger] || sum.top_trigger) : "None yet"}</div>
+            <div class="kpi-meta">${sum.best_coping ? `Best: ${esc(sum.best_coping)} (−${esc(sum.best_coping_drop)})` : "Use coping tools to measure"}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g-2 mb-16">
+        <!-- Guided Breathing & Cooldown Timer -->
+        <div class="card">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">🌬 Guided Breathing &amp; Cooldown Timer</div>
+              <div class="card-subtitle">Pause before reacting — follow the visual ring</div>
+            </div>
+            <select id="anger-breath-mode" style="height:30px;font-size:12px">
+              <option value="box">Box Breathing (4-4-4-4)</option>
+              <option value="478">4-7-8 Deep Calm</option>
+              <option value="pause60">60-Second Reply Pause</option>
+            </select>
+          </div>
+          <div class="breath-ring-wrap">
+            <div class="breath-ring" id="anger-breath-ring">
+              <div class="breath-phase" id="anger-breath-phase">Ready</div>
+              <div class="breath-secs" id="anger-breath-secs">4</div>
+            </div>
+            <div class="muted" id="anger-breath-sub" style="font-size:12px;text-align:center">Press Start to guide your breathing for 4 calm cycles.</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-anger-breath-start">▶ Start</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-anger-breath-reset">↺ Reset</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Reframe Prompts, 5-4-3-2-1 Grounding & Linked Wellness -->
+        <div class="card">
+          <div class="card-header"><div class="card-title">🧭 Quick Grounding &amp; Linked Context</div></div>
+          <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:12.5px">
+            <strong>Linked Wellness Today:</strong>
+            ${well
+              ? `Sleep: <strong>${esc(well.sleep_hours ?? "—")}h</strong> • Energy: <strong>${esc(well.energy ?? "—")}/5</strong> • Mood: <strong>${esc(well.mood ?? "—")}/5</strong> • Water: <strong>${esc(well.water_oz ?? "—")} oz</strong>`
+              : `<span class="muted">No wellness check-in logged today yet.</span> <button type="button" class="link-btn" data-nav="wellness">Log Wellness →</button>`}
+            ${chk ? `<div class="muted" style="font-size:11.5px;margin-top:4px">Latest Daily Check-In (${esc(chk.date)}): <em>${esc(chk.mood_label || "—")}</em> — ${esc(chk.highlight || "")}</div>` : ""}
+          </div>
+          <div style="font-size:12px;font-weight:700;margin-bottom:6px">5-4-3-2-1 Grounding Checklist</div>
+          <div style="display:flex;flex-direction:column;gap:5px;font-size:12px;margin-bottom:12px">
+            <label class="checkbox-row"><input type="checkbox" /> <strong>5</strong> things you can see right now</label>
+            <label class="checkbox-row"><input type="checkbox" /> <strong>4</strong> things you can physically touch</label>
+            <label class="checkbox-row"><input type="checkbox" /> <strong>3</strong> sounds you can hear</label>
+            <label class="checkbox-row"><input type="checkbox" /> <strong>2</strong> things you can smell</label>
+            <label class="checkbox-row"><input type="checkbox" /> <strong>1</strong> calm next step you control</label>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-anger-reframe">💡 Random Reframe Prompt</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-anger-quick-reminder">☑ Add Cooldown Reminder</button>
+          </div>
+          <div id="anger-reframe-out" class="muted mt-8" style="font-size:12px;font-style:italic"></div>
+        </div>
+      </div>
+
+      <!-- 8-Week Trend -->
+      <div class="card mb-16">
+        <div class="card-header">
+          <div class="card-title">📊 Last 8 Weeks — Incident Trend</div>
+          <span class="muted" style="font-size:11.5px">Lower bars = calmer weeks</span>
+        </div>
+        <div class="mini-bar-chart">
+          ${weekly.map((w) => {
+            const h = w.count > 0 ? Math.max(10, Math.round((Number(w.count) / maxWk) * 86)) : 3;
+            return `<div class="mini-bar-col" title="${esc(w.label)}: ${esc(w.count)} incident(s)">
+              <span class="num muted" style="font-size:10px">${w.count || ""}</span>
+              <div class="mini-bar-fill" style="height:${h}px;background:${w.count >= 4 ? "var(--red)" : w.count >= 2 ? "var(--amber)" : w.count === 1 ? "var(--blue)" : "var(--border)"}"></div>
+              <span class="mini-bar-lbl">${esc(w.label)}</span>
+            </div>`;
+          }).join("")}
+        </div>
+      </div>
+
+      <!-- Incident Log Table -->
+      <div class="card">
+        <div class="card-header" style="flex-wrap:wrap;gap:8px">
+          <div class="card-title">📝 Trigger &amp; Cooldown Log (${filtRows.length})</div>
+          <select id="anger-filter-trigger" style="height:30px;font-size:12px">
+            <option value="all" ${filtTrig === "all" ? "selected" : ""}>All Triggers</option>
+            ${Object.entries(trigLabels).map(([k, l]) => `<option value="${k}" ${filtTrig === k ? "selected" : ""}>${esc(l)}</option>`).join("")}
+          </select>
+        </div>
+        ${filtRows.length
+          ? `<div class="table-wrap"><table>
+              <thead><tr><th>When</th><th>Trigger</th><th>Situation</th><th>Intensity</th><th>Coping Strategy</th><th class="right">Actions</th></tr></thead>
+              <tbody>
+                ${filtRows.map((r) => `<tr>
+                  <td class="num" style="white-space:nowrap">${esc(r.date)}<div class="muted" style="font-size:10.5px">${esc(r.time || "")}${r.duration_mins ? ` • ${r.duration_mins}m` : ""}</div></td>
+                  <td><span class="badge badge-neutral">${esc(trigLabels[r.trigger_category] || r.trigger_category || "Other")}</span></td>
+                  <td style="max-width:260px"><strong>${esc(r.situation || "(No description)")}</strong>${r.physical_cues ? `<div class="muted" style="font-size:11px">Cues: ${esc(r.physical_cues)}</div>` : ""}${r.notes ? `<div class="muted" style="font-size:11px">${esc(r.notes)}</div>` : ""}</td>
+                  <td style="white-space:nowrap"><span class="badge ${intColor(r.intensity_before)}">${esc(r.intensity_before)}/10</span>${r.intensity_after != null ? ` → <span class="badge ${intColor(r.intensity_after)}">${esc(r.intensity_after)}/10</span>` : ""}</td>
+                  <td class="muted" style="font-size:12px">${esc(r.coping_strategy || "—")}</td>
+                  <td class="right" style="white-space:nowrap">
+                    <button type="button" class="link-btn" data-anger-note="${r.id}" title="Save reflection to Notes">✎ Note</button>
+                    <button type="button" class="link-btn" style="margin-left:6px" data-anger-edit="${r.id}">Edit</button>
+                    <button type="button" class="link-btn danger" style="margin-left:6px" data-anger-del="${r.id}">Del</button>
+                  </td>
+                </tr>`).join("")}
+              </tbody>
+            </table></div>`
+          : `<div class="empty-state">No incidents logged yet — either you're super zen or haven't clicked <strong>+ Log Incident / Trigger</strong> yet.</div>`}
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * HUNTER TRACKER (v3.7.0 — Pure Joke, Dev-Only)
+   * ===================================================== */
+  function renderHunterTracker(data, settings, state) {
+    const s = settings || {};
+    const logs = (data && data.logs) || [];
+    const sum = (data && data.summary) || {};
+    const curStatus = (data && data.status) || s.hunter_current_status || 'Definitely "5 minutes away"';
+    const curNote = (data && data.custom_note) || s.hunter_custom_note || "";
+    const angerOn = s.anger_mgmt_enabled === "true";
+    const etaGuess = Number((state && state.hunterEtaInput) ?? 5);
+    const realLow = Math.max(12, Math.round(etaGuess * 3.5 + 10));
+    const realHigh = Math.max(25, Math.round(etaGuess * 5.2 + 22));
+    const STATUS_OPTS = [
+      'Definitely "5 minutes away"',
+      "Eating Taco Bell (Allegedly)",
+      "Side Questing",
+      "Playing Games / In Queue",
+      "Asleep at 2 PM",
+      "In a Meeting (Extremely Sus)",
+      "MIA — Last Seen 3 Hours Ago",
+      "Actually On Time (HISTORIC EVENT)",
+    ];
+    return `
+      <div class="hunter-banner mb-16">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+          <div>
+            <div style="font-size:18px;font-weight:800">🕵️ Hunter Tracker <span class="badge badge-amber" style="font-size:10px;vertical-align:middle">DEV-ONLY JOKE TAB</span></div>
+            <div class="muted" style="font-size:12.5px;margin-top:3px">Scientific-grade telemetry monitoring what Hunter is <em>allegedly</em> doing right now. Completely harmless friend lore.</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-hunter-add">+ Log Sighting</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-back-dev">← Back to Dev Mode</button>
+            ${angerOn ? `<button type="button" class="btn btn-ghost btn-sm" data-nav="anger" style="color:var(--green)">🧘 Anger Management</button>` : ""}
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label">Sightings Logged</div>
+          <div class="kpi-value num">${esc(sum.sightings || 0)}</div>
+          <div class="kpi-meta">${esc(sum.showed_count || 0)} actually appeared</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Show-Up Rate</div>
+          <div class="kpi-value num">${esc(sum.show_up_rate || 0)}%</div>
+          <div class="kpi-meta">On-time streak: ${esc(sum.on_time_streak || 0)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Avg "5 Min" Delay</div>
+          <div class="kpi-value num" style="color:var(--amber)">${esc(sum.avg_delay_mins || 0)}m</div>
+          <div class="kpi-meta">${esc(sum.total_five_min_lies || 0)} certified "5 min" lies</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Most Common Lore</div>
+          <div class="kpi-value" style="font-size:14px">${esc(sum.top_location || "Taco Bell")}</div>
+          <div class="kpi-meta">Top excuse: ${esc(sum.top_excuse || "—")}</div>
+        </div>
+      </div>
+
+      <div class="grid g-2 mb-16">
+        <div class="card">
+          <div class="card-header"><div class="card-title">📡 Live Hunter Status</div></div>
+          <div class="form-field mb-12">
+            <label>Current Status</label>
+            <select id="hunter-status-sel">
+              ${STATUS_OPTS.map((opt) => `<option value="${esc(opt)}" ${curStatus === opt ? "selected" : ""}>${esc(opt)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-field mb-12">
+            <label>Field Intel Note</label>
+            <input id="hunter-status-note" value="${esc(curNote)}" placeholder="e.g. Says he's pulling out of the driveway…" />
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-hunter-save-status">Update Status</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-quick-5min">+1 "5 mins away"</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-quick-showed">+1 Actually Showed Up!</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">🧮 Scientific ETA Predictor &amp; Excuse Generator</div></div>
+          <div class="form-field mb-12">
+            <label>Minutes Hunter claims he is away: <strong id="hunter-eta-raw">${etaGuess}</strong> min</label>
+            <input type="range" id="hunter-eta-slider" min="1" max="45" value="${etaGuess}" style="width:100%" />
+          </div>
+          <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;margin-bottom:12px">
+            <div class="muted" style="font-size:11px">Estimated Actual Arrival Window</div>
+            <div style="font-size:20px;font-weight:800;color:var(--amber)" id="hunter-eta-result">${realLow}–${realHigh} minutes</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-excuse">🎲 Generate Excuse</button>
+            <span class="muted" id="hunter-excuse-out" style="font-size:12px;font-style:italic"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">📜 Official Hunter Lore &amp; Sighting Log (${logs.length})</div>
+        </div>
+        ${logs.length
+          ? `<div class="table-wrap"><table>
+              <thead><tr><th>When</th><th>Sighting / Activity</th><th>Location</th><th>Excuse</th><th>Delay</th><th class="right">Actions</th></tr></thead>
+              <tbody>
+                ${logs.map((r) => `<tr>
+                  <td class="num" style="white-space:nowrap">${esc(r.date)}<div class="muted" style="font-size:10.5px">${esc(r.time || "")}</div></td>
+                  <td><strong>${esc(r.activity)}</strong> ${r.actually_showed ? `<span class="badge badge-green" style="font-size:9px">Showed Up!</span>` : `<span class="badge badge-red" style="font-size:9px">No-Show</span>`}${r.notes ? `<div class="muted" style="font-size:11px">${esc(r.notes)}</div>` : ""}</td>
+                  <td class="muted">${esc(r.location || "—")}</td>
+                  <td class="muted" style="font-size:12px">${esc(r.excuse || "—")}</td>
+                  <td class="num" style="white-space:nowrap">${esc(r.promised_mins || 0)}m → <strong>${esc(r.actual_delay_mins || 0)}m</strong><div class="muted" style="font-size:10.5px">Lore ${esc(r.lore_rating || 5)}/10</div></td>
+                  <td class="right"><button type="button" class="link-btn danger" data-hunter-del="${r.id}">Del</button></td>
+                </tr>`).join("")}
+              </tbody>
+            </table></div>`
+          : `<div class="empty-state">No Hunter sightings logged yet. Click <strong>+1 "5 mins away"</strong> or <strong>+ Log Sighting</strong> to start building the lore.</div>`}
+      </div>
+    `;
+  }
+
   return {
     BUILTIN_ICONS,
     SIDEBAR_ITEMS_META,
@@ -12547,6 +12861,8 @@ window.PulseViews = (function () {
     renderShopping,
     renderEmail,
     renderTaxCenter,
+    renderAngerManagement,
+    renderHunterTracker,
     money,
     pct,
     esc,

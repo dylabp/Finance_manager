@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project made for fun and personal use for myself and friends. Artificial intelligence was used during the development process.
 
-**Current Version:** `v3.6.0` (Database Schema `v22`, `62` SQLite tables — paired with `Life_Ledger_Server v1.5`)
+**Current Version:** `v3.7.0` (Database Schema `v22`, `64` SQLite tables — paired with `Life_Ledger_Server v1.5`)
 
 A modern, local-first **Personal Life Hub** uniting personal finance, **Shopping List**, **Routines**, **Mail Client**, work schedules & PTO, taxes, school, vehicles, reminders, notes, encrypted **Safe & Vault + Password Manager**, disc golf, wellness, offline Strava-style running log, interactive calendar, and an optional zero-knowledge **iPhone / Mobile PWA** (`/m/`) — completely customizable with **Themes**, **Layouts**, **4 Depth Modes**, and a **Custom Icon Library**.
 
@@ -150,6 +150,7 @@ Want multi-user, zero-knowledge end-to-end encrypted sync on your own home serve
 
 Open the **Changelog** tab in the app to filter between **All**, **Releases**, and **Betas**.
 
+- **v3.7.0 (Release — `ALPHA`)** — **Dev-Gated Anger Management & Hunter Tracker (Joke)**: Added fully fledged Anger Management & Cooldown Center (always disabled unless enabled in Developer Mode, linked into Wellness, Check-In, Notes & Reminders) and the pure-joke Hunter Tracker (strictly Dev Mode only) on both Desktop and Mobile PWA.
 - **v3.6.0 (Release — `ALPHA`)** — **Storage & Sync Data Manager, Offline Desktop Mail Export & Fresh-Install Reset**: New `Settings → Storage & Sync Data` tab with full local disk/SQLite (`dbstat` + `VACUUM`)/browser/Sync Cloud management; read-only offline mail export (`.mbox` for Thunderbird/Apple Mail & `.zip` of `.eml` + `manifest.json`, single folder, selected messages, or full account); Developer Mode `Reset to Fresh Install` button that pulls `sample_data/seed.py` from the GitHub repo (with git/local fallback) and reloads sample data.
 - **v3.5.0 (Release — `main`)** — **16+ Built-In Themes, 7 Mobile App Layouts & Full Custom Theme/Layout Editors** on both Desktop & Mobile: Catppuccin Mocha, Tokyo Night, Dracula, Gruvbox Warm, Solarized Dark, Forest Sage, Synthwave Sunset, Paper Sepia + save/load/delete unlimited named **Custom Themes** & **Custom Layouts** (grid columns, card gap/padding, nav shell, 10-color mobile editor). Paired with `Life_Ledger_Server v1.4`.
 - **v3.4.1 (Patch — `main`)** — Expanded **Personal Hub & Maps Viewer** to support multiple quick links (pre-seeded with `hub.pizzahouse.games` & `map.pizzahouse.games` for Minecraft world maps, plus add/remove any custom URL) and opens all `*.pizzahouse.games` subdomains inside a sandboxed LifeLedger window.

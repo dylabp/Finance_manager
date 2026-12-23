@@ -852,6 +852,111 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(get_storage_overview())
                     return
 
+                if path == "/api/anger":
+                    rows = [dict(r) for r in conn.execute("SELECT * FROM anger_logs ORDER BY date DESC, time DESC, id DESC").fetchall()]
+                    today_iso = dt.date.today().isoformat()
+                    today_count = sum(1 for r in rows if (r.get("date") or "") == today_iso)
+                    before_vals = [int(r["intensity_before"]) for r in rows if r.get("intensity_before") is not None]
+                    paired = [(int(r["intensity_before"]), int(r["intensity_after"])) for r in rows if r.get("intensity_before") is not None and r.get("intensity_after") is not None]
+                    avg_before = round(sum(before_vals) / len(before_vals), 1) if before_vals else 0.0
+                    avg_after = round(sum(b for _, b in paired) / len(paired), 1) if paired else 0.0
+                    avg_drop = round(sum(a - b for a, b in paired) / len(paired), 1) if paired else 0.0
+                    high_dates = sorted([r["date"] for r in rows if int(r.get("intensity_before") or 0) >= 7 and r.get("date")], reverse=True)
+                    days_since_high = None
+                    if high_dates:
+                        try:
+                            days_since_high = max(0, (dt.date.today() - dt.date.fromisoformat(high_dates[0])).days)
+                        except Exception:
+                            days_since_high = None
+                    trig_cnt: dict[str, int] = {}
+                    for r in rows:
+                        tk = str(r.get("trigger_category") or "other").strip().lower()
+                        trig_cnt[tk] = trig_cnt.get(tk, 0) + 1
+                    top_trigger = max(trig_cnt.items(), key=lambda kv: kv[1])[0] if trig_cnt else ""
+                    cope_drops: dict[str, list[int]] = {}
+                    for r in rows:
+                        cs = str(r.get("coping_strategy") or "").strip()
+                        if cs and r.get("intensity_before") is not None and r.get("intensity_after") is not None:
+                            cope_drops.setdefault(cs, []).append(int(r["intensity_before"]) - int(r["intensity_after"]))
+                    best_coping = ""
+                    best_coping_drop = 0.0
+                    if cope_drops:
+                        best_k, best_vals = max(cope_drops.items(), key=lambda kv: sum(kv[1]) / len(kv[1]))
+                        best_coping = best_k
+                        best_coping_drop = round(sum(best_vals) / len(best_vals), 1)
+                    # Weekly counts (last 8 weeks)
+                    weekly: list[dict[str, Any]] = []
+                    for wk in range(7, -1, -1):
+                        end_d = dt.date.today() - dt.timedelta(days=wk * 7)
+                        start_d = end_d - dt.timedelta(days=6)
+                        cnt = sum(1 for r in rows if start_d.isoformat() <= (r.get("date") or "") <= end_d.isoformat())
+                        weekly.append({"label": start_d.strftime("%m/%d"), "count": cnt})
+                    # Linked wellness context (today)
+                    well_row = conn.execute("SELECT * FROM wellness_daily WHERE date = ?", (today_iso,)).fetchone()
+                    wellness_today = dict(well_row) if well_row else None
+                    # Linked latest check-in
+                    chk_row = conn.execute("SELECT date, mood_label, highlight FROM daily_checkins ORDER BY date DESC LIMIT 1").fetchone()
+                    latest_checkin = dict(chk_row) if chk_row else None
+                    self._send_json({
+                        "logs": rows,
+                        "summary": {
+                            "total_incidents": len(rows),
+                            "today_count": today_count,
+                            "avg_before": avg_before,
+                            "avg_after": avg_after,
+                            "avg_drop": avg_drop,
+                            "days_since_high": days_since_high,
+                            "top_trigger": top_trigger,
+                            "best_coping": best_coping,
+                            "best_coping_drop": best_coping_drop,
+                            "trigger_counts": trig_cnt,
+                            "weekly_counts": weekly,
+                        },
+                        "linked": {
+                            "wellness_today": wellness_today,
+                            "latest_checkin": latest_checkin,
+                        },
+                    })
+                    return
+
+                if path == "/api/hunter":
+                    rows = [dict(r) for r in conn.execute("SELECT * FROM hunter_logs ORDER BY date DESC, time DESC, id DESC").fetchall()]
+                    cur_s = get_settings(conn)
+                    total = len(rows)
+                    showed = sum(1 for r in rows if int(r.get("actually_showed") or 0) == 1)
+                    delays = [int(r["actual_delay_mins"]) for r in rows if r.get("actual_delay_mins") is not None and int(r["actual_delay_mins"]) > 0]
+                    excuses: dict[str, int] = {}
+                    locs: dict[str, int] = {}
+                    for r in rows:
+                        ex = str(r.get("excuse") or "").strip()
+                        if ex:
+                            excuses[ex] = excuses.get(ex, 0) + 1
+                        lc = str(r.get("location") or "").strip()
+                        if lc:
+                            locs[lc] = locs.get(lc, 0) + 1
+                    on_time_streak = 0
+                    for r in rows:
+                        if int(r.get("actually_showed") or 0) == 1 and int(r.get("actual_delay_mins") or 0) <= int(r.get("promised_mins") or 5):
+                            on_time_streak += 1
+                        else:
+                            break
+                    self._send_json({
+                        "logs": rows,
+                        "status": cur_s.get("hunter_current_status", 'Definitely "5 minutes away"'),
+                        "custom_note": cur_s.get("hunter_custom_note", ""),
+                        "summary": {
+                            "sightings": total,
+                            "showed_count": showed,
+                            "show_up_rate": round((showed / total) * 100, 1) if total else 0.0,
+                            "avg_delay_mins": round(sum(delays) / len(delays), 1) if delays else 0.0,
+                            "total_five_min_lies": sum(1 for r in rows if int(r.get("promised_mins") or 0) <= 10 and int(r.get("actual_delay_mins") or 0) > 15),
+                            "on_time_streak": on_time_streak,
+                            "top_excuse": max(excuses.items(), key=lambda kv: kv[1])[0] if excuses else "None yet (rare!)",
+                            "top_location": max(locs.items(), key=lambda kv: kv[1])[0] if locs else "Unknown (probably Taco Bell)",
+                        },
+                    })
+                    return
+
                 if path == "/api/dev/db-tables":
                     tables = []
                     for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC").fetchall():
@@ -1890,6 +1995,60 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_json(clear_garmin_tokens())
                     except Exception as exc:
                         self._send_error(str(exc), 500)
+                    return
+
+                if path == "/api/anger":
+                    d = (body.get("date") or dt.date.today().isoformat()).strip()
+                    t = (body.get("time") or dt.datetime.now().strftime("%H:%M")).strip()
+                    ib = max(1, min(10, _to_int(body.get("intensity_before"), 5) or 5))
+                    ia_raw = body.get("intensity_after")
+                    ia = max(1, min(10, _to_int(ia_raw, 0) or 0)) if ia_raw not in (None, "") else None
+                    dur = max(0, _to_int(body.get("duration_mins"), 10) or 0)
+                    cur = conn.execute(
+                        """INSERT INTO anger_logs (
+                            date, time, intensity_before, intensity_after, duration_mins,
+                            trigger_category, situation, physical_cues, coping_strategy,
+                            linked_context, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            d, t, ib, ia, dur,
+                            (body.get("trigger_category") or "other").strip(),
+                            (body.get("situation") or "").strip(),
+                            (body.get("physical_cues") or "").strip(),
+                            (body.get("coping_strategy") or "").strip(),
+                            (body.get("linked_context") or "").strip(),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid}, 201)
+                    return
+
+                if path == "/api/hunter":
+                    d = (body.get("date") or dt.date.today().isoformat()).strip()
+                    t = (body.get("time") or dt.datetime.now().strftime("%H:%M")).strip()
+                    act = (body.get("activity") or "").strip()
+                    if not act:
+                        self._send_error("Activity / sighting description is required.")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO hunter_logs (
+                            date, time, activity, location, excuse, promised_mins,
+                            actual_delay_mins, actually_showed, lore_rating, notes
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            d, t, act,
+                            (body.get("location") or "").strip(),
+                            (body.get("excuse") or "").strip(),
+                            max(0, _to_int(body.get("promised_mins"), 5) or 0),
+                            max(0, _to_int(body.get("actual_delay_mins"), 0) or 0),
+                            1 if body.get("actually_showed") else 0,
+                            max(1, min(10, _to_int(body.get("lore_rating"), 5) or 5)),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid}, 201)
                     return
 
                 if path == "/api/accounts":
@@ -4402,6 +4561,62 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(update_settings(body))
                     return
 
+                m_ang = re.fullmatch(r"/api/anger/(\d+)", path)
+                if m_ang:
+                    aid = int(m_ang.group(1))
+                    ia_raw = body.get("intensity_after")
+                    ia = max(1, min(10, _to_int(ia_raw, 0) or 0)) if ia_raw not in (None, "") else None
+                    conn.execute(
+                        """UPDATE anger_logs SET
+                            date=?, time=?, intensity_before=?, intensity_after=?, duration_mins=?,
+                            trigger_category=?, situation=?, physical_cues=?, coping_strategy=?,
+                            linked_context=?, notes=?
+                           WHERE id=?""",
+                        (
+                            (body.get("date") or dt.date.today().isoformat()).strip(),
+                            (body.get("time") or "").strip(),
+                            max(1, min(10, _to_int(body.get("intensity_before"), 5) or 5)),
+                            ia,
+                            max(0, _to_int(body.get("duration_mins"), 10) or 0),
+                            (body.get("trigger_category") or "other").strip(),
+                            (body.get("situation") or "").strip(),
+                            (body.get("physical_cues") or "").strip(),
+                            (body.get("coping_strategy") or "").strip(),
+                            (body.get("linked_context") or "").strip(),
+                            (body.get("notes") or "").strip(),
+                            aid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m_hun = re.fullmatch(r"/api/hunter/(\d+)", path)
+                if m_hun:
+                    hid = int(m_hun.group(1))
+                    conn.execute(
+                        """UPDATE hunter_logs SET
+                            date=?, time=?, activity=?, location=?, excuse=?, promised_mins=?,
+                            actual_delay_mins=?, actually_showed=?, lore_rating=?, notes=?
+                           WHERE id=?""",
+                        (
+                            (body.get("date") or dt.date.today().isoformat()).strip(),
+                            (body.get("time") or "").strip(),
+                            (body.get("activity") or "").strip(),
+                            (body.get("location") or "").strip(),
+                            (body.get("excuse") or "").strip(),
+                            max(0, _to_int(body.get("promised_mins"), 5) or 0),
+                            max(0, _to_int(body.get("actual_delay_mins"), 0) or 0),
+                            1 if body.get("actually_showed") else 0,
+                            max(1, min(10, _to_int(body.get("lore_rating"), 5) or 5)),
+                            (body.get("notes") or "").strip(),
+                            hid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m_kc = re.fullmatch(r"/api/401k/contributions/(\d+)", path)
                 if m_kc:
                     cid = int(m_kc.group(1))
@@ -5862,6 +6077,8 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 patterns = [
                     (r"/api/accounts/(\d+)", "accounts"),
+                    (r"/api/anger/(\d+)", "anger_logs"),
+                    (r"/api/hunter/(\d+)", "hunter_logs"),
                     (r"/api/401k/contributions/(\d+)", "four01k_contributions"),
                     (r"/api/401k/holdings/(\d+)", "four01k_holdings"),
                     (r"/api/transactions/(\d+)", "transactions"),

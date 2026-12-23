@@ -998,6 +998,24 @@
         state.lastData.medications = data;
         content.innerHTML = V.renderMedications(data, state);
         bindMedicationsEvents();
+      } else if (state.view === "anger") {
+        if ((state.meta.settings && state.meta.settings.anger_mgmt_enabled) !== "true") {
+          content.innerHTML = `<div class="card"><div class="card-title">🧘 Anger Management is Disabled</div><div class="muted mt-8">Enable this tab in <strong>Settings → Developer Mode</strong> first.</div></div>`;
+        } else {
+          const data = await api("/api/anger");
+          state.lastData.anger = data;
+          content.innerHTML = V.renderAngerManagement(data, state.meta.settings || {}, state);
+          bindAngerEvents();
+        }
+      } else if (state.view === "hunter") {
+        if ((state.meta.settings && state.meta.settings.hunter_tracker_enabled) !== "true") {
+          content.innerHTML = `<div class="card"><div class="card-title">🕵️ Hunter Tracker is Disabled</div><div class="muted mt-8">This joke tab is strictly Dev-Only. Enable it in <strong>Settings → Developer Mode</strong>.</div></div>`;
+        } else {
+          const data = await api("/api/hunter");
+          state.lastData.hunter = data;
+          content.innerHTML = V.renderHunterTracker(data, state.meta.settings || {}, state);
+          bindHunterEvents();
+        }
       } else if (state.view === "running") {
         const wks = Math.max(1, Math.min(52, Number(state.runWeeklyWeeks || state.meta.settings.running_weekly_weeks || 12)));
         const data = await api(`/api/running?weeks=${wks}`);
@@ -6379,6 +6397,29 @@
         state.meta.settings.personal_hub_sidebar = val;
         updatePersonalHubSidebar();
         toast(devHubSb.checked ? "Personal Hub added to sidebar." : "Personal Hub hidden from sidebar.");
+      };
+    }
+    const devAngerChk = document.getElementById("chk-dev-anger-enabled");
+    if (devAngerChk) {
+      devAngerChk.onchange = async () => {
+        const val = devAngerChk.checked ? "true" : "false";
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ anger_mgmt_enabled: val }) });
+        state.meta.settings.anger_mgmt_enabled = val;
+        if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) state.lastData.settingsBundle.settings.anger_mgmt_enabled = val;
+        updateDevTabsSidebar();
+        toast(devAngerChk.checked ? "Anger Management tab enabled!" : "Anger Management tab disabled.");
+        rerenderSettingsCached();
+      };
+    }
+    const devHunterChk = document.getElementById("chk-dev-hunter-enabled");
+    if (devHunterChk) {
+      devHunterChk.onchange = async () => {
+        const val = devHunterChk.checked ? "true" : "false";
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ hunter_tracker_enabled: val }) });
+        state.meta.settings.hunter_tracker_enabled = val;
+        if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) state.lastData.settingsBundle.settings.hunter_tracker_enabled = val;
+        toast(devHunterChk.checked ? "Hunter Tracker enabled (Dev Mode only)!" : "Hunter Tracker disabled.");
+        rerenderSettingsCached();
       };
     }
     const devPullSampleBtn = document.getElementById("btn-dev-pull-sample");
@@ -14405,10 +14446,281 @@
 
   function updatePersonalHubSidebar() {
     const el = document.getElementById("nav-personal-hub");
-    if (!el) return;
-    const show = (state.meta.settings && state.meta.settings.personal_hub_sidebar) === "true";
-    el.classList.toggle("hidden", !show);
-    el.onclick = () => openPersonalHubWindow();
+    if (el) {
+      const show = (state.meta.settings && state.meta.settings.personal_hub_sidebar) === "true";
+      el.classList.toggle("hidden", !show);
+      el.onclick = () => openPersonalHubWindow();
+    }
+    updateDevTabsSidebar();
+  }
+
+  function updateDevTabsSidebar() {
+    const angerBtn = document.getElementById("nav-anger-btn");
+    if (angerBtn) {
+      const show = (state.meta.settings && state.meta.settings.anger_mgmt_enabled) === "true";
+      angerBtn.style.display = show ? "" : "none";
+    }
+  }
+
+  let _breathTimer = null;
+  function bindAngerEvents() {
+    const addBtn = document.getElementById("btn-anger-add");
+    if (addBtn) addBtn.onclick = () => openAngerLogModal(null);
+
+    const filtSel = document.getElementById("anger-filter-trigger");
+    if (filtSel) {
+      filtSel.onchange = () => {
+        state.angerFilterTrigger = filtSel.value;
+        const c = document.getElementById("content");
+        if (c && state.lastData.anger) {
+          c.innerHTML = V.renderAngerManagement(state.lastData.anger, state.meta.settings || {}, state);
+          bindAngerEvents();
+        }
+      };
+    }
+
+    const startBtn = document.getElementById("btn-anger-breath-start");
+    const resetBtn = document.getElementById("btn-anger-breath-reset");
+    const modeSel = document.getElementById("anger-breath-mode");
+    const ring = document.getElementById("anger-breath-ring");
+    const phaseEl = document.getElementById("anger-breath-phase");
+    const secsEl = document.getElementById("anger-breath-secs");
+    const subEl = document.getElementById("anger-breath-sub");
+    const stopBreath = () => { if (_breathTimer) { clearInterval(_breathTimer); _breathTimer = null; } };
+    if (resetBtn) {
+      resetBtn.onclick = () => {
+        stopBreath();
+        if (ring) ring.className = "breath-ring";
+        if (phaseEl) phaseEl.textContent = "Ready";
+        if (secsEl) secsEl.textContent = modeSel && modeSel.value === "pause60" ? "60" : "4";
+        if (subEl) subEl.textContent = "Press Start to guide your breathing for 4 calm cycles.";
+        if (startBtn) startBtn.textContent = "▶ Start";
+      };
+    }
+    if (startBtn) {
+      startBtn.onclick = () => {
+        if (_breathTimer) {
+          stopBreath();
+          startBtn.textContent = "▶ Resume";
+          return;
+        }
+        const m = modeSel ? modeSel.value : "box";
+        const phases = m === "478"
+          ? [["Inhale", "inhale", 4], ["Hold", "hold", 7], ["Exhale", "exhale", 8]]
+          : m === "pause60"
+            ? [["Pause", "hold", 60]]
+            : [["Inhale", "inhale", 4], ["Hold", "hold", 4], ["Exhale", "exhale", 4], ["Hold", "hold", 4]];
+        const maxCycles = m === "pause60" ? 1 : 4;
+        let pi = 0, cycle = 1, rem = phases[0][2];
+        const paint = () => {
+          const [lbl, cls] = phases[pi];
+          if (ring) ring.className = `breath-ring ${cls}`;
+          if (phaseEl) phaseEl.textContent = lbl;
+          if (secsEl) secsEl.textContent = String(rem);
+          if (subEl) subEl.textContent = m === "pause60" ? "Wait 60 seconds before sending that message or reacting." : `Cycle ${cycle} of ${maxCycles} — keep shoulders dropped & jaw unclenched.`;
+        };
+        paint();
+        startBtn.textContent = "⏸ Pause";
+        _breathTimer = setInterval(() => {
+          rem -= 1;
+          if (rem <= 0) {
+            pi += 1;
+            if (pi >= phases.length) {
+              pi = 0;
+              cycle += 1;
+              if (cycle > maxCycles) {
+                stopBreath();
+                if (ring) ring.className = "breath-ring";
+                if (phaseEl) phaseEl.textContent = "Done";
+                if (secsEl) secsEl.textContent = "✓";
+                if (subEl) subEl.textContent = "Nice work! Check in with your body — how do you feel now?";
+                startBtn.textContent = "▶ Start";
+                toast("Cooldown cycle complete!");
+                return;
+              }
+            }
+            rem = phases[pi][2];
+          }
+          paint();
+        }, 1000);
+      };
+    }
+
+    const REFRAMES = [
+      "Will this matter to me 7 days from now? 7 months from now?",
+      "What is the smallest calm, productive next step I actually control?",
+      "Am I reacting to this exact moment, or to stress carried over from today (sleep, hunger, bills)?",
+      "If my best friend were in this exact spot, what advice would I give them?",
+      "Is responding right now going to solve the problem, or just escalate it?",
+      "Drop your shoulders, unclench your jaw, breathe out slower than you breathed in.",
+      "You can feel frustrated without letting frustration drive the steering wheel.",
+    ];
+    const refBtn = document.getElementById("btn-anger-reframe");
+    if (refBtn) refBtn.onclick = () => {
+      const out = document.getElementById("anger-reframe-out");
+      if (out) out.textContent = `"${REFRAMES[Math.floor(Math.random() * REFRAMES.length)]}"`;
+    };
+    const remBtn = document.getElementById("btn-anger-quick-reminder");
+    if (remBtn) remBtn.onclick = async () => {
+      const today = new Date().toISOString().slice(0, 10);
+      await api("/api/appointments", { method: "POST", body: JSON.stringify({ title: "5-Min Breathing & Cooldown Check-In", category: "personal", date: today, status: "upcoming", notes: "Added from Anger Management Center" }) });
+      toast("Cooldown reminder added!");
+    };
+
+    document.querySelectorAll("[data-anger-del]").forEach((btn) => {
+      btn.onclick = async () => {
+        if (!confirm("Delete this incident log?")) return;
+        await api(`/api/anger/${btn.dataset.angerDel}`, { method: "DELETE" });
+        toast("Deleted.");
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-anger-edit]").forEach((btn) => {
+      btn.onclick = () => {
+        const logs = (state.lastData.anger && state.lastData.anger.logs) || [];
+        const found = logs.find((x) => String(x.id) === String(btn.dataset.angerEdit));
+        if (found) openAngerLogModal(found);
+      };
+    });
+    document.querySelectorAll("[data-anger-note]").forEach((btn) => {
+      btn.onclick = async () => {
+        const logs = (state.lastData.anger && state.lastData.anger.logs) || [];
+        const r = logs.find((x) => String(x.id) === String(btn.dataset.angerNote));
+        if (!r) return;
+        const body = `Date: ${r.date} ${r.time || ""}\nTrigger: ${r.trigger_category}\nIntensity: ${r.intensity_before}/10${r.intensity_after != null ? " -> " + r.intensity_after + "/10" : ""}\nSituation: ${r.situation}\nCoping Strategy: ${r.coping_strategy || "—"}\nNotes: ${r.notes || ""}`;
+        await api("/api/notes", { method: "POST", body: JSON.stringify({ title: `Cooldown Reflection (${r.date})`, content: body, tags: "anger,reflection,wellness" }) });
+        toast("Saved reflection to Notes!");
+      };
+    });
+  }
+
+  function openAngerLogModal(existing) {
+    const today = new Date().toISOString().slice(0, 10);
+    const nowTime = new Date().toTimeString().slice(0, 5);
+    const e = existing || {};
+    const html = `
+      <form id="anger-log-form" class="form-grid">
+        <div class="form-field"><label>Date</label><input type="date" name="date" value="${V.esc(e.date || today)}" required /></div>
+        <div class="form-field"><label>Time</label><input type="time" name="time" value="${V.esc(e.time || nowTime)}" /></div>
+        <div class="form-field"><label>Trigger Category</label>
+          <select name="trigger_category">
+            ${[["work","Work"],["traffic","Traffic / Driving"],["finance","Finance / Bills"],["disc_golf","Disc Golf (Tree Kick)"],["school","School / Exams"],["family","Family / Friends"],["online","Online / Tech"],["sleep","Tired / Hangry"],["hunter","Hunter Being Late"],["other","Other"]].map(([k,l]) => `<option value="${k}" ${(e.trigger_category || "other") === k ? "selected" : ""}>${l}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field"><label>Duration (mins)</label><input type="number" name="duration_mins" min="0" value="${V.esc(e.duration_mins ?? 10)}" /></div>
+        <div class="form-field"><label>Intensity Before (1–10)</label><input type="number" name="intensity_before" min="1" max="10" value="${V.esc(e.intensity_before ?? 6)}" required /></div>
+        <div class="form-field"><label>Intensity After (1–10)</label><input type="number" name="intensity_after" min="1" max="10" value="${e.intensity_after != null ? V.esc(e.intensity_after) : ""}" placeholder="Optional" /></div>
+        <div class="form-field full"><label>What happened?</label><input name="situation" value="${V.esc(e.situation || "")}" placeholder="Short description of the trigger…" required /></div>
+        <div class="form-field"><label>Physical cues</label><input name="physical_cues" value="${V.esc(e.physical_cues || "")}" placeholder="Jaw clench, racing heart, heat…" /></div>
+        <div class="form-field"><label>Coping strategy used</label><input name="coping_strategy" value="${V.esc(e.coping_strategy || "")}" placeholder="Box breathing, walk, music, pause…" /></div>
+        <div class="form-field full"><label>Reflection / Notes</label><textarea name="notes" rows="2" placeholder="What helped or what would you do differently next time?">${V.esc(e.notes || "")}</textarea></div>
+        <div class="form-field full" style="display:flex;flex-direction:row;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="ang-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">${existing ? "Save Changes" : "Log Incident"}</button>
+        </div>
+      </form>`;
+    openModal(existing ? "Edit Incident / Trigger" : "Log Incident / Trigger", html, false);
+    document.getElementById("ang-cancel").onclick = closeModal;
+    document.getElementById("anger-log-form").onsubmit = async (ev) => {
+      ev.preventDefault();
+      const f = formToObj(ev.target);
+      await api(existing ? `/api/anger/${existing.id}` : "/api/anger", { method: existing ? "PUT" : "POST", body: JSON.stringify(f) });
+      closeModal();
+      toast(existing ? "Incident updated." : "Incident logged.");
+      renderCurrentView();
+    };
+  }
+
+  function bindHunterEvents() {
+    const backBtn = document.getElementById("btn-hunter-back-dev");
+    if (backBtn) backBtn.onclick = () => { state.view = "settings"; state.settingsTab = "developer"; renderCurrentView(); };
+    const addBtn = document.getElementById("btn-hunter-add");
+    if (addBtn) addBtn.onclick = () => openHunterLogModal();
+    const saveStatus = document.getElementById("btn-hunter-save-status");
+    if (saveStatus) saveStatus.onclick = async () => {
+      const status = document.getElementById("hunter-status-sel").value;
+      const note = document.getElementById("hunter-status-note").value;
+      await api("/api/settings", { method: "PUT", body: JSON.stringify({ hunter_current_status: status, hunter_custom_note: note }) });
+      state.meta.settings.hunter_current_status = status;
+      state.meta.settings.hunter_custom_note = note;
+      toast("Hunter status updated!");
+    };
+    const quick5 = document.getElementById("btn-hunter-quick-5min");
+    if (quick5) quick5.onclick = async () => {
+      await api("/api/hunter", { method: "POST", body: JSON.stringify({ activity: 'Claimed "5 minutes away"', location: "Unknown (probably Taco Bell)", excuse: "Traffic / red lights", promised_mins: 5, actual_delay_mins: 32, actually_showed: false, lore_rating: 7 }) });
+      toast('Logged certified "5 minutes away" moment!');
+      renderCurrentView();
+    };
+    const quickShow = document.getElementById("btn-hunter-quick-showed");
+    if (quickShow) quickShow.onclick = async () => {
+      await api("/api/hunter", { method: "POST", body: JSON.stringify({ activity: "Actually showed up!! (Historic Event)", location: "IRL", excuse: "No excuse needed", promised_mins: 5, actual_delay_mins: 5, actually_showed: true, lore_rating: 10 }) });
+      toast("Historic event recorded!");
+      renderCurrentView();
+    };
+    const slider = document.getElementById("hunter-eta-slider");
+    if (slider) {
+      slider.oninput = () => {
+        const g = Number(slider.value || 5);
+        state.hunterEtaInput = g;
+        document.getElementById("hunter-eta-raw").textContent = String(g);
+        const lo = Math.max(12, Math.round(g * 3.5 + 10));
+        const hi = Math.max(25, Math.round(g * 5.2 + 22));
+        document.getElementById("hunter-eta-result").textContent = `${lo}–${hi} minutes`;
+      };
+    }
+    const EXCUSES = [
+      '"Bro I\'m literally walking out the door right now" (still in sweatpants)',
+      '"My phone died" (posted on Instagram 4 minutes ago)',
+      '"Just grabbing food real quick, need anything?"',
+      '"There was crazy traffic" (it\'s 9:45 PM on a Tuesday)',
+      '"I fell asleep for 10 minutes" (slept for 4 hours)',
+      '"Wait I thought we said 8?" (screenshot literally says 6)',
+    ];
+    const excBtn = document.getElementById("btn-hunter-excuse");
+    if (excBtn) excBtn.onclick = () => {
+      const out = document.getElementById("hunter-excuse-out");
+      if (out) out.textContent = EXCUSES[Math.floor(Math.random() * EXCUSES.length)];
+    };
+    document.querySelectorAll("[data-hunter-del]").forEach((btn) => {
+      btn.onclick = async () => {
+        await api(`/api/hunter/${btn.dataset.hunterDel}`, { method: "DELETE" });
+        toast("Sighting removed.");
+        renderCurrentView();
+      };
+    });
+  }
+
+  function openHunterLogModal() {
+    const today = new Date().toISOString().slice(0, 10);
+    const nowTime = new Date().toTimeString().slice(0, 5);
+    const html = `
+      <form id="hunter-log-form" class="form-grid">
+        <div class="form-field"><label>Date</label><input type="date" name="date" value="${today}" required /></div>
+        <div class="form-field"><label>Time</label><input type="time" name="time" value="${nowTime}" /></div>
+        <div class="form-field full"><label>What is Hunter doing / claiming?</label><input name="activity" required placeholder='e.g. "I am 5 minutes away"' /></div>
+        <div class="form-field"><label>Alleged Location</label><input name="location" placeholder="Taco Bell, bed, side quest…" /></div>
+        <div class="form-field"><label>Excuse Used</label><input name="excuse" placeholder="Red lights, phone died…" /></div>
+        <div class="form-field"><label>Promised (mins)</label><input type="number" name="promised_mins" min="0" value="5" /></div>
+        <div class="form-field"><label>Actual Delay (mins)</label><input type="number" name="actual_delay_mins" min="0" value="25" /></div>
+        <div class="form-field"><label>Lore Rating (1–10)</label><input type="number" name="lore_rating" min="1" max="10" value="7" /></div>
+        <div class="form-field" style="justify-content:center"><label class="checkbox-row"><input type="checkbox" name="actually_showed" /> Actually showed up</label></div>
+        <div class="form-field full"><label>Field Notes</label><textarea name="notes" rows="2"></textarea></div>
+        <div class="form-field full" style="display:flex;flex-direction:row;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="hl-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Log Sighting</button>
+        </div>
+      </form>`;
+    openModal("Log Hunter Sighting", html, false);
+    document.getElementById("hl-cancel").onclick = closeModal;
+    document.getElementById("hunter-log-form").onsubmit = async (ev) => {
+      ev.preventDefault();
+      const f = formToObj(ev.target);
+      f.actually_showed = Boolean(ev.target.actually_showed.checked);
+      await api("/api/hunter", { method: "POST", body: JSON.stringify(f) });
+      closeModal();
+      toast("Hunter sighting logged!");
+      renderCurrentView();
+    };
   }
 
   async function openPersonalHubWindow(urlOverride = "") {

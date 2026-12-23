@@ -9,7 +9,7 @@
 (function () {
   "use strict";
 
-  const PWA_VERSION = "3.6.0";
+  const PWA_VERSION = "3.7.0";
   const Store = window.LifeLedgerPWAStore;
   const Crypto = window.PulseSyncCrypto;
   const VaultCrypto = window.PulseVaultCrypto;
@@ -2750,6 +2750,15 @@
         <button type="button" class="m-btn sm" id="dev-flush-sw">Flush SW Cache</button>
         <button type="button" class="m-btn danger sm" id="dev-reset-ui">Reset UI Prefs</button>
       </div>
+      <div class="m-card" style="padding:10px;gap:8px">
+        <div class="m-card-title" style="font-size:13px"><span>🧪 Hidden &amp; Joke Tabs</span><span class="m-pill neutral">Off by default</span></div>
+        <div class="m-grid-2">
+          <button type="button" class="m-btn sm ${getPref("anger_mgmt_enabled", "false") === "true" ? "primary" : ""}" id="dev-toggle-anger">🧘 Anger Mgmt: ${getPref("anger_mgmt_enabled", "false") === "true" ? "ON" : "OFF"}</button>
+          <button type="button" class="m-btn sm ${getPref("hunter_tracker_enabled", "false") === "true" ? "primary" : ""}" id="dev-toggle-hunter">🕵️ Hunter: ${getPref("hunter_tracker_enabled", "false") === "true" ? "ON" : "OFF"}</button>
+        </div>
+        ${getPref("anger_mgmt_enabled", "false") === "true" ? `<button type="button" class="m-btn sm" id="dev-open-anger">🧘 Open Anger Management →</button>` : ""}
+        ${getPref("hunter_tracker_enabled", "false") === "true" ? `<button type="button" class="m-btn sm" id="dev-open-hunter">🕵️ Open Hunter Tracker (Joke) →</button>` : ""}
+      </div>
       <div class="m-field">
         <label>Raw Snapshot Tables (${tableKeys.length})</label>
         <div style="max-height:160px;overflow-y:auto;display:flex;flex-wrap:wrap;gap:5px">
@@ -2766,6 +2775,22 @@
     document.getElementById("dev-sim-down").onclick = () => { state.connState = "server_down"; state.connErr = "Simulated server down"; closeSheet(); render(); };
     document.getElementById("dev-sim-upd").onclick = () => { state.updateAvailable = true; closeSheet(); render(); };
     document.getElementById("dev-hb-now").onclick = async () => { await fetchHealth(); toast(`Heartbeat: ${state.connState} (${state.heartbeatMs}ms)`); openDevModeSheet(); };
+    document.getElementById("dev-toggle-anger").onclick = () => {
+      const next = getPref("anger_mgmt_enabled", "false") === "true" ? "false" : "true";
+      savePref("anger_mgmt_enabled", next);
+      toast(next === "true" ? "Anger Management enabled!" : "Anger Management disabled.");
+      openDevModeSheet();
+    };
+    document.getElementById("dev-toggle-hunter").onclick = () => {
+      const next = getPref("hunter_tracker_enabled", "false") === "true" ? "false" : "true";
+      savePref("hunter_tracker_enabled", next);
+      toast(next === "true" ? "Hunter Tracker enabled (Dev Mode only)!" : "Hunter Tracker disabled.");
+      openDevModeSheet();
+    };
+    const oa = document.getElementById("dev-open-anger");
+    if (oa) oa.onclick = openAngerSheet;
+    const oh = document.getElementById("dev-open-hunter");
+    if (oh) oh.onclick = openHunterSheet;
     document.getElementById("dev-flush-sw").onclick = async () => {
       if ("caches" in window) { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); }
       toast("SW shell cache cleared — reload to re-cache.");
@@ -2908,6 +2933,102 @@
       closeSheet();
       await commitLocalEdit(`Logged ${money(amt)} shopping expense 🛒`);
     };
+  }
+
+  function openAngerSheet() {
+    const logs = tbl("anger_logs").slice().reverse();
+    const today = todayISO();
+    const well = tbl("wellness_daily").find((w) => w.date === today);
+    openSheet(`
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h3 style="margin:0">🧘 Anger Management</h3>
+        <span class="m-pill green">${logs.length} logs</span>
+      </div>
+      <div class="m-card" style="padding:10px;font-size:12px">
+        <strong>Box Breathing (4-4-4-4)</strong>
+        <div class="m-muted" id="m-ang-breath-txt">Inhale 4s • Hold 4s • Exhale 4s • Hold 4s</div>
+        <div style="display:flex;gap:8px;margin-top:6px">
+          <button type="button" class="m-btn primary sm" id="m-ang-breath-go">▶ Start 60s Pause</button>
+          <button type="button" class="m-btn sm" id="m-ang-reframe">💡 Reframe</button>
+        </div>
+        <div class="m-muted" id="m-ang-reframe-out" style="margin-top:6px;font-style:italic"></div>
+      </div>
+      ${well ? `<div class="m-muted" style="font-size:11.5px">Today's Wellness: Sleep ${esc(well.sleep_hours ?? "—")}h • Mood ${esc(well.mood ?? "—")}/5 • Energy ${esc(well.energy ?? "—")}/5</div>` : ""}
+      <form id="m-ang-form" style="display:flex;flex-direction:column;gap:8px">
+        <div class="m-grid-2">
+          <div class="m-field"><label>Trigger</label><select name="trigger_category"><option value="work">Work</option><option value="traffic">Traffic</option><option value="finance">Finance</option><option value="disc_golf">Disc Golf</option><option value="sleep">Tired/Hangry</option><option value="hunter">Hunter Being Late</option><option value="other">Other</option></select></div>
+          <div class="m-field"><label>Intensity (1-10)</label><input type="number" name="intensity_before" min="1" max="10" value="6" /></div>
+        </div>
+        <div class="m-field"><label>What happened?</label><input name="situation" required placeholder="Short note…" /></div>
+        <div class="m-field"><label>Coping used</label><input name="coping_strategy" placeholder="Breathing, walk, pause…" /></div>
+        <button type="submit" class="m-btn primary sm">+ Log Incident</button>
+      </form>
+      <div style="max-height:160px;overflow-y:auto;display:flex;flex-direction:column;gap:6px">
+        ${logs.slice(0, 12).map((r) => `<div class="m-card" style="padding:8px;font-size:12px"><div><strong>${esc(r.situation || r.trigger_category)}</strong> <span class="m-pill ${Number(r.intensity_before) >= 7 ? "red" : "amber"}">${esc(r.intensity_before)}/10</span></div><div class="m-muted">${esc(r.date)} • ${esc(r.coping_strategy || "—")}</div></div>`).join("") || `<div class="m-muted" style="font-size:12px">No incidents logged yet.</div>`}
+      </div>
+      <button type="button" class="m-btn sm" id="m-ang-back">← Dev Mode</button>
+    `);
+    document.getElementById("m-ang-back").onclick = openDevModeSheet;
+    document.getElementById("m-ang-breath-go").onclick = () => {
+      let s = 60;
+      const el = document.getElementById("m-ang-breath-txt");
+      const iv = setInterval(() => {
+        s -= 1;
+        if (!document.getElementById("m-ang-breath-txt") || s <= 0) { clearInterval(iv); if (el) el.textContent = "Pause complete! Take one more slow exhale."; return; }
+        el.textContent = `Pause before reacting: ${s}s remaining…`;
+      }, 1000);
+    };
+    const rf = ["Will this matter in 7 days?", "What's the smallest calm next step?", "Drop your shoulders & unclench your jaw.", "Am I reacting to this moment or today's stress?"];
+    document.getElementById("m-ang-reframe").onclick = () => { document.getElementById("m-ang-reframe-out").textContent = rf[Math.floor(Math.random() * rf.length)]; };
+    document.getElementById("m-ang-form").onsubmit = (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const arr = ensureTable("anger_logs");
+      arr.push({ id: nextId(arr), date: todayISO(), time: new Date().toTimeString().slice(0, 5), trigger_category: fd.get("trigger_category"), intensity_before: Number(fd.get("intensity_before") || 6), situation: fd.get("situation"), coping_strategy: fd.get("coping_strategy"), notes: "" });
+      markDirty();
+      toast("Incident logged!");
+      openAngerSheet();
+    };
+  }
+
+  function openHunterSheet() {
+    const logs = tbl("hunter_logs").slice().reverse();
+    const status = getPref("hunter_status", 'Definitely "5 minutes away"');
+    openSheet(`
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h3 style="margin:0">🕵️ Hunter Tracker</h3>
+        <span class="m-pill amber">Joke • Dev</span>
+      </div>
+      <div class="m-card" style="padding:10px;font-size:12px">
+        <div>Status: <strong>${esc(status)}</strong></div>
+        <div class="m-muted" style="margin-top:4px">ETA Translator: 5 mins claimed ≈ 27–48 mins IRL</div>
+        <div class="m-grid-2" style="margin-top:8px">
+          <button type="button" class="m-btn primary sm" id="m-hun-5">+1 "5 mins away"</button>
+          <button type="button" class="m-btn sm" id="m-hun-show">+1 Showed Up!</button>
+        </div>
+        <button type="button" class="m-btn sm" id="m-hun-exc" style="margin-top:6px">🎲 Random Excuse</button>
+        <div class="m-muted" id="m-hun-exc-out" style="margin-top:4px;font-style:italic"></div>
+      </div>
+      <div style="max-height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:6px">
+        ${logs.slice(0, 15).map((r) => `<div class="m-card" style="padding:8px;font-size:12px"><div><strong>${esc(r.activity)}</strong> ${r.actually_showed ? `<span class="m-pill green">Showed</span>` : `<span class="m-pill red">No-Show</span>`}</div><div class="m-muted">${esc(r.date)} • ${esc(r.location || "Taco Bell?")} • ${esc(r.promised_mins || 5)}m → ${esc(r.actual_delay_mins || 0)}m</div></div>`).join("") || `<div class="m-muted" style="font-size:12px">No sightings yet.</div>`}
+      </div>
+      <button type="button" class="m-btn sm" id="m-hun-back">← Dev Mode</button>
+    `);
+    document.getElementById("m-hun-back").onclick = openDevModeSheet;
+    document.getElementById("m-hun-5").onclick = () => {
+      const arr = ensureTable("hunter_logs");
+      arr.push({ id: nextId(arr), date: todayISO(), activity: 'Claimed "5 minutes away"', location: "Probably Taco Bell", promised_mins: 5, actual_delay_mins: 32, actually_showed: 0 });
+      savePref("hunter_status", 'Definitely "5 minutes away"');
+      markDirty(); toast("Logged certified '5 min' moment!"); openHunterSheet();
+    };
+    document.getElementById("m-hun-show").onclick = () => {
+      const arr = ensureTable("hunter_logs");
+      arr.push({ id: nextId(arr), date: todayISO(), activity: "Actually showed up! (Historic)", location: "IRL", promised_mins: 5, actual_delay_mins: 5, actually_showed: 1 });
+      savePref("hunter_status", "Actually On Time (RARE)");
+      markDirty(); toast("Historic event recorded!"); openHunterSheet();
+    };
+    const exc = ['"Walking out the door rn"', '"Phone died"', '"Crazy traffic"', '"Grabbing food real quick"', '"Thought we said 8?"'];
+    document.getElementById("m-hun-exc").onclick = () => { document.getElementById("m-hun-exc-out").textContent = exc[Math.floor(Math.random() * exc.length)]; };
   }
 
   function renderMoreTab() {

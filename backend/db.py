@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "3.6.0"
+APP_VERSION = "3.7.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -194,6 +194,10 @@ DEFAULT_SETTINGS = {
     "personal_hub_url": "https://hub.pizzahouse.games",
     "personal_hub_links_json": '[{"label":"PizzaHouse Hub","url":"https://hub.pizzahouse.games","icon":"🌐"},{"label":"MC World Map","url":"https://map.pizzahouse.games","icon":"🗺️"}]',
     "personal_hub_sidebar": "false",
+    "anger_mgmt_enabled": "false",
+    "hunter_tracker_enabled": "false",
+    "hunter_current_status": "Definitely \"5 minutes away\"",
+    "hunter_custom_note": "Last seen heading toward Taco Bell (allegedly)",
     "disabled_sections": "",
     "is_demo_active": "false",
     "has_started_fresh": "false",
@@ -1219,6 +1223,40 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 FOREIGN KEY (med_id) REFERENCES medications(id) ON DELETE CASCADE
             )"""
         )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS anger_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                time TEXT DEFAULT '',
+                intensity_before INTEGER NOT NULL DEFAULT 5,
+                intensity_after INTEGER,
+                duration_mins INTEGER DEFAULT 10,
+                trigger_category TEXT DEFAULT 'other',
+                situation TEXT DEFAULT '',
+                physical_cues TEXT DEFAULT '',
+                coping_strategy TEXT DEFAULT '',
+                linked_context TEXT DEFAULT '',
+                notes TEXT DEFAULT '',
+                is_demo INTEGER DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS hunter_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                time TEXT DEFAULT '',
+                activity TEXT NOT NULL,
+                location TEXT DEFAULT '',
+                excuse TEXT DEFAULT '',
+                promised_mins INTEGER DEFAULT 5,
+                actual_delay_mins INTEGER DEFAULT 0,
+                actually_showed INTEGER DEFAULT 0,
+                lore_rating INTEGER DEFAULT 5,
+                notes TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
 
         conn.execute(
             """CREATE TABLE IF NOT EXISTS four01k_contributions (
@@ -1521,6 +1559,8 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "planner_blocks",
             "planner_daily",
             "medication_logs",
+            "anger_logs",
+            "hunter_logs",
             "medications",
             "assignments",
             "appointments",
@@ -1633,6 +1673,8 @@ BACKUP_TABLES = [
     "planner_daily",
     "medications",
     "medication_logs",
+    "anger_logs",
+    "hunter_logs",
 ]
 
 

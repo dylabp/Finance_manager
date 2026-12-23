@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "3.7.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.7.0 — Dev-Gated Anger Management Center & Hunter Tracker (Joke)",
+        "highlights": [
+            "New Anger Management & Cooldown Center (Desktop & Mobile — always OFF by default, enable in Developer Mode): guided Box Breathing (4-4-4-4), 4-7-8 Deep Calm & 60s Reply Pause timers, 5-4-3-2-1 grounding checklist, random cognitive reframe prompts, trigger & incident log with before/after intensity tracking, 8-week trend chart, and links to Wellness, Daily Check-In, Notes & Reminders.",
+            "New Hunter Tracker (Joke — strictly Dev Mode only, always OFF by default on Desktop & Mobile): live status board, '5 mins away' scientific ETA predictor, random excuse generator, quick +1 buttons & sighting/lore log.",
+        ],
+    },
+    {
         "version": "3.6.0",
         "date": "2026-12-22",
         "channel": "release",
