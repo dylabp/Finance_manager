@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "3.14.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.14.0 — Calm Daily-Focus Mobile App & Settings Strictly Inside Settings",
+        "highlights": [
+            "Removed all stray settings & layout controls outside of Settings: removed the header ⚙ Basic/Adv button, removed inline Basic/Adv toggles and ⚙ buttons from Money/Disc Golf/Running/Home cards, removed 'Switch to Dedicated Layout →' prompts, and silenced 'Layout updated' toast spam when switching views.",
+            "New Daily Focus default mobile bottom bar: Today, Shop, Tasks, Meds, More — focused strictly on everyday phone essentials.",
+            "Upgraded the Today tab with a compact Financial Glimpse (Net Worth, Cash, Debt, top account balances & bills due within 7 days), Reminders Due, Medications Today (1-tap Take!), Routines Today, and open Shopping List count.",
+            "Reorganized More cleanly: lists everything else (Money & Accounts, Bills, Goals, Disc Golf, Running, Routines, Wellness, Notes, Data/Reports/Everything) with ⚙ Settings pinned cleanly at the bottom holding all layouts, tab customizers, themes, appearance, people/courses & security.",
+        ],
+    },
+    {
         "version": "3.13.0",
         "date": "2026-12-22",
         "channel": "release",
