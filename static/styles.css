@@ -4946,3 +4946,49 @@ html[data-custom-cols="4"] .grid.g-3 { grid-template-columns: repeat(4, minmax(0
   display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px 5px 10px;
   border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: 12px;
 }
+
+/* ---- v3.6.0: Storage & Sync Data Management ---- */
+.storage-bar-track {
+  display: flex; width: 100%; height: 14px; border-radius: 999px; overflow: hidden;
+  background: var(--surface-2); border: 1px solid var(--border-subtle); gap: 1px;
+}
+.storage-bar-seg { height: 100%; min-width: 3px; transition: width 0.25s ease; }
+.storage-legend { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-top: 10px; font-size: 12px; }
+.storage-legend-item { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+.storage-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.storage-mini-bar {
+  width: 90px; height: 6px; border-radius: 999px; background: var(--surface-2);
+  overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 6px;
+}
+.storage-mini-fill { height: 100%; background: var(--green); border-radius: 999px; }
+.storage-quota-track {
+  width: 100%; height: 10px; border-radius: 999px; background: var(--surface-2);
+  border: 1px solid var(--border-subtle); overflow: hidden;
+}
+.storage-quota-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+
+/* ---- v3.7.0: Anger Management & Hunter Tracker ---- */
+.breath-ring-wrap {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 18px 10px; gap: 10px;
+}
+.breath-ring {
+  width: 132px; height: 132px; border-radius: 50%;
+  border: 6px solid var(--border);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(circle, var(--green-soft) 0%, transparent 72%);
+  transition: transform 1s ease, border-color 0.4s ease;
+}
+.breath-ring.inhale { transform: scale(1.14); border-color: var(--green); }
+.breath-ring.hold { transform: scale(1.14); border-color: var(--amber); }
+.breath-ring.exhale { transform: scale(0.92); border-color: var(--blue); }
+.breath-phase { font-size: 13px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.breath-secs { font-size: 28px; font-weight: 800; font-family: var(--mono); }
+.mini-bar-chart { display: flex; align-items: flex-end; gap: 8px; height: 110px; padding: 10px 4px 0; }
+.mini-bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; }
+.mini-bar-fill { width: 100%; max-width: 34px; border-radius: 6px 6px 0 0; background: var(--blue); min-height: 3px; transition: height 0.25s ease; }
+.mini-bar-lbl { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
+.hunter-banner {
+  background: linear-gradient(135deg, rgba(245,158,11,0.16), rgba(239,68,68,0.12));
+  border: 1px dashed rgba(245,158,11,0.55); border-radius: 14px; padding: 14px 16px;
+}

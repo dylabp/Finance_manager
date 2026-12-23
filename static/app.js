@@ -172,7 +172,8 @@
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v2.6.5"],
+    changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v3.8.0"],
+    everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
 
   let _autoSyncTimer = null;
@@ -885,6 +886,9 @@
           if (state.settingsTab === "sync" && syncCfgRes.has_token) {
             loadSyncState({ includeRemote: true, rerender: true }).catch(() => {});
           }
+          if (state.settingsTab === "storage") {
+            loadStorageState({ includeSync: Boolean(syncCfgRes.has_token), rerender: true }).catch(() => {});
+          }
         }
         if (iconsRes) {
           state.lastData.customIcons = iconsRes.icons || [];
@@ -995,6 +999,29 @@
         state.lastData.medications = data;
         content.innerHTML = V.renderMedications(data, state);
         bindMedicationsEvents();
+      } else if (state.view === "anger") {
+        if ((state.meta.settings && state.meta.settings.anger_mgmt_enabled) !== "true") {
+          content.innerHTML = `<div class="card"><div class="card-title">🧘 Anger Management is Disabled</div><div class="muted mt-8">Enable this tab in <strong>Settings → Developer Mode</strong> first.</div></div>`;
+        } else {
+          const data = await api("/api/anger");
+          state.lastData.anger = data;
+          content.innerHTML = V.renderAngerManagement(data, state.meta.settings || {}, state);
+          bindAngerEvents();
+        }
+      } else if (state.view === "everything") {
+        const data = await api("/api/everything");
+        state.lastData.everything = data;
+        content.innerHTML = V.renderEverything(data, state);
+        bindEverythingEvents();
+      } else if (state.view === "hunter") {
+        if ((state.meta.settings && state.meta.settings.hunter_tracker_enabled) !== "true") {
+          content.innerHTML = `<div class="card"><div class="card-title">🕵️ Hunter Tracker is Disabled</div><div class="muted mt-8">This joke tab is strictly Dev-Only. Enable it in <strong>Settings → Developer Mode</strong>.</div></div>`;
+        } else {
+          const data = await api("/api/hunter");
+          state.lastData.hunter = data;
+          content.innerHTML = V.renderHunterTracker(data, state.meta.settings || {}, state);
+          bindHunterEvents();
+        }
       } else if (state.view === "running") {
         const wks = Math.max(1, Math.min(52, Number(state.runWeeklyWeeks || state.meta.settings.running_weekly_weeks || 12)));
         const data = await api(`/api/running?weeks=${wks}`);
@@ -3464,6 +3491,9 @@
     const durVal = existing ? fmtDurShort(existing.duration_sec) : (r.duration_str || "30:00");
     const elapVal = existing && existing.elapsed_sec ? fmtDurShort(existing.elapsed_sec) : "";
 
+    let selectedTeammates = existing && Array.isArray(existing.teammates) ? [...existing.teammates] : [];
+    const runBuddies = ((state.lastData.running && state.lastData.running.saved_people) || []).filter((p) => !p.is_me);
+
     const renderForm = () => {
       const html = `
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
@@ -3483,6 +3513,18 @@
           </div>
           <div class="form-field"><label>Distance (miles)</label><input type="number" step="0.01" min="0.01" name="distance_mi" value="${r.distance_mi || ""}" placeholder="3.10" required /></div>
           <div class="form-field"><label>Moving Time (mm:ss or hh:mm:ss)</label><input name="duration_input" value="${V.esc(durVal)}" placeholder="28:30" required /></div>
+          <div class="form-field full">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+              <label>Ran With (optional buddies)</label>
+              <button type="button" class="link-btn" id="btn-run-manage-buddies">+ Manage Buddies</button>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${runBuddies.length ? runBuddies.map((b) => {
+                const on = selectedTeammates.some((x) => String(x).toLowerCase() === String(b.name).toLowerCase());
+                return `<button type="button" class="btn ${on ? "btn-primary" : "btn-ghost"} btn-sm" data-run-buddy="${V.esc(b.name)}">${V.esc(b.name)}</button>`;
+              }).join("") : `<span class="muted" style="font-size:12px">Click "+ Manage Buddies" to save teammates once and tag them on runs.</span>`}
+            </div>
+          </div>
           ${
             mode === "advanced"
               ? `
@@ -3539,6 +3581,17 @@
       };
       document.getElementById("run-mode-basic").onclick = () => preserveAndSwitch("basic");
       document.getElementById("run-mode-adv").onclick = () => preserveAndSwitch("advanced");
+      const mbBtn = document.getElementById("btn-run-manage-buddies");
+      if (mbBtn) mbBtn.onclick = () => openPeopleManagerModal("running");
+      form.querySelectorAll("[data-run-buddy]").forEach((b) => {
+        b.onclick = () => {
+          Object.assign(r, formToObj(form));
+          const nm = b.dataset.runBuddy;
+          const idx = selectedTeammates.findIndex((x) => String(x).toLowerCase() === nm.toLowerCase());
+          if (idx >= 0) selectedTeammates.splice(idx, 1); else selectedTeammates.push(nm);
+          renderForm();
+        };
+      });
 
       form.onsubmit = async (e) => {
         e.preventDefault();
@@ -3568,6 +3621,7 @@
           surface: fd.surface || "road",
           weather: fd.weather || "",
           location: fd.location || "",
+          teammates: selectedTeammates,
           notes: fd.notes || "",
           source: existing ? existing.source : mode === "advanced" ? "manual_advanced" : "manual_basic",
         };
@@ -4672,6 +4726,26 @@
           <span class="modal-mode-hint">${scoreMode === "holes" ? "Live totals, birdies, pars, bogeys & aces" : "Enter final totals per player"}</span>
         </div>
         <form id="dg-round-form" class="form-grid">
+          ${(() => {
+            const dgData = state.lastData.disc_golf || {};
+            const cPresets = dgData.course_presets || [];
+            const pPresets = dgData.saved_people || [];
+            return `
+              <div class="form-field full keep-basic">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                  <label>Quick Course &amp; Teammate Presets</label>
+                  <div style="display:flex;gap:10px">
+                    <button type="button" class="link-btn" id="btn-dg-modal-courses">📍 Manage Courses</button>
+                    <button type="button" class="link-btn" id="btn-dg-modal-people">👥 Manage People</button>
+                  </div>
+                </div>
+                ${cPresets.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${cPresets.map((c, idx) => `<button type="button" class="btn btn-ghost btn-sm" data-dg-pick-course="${idx}">📍 ${V.esc(c.name)} (${c.holes_count}h / P${c.course_par})</button>`).join("")}</div>` : ""}
+                ${pPresets.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${pPresets.map((p) => {
+                  const inR = playersState.some((pl) => String(pl.name || "").trim().toLowerCase() === String(p.name).toLowerCase());
+                  return `<button type="button" class="btn ${inR ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-pick-person="${V.esc(p.name)}" data-dg-pick-me="${p.is_me ? 1 : 0}">👤 ${V.esc(p.name)}${p.is_me ? " ★" : ""}</button>`;
+                }).join("")}</div>` : `<span class="muted" style="font-size:11.5px">Save courses &amp; regular teammates once for 1-click rounds!</span>`}
+              </div>`;
+          })()}
           <div class="form-field"><label>Course Name</label><input name="course_name" value="${V.esc(formMeta.course_name)}" placeholder="e.g. Creekside Park" required /></div>
           <div class="form-field"><label>Layout</label><input name="layout" value="${V.esc(formMeta.layout)}" /></div>
           <div class="form-field"><label>Date</label><input type="date" name="date" value="${V.esc(formMeta.date)}" required /></div>
@@ -4700,6 +4774,43 @@
       openModal(existing ? "Edit Disc Golf Round" : "Log Multi-Player Disc Golf Round", html, true, { skipAutoMode: true });
 
       const form = document.getElementById("dg-round-form");
+      const mCBtn = document.getElementById("btn-dg-modal-courses");
+      if (mCBtn) mCBtn.onclick = () => openCourseManagerModal();
+      const mPBtn = document.getElementById("btn-dg-modal-people");
+      if (mPBtn) mPBtn.onclick = () => openPeopleManagerModal("disc_golf");
+      form.querySelectorAll("[data-dg-pick-course]").forEach((b) => {
+        b.onclick = () => {
+          captureCurrent();
+          const c = ((state.lastData.disc_golf && state.lastData.disc_golf.course_presets) || [])[Number(b.dataset.dgPickCourse)];
+          if (!c) return;
+          formMeta.course_name = c.name;
+          formMeta.layout = c.layout || "Main 18";
+          holesCount = Number(c.holes_count || 18);
+          if (c.hole_pars) {
+            const ps = c.hole_pars.split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => n > 0);
+            holePars = Array.from({ length: holesCount }, (_, i) => ps[i] || 3);
+            customPars = holePars.some((x) => x !== 3);
+          } else {
+            holePars = Array.from({ length: holesCount }, () => 3);
+          }
+          formMeta.course_par = Number(c.course_par || holePars.reduce((a, x) => a + x, 0));
+          playersState.forEach((p) => { p.hole_scores = [...holePars]; p.total_score = formMeta.course_par; });
+          renderRoundModal();
+        };
+      });
+      form.querySelectorAll("[data-dg-pick-person]").forEach((b) => {
+        b.onclick = () => {
+          captureCurrent();
+          const nm = b.dataset.dgPickPerson;
+          const idx = playersState.findIndex((p) => String(p.name || "").trim().toLowerCase() === nm.toLowerCase());
+          if (idx >= 0) {
+            if (playersState.length > 1) playersState.splice(idx, 1);
+          } else {
+            playersState.push({ name: nm, is_me: b.dataset.dgPickMe === "1", total_score: formMeta.course_par, aces: 0, birdies: 0, pars: 0, bogeys: 0, ob_strokes: 0, hole_scores: [...holePars] });
+          }
+          renderRoundModal();
+        };
+      });
 
       document.getElementById("dg-score-mode-quick").onclick = () => {
         if (scoreMode === "quick") return;
@@ -5773,6 +5884,7 @@
         else {
           doSwitch();
           if (nextTab === "sync") loadSyncState({ includeRemote: true, rerender: true }).catch(() => {});
+          if (nextTab === "storage") loadStorageState({ includeSync: true, rerender: true }).catch(() => {});
         }
       };
     });
@@ -6377,6 +6489,354 @@
         toast(devHubSb.checked ? "Personal Hub added to sidebar." : "Personal Hub hidden from sidebar.");
       };
     }
+    const devAngerChk = document.getElementById("chk-dev-anger-enabled");
+    if (devAngerChk) {
+      devAngerChk.onchange = async () => {
+        const val = devAngerChk.checked ? "true" : "false";
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ anger_mgmt_enabled: val }) });
+        state.meta.settings.anger_mgmt_enabled = val;
+        if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) state.lastData.settingsBundle.settings.anger_mgmt_enabled = val;
+        updateDevTabsSidebar();
+        toast(devAngerChk.checked ? "Anger Management tab enabled!" : "Anger Management tab disabled.");
+        rerenderSettingsCached();
+      };
+    }
+    const devHunterChk = document.getElementById("chk-dev-hunter-enabled");
+    if (devHunterChk) {
+      devHunterChk.onchange = async () => {
+        const val = devHunterChk.checked ? "true" : "false";
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ hunter_tracker_enabled: val }) });
+        state.meta.settings.hunter_tracker_enabled = val;
+        if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) state.lastData.settingsBundle.settings.hunter_tracker_enabled = val;
+        toast(devHunterChk.checked ? "Hunter Tracker enabled (Dev Mode only)!" : "Hunter Tracker disabled.");
+        rerenderSettingsCached();
+      };
+    }
+    const devPullSampleBtn = document.getElementById("btn-dev-pull-sample");
+    if (devPullSampleBtn) {
+      devPullSampleBtn.onclick = async () => {
+        devPullSampleBtn.disabled = true;
+        const orig = devPullSampleBtn.textContent;
+        devPullSampleBtn.textContent = "Pulling from repo…";
+        try {
+          const res = await api("/api/dev/pull-sample-data", { method: "POST", body: "{}" });
+          toast(res.message || "Sample data pulled from repo!");
+          const diag = await api("/api/system/diagnostics").catch(() => null);
+          if (diag && state.lastData.settingsBundle) state.lastData.settingsBundle.diag = diag;
+          rerenderSettingsCached();
+        } catch (err) {
+          toast(`Pull failed: ${err.message}`, true);
+        } finally {
+          devPullSampleBtn.disabled = false;
+          devPullSampleBtn.textContent = orig;
+        }
+      };
+    }
+    const devFreshBtn = document.getElementById("btn-dev-fresh-install");
+    if (devFreshBtn) {
+      devFreshBtn.onclick = () => {
+        const hasSample = !(state.lastData.settingsBundle && state.lastData.settingsBundle.diag && state.lastData.settingsBundle.diag.has_sample_data === false);
+        const html = `
+          <form id="dev-fresh-form" style="display:flex;flex-direction:column;gap:12px">
+            <div class="vault-security-banner danger" style="margin-top:0">
+              <span>⚠️</span>
+              <div><strong>Reset to Fresh Install?</strong><br/>This replaces all current accounts, transactions, logs, notes, and settings with the default fresh-install sample dataset (pulled from <code>github.com/dylabp/Finance_Manager</code>).</div>
+            </div>
+            <label class="checkbox-row" style="font-size:12.5px"><input type="checkbox" name="create_backup" checked /> <span>Create an automatic safety backup before wiping (recommended)</span></label>
+            <label class="checkbox-row" style="font-size:12.5px"><input type="checkbox" name="pull_from_repo" ${hasSample ? "" : "checked"} /> <span>Re-pull fresh <code>sample_data/seed.py</code> from GitHub repo (falls back to local/git if offline)</span></label>
+            <label class="checkbox-row" style="font-size:12.5px"><input type="checkbox" name="clear_sync" /> <span>Also disconnect local Sync session &amp; clear browser <code>localStorage</code></span></label>
+            <div class="form-field">
+              <label>Type <code>FRESH_INSTALL</code> to confirm:</label>
+              <input name="confirm" placeholder="FRESH_INSTALL" required autocomplete="off" />
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px">
+              <button type="button" class="btn btn-ghost btn-sm" id="fi-cancel">Cancel</button>
+              <button type="submit" class="btn btn-danger btn-sm">♻️ Reset to Fresh Install</button>
+            </div>
+          </form>
+        `;
+        openModal("Reset to Fresh Install (Sample Data)", html, false);
+        document.getElementById("fi-cancel").onclick = closeModal;
+        document.getElementById("dev-fresh-form").onsubmit = async (e) => {
+          e.preventDefault();
+          const f = formToObj(e.target);
+          if (f.confirm !== "FRESH_INSTALL") {
+            toast("Please type FRESH_INSTALL exactly.", true);
+            return;
+          }
+          const btn = e.target.querySelector("button[type='submit']");
+          btn.disabled = true;
+          btn.textContent = "Resetting…";
+          try {
+            const res = await api("/api/dev/fresh-install", {
+              method: "POST",
+              body: JSON.stringify({
+                confirm: "FRESH_INSTALL",
+                create_backup: Boolean(e.target.create_backup.checked),
+                pull_from_repo: Boolean(e.target.pull_from_repo.checked),
+                clear_sync: Boolean(e.target.clear_sync.checked),
+              }),
+            });
+            if (e.target.clear_sync.checked) {
+              try { localStorage.clear(); } catch {}
+              try { sessionStorage.clear(); } catch {}
+            }
+            closeModal();
+            toast(`${res.message}${res.backup_file ? ` (backup: ${res.backup_file})` : ""}`);
+            setTimeout(() => window.location.reload(), 650);
+          } catch (err) {
+            toast(`Reset failed: ${err.message}`, true);
+            btn.disabled = false;
+            btn.textContent = "♻️ Reset to Fresh Install";
+          }
+        };
+      };
+    }
+
+    // ---- Storage & Sync Data Tab Handlers (v3.6.0) ----
+    const storRefresh = document.getElementById("btn-stor-refresh");
+    if (storRefresh) {
+      storRefresh.onclick = async () => {
+        storRefresh.disabled = true;
+        storRefresh.textContent = "Scanning…";
+        try {
+          await loadStorageState({ includeSync: true, rerender: true });
+          toast("Storage & Sync data refreshed!");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const doVacuum = async (btn) => {
+      if (btn) btn.disabled = true;
+      try {
+        const res = await api("/api/storage/vacuum", { method: "POST", body: "{}" });
+        toast(res.message || "Database compacted!");
+        await loadStorageState({ includeSync: false, rerender: true });
+      } catch (err) { toast(err.message, true); }
+      finally { if (btn) btn.disabled = false; }
+    };
+    const storVac1 = document.getElementById("btn-stor-vacuum");
+    if (storVac1) storVac1.onclick = () => doVacuum(storVac1);
+    const storVac2 = document.getElementById("btn-stor-vacuum-2");
+    if (storVac2) storVac2.onclick = () => doVacuum(storVac2);
+
+    const storClearLog = document.getElementById("btn-stor-clear-log");
+    if (storClearLog) storClearLog.onclick = async () => {
+      if (!confirm("Clear the local server log file (data/pulse-finance.log)?")) return;
+      try {
+        const res = await api("/api/storage/truncate-log", { method: "POST", body: "{}" });
+        toast(res.message || "Log cleared.");
+        await loadStorageState({ includeSync: false, rerender: true });
+      } catch (err) { toast(err.message, true); }
+    };
+    const storClearGarmin = document.getElementById("btn-stor-clear-garmin");
+    if (storClearGarmin) storClearGarmin.onclick = async () => {
+      if (!confirm("Delete cached Garmin session tokens? You'll need to sign in again next time you sync Garmin.")) return;
+      try {
+        const res = await api("/api/storage/clear-garmin-tokens", { method: "POST", body: "{}" });
+        toast(res.message || "Garmin tokens cleared.");
+        await loadStorageState({ includeSync: false, rerender: true });
+      } catch (err) { toast(err.message, true); }
+    };
+    const storPullSample = document.getElementById("btn-stor-pull-sample");
+    if (storPullSample) storPullSample.onclick = async () => {
+      storPullSample.disabled = true;
+      try {
+        const res = await api("/api/dev/pull-sample-data", { method: "POST", body: "{}" });
+        toast(res.message || "Sample data pulled!");
+        await loadStorageState({ includeSync: false, rerender: true });
+      } catch (err) { toast(err.message, true); }
+      finally { storPullSample.disabled = false; }
+    };
+    const storDelSample = document.getElementById("btn-stor-del-sample");
+    if (storDelSample) storDelSample.onclick = () => {
+      const alt = document.getElementById("btn-delete-sample-data");
+      if (alt) { alt.click(); return; }
+      const html = `
+        <form id="stor-del-sample-form" style="display:flex;flex-direction:column;gap:12px">
+          <div class="vault-security-banner warn" style="margin-top:0"><span>⚠️</span><div>Permanently deletes <code>sample_data/</code> from disk. Your real data is untouched, and you can pull it back anytime from Developer Mode.</div></div>
+          <div class="form-field"><label>Type <code>DELETE_SAMPLE_DATA</code> to confirm:</label><input name="confirm" required autocomplete="off" placeholder="DELETE_SAMPLE_DATA" /></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn btn-ghost btn-sm" id="sds-cancel">Cancel</button><button type="submit" class="btn btn-danger btn-sm">Delete Folder</button></div>
+        </form>`;
+      openModal("Delete sample_data/", html, false);
+      document.getElementById("sds-cancel").onclick = closeModal;
+      document.getElementById("stor-del-sample-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const f = formToObj(e.target);
+        if (f.confirm !== "DELETE_SAMPLE_DATA") return toast("Type DELETE_SAMPLE_DATA exactly.", true);
+        try {
+          const res = await api("/api/system/delete-sample-data", { method: "POST", body: JSON.stringify({ confirm: "DELETE_SAMPLE_DATA" }) });
+          closeModal();
+          toast(res.message || "sample_data/ deleted.");
+          await loadStorageState({ includeSync: false, rerender: true });
+        } catch (err) { toast(err.message, true); }
+      };
+    };
+    const storBackupNow = document.getElementById("btn-stor-backup-now");
+    if (storBackupNow) storBackupNow.onclick = async () => {
+      storBackupNow.disabled = true;
+      try {
+        const res = await api("/api/backups/run", { method: "POST", body: JSON.stringify({ reason: "manual-storage" }) });
+        toast(res.filename ? `Created ${res.filename}` : "Backup created!");
+        await loadStorageState({ includeSync: false, rerender: true });
+      } catch (err) { toast(err.message, true); }
+      finally { storBackupNow.disabled = false; }
+    };
+    const storPruneBackups = document.getElementById("btn-stor-prune-backups");
+    if (storPruneBackups) storPruneBackups.onclick = async () => {
+      if (!confirm("Delete all older local backups and keep only the 3 most recent?")) return;
+      try {
+        const res = await api("/api/storage/delete-backups", { method: "POST", body: JSON.stringify({ confirm: "DELETE_BACKUPS", keep_latest: 3 }) });
+        toast(res.message || "Pruned old backups.");
+        await loadStorageState({ includeSync: false, rerender: true });
+      } catch (err) { toast(err.message, true); }
+    };
+    const storDelAllBackups = document.getElementById("btn-stor-del-all-backups");
+    if (storDelAllBackups) storDelAllBackups.onclick = async () => {
+      if (!confirm("Permanently delete ALL local backup JSON files? Your live database stays untouched.")) return;
+      try {
+        const res = await api("/api/storage/delete-backups", { method: "POST", body: JSON.stringify({ confirm: "DELETE_BACKUPS", keep_latest: 0 }) });
+        toast(res.message || "Deleted local backups.");
+        await loadStorageState({ includeSync: false, rerender: true });
+      } catch (err) { toast(err.message, true); }
+    };
+    document.querySelectorAll("[data-stor-del-backup]").forEach((btn) => {
+      btn.onclick = async () => {
+        const fn = btn.dataset.storDelBackup;
+        if (!confirm(`Delete backup file "${fn}"?`)) return;
+        try {
+          await api(`/api/backups/${encodeURIComponent(fn)}`, { method: "DELETE" });
+          toast(`Deleted ${fn}`);
+          await loadStorageState({ includeSync: false, rerender: true });
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-stor-del-icon]").forEach((btn) => {
+      btn.onclick = async () => {
+        const fn = btn.dataset.storDelIcon;
+        if (!confirm(`Delete custom icon "${fn}"?`)) return;
+        try {
+          await api("/api/storage/delete-icon", { method: "POST", body: JSON.stringify({ filename: fn }) });
+          toast(`Deleted icon ${fn}`);
+          await loadStorageState({ includeSync: false, rerender: true });
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    const storTblSearch = document.getElementById("stor-table-search");
+    if (storTblSearch) {
+      storTblSearch.oninput = () => {
+        state.storageTableSearch = storTblSearch.value;
+        const pos = storTblSearch.selectionStart;
+        rerenderSettingsCached();
+        const el = document.getElementById("stor-table-search");
+        if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
+      };
+    }
+    document.querySelectorAll("[data-stor-clear-table]").forEach((btn) => {
+      btn.onclick = async () => {
+        const tbl = btn.dataset.storClearTable;
+        const typed = prompt(`Permanently clear ALL rows from SQLite table "${tbl}"?\n\nType ${tbl} to confirm:`);
+        if (typed !== tbl) return;
+        try {
+          const res = await api("/api/storage/clear-table", { method: "POST", body: JSON.stringify({ table: tbl, confirm: tbl }) });
+          toast(res.message || `Cleared ${tbl}.`);
+          await loadStorageState({ includeSync: false, rerender: true });
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-stor-del-ls]").forEach((btn) => {
+      btn.onclick = async () => {
+        const k = btn.dataset.storDelLs;
+        if (!confirm(`Delete localStorage key "${k}"?`)) return;
+        try { localStorage.removeItem(k); } catch {}
+        state.lastData.browserStorage = await inspectBrowserStorage();
+        rerenderSettingsCached();
+        toast(`Removed "${k}".`);
+      };
+    });
+    const storClearSs = document.getElementById("btn-stor-clear-ss");
+    if (storClearSs) storClearSs.onclick = async () => {
+      try { sessionStorage.clear(); } catch {}
+      state.lastData.browserStorage = await inspectBrowserStorage();
+      rerenderSettingsCached();
+      toast("sessionStorage cleared.");
+    };
+    const storClearLs = document.getElementById("btn-stor-clear-ls");
+    if (storClearLs) storClearLs.onclick = async () => {
+      if (!confirm("Clear ALL browser localStorage keys for LifeLedger? (Local database data is NOT affected.)")) return;
+      try { localStorage.clear(); } catch {}
+      state.lastData.browserStorage = await inspectBrowserStorage();
+      rerenderSettingsCached();
+      toast("localStorage cleared.");
+    };
+    const storClearCaches = document.getElementById("btn-stor-clear-caches");
+    if (storClearCaches) storClearCaches.onclick = async () => {
+      if (!confirm("Delete all Service Worker offline shell caches? They will rebuild cleanly on next load.")) return;
+      try {
+        if (window.caches) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+      } catch {}
+      state.lastData.browserStorage = await inspectBrowserStorage();
+      rerenderSettingsCached();
+      toast("Service Worker caches cleared.");
+    };
+    const storSyncRef = document.getElementById("btn-stor-sync-refresh");
+    if (storSyncRef) storSyncRef.onclick = async () => {
+      storSyncRef.disabled = true;
+      try {
+        await loadSyncState({ includeRemote: true, rerender: true });
+        toast("Sync storage refreshed!");
+      } catch (err) { toast(err.message, true); }
+      finally { storSyncRef.disabled = false; }
+    };
+    document.querySelectorAll("[data-stor-dl-rev]").forEach((btn) => {
+      btn.onclick = async () => {
+        const rev = btn.dataset.storDlRev;
+        try {
+          const res = await syncRelay("GET", `/sync/v1/blobs/${encodeURIComponent(rev)}`);
+          if (!res.ok) throw new Error((res.data && res.data.error) || `HTTP ${res.status}`);
+          downloadJsonFile(`lifeledger-sync-rev-${rev}.encrypted.json`, res.data);
+          toast(`Downloaded encrypted revision r${rev}.`);
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-stor-dl-syncbak]").forEach((btn) => {
+      btn.onclick = async () => {
+        const bid = btn.dataset.storDlSyncbak;
+        try {
+          const res = await syncRelay("GET", `/sync/v1/backups/${encodeURIComponent(bid)}`);
+          if (!res.ok) throw new Error((res.data && res.data.error) || `HTTP ${res.status}`);
+          downloadJsonFile(`lifeledger-cloud-backup-${bid}.encrypted.json`, res.data);
+          toast(`Downloaded encrypted cloud backup #${bid}.`);
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-stor-del-syncbak]").forEach((btn) => {
+      btn.onclick = async () => {
+        const bid = btn.dataset.storDelSyncbak;
+        if (!confirm(`Delete encrypted cloud backup #${bid} from the sync server?`)) return;
+        try {
+          const res = await syncRelay("DELETE", `/sync/v1/backups/${encodeURIComponent(bid)}`);
+          if (!res.ok) throw new Error((res.data && res.data.error) || `HTTP ${res.status}`);
+          await loadSyncState({ includeRemote: true, rerender: true });
+          toast(`Deleted cloud backup #${bid}.`);
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-stor-revoke-dev]").forEach((btn) => {
+      btn.onclick = async () => {
+        const sid = btn.dataset.storRevokeDev;
+        if (!confirm("Revoke this device session on the sync server?")) return;
+        try {
+          const res = await syncRelay("POST", `/sync/v1/devices/${encodeURIComponent(sid)}/revoke`, {});
+          if (!res.ok) throw new Error((res.data && res.data.error) || `HTTP ${res.status}`);
+          await loadSyncState({ includeRemote: true, rerender: true });
+          toast("Device session revoked.");
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+
     const devShutBtn = document.getElementById("btn-dev-shutdown");
     if (devShutBtn) {
       devShutBtn.onclick = async () => {
@@ -6556,6 +7016,11 @@
       toast("Mail locked & RAM wiped.");
       await refreshEmailStatus().catch(() => {});
       rerenderSettingsCached();
+    };
+    const msExportMail = document.getElementById("btn-ms-export-mail");
+    if (msExportMail) msExportMail.onclick = async () => {
+      await refreshEmailStatus().catch(() => {});
+      openEmailExportModal();
     };
     document.querySelectorAll("[data-ms-layout-card]").forEach((card) => {
       card.onclick = () => {
@@ -10465,6 +10930,9 @@
       else if (a === "vault-reset") openVaultResetModal();
       else if (a === "add-category") openCategoryModal();
       else if (a === "add-dg-round") openDiscRoundModal();
+      else if (a === "manage-dg-courses") openCourseManagerModal();
+      else if (a === "manage-dg-people") openPeopleManagerModal("disc_golf");
+      else if (a === "manage-run-people") openPeopleManagerModal("running");
       else if (a === "add-workout") openWorkoutModal();
       else if (a === "add-daily-wellness") openDailyWellnessModal();
       else if (a === "add-run") openRunModal();
@@ -11413,6 +11881,177 @@
     }, 120);
   });
 
+  function downloadJsonFile(filename, data) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function inspectBrowserStorage() {
+    const localKeys = [];
+    let localBytes = 0;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        const val = localStorage.getItem(key) || "";
+        const bytes = (key.length + val.length) * 2;
+        localBytes += bytes;
+        localKeys.push({ key, bytes, preview: val.slice(0, 80) });
+      }
+      localKeys.sort((a, b) => b.bytes - a.bytes);
+    } catch {}
+    let sessionBytes = 0;
+    try {
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const key = sessionStorage.key(i);
+        const val = sessionStorage.getItem(key) || "";
+        sessionBytes += (key.length + val.length) * 2;
+      }
+    } catch {}
+    const cachesList = [];
+    try {
+      if (window.caches) {
+        const names = await caches.keys();
+        for (const name of names) {
+          const c = await caches.open(name);
+          const keys = await c.keys();
+          cachesList.push({ name, entries: keys.length });
+        }
+      }
+    } catch {}
+    let estimate = null;
+    try {
+      if (navigator.storage && navigator.storage.estimate) {
+        estimate = await navigator.storage.estimate();
+      }
+    } catch {}
+    return { localKeys, localBytes, sessionBytes, caches: cachesList, estimate };
+  }
+
+  async function loadStorageState({ includeSync = true, rerender = false } = {}) {
+    const [ov, br] = await Promise.all([
+      api("/api/storage/overview").catch(() => null),
+      inspectBrowserStorage(),
+    ]);
+    if (ov) state.lastData.storageOverview = ov;
+    state.lastData.browserStorage = br;
+    if (includeSync) {
+      await loadSyncState({ includeRemote: true, rerender: false }).catch(() => {});
+    }
+    if (rerender && state.view === "settings" && state.settingsTab === "storage" && state.lastData.settingsBundle) {
+      const c = state.lastData.settingsBundle;
+      renderSettingsPreserveScroll(V.renderSettings(c.settings, c.rules, c.budgets, state.meta.categories, c.logs, c.diag, state, c.categoryObjs || []));
+      bindSettingsEvents();
+    }
+  }
+
+  function openEmailExportModal(defaultAccId = null, defaultFolder = null) {
+    const em = state.email || {};
+    const unlockedAccs = (em.accounts || []).filter((a) => a.unlocked);
+    if (!unlockedAccs.length) {
+      toast("Unlock at least one Mail account first to export emails offline.", true);
+      if (state.view !== "email") {
+        state.view = "email";
+        renderCurrentView();
+      }
+      return;
+    }
+    const selAccId = (defaultAccId && unlockedAccs.some((a) => String(a.id) === String(defaultAccId)))
+      ? Number(defaultAccId)
+      : (em.accountId && em.accountId !== "all" && unlockedAccs.some((a) => String(a.id) === String(em.accountId)))
+        ? Number(em.accountId)
+        : Number(unlockedAccs[0].id);
+    const buildFolderOpts = (aid) => {
+      const fls = (em.foldersByAccount && em.foldersByAccount[aid]) || [];
+      const base = [
+        `<option value="__ALL__">📦 ALL Folders (excl. Trash & Spam) → .zip</option>`,
+        `<option value="INBOX" ${(defaultFolder || em.folder || "INBOX") === "INBOX" ? "selected" : ""}>📥 INBOX</option>`,
+      ];
+      fls.filter((f) => f.name !== "INBOX").forEach((f) => {
+        base.push(`<option value="${V.esc(f.name)}" ${(defaultFolder || em.folder) === f.name ? "selected" : ""}>${V.esc(f.name)}</option>`);
+      });
+      return base.join("");
+    };
+    const html = `
+      <form id="mail-export-form" style="display:flex;flex-direction:column;gap:12px">
+        <div class="vault-security-banner secure" style="margin-top:0">
+          <span>💾</span>
+          <div><strong>Offline Mail Download (Read-Only)</strong><br/>Uses IMAP <code>BODY.PEEK[]</code> so read/unread flags never change. Files download directly to your computer — LifeLedger keeps <strong>0 B</strong> of mail on disk.</div>
+        </div>
+        <div class="form-field">
+          <label>Account</label>
+          <select name="account_id" id="me-acc-sel">
+            ${unlockedAccs.map((a) => `<option value="${a.id}" ${Number(a.id) === selAccId ? "selected" : ""}>${V.esc(a.label)} (${V.esc(a.email_address)})</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Folder / Scope</label>
+          <select name="folder" id="me-folder-sel">${buildFolderOpts(selAccId)}</select>
+        </div>
+        <div class="grid g-2">
+          <div class="form-field">
+            <label>Format</label>
+            <select name="format" id="me-fmt-sel">
+              <option value="mbox">.mbox (Thunderbird / Apple Mail)</option>
+              <option value="zip">.zip (Individual .eml + manifest.json)</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>Max Messages per Folder</label>
+            <select name="limit">
+              <option value="50">Latest 50</option>
+              <option value="200" selected>Latest 200</option>
+              <option value="500">Latest 500</option>
+              <option value="1000">Latest 1,000</option>
+              <option value="0">All (up to 2,000)</option>
+            </select>
+          </div>
+        </div>
+        <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="include_trash_spam" /> Include Trash &amp; Spam (when exporting ALL folders)</label>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="me-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">⬇ Download Offline Archive</button>
+        </div>
+      </form>
+    `;
+    openModal("Download Mail Offline", html, false);
+    document.getElementById("me-cancel").onclick = closeModal;
+    const accSel = document.getElementById("me-acc-sel");
+    const folSel = document.getElementById("me-folder-sel");
+    const fmtSel = document.getElementById("me-fmt-sel");
+    accSel.onchange = () => { folSel.innerHTML = buildFolderOpts(Number(accSel.value)); };
+    folSel.onchange = () => {
+      if (folSel.value === "__ALL__") { fmtSel.value = "zip"; fmtSel.disabled = true; }
+      else fmtSel.disabled = false;
+    };
+    document.getElementById("mail-export-form").onsubmit = (e) => {
+      e.preventDefault();
+      const f = formToObj(e.target);
+      const fmt = f.folder === "__ALL__" ? "zip" : (f.format || "mbox");
+      const qs = new URLSearchParams({
+        account_id: String(f.account_id),
+        folder: String(f.folder || "INBOX"),
+        format: fmt,
+        limit: String(f.limit ?? "200"),
+        include_trash_spam: e.target.include_trash_spam.checked ? "1" : "0",
+      });
+      const a = document.createElement("a");
+      a.href = `/api/email/export?${qs.toString()}`;
+      a.download = "";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast("Preparing offline mail download in the background…");
+      closeModal();
+    };
+  }
+
   // =========================================================
   // Zero-Knowledge E2EE Sync Controller (ALPHA 2.3.A)
   // =========================================================
@@ -11522,7 +12161,7 @@
       state.sync.lastError = err.message || String(err);
     }
     updateSidebarSyncBtn();
-    if (rerender && state.view === "settings" && state.settingsTab === "sync") {
+    if (rerender && state.view === "settings" && (state.settingsTab === "sync" || state.settingsTab === "storage")) {
       const content = document.getElementById("content");
       const ae = document.activeElement;
       const editing = Boolean(ae && content && content.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
@@ -13253,6 +13892,7 @@
           renderCurrentView();
         }
         else if (a === "add-account") openEmailAccountFormModal(null);
+        else if (a === "export") openEmailExportModal();
         else if (a === "unlock-prompt") openEmailUnlockModal(null);
         else if (a === "compose") openEmailComposeModal();
         else if (a === "toggle-threads") {
@@ -13489,6 +14129,25 @@
           if (!groups[gk]) groups[gk] = { account_id: p.account_id, folder: p.folder, uids: [] };
           groups[gk].uids.push(p.uid);
         });
+        if (act === "export-mbox" || act === "export-zip") {
+          const fmt = act === "export-zip" ? "zip" : "mbox";
+          Object.values(groups).forEach((g) => {
+            const qs = new URLSearchParams({
+              account_id: String(g.account_id),
+              folder: String(g.folder),
+              format: fmt,
+              uids: g.uids.join(","),
+            });
+            const a = document.createElement("a");
+            a.href = `/api/email/export?${qs.toString()}`;
+            a.download = "";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          });
+          toast(`Downloading ${em.selectedKeys.size} selected email(s) as .${fmt}…`);
+          return;
+        }
         try {
           for (const g of Object.values(groups)) {
             await api("/api/email/actions", { method: "POST", body: JSON.stringify({ account_id: g.account_id, folder: g.folder, uids: g.uids, action: act }) });
@@ -13880,10 +14539,281 @@
 
   function updatePersonalHubSidebar() {
     const el = document.getElementById("nav-personal-hub");
-    if (!el) return;
-    const show = (state.meta.settings && state.meta.settings.personal_hub_sidebar) === "true";
-    el.classList.toggle("hidden", !show);
-    el.onclick = () => openPersonalHubWindow();
+    if (el) {
+      const show = (state.meta.settings && state.meta.settings.personal_hub_sidebar) === "true";
+      el.classList.toggle("hidden", !show);
+      el.onclick = () => openPersonalHubWindow();
+    }
+    updateDevTabsSidebar();
+  }
+
+  function updateDevTabsSidebar() {
+    const angerBtn = document.getElementById("nav-anger-btn");
+    if (angerBtn) {
+      const show = (state.meta.settings && state.meta.settings.anger_mgmt_enabled) === "true";
+      angerBtn.style.display = show ? "" : "none";
+    }
+  }
+
+  let _breathTimer = null;
+  function bindAngerEvents() {
+    const addBtn = document.getElementById("btn-anger-add");
+    if (addBtn) addBtn.onclick = () => openAngerLogModal(null);
+
+    const filtSel = document.getElementById("anger-filter-trigger");
+    if (filtSel) {
+      filtSel.onchange = () => {
+        state.angerFilterTrigger = filtSel.value;
+        const c = document.getElementById("content");
+        if (c && state.lastData.anger) {
+          c.innerHTML = V.renderAngerManagement(state.lastData.anger, state.meta.settings || {}, state);
+          bindAngerEvents();
+        }
+      };
+    }
+
+    const startBtn = document.getElementById("btn-anger-breath-start");
+    const resetBtn = document.getElementById("btn-anger-breath-reset");
+    const modeSel = document.getElementById("anger-breath-mode");
+    const ring = document.getElementById("anger-breath-ring");
+    const phaseEl = document.getElementById("anger-breath-phase");
+    const secsEl = document.getElementById("anger-breath-secs");
+    const subEl = document.getElementById("anger-breath-sub");
+    const stopBreath = () => { if (_breathTimer) { clearInterval(_breathTimer); _breathTimer = null; } };
+    if (resetBtn) {
+      resetBtn.onclick = () => {
+        stopBreath();
+        if (ring) ring.className = "breath-ring";
+        if (phaseEl) phaseEl.textContent = "Ready";
+        if (secsEl) secsEl.textContent = modeSel && modeSel.value === "pause60" ? "60" : "4";
+        if (subEl) subEl.textContent = "Press Start to guide your breathing for 4 calm cycles.";
+        if (startBtn) startBtn.textContent = "▶ Start";
+      };
+    }
+    if (startBtn) {
+      startBtn.onclick = () => {
+        if (_breathTimer) {
+          stopBreath();
+          startBtn.textContent = "▶ Resume";
+          return;
+        }
+        const m = modeSel ? modeSel.value : "box";
+        const phases = m === "478"
+          ? [["Inhale", "inhale", 4], ["Hold", "hold", 7], ["Exhale", "exhale", 8]]
+          : m === "pause60"
+            ? [["Pause", "hold", 60]]
+            : [["Inhale", "inhale", 4], ["Hold", "hold", 4], ["Exhale", "exhale", 4], ["Hold", "hold", 4]];
+        const maxCycles = m === "pause60" ? 1 : 4;
+        let pi = 0, cycle = 1, rem = phases[0][2];
+        const paint = () => {
+          const [lbl, cls] = phases[pi];
+          if (ring) ring.className = `breath-ring ${cls}`;
+          if (phaseEl) phaseEl.textContent = lbl;
+          if (secsEl) secsEl.textContent = String(rem);
+          if (subEl) subEl.textContent = m === "pause60" ? "Wait 60 seconds before sending that message or reacting." : `Cycle ${cycle} of ${maxCycles} — keep shoulders dropped & jaw unclenched.`;
+        };
+        paint();
+        startBtn.textContent = "⏸ Pause";
+        _breathTimer = setInterval(() => {
+          rem -= 1;
+          if (rem <= 0) {
+            pi += 1;
+            if (pi >= phases.length) {
+              pi = 0;
+              cycle += 1;
+              if (cycle > maxCycles) {
+                stopBreath();
+                if (ring) ring.className = "breath-ring";
+                if (phaseEl) phaseEl.textContent = "Done";
+                if (secsEl) secsEl.textContent = "✓";
+                if (subEl) subEl.textContent = "Nice work! Check in with your body — how do you feel now?";
+                startBtn.textContent = "▶ Start";
+                toast("Cooldown cycle complete!");
+                return;
+              }
+            }
+            rem = phases[pi][2];
+          }
+          paint();
+        }, 1000);
+      };
+    }
+
+    const REFRAMES = [
+      "Will this matter to me 7 days from now? 7 months from now?",
+      "What is the smallest calm, productive next step I actually control?",
+      "Am I reacting to this exact moment, or to stress carried over from today (sleep, hunger, bills)?",
+      "If my best friend were in this exact spot, what advice would I give them?",
+      "Is responding right now going to solve the problem, or just escalate it?",
+      "Drop your shoulders, unclench your jaw, breathe out slower than you breathed in.",
+      "You can feel frustrated without letting frustration drive the steering wheel.",
+    ];
+    const refBtn = document.getElementById("btn-anger-reframe");
+    if (refBtn) refBtn.onclick = () => {
+      const out = document.getElementById("anger-reframe-out");
+      if (out) out.textContent = `"${REFRAMES[Math.floor(Math.random() * REFRAMES.length)]}"`;
+    };
+    const remBtn = document.getElementById("btn-anger-quick-reminder");
+    if (remBtn) remBtn.onclick = async () => {
+      const today = new Date().toISOString().slice(0, 10);
+      await api("/api/appointments", { method: "POST", body: JSON.stringify({ title: "5-Min Breathing & Cooldown Check-In", category: "personal", date: today, status: "upcoming", notes: "Added from Anger Management Center" }) });
+      toast("Cooldown reminder added!");
+    };
+
+    document.querySelectorAll("[data-anger-del]").forEach((btn) => {
+      btn.onclick = async () => {
+        if (!confirm("Delete this incident log?")) return;
+        await api(`/api/anger/${btn.dataset.angerDel}`, { method: "DELETE" });
+        toast("Deleted.");
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-anger-edit]").forEach((btn) => {
+      btn.onclick = () => {
+        const logs = (state.lastData.anger && state.lastData.anger.logs) || [];
+        const found = logs.find((x) => String(x.id) === String(btn.dataset.angerEdit));
+        if (found) openAngerLogModal(found);
+      };
+    });
+    document.querySelectorAll("[data-anger-note]").forEach((btn) => {
+      btn.onclick = async () => {
+        const logs = (state.lastData.anger && state.lastData.anger.logs) || [];
+        const r = logs.find((x) => String(x.id) === String(btn.dataset.angerNote));
+        if (!r) return;
+        const body = `Date: ${r.date} ${r.time || ""}\nTrigger: ${r.trigger_category}\nIntensity: ${r.intensity_before}/10${r.intensity_after != null ? " -> " + r.intensity_after + "/10" : ""}\nSituation: ${r.situation}\nCoping Strategy: ${r.coping_strategy || "—"}\nNotes: ${r.notes || ""}`;
+        await api("/api/notes", { method: "POST", body: JSON.stringify({ title: `Cooldown Reflection (${r.date})`, content: body, tags: "anger,reflection,wellness" }) });
+        toast("Saved reflection to Notes!");
+      };
+    });
+  }
+
+  function openAngerLogModal(existing) {
+    const today = new Date().toISOString().slice(0, 10);
+    const nowTime = new Date().toTimeString().slice(0, 5);
+    const e = existing || {};
+    const html = `
+      <form id="anger-log-form" class="form-grid">
+        <div class="form-field"><label>Date</label><input type="date" name="date" value="${V.esc(e.date || today)}" required /></div>
+        <div class="form-field"><label>Time</label><input type="time" name="time" value="${V.esc(e.time || nowTime)}" /></div>
+        <div class="form-field"><label>Trigger Category</label>
+          <select name="trigger_category">
+            ${[["work","Work"],["traffic","Traffic / Driving"],["finance","Finance / Bills"],["disc_golf","Disc Golf (Tree Kick)"],["school","School / Exams"],["family","Family / Friends"],["online","Online / Tech"],["sleep","Tired / Hangry"],["hunter","Hunter Being Late"],["other","Other"]].map(([k,l]) => `<option value="${k}" ${(e.trigger_category || "other") === k ? "selected" : ""}>${l}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field"><label>Duration (mins)</label><input type="number" name="duration_mins" min="0" value="${V.esc(e.duration_mins ?? 10)}" /></div>
+        <div class="form-field"><label>Intensity Before (1–10)</label><input type="number" name="intensity_before" min="1" max="10" value="${V.esc(e.intensity_before ?? 6)}" required /></div>
+        <div class="form-field"><label>Intensity After (1–10)</label><input type="number" name="intensity_after" min="1" max="10" value="${e.intensity_after != null ? V.esc(e.intensity_after) : ""}" placeholder="Optional" /></div>
+        <div class="form-field full"><label>What happened?</label><input name="situation" value="${V.esc(e.situation || "")}" placeholder="Short description of the trigger…" required /></div>
+        <div class="form-field"><label>Physical cues</label><input name="physical_cues" value="${V.esc(e.physical_cues || "")}" placeholder="Jaw clench, racing heart, heat…" /></div>
+        <div class="form-field"><label>Coping strategy used</label><input name="coping_strategy" value="${V.esc(e.coping_strategy || "")}" placeholder="Box breathing, walk, music, pause…" /></div>
+        <div class="form-field full"><label>Reflection / Notes</label><textarea name="notes" rows="2" placeholder="What helped or what would you do differently next time?">${V.esc(e.notes || "")}</textarea></div>
+        <div class="form-field full" style="display:flex;flex-direction:row;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="ang-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">${existing ? "Save Changes" : "Log Incident"}</button>
+        </div>
+      </form>`;
+    openModal(existing ? "Edit Incident / Trigger" : "Log Incident / Trigger", html, false);
+    document.getElementById("ang-cancel").onclick = closeModal;
+    document.getElementById("anger-log-form").onsubmit = async (ev) => {
+      ev.preventDefault();
+      const f = formToObj(ev.target);
+      await api(existing ? `/api/anger/${existing.id}` : "/api/anger", { method: existing ? "PUT" : "POST", body: JSON.stringify(f) });
+      closeModal();
+      toast(existing ? "Incident updated." : "Incident logged.");
+      renderCurrentView();
+    };
+  }
+
+  function bindHunterEvents() {
+    const backBtn = document.getElementById("btn-hunter-back-dev");
+    if (backBtn) backBtn.onclick = () => { state.view = "settings"; state.settingsTab = "developer"; renderCurrentView(); };
+    const addBtn = document.getElementById("btn-hunter-add");
+    if (addBtn) addBtn.onclick = () => openHunterLogModal();
+    const saveStatus = document.getElementById("btn-hunter-save-status");
+    if (saveStatus) saveStatus.onclick = async () => {
+      const status = document.getElementById("hunter-status-sel").value;
+      const note = document.getElementById("hunter-status-note").value;
+      await api("/api/settings", { method: "PUT", body: JSON.stringify({ hunter_current_status: status, hunter_custom_note: note }) });
+      state.meta.settings.hunter_current_status = status;
+      state.meta.settings.hunter_custom_note = note;
+      toast("Hunter status updated!");
+    };
+    const quick5 = document.getElementById("btn-hunter-quick-5min");
+    if (quick5) quick5.onclick = async () => {
+      await api("/api/hunter", { method: "POST", body: JSON.stringify({ activity: 'Claimed "5 minutes away"', location: "Unknown (probably Taco Bell)", excuse: "Traffic / red lights", promised_mins: 5, actual_delay_mins: 32, actually_showed: false, lore_rating: 7 }) });
+      toast('Logged certified "5 minutes away" moment!');
+      renderCurrentView();
+    };
+    const quickShow = document.getElementById("btn-hunter-quick-showed");
+    if (quickShow) quickShow.onclick = async () => {
+      await api("/api/hunter", { method: "POST", body: JSON.stringify({ activity: "Actually showed up!! (Historic Event)", location: "IRL", excuse: "No excuse needed", promised_mins: 5, actual_delay_mins: 5, actually_showed: true, lore_rating: 10 }) });
+      toast("Historic event recorded!");
+      renderCurrentView();
+    };
+    const slider = document.getElementById("hunter-eta-slider");
+    if (slider) {
+      slider.oninput = () => {
+        const g = Number(slider.value || 5);
+        state.hunterEtaInput = g;
+        document.getElementById("hunter-eta-raw").textContent = String(g);
+        const lo = Math.max(12, Math.round(g * 3.5 + 10));
+        const hi = Math.max(25, Math.round(g * 5.2 + 22));
+        document.getElementById("hunter-eta-result").textContent = `${lo}–${hi} minutes`;
+      };
+    }
+    const EXCUSES = [
+      '"Bro I\'m literally walking out the door right now" (still in sweatpants)',
+      '"My phone died" (posted on Instagram 4 minutes ago)',
+      '"Just grabbing food real quick, need anything?"',
+      '"There was crazy traffic" (it\'s 9:45 PM on a Tuesday)',
+      '"I fell asleep for 10 minutes" (slept for 4 hours)',
+      '"Wait I thought we said 8?" (screenshot literally says 6)',
+    ];
+    const excBtn = document.getElementById("btn-hunter-excuse");
+    if (excBtn) excBtn.onclick = () => {
+      const out = document.getElementById("hunter-excuse-out");
+      if (out) out.textContent = EXCUSES[Math.floor(Math.random() * EXCUSES.length)];
+    };
+    document.querySelectorAll("[data-hunter-del]").forEach((btn) => {
+      btn.onclick = async () => {
+        await api(`/api/hunter/${btn.dataset.hunterDel}`, { method: "DELETE" });
+        toast("Sighting removed.");
+        renderCurrentView();
+      };
+    });
+  }
+
+  function openHunterLogModal() {
+    const today = new Date().toISOString().slice(0, 10);
+    const nowTime = new Date().toTimeString().slice(0, 5);
+    const html = `
+      <form id="hunter-log-form" class="form-grid">
+        <div class="form-field"><label>Date</label><input type="date" name="date" value="${today}" required /></div>
+        <div class="form-field"><label>Time</label><input type="time" name="time" value="${nowTime}" /></div>
+        <div class="form-field full"><label>What is Hunter doing / claiming?</label><input name="activity" required placeholder='e.g. "I am 5 minutes away"' /></div>
+        <div class="form-field"><label>Alleged Location</label><input name="location" placeholder="Taco Bell, bed, side quest…" /></div>
+        <div class="form-field"><label>Excuse Used</label><input name="excuse" placeholder="Red lights, phone died…" /></div>
+        <div class="form-field"><label>Promised (mins)</label><input type="number" name="promised_mins" min="0" value="5" /></div>
+        <div class="form-field"><label>Actual Delay (mins)</label><input type="number" name="actual_delay_mins" min="0" value="25" /></div>
+        <div class="form-field"><label>Lore Rating (1–10)</label><input type="number" name="lore_rating" min="1" max="10" value="7" /></div>
+        <div class="form-field" style="justify-content:center"><label class="checkbox-row"><input type="checkbox" name="actually_showed" /> Actually showed up</label></div>
+        <div class="form-field full"><label>Field Notes</label><textarea name="notes" rows="2"></textarea></div>
+        <div class="form-field full" style="display:flex;flex-direction:row;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="hl-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Log Sighting</button>
+        </div>
+      </form>`;
+    openModal("Log Hunter Sighting", html, false);
+    document.getElementById("hl-cancel").onclick = closeModal;
+    document.getElementById("hunter-log-form").onsubmit = async (ev) => {
+      ev.preventDefault();
+      const f = formToObj(ev.target);
+      f.actually_showed = Boolean(ev.target.actually_showed.checked);
+      await api("/api/hunter", { method: "POST", body: JSON.stringify(f) });
+      closeModal();
+      toast("Hunter sighting logged!");
+      renderCurrentView();
+    };
   }
 
   async function openPersonalHubWindow(urlOverride = "") {
@@ -14051,6 +14981,163 @@
         toast(`Logged ${V.money(res.amount)} expense! (${res.cleared} checked cleared)`);
         await loadAndRenderShopping();
       };
+    };
+  }
+
+  /* =====================================================
+   * v3.8.0: Everything Tab, People & Course Preset Managers
+   * ===================================================== */
+  function bindEverythingEvents() {
+    const inp = document.getElementById("ev-desk-search");
+    if (inp) {
+      inp.oninput = () => {
+        state.everythingSearch = inp.value;
+        const pos = inp.selectionStart || inp.value.length;
+        const data = state.lastData.everything;
+        if (!data) return;
+        document.getElementById("content").innerHTML = V.renderEverything(data, state);
+        bindEverythingEvents();
+        const next = document.getElementById("ev-desk-search");
+        if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch {} }
+      };
+    }
+    const clr = document.getElementById("btn-ev-clear-search");
+    if (clr) {
+      clr.onclick = () => {
+        state.everythingSearch = "";
+        const data = state.lastData.everything;
+        if (data) { document.getElementById("content").innerHTML = V.renderEverything(data, state); bindEverythingEvents(); }
+      };
+    }
+    const prt = document.getElementById("btn-ev-print-desk");
+    if (prt) prt.onclick = () => window.print();
+    document.querySelectorAll("[data-ev-desk-jump]").forEach((b) => {
+      b.onclick = () => {
+        const el = document.getElementById(b.dataset.evDeskJump);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      };
+    });
+  }
+
+  async function openPeopleManagerModal(defaultSport = "disc_golf") {
+    const res = await api("/api/people").catch(() => ({ people: [] }));
+    const people = res.people || [];
+    const html = `
+      <div class="muted mb-12" style="font-size:12.5px">Save teammates, friends, or running buddies once — tap them as presets inside Disc Golf rounds and Running logs.</div>
+      <div style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;margin-bottom:14px">
+        ${people.length ? people.map((p) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elevated)">
+            <div>
+              <strong><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${V.esc(p.color_hex || "#3b82f6")};margin-right:6px"></span>${V.esc(p.name)}</strong>
+              ${p.is_me ? `<span class="badge badge-green" style="margin-left:6px;font-size:9px">Me</span>` : ""}
+              <div class="muted" style="font-size:11.5px">${p.nickname ? V.esc(p.nickname) + " • " : ""}${(p.sports || []).map((s) => s === "disc_golf" ? "🥏 Disc Golf" : s === "running" ? "🏃 Running" : s).join(" • ")}</div>
+            </div>
+            <button type="button" class="link-btn danger" data-del-ppl-id="${p.id}">Delete</button>
+          </div>`).join("") : `<div class="empty-state" style="padding:14px">No people saved yet — add one below!</div>`}
+      </div>
+      <form id="desk-add-person-form" class="form-grid">
+        <div class="form-field"><label>Name</label><input name="name" required placeholder="e.g. Alex" /></div>
+        <div class="form-field"><label>Nickname (optional)</label><input name="nickname" placeholder="e.g. Lefty" /></div>
+        <div class="form-field"><label>Tag Color</label><input type="color" name="color_hex" value="#3b82f6" /></div>
+        <div class="form-field" style="display:flex;align-items:center;gap:14px;padding-top:18px">
+          <label class="checkbox-row"><input type="checkbox" name="sp_dg" ${defaultSport === "disc_golf" ? "checked" : ""} /> 🥏 DG</label>
+          <label class="checkbox-row"><input type="checkbox" name="sp_run" ${defaultSport === "running" ? "checked" : ""} /> 🏃 Run</label>
+          <label class="checkbox-row"><input type="checkbox" name="is_me" /> Me</label>
+        </div>
+        <div class="modal-actions full">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button>
+          <button type="submit" class="btn btn-primary">+ Save Person</button>
+        </div>
+      </form>
+    `;
+    openModal("👥 People & Teammate Presets", html, true, { skipAutoMode: true });
+    document.querySelectorAll("[data-del-ppl-id]").forEach((b) => {
+      b.onclick = async () => {
+        await api(`/api/people/${b.dataset.delPplId}`, { method: "DELETE" });
+        toast("Person deleted");
+        await openPeopleManagerModal(defaultSport);
+        renderCurrentView();
+      };
+    });
+    document.getElementById("desk-add-person-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const sports = [];
+      if (f.sp_dg.checked) sports.push("disc_golf");
+      if (f.sp_run.checked) sports.push("running");
+      await api("/api/people", {
+        method: "POST",
+        body: JSON.stringify({
+          name: f.name.value.trim(),
+          nickname: f.nickname.value.trim(),
+          color_hex: f.color_hex.value || "#3b82f6",
+          is_me: f.is_me.checked,
+          sports: sports.length ? sports : ["disc_golf", "running"],
+        }),
+      });
+      toast(`Saved ${f.name.value.trim()}!`);
+      await openPeopleManagerModal(defaultSport);
+      renderCurrentView();
+    };
+  }
+
+  async function openCourseManagerModal() {
+    const res = await api("/api/disc-golf/courses").catch(() => ({ courses: [] }));
+    const courses = res.courses || [];
+    const html = `
+      <div class="muted mb-12" style="font-size:12.5px">Save Disc Golf course presets once — tap a course pill while logging a round to auto-fill holes, layout, and custom pars!</div>
+      <div style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;margin-bottom:14px">
+        ${courses.length ? courses.map((c) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elevated)">
+            <div>
+              <strong>${V.esc(c.name)}</strong>
+              <div class="muted" style="font-size:11.5px">${V.esc(c.layout || "Main 18")} • ${c.holes_count || 18} holes • Par ${c.course_par || 54}${c.location ? ` • ${V.esc(c.location)}` : ""}</div>
+            </div>
+            <button type="button" class="link-btn danger" data-del-crs-id="${c.id}">Delete</button>
+          </div>`).join("") : `<div class="empty-state" style="padding:14px">No course presets saved yet — add one below!</div>`}
+      </div>
+      <form id="desk-add-course-form" class="form-grid">
+        <div class="form-field"><label>Course Name</label><input name="name" required placeholder="e.g. Jackson Park" /></div>
+        <div class="form-field"><label>Layout</label><input name="layout" value="Main 18" /></div>
+        <div class="form-field"><label>Holes</label><input type="number" min="1" max="36" name="holes_count" value="18" /></div>
+        <div class="form-field"><label>Course Par</label><input type="number" name="course_par" value="54" /></div>
+        <div class="form-field"><label>Location (optional)</label><input name="location" placeholder="City / Park" /></div>
+        <div class="form-field"><label>Custom Hole Pars (comma-sep)</label><input name="hole_pars" placeholder="3,3,4,3,3,..." /></div>
+        <div class="modal-actions full">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button>
+          <button type="submit" class="btn btn-primary">+ Save Course</button>
+        </div>
+      </form>
+    `;
+    openModal("📍 Disc Golf Course Presets", html, true, { skipAutoMode: true });
+    document.querySelectorAll("[data-del-crs-id]").forEach((b) => {
+      b.onclick = async () => {
+        await api(`/api/disc-golf/courses/${b.dataset.delCrsId}`, { method: "DELETE" });
+        toast("Course preset deleted");
+        await openCourseManagerModal();
+        renderCurrentView();
+      };
+    });
+    document.getElementById("desk-add-course-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const hc = Number(f.holes_count.value || 18);
+      const hpStr = f.hole_pars.value.trim();
+      const parsed = hpStr ? hpStr.split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => n > 0) : [];
+      await api("/api/disc-golf/courses", {
+        method: "POST",
+        body: JSON.stringify({
+          name: f.name.value.trim(),
+          layout: f.layout.value.trim() || "Main 18",
+          holes_count: hc,
+          course_par: parsed.length ? parsed.reduce((a, b) => a + b, 0) : Number(f.course_par.value || hc * 3),
+          hole_pars: parsed.join(","),
+          location: f.location.value.trim(),
+        }),
+      });
+      toast(`Saved course "${f.name.value.trim()}"!`);
+      await openCourseManagerModal();
+      renderCurrentView();
     };
   }
 

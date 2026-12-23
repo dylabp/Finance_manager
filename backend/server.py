@@ -92,6 +92,7 @@ from .email_client import (
     clear_session_password as email_clear_session_password,
     create_folder as email_create_folder,
     empty_folder as email_empty_folder,
+    export_messages_archive as email_export_messages_archive,
     fetch_attachment_bytes as email_fetch_attachment_bytes,
     fetch_message_detail as email_fetch_message_detail,
     fetch_messages as email_fetch_messages,
@@ -123,6 +124,17 @@ from .git_updater import (
 from .lockdown import engage_lockdown, export_scopes_plaintext, get_lockdown_status, read_lockdown_blob, unlock_lockdown
 from .notifier import check_and_send_notifications, get_notification_capabilities, get_recent_notifications, send_desktop_notification
 from .prices import record_price_snapshot, refresh_daily_prices, sync_investment_account_balances
+from .storage import (
+    clear_garmin_tokens,
+    clear_storage_table,
+    delete_custom_icon,
+    get_storage_overview,
+    prune_local_backups,
+    pull_sample_data_from_repo,
+    reset_to_fresh_install,
+    truncate_log_file,
+    vacuum_database,
+)
 from .shortcuts import create_desktop_shortcut
 from .shopping import (
     AISLES as SHOPPING_AISLES,
@@ -732,6 +744,64 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_disc_golf(conn))
                     return
 
+                if path == "/api/people":
+                    sport_f = (qs.get("sport") or "").strip().lower()
+                    rows = [dict(r) for r in conn.execute("SELECT * FROM saved_people WHERE is_active=1 ORDER BY is_me DESC, name ASC").fetchall()]
+                    out = []
+                    for r in rows:
+                        try:
+                            sp = json.loads(r.get("sports_json") or '["disc_golf","running"]')
+                        except Exception:
+                            sp = ["disc_golf", "running"]
+                        r["sports"] = sp
+                        if not sport_f or sport_f in sp:
+                            out.append(r)
+                    self._send_json({"people": out})
+                    return
+
+                if path == "/api/disc-golf/courses":
+                    rows = [dict(r) for r in conn.execute("SELECT * FROM disc_golf_courses WHERE is_active=1 ORDER BY name ASC").fetchall()]
+                    self._send_json({"courses": rows})
+                    return
+
+                if path == "/api/everything":
+                    from .db import BACKUP_TABLES as _BT
+                    settings_map = get_settings(conn)
+                    anger_on = str(settings_map.get("anger_mgmt_enabled") or "false").lower() == "true"
+                    hunter_on = str(settings_map.get("hunter_tracker_enabled") or "false").lower() == "true"
+                    tables_out: dict[str, list[dict[str, Any]]] = {}
+                    counts_out: dict[str, int] = {}
+                    skip_tables = {"vault_items", "vault_files", "vault_config", "email_accounts"}
+                    if not anger_on:
+                        skip_tables.add("anger_logs")
+                    if not hunter_on:
+                        skip_tables.add("hunter_logs")
+                    for tbl_name in _BT:
+                        if tbl_name in skip_tables:
+                            try:
+                                counts_out[tbl_name] = int(conn.execute(f"SELECT COUNT(*) FROM {tbl_name}").fetchone()[0])
+                            except Exception:
+                                counts_out[tbl_name] = 0
+                            continue
+                        try:
+                            rlist = [dict(r) for r in conn.execute(f"SELECT * FROM {tbl_name}").fetchall()]
+                            tables_out[tbl_name] = rlist
+                            counts_out[tbl_name] = len(rlist)
+                        except Exception:
+                            tables_out[tbl_name] = []
+                            counts_out[tbl_name] = 0
+                    self._send_json({
+                        "app_version": APP_VERSION,
+                        "generated_at": dt.datetime.now().isoformat(timespec="seconds"),
+                        "total_records": sum(counts_out.values()),
+                        "counts": counts_out,
+                        "tables": tables_out,
+                        "anger_enabled": anger_on,
+                        "hunter_enabled": hunter_on,
+                        "vault_encrypted_count": counts_out.get("vault_items", 0) + counts_out.get("vault_files", 0),
+                    })
+                    return
+
                 if path == "/api/wellness":
                     self._send_json(compute_wellness(conn))
                     return
@@ -834,6 +904,115 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/system/diagnostics":
                     host, port = self.server.server_address[:2]
                     self._send_json(get_diagnostics(str(host), int(port)))
+                    return
+
+                if path == "/api/storage/overview":
+                    self._send_json(get_storage_overview())
+                    return
+
+                if path == "/api/anger":
+                    rows = [dict(r) for r in conn.execute("SELECT * FROM anger_logs ORDER BY date DESC, time DESC, id DESC").fetchall()]
+                    today_iso = dt.date.today().isoformat()
+                    today_count = sum(1 for r in rows if (r.get("date") or "") == today_iso)
+                    before_vals = [int(r["intensity_before"]) for r in rows if r.get("intensity_before") is not None]
+                    paired = [(int(r["intensity_before"]), int(r["intensity_after"])) for r in rows if r.get("intensity_before") is not None and r.get("intensity_after") is not None]
+                    avg_before = round(sum(before_vals) / len(before_vals), 1) if before_vals else 0.0
+                    avg_after = round(sum(b for _, b in paired) / len(paired), 1) if paired else 0.0
+                    avg_drop = round(sum(a - b for a, b in paired) / len(paired), 1) if paired else 0.0
+                    high_dates = sorted([r["date"] for r in rows if int(r.get("intensity_before") or 0) >= 7 and r.get("date")], reverse=True)
+                    days_since_high = None
+                    if high_dates:
+                        try:
+                            days_since_high = max(0, (dt.date.today() - dt.date.fromisoformat(high_dates[0])).days)
+                        except Exception:
+                            days_since_high = None
+                    trig_cnt: dict[str, int] = {}
+                    for r in rows:
+                        tk = str(r.get("trigger_category") or "other").strip().lower()
+                        trig_cnt[tk] = trig_cnt.get(tk, 0) + 1
+                    top_trigger = max(trig_cnt.items(), key=lambda kv: kv[1])[0] if trig_cnt else ""
+                    cope_drops: dict[str, list[int]] = {}
+                    for r in rows:
+                        cs = str(r.get("coping_strategy") or "").strip()
+                        if cs and r.get("intensity_before") is not None and r.get("intensity_after") is not None:
+                            cope_drops.setdefault(cs, []).append(int(r["intensity_before"]) - int(r["intensity_after"]))
+                    best_coping = ""
+                    best_coping_drop = 0.0
+                    if cope_drops:
+                        best_k, best_vals = max(cope_drops.items(), key=lambda kv: sum(kv[1]) / len(kv[1]))
+                        best_coping = best_k
+                        best_coping_drop = round(sum(best_vals) / len(best_vals), 1)
+                    # Weekly counts (last 8 weeks)
+                    weekly: list[dict[str, Any]] = []
+                    for wk in range(7, -1, -1):
+                        end_d = dt.date.today() - dt.timedelta(days=wk * 7)
+                        start_d = end_d - dt.timedelta(days=6)
+                        cnt = sum(1 for r in rows if start_d.isoformat() <= (r.get("date") or "") <= end_d.isoformat())
+                        weekly.append({"label": start_d.strftime("%m/%d"), "count": cnt})
+                    # Linked wellness context (today)
+                    well_row = conn.execute("SELECT * FROM wellness_daily WHERE date = ?", (today_iso,)).fetchone()
+                    wellness_today = dict(well_row) if well_row else None
+                    # Linked latest check-in
+                    chk_row = conn.execute("SELECT date, mood_label, highlight FROM daily_checkins ORDER BY date DESC LIMIT 1").fetchone()
+                    latest_checkin = dict(chk_row) if chk_row else None
+                    self._send_json({
+                        "logs": rows,
+                        "summary": {
+                            "total_incidents": len(rows),
+                            "today_count": today_count,
+                            "avg_before": avg_before,
+                            "avg_after": avg_after,
+                            "avg_drop": avg_drop,
+                            "days_since_high": days_since_high,
+                            "top_trigger": top_trigger,
+                            "best_coping": best_coping,
+                            "best_coping_drop": best_coping_drop,
+                            "trigger_counts": trig_cnt,
+                            "weekly_counts": weekly,
+                        },
+                        "linked": {
+                            "wellness_today": wellness_today,
+                            "latest_checkin": latest_checkin,
+                        },
+                    })
+                    return
+
+                if path == "/api/hunter":
+                    rows = [dict(r) for r in conn.execute("SELECT * FROM hunter_logs ORDER BY date DESC, time DESC, id DESC").fetchall()]
+                    cur_s = get_settings(conn)
+                    total = len(rows)
+                    showed = sum(1 for r in rows if int(r.get("actually_showed") or 0) == 1)
+                    delays = [int(r["actual_delay_mins"]) for r in rows if r.get("actual_delay_mins") is not None and int(r["actual_delay_mins"]) > 0]
+                    excuses: dict[str, int] = {}
+                    locs: dict[str, int] = {}
+                    for r in rows:
+                        ex = str(r.get("excuse") or "").strip()
+                        if ex:
+                            excuses[ex] = excuses.get(ex, 0) + 1
+                        lc = str(r.get("location") or "").strip()
+                        if lc:
+                            locs[lc] = locs.get(lc, 0) + 1
+                    on_time_streak = 0
+                    for r in rows:
+                        if int(r.get("actually_showed") or 0) == 1 and int(r.get("actual_delay_mins") or 0) <= int(r.get("promised_mins") or 5):
+                            on_time_streak += 1
+                        else:
+                            break
+                    self._send_json({
+                        "logs": rows,
+                        "status": cur_s.get("hunter_current_status", 'Definitely "5 minutes away"'),
+                        "custom_note": cur_s.get("hunter_custom_note", ""),
+                        "summary": {
+                            "sightings": total,
+                            "showed_count": showed,
+                            "show_up_rate": round((showed / total) * 100, 1) if total else 0.0,
+                            "avg_delay_mins": round(sum(delays) / len(delays), 1) if delays else 0.0,
+                            "total_five_min_lies": sum(1 for r in rows if int(r.get("promised_mins") or 0) <= 10 and int(r.get("actual_delay_mins") or 0) > 15),
+                            "on_time_streak": on_time_streak,
+                            "top_excuse": max(excuses.items(), key=lambda kv: kv[1])[0] if excuses else "None yet (rare!)",
+                            "top_location": max(locs.items(), key=lambda kv: kv[1])[0] if locs else "Unknown (probably Taco Bell)",
+                        },
+                    })
                     return
 
                 if path == "/api/dev/db-tables":
@@ -1164,6 +1343,45 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self.send_header("X-Content-Type-Options", "nosniff")
                     self.end_headers()
                     self.wfile.write(raw_bytes)
+                    return
+
+                if path == "/api/email/export":
+                    aid = _to_int(qs.get("account_id"))
+                    folder = (qs.get("folder") or "INBOX").strip()
+                    fmt = (qs.get("format") or "mbox").strip().lower()
+                    lim_raw = qs.get("limit")
+                    lim = 200 if lim_raw in (None, "") else (_to_int(lim_raw, 200) or 0)
+                    uids_raw = (qs.get("uids") or "").strip()
+                    uids = [u.strip() for u in uids_raw.split(",") if u.strip()] if uids_raw else None
+                    inc_ts = qs.get("include_trash_spam", "0") in ("1", "true", "yes")
+                    row = conn.execute("SELECT * FROM email_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+                    if not row:
+                        self._send_error("Email account not found", 404)
+                        return
+                    try:
+                        fname, ctype, data_bytes, cnt = email_export_messages_archive(
+                            dict(row),
+                            folder=folder,
+                            fmt=fmt,
+                            limit=lim,
+                            uids=uids,
+                            include_trash_spam=inc_ts,
+                        )
+                    except PermissionError as exc:
+                        self._send_error(str(exc), 403)
+                        return
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self.send_response(200)
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                    self.send_header("Content-Length", str(len(data_bytes)))
+                    self.send_header("X-LifeLedger-Exported-Count", str(cnt))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    self.wfile.write(data_bytes)
                     return
 
                 if path == "/api/system/log":
@@ -1764,6 +1982,133 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_error(str(exc), 500)
                     return
 
+                if path == "/api/dev/pull-sample-data":
+                    try:
+                        self._send_json(pull_sample_data_from_repo(body.get("branch")))
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
+                    return
+
+                if path == "/api/dev/fresh-install":
+                    if (body.get("confirm") or "") != "FRESH_INSTALL":
+                        self._send_error("Confirmation string 'FRESH_INSTALL' is required.", 400)
+                        return
+                    try:
+                        self._send_json(reset_to_fresh_install(
+                            create_backup=bool(body.get("create_backup", True)),
+                            pull_from_repo=bool(body.get("pull_from_repo", True)),
+                            clear_sync=bool(body.get("clear_sync", False)),
+                        ))
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
+                    return
+
+                if path == "/api/storage/vacuum":
+                    try:
+                        self._send_json(vacuum_database())
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
+                    return
+
+                if path == "/api/storage/truncate-log":
+                    try:
+                        self._send_json(truncate_log_file())
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
+                    return
+
+                if path == "/api/storage/clear-table":
+                    tname = (body.get("table") or "").strip()
+                    if (body.get("confirm") or "") != tname:
+                        self._send_error(f"Confirmation must match table name '{tname}'.", 400)
+                        return
+                    try:
+                        self._send_json(clear_storage_table(tname))
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
+                    return
+
+                if path == "/api/storage/delete-backups":
+                    if (body.get("confirm") or "") != "DELETE_BACKUPS":
+                        self._send_error("Confirmation string 'DELETE_BACKUPS' is required.", 400)
+                        return
+                    try:
+                        keep = _to_int(body.get("keep_latest"), 0) or 0
+                        self._send_json(prune_local_backups(keep_latest=keep))
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
+                    return
+
+                if path == "/api/storage/delete-icon":
+                    try:
+                        self._send_json(delete_custom_icon(body.get("filename") or ""))
+                    except (ValueError, FileNotFoundError) as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/storage/clear-garmin-tokens":
+                    try:
+                        self._send_json(clear_garmin_tokens())
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
+                    return
+
+                if path == "/api/anger":
+                    d = (body.get("date") or dt.date.today().isoformat()).strip()
+                    t = (body.get("time") or dt.datetime.now().strftime("%H:%M")).strip()
+                    ib = max(1, min(10, _to_int(body.get("intensity_before"), 5) or 5))
+                    ia_raw = body.get("intensity_after")
+                    ia = max(1, min(10, _to_int(ia_raw, 0) or 0)) if ia_raw not in (None, "") else None
+                    dur = max(0, _to_int(body.get("duration_mins"), 10) or 0)
+                    cur = conn.execute(
+                        """INSERT INTO anger_logs (
+                            date, time, intensity_before, intensity_after, duration_mins,
+                            trigger_category, situation, physical_cues, coping_strategy,
+                            linked_context, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (
+                            d, t, ib, ia, dur,
+                            (body.get("trigger_category") or "other").strip(),
+                            (body.get("situation") or "").strip(),
+                            (body.get("physical_cues") or "").strip(),
+                            (body.get("coping_strategy") or "").strip(),
+                            (body.get("linked_context") or "").strip(),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid}, 201)
+                    return
+
+                if path == "/api/hunter":
+                    d = (body.get("date") or dt.date.today().isoformat()).strip()
+                    t = (body.get("time") or dt.datetime.now().strftime("%H:%M")).strip()
+                    act = (body.get("activity") or "").strip()
+                    if not act:
+                        self._send_error("Activity / sighting description is required.")
+                        return
+                    cur = conn.execute(
+                        """INSERT INTO hunter_logs (
+                            date, time, activity, location, excuse, promised_mins,
+                            actual_delay_mins, actually_showed, lore_rating, notes
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            d, t, act,
+                            (body.get("location") or "").strip(),
+                            (body.get("excuse") or "").strip(),
+                            max(0, _to_int(body.get("promised_mins"), 5) or 0),
+                            max(0, _to_int(body.get("actual_delay_mins"), 0) or 0),
+                            1 if body.get("actually_showed") else 0,
+                            max(1, min(10, _to_int(body.get("lore_rating"), 5) or 5)),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid}, 201)
+                    return
+
                 if path == "/api/accounts":
                     name = (body.get("name") or "").strip()
                     if not name:
@@ -2226,6 +2571,60 @@ class PulseHandler(BaseHTTPRequestHandler):
                             _to_int(body.get("linked_account_id")),
                             (body.get("icon") or "🎯").strip(),
                             body.get("color") or "#00c805",
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/people":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Person name is required")
+                        return
+                    sports = body.get("sports")
+                    if not isinstance(sports, list):
+                        sports_raw = body.get("sports_json") or '["disc_golf","running"]'
+                        try:
+                            sports = json.loads(sports_raw) if isinstance(sports_raw, str) else ["disc_golf", "running"]
+                        except Exception:
+                            sports = ["disc_golf", "running"]
+                    sports = [str(s).strip().lower() for s in sports if str(s).strip()] or ["disc_golf", "running"]
+                    is_me = 1 if body.get("is_me") in (True, 1, "1", "true", "on") else 0
+                    cur = conn.execute(
+                        """INSERT INTO saved_people (name, nickname, sports_json, is_me, color_hex, default_notes, is_active)
+                        VALUES (?, ?, ?, ?, ?, ?, 1)""",
+                        (
+                            name,
+                            (body.get("nickname") or "").strip(),
+                            json.dumps(sports),
+                            is_me,
+                            (body.get("color_hex") or "#3b82f6").strip(),
+                            (body.get("default_notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/disc-golf/courses":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Course name is required")
+                        return
+                    hc = max(1, min(36, _to_int(body.get("holes_count"), 18) or 18))
+                    cpar = _to_int(body.get("course_par"), hc * 3) or hc * 3
+                    cur = conn.execute(
+                        """INSERT INTO disc_golf_courses (name, layout, holes_count, course_par, hole_pars, location, notes, is_active)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, 1)""",
+                        (
+                            name,
+                            (body.get("layout") or "Main 18").strip(),
+                            hc,
+                            cpar,
+                            (body.get("hole_pars") or "").strip(),
+                            (body.get("location") or "").strip(),
                             (body.get("notes") or "").strip(),
                         ),
                     )
@@ -3027,6 +3426,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                         cals = int(round(dist * 105))
                     splits_json = json.dumps(body.get("splits")) if isinstance(body.get("splits"), list) else (body.get("splits_json") or "[]")
                     track_json = json.dumps(body.get("track")) if isinstance(body.get("track"), list) else (body.get("track_json") or "[]")
+                    teammates_json = json.dumps(body.get("teammates")) if isinstance(body.get("teammates"), list) else (body.get("teammates_json") or "[]")
                     ihash = (body.get("import_hash") or "").strip() or None
                     if path == "/api/running/import-commit" and ihash:
                         dup = conn.execute("SELECT id, title FROM runs WHERE import_hash = ?", (ihash,)).fetchone()
@@ -3041,8 +3441,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                             date, start_time, title, run_type, distance_mi, duration_sec, elapsed_sec,
                             pace_sec_per_mi, elevation_gain_ft, avg_hr, max_hr, avg_cadence, calories,
                             shoe_id, effort_rpe, weather, surface, location, splits_json, track_json,
-                            source, import_hash, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            teammates_json, source, import_hash, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             (body.get("date") or dt.date.today().isoformat())[:10],
                             (body.get("start_time") or "").strip(),
@@ -3064,6 +3464,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             (body.get("location") or "").strip(),
                             splits_json,
                             track_json,
+                            teammates_json,
                             body.get("source") or "manual_basic",
                             ihash,
                             (body.get("notes") or "").strip(),
@@ -4274,6 +4675,62 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(update_settings(body))
                     return
 
+                m_ang = re.fullmatch(r"/api/anger/(\d+)", path)
+                if m_ang:
+                    aid = int(m_ang.group(1))
+                    ia_raw = body.get("intensity_after")
+                    ia = max(1, min(10, _to_int(ia_raw, 0) or 0)) if ia_raw not in (None, "") else None
+                    conn.execute(
+                        """UPDATE anger_logs SET
+                            date=?, time=?, intensity_before=?, intensity_after=?, duration_mins=?,
+                            trigger_category=?, situation=?, physical_cues=?, coping_strategy=?,
+                            linked_context=?, notes=?
+                           WHERE id=?""",
+                        (
+                            (body.get("date") or dt.date.today().isoformat()).strip(),
+                            (body.get("time") or "").strip(),
+                            max(1, min(10, _to_int(body.get("intensity_before"), 5) or 5)),
+                            ia,
+                            max(0, _to_int(body.get("duration_mins"), 10) or 0),
+                            (body.get("trigger_category") or "other").strip(),
+                            (body.get("situation") or "").strip(),
+                            (body.get("physical_cues") or "").strip(),
+                            (body.get("coping_strategy") or "").strip(),
+                            (body.get("linked_context") or "").strip(),
+                            (body.get("notes") or "").strip(),
+                            aid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m_hun = re.fullmatch(r"/api/hunter/(\d+)", path)
+                if m_hun:
+                    hid = int(m_hun.group(1))
+                    conn.execute(
+                        """UPDATE hunter_logs SET
+                            date=?, time=?, activity=?, location=?, excuse=?, promised_mins=?,
+                            actual_delay_mins=?, actually_showed=?, lore_rating=?, notes=?
+                           WHERE id=?""",
+                        (
+                            (body.get("date") or dt.date.today().isoformat()).strip(),
+                            (body.get("time") or "").strip(),
+                            (body.get("activity") or "").strip(),
+                            (body.get("location") or "").strip(),
+                            (body.get("excuse") or "").strip(),
+                            max(0, _to_int(body.get("promised_mins"), 5) or 0),
+                            max(0, _to_int(body.get("actual_delay_mins"), 0) or 0),
+                            1 if body.get("actually_showed") else 0,
+                            max(1, min(10, _to_int(body.get("lore_rating"), 5) or 5)),
+                            (body.get("notes") or "").strip(),
+                            hid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m_kc = re.fullmatch(r"/api/401k/contributions/(\d+)", path)
                 if m_kc:
                     cid = int(m_kc.group(1))
@@ -4649,11 +5106,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if elap is not None and elap < dur:
                         elap = dur
                     pace = round(dur / dist, 1)
+                    teammates_json = json.dumps(body.get("teammates")) if isinstance(body.get("teammates"), list) else (body.get("teammates_json") or "[]")
                     conn.execute(
                         """UPDATE runs SET
                             date=?, start_time=?, title=?, run_type=?, distance_mi=?, duration_sec=?, elapsed_sec=?,
                             pace_sec_per_mi=?, elevation_gain_ft=?, avg_hr=?, max_hr=?, avg_cadence=?, calories=?,
-                            shoe_id=?, effort_rpe=?, weather=?, surface=?, location=?, notes=?
+                            shoe_id=?, effort_rpe=?, weather=?, surface=?, location=?, teammates_json=?, notes=?
                         WHERE id=?""",
                         (
                             (body.get("date") or dt.date.today().isoformat())[:10],
@@ -4674,9 +5132,47 @@ class PulseHandler(BaseHTTPRequestHandler):
                             (body.get("weather") or "").strip(),
                             body.get("surface") or "road",
                             (body.get("location") or "").strip(),
+                            teammates_json,
                             (body.get("notes") or "").strip(),
                             rid,
                         ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/people/(\d+)", path)
+                if m:
+                    pid = int(m.group(1))
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Person name is required")
+                        return
+                    sports = body.get("sports")
+                    if not isinstance(sports, list):
+                        sports = ["disc_golf", "running"]
+                    sports = [str(s).strip().lower() for s in sports if str(s).strip()] or ["disc_golf", "running"]
+                    is_me = 1 if body.get("is_me") in (True, 1, "1", "true", "on") else 0
+                    conn.execute(
+                        """UPDATE saved_people SET name=?, nickname=?, sports_json=?, is_me=?, color_hex=?, default_notes=? WHERE id=?""",
+                        (name, (body.get("nickname") or "").strip(), json.dumps(sports), is_me, (body.get("color_hex") or "#3b82f6").strip(), (body.get("default_notes") or "").strip(), pid),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/disc-golf/courses/(\d+)", path)
+                if m:
+                    cid = int(m.group(1))
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Course name is required")
+                        return
+                    hc = max(1, min(36, _to_int(body.get("holes_count"), 18) or 18))
+                    cpar = _to_int(body.get("course_par"), hc * 3) or hc * 3
+                    conn.execute(
+                        """UPDATE disc_golf_courses SET name=?, layout=?, holes_count=?, course_par=?, hole_pars=?, location=?, notes=? WHERE id=?""",
+                        (name, (body.get("layout") or "Main 18").strip(), hc, cpar, (body.get("hole_pars") or "").strip(), (body.get("location") or "").strip(), (body.get("notes") or "").strip(), cid),
                     )
                     conn.commit()
                     self._send_json({"ok": True})
@@ -5734,6 +6230,8 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 patterns = [
                     (r"/api/accounts/(\d+)", "accounts"),
+                    (r"/api/anger/(\d+)", "anger_logs"),
+                    (r"/api/hunter/(\d+)", "hunter_logs"),
                     (r"/api/401k/contributions/(\d+)", "four01k_contributions"),
                     (r"/api/401k/holdings/(\d+)", "four01k_holdings"),
                     (r"/api/transactions/(\d+)", "transactions"),
@@ -5756,7 +6254,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/upkeep/(\d+)", "upkeep_items"),
                     (r"/api/appointments/(\d+)", "appointments"),
                     (r"/api/disc-golf/discs/(\d+)", "disc_golf_discs"),
+                    (r"/api/disc-golf/courses/(\d+)", "disc_golf_courses"),
                     (r"/api/disc-golf/rounds/(\d+)", "disc_golf_rounds"),
+                    (r"/api/people/(\d+)", "saved_people"),
                     (r"/api/personal-bests/(\d+)", "personal_best_overrides"),
                     (r"/api/calendar/feeds/(\d+)", "calendar_feeds"),
                     (r"/api/planner/blocks/(\d+)", "planner_blocks"),

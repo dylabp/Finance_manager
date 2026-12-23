@@ -2,6 +2,40 @@
 
 CHANGELOG = [
     {
+        "version": "3.8.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.8.0 — Mobile Overhaul, Divisions Mode, Per-Preset Basic/Advanced, People & Course Presets & Everything Tab",
+        "highlights": [
+            "Complete Mobile App Overhaul: per-preset independent Basic / Advanced settings & feature toggles (keep Finance simple while running Disc Golf & Running in full Advanced mode, or flip anytime from the header or More tab).",
+            "New Divisions Home Preset (Mobile): desktop Simplified Home style launcher that splits LifeLedger into colored life divisions first (Finance, Disc Golf, Running, Health & Routines, Tasks & Life, Work & School, Vehicles & Home, Everything & Tools) with live counts & key stats on every tile.",
+            "New People / Teammates & Course Presets (Schema v23, Desktop & Mobile): save friends, teammates, and disc golf courses once inside saved_people and disc_golf_courses tables — tap a course pill to auto-fill holes/layout/pars and tap teammate chips to score multi-player Disc Golf rounds or tag Running buddies.",
+            "Upgraded Mobile Disc Golf, Running & Finance Usability: thumb-friendly hole-by-hole −/+ stepper scoring with live Ace/Eagle/Birdie/Par/Bogey colors, canonical desktop schema sync (disc_golf_rounds, disc_golf_scores, duration_sec), mobile bag & shoe CRUD, player leaderboard, course breakdown, 8-week mileage bar chart, Riegel PR estimates, Finance debt-to-asset ratio, top categories bars, tx search/filter, inline balance edits, and quick +$25/+$100 goal top-ups.",
+            "New Everything Final Tab (Desktop sidebar bottom & Mobile final tab): single continuous top-to-bottom scrollable archive showing full detail across every populated table, with live search, quick-jump section links, print & JSON export.",
+        ],
+    },
+    {
+        "version": "3.7.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.7.0 — Dev-Gated Anger Management Center & Hunter Tracker (Joke)",
+        "highlights": [
+            "New Anger Management & Cooldown Center (Desktop & Mobile — always OFF by default, enable in Developer Mode): guided Box Breathing (4-4-4-4), 4-7-8 Deep Calm & 60s Reply Pause timers, 5-4-3-2-1 grounding checklist, random cognitive reframe prompts, trigger & incident log with before/after intensity tracking, 8-week trend chart, and links to Wellness, Daily Check-In, Notes & Reminders.",
+            "New Hunter Tracker (Joke — strictly Dev Mode only, always OFF by default on Desktop & Mobile): live status board, '5 mins away' scientific ETA predictor, random excuse generator, quick +1 buttons & sighting/lore log.",
+        ],
+    },
+    {
+        "version": "3.6.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.6.0 — Storage & Sync Data Manager, Offline Mail Export & Fresh-Install Reset",
+        "highlights": [
+            "New Settings → Storage & Sync Data tab: full stacked breakdown and management of everything taking up local disk (SQLite database, WAL/SHM, reclaimable freelist + VACUUM, per-table dbstat sizes & clear, server log, local backups, custom icons, Garmin tokens, sample_data/), browser storage (localStorage keys, sessionStorage, Service Worker caches, quota estimate), and live Sync Cloud storage (quota meter, encrypted revisions, cloud backups with download/delete, authorized devices with revoke, and admin server overview).",
+            "Offline Desktop Mail Export: download individual messages (.eml), entire folders (.mbox for Thunderbird / Apple Mail), selected messages (.mbox / .zip), or full account archives (.zip of .eml files + manifest.json) read-only using BODY.PEEK[] without changing read/unread flags or storing emails on disk.",
+            "Developer Mode → Reset to Fresh Install: 1-click modal that optionally creates a safety backup, pulls fresh sample_data/seed.py from github.com/dylabp/Finance_Manager (with local/git fallback), resets settings to defaults, and reloads starter sample data. Also adds a standalone Pull Sample Data Only button.",
+        ],
+    },
+    {
         "version": "3.5.0",
         "date": "2026-12-22",
         "channel": "release",

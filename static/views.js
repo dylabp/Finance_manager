@@ -2076,6 +2076,7 @@ window.PulseViews = (function () {
           ["protected", "🔒", "Protected Data"],
           ["lockdown", "🛡️", "Lockdown Ledger"],
           ["sync", "🔄", "Sync & Cloud (E2EE)"],
+          ["storage", "💽", "Storage & Sync Data"],
           ["backups", "💾", "Backups"],
           ["rules", "📋", "Rules & Data"],
         ],
@@ -4267,11 +4268,12 @@ window.PulseViews = (function () {
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-ms-clear-ram">🧹 Clear RAM Cache (${tel.ram_cache_entries || 0})</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-ms-lock-all">🔒 Lock All Accounts</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-ms-export-mail">⬇ Export Mail Offline (.mbox / .zip)</button>
               </div>
               <button type="submit" class="btn btn-primary">💾 Save Mail Settings</button>
             </div>
             <div class="muted" style="font-size:11.5px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border-subtle)">
-              <strong>Storage Architecture:</strong> LifeLedger keeps <strong>zero emails on disk</strong> by default (90s volatile RAM cache only; IMAP server stays the source of truth). Unlike Thunderbird/Outlook offline mail stores, this keeps backups tiny and private.
+              <strong>Storage Architecture:</strong> LifeLedger keeps <strong>zero emails on disk</strong> by default (90s volatile RAM cache only; IMAP server stays the source of truth). You can download any message (<code>.eml</code>), folder (<code>.mbox</code> for Thunderbird/Apple Mail), or full account archive (<code>.zip</code> of <code>.eml</code> + <code>manifest.json</code>) offline directly to your computer anytime.
             </div>
           </div>
         </form>
@@ -4410,6 +4412,417 @@ window.PulseViews = (function () {
           </form>
         </div>
         `
+          : tab === "storage"
+          ? (() => {
+            const ov = (state && state.lastData && state.lastData.storageOverview) || null;
+            const br = (state && state.lastData && state.lastData.browserStorage) || null;
+            const sy = (state && state.sync) || {};
+            const cfg = sy.config || {};
+            const me = sy.me || null;
+            const signedIn = Boolean(cfg.has_token);
+            const isAdmin = signedIn && ((me && me.role === "admin") || cfg.user_role === "admin");
+            const revisions = sy.revisions || [];
+            const syncBackups = sy.backups || [];
+            const maxBackups = sy.maxBackups != null ? Number(sy.maxBackups) : 3;
+            const devices = sy.devices || [];
+            const admOv = sy.adminOverview || null;
+            const admUsers = sy.adminUsers || [];
+            const fmtB = (b) => {
+              const n = Number(b || 0);
+              if (n >= 1073741824) return `${(n / 1073741824).toFixed(2)} GB`;
+              if (n >= 1048576) return `${(n / 1048576).toFixed(2)} MB`;
+              if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`;
+              return `${n} B`;
+            };
+            const cats = (ov && ov.categories) || [];
+            const totalCatBytes = cats.reduce((s, c) => s + Number(c.bytes || 0), 0);
+            const sq = (ov && ov.sqlite) || {};
+            const files = (ov && ov.files) || {};
+            const tables = (ov && ov.tables) || [];
+            const tblFilter = String((state && state.storageTableSearch) || "").trim().toLowerCase();
+            const filteredTables = tblFilter ? tables.filter((t) => t.name.toLowerCase().includes(tblFilter)) : tables;
+            const maxTblBytes = Math.max(1, ...tables.map((t) => Number(t.size_bytes || t.rows || 0)));
+            const mailRam = (ov && ov.mail_ram) || {};
+            const syncUsed = me ? Number(me.storage_bytes || 0) : 0;
+            const syncQuota = me ? Math.max(1, Number(me.quota_bytes || 1)) : 1;
+            const syncPct = me ? Math.min(100, Math.round((syncUsed / syncQuota) * 1000) / 10) : 0;
+            const syncRevBytes = revisions.reduce((s, r) => s + Number(r.size_bytes || 0), 0);
+            const syncBakBytes = syncBackups.reduce((s, r) => s + Number(r.size_bytes || 0), 0);
+            const brLs = (br && br.localKeys) || [];
+            const brLsBytes = (br && br.localBytes) || 0;
+            const brSsBytes = (br && br.sessionBytes) || 0;
+            const brCaches = (br && br.caches) || [];
+            const brEstUsed = br && br.estimate && br.estimate.usage != null ? Number(br.estimate.usage) : null;
+            const brEstQuota = br && br.estimate && br.estimate.quota != null ? Number(br.estimate.quota) : null;
+            const totalBrowserBytes = brLsBytes + brSsBytes;
+            return `
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">💽 Local Storage &amp; Sync Data Manager</div>
+              <div class="card-subtitle">Complete breakdown and management of everything taking up space locally (disk, SQLite, browser) and on your E2EE Sync server</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-stor-refresh">↻ Refresh All</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-stor-vacuum">🗜 Compact DB (VACUUM)</button>
+            </div>
+          </div>
+          ${!ov
+            ? `<div class="muted" style="padding:18px;text-align:center">Scanning local disk, SQLite tables, browser storage &amp; sync server…</div>`
+            : `
+            <div class="grid g-4 mb-16">
+              <div class="kpi-card">
+                <div class="kpi-label">Local Data Folder</div>
+                <div class="kpi-value num">${fmtB(ov.total_data_bytes)}</div>
+                <div class="kpi-meta">${fmtB(ov.total_with_sample_bytes)} incl. sample_data</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">SQLite Database</div>
+                <div class="kpi-value num">${fmtB((sq.db_bytes || 0) + (sq.wal_bytes || 0) + (sq.shm_bytes || 0))}</div>
+                <div class="kpi-meta">${esc(sq.table_count || 0)} tables • ${esc(sq.total_rows || 0)} rows${sq.reclaimable_bytes ? ` • ${fmtB(sq.reclaimable_bytes)} free` : ""}</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Browser Storage</div>
+                <div class="kpi-value num">${fmtB(totalBrowserBytes)}</div>
+                <div class="kpi-meta">${brLs.length} localStorage keys • ${brCaches.length} SW cache(s)</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Sync Cloud Used</div>
+                <div class="kpi-value num">${signedIn && me ? fmtB(syncUsed) : "Offline"}</div>
+                <div class="kpi-meta">${signedIn && me ? `${syncPct}% of ${fmtB(syncQuota)} • rev ${esc(me.latest_rev || 0)}` : "Not signed in to Sync"}</div>
+              </div>
+            </div>
+
+            <div style="margin-bottom:6px;display:flex;justify-content:space-between;font-size:12px">
+              <strong>Local Storage Breakdown</strong>
+              <span class="muted num">${fmtB(totalCatBytes)} total across app files</span>
+            </div>
+            <div class="storage-bar-track">
+              ${cats.filter((c) => Number(c.bytes || 0) > 0).map((c) => {
+                const pct = totalCatBytes > 0 ? Math.max(0.8, (Number(c.bytes) / totalCatBytes) * 100) : 0;
+                return `<div class="storage-bar-seg" style="width:${pct.toFixed(2)}%;background:${esc(c.color)}" title="${esc(c.label)}: ${esc(fmtB(c.bytes))} (${pct.toFixed(1)}%)"></div>`;
+              }).join("")}
+            </div>
+            <div class="storage-legend">
+              ${cats.map((c) => `<span class="storage-legend-item"><span class="storage-dot" style="background:${esc(c.color)}"></span>${esc(c.label)}: <strong class="num">${fmtB(c.bytes)}</strong></span>`).join("")}
+            </div>
+            <div class="muted mt-12" style="font-size:11.5px">Data dir: <code>${esc(ov.data_dir || "")}</code> • Mail on disk: <strong class="pos">0 B</strong> (${esc(mailRam.ram_cache_entries || 0)} volatile RAM cache entries)</div>
+          `}
+        </div>
+
+        ${ov ? `
+        <div class="grid g-2 mb-16">
+          <!-- Disk Files & Quick Actions -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">📁 Local Files &amp; Folders</div>
+                <div class="card-subtitle">Manage database journal, logs, tokens, icons &amp; sample data</div>
+              </div>
+            </div>
+            <div class="list-row">
+              <div><div class="list-title">SQLite Database (<code>pulse_finance.db</code>)</div><div class="list-sub">WAL: ${fmtB(sq.wal_bytes)} • SHM: ${fmtB(sq.shm_bytes)} • Reclaimable: ${fmtB(sq.reclaimable_bytes)}</div></div>
+              <div style="display:flex;gap:6px;align-items:center">
+                <strong class="num">${fmtB(sq.db_bytes)}</strong>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-stor-vacuum-2">Compact</button>
+              </div>
+            </div>
+            <div class="list-row">
+              <div><div class="list-title">Server Log (<code>pulse-finance.log</code>)</div><div class="list-sub">${files.log && files.log.modified ? `Modified ${esc(files.log.modified.replace("T", " "))}` : "Empty / absent"}</div></div>
+              <div style="display:flex;gap:6px;align-items:center">
+                <strong class="num">${fmtB(files.log && files.log.size_bytes)}</strong>
+                <a class="btn btn-ghost btn-sm" href="/api/system/log">⇩</a>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-stor-clear-log" ${files.log && files.log.size_bytes > 0 ? "" : "disabled"}>Clear</button>
+              </div>
+            </div>
+            <div class="list-row">
+              <div><div class="list-title">Lockdown Ledger Blob (<code>lockdown_ledger.enc</code>)</div><div class="list-sub">${files.lockdown && files.lockdown.exists ? "Encrypted snapshot present" : "Not created"}</div></div>
+              <strong class="num">${fmtB(files.lockdown && files.lockdown.size_bytes)}</strong>
+            </div>
+            <div class="list-row">
+              <div><div class="list-title">Sync Session Config (<code>sync_local.json</code>)</div><div class="list-sub">${files.sync_config && files.sync_config.exists ? "Device URL & token metadata (chmod 0600)" : "Not created"}</div></div>
+              <strong class="num">${fmtB(files.sync_config && files.sync_config.size_bytes)}</strong>
+            </div>
+            <div class="list-row">
+              <div><div class="list-title">Garmin Session Tokens (<code>garmin_tokens/</code>)</div><div class="list-sub">${(files.garmin_tokens || []).length} file(s)</div></div>
+              <div style="display:flex;gap:6px;align-items:center">
+                <strong class="num">${fmtB(files.garmin_tokens_bytes)}</strong>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-stor-clear-garmin" ${(files.garmin_tokens || []).length ? "" : "disabled"}>Clear</button>
+              </div>
+            </div>
+            <div class="list-row">
+              <div><div class="list-title">Optional Sample Data (<code>sample_data/</code>)</div><div class="list-sub">${files.sample_data && files.sample_data.exists ? `${esc(files.sample_data.file_count || 0)} file(s) — used for fresh install` : "Removed"}</div></div>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
+                <strong class="num">${fmtB(files.sample_data && files.sample_data.size_bytes)}</strong>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-stor-pull-sample">↻ Pull Repo</button>
+                ${files.sample_data && files.sample_data.exists ? `<button type="button" class="btn btn-danger btn-sm" id="btn-stor-del-sample">Delete</button>` : ""}
+              </div>
+            </div>
+            ${(files.other || []).map((o) => `
+              <div class="list-row">
+                <div><div class="list-title"><code>${esc(o.name)}</code></div><div class="list-sub">${o.is_dir ? `${esc(o.item_count || 0)} files inside` : `Modified ${esc((o.modified || "").replace("T", " "))}`}</div></div>
+                <strong class="num">${fmtB(o.size_bytes)}</strong>
+              </div>
+            `).join("")}
+          </div>
+
+          <!-- Local Backups & Custom Icons -->
+          <div class="card">
+            <div class="card-header" style="flex-wrap:wrap;gap:8px">
+              <div>
+                <div class="card-title">💾 Local Backups (${(files.backups || []).length})</div>
+                <div class="card-subtitle">${fmtB(files.backups_bytes)} in <code>${esc(ov.backup_dir || "")}</code></div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-stor-backup-now">+ Backup</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-stor-prune-backups" ${(files.backups || []).length > 3 ? "" : "disabled"}>Keep 3</button>
+                <button type="button" class="btn btn-danger btn-sm" id="btn-stor-del-all-backups" ${(files.backups || []).length ? "" : "disabled"}>Delete All</button>
+              </div>
+            </div>
+            <div style="max-height:220px;overflow:auto">
+              ${(files.backups || []).length
+                ? (files.backups || []).map((b) => `
+                  <div class="list-row" style="padding:7px 4px">
+                    <div style="min-width:0;flex:1">
+                      <div style="font-size:12px;font-weight:600;word-break:break-all">${esc(b.name)}</div>
+                      <div class="muted" style="font-size:11px">${esc(b.reason || "manual")} • ${esc((b.modified || "").replace("T", " "))}</div>
+                    </div>
+                    <div style="display:flex;gap:6px;align-items:center;flex-shrink:0">
+                      <span class="num" style="font-size:11.5px">${fmtB(b.size_bytes)}</span>
+                      <a class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px" href="/api/backups/download/${encodeURIComponent(b.name)}">⇩</a>
+                      <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px;color:var(--red)" data-stor-del-backup="${esc(b.name)}">🗑</button>
+                    </div>
+                  </div>`).join("")
+                : `<div class="muted" style="font-size:12px;padding:12px 0">No local backup files stored yet.</div>`}
+            </div>
+
+            <hr style="border:none;border-top:1px solid var(--border-subtle);margin:14px 0" />
+            <div class="card-header" style="margin-bottom:6px">
+              <div class="card-title" style="font-size:13.5px">🖼️ Custom Icons (${(files.custom_icons || []).length})</div>
+              <span class="num muted" style="font-size:12px">${fmtB(files.custom_icons_bytes)}</span>
+            </div>
+            <div style="max-height:130px;overflow:auto">
+              ${(files.custom_icons || []).length
+                ? (files.custom_icons || []).map((ic) => `
+                  <div class="list-row" style="padding:5px 4px">
+                    <span style="font-size:12px;word-break:break-all">${esc(ic.name)}</span>
+                    <div style="display:flex;gap:6px;align-items:center">
+                      <span class="num muted" style="font-size:11px">${fmtB(ic.size_bytes)}</span>
+                      <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px;color:var(--red)" data-stor-del-icon="${esc(ic.name)}">Delete</button>
+                    </div>
+                  </div>`).join("")
+                : `<div class="muted" style="font-size:12px">No custom uploaded icons.</div>`}
+            </div>
+          </div>
+        </div>
+
+        <!-- SQLite Table Sizes -->
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">🗄 SQLite Table Usage (${tables.length} tables • ${esc(sq.total_rows || 0)} rows)</div>
+              <div class="card-subtitle">${sq.has_dbstat ? "Exact page sizes measured via SQLite dbstat" : "Row counts (dbstat unavailable in this SQLite build)"}</div>
+            </div>
+            <input type="search" id="stor-table-search" value="${esc((state && state.storageTableSearch) || "")}" placeholder="Filter tables…" style="min-width:190px;max-width:240px" />
+          </div>
+          <div class="table-wrap" style="max-height:360px;overflow:auto">
+            <table>
+              <thead><tr><th>Table</th><th class="right">Rows</th><th class="right">Size</th><th>Share</th><th class="right">Action</th></tr></thead>
+              <tbody>
+                ${filteredTables.map((t) => {
+                  const pct = Math.min(100, Math.round((Number(t.size_bytes || t.rows || 0) / maxTblBytes) * 100));
+                  return `<tr>
+                    <td><code>${esc(t.name)}</code>${!t.in_backup ? ` <span class="badge badge-neutral" style="font-size:9px">local-only</span>` : ""}</td>
+                    <td class="right num">${esc(t.rows)}</td>
+                    <td class="right num">${sq.has_dbstat ? fmtB(t.size_bytes) : "—"}</td>
+                    <td style="white-space:nowrap"><span class="storage-mini-bar"><span class="storage-mini-fill" style="width:${pct}%"></span></span><span class="muted num" style="font-size:11px">${pct}%</span></td>
+                    <td class="right">${t.clearable && t.rows > 0 ? `<button type="button" class="link-btn danger" data-stor-clear-table="${esc(t.name)}">Clear</button>` : `<span class="muted">—</span>`}</td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        ` : ""}
+
+        <!-- Browser Local Storage & Caches -->
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">🌐 Browser Storage &amp; Offline Cache</div>
+              <div class="card-subtitle">Inspect and manage <code>localStorage</code>, <code>sessionStorage</code> &amp; Service Worker shell caches</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-stor-clear-ss" ${brSsBytes > 0 ? "" : "disabled"}>Clear sessionStorage (${fmtB(brSsBytes)})</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-stor-clear-caches" ${brCaches.length ? "" : "disabled"}>Clear SW Caches (${brCaches.length})</button>
+              <button type="button" class="btn btn-danger btn-sm" id="btn-stor-clear-ls" ${brLs.length ? "" : "disabled"}>Clear localStorage</button>
+            </div>
+          </div>
+          ${brEstUsed != null && brEstQuota != null ? `
+            <div class="list-row" style="margin-bottom:8px">
+              <span class="secondary">Browser Origin Quota Estimate</span>
+              <strong class="num">${fmtB(brEstUsed)} / ${fmtB(brEstQuota)}</strong>
+            </div>
+          ` : ""}
+          ${brCaches.length ? `
+            <div style="margin-bottom:12px">
+              <div style="font-size:12px;font-weight:700;margin-bottom:4px">Service Worker Caches</div>
+              ${brCaches.map((c) => `<div class="list-row" style="padding:5px 0"><code>${esc(c.name)}</code><span class="muted num">${esc(c.entries)} cached asset(s)</span></div>`).join("")}
+            </div>
+          ` : ""}
+          <div class="table-wrap" style="max-height:240px;overflow:auto">
+            <table>
+              <thead><tr><th>localStorage Key</th><th>Preview</th><th class="right">Size</th><th class="right">Action</th></tr></thead>
+              <tbody>
+                ${brLs.length
+                  ? brLs.map((k) => `<tr>
+                      <td><code>${esc(k.key)}</code></td>
+                      <td class="muted" style="font-size:11px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(k.preview)}</td>
+                      <td class="right num">${fmtB(k.bytes)}</td>
+                      <td class="right"><button type="button" class="link-btn danger" data-stor-del-ls="${esc(k.key)}">Delete</button></td>
+                    </tr>`).join("")
+                  : `<tr><td colspan="4" class="muted" style="text-align:center;padding:12px">localStorage is empty.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- What Is Stored on Sync (E2EE Cloud) -->
+        <div class="card mb-16" style="border-left:4px solid var(--blue)">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">☁️ What Is Stored on Sync (E2EE Cloud)</div>
+              <div class="card-subtitle">Live inspection of encrypted revisions, cloud backups, keystore &amp; devices stored on your sync server</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${signedIn ? `<button type="button" class="btn btn-primary btn-sm" id="btn-stor-sync-refresh">↻ Refresh Sync</button>` : ""}
+              <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="sync">Open Sync Settings →</button>
+            </div>
+          </div>
+          ${!signedIn
+            ? `<div class="muted" style="font-size:12.5px;padding:10px 0">Not currently signed in to a Sync server — your data is <strong>100% local only</strong>. Connect anytime from <strong>Settings → Sync &amp; Cloud (E2EE)</strong>.</div>`
+            : `
+            <div style="margin-bottom:14px">
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px;flex-wrap:wrap;gap:6px">
+                <span><strong>${esc(cfg.username || (me && me.username) || "user")}</strong> on <code>${esc(cfg.server_url || "")}</code></span>
+                <span class="num"><strong>${me ? fmtB(syncUsed) : "—"}</strong> / ${me ? fmtB(syncQuota) : "—"} (${syncPct}%)</span>
+              </div>
+              <div class="storage-quota-track">
+                <div class="storage-quota-fill" style="width:${syncPct}%;background:${syncPct > 85 ? "var(--red)" : syncPct > 60 ? "var(--amber)" : "var(--blue)"}"></div>
+              </div>
+            </div>
+            <div class="grid g-4 mb-16">
+              <div class="kpi-card">
+                <div class="kpi-label">Sync Revisions</div>
+                <div class="kpi-value num">${revisions.length}</div>
+                <div class="kpi-meta">${fmtB(syncRevBytes)} total ciphertext</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Cloud Backups</div>
+                <div class="kpi-value num">${syncBackups.length} / ${esc(maxBackups)}</div>
+                <div class="kpi-meta">${fmtB(syncBakBytes)} total ciphertext</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Active Devices</div>
+                <div class="kpi-value num">${devices.filter((d) => d.is_active).length}</div>
+                <div class="kpi-meta">${devices.length} total sessions</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">E2EE Keystore</div>
+                <div class="kpi-value num" style="font-size:17px">${sy.keystoreExists ? "Stored" : "None"}</div>
+                <div class="kpi-meta">${sy.keystore ? `epoch ${esc(sy.keystore.key_epoch || 1)} • ${esc(sy.keystore.kdf_alg || "PBKDF2")}` : "No key envelope yet"}</div>
+              </div>
+            </div>
+
+            <div style="font-weight:700;font-size:13px;margin-bottom:6px">Encrypted Sync Revisions (${revisions.length})</div>
+            <div class="table-wrap mb-16" style="max-height:220px;overflow:auto">
+              <table>
+                <thead><tr><th>Rev</th><th>Device</th><th>Schema / Epoch</th><th class="right">Size</th><th>Created</th><th class="right">Download</th></tr></thead>
+                <tbody>
+                  ${revisions.length
+                    ? revisions.map((r) => `<tr>
+                        <td class="num"><strong>r${esc(r.rev)}</strong>${me && Number(r.rev) === Number(me.latest_rev) ? ` <span class="badge badge-green" style="font-size:9px">latest</span>` : ""}</td>
+                        <td class="muted" style="font-size:11.5px"><code>${esc((r.device_id || "").slice(0, 12))}</code></td>
+                        <td class="muted num">v${esc(r.schema_version || "?")} / e${esc(r.key_epoch || 1)}</td>
+                        <td class="right num">${fmtB(r.size_bytes)}</td>
+                        <td class="muted num" style="font-size:11.5px">${esc((r.created_at || "").replace("T", " ").slice(0, 19))}</td>
+                        <td class="right"><button type="button" class="link-btn" data-stor-dl-rev="${esc(r.rev)}">⇩ Enc JSON</button></td>
+                      </tr>`).join("")
+                    : `<tr><td colspan="6" class="muted" style="text-align:center;padding:10px">No sync revisions uploaded yet.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+
+            <div style="font-weight:700;font-size:13px;margin-bottom:6px">Encrypted Cloud Backups (${syncBackups.length} / ${esc(maxBackups)})</div>
+            <div class="table-wrap mb-16" style="max-height:220px;overflow:auto">
+              <table>
+                <thead><tr><th>ID</th><th>Label</th><th>SHA-256</th><th class="right">Size</th><th>Created</th><th class="right">Actions</th></tr></thead>
+                <tbody>
+                  ${syncBackups.length
+                    ? syncBackups.map((b) => `<tr>
+                        <td class="num">#${esc(b.id)}</td>
+                        <td><strong>${esc(b.label || "Snapshot")}</strong></td>
+                        <td><code style="font-size:10.5px">${esc((b.ciphertext_sha256 || "").slice(0, 12))}</code></td>
+                        <td class="right num">${fmtB(b.size_bytes)}</td>
+                        <td class="muted num" style="font-size:11.5px">${esc((b.created_at || "").replace("T", " ").slice(0, 19))}</td>
+                        <td class="right" style="white-space:nowrap">
+                          <button type="button" class="link-btn" data-stor-dl-syncbak="${esc(b.id)}">⇩ Enc</button>
+                          <button type="button" class="link-btn danger" style="margin-left:8px" data-stor-del-syncbak="${esc(b.id)}">Delete</button>
+                        </td>
+                      </tr>`).join("")
+                    : `<tr><td colspan="6" class="muted" style="text-align:center;padding:10px">No cloud backups stored yet.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+
+            <div style="font-weight:700;font-size:13px;margin-bottom:6px">Authorized Sync Devices (${devices.length})</div>
+            <div class="table-wrap" style="max-height:220px;overflow:auto">
+              <table>
+                <thead><tr><th>Device</th><th>Status</th><th>Last Seen</th><th>Expires</th><th class="right">Action</th></tr></thead>
+                <tbody>
+                  ${devices.length
+                    ? devices.map((d) => `<tr>
+                        <td><strong>${esc(d.device_name || d.device_id || "Device")}</strong>${d.is_current ? ` <span class="badge badge-blue" style="font-size:9px">This device</span>` : ""}<div class="muted" style="font-size:10.5px"><code>${esc((d.device_id || "").slice(0, 16))}</code></div></td>
+                        <td><span class="badge ${d.is_active ? "badge-green" : "badge-neutral"}">${d.is_active ? "Active" : "Revoked"}</span></td>
+                        <td class="muted num" style="font-size:11.5px">${esc((d.last_seen_at || "").replace("T", " ").slice(0, 19))}</td>
+                        <td class="muted num" style="font-size:11.5px">${esc((d.expires_at || "").replace("T", " ").slice(0, 10))}</td>
+                        <td class="right">${d.is_active ? `<button type="button" class="link-btn danger" data-stor-revoke-dev="${esc(d.id)}">Revoke</button>` : `<span class="muted">—</span>`}</td>
+                      </tr>`).join("")
+                    : `<tr><td colspan="5" class="muted" style="text-align:center;padding:10px">No device sessions found.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+
+            ${isAdmin && admOv ? `
+              <hr style="border:none;border-top:1px solid var(--border-subtle);margin:16px 0" />
+              <div style="font-weight:700;font-size:13px;margin-bottom:6px">🛠 Admin: Whole Server Storage Breakdown</div>
+              <div class="grid g-4 mb-12">
+                <div class="kpi-card"><div class="kpi-label">Users</div><div class="kpi-value num">${esc(admOv.users_total || admUsers.length)}</div></div>
+                <div class="kpi-card"><div class="kpi-label">Server Total Used</div><div class="kpi-value num">${fmtB(admOv.storage_total_bytes || admOv.total_storage_bytes || 0)}</div></div>
+                <div class="kpi-card"><div class="kpi-label">Server DB Size</div><div class="kpi-value num">${fmtB((admOv.db_size_bytes || (admOv.db_size_kb ? admOv.db_size_kb * 1024 : 0)))}</div></div>
+                <div class="kpi-card"><div class="kpi-label">Total Revisions</div><div class="kpi-value num">${esc(admOv.blobs_total || admOv.revisions_total || 0)}</div></div>
+              </div>
+              ${admUsers.length ? `
+                <div class="table-wrap" style="max-height:200px;overflow:auto">
+                  <table>
+                    <thead><tr><th>User</th><th>Status</th><th>Role</th><th class="right">Used</th><th class="right">Quota</th></tr></thead>
+                    <tbody>
+                      ${admUsers.map((u) => `<tr>
+                        <td><strong>${esc(u.username)}</strong></td>
+                        <td><span class="badge ${u.status === "approved" || u.status === "active" ? "badge-green" : "badge-amber"}">${esc(u.status)}</span></td>
+                        <td class="muted">${esc(u.role)}</td>
+                        <td class="right num">${fmtB(u.storage_bytes || 0)}</td>
+                        <td class="right num">${fmtB(u.quota_bytes || 0)}</td>
+                      </tr>`).join("")}
+                    </tbody>
+                  </table>
+                </div>
+              ` : ""}
+            ` : ""}
+          `}
+        </div>
+        `;
+          })()
           : tab === "rules"
           ? `
         <div class="card mb-16">
@@ -4674,6 +5087,34 @@ window.PulseViews = (function () {
                 <input type="url" id="dev-hub-url" value="${esc(settings.personal_hub_url || "https://hub.pizzahouse.games")}" placeholder="https://hub.pizzahouse.games" style="flex:1;min-width:220px" />
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-save-hub">Save Default URL</button>
                 <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer"><input type="checkbox" id="chk-dev-hub-sidebar" ${settings.personal_hub_sidebar === "true" ? "checked" : ""} /> Show link in sidebar</label>
+              </div>
+            </div>
+            <div style="background:rgba(167,139,250,0.09);border:1px solid rgba(167,139,250,0.38);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;flex-direction:column;gap:10px">
+              <div>
+                <div style="font-weight:700;font-size:13px;color:#c4b5fd">🧪 Hidden &amp; Joke Tabs (Always Disabled by Default)</div>
+                <div class="muted" style="font-size:11.5px">Toggle optional Dev-only tabs. <strong>Anger Management</strong> is genuinely useful &amp; links across Wellness, Notes, Reminders &amp; Check-In once enabled. <strong>Hunter Tracker</strong> is a pure joke tab that stays strictly inside Developer Mode.</div>
+              </div>
+              <div class="grid g-2" style="gap:10px">
+                <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
+                  <label class="checkbox-row" style="font-size:12.5px;font-weight:700"><input type="checkbox" id="chk-dev-anger-enabled" ${settings.anger_mgmt_enabled === "true" ? "checked" : ""} /> 🧘 Enable Anger Management Tab</label>
+                  <div class="muted" style="font-size:11px">Adds breathing timers, trigger log, reframe toolkit &amp; trends to the sidebar (always OFF unless toggled here).</div>
+                  ${settings.anger_mgmt_enabled === "true" ? `<button type="button" class="btn btn-primary btn-sm" data-nav="anger" style="align-self:flex-start">🧘 Open Anger Management →</button>` : `<span class="badge badge-neutral" style="align-self:flex-start">Disabled</span>`}
+                </div>
+                <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
+                  <label class="checkbox-row" style="font-size:12.5px;font-weight:700"><input type="checkbox" id="chk-dev-hunter-enabled" ${settings.hunter_tracker_enabled === "true" ? "checked" : ""} /> 🕵️ Enable Hunter Tracker (Joke — Dev Only)</label>
+                  <div class="muted" style="font-size:11px">Pure friend-lore joke tracker ("5 mins away" ETA predictor, excuse generator &amp; sighting log). Never shown in main sidebar.</div>
+                  ${settings.hunter_tracker_enabled === "true" ? `<button type="button" class="btn btn-ghost btn-sm" data-nav="hunter" style="align-self:flex-start;border-color:rgba(245,158,11,0.5);color:var(--amber)">🕵️ Open Hunter Tab →</button>` : `<span class="badge badge-neutral" style="align-self:flex-start">Disabled</span>`}
+                </div>
+              </div>
+            </div>
+            <div style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.4);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+              <div>
+                <div style="font-weight:700;font-size:13px;color:var(--amber)">♻️ Reset to Fresh Install (Pull Sample Data from Repo)</div>
+                <div class="muted" style="font-size:11.5px">Wipes all current data, resets settings to defaults, pulls <code>sample_data/seed.py</code> from <code>github.com/dylabp/Finance_Manager</code> (with local/git fallback), and reloads starter sample data. Optionally creates a safety backup first. Status: <strong>${diag.has_sample_data !== false ? `sample_data/ present (${esc(diag.sample_data_size_kb || 0)} KB)` : "sample_data/ removed (will pull from repo)"}</strong></div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-pull-sample">↻ Pull Sample Data Only</button>
+                <button type="button" class="btn btn-danger btn-sm" id="btn-dev-fresh-install">♻️ Reset to Fresh Install</button>
               </div>
             </div>
             <div style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.4);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
@@ -6732,6 +7173,8 @@ window.PulseViews = (function () {
             <button class="subtab-btn ${tab === "bag" ? "active" : ""}" data-dg-tab="bag">My Bag (${bag.in_bag_count})</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" data-action="manage-dg-courses">📍 Courses (${(data.course_presets || []).length})</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="manage-dg-people">👥 People (${(data.saved_people || []).length})</button>
             <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-discgolf">⇪ Import</button>
             <button class="btn btn-ghost btn-sm" data-action="add-disc">+ Add Disc</button>
             <button class="btn btn-primary btn-sm" data-action="add-dg-round">+ Log Round</button>
@@ -7290,6 +7733,7 @@ window.PulseViews = (function () {
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             ${data.garmin && data.garmin.connected ? `<button class="btn btn-ghost btn-sm" id="btn-garmin-sync-top">⟳ Sync Garmin</button>` : ""}
+            <button type="button" class="btn btn-ghost btn-sm" data-action="manage-run-people">👥 Buddies (${(data.saved_people || []).length})</button>
             <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-running">⇪ Import</button>
             <button class="btn btn-ghost btn-sm" data-action="add-shoe">+ Add Shoe</button>
             <button class="btn btn-primary btn-sm" data-action="add-run">+ Log Run</button>
@@ -11550,6 +11994,7 @@ window.PulseViews = (function () {
             </select>
           ` : ""}
           ${isAdv ? `<button type="button" class="btn btn-sm ${threadMode ? "btn-primary" : "btn-ghost"}" style="padding:4px 8px;font-size:11px" data-mail-act="toggle-threads" title="Group replies with matching subject">🧵 Threads</button>` : ""}
+          <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 8px;font-size:11px" data-mail-act="export" title="Download folder or full account mail offline (.mbox / .zip)">⬇ Export</button>
           <button type="button" class="btn btn-ghost btn-sm" data-mail-act="refresh" title="Refresh live from IMAP">↻</button>
         </div>
       </div>
@@ -11636,6 +12081,8 @@ window.PulseViews = (function () {
               <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:10.5px" data-mail-bulk="mark_unread">Unread</button>
               <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:10.5px" data-mail-bulk="star">★</button>
               <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:10.5px" data-mail-bulk="archive">Archive</button>
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:10.5px" data-mail-bulk="export-mbox" title="Download selected messages as .mbox">⬇ .mbox</button>
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:10.5px" data-mail-bulk="export-zip" title="Download selected messages as .zip of .eml files">⬇ .zip</button>
               <button type="button" class="btn btn-danger btn-sm" style="padding:2px 6px;font-size:10.5px" data-mail-bulk="trash">Trash</button>
               <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:10.5px" data-mail-bulk="clear">✕</button>
             </div>
@@ -12072,6 +12519,477 @@ window.PulseViews = (function () {
     return `${headerBar}${kpiStrip}${tabsAndCats}${bodyHtml}`;
   }
 
+  /* =====================================================
+   * ANGER MANAGEMENT & COOLDOWN SUITE (v3.7.0 — Dev-gated)
+   * ===================================================== */
+  function renderAngerManagement(data, settings, state) {
+    const s = settings || {};
+    const logs = (data && data.logs) || [];
+    const sum = (data && data.summary) || {};
+    const linked = (data && data.linked) || {};
+    const well = linked.wellness_today || null;
+    const chk = linked.latest_checkin || null;
+    const hunterOn = s.hunter_tracker_enabled === "true";
+    const filtTrig = String((state && state.angerFilterTrigger) || "all");
+    const filtRows = filtTrig === "all" ? logs : logs.filter((r) => String(r.trigger_category || "other") === filtTrig);
+    const weekly = sum.weekly_counts || [];
+    const maxWk = Math.max(1, ...weekly.map((w) => Number(w.count || 0)));
+    const trigLabels = {
+      work: "💼 Work",
+      traffic: "🚗 Traffic / Driving",
+      finance: "💸 Finance / Bills",
+      disc_golf: "🥏 Disc Golf (Tree Kick)",
+      school: "🎓 School / Exams",
+      family: "🏠 Family / Friends",
+      online: "📱 Online / Tech",
+      sleep: "😴 Tired / Hangry",
+      hunter: "🕵️ Hunter Being Late",
+      other: "⚡ Other",
+    };
+    const intColor = (v) => {
+      const n = Number(v || 0);
+      if (n >= 8) return "badge-red";
+      if (n >= 5) return "badge-amber";
+      return "badge-green";
+    };
+    return `
+      <div class="card mb-16" style="border-left:4px solid var(--green)">
+        <div class="card-header" style="flex-wrap:wrap;gap:10px">
+          <div>
+            <div class="card-title">🧘 Anger Management &amp; Cooldown Center <span class="badge badge-neutral" style="font-size:9.5px">Dev-Enabled</span></div>
+            <div class="card-subtitle">Actually helpful calm-down tools, guided breathing, trigger tracking, cognitive reframes &amp; wellness links</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-anger-add">+ Log Incident / Trigger</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nav="wellness">♥ Wellness</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nav="notes">✎ Notes</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nav="reminders">☑ Reminders</button>
+            ${hunterOn ? `<button type="button" class="btn btn-ghost btn-sm" data-nav="hunter" style="color:var(--amber)">🕵️ Check Hunter</button>` : ""}
+          </div>
+        </div>
+        <div class="grid g-4">
+          <div class="kpi-card">
+            <div class="kpi-label">Incidents Logged</div>
+            <div class="kpi-value num">${esc(sum.total_incidents || 0)}</div>
+            <div class="kpi-meta">${esc(sum.today_count || 0)} today</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Days Since High (7+)</div>
+            <div class="kpi-value num pos">${sum.days_since_high == null ? "—" : `${esc(sum.days_since_high)}d`}</div>
+            <div class="kpi-meta">${sum.days_since_high == null ? "No 7+ incidents yet" : "Keep the calm streak going"}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Avg Before → After</div>
+            <div class="kpi-value num">${sum.total_incidents ? `${esc(sum.avg_before)} → ${esc(sum.avg_after || "—")}` : "—"}</div>
+            <div class="kpi-meta">${sum.avg_drop ? `Avg drop: −${esc(sum.avg_drop)} pts` : "Log after-score to track relief"}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Top Trigger / Best Tool</div>
+            <div class="kpi-value" style="font-size:15px">${sum.top_trigger ? esc(trigLabels[sum.top_trigger] || sum.top_trigger) : "None yet"}</div>
+            <div class="kpi-meta">${sum.best_coping ? `Best: ${esc(sum.best_coping)} (−${esc(sum.best_coping_drop)})` : "Use coping tools to measure"}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g-2 mb-16">
+        <!-- Guided Breathing & Cooldown Timer -->
+        <div class="card">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">🌬 Guided Breathing &amp; Cooldown Timer</div>
+              <div class="card-subtitle">Pause before reacting — follow the visual ring</div>
+            </div>
+            <select id="anger-breath-mode" style="height:30px;font-size:12px">
+              <option value="box">Box Breathing (4-4-4-4)</option>
+              <option value="478">4-7-8 Deep Calm</option>
+              <option value="pause60">60-Second Reply Pause</option>
+            </select>
+          </div>
+          <div class="breath-ring-wrap">
+            <div class="breath-ring" id="anger-breath-ring">
+              <div class="breath-phase" id="anger-breath-phase">Ready</div>
+              <div class="breath-secs" id="anger-breath-secs">4</div>
+            </div>
+            <div class="muted" id="anger-breath-sub" style="font-size:12px;text-align:center">Press Start to guide your breathing for 4 calm cycles.</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-anger-breath-start">▶ Start</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-anger-breath-reset">↺ Reset</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Reframe Prompts, 5-4-3-2-1 Grounding & Linked Wellness -->
+        <div class="card">
+          <div class="card-header"><div class="card-title">🧭 Quick Grounding &amp; Linked Context</div></div>
+          <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:12.5px">
+            <strong>Linked Wellness Today:</strong>
+            ${well
+              ? `Sleep: <strong>${esc(well.sleep_hours ?? "—")}h</strong> • Energy: <strong>${esc(well.energy ?? "—")}/5</strong> • Mood: <strong>${esc(well.mood ?? "—")}/5</strong> • Water: <strong>${esc(well.water_oz ?? "—")} oz</strong>`
+              : `<span class="muted">No wellness check-in logged today yet.</span> <button type="button" class="link-btn" data-nav="wellness">Log Wellness →</button>`}
+            ${chk ? `<div class="muted" style="font-size:11.5px;margin-top:4px">Latest Daily Check-In (${esc(chk.date)}): <em>${esc(chk.mood_label || "—")}</em> — ${esc(chk.highlight || "")}</div>` : ""}
+          </div>
+          <div style="font-size:12px;font-weight:700;margin-bottom:6px">5-4-3-2-1 Grounding Checklist</div>
+          <div style="display:flex;flex-direction:column;gap:5px;font-size:12px;margin-bottom:12px">
+            <label class="checkbox-row"><input type="checkbox" /> <strong>5</strong> things you can see right now</label>
+            <label class="checkbox-row"><input type="checkbox" /> <strong>4</strong> things you can physically touch</label>
+            <label class="checkbox-row"><input type="checkbox" /> <strong>3</strong> sounds you can hear</label>
+            <label class="checkbox-row"><input type="checkbox" /> <strong>2</strong> things you can smell</label>
+            <label class="checkbox-row"><input type="checkbox" /> <strong>1</strong> calm next step you control</label>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-anger-reframe">💡 Random Reframe Prompt</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-anger-quick-reminder">☑ Add Cooldown Reminder</button>
+          </div>
+          <div id="anger-reframe-out" class="muted mt-8" style="font-size:12px;font-style:italic"></div>
+        </div>
+      </div>
+
+      <!-- 8-Week Trend -->
+      <div class="card mb-16">
+        <div class="card-header">
+          <div class="card-title">📊 Last 8 Weeks — Incident Trend</div>
+          <span class="muted" style="font-size:11.5px">Lower bars = calmer weeks</span>
+        </div>
+        <div class="mini-bar-chart">
+          ${weekly.map((w) => {
+            const h = w.count > 0 ? Math.max(10, Math.round((Number(w.count) / maxWk) * 86)) : 3;
+            return `<div class="mini-bar-col" title="${esc(w.label)}: ${esc(w.count)} incident(s)">
+              <span class="num muted" style="font-size:10px">${w.count || ""}</span>
+              <div class="mini-bar-fill" style="height:${h}px;background:${w.count >= 4 ? "var(--red)" : w.count >= 2 ? "var(--amber)" : w.count === 1 ? "var(--blue)" : "var(--border)"}"></div>
+              <span class="mini-bar-lbl">${esc(w.label)}</span>
+            </div>`;
+          }).join("")}
+        </div>
+      </div>
+
+      <!-- Incident Log Table -->
+      <div class="card">
+        <div class="card-header" style="flex-wrap:wrap;gap:8px">
+          <div class="card-title">📝 Trigger &amp; Cooldown Log (${filtRows.length})</div>
+          <select id="anger-filter-trigger" style="height:30px;font-size:12px">
+            <option value="all" ${filtTrig === "all" ? "selected" : ""}>All Triggers</option>
+            ${Object.entries(trigLabels).map(([k, l]) => `<option value="${k}" ${filtTrig === k ? "selected" : ""}>${esc(l)}</option>`).join("")}
+          </select>
+        </div>
+        ${filtRows.length
+          ? `<div class="table-wrap"><table>
+              <thead><tr><th>When</th><th>Trigger</th><th>Situation</th><th>Intensity</th><th>Coping Strategy</th><th class="right">Actions</th></tr></thead>
+              <tbody>
+                ${filtRows.map((r) => `<tr>
+                  <td class="num" style="white-space:nowrap">${esc(r.date)}<div class="muted" style="font-size:10.5px">${esc(r.time || "")}${r.duration_mins ? ` • ${r.duration_mins}m` : ""}</div></td>
+                  <td><span class="badge badge-neutral">${esc(trigLabels[r.trigger_category] || r.trigger_category || "Other")}</span></td>
+                  <td style="max-width:260px"><strong>${esc(r.situation || "(No description)")}</strong>${r.physical_cues ? `<div class="muted" style="font-size:11px">Cues: ${esc(r.physical_cues)}</div>` : ""}${r.notes ? `<div class="muted" style="font-size:11px">${esc(r.notes)}</div>` : ""}</td>
+                  <td style="white-space:nowrap"><span class="badge ${intColor(r.intensity_before)}">${esc(r.intensity_before)}/10</span>${r.intensity_after != null ? ` → <span class="badge ${intColor(r.intensity_after)}">${esc(r.intensity_after)}/10</span>` : ""}</td>
+                  <td class="muted" style="font-size:12px">${esc(r.coping_strategy || "—")}</td>
+                  <td class="right" style="white-space:nowrap">
+                    <button type="button" class="link-btn" data-anger-note="${r.id}" title="Save reflection to Notes">✎ Note</button>
+                    <button type="button" class="link-btn" style="margin-left:6px" data-anger-edit="${r.id}">Edit</button>
+                    <button type="button" class="link-btn danger" style="margin-left:6px" data-anger-del="${r.id}">Del</button>
+                  </td>
+                </tr>`).join("")}
+              </tbody>
+            </table></div>`
+          : `<div class="empty-state">No incidents logged yet — either you're super zen or haven't clicked <strong>+ Log Incident / Trigger</strong> yet.</div>`}
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * HUNTER TRACKER (v3.7.0 — Pure Joke, Dev-Only)
+   * ===================================================== */
+  function renderHunterTracker(data, settings, state) {
+    const s = settings || {};
+    const logs = (data && data.logs) || [];
+    const sum = (data && data.summary) || {};
+    const curStatus = (data && data.status) || s.hunter_current_status || 'Definitely "5 minutes away"';
+    const curNote = (data && data.custom_note) || s.hunter_custom_note || "";
+    const angerOn = s.anger_mgmt_enabled === "true";
+    const etaGuess = Number((state && state.hunterEtaInput) ?? 5);
+    const realLow = Math.max(12, Math.round(etaGuess * 3.5 + 10));
+    const realHigh = Math.max(25, Math.round(etaGuess * 5.2 + 22));
+    const STATUS_OPTS = [
+      'Definitely "5 minutes away"',
+      "Eating Taco Bell (Allegedly)",
+      "Side Questing",
+      "Playing Games / In Queue",
+      "Asleep at 2 PM",
+      "In a Meeting (Extremely Sus)",
+      "MIA — Last Seen 3 Hours Ago",
+      "Actually On Time (HISTORIC EVENT)",
+    ];
+    return `
+      <div class="hunter-banner mb-16">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+          <div>
+            <div style="font-size:18px;font-weight:800">🕵️ Hunter Tracker <span class="badge badge-amber" style="font-size:10px;vertical-align:middle">DEV-ONLY JOKE TAB</span></div>
+            <div class="muted" style="font-size:12.5px;margin-top:3px">Scientific-grade telemetry monitoring what Hunter is <em>allegedly</em> doing right now. Completely harmless friend lore.</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-hunter-add">+ Log Sighting</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-back-dev">← Back to Dev Mode</button>
+            ${angerOn ? `<button type="button" class="btn btn-ghost btn-sm" data-nav="anger" style="color:var(--green)">🧘 Anger Management</button>` : ""}
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label">Sightings Logged</div>
+          <div class="kpi-value num">${esc(sum.sightings || 0)}</div>
+          <div class="kpi-meta">${esc(sum.showed_count || 0)} actually appeared</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Show-Up Rate</div>
+          <div class="kpi-value num">${esc(sum.show_up_rate || 0)}%</div>
+          <div class="kpi-meta">On-time streak: ${esc(sum.on_time_streak || 0)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Avg "5 Min" Delay</div>
+          <div class="kpi-value num" style="color:var(--amber)">${esc(sum.avg_delay_mins || 0)}m</div>
+          <div class="kpi-meta">${esc(sum.total_five_min_lies || 0)} certified "5 min" lies</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Most Common Lore</div>
+          <div class="kpi-value" style="font-size:14px">${esc(sum.top_location || "Taco Bell")}</div>
+          <div class="kpi-meta">Top excuse: ${esc(sum.top_excuse || "—")}</div>
+        </div>
+      </div>
+
+      <div class="grid g-2 mb-16">
+        <div class="card">
+          <div class="card-header"><div class="card-title">📡 Live Hunter Status</div></div>
+          <div class="form-field mb-12">
+            <label>Current Status</label>
+            <select id="hunter-status-sel">
+              ${STATUS_OPTS.map((opt) => `<option value="${esc(opt)}" ${curStatus === opt ? "selected" : ""}>${esc(opt)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-field mb-12">
+            <label>Field Intel Note</label>
+            <input id="hunter-status-note" value="${esc(curNote)}" placeholder="e.g. Says he's pulling out of the driveway…" />
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-hunter-save-status">Update Status</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-quick-5min">+1 "5 mins away"</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-quick-showed">+1 Actually Showed Up!</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">🧮 Scientific ETA Predictor &amp; Excuse Generator</div></div>
+          <div class="form-field mb-12">
+            <label>Minutes Hunter claims he is away: <strong id="hunter-eta-raw">${etaGuess}</strong> min</label>
+            <input type="range" id="hunter-eta-slider" min="1" max="45" value="${etaGuess}" style="width:100%" />
+          </div>
+          <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;margin-bottom:12px">
+            <div class="muted" style="font-size:11px">Estimated Actual Arrival Window</div>
+            <div style="font-size:20px;font-weight:800;color:var(--amber)" id="hunter-eta-result">${realLow}–${realHigh} minutes</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-excuse">🎲 Generate Excuse</button>
+            <span class="muted" id="hunter-excuse-out" style="font-size:12px;font-style:italic"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">📜 Official Hunter Lore &amp; Sighting Log (${logs.length})</div>
+        </div>
+        ${logs.length
+          ? `<div class="table-wrap"><table>
+              <thead><tr><th>When</th><th>Sighting / Activity</th><th>Location</th><th>Excuse</th><th>Delay</th><th class="right">Actions</th></tr></thead>
+              <tbody>
+                ${logs.map((r) => `<tr>
+                  <td class="num" style="white-space:nowrap">${esc(r.date)}<div class="muted" style="font-size:10.5px">${esc(r.time || "")}</div></td>
+                  <td><strong>${esc(r.activity)}</strong> ${r.actually_showed ? `<span class="badge badge-green" style="font-size:9px">Showed Up!</span>` : `<span class="badge badge-red" style="font-size:9px">No-Show</span>`}${r.notes ? `<div class="muted" style="font-size:11px">${esc(r.notes)}</div>` : ""}</td>
+                  <td class="muted">${esc(r.location || "—")}</td>
+                  <td class="muted" style="font-size:12px">${esc(r.excuse || "—")}</td>
+                  <td class="num" style="white-space:nowrap">${esc(r.promised_mins || 0)}m → <strong>${esc(r.actual_delay_mins || 0)}m</strong><div class="muted" style="font-size:10.5px">Lore ${esc(r.lore_rating || 5)}/10</div></td>
+                  <td class="right"><button type="button" class="link-btn danger" data-hunter-del="${r.id}">Del</button></td>
+                </tr>`).join("")}
+              </tbody>
+            </table></div>`
+          : `<div class="empty-state">No Hunter sightings logged yet. Click <strong>+1 "5 mins away"</strong> or <strong>+ Log Sighting</strong> to start building the lore.</div>`}
+      </div>
+    `;
+  }
+
+  /* =====================================================
+   * EVERYTHING — Full Top-to-Bottom Data Archive (v3.8.0)
+   * ===================================================== */
+  const EVERYTHING_GROUPS = [
+    { group: "Finance & Accounts", items: [
+      ["accounts", "🏦", "Accounts & Debts"],
+      ["transactions", "⇄", "Transactions"],
+      ["budgets", "📊", "Budgets"],
+      ["categories", "🏷", "Categories"],
+      ["category_rules", "⚙", "Auto-Categorization Rules"],
+      ["balance_snapshots", "📸", "Balance Snapshots"],
+      ["goals", "◎", "Savings Goals"],
+    ]},
+    { group: "Bills, Subscriptions & Credit", items: [
+      ["subscriptions", "↻", "Subscriptions & Bills"],
+      ["subscription_charges", "💳", "Subscription Charges"],
+      ["credit_scores", "★", "Credit Scores"],
+    ]},
+    { group: "Investing & Retirement", items: [
+      ["holdings", "↗", "Stock & ETF Holdings"],
+      ["holding_price_history", "📉", "Price History"],
+      ["ira_contributions", "🏛", "IRA Contributions"],
+      ["four01k_contributions", "🪴", "401(k) Contributions"],
+      ["four01k_holdings", "📦", "401(k) Holdings"],
+    ]},
+    { group: "Work, Paystubs & Gig Income", items: [
+      ["jobs", "💼", "Jobs"],
+      ["work_shifts", "◴", "Work Shifts"],
+      ["work_time_off", "🏖", "Time Off / PTO"],
+      ["paystubs", "◫", "Paystubs"],
+      ["spark_entries", "⚡", "Walmart Spark / Stride Weeks"],
+    ]},
+    { group: "School & Academics", items: [
+      ["school_semesters", "🎓", "Semesters"],
+      ["school_courses", "📚", "Courses"],
+      ["assignments", "📝", "Assignments"],
+      ["school_items", "🎒", "School Costs & Items"],
+      ["school_aid", "💰", "Financial Aid & Scholarships"],
+    ]},
+    { group: "Vehicles & Home", items: [
+      ["vehicles", "🚗", "Vehicles"],
+      ["vehicle_odometer_logs", "⏲", "Odometer Logs"],
+      ["vehicle_maintenance", "🔧", "Maintenance Schedules"],
+      ["vehicle_records", "📄", "Service Records"],
+      ["upkeep_items", "🏠", "Home Upkeep"],
+    ]},
+    { group: "Planning, Calendar, Tasks & Shopping", items: [
+      ["planner_blocks", "🗓", "Planner Blocks"],
+      ["planner_daily", "📋", "Planner Daily Notes"],
+      ["appointments", "📅", "Appointments"],
+      ["calendar_feeds", "🔗", "Calendar Feeds"],
+      ["external_events", "📆", "Synced Calendar Events"],
+      ["reminders", "☑", "Reminders"],
+      ["reminder_lists", "📑", "Reminder Lists"],
+      ["shopping_lists", "🛒", "Shopping Lists"],
+      ["shopping_items", "🧺", "Shopping Items"],
+      ["daily_checkins", "✓", "Daily Check-Ins"],
+      ["notes", "✎", "Notes"],
+      ["note_folders", "📁", "Note Folders"],
+    ]},
+    { group: "Health, Routines & Wellness", items: [
+      ["routines", "🔁", "Routines"],
+      ["routine_steps", "🪜", "Routine Steps"],
+      ["routine_logs", "📊", "Routine Logs"],
+      ["medications", "💊", "Medications"],
+      ["medication_logs", "✓", "Medication Logs"],
+      ["wellness_daily", "♥", "Wellness Daily Logs"],
+      ["wellness_workouts", "💪", "Workouts"],
+    ]},
+    { group: "Disc Golf, Running & People", items: [
+      ["saved_people", "👥", "People / Teammates Presets"],
+      ["disc_golf_courses", "📍", "Disc Golf Course Presets"],
+      ["disc_golf_rounds", "🥏", "Disc Golf Rounds"],
+      ["disc_golf_scores", "🎯", "Disc Golf Hole Scores"],
+      ["disc_golf_discs", "🎒", "Disc Bag"],
+      ["runs", "🏃", "Runs"],
+      ["running_shoes", "👟", "Running Shoes"],
+      ["personal_best_overrides", "🏆", "Personal Best Overrides"],
+    ]},
+    { group: "System & Logs", items: [
+      ["import_logs", "⇪", "Import Logs"],
+      ["record_locks", "🔒", "Protected / Locked Records"],
+      ["settings", "⚙", "Settings"],
+    ]},
+  ];
+
+  function renderEverything(data, state) {
+    const tables = (data && data.tables) || {};
+    const q = String((state && state.everythingSearch) || "").trim().toLowerCase();
+    const groups = [...EVERYTHING_GROUPS];
+    if (data && data.anger_enabled) groups.push({ group: "Anger Management (Dev)", items: [["anger_logs", "🧘", "Anger Logs"]] });
+    if (data && data.hunter_enabled) groups.push({ group: "Hunter Tracker (Dev)", items: [["hunter_logs", "🎯", "Hunter Logs"]] });
+
+    const fmtCell = (v) => {
+      if (v === null || v === undefined || v === "") return "—";
+      if (typeof v === "object") return JSON.stringify(v);
+      const s = String(v);
+      return s.length > 220 ? s.slice(0, 220) + "…" : s;
+    };
+
+    const hiddenCols = new Set(["track_json", "splits_json", "password_enc", "ciphertext", "encrypted_blob", "is_demo"]);
+
+    const sectionHtml = groups.map((g) => {
+      const gid = "ev-sec-" + g.group.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      const subBlocks = g.items.map(([tblName, ico, lbl]) => {
+        const raw = Array.isArray(tables[tblName]) ? tables[tblName] : [];
+        const rows = q
+          ? raw.filter((r) => lbl.toLowerCase().includes(q) || g.group.toLowerCase().includes(q) || JSON.stringify(r).toLowerCase().includes(q))
+          : raw;
+        if (!rows.length) return "";
+        const cols = [];
+        const colSeen = new Set();
+        rows.slice(0, 50).forEach((r) => {
+          Object.keys(r || {}).forEach((k) => {
+            if (!hiddenCols.has(k) && !colSeen.has(k) && cols.length < 14) {
+              colSeen.add(k); cols.push(k);
+            }
+          });
+        });
+        return `
+          <div class="mb-16">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--border)">
+              <strong style="font-size:14px">${ico} ${esc(lbl)}</strong>
+              <span class="badge badge-green">${rows.length} row${rows.length === 1 ? "" : "s"}</span>
+            </div>
+            <div class="table-wrap" style="max-height:none">
+              <table>
+                <thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+                <tbody>
+                  ${rows.map((r) => `<tr>${cols.map((c) => `<td style="max-width:260px;word-break:break-word;font-size:12px">${esc(fmtCell(r[c]))}</td>`).join("")}</tr>`).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>`;
+      }).join("");
+      if (!subBlocks.trim()) return "";
+      return `
+        <div class="card mb-16" id="${gid}" style="scroll-margin-top:80px">
+          <div class="card-header"><div class="card-title">${esc(g.group)}</div></div>
+          ${subBlocks}
+        </div>`;
+    }).join("");
+
+    const totalVisibleTables = Object.values(tables).filter((arr) => Array.isArray(arr) && arr.length > 0).length;
+
+    return `
+      <div class="card-hero mb-16">
+        <div class="card-header" style="flex-wrap:wrap;gap:10px">
+          <div>
+            <div class="rh-eyebrow">Full Database Archive — Top to Bottom</div>
+            <div class="rh-value">${Number(data.total_records || 0).toLocaleString()} <span style="font-size:18px;color:var(--text-muted)">total records</span></div>
+            <div class="muted" style="font-size:12.5px">v${esc(data.app_version || "3.8.0")} • ${totalVisibleTables} populated tables • Encrypted vault items (${data.vault_encrypted_count || 0}) &amp; IMAP passwords stay excluded for safety.</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a class="btn btn-ghost btn-sm" href="/api/export/backup.json">⇩ Export Full JSON</a>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-ev-print-desk">🖨 Print Page</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
+          <input id="ev-desk-search" placeholder="Search everything across all tables (merchant, course, person, note, date…)" value="${esc((state && state.everythingSearch) || "")}" style="flex:1;min-width:260px" />
+          ${q ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-ev-clear-search">Clear</button>` : ""}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
+          ${groups.map((g) => {
+            const gid = "ev-sec-" + g.group.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+            const cnt = g.items.reduce((s, [t]) => s + (Array.isArray(tables[t]) ? tables[t].length : 0), 0);
+            if (!cnt) return "";
+            return `<button type="button" class="btn btn-ghost btn-sm" data-ev-desk-jump="${gid}">${esc(g.group)} (${cnt})</button>`;
+          }).join("")}
+        </div>
+      </div>
+      ${sectionHtml || `<div class="card"><div class="empty-state">No records match "${esc(q)}".</div></div>`}
+    `;
+  }
+
   return {
     BUILTIN_ICONS,
     SIDEBAR_ITEMS_META,
@@ -12121,6 +13039,9 @@ window.PulseViews = (function () {
     renderShopping,
     renderEmail,
     renderTaxCenter,
+    renderAngerManagement,
+    renderHunterTracker,
+    renderEverything,
     money,
     pct,
     esc,

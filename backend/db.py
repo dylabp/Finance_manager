@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "3.5.0"
+APP_VERSION = "3.8.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -194,6 +194,10 @@ DEFAULT_SETTINGS = {
     "personal_hub_url": "https://hub.pizzahouse.games",
     "personal_hub_links_json": '[{"label":"PizzaHouse Hub","url":"https://hub.pizzahouse.games","icon":"🌐"},{"label":"MC World Map","url":"https://map.pizzahouse.games","icon":"🗺️"}]',
     "personal_hub_sidebar": "false",
+    "anger_mgmt_enabled": "false",
+    "hunter_tracker_enabled": "false",
+    "hunter_current_status": "Definitely \"5 minutes away\"",
+    "hunter_custom_note": "Last seen heading toward Taco Bell (allegedly)",
     "disabled_sections": "",
     "is_demo_active": "false",
     "has_started_fresh": "false",
@@ -1219,6 +1223,40 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 FOREIGN KEY (med_id) REFERENCES medications(id) ON DELETE CASCADE
             )"""
         )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS anger_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                time TEXT DEFAULT '',
+                intensity_before INTEGER NOT NULL DEFAULT 5,
+                intensity_after INTEGER,
+                duration_mins INTEGER DEFAULT 10,
+                trigger_category TEXT DEFAULT 'other',
+                situation TEXT DEFAULT '',
+                physical_cues TEXT DEFAULT '',
+                coping_strategy TEXT DEFAULT '',
+                linked_context TEXT DEFAULT '',
+                notes TEXT DEFAULT '',
+                is_demo INTEGER DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS hunter_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                time TEXT DEFAULT '',
+                activity TEXT NOT NULL,
+                location TEXT DEFAULT '',
+                excuse TEXT DEFAULT '',
+                promised_mins INTEGER DEFAULT 5,
+                actual_delay_mins INTEGER DEFAULT 0,
+                actually_showed INTEGER DEFAULT 0,
+                lore_rating INTEGER DEFAULT 5,
+                notes TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
 
         conn.execute(
             """CREATE TABLE IF NOT EXISTS four01k_contributions (
@@ -1394,6 +1432,38 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_record_locks_tbl_date ON record_locks(table_name, lock_date)")
 
+        # Schema v23: Saved People (Teammates/Partners presets for Disc Golf & Running) + Disc Golf Course Presets
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS saved_people (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                nickname TEXT DEFAULT '',
+                sports_json TEXT NOT NULL DEFAULT '["disc_golf","running"]',
+                is_me INTEGER NOT NULL DEFAULT 0,
+                color_hex TEXT DEFAULT '#3b82f6',
+                default_notes TEXT DEFAULT '',
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS disc_golf_courses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                layout TEXT DEFAULT 'Main 18',
+                holes_count INTEGER NOT NULL DEFAULT 18,
+                course_par INTEGER NOT NULL DEFAULT 54,
+                hole_pars TEXT DEFAULT '',
+                location TEXT DEFAULT '',
+                notes TEXT DEFAULT '',
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        run_cols = [r["name"] for r in conn.execute("PRAGMA table_info(runs)").fetchall()]
+        if "teammates_json" not in run_cols:
+            conn.execute("ALTER TABLE runs ADD COLUMN teammates_json TEXT DEFAULT '[]'")
+
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute(
@@ -1512,7 +1582,9 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "wellness_workouts",
             "disc_golf_scores",
             "disc_golf_rounds",
+            "disc_golf_courses",
             "disc_golf_discs",
+            "saved_people",
             "personal_best_overrides",
             "external_events",
             "calendar_feeds",
@@ -1521,6 +1593,8 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "planner_blocks",
             "planner_daily",
             "medication_logs",
+            "anger_logs",
+            "hunter_logs",
             "medications",
             "assignments",
             "appointments",
@@ -1597,8 +1671,10 @@ BACKUP_TABLES = [
     "assignments",
     "work_shifts",
     "disc_golf_discs",
+    "disc_golf_courses",
     "disc_golf_rounds",
     "disc_golf_scores",
+    "saved_people",
     "personal_best_overrides",
     "calendar_feeds",
     "external_events",
@@ -1633,6 +1709,8 @@ BACKUP_TABLES = [
     "planner_daily",
     "medications",
     "medication_logs",
+    "anger_logs",
+    "hunter_logs",
 ]
 
 
@@ -1672,7 +1750,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 22,
+        "schema_version": 23,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1698,7 +1776,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "LifeLedger",
-            "schema_version": 22,
+            "schema_version": 23,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }
