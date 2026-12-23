@@ -7173,6 +7173,8 @@ window.PulseViews = (function () {
             <button class="subtab-btn ${tab === "bag" ? "active" : ""}" data-dg-tab="bag">My Bag (${bag.in_bag_count})</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" data-action="manage-dg-courses">📍 Courses (${(data.course_presets || []).length})</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="manage-dg-people">👥 People (${(data.saved_people || []).length})</button>
             <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-discgolf">⇪ Import</button>
             <button class="btn btn-ghost btn-sm" data-action="add-disc">+ Add Disc</button>
             <button class="btn btn-primary btn-sm" data-action="add-dg-round">+ Log Round</button>
@@ -7731,6 +7733,7 @@ window.PulseViews = (function () {
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             ${data.garmin && data.garmin.connected ? `<button class="btn btn-ghost btn-sm" id="btn-garmin-sync-top">⟳ Sync Garmin</button>` : ""}
+            <button type="button" class="btn btn-ghost btn-sm" data-action="manage-run-people">👥 Buddies (${(data.saved_people || []).length})</button>
             <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-running">⇪ Import</button>
             <button class="btn btn-ghost btn-sm" data-action="add-shoe">+ Add Shoe</button>
             <button class="btn btn-primary btn-sm" data-action="add-run">+ Log Run</button>
@@ -12812,6 +12815,181 @@ window.PulseViews = (function () {
     `;
   }
 
+  /* =====================================================
+   * EVERYTHING — Full Top-to-Bottom Data Archive (v3.8.0)
+   * ===================================================== */
+  const EVERYTHING_GROUPS = [
+    { group: "Finance & Accounts", items: [
+      ["accounts", "🏦", "Accounts & Debts"],
+      ["transactions", "⇄", "Transactions"],
+      ["budgets", "📊", "Budgets"],
+      ["categories", "🏷", "Categories"],
+      ["category_rules", "⚙", "Auto-Categorization Rules"],
+      ["balance_snapshots", "📸", "Balance Snapshots"],
+      ["goals", "◎", "Savings Goals"],
+    ]},
+    { group: "Bills, Subscriptions & Credit", items: [
+      ["subscriptions", "↻", "Subscriptions & Bills"],
+      ["subscription_charges", "💳", "Subscription Charges"],
+      ["credit_scores", "★", "Credit Scores"],
+    ]},
+    { group: "Investing & Retirement", items: [
+      ["holdings", "↗", "Stock & ETF Holdings"],
+      ["holding_price_history", "📉", "Price History"],
+      ["ira_contributions", "🏛", "IRA Contributions"],
+      ["four01k_contributions", "🪴", "401(k) Contributions"],
+      ["four01k_holdings", "📦", "401(k) Holdings"],
+    ]},
+    { group: "Work, Paystubs & Gig Income", items: [
+      ["jobs", "💼", "Jobs"],
+      ["work_shifts", "◴", "Work Shifts"],
+      ["work_time_off", "🏖", "Time Off / PTO"],
+      ["paystubs", "◫", "Paystubs"],
+      ["spark_entries", "⚡", "Walmart Spark / Stride Weeks"],
+    ]},
+    { group: "School & Academics", items: [
+      ["school_semesters", "🎓", "Semesters"],
+      ["school_courses", "📚", "Courses"],
+      ["assignments", "📝", "Assignments"],
+      ["school_items", "🎒", "School Costs & Items"],
+      ["school_aid", "💰", "Financial Aid & Scholarships"],
+    ]},
+    { group: "Vehicles & Home", items: [
+      ["vehicles", "🚗", "Vehicles"],
+      ["vehicle_odometer_logs", "⏲", "Odometer Logs"],
+      ["vehicle_maintenance", "🔧", "Maintenance Schedules"],
+      ["vehicle_records", "📄", "Service Records"],
+      ["upkeep_items", "🏠", "Home Upkeep"],
+    ]},
+    { group: "Planning, Calendar, Tasks & Shopping", items: [
+      ["planner_blocks", "🗓", "Planner Blocks"],
+      ["planner_daily", "📋", "Planner Daily Notes"],
+      ["appointments", "📅", "Appointments"],
+      ["calendar_feeds", "🔗", "Calendar Feeds"],
+      ["external_events", "📆", "Synced Calendar Events"],
+      ["reminders", "☑", "Reminders"],
+      ["reminder_lists", "📑", "Reminder Lists"],
+      ["shopping_lists", "🛒", "Shopping Lists"],
+      ["shopping_items", "🧺", "Shopping Items"],
+      ["daily_checkins", "✓", "Daily Check-Ins"],
+      ["notes", "✎", "Notes"],
+      ["note_folders", "📁", "Note Folders"],
+    ]},
+    { group: "Health, Routines & Wellness", items: [
+      ["routines", "🔁", "Routines"],
+      ["routine_steps", "🪜", "Routine Steps"],
+      ["routine_logs", "📊", "Routine Logs"],
+      ["medications", "💊", "Medications"],
+      ["medication_logs", "✓", "Medication Logs"],
+      ["wellness_daily", "♥", "Wellness Daily Logs"],
+      ["wellness_workouts", "💪", "Workouts"],
+    ]},
+    { group: "Disc Golf, Running & People", items: [
+      ["saved_people", "👥", "People / Teammates Presets"],
+      ["disc_golf_courses", "📍", "Disc Golf Course Presets"],
+      ["disc_golf_rounds", "🥏", "Disc Golf Rounds"],
+      ["disc_golf_scores", "🎯", "Disc Golf Hole Scores"],
+      ["disc_golf_discs", "🎒", "Disc Bag"],
+      ["runs", "🏃", "Runs"],
+      ["running_shoes", "👟", "Running Shoes"],
+      ["personal_best_overrides", "🏆", "Personal Best Overrides"],
+    ]},
+    { group: "System & Logs", items: [
+      ["import_logs", "⇪", "Import Logs"],
+      ["record_locks", "🔒", "Protected / Locked Records"],
+      ["settings", "⚙", "Settings"],
+    ]},
+  ];
+
+  function renderEverything(data, state) {
+    const tables = (data && data.tables) || {};
+    const q = String((state && state.everythingSearch) || "").trim().toLowerCase();
+    const groups = [...EVERYTHING_GROUPS];
+    if (data && data.anger_enabled) groups.push({ group: "Anger Management (Dev)", items: [["anger_logs", "🧘", "Anger Logs"]] });
+    if (data && data.hunter_enabled) groups.push({ group: "Hunter Tracker (Dev)", items: [["hunter_logs", "🎯", "Hunter Logs"]] });
+
+    const fmtCell = (v) => {
+      if (v === null || v === undefined || v === "") return "—";
+      if (typeof v === "object") return JSON.stringify(v);
+      const s = String(v);
+      return s.length > 220 ? s.slice(0, 220) + "…" : s;
+    };
+
+    const hiddenCols = new Set(["track_json", "splits_json", "password_enc", "ciphertext", "encrypted_blob", "is_demo"]);
+
+    const sectionHtml = groups.map((g) => {
+      const gid = "ev-sec-" + g.group.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      const subBlocks = g.items.map(([tblName, ico, lbl]) => {
+        const raw = Array.isArray(tables[tblName]) ? tables[tblName] : [];
+        const rows = q
+          ? raw.filter((r) => lbl.toLowerCase().includes(q) || g.group.toLowerCase().includes(q) || JSON.stringify(r).toLowerCase().includes(q))
+          : raw;
+        if (!rows.length) return "";
+        const cols = [];
+        const colSeen = new Set();
+        rows.slice(0, 50).forEach((r) => {
+          Object.keys(r || {}).forEach((k) => {
+            if (!hiddenCols.has(k) && !colSeen.has(k) && cols.length < 14) {
+              colSeen.add(k); cols.push(k);
+            }
+          });
+        });
+        return `
+          <div class="mb-16">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--border)">
+              <strong style="font-size:14px">${ico} ${esc(lbl)}</strong>
+              <span class="badge badge-green">${rows.length} row${rows.length === 1 ? "" : "s"}</span>
+            </div>
+            <div class="table-wrap" style="max-height:none">
+              <table>
+                <thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+                <tbody>
+                  ${rows.map((r) => `<tr>${cols.map((c) => `<td style="max-width:260px;word-break:break-word;font-size:12px">${esc(fmtCell(r[c]))}</td>`).join("")}</tr>`).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>`;
+      }).join("");
+      if (!subBlocks.trim()) return "";
+      return `
+        <div class="card mb-16" id="${gid}" style="scroll-margin-top:80px">
+          <div class="card-header"><div class="card-title">${esc(g.group)}</div></div>
+          ${subBlocks}
+        </div>`;
+    }).join("");
+
+    const totalVisibleTables = Object.values(tables).filter((arr) => Array.isArray(arr) && arr.length > 0).length;
+
+    return `
+      <div class="card-hero mb-16">
+        <div class="card-header" style="flex-wrap:wrap;gap:10px">
+          <div>
+            <div class="rh-eyebrow">Full Database Archive — Top to Bottom</div>
+            <div class="rh-value">${Number(data.total_records || 0).toLocaleString()} <span style="font-size:18px;color:var(--text-muted)">total records</span></div>
+            <div class="muted" style="font-size:12.5px">v${esc(data.app_version || "3.8.0")} • ${totalVisibleTables} populated tables • Encrypted vault items (${data.vault_encrypted_count || 0}) &amp; IMAP passwords stay excluded for safety.</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a class="btn btn-ghost btn-sm" href="/api/export/backup.json">⇩ Export Full JSON</a>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-ev-print-desk">🖨 Print Page</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
+          <input id="ev-desk-search" placeholder="Search everything across all tables (merchant, course, person, note, date…)" value="${esc((state && state.everythingSearch) || "")}" style="flex:1;min-width:260px" />
+          ${q ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-ev-clear-search">Clear</button>` : ""}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
+          ${groups.map((g) => {
+            const gid = "ev-sec-" + g.group.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+            const cnt = g.items.reduce((s, [t]) => s + (Array.isArray(tables[t]) ? tables[t].length : 0), 0);
+            if (!cnt) return "";
+            return `<button type="button" class="btn btn-ghost btn-sm" data-ev-desk-jump="${gid}">${esc(g.group)} (${cnt})</button>`;
+          }).join("")}
+        </div>
+      </div>
+      ${sectionHtml || `<div class="card"><div class="empty-state">No records match "${esc(q)}".</div></div>`}
+    `;
+  }
+
   return {
     BUILTIN_ICONS,
     SIDEBAR_ITEMS_META,
@@ -12863,6 +13041,7 @@ window.PulseViews = (function () {
     renderTaxCenter,
     renderAngerManagement,
     renderHunterTracker,
+    renderEverything,
     money,
     pct,
     esc,

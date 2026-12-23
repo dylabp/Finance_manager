@@ -744,6 +744,64 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_disc_golf(conn))
                     return
 
+                if path == "/api/people":
+                    sport_f = (qs.get("sport") or "").strip().lower()
+                    rows = [dict(r) for r in conn.execute("SELECT * FROM saved_people WHERE is_active=1 ORDER BY is_me DESC, name ASC").fetchall()]
+                    out = []
+                    for r in rows:
+                        try:
+                            sp = json.loads(r.get("sports_json") or '["disc_golf","running"]')
+                        except Exception:
+                            sp = ["disc_golf", "running"]
+                        r["sports"] = sp
+                        if not sport_f or sport_f in sp:
+                            out.append(r)
+                    self._send_json({"people": out})
+                    return
+
+                if path == "/api/disc-golf/courses":
+                    rows = [dict(r) for r in conn.execute("SELECT * FROM disc_golf_courses WHERE is_active=1 ORDER BY name ASC").fetchall()]
+                    self._send_json({"courses": rows})
+                    return
+
+                if path == "/api/everything":
+                    from .db import BACKUP_TABLES as _BT
+                    settings_map = get_settings(conn)
+                    anger_on = str(settings_map.get("anger_mgmt_enabled") or "false").lower() == "true"
+                    hunter_on = str(settings_map.get("hunter_tracker_enabled") or "false").lower() == "true"
+                    tables_out: dict[str, list[dict[str, Any]]] = {}
+                    counts_out: dict[str, int] = {}
+                    skip_tables = {"vault_items", "vault_files", "vault_config", "email_accounts"}
+                    if not anger_on:
+                        skip_tables.add("anger_logs")
+                    if not hunter_on:
+                        skip_tables.add("hunter_logs")
+                    for tbl_name in _BT:
+                        if tbl_name in skip_tables:
+                            try:
+                                counts_out[tbl_name] = int(conn.execute(f"SELECT COUNT(*) FROM {tbl_name}").fetchone()[0])
+                            except Exception:
+                                counts_out[tbl_name] = 0
+                            continue
+                        try:
+                            rlist = [dict(r) for r in conn.execute(f"SELECT * FROM {tbl_name}").fetchall()]
+                            tables_out[tbl_name] = rlist
+                            counts_out[tbl_name] = len(rlist)
+                        except Exception:
+                            tables_out[tbl_name] = []
+                            counts_out[tbl_name] = 0
+                    self._send_json({
+                        "app_version": APP_VERSION,
+                        "generated_at": dt.datetime.now().isoformat(timespec="seconds"),
+                        "total_records": sum(counts_out.values()),
+                        "counts": counts_out,
+                        "tables": tables_out,
+                        "anger_enabled": anger_on,
+                        "hunter_enabled": hunter_on,
+                        "vault_encrypted_count": counts_out.get("vault_items", 0) + counts_out.get("vault_files", 0),
+                    })
+                    return
+
                 if path == "/api/wellness":
                     self._send_json(compute_wellness(conn))
                     return
@@ -2520,6 +2578,60 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"id": cur.lastrowid, "ok": True}, 201)
                     return
 
+                if path == "/api/people":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Person name is required")
+                        return
+                    sports = body.get("sports")
+                    if not isinstance(sports, list):
+                        sports_raw = body.get("sports_json") or '["disc_golf","running"]'
+                        try:
+                            sports = json.loads(sports_raw) if isinstance(sports_raw, str) else ["disc_golf", "running"]
+                        except Exception:
+                            sports = ["disc_golf", "running"]
+                    sports = [str(s).strip().lower() for s in sports if str(s).strip()] or ["disc_golf", "running"]
+                    is_me = 1 if body.get("is_me") in (True, 1, "1", "true", "on") else 0
+                    cur = conn.execute(
+                        """INSERT INTO saved_people (name, nickname, sports_json, is_me, color_hex, default_notes, is_active)
+                        VALUES (?, ?, ?, ?, ?, ?, 1)""",
+                        (
+                            name,
+                            (body.get("nickname") or "").strip(),
+                            json.dumps(sports),
+                            is_me,
+                            (body.get("color_hex") or "#3b82f6").strip(),
+                            (body.get("default_notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/disc-golf/courses":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Course name is required")
+                        return
+                    hc = max(1, min(36, _to_int(body.get("holes_count"), 18) or 18))
+                    cpar = _to_int(body.get("course_par"), hc * 3) or hc * 3
+                    cur = conn.execute(
+                        """INSERT INTO disc_golf_courses (name, layout, holes_count, course_par, hole_pars, location, notes, is_active)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, 1)""",
+                        (
+                            name,
+                            (body.get("layout") or "Main 18").strip(),
+                            hc,
+                            cpar,
+                            (body.get("hole_pars") or "").strip(),
+                            (body.get("location") or "").strip(),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
                 if path == "/api/disc-golf/discs":
                     name = (body.get("name") or "").strip()
                     if not name:
@@ -3314,6 +3426,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                         cals = int(round(dist * 105))
                     splits_json = json.dumps(body.get("splits")) if isinstance(body.get("splits"), list) else (body.get("splits_json") or "[]")
                     track_json = json.dumps(body.get("track")) if isinstance(body.get("track"), list) else (body.get("track_json") or "[]")
+                    teammates_json = json.dumps(body.get("teammates")) if isinstance(body.get("teammates"), list) else (body.get("teammates_json") or "[]")
                     ihash = (body.get("import_hash") or "").strip() or None
                     if path == "/api/running/import-commit" and ihash:
                         dup = conn.execute("SELECT id, title FROM runs WHERE import_hash = ?", (ihash,)).fetchone()
@@ -3328,8 +3441,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                             date, start_time, title, run_type, distance_mi, duration_sec, elapsed_sec,
                             pace_sec_per_mi, elevation_gain_ft, avg_hr, max_hr, avg_cadence, calories,
                             shoe_id, effort_rpe, weather, surface, location, splits_json, track_json,
-                            source, import_hash, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            teammates_json, source, import_hash, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             (body.get("date") or dt.date.today().isoformat())[:10],
                             (body.get("start_time") or "").strip(),
@@ -3351,6 +3464,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             (body.get("location") or "").strip(),
                             splits_json,
                             track_json,
+                            teammates_json,
                             body.get("source") or "manual_basic",
                             ihash,
                             (body.get("notes") or "").strip(),
@@ -4992,11 +5106,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if elap is not None and elap < dur:
                         elap = dur
                     pace = round(dur / dist, 1)
+                    teammates_json = json.dumps(body.get("teammates")) if isinstance(body.get("teammates"), list) else (body.get("teammates_json") or "[]")
                     conn.execute(
                         """UPDATE runs SET
                             date=?, start_time=?, title=?, run_type=?, distance_mi=?, duration_sec=?, elapsed_sec=?,
                             pace_sec_per_mi=?, elevation_gain_ft=?, avg_hr=?, max_hr=?, avg_cadence=?, calories=?,
-                            shoe_id=?, effort_rpe=?, weather=?, surface=?, location=?, notes=?
+                            shoe_id=?, effort_rpe=?, weather=?, surface=?, location=?, teammates_json=?, notes=?
                         WHERE id=?""",
                         (
                             (body.get("date") or dt.date.today().isoformat())[:10],
@@ -5017,9 +5132,47 @@ class PulseHandler(BaseHTTPRequestHandler):
                             (body.get("weather") or "").strip(),
                             body.get("surface") or "road",
                             (body.get("location") or "").strip(),
+                            teammates_json,
                             (body.get("notes") or "").strip(),
                             rid,
                         ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/people/(\d+)", path)
+                if m:
+                    pid = int(m.group(1))
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Person name is required")
+                        return
+                    sports = body.get("sports")
+                    if not isinstance(sports, list):
+                        sports = ["disc_golf", "running"]
+                    sports = [str(s).strip().lower() for s in sports if str(s).strip()] or ["disc_golf", "running"]
+                    is_me = 1 if body.get("is_me") in (True, 1, "1", "true", "on") else 0
+                    conn.execute(
+                        """UPDATE saved_people SET name=?, nickname=?, sports_json=?, is_me=?, color_hex=?, default_notes=? WHERE id=?""",
+                        (name, (body.get("nickname") or "").strip(), json.dumps(sports), is_me, (body.get("color_hex") or "#3b82f6").strip(), (body.get("default_notes") or "").strip(), pid),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/disc-golf/courses/(\d+)", path)
+                if m:
+                    cid = int(m.group(1))
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Course name is required")
+                        return
+                    hc = max(1, min(36, _to_int(body.get("holes_count"), 18) or 18))
+                    cpar = _to_int(body.get("course_par"), hc * 3) or hc * 3
+                    conn.execute(
+                        """UPDATE disc_golf_courses SET name=?, layout=?, holes_count=?, course_par=?, hole_pars=?, location=?, notes=? WHERE id=?""",
+                        (name, (body.get("layout") or "Main 18").strip(), hc, cpar, (body.get("hole_pars") or "").strip(), (body.get("location") or "").strip(), (body.get("notes") or "").strip(), cid),
                     )
                     conn.commit()
                     self._send_json({"ok": True})
@@ -6101,7 +6254,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/upkeep/(\d+)", "upkeep_items"),
                     (r"/api/appointments/(\d+)", "appointments"),
                     (r"/api/disc-golf/discs/(\d+)", "disc_golf_discs"),
+                    (r"/api/disc-golf/courses/(\d+)", "disc_golf_courses"),
                     (r"/api/disc-golf/rounds/(\d+)", "disc_golf_rounds"),
+                    (r"/api/people/(\d+)", "saved_people"),
                     (r"/api/personal-bests/(\d+)", "personal_best_overrides"),
                     (r"/api/calendar/feeds/(\d+)", "calendar_feeds"),
                     (r"/api/planner/blocks/(\d+)", "planner_blocks"),

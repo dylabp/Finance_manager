@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "3.7.0"
+APP_VERSION = "3.8.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1432,6 +1432,38 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_record_locks_tbl_date ON record_locks(table_name, lock_date)")
 
+        # Schema v23: Saved People (Teammates/Partners presets for Disc Golf & Running) + Disc Golf Course Presets
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS saved_people (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                nickname TEXT DEFAULT '',
+                sports_json TEXT NOT NULL DEFAULT '["disc_golf","running"]',
+                is_me INTEGER NOT NULL DEFAULT 0,
+                color_hex TEXT DEFAULT '#3b82f6',
+                default_notes TEXT DEFAULT '',
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS disc_golf_courses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                layout TEXT DEFAULT 'Main 18',
+                holes_count INTEGER NOT NULL DEFAULT 18,
+                course_par INTEGER NOT NULL DEFAULT 54,
+                hole_pars TEXT DEFAULT '',
+                location TEXT DEFAULT '',
+                notes TEXT DEFAULT '',
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        run_cols = [r["name"] for r in conn.execute("PRAGMA table_info(runs)").fetchall()]
+        if "teammates_json" not in run_cols:
+            conn.execute("ALTER TABLE runs ADD COLUMN teammates_json TEXT DEFAULT '[]'")
+
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute(
@@ -1550,7 +1582,9 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "wellness_workouts",
             "disc_golf_scores",
             "disc_golf_rounds",
+            "disc_golf_courses",
             "disc_golf_discs",
+            "saved_people",
             "personal_best_overrides",
             "external_events",
             "calendar_feeds",
@@ -1637,8 +1671,10 @@ BACKUP_TABLES = [
     "assignments",
     "work_shifts",
     "disc_golf_discs",
+    "disc_golf_courses",
     "disc_golf_rounds",
     "disc_golf_scores",
+    "saved_people",
     "personal_best_overrides",
     "calendar_feeds",
     "external_events",
@@ -1714,7 +1750,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 22,
+        "schema_version": 23,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1740,7 +1776,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "LifeLedger",
-            "schema_version": 22,
+            "schema_version": 23,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }

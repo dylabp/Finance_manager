@@ -172,7 +172,8 @@
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v2.6.5"],
+    changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v3.8.0"],
+    everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
 
   let _autoSyncTimer = null;
@@ -1007,6 +1008,11 @@
           content.innerHTML = V.renderAngerManagement(data, state.meta.settings || {}, state);
           bindAngerEvents();
         }
+      } else if (state.view === "everything") {
+        const data = await api("/api/everything");
+        state.lastData.everything = data;
+        content.innerHTML = V.renderEverything(data, state);
+        bindEverythingEvents();
       } else if (state.view === "hunter") {
         if ((state.meta.settings && state.meta.settings.hunter_tracker_enabled) !== "true") {
           content.innerHTML = `<div class="card"><div class="card-title">🕵️ Hunter Tracker is Disabled</div><div class="muted mt-8">This joke tab is strictly Dev-Only. Enable it in <strong>Settings → Developer Mode</strong>.</div></div>`;
@@ -3485,6 +3491,9 @@
     const durVal = existing ? fmtDurShort(existing.duration_sec) : (r.duration_str || "30:00");
     const elapVal = existing && existing.elapsed_sec ? fmtDurShort(existing.elapsed_sec) : "";
 
+    let selectedTeammates = existing && Array.isArray(existing.teammates) ? [...existing.teammates] : [];
+    const runBuddies = ((state.lastData.running && state.lastData.running.saved_people) || []).filter((p) => !p.is_me);
+
     const renderForm = () => {
       const html = `
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
@@ -3504,6 +3513,18 @@
           </div>
           <div class="form-field"><label>Distance (miles)</label><input type="number" step="0.01" min="0.01" name="distance_mi" value="${r.distance_mi || ""}" placeholder="3.10" required /></div>
           <div class="form-field"><label>Moving Time (mm:ss or hh:mm:ss)</label><input name="duration_input" value="${V.esc(durVal)}" placeholder="28:30" required /></div>
+          <div class="form-field full">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+              <label>Ran With (optional buddies)</label>
+              <button type="button" class="link-btn" id="btn-run-manage-buddies">+ Manage Buddies</button>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${runBuddies.length ? runBuddies.map((b) => {
+                const on = selectedTeammates.some((x) => String(x).toLowerCase() === String(b.name).toLowerCase());
+                return `<button type="button" class="btn ${on ? "btn-primary" : "btn-ghost"} btn-sm" data-run-buddy="${V.esc(b.name)}">${V.esc(b.name)}</button>`;
+              }).join("") : `<span class="muted" style="font-size:12px">Click "+ Manage Buddies" to save teammates once and tag them on runs.</span>`}
+            </div>
+          </div>
           ${
             mode === "advanced"
               ? `
@@ -3560,6 +3581,17 @@
       };
       document.getElementById("run-mode-basic").onclick = () => preserveAndSwitch("basic");
       document.getElementById("run-mode-adv").onclick = () => preserveAndSwitch("advanced");
+      const mbBtn = document.getElementById("btn-run-manage-buddies");
+      if (mbBtn) mbBtn.onclick = () => openPeopleManagerModal("running");
+      form.querySelectorAll("[data-run-buddy]").forEach((b) => {
+        b.onclick = () => {
+          Object.assign(r, formToObj(form));
+          const nm = b.dataset.runBuddy;
+          const idx = selectedTeammates.findIndex((x) => String(x).toLowerCase() === nm.toLowerCase());
+          if (idx >= 0) selectedTeammates.splice(idx, 1); else selectedTeammates.push(nm);
+          renderForm();
+        };
+      });
 
       form.onsubmit = async (e) => {
         e.preventDefault();
@@ -3589,6 +3621,7 @@
           surface: fd.surface || "road",
           weather: fd.weather || "",
           location: fd.location || "",
+          teammates: selectedTeammates,
           notes: fd.notes || "",
           source: existing ? existing.source : mode === "advanced" ? "manual_advanced" : "manual_basic",
         };
@@ -4693,6 +4726,26 @@
           <span class="modal-mode-hint">${scoreMode === "holes" ? "Live totals, birdies, pars, bogeys & aces" : "Enter final totals per player"}</span>
         </div>
         <form id="dg-round-form" class="form-grid">
+          ${(() => {
+            const dgData = state.lastData.disc_golf || {};
+            const cPresets = dgData.course_presets || [];
+            const pPresets = dgData.saved_people || [];
+            return `
+              <div class="form-field full keep-basic">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                  <label>Quick Course &amp; Teammate Presets</label>
+                  <div style="display:flex;gap:10px">
+                    <button type="button" class="link-btn" id="btn-dg-modal-courses">📍 Manage Courses</button>
+                    <button type="button" class="link-btn" id="btn-dg-modal-people">👥 Manage People</button>
+                  </div>
+                </div>
+                ${cPresets.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${cPresets.map((c, idx) => `<button type="button" class="btn btn-ghost btn-sm" data-dg-pick-course="${idx}">📍 ${V.esc(c.name)} (${c.holes_count}h / P${c.course_par})</button>`).join("")}</div>` : ""}
+                ${pPresets.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${pPresets.map((p) => {
+                  const inR = playersState.some((pl) => String(pl.name || "").trim().toLowerCase() === String(p.name).toLowerCase());
+                  return `<button type="button" class="btn ${inR ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-pick-person="${V.esc(p.name)}" data-dg-pick-me="${p.is_me ? 1 : 0}">👤 ${V.esc(p.name)}${p.is_me ? " ★" : ""}</button>`;
+                }).join("")}</div>` : `<span class="muted" style="font-size:11.5px">Save courses &amp; regular teammates once for 1-click rounds!</span>`}
+              </div>`;
+          })()}
           <div class="form-field"><label>Course Name</label><input name="course_name" value="${V.esc(formMeta.course_name)}" placeholder="e.g. Creekside Park" required /></div>
           <div class="form-field"><label>Layout</label><input name="layout" value="${V.esc(formMeta.layout)}" /></div>
           <div class="form-field"><label>Date</label><input type="date" name="date" value="${V.esc(formMeta.date)}" required /></div>
@@ -4721,6 +4774,43 @@
       openModal(existing ? "Edit Disc Golf Round" : "Log Multi-Player Disc Golf Round", html, true, { skipAutoMode: true });
 
       const form = document.getElementById("dg-round-form");
+      const mCBtn = document.getElementById("btn-dg-modal-courses");
+      if (mCBtn) mCBtn.onclick = () => openCourseManagerModal();
+      const mPBtn = document.getElementById("btn-dg-modal-people");
+      if (mPBtn) mPBtn.onclick = () => openPeopleManagerModal("disc_golf");
+      form.querySelectorAll("[data-dg-pick-course]").forEach((b) => {
+        b.onclick = () => {
+          captureCurrent();
+          const c = ((state.lastData.disc_golf && state.lastData.disc_golf.course_presets) || [])[Number(b.dataset.dgPickCourse)];
+          if (!c) return;
+          formMeta.course_name = c.name;
+          formMeta.layout = c.layout || "Main 18";
+          holesCount = Number(c.holes_count || 18);
+          if (c.hole_pars) {
+            const ps = c.hole_pars.split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => n > 0);
+            holePars = Array.from({ length: holesCount }, (_, i) => ps[i] || 3);
+            customPars = holePars.some((x) => x !== 3);
+          } else {
+            holePars = Array.from({ length: holesCount }, () => 3);
+          }
+          formMeta.course_par = Number(c.course_par || holePars.reduce((a, x) => a + x, 0));
+          playersState.forEach((p) => { p.hole_scores = [...holePars]; p.total_score = formMeta.course_par; });
+          renderRoundModal();
+        };
+      });
+      form.querySelectorAll("[data-dg-pick-person]").forEach((b) => {
+        b.onclick = () => {
+          captureCurrent();
+          const nm = b.dataset.dgPickPerson;
+          const idx = playersState.findIndex((p) => String(p.name || "").trim().toLowerCase() === nm.toLowerCase());
+          if (idx >= 0) {
+            if (playersState.length > 1) playersState.splice(idx, 1);
+          } else {
+            playersState.push({ name: nm, is_me: b.dataset.dgPickMe === "1", total_score: formMeta.course_par, aces: 0, birdies: 0, pars: 0, bogeys: 0, ob_strokes: 0, hole_scores: [...holePars] });
+          }
+          renderRoundModal();
+        };
+      });
 
       document.getElementById("dg-score-mode-quick").onclick = () => {
         if (scoreMode === "quick") return;
@@ -10840,6 +10930,9 @@
       else if (a === "vault-reset") openVaultResetModal();
       else if (a === "add-category") openCategoryModal();
       else if (a === "add-dg-round") openDiscRoundModal();
+      else if (a === "manage-dg-courses") openCourseManagerModal();
+      else if (a === "manage-dg-people") openPeopleManagerModal("disc_golf");
+      else if (a === "manage-run-people") openPeopleManagerModal("running");
       else if (a === "add-workout") openWorkoutModal();
       else if (a === "add-daily-wellness") openDailyWellnessModal();
       else if (a === "add-run") openRunModal();
@@ -14888,6 +14981,163 @@
         toast(`Logged ${V.money(res.amount)} expense! (${res.cleared} checked cleared)`);
         await loadAndRenderShopping();
       };
+    };
+  }
+
+  /* =====================================================
+   * v3.8.0: Everything Tab, People & Course Preset Managers
+   * ===================================================== */
+  function bindEverythingEvents() {
+    const inp = document.getElementById("ev-desk-search");
+    if (inp) {
+      inp.oninput = () => {
+        state.everythingSearch = inp.value;
+        const pos = inp.selectionStart || inp.value.length;
+        const data = state.lastData.everything;
+        if (!data) return;
+        document.getElementById("content").innerHTML = V.renderEverything(data, state);
+        bindEverythingEvents();
+        const next = document.getElementById("ev-desk-search");
+        if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch {} }
+      };
+    }
+    const clr = document.getElementById("btn-ev-clear-search");
+    if (clr) {
+      clr.onclick = () => {
+        state.everythingSearch = "";
+        const data = state.lastData.everything;
+        if (data) { document.getElementById("content").innerHTML = V.renderEverything(data, state); bindEverythingEvents(); }
+      };
+    }
+    const prt = document.getElementById("btn-ev-print-desk");
+    if (prt) prt.onclick = () => window.print();
+    document.querySelectorAll("[data-ev-desk-jump]").forEach((b) => {
+      b.onclick = () => {
+        const el = document.getElementById(b.dataset.evDeskJump);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      };
+    });
+  }
+
+  async function openPeopleManagerModal(defaultSport = "disc_golf") {
+    const res = await api("/api/people").catch(() => ({ people: [] }));
+    const people = res.people || [];
+    const html = `
+      <div class="muted mb-12" style="font-size:12.5px">Save teammates, friends, or running buddies once — tap them as presets inside Disc Golf rounds and Running logs.</div>
+      <div style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;margin-bottom:14px">
+        ${people.length ? people.map((p) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elevated)">
+            <div>
+              <strong><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${V.esc(p.color_hex || "#3b82f6")};margin-right:6px"></span>${V.esc(p.name)}</strong>
+              ${p.is_me ? `<span class="badge badge-green" style="margin-left:6px;font-size:9px">Me</span>` : ""}
+              <div class="muted" style="font-size:11.5px">${p.nickname ? V.esc(p.nickname) + " • " : ""}${(p.sports || []).map((s) => s === "disc_golf" ? "🥏 Disc Golf" : s === "running" ? "🏃 Running" : s).join(" • ")}</div>
+            </div>
+            <button type="button" class="link-btn danger" data-del-ppl-id="${p.id}">Delete</button>
+          </div>`).join("") : `<div class="empty-state" style="padding:14px">No people saved yet — add one below!</div>`}
+      </div>
+      <form id="desk-add-person-form" class="form-grid">
+        <div class="form-field"><label>Name</label><input name="name" required placeholder="e.g. Alex" /></div>
+        <div class="form-field"><label>Nickname (optional)</label><input name="nickname" placeholder="e.g. Lefty" /></div>
+        <div class="form-field"><label>Tag Color</label><input type="color" name="color_hex" value="#3b82f6" /></div>
+        <div class="form-field" style="display:flex;align-items:center;gap:14px;padding-top:18px">
+          <label class="checkbox-row"><input type="checkbox" name="sp_dg" ${defaultSport === "disc_golf" ? "checked" : ""} /> 🥏 DG</label>
+          <label class="checkbox-row"><input type="checkbox" name="sp_run" ${defaultSport === "running" ? "checked" : ""} /> 🏃 Run</label>
+          <label class="checkbox-row"><input type="checkbox" name="is_me" /> Me</label>
+        </div>
+        <div class="modal-actions full">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button>
+          <button type="submit" class="btn btn-primary">+ Save Person</button>
+        </div>
+      </form>
+    `;
+    openModal("👥 People & Teammate Presets", html, true, { skipAutoMode: true });
+    document.querySelectorAll("[data-del-ppl-id]").forEach((b) => {
+      b.onclick = async () => {
+        await api(`/api/people/${b.dataset.delPplId}`, { method: "DELETE" });
+        toast("Person deleted");
+        await openPeopleManagerModal(defaultSport);
+        renderCurrentView();
+      };
+    });
+    document.getElementById("desk-add-person-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const sports = [];
+      if (f.sp_dg.checked) sports.push("disc_golf");
+      if (f.sp_run.checked) sports.push("running");
+      await api("/api/people", {
+        method: "POST",
+        body: JSON.stringify({
+          name: f.name.value.trim(),
+          nickname: f.nickname.value.trim(),
+          color_hex: f.color_hex.value || "#3b82f6",
+          is_me: f.is_me.checked,
+          sports: sports.length ? sports : ["disc_golf", "running"],
+        }),
+      });
+      toast(`Saved ${f.name.value.trim()}!`);
+      await openPeopleManagerModal(defaultSport);
+      renderCurrentView();
+    };
+  }
+
+  async function openCourseManagerModal() {
+    const res = await api("/api/disc-golf/courses").catch(() => ({ courses: [] }));
+    const courses = res.courses || [];
+    const html = `
+      <div class="muted mb-12" style="font-size:12.5px">Save Disc Golf course presets once — tap a course pill while logging a round to auto-fill holes, layout, and custom pars!</div>
+      <div style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;margin-bottom:14px">
+        ${courses.length ? courses.map((c) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elevated)">
+            <div>
+              <strong>${V.esc(c.name)}</strong>
+              <div class="muted" style="font-size:11.5px">${V.esc(c.layout || "Main 18")} • ${c.holes_count || 18} holes • Par ${c.course_par || 54}${c.location ? ` • ${V.esc(c.location)}` : ""}</div>
+            </div>
+            <button type="button" class="link-btn danger" data-del-crs-id="${c.id}">Delete</button>
+          </div>`).join("") : `<div class="empty-state" style="padding:14px">No course presets saved yet — add one below!</div>`}
+      </div>
+      <form id="desk-add-course-form" class="form-grid">
+        <div class="form-field"><label>Course Name</label><input name="name" required placeholder="e.g. Jackson Park" /></div>
+        <div class="form-field"><label>Layout</label><input name="layout" value="Main 18" /></div>
+        <div class="form-field"><label>Holes</label><input type="number" min="1" max="36" name="holes_count" value="18" /></div>
+        <div class="form-field"><label>Course Par</label><input type="number" name="course_par" value="54" /></div>
+        <div class="form-field"><label>Location (optional)</label><input name="location" placeholder="City / Park" /></div>
+        <div class="form-field"><label>Custom Hole Pars (comma-sep)</label><input name="hole_pars" placeholder="3,3,4,3,3,..." /></div>
+        <div class="modal-actions full">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button>
+          <button type="submit" class="btn btn-primary">+ Save Course</button>
+        </div>
+      </form>
+    `;
+    openModal("📍 Disc Golf Course Presets", html, true, { skipAutoMode: true });
+    document.querySelectorAll("[data-del-crs-id]").forEach((b) => {
+      b.onclick = async () => {
+        await api(`/api/disc-golf/courses/${b.dataset.delCrsId}`, { method: "DELETE" });
+        toast("Course preset deleted");
+        await openCourseManagerModal();
+        renderCurrentView();
+      };
+    });
+    document.getElementById("desk-add-course-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const hc = Number(f.holes_count.value || 18);
+      const hpStr = f.hole_pars.value.trim();
+      const parsed = hpStr ? hpStr.split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => n > 0) : [];
+      await api("/api/disc-golf/courses", {
+        method: "POST",
+        body: JSON.stringify({
+          name: f.name.value.trim(),
+          layout: f.layout.value.trim() || "Main 18",
+          holes_count: hc,
+          course_par: parsed.length ? parsed.reduce((a, b) => a + b, 0) : Number(f.course_par.value || hc * 3),
+          hole_pars: parsed.join(","),
+          location: f.location.value.trim(),
+        }),
+      });
+      toast(`Saved course "${f.name.value.trim()}"!`);
+      await openCourseManagerModal();
+      renderCurrentView();
     };
   }
 

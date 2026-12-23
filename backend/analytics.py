@@ -3081,11 +3081,32 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
         })
     course_bests.sort(key=lambda x: (x["best_to_par"], x["best_score"]))
 
+    # Load saved people presets (for disc golf) & course presets
+    try:
+        saved_people_raw = [dict(r) for r in conn.execute("SELECT * FROM saved_people WHERE is_active=1 ORDER BY is_me DESC, name ASC").fetchall()]
+        dg_people = []
+        for p in saved_people_raw:
+            try:
+                sports = json.loads(p.get("sports_json") or '["disc_golf","running"]')
+            except Exception:
+                sports = ["disc_golf", "running"]
+            if "disc_golf" in sports or not sports:
+                p["sports"] = sports
+                dg_people.append(p)
+    except Exception:
+        dg_people = []
+    try:
+        saved_courses = [dict(r) for r in conn.execute("SELECT * FROM disc_golf_courses WHERE is_active=1 ORDER BY name ASC").fetchall()]
+    except Exception:
+        saved_courses = []
+
     return {
         "discs": discs,
         "rounds": rounds,
         "trend": trend,
         "courses": courses,
+        "course_presets": saved_courses,
+        "saved_people": dg_people,
         "course_bests": course_bests,
         "personal_bests": personal_bests,
         "leaderboard": leaderboard,
@@ -3442,6 +3463,12 @@ def compute_running(conn: sqlite3.Connection, weekly_weeks: int = 12) -> dict[st
         best_10k = dist_pbs.get("10k")
         best_half = dist_pbs.get("half")
 
+        try:
+            teammates = json.loads(r.get("teammates_json") or "[]")
+            if not isinstance(teammates, list):
+                teammates = []
+        except Exception:
+            teammates = []
         r_out = dict(r)
         r_out.update({
             "distance_mi": dist,
@@ -3456,6 +3483,7 @@ def compute_running(conn: sqlite3.Connection, weekly_weeks: int = 12) -> dict[st
             "shoe_color": shoe.get("color_hex", "#ff5000") if shoe else "#ff5000",
             "splits": splits,
             "track": track,
+            "teammates": teammates,
             "has_gps": len(track) >= 2,
         })
         r_out.pop("splits_json", None)
@@ -3681,9 +3709,24 @@ def compute_running(conn: sqlite3.Connection, weekly_weeks: int = 12) -> dict[st
             return {"value": item["value"], "label": item["display_value"], "date": item["date"], "title": item["title"], "run_id": item.get("run_id"), "is_override": item["is_override"]}
         return fallback
 
+    try:
+        saved_people_raw = [dict(r) for r in conn.execute("SELECT * FROM saved_people WHERE is_active=1 ORDER BY is_me DESC, name ASC").fetchall()]
+        run_people = []
+        for p in saved_people_raw:
+            try:
+                sports = json.loads(p.get("sports_json") or '["disc_golf","running"]')
+            except Exception:
+                sports = ["disc_golf", "running"]
+            if "running" in sports or not sports:
+                p["sports"] = sports
+                run_people.append(p)
+    except Exception:
+        run_people = []
+
     return {
         "runs": runs,
         "shoes": shoes,
+        "saved_people": run_people,
         "weekly_weeks": weekly_weeks,
         "weekly_bars": weekly_bars,
         "monthly_bars": monthly_bars,

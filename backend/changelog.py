@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "3.8.0",
+        "date": "2026-12-22",
+        "channel": "release",
+        "title": "Release v3.8.0 — Mobile Overhaul, Divisions Mode, Per-Preset Basic/Advanced, People & Course Presets & Everything Tab",
+        "highlights": [
+            "Complete Mobile App Overhaul: per-preset independent Basic / Advanced settings & feature toggles (keep Finance simple while running Disc Golf & Running in full Advanced mode, or flip anytime from the header or More tab).",
+            "New Divisions Home Preset (Mobile): desktop Simplified Home style launcher that splits LifeLedger into colored life divisions first (Finance, Disc Golf, Running, Health & Routines, Tasks & Life, Work & School, Vehicles & Home, Everything & Tools) with live counts & key stats on every tile.",
+            "New People / Teammates & Course Presets (Schema v23, Desktop & Mobile): save friends, teammates, and disc golf courses once inside saved_people and disc_golf_courses tables — tap a course pill to auto-fill holes/layout/pars and tap teammate chips to score multi-player Disc Golf rounds or tag Running buddies.",
+            "Upgraded Mobile Disc Golf, Running & Finance Usability: thumb-friendly hole-by-hole −/+ stepper scoring with live Ace/Eagle/Birdie/Par/Bogey colors, canonical desktop schema sync (disc_golf_rounds, disc_golf_scores, duration_sec), mobile bag & shoe CRUD, player leaderboard, course breakdown, 8-week mileage bar chart, Riegel PR estimates, Finance debt-to-asset ratio, top categories bars, tx search/filter, inline balance edits, and quick +$25/+$100 goal top-ups.",
+            "New Everything Final Tab (Desktop sidebar bottom & Mobile final tab): single continuous top-to-bottom scrollable archive showing full detail across every populated table, with live search, quick-jump section links, print & JSON export.",
+        ],
+    },
+    {
         "version": "3.7.0",
         "date": "2026-12-22",
         "channel": "release",
