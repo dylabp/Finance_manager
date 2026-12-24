@@ -529,9 +529,28 @@
     "--accent-fg", "--custom-topbar-bg", "--custom-sidebar-bg", "--custom-card-bg",
   ];
 
+  const LIGHT_DEFAULT_THEMES = new Set([
+    "apple_frosted", "vista", "paper_sepia", "ocean_breeze", "win11", "win7", "winxp", "win98",
+  ]);
+  function resolveThemeAndMode(rawTheme, rawMode) {
+    let theme = rawTheme || "dark";
+    let inferredMode = null;
+    if (theme === "light") { theme = "dark"; inferredMode = "light"; }
+    else if (theme === "apple_frosted_dark") { theme = "apple_frosted"; inferredMode = "dark"; }
+    const mode = (rawMode === "light" || rawMode === "dark")
+      ? rawMode
+      : inferredMode || (LIGHT_DEFAULT_THEMES.has(theme) ? "light" : "dark");
+    return { theme, mode };
+  }
+  function getThemeDisplayName(themeId) {
+    const list = (window.PulseViews && window.PulseViews.THEME_PRESETS) || [];
+    const hit = list.find((t) => t.id === themeId);
+    return hit ? hit.name : String(themeId || "Clean").replace(/_/g, " ");
+  }
+
   function applyThemeAndLayout(s, disabled) {
     const root = document.documentElement;
-    const theme = s.theme || "dark";
+    const { theme, mode } = resolveThemeAndMode(s.theme, s.theme_mode);
     const layout = s.layout_mode || "sidebar";
     const btnShape = s.theme_btn_shape || "pill";
     const cardRadius = Math.max(0, Math.min(28, Number(s.theme_card_radius || 14)));
@@ -541,6 +560,15 @@
     const density = s.theme_density || "normal";
 
     root.setAttribute("data-theme", theme);
+    root.setAttribute("data-mode", mode);
+    const themeBtn = document.getElementById("btn-theme");
+    if (themeBtn) {
+      const nextMode = mode === "dark" ? "light" : "dark";
+      const tName = getThemeDisplayName(theme);
+      themeBtn.textContent = mode === "dark" ? "☀" : "☾";
+      themeBtn.title = `Switch ${tName} to ${nextMode === "light" ? "Light" : "Dark"} mode`;
+      themeBtn.setAttribute("aria-label", themeBtn.title);
+    }
     root.setAttribute("data-layout", layout);
     root.setAttribute("data-simple-home", state.simpleHome ? "true" : "false");
     root.setAttribute("data-btn-shape", btnShape);
@@ -3160,8 +3188,7 @@
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const curThemeAttr = document.documentElement.getAttribute("data-theme") || "dark";
-    const isLight = curThemeAttr === "light" || curThemeAttr === "apple_frosted" || curThemeAttr === "vista" || (curThemeAttr === "custom" && _isLightHex(state.meta.settings.theme_custom_bg));
+    const isLight = document.documentElement.getAttribute("data-mode") === "light";
     if (rawPts.length < 2) {
       if (C && C.attachZoomToolbar) C.attachZoomToolbar(canvas, false);
       ctx.fillStyle = isLight ? "#f4f6f8" : "#11161a";
@@ -8234,12 +8261,55 @@
       }
     };
 
-    document.querySelectorAll("[data-select-theme]").forEach((btn) => {
-      btn.onclick = async () => {
-        const tid = btn.dataset.selectTheme;
-        await saveThemePrefs({ theme: tid }, true);
+    document.querySelectorAll("[data-select-theme-mode]").forEach((btn) => {
+      btn.onclick = async (ev) => {
+        ev.stopPropagation();
+        const [tid, mode] = btn.dataset.selectThemeMode.split(":");
+        await saveThemePrefs({ theme: tid, theme_mode: mode }, true);
         rerenderSettingsCached();
-        toast(`Theme switched to ${btn.querySelector("strong")?.textContent || tid}!`);
+        toast(`${getThemeDisplayName(tid)} — ${mode === "light" ? "Light" : "Dark"} mode`);
+      };
+    });
+
+    document.querySelectorAll("[data-gallery-mode]").forEach((btn) => {
+      btn.onclick = async () => {
+        const mode = btn.dataset.galleryMode;
+        const { theme } = resolveThemeAndMode(state.meta.settings.theme, state.meta.settings.theme_mode);
+        const patch = { theme, theme_mode: mode };
+        if (theme === "custom") {
+          const isBgLight = _isLightHex(state.meta.settings.theme_custom_bg || "#0b0f14");
+          if ((mode === "light" && !isBgLight) || (mode === "dark" && isBgLight)) {
+            patch.theme_custom_bg = mode === "light" ? "#f4f6f9" : "#0b0f14";
+            patch.theme_custom_surface = mode === "light" ? "#ffffff" : "#141a22";
+            patch.theme_custom_text = mode === "light" ? "#0f1419" : "#f3f6fa";
+            patch.theme_custom_border = mode === "light" ? "#d5dde7" : "#25303d";
+          }
+        }
+        await saveThemePrefs(patch, true);
+        rerenderSettingsCached();
+        toast(`${getThemeDisplayName(theme)} — ${mode === "light" ? "Light" : "Dark"} mode`);
+      };
+    });
+
+    document.querySelectorAll("[data-select-theme]").forEach((card) => {
+      const activate = async () => {
+        const tid = card.dataset.selectTheme;
+        const cur = resolveThemeAndMode(state.meta.settings.theme, state.meta.settings.theme_mode);
+        const nextMode = cur.theme === tid ? (cur.mode === "dark" ? "light" : "dark") : cur.mode;
+        await saveThemePrefs({ theme: tid, theme_mode: nextMode }, true);
+        rerenderSettingsCached();
+        toast(`${getThemeDisplayName(tid)} — ${nextMode === "light" ? "Light" : "Dark"} mode`);
+      };
+      card.onclick = (ev) => {
+        if (ev.target.closest("[data-select-theme-mode]")) return;
+        activate();
+      };
+      card.onkeydown = (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          if (ev.target.closest("[data-select-theme-mode]")) return;
+          ev.preventDefault();
+          activate();
+        }
       };
     });
 
@@ -8269,6 +8339,7 @@
       resetThemeBtn.onclick = async () => {
         await saveThemePrefs({
           theme: "dark",
+          theme_mode: "dark",
           theme_custom_bg: "#0b0f14",
           theme_custom_surface: "#141a22",
           theme_custom_text: "#f3f6fa",
@@ -13000,14 +13071,27 @@
     };
   }
   document.getElementById("btn-theme").onclick = async () => {
-    const cycle = ["dark", "light", "robinhood", "apple_frosted", "apple_frosted_dark", "vista"];
-    const curIdx = cycle.indexOf(state.meta.settings.theme || "dark");
-    const next = cycle[(curIdx + 1) % cycle.length];
-    state.meta.settings.theme = next;
-    await api("/api/settings", { method: "PUT", body: JSON.stringify({ theme: next }) });
+    const cur = resolveThemeAndMode(state.meta.settings.theme, state.meta.settings.theme_mode);
+    const nextMode = cur.mode === "dark" ? "light" : "dark";
+    const patch = { theme: cur.theme, theme_mode: nextMode };
+    if (cur.theme === "custom") {
+      const isBgLight = _isLightHex(state.meta.settings.theme_custom_bg || "#0b0f14");
+      if ((nextMode === "light" && !isBgLight) || (nextMode === "dark" && isBgLight)) {
+        patch.theme_custom_bg = nextMode === "light" ? "#f4f6f9" : "#0b0f14";
+        patch.theme_custom_surface = nextMode === "light" ? "#ffffff" : "#141a22";
+        patch.theme_custom_text = nextMode === "light" ? "#0f1419" : "#f3f6fa";
+        patch.theme_custom_border = nextMode === "light" ? "#d5dde7" : "#25303d";
+      }
+    }
+    Object.assign(state.meta.settings, patch);
     updateChrome();
     redrawCurrentCharts();
-    toast(`Theme: ${next.replace(/_/g, " ")}`);
+    try {
+      await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+    } catch (err) {
+      toast(err.message, true);
+    }
+    toast(`${getThemeDisplayName(cur.theme)} — ${nextMode === "light" ? "Light" : "Dark"} mode`);
   };
   bindLockdownUnlockForm();
   document.getElementById("btn-clear-demo").onclick = () => {

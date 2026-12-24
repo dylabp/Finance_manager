@@ -1,9 +1,9 @@
-# LifeLedger (`v6.6.0`)
+# LifeLedger (`v6.7.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v6.6.0` (`73` SQLite tables, Schema `v27`)  
-**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v4.6.0`, bundles Mobile PWA `v6.6.0`)
+**Current Version:** `v6.7.0` (`73` SQLite tables, Schema `v27`)  
+**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v4.7.0`, bundles Mobile PWA `v6.7.0`)
 
 ---
 
@@ -13,7 +13,7 @@ LifeLedger is an **all-in-one, local-first personal finance & life hub** that ru
 
 - **Start easy, grow when ready:** Opens in **Basic** mode. Switch anytime to **Simple** (big tiles), **Advanced** (full fields & controls), or **Analyst** (every chart, ratio & projection).
 - **Turn off anything you don't use:** Open **Settings → General & Hub** (**Master Control Center**) to pick a preset (**Everything On**, **Finance Only**, **Everyday Life**, **Student + Finance**, **Private Local Only**) or toggle any of the **36+ modules** ON/OFF instantly — **zero data is ever deleted**.
-- **Make it yours:** 20+ built-in themes (**Clean Dark**, **Clean Light**, **Robinhood OLED**, **Apple Frosted**, **Vista Aero**, **Catppuccin**, **Nord**, **Tokyo Night**, **Slate Indigo**, **Warm Sand**, and more), custom colors/CSS, layout presets, and an independent **Mobile Display Layout** setting on phones.
+- **Make it yours:** 26+ built-in themes (**Clean**, **Robinhood**, **Apple Frosted**, **Catppuccin**, **Nord**, **Tokyo Night**, **Dracula**, **Gruvbox**, **Solarized**, and **Windows 11 / 10 / 8 / 7 / Vista / XP / 98**), each with **both Light & Dark modes** (flip any theme via its inline ☀/☾ switch, clicking the active card, or the topbar toggle), custom colors/CSS, layout presets, and an independent **Mobile Display Layout** setting on phones.
 
 ---
 
@@ -150,7 +150,7 @@ Open the **Changelog** tab inside the app for the complete history.
                                 | Optional HTTPS Relay (ciphertext only)
                                 v
 +--------------------------------------------------------------------+
-|  Companion Repo: Life_Ledger_Server (v4.6.0)                       |
+|  Companion Repo: Life_Ledger_Server (v4.7.0)                       |
 |  - Opaque AES-256-GCM blobs, wrapped DEKs, metadata-only Admin     |
 |  - Stateless optional Plaid (per-user/shared), Mail & legacy relays|
 +--------------------------------------------------------------------+
@@ -160,7 +160,7 @@ Open the **Changelog** tab inside the app for the complete history.
 
 - `app.py` — Entry point (`--no-browser`, port binding, graceful shutdown, auto-backup, Plaid/legacy bank sync & notification schedulers).
 - `backend/` — Pure Python stdlib modules (zero pip dependencies):
-  - `db.py` — `APP_VERSION = "6.6.0"`, `73` SQLite tables (WAL mode, Schema `v27` with `accounts.balance_locked` & `transactions.manual_override`), `DEFAULT_SETTINGS`, safe additive column migrations, `BACKUP_TABLES` export/restore.
+  - `db.py` — `APP_VERSION = "6.7.0"`, `73` SQLite tables (WAL mode, Schema `v27` with `accounts.balance_locked` & `transactions.manual_override`), `DEFAULT_SETTINGS`, safe additive column migrations, `BACKUP_TABLES` export/restore.
   - `server.py` — HTTP routing, JSON API, static serving, strict input validation.
   - `gig_platforms.py` — Multi-platform gig presets (`spark`, `doordash`, `instacart`, `uber_eats`, `uber`, `lyft`, `grubhub`, `amazon_flex`, `shipt`, `stride`), preset packs, and `daily` / `weekly` / `custom_days` scheduling.
   - `plaid_sync.py`, `teller_sync.py` *(legacy)* & `transfer_matcher.py` — Plaid Free Tier per-user keys (10 free live banks/person via Mode A Direct or Mode B Stateless Relay with optional `Shared Plaid Key` permission), cursor-based `/transactions/sync`, and cross-account ±4d transfer/CC-payment matching.

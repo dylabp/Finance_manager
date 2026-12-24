@@ -5106,3 +5106,586 @@ html[data-custom-cols="4"] .grid.g-3 { grid-template-columns: repeat(4, minmax(0
   background: linear-gradient(135deg, rgba(245,158,11,0.16), rgba(239,68,68,0.12));
   border: 1px dashed rgba(245,158,11,0.55); border-radius: 14px; padding: 14px 16px;
 }
+
+/* =====================================================================
+ * v6.7.0 — PER-THEME LIGHT / DARK POLARITY + WINDOWS ERA THEMES
+ * (Windows 11, 10, 8, 7, Vista, XP, 98 — each with Light & Dark modes)
+ * ===================================================================== */
+
+html[data-mode="light"] { color-scheme: light; }
+html[data-mode="dark"] { color-scheme: dark; }
+
+/* Theme Gallery dual Light/Dark mini-buttons */
+.theme-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.theme-mode-pills {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  padding: 2px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.theme-mode-pill {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.theme-mode-pill:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+.theme-mode-pill.active {
+  background: var(--green);
+  color: var(--accent-fg);
+  font-weight: 800;
+}
+.theme-gallery-mode-bar {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  padding: 2px;
+  gap: 2px;
+}
+.theme-gallery-mode-bar button {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.theme-gallery-mode-bar button.active {
+  background: var(--green);
+  color: var(--accent-fg);
+}
+.theme-section-label {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  padding: 6px 2px 2px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* --- Clean (Default) Light mode when data-theme="dark" --- */
+[data-theme="dark"][data-mode="light"] {
+  --bg: #f6f8fa; --bg-elevated: #ffffff; --surface: #ffffff; --surface-2: #eef2f5; --surface-hover: #e5eaef;
+  --border: #d7dee5; --border-subtle: #e9edf1; --text: #0f1419; --text-secondary: #4e5d6c; --text-muted: #778594;
+  --green: #00a804; --green-soft: rgba(0, 168, 4, 0.11); --green-glow: rgba(0, 168, 4, 0.18);
+  --red: #e04400; --red-soft: rgba(224, 68, 0, 0.10); --accent-fg: #ffffff;
+  --topbar-bg: rgba(246, 248, 250, 0.88); --sidebar-bg: #ffffff; --card-bg: #ffffff;
+  --shadow: 0 10px 28px rgba(15, 20, 25, 0.08);
+}
+[data-theme="dark"][data-mode="light"] .card-hero,
+[data-theme="robinhood"][data-mode="light"] .card-hero,
+[data-theme="midnight"][data-mode="light"] .card-hero,
+[data-theme="nord"][data-mode="light"] .card-hero,
+[data-theme="catppuccin"][data-mode="light"] .card-hero,
+[data-theme="tokyo_night"][data-mode="light"] .card-hero,
+[data-theme="dracula"][data-mode="light"] .card-hero,
+[data-theme="gruvbox"][data-mode="light"] .card-hero,
+[data-theme="solarized_dark"][data-mode="light"] .card-hero,
+[data-theme="forest_sage"][data-mode="light"] .card-hero,
+[data-theme="sunset_synth"][data-mode="light"] .card-hero,
+[data-theme="everforest"][data-mode="light"] .card-hero,
+[data-theme="rose_pine"][data-mode="light"] .card-hero,
+[data-theme="ayu_mirage"][data-mode="light"] .card-hero,
+[data-theme="espresso"][data-mode="light"] .card-hero,
+[data-theme="cyber_mint"][data-mode="light"] .card-hero {
+  background: linear-gradient(135deg, var(--green-soft), var(--surface) 65%);
+}
+[data-theme="dark"][data-mode="light"] .cal-timed-ev { color: #0f1419; }
+
+/* --- Robinhood Light --- */
+[data-theme="robinhood"][data-mode="light"] {
+  --bg: #ffffff; --bg-elevated: #f8faf9; --surface: #ffffff; --surface-2: #f1f5f3; --surface-hover: #e6ece9;
+  --border: #dfe5e2; --border-subtle: #edf1ef; --text: #06100a; --text-secondary: #48564f; --text-muted: #76847d;
+  --green: #00a804; --green-soft: rgba(0, 168, 4, 0.10); --green-glow: rgba(0, 168, 4, 0.22);
+  --red: #e04600; --red-soft: rgba(224, 70, 0, 0.10); --accent-fg: #ffffff;
+  --topbar-bg: rgba(255, 255, 255, 0.92); --sidebar-bg: #f8faf9; --card-bg: #ffffff;
+  --app-bg-image: none;
+}
+
+/* --- Apple Frosted Dark (mapped onto apple_frosted family) --- */
+[data-theme="apple_frosted"][data-mode="dark"] {
+  --bg: #0b0e18; --bg-elevated: rgba(22, 26, 38, 0.62); --surface: rgba(28, 33, 48, 0.60);
+  --surface-2: rgba(42, 49, 70, 0.52); --surface-hover: rgba(58, 66, 92, 0.62);
+  --border: rgba(255, 255, 255, 0.14); --border-subtle: rgba(255, 255, 255, 0.08);
+  --text: #f5f7ff; --text-secondary: #b1bdd4; --text-muted: #7a86a1;
+  --green: #30d158; --green-soft: rgba(48, 209, 88, 0.16); --green-glow: rgba(48, 209, 88, 0.28);
+  --red: #ff453a; --red-soft: rgba(255, 69, 58, 0.16); --blue: #0a84ff; --amber: #ffd60a; --purple: #bf5af2;
+  --accent-fg: #04140a; --topbar-bg: rgba(16, 20, 32, 0.58); --sidebar-bg: rgba(14, 18, 28, 0.56);
+  --card-bg: rgba(28, 33, 48, 0.58); --card-backdrop: blur(var(--ui-blur)) saturate(175%);
+  --shadow: 0 18px 42px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --app-bg-image:
+    radial-gradient(at 10% 15%, rgba(10, 132, 255, 0.30) 0px, transparent 50%),
+    radial-gradient(at 88% 12%, rgba(191, 90, 242, 0.26) 0px, transparent 48%),
+    radial-gradient(at 68% 90%, rgba(48, 209, 88, 0.18) 0px, transparent 52%),
+    linear-gradient(145deg, #0b0e18 0%, #111626 100%);
+}
+[data-theme="apple_frosted"][data-mode="dark"] input,
+[data-theme="apple_frosted"][data-mode="dark"] select,
+[data-theme="apple_frosted"][data-mode="dark"] textarea {
+  background: rgba(22, 28, 44, 0.72); border-color: rgba(255, 255, 255, 0.14); color: var(--text);
+}
+
+/* --- Windows Vista Aero Dark --- */
+[data-theme="vista"][data-mode="dark"] {
+  --bg: #051624; --bg-elevated: rgba(8, 28, 44, 0.78); --surface: rgba(14, 38, 58, 0.86);
+  --surface-2: rgba(22, 54, 78, 0.82); --surface-hover: rgba(30, 70, 100, 0.90);
+  --border: rgba(86, 178, 224, 0.42); --border-subtle: rgba(255, 255, 255, 0.12);
+  --text: #e8f6ff; --text-secondary: #a8d4ed; --text-muted: #6ea0be;
+  --green: #38b6ff; --green-soft: rgba(56, 182, 255, 0.18); --green-glow: rgba(56, 182, 255, 0.35);
+  --red: #ff6b6b; --red-soft: rgba(255, 107, 107, 0.18); --accent-fg: #031726;
+  --topbar-bg: linear-gradient(180deg, rgba(28, 72, 104, 0.82) 0%, rgba(10, 34, 54, 0.90) 100%);
+  --sidebar-bg: linear-gradient(180deg, rgba(10, 38, 60, 0.88) 0%, rgba(5, 20, 34, 0.94) 100%);
+  --card-bg: linear-gradient(180deg, rgba(18, 48, 72, 0.86) 0%, rgba(10, 30, 48, 0.90) 100%);
+  --app-bg-image:
+    radial-gradient(ellipse at 25% 15%, rgba(28, 128, 168, 0.35) 0%, transparent 48%),
+    radial-gradient(ellipse at 78% 85%, rgba(20, 148, 118, 0.25) 0%, transparent 50%),
+    linear-gradient(160deg, #04121f 0%, #09263c 52%, #051624 100%);
+}
+[data-theme="vista"][data-mode="dark"] .card,
+[data-theme="vista"][data-mode="dark"] .card-hero {
+  border: 1px solid rgba(120, 204, 245, 0.38);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+[data-theme="vista"][data-mode="dark"] .btn-ghost {
+  background: linear-gradient(180deg, rgba(36, 78, 108, 0.9) 0%, rgba(18, 46, 68, 0.92) 100%);
+  border: 1px solid rgba(112, 188, 228, 0.45);
+  color: #e8f6ff;
+}
+
+/* --- Existing Dark Themes: Cohesive Light Mode Variants --- */
+[data-theme="midnight"][data-mode="light"] {
+  --bg: #eef3fb; --bg-elevated: #f8faff; --surface: #ffffff; --surface-2: #e4ecf8; --surface-hover: #d7e3f4;
+  --border: #c5d4ea; --border-subtle: #dde6f4; --text: #0c1a33; --text-secondary: #385075; --text-muted: #647c9f;
+  --green: #0284c7; --green-soft: rgba(2, 132, 199, 0.12); --red: #e11d48; --red-soft: rgba(225, 29, 72, 0.11);
+  --accent-fg: #ffffff; --topbar-bg: rgba(238, 243, 251, 0.90); --sidebar-bg: #f8faff; --card-bg: #ffffff;
+  --app-bg-image: none;
+}
+[data-theme="nord"][data-mode="light"] {
+  --bg: #e5e9f0; --bg-elevated: #eceff4; --surface: #ffffff; --surface-2: #e5e9f0; --surface-hover: #d8dee9;
+  --border: #cbd3e0; --border-subtle: #e0e5ee; --text: #2e3440; --text-secondary: #4c566a; --text-muted: #6f7c93;
+  --green: #5e81ac; --green-soft: rgba(94, 129, 172, 0.14); --red: #bf616a; --red-soft: rgba(191, 97, 106, 0.13);
+  --accent-fg: #eceff4; --topbar-bg: rgba(229, 233, 240, 0.92); --sidebar-bg: #eceff4; --card-bg: #ffffff;
+}
+[data-theme="catppuccin"][data-mode="light"] {
+  --bg: #eff1f5; --bg-elevated: #e6e9ef; --surface: #ffffff; --surface-2: #dce0e8; --surface-hover: #ccd0da;
+  --border: #bcc0cc; --border-subtle: #e3e6ee; --text: #4c4f69; --text-secondary: #5c5f77; --text-muted: #7c7f93;
+  --green: #40a02b; --green-soft: rgba(64, 160, 43, 0.13); --red: #d20f39; --red-soft: rgba(210, 15, 57, 0.11);
+  --blue: #1e66f5; --amber: #df8e1d; --purple: #8839ef; --accent-fg: #eff1f5;
+  --topbar-bg: rgba(239, 241, 245, 0.92); --sidebar-bg: #e6e9ef; --card-bg: #ffffff;
+}
+[data-theme="tokyo_night"][data-mode="light"] {
+  --bg: #e1e2e7; --bg-elevated: #e9e9ed; --surface: #f5f5f7; --surface-2: #dcdde4; --surface-hover: #cfd1db;
+  --border: #b8bccd; --border-subtle: #d6d8e0; --text: #343b58; --text-secondary: #565a6e; --text-muted: #7a7e94;
+  --green: #2e7de9; --green-soft: rgba(46, 125, 233, 0.12); --red: #f52a65; --red-soft: rgba(245, 42, 101, 0.11);
+  --accent-fg: #ffffff; --topbar-bg: rgba(225, 226, 231, 0.92); --sidebar-bg: #e9e9ed; --card-bg: #f5f5f7;
+}
+[data-theme="dracula"][data-mode="light"] {
+  --bg: #f5f4f8; --bg-elevated: #eceaf3; --surface: #ffffff; --surface-2: #ebe7f5; --surface-hover: #dfd9ef;
+  --border: #cfc6e4; --border-subtle: #e5e0f0; --text: #282a36; --text-secondary: #4e5063; --text-muted: #74778e;
+  --green: #1ea84f; --green-soft: rgba(30, 168, 79, 0.13); --red: #d93838; --red-soft: rgba(217, 56, 56, 0.11);
+  --purple: #7c3aed; --accent-fg: #ffffff; --topbar-bg: rgba(245, 244, 248, 0.92); --sidebar-bg: #eceaf3; --card-bg: #ffffff;
+}
+[data-theme="gruvbox"][data-mode="light"] {
+  --bg: #fbf1c7; --bg-elevated: #f2e5bc; --surface: #fff9e3; --surface-2: #ebdbb2; --surface-hover: #e2cfa1;
+  --border: #d5c4a1; --border-subtle: #e8dab6; --text: #3c3836; --text-secondary: #504945; --text-muted: #7c6f64;
+  --green: #79740e; --green-soft: rgba(121, 116, 14, 0.14); --red: #cc241d; --red-soft: rgba(204, 36, 29, 0.12);
+  --accent-fg: #fbf1c7; --topbar-bg: rgba(251, 241, 199, 0.92); --sidebar-bg: #f2e5bc; --card-bg: #fff9e3;
+}
+[data-theme="solarized_dark"][data-mode="light"] {
+  --bg: #fdf6e3; --bg-elevated: #eee8d5; --surface: #fffaf0; --surface-2: #eee8d5; --surface-hover: #e3dcc5;
+  --border: #d3cbb6; --border-subtle: #e6dfc9; --text: #073642; --text-secondary: #586e75; --text-muted: #839496;
+  --green: #2aa198; --green-soft: rgba(42, 161, 152, 0.14); --red: #dc322f; --red-soft: rgba(220, 50, 47, 0.12);
+  --blue: #268bd2; --amber: #b58900; --accent-fg: #fdf6e3; --topbar-bg: rgba(253, 246, 227, 0.92); --sidebar-bg: #eee8d5; --card-bg: #fffaf0;
+}
+[data-theme="forest_sage"][data-mode="light"] {
+  --bg: #eef6f0; --bg-elevated: #e3efe6; --surface: #fbfffc; --surface-2: #deebe2; --surface-hover: #cfe2d5;
+  --border: #b8d3c0; --border-subtle: #d6e6db; --text: #102619; --text-secondary: #2e523c; --text-muted: #5a7f68;
+  --green: #16a34a; --green-soft: rgba(22, 163, 74, 0.13); --red: #e11d48; --red-soft: rgba(225, 29, 72, 0.11);
+  --accent-fg: #ffffff; --topbar-bg: rgba(238, 246, 240, 0.92); --sidebar-bg: #e3efe6; --card-bg: #fbfffc;
+}
+[data-theme="sunset_synth"][data-mode="light"] {
+  --bg: #fdf2fa; --bg-elevated: #f8e4f5; --surface: #ffffff; --surface-2: #f4dff1; --surface-hover: #ebd0e8;
+  --border: #e0bada; --border-subtle: #f1d9ee; --text: #2a0d36; --text-secondary: #5c2a70; --text-muted: #8a569e;
+  --green: #db2777; --green-soft: rgba(219, 39, 119, 0.12); --red: #e11d48; --red-soft: rgba(225, 29, 72, 0.11);
+  --accent-fg: #ffffff; --topbar-bg: rgba(253, 242, 250, 0.92); --sidebar-bg: #f8e4f5; --card-bg: #ffffff;
+}
+[data-theme="everforest"][data-mode="light"] {
+  --bg: #f4f0e4; --bg-elevated: #ebe5d5; --surface: #fdfaf2; --surface-2: #e7e0ce; --surface-hover: #dcd4bf;
+  --border: #cdc4ae; --border-subtle: #e3dcc8; --text: #2f3832; --text-secondary: #56635a; --text-muted: #7f8c83;
+  --green: #6b8e23; --green-soft: rgba(107, 142, 35, 0.14); --red: #d45b5e; --red-soft: rgba(212, 91, 94, 0.12);
+  --accent-fg: #fdfaf2; --topbar-bg: rgba(244, 240, 228, 0.92); --sidebar-bg: #ebe5d5; --card-bg: #fdfaf2;
+}
+[data-theme="rose_pine"][data-mode="light"] {
+  --bg: #faf4ed; --bg-elevated: #f2e9e1; --surface: #fffaf3; --surface-2: #eee4d9; --surface-hover: #e5d8ca;
+  --border: #d8cbbe; --border-subtle: #eae0d6; --text: #575279; --text-secondary: #797593; --text-muted: #9893a5;
+  --green: #286983; --green-soft: rgba(40, 105, 131, 0.13); --red: #b4637a; --red-soft: rgba(180, 99, 122, 0.12);
+  --accent-fg: #faf4ed; --topbar-bg: rgba(250, 244, 237, 0.92); --sidebar-bg: #f2e9e1; --card-bg: #fffaf3;
+}
+[data-theme="ayu_mirage"][data-mode="light"] {
+  --bg: #f8f9fa; --bg-elevated: #f0f2f5; --surface: #ffffff; --surface-2: #e9ecf1; --surface-hover: #dfe3ea;
+  --border: #cfd5df; --border-subtle: #e5e8ee; --text: #27303f; --text-secondary: #535f73; --text-muted: #7a8699;
+  --green: #d97706; --green-soft: rgba(217, 119, 6, 0.13); --red: #e05245; --red-soft: rgba(224, 82, 69, 0.12);
+  --accent-fg: #ffffff; --topbar-bg: rgba(248, 249, 250, 0.92); --sidebar-bg: #f0f2f5; --card-bg: #ffffff;
+}
+[data-theme="espresso"][data-mode="light"] {
+  --bg: #f5efe8; --bg-elevated: #ece3d8; --surface: #fcf8f3; --surface-2: #e6dacb; --surface-hover: #dbcbb7;
+  --border: #ccb8a2; --border-subtle: #e2d5c5; --text: #2b1e16; --text-secondary: #5a4435; --text-muted: #846b5a;
+  --green: #9c6644; --green-soft: rgba(156, 102, 68, 0.14); --red: #c24c36; --red-soft: rgba(194, 76, 54, 0.12);
+  --accent-fg: #ffffff; --topbar-bg: rgba(245, 239, 232, 0.92); --sidebar-bg: #ece3d8; --card-bg: #fcf8f3;
+}
+[data-theme="cyber_mint"][data-mode="light"] {
+  --bg: #ecfbf8; --bg-elevated: #def7f2; --surface: #ffffff; --surface-2: #d8f4ee; --surface-hover: #c5ebe3;
+  --border: #9fd9cd; --border-subtle: #c8ece5; --text: #062624; --text-secondary: #1e5753; --text-muted: #4b7d79;
+  --green: #009c88; --green-soft: rgba(0, 156, 136, 0.13); --red: #e11d48; --red-soft: rgba(225, 29, 72, 0.11);
+  --accent-fg: #ffffff; --topbar-bg: rgba(236, 251, 248, 0.92); --sidebar-bg: #def7f2; --card-bg: #ffffff;
+}
+
+/* --- Existing Light Themes: Cohesive Dark Mode Variants --- */
+[data-theme="paper_sepia"][data-mode="dark"] {
+  --bg: #1e1913; --bg-elevated: #251f17; --surface: #2c241b; --surface-2: #362c21; --surface-hover: #423628;
+  --border: #564736; --border-subtle: rgba(244, 237, 224, 0.09); --text: #f3eadc; --text-secondary: #cabaa1; --text-muted: #98866d;
+  --green: #58b384; --green-soft: rgba(88, 179, 132, 0.16); --red: #e57a65; --red-soft: rgba(229, 122, 101, 0.16);
+  --accent-fg: #14221b; --topbar-bg: rgba(30, 25, 19, 0.92); --sidebar-bg: #251f17; --card-bg: #2c241b;
+}
+[data-theme="ocean_breeze"][data-mode="dark"] {
+  --bg: #081824; --bg-elevated: #0d2232; --surface: #122c40; --surface-2: #193850; --surface-hover: #214662;
+  --border: #2c5574; --border-subtle: rgba(186, 230, 253, 0.10); --text: #e6f4fc; --text-secondary: #9ec5df; --text-muted: #6994b3;
+  --green: #38bdf8; --green-soft: rgba(56, 189, 248, 0.16); --red: #fb7185; --red-soft: rgba(251, 113, 133, 0.16);
+  --accent-fg: #041b29; --topbar-bg: rgba(8, 24, 36, 0.92); --sidebar-bg: #0d2232; --card-bg: #122c40;
+}
+
+/* =====================================================================
+ * WINDOWS 11 — FLUENT / MICA (LIGHT & DARK)
+ * ===================================================================== */
+[data-theme="win11"] {
+  --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  --radius: 10px; --radius-sm: 6px; --btn-radius: 6px;
+}
+[data-theme="win11"][data-mode="light"] {
+  --bg: #f3f3f3; --bg-elevated: rgba(243, 243, 243, 0.85); --surface: rgba(255, 255, 255, 0.92);
+  --surface-2: rgba(249, 249, 249, 0.94); --surface-hover: rgba(0, 0, 0, 0.045);
+  --border: rgba(0, 0, 0, 0.09); --border-subtle: rgba(0, 0, 0, 0.055);
+  --text: #1b1b1b; --text-secondary: #5c5c5c; --text-muted: #787878;
+  --green: #0067c0; --green-soft: rgba(0, 103, 192, 0.12); --green-glow: rgba(0, 103, 192, 0.24);
+  --red: #c42b1c; --red-soft: rgba(196, 43, 28, 0.11); --blue: #0067c0; --amber: #9d5d00; --accent-fg: #ffffff;
+  --topbar-bg: rgba(243, 243, 243, 0.82); --sidebar-bg: rgba(238, 242, 248, 0.78);
+  --card-bg: rgba(255, 255, 255, 0.88); --card-backdrop: blur(22px) saturate(140%);
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  --app-bg-image:
+    radial-gradient(at 14% 16%, rgba(164, 212, 255, 0.58) 0px, transparent 52%),
+    radial-gradient(at 86% 80%, rgba(196, 208, 255, 0.45) 0px, transparent 55%),
+    linear-gradient(135deg, #eef3fa 0%, #f3f3f3 55%, #edf4fa 100%);
+}
+[data-theme="win11"][data-mode="dark"] {
+  --bg: #202020; --bg-elevated: rgba(32, 32, 32, 0.86); --surface: rgba(43, 43, 43, 0.86);
+  --surface-2: rgba(54, 54, 54, 0.88); --surface-hover: rgba(255, 255, 255, 0.075);
+  --border: rgba(255, 255, 255, 0.09); --border-subtle: rgba(255, 255, 255, 0.055);
+  --text: #ffffff; --text-secondary: #cfcfcf; --text-muted: #9a9a9a;
+  --green: #60cdff; --green-soft: rgba(96, 205, 255, 0.16); --green-glow: rgba(96, 205, 255, 0.28);
+  --red: #ff99a4; --red-soft: rgba(255, 153, 164, 0.16); --blue: #60cdff; --amber: #fce100; --accent-fg: #0b1c26;
+  --topbar-bg: rgba(32, 32, 32, 0.80); --sidebar-bg: rgba(28, 30, 36, 0.78);
+  --card-bg: rgba(43, 43, 43, 0.82); --card-backdrop: blur(24px) saturate(140%);
+  --shadow: 0 6px 20px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --app-bg-image:
+    radial-gradient(at 15% 18%, rgba(0, 103, 192, 0.28) 0px, transparent 52%),
+    radial-gradient(at 84% 82%, rgba(84, 58, 178, 0.20) 0px, transparent 52%),
+    linear-gradient(145deg, #1b1e24 0%, #202020 60%, #1c1f26 100%);
+}
+[data-theme="win11"] .card { box-shadow: var(--shadow); }
+[data-theme="win11"] .nav-item.active::before {
+  content: ""; position: absolute; left: 2px; top: 22%; bottom: 22%; width: 3px; border-radius: 3px; background: var(--green);
+}
+[data-theme="win11"] .nav-item { position: relative; }
+
+/* =====================================================================
+ * WINDOWS 10 — FLAT MODERN / FLUENT (LIGHT & DARK)
+ * ===================================================================== */
+[data-theme="win10"] {
+  --font: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  --radius: 2px; --radius-sm: 2px; --btn-radius: 2px;
+}
+[data-theme="win10"][data-mode="light"] {
+  --bg: #f2f2f2; --bg-elevated: #e6e6e6; --surface: #ffffff; --surface-2: #f0f0f0; --surface-hover: #e5f1fb;
+  --border: #cccccc; --border-subtle: #dedede; --text: #111111; --text-secondary: #4a4a4a; --text-muted: #767676;
+  --green: #0078d4; --green-soft: rgba(0, 120, 212, 0.13); --green-glow: rgba(0, 120, 212, 0.22);
+  --red: #e81123; --red-soft: rgba(232, 17, 35, 0.12); --blue: #0078d4; --accent-fg: #ffffff;
+  --topbar-bg: #f2f2f2; --sidebar-bg: #e6e6e6; --card-bg: #ffffff;
+  --shadow: none; --app-bg-image: none;
+}
+[data-theme="win10"][data-mode="dark"] {
+  --bg: #111111; --bg-elevated: #191919; --surface: #1f1f1f; --surface-2: #2b2b2b; --surface-hover: #363636;
+  --border: #3d3d3d; --border-subtle: #2c2c2c; --text: #ffffff; --text-secondary: #c8c8c8; --text-muted: #8a8a8a;
+  --green: #0078d4; --green-soft: rgba(0, 120, 212, 0.22); --green-glow: rgba(0, 120, 212, 0.34);
+  --red: #e81123; --red-soft: rgba(232, 17, 35, 0.22); --blue: #3aa0f3; --accent-fg: #ffffff;
+  --topbar-bg: #171717; --sidebar-bg: #191919; --card-bg: #1f1f1f;
+  --shadow: none; --app-bg-image: none;
+}
+[data-theme="win10"] .card,
+[data-theme="win10"] .btn,
+[data-theme="win10"] .modal,
+[data-theme="win10"] input,
+[data-theme="win10"] select,
+[data-theme="win10"] textarea { border-radius: 2px !important; box-shadow: none !important; }
+[data-theme="win10"] .sidebar { border-right: 1px solid var(--border); }
+[data-theme="win10"] .topbar { border-bottom: 1px solid var(--border); }
+
+/* =====================================================================
+ * WINDOWS 8 — METRO TILES (LIGHT & DARK)
+ * ===================================================================== */
+[data-theme="win8"] {
+  --font: "Segoe UI Light", "Segoe UI", system-ui, sans-serif;
+  --radius: 0px; --radius-sm: 0px; --btn-radius: 0px;
+}
+[data-theme="win8"][data-mode="light"] {
+  --bg: #f4f4f4; --bg-elevated: #0072c6; --surface: #ffffff; --surface-2: #e9e9e9; --surface-hover: #d8ecf8;
+  --border: #c8c8c8; --border-subtle: #e2e2e2; --text: #1b1b1b; --text-secondary: #4c4c4c; --text-muted: #767676;
+  --green: #00aba9; --green-soft: rgba(0, 171, 169, 0.14); --green-glow: rgba(0, 171, 169, 0.28);
+  --red: #e51400; --red-soft: rgba(229, 20, 0, 0.12); --blue: #1ba1e2; --amber: #f09609; --purple: #a200ff;
+  --accent-fg: #ffffff; --topbar-bg: #1ba1e2; --sidebar-bg: #0072c6; --card-bg: #ffffff;
+  --shadow: none; --app-bg-image: none;
+}
+[data-theme="win8"][data-mode="dark"] {
+  --bg: #180052; --bg-elevated: #11003a; --surface: #252525; --surface-2: #313131; --surface-hover: #3f3f3f;
+  --border: #4a4a4a; --border-subtle: #323232; --text: #ffffff; --text-secondary: #d4d4d4; --text-muted: #9b9b9b;
+  --green: #00aba9; --green-soft: rgba(0, 171, 169, 0.24); --green-glow: rgba(0, 171, 169, 0.36);
+  --red: #e51400; --red-soft: rgba(229, 20, 0, 0.22); --blue: #1ba1e2; --amber: #f09609; --purple: #aa00ff;
+  --accent-fg: #ffffff; --topbar-bg: #11003a; --sidebar-bg: #11003a; --card-bg: #252525;
+  --shadow: none;
+  --app-bg-image: linear-gradient(135deg, #180052 0%, #2d004d 55%, #004e8c 100%);
+}
+[data-theme="win8"] .card,
+[data-theme="win8"] .btn,
+[data-theme="win8"] .badge,
+[data-theme="win8"] .modal,
+[data-theme="win8"] .nav-item,
+[data-theme="win8"] input,
+[data-theme="win8"] select,
+[data-theme="win8"] textarea { border-radius: 0px !important; box-shadow: none !important; }
+[data-theme="win8"] .sidebar,
+[data-theme="win8"] .sidebar .nav-item,
+[data-theme="win8"] .sidebar .nav-tree-toggle,
+[data-theme="win8"] .sidebar .nav-tree-child,
+[data-theme="win8"] .sidebar .nav-section,
+[data-theme="win8"] .sidebar .brand-name,
+[data-theme="win8"] .sidebar .brand-sub,
+[data-theme="win8"] .sidebar .privacy-note,
+[data-theme="win8"] .topbar .page-title,
+[data-theme="win8"] .topbar .page-subtitle { color: #ffffff; }
+[data-theme="win8"] .sidebar .nav-item.active { background: #00aba9; color: #ffffff; font-weight: 700; }
+[data-theme="win8"][data-mode="light"] .topbar .btn-ghost,
+[data-theme="win8"][data-mode="light"] .topbar .icon-btn { color: #ffffff; border-color: rgba(255, 255, 255, 0.55); background: rgba(255, 255, 255, 0.14); }
+[data-theme="win8"] .card { border-top: 3px solid var(--green); }
+
+/* =====================================================================
+ * WINDOWS 7 — AERO GLASS (LIGHT & DARK)
+ * ===================================================================== */
+[data-theme="win7"] {
+  --font: "Segoe UI", Tahoma, "Trebuchet MS", sans-serif;
+  --radius: 8px; --radius-sm: 5px; --btn-radius: 5px;
+}
+[data-theme="win7"][data-mode="light"] {
+  --bg: #d9eaf7; --bg-elevated: rgba(206, 232, 252, 0.72); --surface: rgba(247, 251, 255, 0.90);
+  --surface-2: rgba(226, 240, 252, 0.88); --surface-hover: rgba(196, 226, 252, 0.92);
+  --border: rgba(114, 166, 210, 0.75); --border-subtle: rgba(114, 166, 210, 0.35);
+  --text: #0f2438; --text-secondary: #2c4c6b; --text-muted: #527391;
+  --green: #1f77c5; --green-soft: rgba(31, 119, 197, 0.15); --green-glow: rgba(70, 165, 255, 0.38);
+  --red: #cc2b2b; --red-soft: rgba(204, 43, 43, 0.13); --blue: #1f77c5; --accent-fg: #ffffff;
+  --topbar-bg: linear-gradient(180deg, rgba(226, 243, 255, 0.86) 0%, rgba(168, 212, 246, 0.78) 52%, rgba(196, 228, 252, 0.84) 100%);
+  --sidebar-bg: linear-gradient(180deg, rgba(212, 236, 255, 0.78) 0%, rgba(166, 208, 244, 0.74) 100%);
+  --card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(235, 245, 255, 0.90) 100%);
+  --card-backdrop: blur(14px) saturate(160%);
+  --shadow: 0 8px 22px rgba(24, 72, 120, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --app-bg-image:
+    radial-gradient(ellipse at 20% 20%, rgba(255, 255, 255, 0.75) 0%, transparent 45%),
+    radial-gradient(ellipse at 80% 15%, rgba(132, 208, 255, 0.65) 0%, transparent 50%),
+    radial-gradient(ellipse at 50% 95%, rgba(108, 198, 245, 0.45) 0%, transparent 52%),
+    linear-gradient(160deg, #b8ddf7 0%, #6cb4ec 45%, #c8e6fb 100%);
+}
+[data-theme="win7"][data-mode="dark"] {
+  --bg: #0b1c2e; --bg-elevated: rgba(14, 34, 54, 0.76); --surface: rgba(18, 42, 66, 0.82);
+  --surface-2: rgba(26, 56, 86, 0.82); --surface-hover: rgba(38, 76, 114, 0.88);
+  --border: rgba(102, 178, 245, 0.42); --border-subtle: rgba(148, 206, 255, 0.15);
+  --text: #eaf4ff; --text-secondary: #a8cbe8; --text-muted: #6c96ba;
+  --green: #4da6ff; --green-soft: rgba(77, 166, 255, 0.18); --green-glow: rgba(77, 166, 255, 0.36);
+  --red: #ff6b6b; --red-soft: rgba(255, 107, 107, 0.16); --blue: #4da6ff; --accent-fg: #04182b;
+  --topbar-bg: linear-gradient(180deg, rgba(44, 96, 146, 0.76) 0%, rgba(16, 44, 72, 0.86) 52%, rgba(12, 34, 56, 0.90) 100%);
+  --sidebar-bg: linear-gradient(180deg, rgba(16, 46, 76, 0.84) 0%, rgba(9, 26, 44, 0.90) 100%);
+  --card-bg: linear-gradient(180deg, rgba(24, 54, 84, 0.84) 0%, rgba(14, 36, 58, 0.88) 100%);
+  --card-backdrop: blur(16px) saturate(165%);
+  --shadow: 0 10px 28px rgba(0, 8, 20, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.20);
+  --app-bg-image:
+    radial-gradient(ellipse at 24% 16%, rgba(56, 152, 240, 0.32) 0%, transparent 48%),
+    radial-gradient(ellipse at 82% 88%, rgba(42, 182, 224, 0.22) 0%, transparent 50%),
+    linear-gradient(160deg, #071422 0%, #0e2842 52%, #071626 100%);
+}
+[data-theme="win7"] .card { box-shadow: var(--shadow); }
+[data-theme="win7"] .btn-primary {
+  background: linear-gradient(180deg, #74c2ff 0%, #2a8ee3 49%, #146bb8 51%, #2686d8 100%);
+  border: 1px solid #0e4f8c; color: #ffffff;
+  text-shadow: 0 -1px 0 rgba(0, 20, 48, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+/* =====================================================================
+ * WINDOWS XP — LUNA (LIGHT BEIGE/BLUE & DARK MIDNIGHT LUNA)
+ * ===================================================================== */
+[data-theme="winxp"] {
+  --font: Tahoma, "Trebuchet MS", Verdana, sans-serif;
+  --radius: 6px; --radius-sm: 3px; --btn-radius: 4px;
+}
+[data-theme="winxp"][data-mode="light"] {
+  --bg: #ece9d8; --bg-elevated: #245edc; --surface: #ffffff; --surface-2: #f4f1e6; --surface-hover: #e1ecff;
+  --border: #7f9db9; --border-subtle: #d4d0c0; --text: #111111; --text-secondary: #3f3d36; --text-muted: #6e6c62;
+  --green: #3c9a2e; --green-soft: rgba(60, 154, 46, 0.14); --green-glow: rgba(60, 154, 46, 0.30);
+  --red: #cc0000; --red-soft: rgba(204, 0, 0, 0.12); --blue: #0054e3; --amber: #c97f00; --accent-fg: #ffffff;
+  --topbar-bg: linear-gradient(180deg, #0997ff 0%, #0053ee 14%, #0050ee 55%, #0046d5 90%, #00349d 100%);
+  --sidebar-bg: linear-gradient(180deg, #7ba2e7 0%, #6375d6 100%);
+  --card-bg: #ffffff; --shadow: 0 2px 6px rgba(0, 32, 96, 0.14);
+  --app-bg-image: none;
+}
+[data-theme="winxp"][data-mode="dark"] {
+  --bg: #151c29; --bg-elevated: #142b61; --surface: #1e2738; --surface-2: #27334a; --surface-hover: #324363;
+  --border: #3d5685; --border-subtle: #2b3b5a; --text: #f2f5ff; --text-secondary: #c2cde6; --text-muted: #8a99ba;
+  --green: #5cb846; --green-soft: rgba(92, 184, 70, 0.20); --green-glow: rgba(92, 184, 70, 0.34);
+  --red: #ff5c5c; --red-soft: rgba(255, 92, 92, 0.18); --blue: #4d8eff; --amber: #f5b942; --accent-fg: #0b1c08;
+  --topbar-bg: linear-gradient(180deg, #2b5cb8 0%, #143680 55%, #0d255c 100%);
+  --sidebar-bg: linear-gradient(180deg, #1b3878 0%, #102452 100%);
+  --card-bg: #1e2738; --shadow: 0 4px 12px rgba(0, 0, 0, 0.42);
+  --app-bg-image: none;
+}
+[data-theme="winxp"] .sidebar,
+[data-theme="winxp"] .sidebar .nav-item,
+[data-theme="winxp"] .sidebar .nav-tree-toggle,
+[data-theme="winxp"] .sidebar .nav-tree-child,
+[data-theme="winxp"] .sidebar .nav-section,
+[data-theme="winxp"] .sidebar .brand-name,
+[data-theme="winxp"] .sidebar .brand-sub,
+[data-theme="winxp"] .sidebar .privacy-note,
+[data-theme="winxp"] .topbar .page-title,
+[data-theme="winxp"] .topbar .page-subtitle {
+  color: #ffffff; text-shadow: 1px 1px 1px rgba(0, 18, 64, 0.65);
+}
+[data-theme="winxp"] .topbar .btn-ghost,
+[data-theme="winxp"] .topbar .icon-btn {
+  background: linear-gradient(180deg, #fffdf8 0%, #ece9d8 100%);
+  color: #111111; border: 1px solid #003c74; text-shadow: none;
+}
+[data-theme="winxp"][data-mode="dark"] .topbar .btn-ghost,
+[data-theme="winxp"][data-mode="dark"] .topbar .icon-btn {
+  background: linear-gradient(180deg, #2e4369 0%, #1c2c4a 100%);
+  color: #f2f5ff; border: 1px solid #5c82c2;
+}
+[data-theme="winxp"] .btn-primary {
+  background: linear-gradient(180deg, #5cc648 0%, #3d9a2e 48%, #2e7c21 100%);
+  border: 1px solid #1d5714; color: #ffffff;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+[data-theme="winxp"] .sidebar .nav-item.active {
+  background: rgba(255, 255, 255, 0.24); border: 1px solid rgba(255, 255, 255, 0.55);
+}
+[data-theme="winxp"] .card { border: 1px solid var(--border); }
+
+/* =====================================================================
+ * WINDOWS 98 — CLASSIC 3D BEVEL (LIGHT GRAY/TEAL & DARK CHARCOAL/TEAL)
+ * ===================================================================== */
+[data-theme="win98"] {
+  --font: "MS Sans Serif", Tahoma, Arial, sans-serif;
+  --radius: 0px; --radius-sm: 0px; --btn-radius: 0px;
+}
+[data-theme="win98"][data-mode="light"] {
+  --bg: #008080; --bg-elevated: #c0c0c0; --surface: #c0c0c0; --surface-2: #ffffff; --surface-hover: #dfdfdf;
+  --border: #808080; --border-subtle: #9a9a9a; --text: #000000; --text-secondary: #222222; --text-muted: #444444;
+  --green: #000080; --green-soft: rgba(0, 0, 128, 0.14); --green-glow: none;
+  --red: #aa0000; --red-soft: rgba(170, 0, 0, 0.14); --blue: #000080; --amber: #806000; --accent-fg: #ffffff;
+  --topbar-bg: linear-gradient(90deg, #000080 0%, #1084d0 100%);
+  --sidebar-bg: #c0c0c0; --card-bg: #c0c0c0; --shadow: none; --app-bg-image: none;
+}
+[data-theme="win98"][data-mode="dark"] {
+  --bg: #082929; --bg-elevated: #282a2e; --surface: #2d3035; --surface-2: #1a1c1f; --surface-hover: #383c42;
+  --border: #555961; --border-subtle: #3e4249; --text: #f0f2f0; --text-secondary: #c5c8cc; --text-muted: #8c9199;
+  --green: #20b2aa; --green-soft: rgba(32, 178, 170, 0.22); --green-glow: none;
+  --red: #ff6666; --red-soft: rgba(255, 102, 102, 0.20); --blue: #55b6ff; --amber: #ffd166; --accent-fg: #031f1e;
+  --topbar-bg: linear-gradient(90deg, #004e4e 0%, #008080 100%);
+  --sidebar-bg: #282a2e; --card-bg: #2d3035; --shadow: none; --app-bg-image: none;
+}
+[data-theme="win98"] .card,
+[data-theme="win98"] .modal,
+[data-theme="win98"] .btn,
+[data-theme="win98"] .icon-btn,
+[data-theme="win98"] .mode-btn {
+  border-radius: 0px !important;
+}
+[data-theme="win98"][data-mode="light"] .card,
+[data-theme="win98"][data-mode="light"] .modal,
+[data-theme="win98"][data-mode="light"] .sidebar {
+  border: 2px solid;
+  border-color: #ffffff #404040 #404040 #ffffff;
+  box-shadow: inset -1px -1px 0 #808080, inset 1px 1px 0 #dfdfdf;
+}
+[data-theme="win98"][data-mode="light"] .btn,
+[data-theme="win98"][data-mode="light"] .icon-btn {
+  background: #c0c0c0; color: #000000;
+  border: 2px solid; border-color: #ffffff #404040 #404040 #ffffff;
+  box-shadow: inset -1px -1px 0 #808080;
+}
+[data-theme="win98"][data-mode="light"] .btn-primary {
+  background: #000080; color: #ffffff;
+}
+[data-theme="win98"][data-mode="light"] input,
+[data-theme="win98"][data-mode="light"] select,
+[data-theme="win98"][data-mode="light"] textarea {
+  background: #ffffff; color: #000000; border-radius: 0px;
+  border: 2px solid; border-color: #404040 #ffffff #ffffff #404040;
+}
+[data-theme="win98"][data-mode="dark"] .card,
+[data-theme="win98"][data-mode="dark"] .modal,
+[data-theme="win98"][data-mode="dark"] .sidebar {
+  border: 2px solid;
+  border-color: #5a5f68 #101114 #101114 #5a5f68;
+  box-shadow: inset -1px -1px 0 #1b1d21, inset 1px 1px 0 #3f434a;
+}
+[data-theme="win98"][data-mode="dark"] .btn,
+[data-theme="win98"][data-mode="dark"] .icon-btn {
+  background: #33373d; color: #f0f2f0;
+  border: 2px solid; border-color: #5a5f68 #101114 #101114 #5a5f68;
+}
+[data-theme="win98"][data-mode="dark"] .btn-primary {
+  background: #008080; color: #ffffff;
+}
+[data-theme="win98"][data-mode="dark"] input,
+[data-theme="win98"][data-mode="dark"] select,
+[data-theme="win98"][data-mode="dark"] textarea {
+  background: #17191c; color: #f0f2f0; border-radius: 0px;
+  border: 2px solid; border-color: #101114 #5a5f68 #5a5f68 #101114;
+}
+[data-theme="win98"] .topbar .page-title,
+[data-theme="win98"] .topbar .page-subtitle { color: #ffffff; font-weight: 700; }
+[data-theme="win98"] .sidebar .nav-item.active {
+  background: var(--green); color: #ffffff;
+}
+[data-theme="win98"] .simple-hero h2,
+[data-theme="win98"] .simple-hero p,
+[data-theme="win98"] .simple-hero .muted { color: #f0ffff !important; }

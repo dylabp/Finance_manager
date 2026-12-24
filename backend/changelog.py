@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "6.7.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v6.7.0 — Per-Theme Light/Dark Modes & Windows 11/10/8/7/XP/98 Themes",
+        "highlights": [
+            "Rebuilt the Light/Dark system so every single theme has its own Light (☀) and Dark (☾) mode (stored via data-mode / theme_mode, keeping full backward compatibility with legacy 'light', 'apple', and 'apple_frosted_dark' settings).",
+            "Updated the Desktop topbar toggle button to flip the current theme between Light and Dark (with live icon & tooltip) instead of cycling unrelated themes, and added inline ☀/☾ mini-toggles directly on every Desktop theme card and Mobile theme chip (plus tapping an active theme flips its mode and Mobile's ⋯ menu includes a quick Light/Dark switch).",
+            "Added 6 authentic Windows Era themes — Windows 11 (Fluent/Mica), Windows 10 (Flat Modern), Windows 8 (Metro Tiles), Windows 7 (Aero Glass), Windows XP (Luna), and Windows 98 (Classic 3D Bevel) — plus Dark mode for Windows Vista Aero, each crafted with BOTH Light and Dark variants on Desktop and Mobile PWA.",
+            "Cleaned up stray '>>' typo in static/index.html title tag and added Light/Dark variants for all existing themes (Clean, Robinhood, Apple Frosted, Midnight, Nord, Catppuccin, Tokyo Night, Dracula, Gruvbox, Solarized, Forest Sage, Synthwave, Paper Sepia, Everforest, Rosé Pine, Ayu Mirage, Ocean Breeze, Espresso, Cyber Mint, Slate Indigo, Warm Sand).",
+            "Paired with Life_Ledger_Server v4.7.0 (bundles Mobile PWA v6.7.0).",
+        ],
+    },
+    {
         "version": "6.6.0",
         "date": "2026-12-23",
         "channel": "release",

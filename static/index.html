@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-mode="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LifeLedger v6.6.0</title>>>>
+  <title>LifeLedger v6.7.0</title>
   <meta name="theme-color" content="#0d1115" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=6.6.0" />
+  <link rel="stylesheet" href="/styles.css?v=6.7.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -23,7 +23,7 @@
           </svg>
         </div>
         <div>
-          <div class="brand-name">LifeLedger <span class="badge badge-green" style="font-size:9.5px;padding:1px 6px;vertical-align:middle">v6.6.0</span></div>
+          <div class="brand-name">LifeLedger <span class="badge badge-green" style="font-size:9.5px;padding:1px 6px;vertical-align:middle">v6.7.0</span></div>
           <div class="brand-sub">Personal Life Hub</div>
         </div>
       </div>
@@ -282,7 +282,7 @@
             <button class="mode-btn" data-mode="analyst">Analyst</button>
           </div>
           <button class="icon-btn" id="btn-open-themes" title="Themes & Layouts (v2.0)">🎨</button>
-          <button class="icon-btn" id="btn-theme" title="Cycle theme (Dark / Light / Robinhood / Frosted / Vista)">◐</button>
+          <button class="icon-btn" id="btn-theme" title="Toggle Light / Dark mode for current theme" aria-label="Toggle Light / Dark mode">☀</button>
           <button class="btn btn-ghost" id="btn-quick-import">⇪ Import</button>
           <button class="btn btn-primary" id="btn-quick-add">+ Add Entry</button>
         </div>
@@ -337,13 +337,13 @@
   <!-- Toasts -->
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="/device_key_store.js?v=6.6.0"></script>
-  <script src="/vault_crypto.js?v=6.6.0"></script>
-  <script src="/sync_crypto.js?v=6.6.0"></script>
-  <script src="/mail_crypto.js?v=6.6.0"></script>
-  <script src="/charts.js?v=6.6.0"></script>
-  <script src="/views.js?v=6.6.0"></script>
-  <script src="/app.js?v=6.6.0"></script>
+  <script src="/device_key_store.js?v=6.7.0"></script>
+  <script src="/vault_crypto.js?v=6.7.0"></script>
+  <script src="/sync_crypto.js?v=6.7.0"></script>
+  <script src="/mail_crypto.js?v=6.7.0"></script>
+  <script src="/charts.js?v=6.7.0"></script>
+  <script src="/views.js?v=6.7.0"></script>
+  <script src="/app.js?v=6.7.0"></script>
   <script>
     const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent)
       || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

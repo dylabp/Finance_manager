@@ -2227,7 +2227,11 @@ window.PulseViews = (function () {
       ${
         tab === "themes"
           ? (() => {
-            const curTheme = settings.theme || "dark";
+            const rawCurTheme = settings.theme || "dark";
+            const curTheme = rawCurTheme === "light" ? "dark" : rawCurTheme === "apple_frosted_dark" ? "apple_frosted" : rawCurTheme;
+            const curMode = settings.theme_mode === "light" || settings.theme_mode === "dark"
+              ? settings.theme_mode
+              : (rawCurTheme === "light" || rawCurTheme === "apple_frosted" || rawCurTheme === "vista" || rawCurTheme === "paper_sepia" || rawCurTheme === "ocean_breeze" || rawCurTheme === "win11" || rawCurTheme === "win7" || rawCurTheme === "winxp" || rawCurTheme === "win98") ? "light" : "dark";
             const advOpen = Boolean(state && state.themeAdvancedOpen);
             const curShape = settings.theme_btn_shape || "pill";
             const curRadius = settings.theme_card_radius || "14";
@@ -2235,6 +2239,41 @@ window.PulseViews = (function () {
             const curFont = settings.theme_font_family || "system";
             const curBorder = settings.theme_border_style || "subtle";
             const curDensity = settings.theme_density || "normal";
+            const renderThemeCard = (t) => {
+              const isAct = curTheme === t.id;
+              const pMode = curMode;
+              const pv = (pMode === "light" && t.lightPreview) ? t.lightPreview : (pMode === "dark" && t.darkPreview) ? t.darkPreview : t;
+              return `
+              <div role="button" tabindex="0" class="theme-card ${isAct ? "active" : ""}" data-select-theme="${t.id}" title="${isAct ? "Click to flip Light / Dark mode" : "Click to apply " + esc(t.name)}">
+                <div class="theme-preview" style="background:${pv.previewBg}">
+                  <div class="theme-preview-side" style="background:${pv.previewSide}"></div>
+                  <div class="theme-preview-main" style="background:${pv.previewCard};border:1px solid ${pMode === "light" ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.2)"}">
+                    <div style="height:6px;width:58%;border-radius:4px;background:${pv.previewText};opacity:0.82"></div>
+                    <div style="display:flex;gap:5px;align-items:center">
+                      <span style="height:10px;width:36%;border-radius:999px;background:${pv.accent || t.accent}"></span>
+                      <span style="height:10px;width:20%;border-radius:999px;background:${pv.danger || t.danger};opacity:0.88"></span>
+                    </div>
+                  </div>
+                </div>
+                <div class="theme-card-top">
+                  <strong style="font-size:13.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.name)}</strong>
+                  <div class="theme-mode-pills">
+                    <button type="button" class="theme-mode-pill ${isAct && curMode === "light" ? "active" : ""}" data-select-theme-mode="${t.id}:light" title="${esc(t.name)} — Light mode" aria-label="${esc(t.name)} Light mode">☀</button>
+                    <button type="button" class="theme-mode-pill ${isAct && curMode === "dark" ? "active" : ""}" data-select-theme-mode="${t.id}:dark" title="${esc(t.name)} — Dark mode" aria-label="${esc(t.name)} Dark mode">☾</button>
+                  </div>
+                </div>
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                  ${isAct ? `<span class="badge badge-green" style="font-size:9.5px">Active • ${curMode === "light" ? "Light" : "Dark"}</span>` : t.badge ? `<span class="badge badge-neutral" style="font-size:9.5px">${esc(t.badge)}</span>` : ""}
+                </div>
+                <div class="muted" style="font-size:11.5px;line-height:1.35">${esc(t.desc)}</div>
+                <div class="theme-swatch-row">
+                  <span class="theme-swatch" style="background:${pv.swatchBg || t.swatchBg}"></span>
+                  <span class="theme-swatch" style="background:${pv.accent || t.accent}"></span>
+                  <span class="theme-swatch" style="background:${pv.danger || t.danger}"></span>
+                  <span class="theme-swatch" style="background:${pv.previewCard}"></span>
+                </div>
+              </div>`;
+            };
             const colorRow = (key, label, fallback) => {
               const val = /^#[0-9a-fA-F]{6}$/.test(settings[key] || "") ? settings[key] : fallback;
               return `<div class="form-field">
@@ -2245,45 +2284,30 @@ window.PulseViews = (function () {
                 </div>
               </div>`;
             };
+            const winThemes = THEME_PRESETS.filter((t) => t.group === "windows");
+            const coreThemes = THEME_PRESETS.filter((t) => t.group !== "windows");
             return `
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
-              <div class="card-title">🎨 Themes Gallery <span class="badge badge-green">17 Themes</span></div>
-              <div class="card-subtitle">Pick a complete visual identity — changes apply live across cards, sidebars, topbars, buttons &amp; modals</div>
+              <div class="card-title">🎨 Themes Gallery <span class="badge badge-green">${THEME_PRESETS.length} Themes • Light &amp; Dark</span></div>
+              <div class="card-subtitle">Every theme has its own <strong>Light (☀)</strong> and <strong>Dark (☾)</strong> mode — click a card's toggle, click the active card again, or use the topbar ☀/☾ button.</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <div class="theme-gallery-mode-bar" role="group" aria-label="Theme polarity">
+                <button type="button" class="${curMode === "light" ? "active" : ""}" data-gallery-mode="light">☀ Light</button>
+                <button type="button" class="${curMode === "dark" ? "active" : ""}" data-gallery-mode="dark">☾ Dark</button>
+              </div>
               <button type="button" class="btn ${advOpen ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-toggle-theme-adv">${advOpen ? "Hide Advanced Builder" : "⚙ Advanced Theme Builder"}</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-theme">↺ Reset Defaults</button>
             </div>
           </div>
 
           <div class="theme-gallery">
-            ${THEME_PRESETS.map((t) => `
-              <button type="button" class="theme-card ${curTheme === t.id ? "active" : ""}" data-select-theme="${t.id}">
-                <div class="theme-preview" style="background:${t.previewBg}">
-                  <div class="theme-preview-side" style="background:${t.previewSide}"></div>
-                  <div class="theme-preview-main" style="background:${t.previewCard};border:1px solid rgba(255,255,255,0.2)">
-                    <div style="height:6px;width:58%;border-radius:4px;background:${t.previewText};opacity:0.82"></div>
-                    <div style="display:flex;gap:5px;align-items:center">
-                      <span style="height:10px;width:36%;border-radius:999px;background:${t.accent}"></span>
-                      <span style="height:10px;width:20%;border-radius:999px;background:${t.danger};opacity:0.88"></span>
-                    </div>
-                  </div>
-                </div>
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-                  <strong style="font-size:13.5px">${esc(t.name)}</strong>
-                  ${curTheme === t.id ? `<span class="badge badge-green" style="font-size:9.5px">Active</span>` : t.badge ? `<span class="badge badge-neutral" style="font-size:9.5px">${esc(t.badge)}</span>` : ""}
-                </div>
-                <div class="muted" style="font-size:11.5px;line-height:1.35">${esc(t.desc)}</div>
-                <div class="theme-swatch-row">
-                  <span class="theme-swatch" style="background:${t.swatchBg}"></span>
-                  <span class="theme-swatch" style="background:${t.accent}"></span>
-                  <span class="theme-swatch" style="background:${t.danger}"></span>
-                  <span class="theme-swatch" style="background:${t.previewCard}"></span>
-                </div>
-              </button>
-            `).join("")}
+            <div class="theme-section-label">Classic &amp; Modern Themes (Each supports Light &amp; Dark)</div>
+            ${coreThemes.map(renderThemeCard).join("")}
+            <div class="theme-section-label">Windows Eras (11 • 10 • 8 • 7 • Vista • XP • 98 — Light &amp; Dark)</div>
+            ${winThemes.map(renderThemeCard).join("")}
           </div>
         </div>
 
@@ -11612,139 +11636,190 @@ window.PulseViews = (function () {
    * ===================================================== */
   const THEME_PRESETS = [
     {
-      id: "robinhood", name: "Robinhood OLED", badge: "Popular",
-      desc: "Pure OLED black canvas, tight typography, electric green & crisp hairline cards.",
-      previewBg: "#000000", previewSide: "#080b09", previewCard: "#101412", previewText: "#f7faf8",
-      swatchBg: "#000000", accent: "#00c805", danger: "#ff5000",
-    },
-    {
-      id: "apple_frosted", name: "Apple Frosted", badge: "Glass",
-      desc: "Translucent iOS/macOS frosted glass over soft pastel mesh glow with Apple Blue.",
-      previewBg: "linear-gradient(135deg,#cde4ff,#e8d9ff,#c5f4e6)", previewSide: "rgba(255,255,255,0.62)", previewCard: "rgba(255,255,255,0.78)", previewText: "#141923",
-      swatchBg: "#e8eef7", accent: "#0071e3", danger: "#ff3b30",
-    },
-    {
-      id: "apple_frosted_dark", name: "Apple Frosted Dark", badge: "Glass",
-      desc: "Smoked dark twilight glass cards with specular rim light & vivid aurora glow.",
-      previewBg: "linear-gradient(135deg,#0f2648,#2b1745,#0e2d25)", previewSide: "rgba(20,25,38,0.62)", previewCard: "rgba(40,46,66,0.72)", previewText: "#f5f7ff",
-      swatchBg: "#0b0e18", accent: "#30d158", danger: "#ff453a",
-    },
-    {
-      id: "vista", name: "Windows Vista Aero", badge: "Retro",
-      desc: "Classic 2007 Frutiger Aero glass wallpaper, glossy blue orb buttons & Segoe UI.",
-      previewBg: "linear-gradient(155deg,#07304d,#1b7ea1,#35b39e,#0b3754)", previewSide: "rgba(18,74,112,0.72)", previewCard: "linear-gradient(180deg,#f0faff,#cbe7f7)", previewText: "#0b2234",
-      swatchBg: "#10557c", accent: "#1d8ee6", danger: "#cc2929",
-    },
-    {
-      id: "dark", name: "Clean Dark", badge: "Default",
-      desc: "Balanced dark charcoal workspace built for everyday clarity & long sessions.",
+      id: "dark", name: "Clean", badge: "Default", defaultMode: "dark",
+      desc: "Balanced neutral workspace built for everyday clarity in Light & Dark modes.",
       previewBg: "#0b0f14", previewSide: "#0d1012", previewCard: "#181d22", previewText: "#f5f7f8",
       swatchBg: "#0d1012", accent: "#00c805", danger: "#ff5000",
+      lightPreview: { previewBg: "#f2f5f8", previewSide: "#ffffff", previewCard: "#ffffff", previewText: "#0f1419", swatchBg: "#f6f8fa", accent: "#00a804", danger: "#e04400" },
     },
     {
-      id: "light", name: "Clean Light", badge: "Classic",
-      desc: "Bright, high-contrast neutral workspace tailored for daytime clarity.",
-      previewBg: "#f2f5f8", previewSide: "#ffffff", previewCard: "#ffffff", previewText: "#0f1419",
-      swatchBg: "#f6f8fa", accent: "#00a804", danger: "#e04400",
+      id: "robinhood", name: "Robinhood", badge: "Popular", defaultMode: "dark",
+      desc: "Crisp OLED black (or pure white Light) with tight typography & electric green.",
+      previewBg: "#000000", previewSide: "#080b09", previewCard: "#101412", previewText: "#f7faf8",
+      swatchBg: "#000000", accent: "#00c805", danger: "#ff5000",
+      lightPreview: { previewBg: "#f8faf9", previewSide: "#ffffff", previewCard: "#ffffff", previewText: "#06100a", swatchBg: "#ffffff", accent: "#00a804", danger: "#e04600" },
     },
     {
-      id: "midnight", name: "Midnight Slate", badge: "",
-      desc: "Deep sapphire slate paired with sky-blue highlights & soft coral alerts.",
+      id: "apple_frosted", name: "Apple Frosted", badge: "Glass", defaultMode: "light",
+      desc: "Translucent iOS/macOS frosted glass over pastel light or smoked aurora dark mesh.",
+      previewBg: "linear-gradient(135deg,#0f2648,#2b1745,#0e2d25)", previewSide: "rgba(20,25,38,0.62)", previewCard: "rgba(40,46,66,0.72)", previewText: "#f5f7ff",
+      swatchBg: "#0b0e18", accent: "#30d158", danger: "#ff453a",
+      lightPreview: { previewBg: "linear-gradient(135deg,#cde4ff,#e8d9ff,#c5f4e6)", previewSide: "rgba(255,255,255,0.62)", previewCard: "rgba(255,255,255,0.78)", previewText: "#141923", swatchBg: "#e8eef7", accent: "#0071e3", danger: "#ff3b30" },
+    },
+    {
+      id: "midnight", name: "Midnight Slate", badge: "", defaultMode: "dark",
+      desc: "Deep sapphire slate (or airy sky-white Light) with sky-blue highlights.",
       previewBg: "#080d1a", previewSide: "#0e1629", previewCard: "#16233f", previewText: "#eef3ff",
       swatchBg: "#080d1a", accent: "#38bdf8", danger: "#fb7185",
+      lightPreview: { previewBg: "#eef3fb", previewSide: "#f8faff", previewCard: "#ffffff", previewText: "#0c1a33", swatchBg: "#eef3fb", accent: "#0284c7", danger: "#e11d48" },
     },
     {
-      id: "nord", name: "Nord Calm", badge: "",
-      desc: "Muted Arctic palette with frost-blue accents & low eye-strain contrast.",
+      id: "nord", name: "Nord Calm", badge: "", defaultMode: "dark",
+      desc: "Arctic palette with frost-blue accents — available in Snow Storm Light & Polar Night Dark.",
       previewBg: "#242933", previewSide: "#2e3440", previewCard: "#3b4252", previewText: "#eceff4",
       swatchBg: "#2e3440", accent: "#88c0d0", danger: "#bf616a",
+      lightPreview: { previewBg: "#e5e9f0", previewSide: "#eceff4", previewCard: "#ffffff", previewText: "#2e3440", swatchBg: "#eceff4", accent: "#5e81ac", danger: "#bf616a" },
     },
     {
-      id: "catppuccin", name: "Catppuccin Mocha", badge: "Popular",
-      desc: "Cozy pastel dark palette with lavender highlights, mint gains & soft rose losses.",
+      id: "catppuccin", name: "Catppuccin", badge: "Popular", defaultMode: "dark",
+      desc: "Cozy Mocha Dark & Latte Light pastel palette with mint gains & soft rose losses.",
       previewBg: "#1e1e2e", previewSide: "#181825", previewCard: "#252538", previewText: "#cdd6f4",
       swatchBg: "#1e1e2e", accent: "#a6e3a1", danger: "#f38ba8",
+      lightPreview: { previewBg: "#eff1f5", previewSide: "#e6e9ef", previewCard: "#ffffff", previewText: "#4c4f69", swatchBg: "#eff1f5", accent: "#40a02b", danger: "#d20f39" },
     },
     {
-      id: "tokyo_night", name: "Tokyo Night", badge: "New",
-      desc: "Crisp Japanese neon-night indigo with electric blue accents & coral warnings.",
+      id: "tokyo_night", name: "Tokyo Night", badge: "", defaultMode: "dark",
+      desc: "Japanese neon-night indigo & bright Day light edition with electric blue accents.",
       previewBg: "#1a1b26", previewSide: "#16161e", previewCard: "#212333", previewText: "#c0caf5",
       swatchBg: "#1a1b26", accent: "#7aa2f7", danger: "#f7768e",
+      lightPreview: { previewBg: "#e1e2e7", previewSide: "#e9e9ed", previewCard: "#f5f5f7", previewText: "#343b58", swatchBg: "#e1e2e7", accent: "#2e7de9", danger: "#f52a65" },
     },
     {
-      id: "dracula", name: "Dracula", badge: "New",
-      desc: "Iconic high-contrast slate with neon mint, purple highlights & vivid crimson.",
+      id: "dracula", name: "Dracula", badge: "", defaultMode: "dark",
+      desc: "High-contrast slate with neon mint & purple (plus clean lavender Light edition).",
       previewBg: "#21222c", previewSide: "#191a21", previewCard: "#282a36", previewText: "#f8f8f2",
       swatchBg: "#282a36", accent: "#50fa7b", danger: "#ff5555",
+      lightPreview: { previewBg: "#f5f4f8", previewSide: "#eceaf3", previewCard: "#ffffff", previewText: "#282a36", swatchBg: "#f5f4f8", accent: "#1ea84f", danger: "#d93838" },
     },
     {
-      id: "gruvbox", name: "Gruvbox Warm", badge: "Retro",
-      desc: "Earthy retro espresso palette with warm olive green & terracotta accents.",
+      id: "gruvbox", name: "Gruvbox Warm", badge: "Retro", defaultMode: "dark",
+      desc: "Earthy retro espresso Dark & creamy parchment Light with olive green accents.",
       previewBg: "#1d2021", previewSide: "#17191a", previewCard: "#282828", previewText: "#ebdbb2",
       swatchBg: "#282828", accent: "#b8bb26", danger: "#fb4934",
+      lightPreview: { previewBg: "#fbf1c7", previewSide: "#f2e5bc", previewCard: "#fff9e3", previewText: "#3c3836", swatchBg: "#fbf1c7", accent: "#79740e", danger: "#cc241d" },
     },
     {
-      id: "solarized_dark", name: "Solarized Dark", badge: "New",
-      desc: "Balanced precision teal-slate engineered for minimal long-session glare.",
+      id: "solarized_dark", name: "Solarized", badge: "", defaultMode: "dark",
+      desc: "Precision teal-slate Dark & warm Solarized Cream Light for low-glare reading.",
       previewBg: "#002b36", previewSide: "#00222b", previewCard: "#073642", previewText: "#eee8d5",
       swatchBg: "#002b36", accent: "#2aa198", danger: "#dc322f",
+      lightPreview: { previewBg: "#fdf6e3", previewSide: "#eee8d5", previewCard: "#fffaf0", previewText: "#073642", swatchBg: "#fdf6e3", accent: "#2aa198", danger: "#dc322f" },
     },
     {
-      id: "forest_sage", name: "Forest Sage", badge: "New",
-      desc: "Deep evergreen woodland canvas paired with vibrant emerald & soft rose.",
+      id: "forest_sage", name: "Forest Sage", badge: "", defaultMode: "dark",
+      desc: "Deep evergreen woodland Dark & airy mint-sage Light with emerald highlights.",
       previewBg: "#0b1410", previewSide: "#08100c", previewCard: "#122019", previewText: "#e9f5ee",
       swatchBg: "#0b1410", accent: "#4ade80", danger: "#fb7185",
+      lightPreview: { previewBg: "#eef6f0", previewSide: "#e3efe6", previewCard: "#fbfffc", previewText: "#102619", swatchBg: "#eef6f0", accent: "#16a34a", danger: "#e11d48" },
     },
     {
-      id: "sunset_synth", name: "Synthwave Sunset", badge: "Vibrant",
-      desc: "Midnight violet aesthetic lit with neon magenta, sky cyan & golden amber.",
+      id: "sunset_synth", name: "Synthwave Sunset", badge: "Vibrant", defaultMode: "dark",
+      desc: "Midnight violet neon Dark & pastel magenta-rose Light with electric pink accents.",
       previewBg: "linear-gradient(135deg,#120b1f,#2b1055)", previewSide: "#0d0717", previewCard: "#1d1230", previewText: "#fdf2f8",
       swatchBg: "#120b1f", accent: "#f472b6", danger: "#fb7185",
+      lightPreview: { previewBg: "#fdf2fa", previewSide: "#f8e4f5", previewCard: "#ffffff", previewText: "#2a0d36", swatchBg: "#fdf2fa", accent: "#db2777", danger: "#e11d48" },
     },
     {
-      id: "paper_sepia", name: "Paper Sepia", badge: "Light",
-      desc: "Warm cream notebook paper with forest ink & terracotta accents — easy on the eyes.",
-      previewBg: "#f4ede0", previewSide: "#fbf6ec", previewCard: "#fffaf0", previewText: "#2e2418",
-      swatchBg: "#f4ede0", accent: "#2d6a4f", danger: "#b53d2a",
+      id: "paper_sepia", name: "Paper Sepia", badge: "", defaultMode: "light",
+      desc: "Warm cream notebook paper Light & cozy sepia leather Dark.",
+      previewBg: "#1e1913", previewSide: "#251f17", previewCard: "#2c241b", previewText: "#f3eadc",
+      swatchBg: "#1e1913", accent: "#58b384", danger: "#e57a65",
+      lightPreview: { previewBg: "#f4ede0", previewSide: "#fbf6ec", previewCard: "#fffaf0", previewText: "#2e2418", swatchBg: "#f4ede0", accent: "#2d6a4f", danger: "#b53d2a" },
     },
     {
-      id: "everforest", name: "Everforest Deep", badge: "New",
-      desc: "Warm earthy woodland slate with soft sage green & muted terracotta highlights.",
+      id: "everforest", name: "Everforest", badge: "", defaultMode: "dark",
+      desc: "Earthy woodland slate Dark & sunlit moss parchment Light.",
       previewBg: "#232a2e", previewSide: "#283035", previewCard: "#2d353b", previewText: "#d3c6aa",
       swatchBg: "#232a2e", accent: "#a7c080", danger: "#e67e80",
+      lightPreview: { previewBg: "#f4f0e4", previewSide: "#ebe5d5", previewCard: "#fdfaf2", previewText: "#2f3832", swatchBg: "#f4f0e4", accent: "#6b8e23", danger: "#d45b5e" },
     },
     {
-      id: "rose_pine", name: "Rosé Pine", badge: "New",
-      desc: "Velvet dusk plum with calm seafoam cyan, muted iris & rose accents.",
+      id: "rose_pine", name: "Rosé Pine", badge: "", defaultMode: "dark",
+      desc: "Velvet dusk plum Dark & Dawn cream Light with calm seafoam & rose accents.",
       previewBg: "#191724", previewSide: "#1c1929", previewCard: "#1f1d2e", previewText: "#e0def4",
       swatchBg: "#191724", accent: "#9ccfd8", danger: "#eb6f92",
+      lightPreview: { previewBg: "#faf4ed", previewSide: "#f2e9e1", previewCard: "#fffaf3", previewText: "#575279", swatchBg: "#faf4ed", accent: "#286983", danger: "#b4637a" },
     },
     {
-      id: "ayu_mirage", name: "Ayu Mirage", badge: "New",
-      desc: "Balanced cool blue-slate paired with crisp honey-gold highlights.",
+      id: "ayu_mirage", name: "Ayu Mirage", badge: "", defaultMode: "dark",
+      desc: "Cool blue-slate Dark & crisp white Light paired with honey-gold highlights.",
       previewBg: "#1f2430", previewSide: "#212734", previewCard: "#242936", previewText: "#cccac2",
       swatchBg: "#1f2430", accent: "#ffcc66", danger: "#f28779",
+      lightPreview: { previewBg: "#f8f9fa", previewSide: "#f0f2f5", previewCard: "#ffffff", previewText: "#27303f", swatchBg: "#f8f9fa", accent: "#d97706", danger: "#e05245" },
     },
     {
-      id: "ocean_breeze", name: "Ocean Breeze", badge: "Light",
-      desc: "Bright airy coastal white & sea-glass blue — super crisp daytime readability.",
-      previewBg: "#f0f7fb", previewSide: "#f7fbfe", previewCard: "#ffffff", previewText: "#0f293d",
-      swatchBg: "#f0f7fb", accent: "#0284c7", danger: "#e11d48",
+      id: "ocean_breeze", name: "Ocean Breeze", badge: "", defaultMode: "light",
+      desc: "Airy coastal white Light & deep abyssal ocean Dark with sky-blue highlights.",
+      previewBg: "#081824", previewSide: "#0d2232", previewCard: "#122c40", previewText: "#e6f4fc",
+      swatchBg: "#081824", accent: "#38bdf8", danger: "#fb7185",
+      lightPreview: { previewBg: "#f0f7fb", previewSide: "#f7fbfe", previewCard: "#ffffff", previewText: "#0f293d", swatchBg: "#f0f7fb", accent: "#0284c7", danger: "#e11d48" },
     },
     {
-      id: "espresso", name: "Espresso Warm", badge: "New",
-      desc: "Cozy roasted-coffee dark palette accented with warm caramel & sage.",
+      id: "espresso", name: "Espresso Warm", badge: "", defaultMode: "dark",
+      desc: "Roasted coffee Dark & steamed oat-latte Light with warm caramel accents.",
       previewBg: "#1a1410", previewSide: "#201813", previewCard: "#241c16", previewText: "#f3e8dc",
       swatchBg: "#1a1410", accent: "#d4a373", danger: "#e07a5f",
+      lightPreview: { previewBg: "#f5efe8", previewSide: "#ece3d8", previewCard: "#fcf8f3", previewText: "#2b1e16", swatchBg: "#f5efe8", accent: "#9c6644", danger: "#c24c36" },
     },
     {
-      id: "cyber_mint", name: "Cyberpunk Mint", badge: "Vibrant",
-      desc: "Deep indigo-black canvas lit with electric mint, cyan & magenta.",
+      id: "cyber_mint", name: "Cyberpunk Mint", badge: "Vibrant", defaultMode: "dark",
+      desc: "Deep indigo-black Dark & crisp mint-ice Light lit with electric cyan & magenta.",
       previewBg: "#080b12", previewSide: "#0c101b", previewCard: "#0f1522", previewText: "#e6fff9",
       swatchBg: "#080b12", accent: "#00f5d4", danger: "#ff3864",
+      lightPreview: { previewBg: "#ecfbf8", previewSide: "#def7f2", previewCard: "#ffffff", previewText: "#062624", swatchBg: "#ecfbf8", accent: "#009c88", danger: "#e11d48" },
+    },
+    /* --- Windows Era Themes (each with authentic Light & Dark modes) --- */
+    {
+      id: "win11", group: "windows", name: "Windows 11", badge: "New", defaultMode: "light",
+      desc: "Fluent Mica translucency, soft rounded corners & signature #0067C0 / #60CDFF accents.",
+      previewBg: "linear-gradient(135deg,#1b2434,#202020)", previewSide: "rgba(30,34,42,0.85)", previewCard: "rgba(43,43,43,0.92)", previewText: "#ffffff",
+      swatchBg: "#202020", accent: "#60cdff", danger: "#ff99a4",
+      lightPreview: { previewBg: "linear-gradient(135deg,#dde8f8,#f3f3f3)", previewSide: "#edf1f7", previewCard: "#ffffff", previewText: "#1b1b1b", swatchBg: "#f3f3f3", accent: "#0067c0", danger: "#c42b1c" },
     },
     {
-      id: "custom", name: "Custom Palette", badge: "Builder",
+      id: "win10", group: "windows", name: "Windows 10", badge: "New", defaultMode: "dark",
+      desc: "Sharp modern Fluent flat design with 2px corners, crisp borders & classic #0078D4 blue.",
+      previewBg: "#111111", previewSide: "#191919", previewCard: "#1f1f1f", previewText: "#ffffff",
+      swatchBg: "#111111", accent: "#0078d4", danger: "#e81123",
+      lightPreview: { previewBg: "#f2f2f2", previewSide: "#e6e6e6", previewCard: "#ffffff", previewText: "#111111", swatchBg: "#f2f2f2", accent: "#0078d4", danger: "#e81123" },
+    },
+    {
+      id: "win8", group: "windows", name: "Windows 8", badge: "New", defaultMode: "dark",
+      desc: "Bold flat Metro tiles with 0px corners, vibrant teal/cyan accents & vivid Start screen.",
+      previewBg: "linear-gradient(135deg,#180052,#2d004d,#004e8c)", previewSide: "#11003a", previewCard: "#252525", previewText: "#ffffff",
+      swatchBg: "#180052", accent: "#00aba9", danger: "#e51400",
+      lightPreview: { previewBg: "#f4f4f4", previewSide: "#0072c6", previewCard: "#ffffff", previewText: "#1b1b1b", swatchBg: "#f4f4f4", accent: "#00aba9", danger: "#e51400" },
+    },
+    {
+      id: "win7", group: "windows", name: "Windows 7 Aero", badge: "New", defaultMode: "light",
+      desc: "Glossy Aero glass panels, Harmony sky-blue wallpaper & midnight smoked-glass Dark mode.",
+      previewBg: "linear-gradient(160deg,#071422,#0e2842,#071626)", previewSide: "rgba(16,46,76,0.9)", previewCard: "rgba(24,54,84,0.88)", previewText: "#eaf4ff",
+      swatchBg: "#0b1c2e", accent: "#4da6ff", danger: "#ff6b6b",
+      lightPreview: { previewBg: "linear-gradient(160deg,#b8ddf7,#6cb4ec,#c8e6fb)", previewSide: "rgba(212,236,255,0.88)", previewCard: "#f7fbff", previewText: "#0f2438", swatchBg: "#d9eaf7", accent: "#1f77c5", danger: "#cc2b2b" },
+    },
+    {
+      id: "vista", group: "windows", name: "Windows Vista Aero", badge: "Retro", defaultMode: "light",
+      desc: "Classic 2007 Frutiger Aero glass wallpaper, glossy blue orb buttons & Segoe UI.",
+      previewBg: "linear-gradient(160deg,#04121f,#09263c,#051624)", previewSide: "rgba(10,38,60,0.92)", previewCard: "rgba(18,48,72,0.88)", previewText: "#e8f6ff",
+      swatchBg: "#051624", accent: "#38b6ff", danger: "#ff6b6b",
+      lightPreview: { previewBg: "linear-gradient(155deg,#07304d,#1b7ea1,#35b39e)", previewSide: "rgba(18,74,112,0.78)", previewCard: "linear-gradient(180deg,#f0faff,#cbe7f7)", previewText: "#0b2234", swatchBg: "#10557c", accent: "#1d8ee6", danger: "#cc2929" },
+    },
+    {
+      id: "winxp", group: "windows", name: "Windows XP Luna", badge: "New", defaultMode: "light",
+      desc: "Iconic royal-blue Luna bars, warm beige desktop, olive Start-green buttons & dark Luna mode.",
+      previewBg: "#151c29", previewSide: "#1b3878", previewCard: "#1e2738", previewText: "#f2f5ff",
+      swatchBg: "#142b61", accent: "#5cb846", danger: "#ff5c5c",
+      lightPreview: { previewBg: "#ece9d8", previewSide: "#6375d6", previewCard: "#ffffff", previewText: "#111111", swatchBg: "#ece9d8", accent: "#3c9a2e", danger: "#cc0000" },
+    },
+    {
+      id: "win98", group: "windows", name: "Windows 98 Classic", badge: "New", defaultMode: "light",
+      desc: "Authentic 3D beveled borders, teal desktop, classic gray chrome & retro dark CRT edition.",
+      previewBg: "#082929", previewSide: "#282a2e", previewCard: "#2d3035", previewText: "#f0f2f0",
+      swatchBg: "#082929", accent: "#20b2aa", danger: "#ff6666",
+      lightPreview: { previewBg: "#008080", previewSide: "#c0c0c0", previewCard: "#c0c0c0", previewText: "#000000", swatchBg: "#c0c0c0", accent: "#000080", danger: "#aa0000" },
+    },
+    {
+      id: "custom", name: "Custom Palette", badge: "Builder", defaultMode: "dark",
       desc: "Your personalized hex colors from the Advanced Theme Builder below.",
       previewBg: "linear-gradient(135deg,#0b0f14,#1a222d)", previewSide: "rgba(255,255,255,0.08)", previewCard: "var(--surface)", previewText: "var(--text)",
       swatchBg: "var(--bg)", accent: "var(--green)", danger: "var(--red)",
