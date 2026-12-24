@@ -638,3 +638,119 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
     finally:
         if own:
             c.close()
+
+
+def export_plaid_bundle(conn: sqlite3.Connection) -> dict[str, Any]:
+    """Export Plaid keys & bank enrollments strictly for client-side E2EE snapshot sync."""
+    cfg = get_plaid_config()
+    enrs_out: list[dict[str, Any]] = []
+    for er in conn.execute(
+        "SELECT id, institution_name, access_token, item_id, status FROM plaid_enrollments ORDER BY id ASC"
+    ).fetchall():
+        accs_out = []
+        for ar in conn.execute(
+            "SELECT plaid_account_id, local_account_id, name, type, subtype, last_four, sync_enabled FROM plaid_accounts WHERE enrollment_id = ? ORDER BY id ASC",
+            (int(er["id"]),),
+        ).fetchall():
+            accs_out.append({
+                "id": str(ar["plaid_account_id"] or ""),
+                "local_account_id": str(ar["local_account_id"]) if ar["local_account_id"] is not None else "",
+                "name": str(ar["name"] or ""),
+                "type": str(ar["type"] or ""),
+                "subtype": str(ar["subtype"] or ""),
+                "last_four": str(ar["last_four"] or ""),
+                "sync_enabled": bool(ar["sync_enabled"]),
+            })
+        enrs_out.append({
+            "item_id": str(er["item_id"] or ""),
+            "institution_name": str(er["institution_name"] or "Connected Bank"),
+            "access_token": str(er["access_token"] or ""),
+            "status": str(er["status"] or "active"),
+            "accounts": accs_out,
+        })
+    return {
+        "v": 1,
+        "updated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "client_id": str(cfg.get("direct_client_id") or ""),
+        "secret": str(cfg.get("direct_secret") or ""),
+        "env": str(cfg.get("direct_env") or "production"),
+        "enrollments": enrs_out,
+    }
+
+
+def import_plaid_bundle(conn: sqlite3.Connection, bundle: dict[str, Any]) -> dict[str, Any]:
+    """Merge decrypted E2EE Plaid keys & bank enrollments into local SQLite & plaid_local.json."""
+    if not isinstance(bundle, dict):
+        return {"ok": False, "imported_enrollments": 0, "updated_keys": False}
+    updated_keys = False
+    cid = str(bundle.get("client_id") or "").strip()
+    sec = str(bundle.get("secret") or "").strip()
+    env = str(bundle.get("env") or "production").strip()
+    if cid or sec:
+        cur_cfg = get_plaid_config()
+        patch: dict[str, Any] = {}
+        if cid and not cur_cfg.get("direct_client_id"):
+            patch["direct_client_id"] = cid
+        if sec and not cur_cfg.get("direct_secret"):
+            patch["direct_secret"] = sec
+        if env in PLAID_HOSTS and not cur_cfg.get("direct_client_id"):
+            patch["direct_env"] = env
+        if patch:
+            update_plaid_config(patch)
+            updated_keys = True
+    imported_enrs = 0
+    imported_accs = 0
+    enrs = bundle.get("enrollments") or []
+    for e in enrs:
+        if not isinstance(e, dict):
+            continue
+        tok = str(e.get("access_token") or "").strip()
+        if not tok:
+            continue
+        item_id = str(e.get("item_id") or "").strip()
+        inst = str(e.get("institution_name") or "Connected Bank").strip()[:120]
+        row = conn.execute(
+            "SELECT id FROM plaid_enrollments WHERE access_token = ? OR (item_id != '' AND item_id = ?) LIMIT 1",
+            (tok, item_id),
+        ).fetchone()
+        if row:
+            eid = int(row["id"])
+        else:
+            cur = conn.execute(
+                "INSERT INTO plaid_enrollments (institution_name, access_token, item_id, status) VALUES (?, ?, ?, ?)",
+                (inst, tok, item_id, str(e.get("status") or "active")),
+            )
+            eid = int(cur.lastrowid)
+            imported_enrs += 1
+        for a in e.get("accounts") or []:
+            if not isinstance(a, dict):
+                continue
+            pid = str(a.get("id") or a.get("plaid_account_id") or "").strip()
+            if not pid:
+                continue
+            exists = conn.execute("SELECT id FROM plaid_accounts WHERE plaid_account_id = ? LIMIT 1", (pid,)).fetchone()
+            if exists:
+                continue
+            lid_raw = a.get("local_account_id")
+            lid = int(lid_raw) if str(lid_raw or "").isdigit() else None
+            if lid is not None:
+                lrow = conn.execute("SELECT id FROM accounts WHERE id = ?", (lid,)).fetchone()
+                if not lrow:
+                    lid = None
+            conn.execute(
+                """INSERT INTO plaid_accounts (
+                    enrollment_id, plaid_account_id, local_account_id, name, type, subtype, last_four, sync_enabled
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    eid, pid, lid,
+                    str(a.get("name") or "Account")[:120],
+                    str(a.get("type") or "")[:40],
+                    str(a.get("subtype") or "")[:40],
+                    str(a.get("last_four") or "")[:8],
+                    1 if a.get("sync_enabled", True) else 0,
+                ),
+            )
+            imported_accs += 1
+    conn.commit()
+    return {"ok": True, "updated_keys": updated_keys, "imported_enrollments": imported_enrs, "imported_accounts": imported_accs}
+

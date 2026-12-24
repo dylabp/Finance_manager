@@ -3036,6 +3036,13 @@ window.PulseViews = (function () {
                     <label>Proxy Server URL (leave blank to reuse your Online Account Sync Server)</label>
                     <input type="text" name="proxy_server_url" value="${esc(pc.proxy_server_url || "")}" placeholder="${esc(pc.resolved_proxy_url || "https://sync.yourdomain.com")}" />
                   </div>
+                  <div class="form-field full" style="background:rgba(59,130,246,0.06);border:1px solid rgba(59,130,246,0.3);border-radius:10px;padding:9px 11px;gap:5px">
+                    <label class="checkbox-row" style="font-size:12px">
+                      <input type="checkbox" id="chk-plaid-sync-e2ee" ${(state.meta && state.meta.settings && state.meta.settings.plaid_sync_keys_e2ee === "true") ? "checked" : ""} />
+                      <span><strong>Sync Plaid keys &amp; connected banks across Desktop &amp; Mobile via E2EE (OFF by default)</strong></span>
+                    </label>
+                    <div class="muted" style="font-size:11px;line-height:1.4">When enabled, your Plaid <code>client_id</code>, <code>secret</code>, and bank <code>access_token</code>s are encrypted client-side (AES-256-GCM) inside your sync snapshot so adding a bank on one device syncs it to the other. The server never sees plaintext. <strong>Risk:</strong> anyone who unlocks your E2EE vault can access these Plaid credentials &amp; bank read tokens.</div>
+                  </div>
                   <div class="form-field full" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
                     <button type="submit" class="btn btn-primary btn-sm">Save Plaid Settings</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-test">Test Connection</button>
@@ -5452,7 +5459,8 @@ window.PulseViews = (function () {
                   <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="email_notif_enabled" ${settings.email_notif_enabled === "true" ? "checked" : ""} /> Desktop alert on new unread (subject-free for privacy)</label>
                   <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="email_warn_no_subject" ${settings.email_warn_no_subject !== "false" ? "checked" : ""} /> Warn before sending without a subject</label>
                   <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="email_shortcuts_enabled" ${settings.email_shortcuts_enabled !== "false" ? "checked" : ""} /> Enable Mail keyboard shortcuts</label>
-                  <label class="checkbox-row" style="font-size:12px;border-top:1px solid var(--border-subtle);padding-top:7px"><input type="checkbox" name="mail_local_store" ${settings.mail_local_store === "true" ? "checked" : ""} /> <span><strong>Locally store &amp; cache synced emails in SQLite (OFF by default)</strong> — keeps a local copy for offline browsing/search. Excluded from cloud sync unless you export a backup.</span></label>
+                  <label class="checkbox-row" style="font-size:12px;border-top:1px solid var(--border-subtle);padding-top:7px"><input type="checkbox" name="mail_local_store" ${settings.mail_local_store === "true" ? "checked" : ""} /> <span><strong>Locally store &amp; cache synced emails in SQLite (OFF by default)</strong> — shows cached headers &amp; bodies instantly to reduce delay. Excluded from E2EE cloud sync.</span></label>
+                  <div class="vault-security-banner warn" style="margin:2px 0 0;padding:8px 10px;font-size:11.5px;line-height:1.4"><span>⚠</span><div><strong>Local Mail Storage Risks:</strong> Cached emails are stored as unencrypted text inside <code>data/pulse_finance.db</code> (and included in local SQLite backups). Anyone with access to this computer's files can read them, and large mailboxes increase disk usage. Turn OFF or click <strong>Clear Local Mail DB</strong> anytime.</div></div>
                 </div>
               </div>
             </div>
@@ -6676,8 +6684,8 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "6.15.2",
-                  serverVersion: "4.15.2",
+                  appVersion: diag.app_version || "6.16.0",
+                  serverVersion: "4.16.0",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
                   search: (state && state.aboutSearch) || "",

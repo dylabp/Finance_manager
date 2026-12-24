@@ -154,6 +154,8 @@ from .plaid_sync import (
     exchange_and_create_enrollment as plaid_exchange_enrollment,
     get_public_plaid_status,
     list_plaid_enrollments,
+    export_plaid_bundle,
+    import_plaid_bundle,
     sync_all_plaid,
     test_plaid_connection,
     update_plaid_account,
@@ -752,6 +754,20 @@ class PulseHandler(BaseHTTPRequestHandler):
                     })
                     return
 
+                if path == "/api/email/cache/message":
+                    acc_f = _to_int(qs.get("account_id", [""])[0])
+                    fld_f = str(qs.get("folder", ["INBOX"])[0] or "INBOX")
+                    uid_f = str(qs.get("uid", [""])[0] or "")
+                    row = conn.execute(
+                        "SELECT * FROM mail_cache WHERE account_id = ? AND folder = ? AND uid = ? LIMIT 1",
+                        (acc_f, fld_f, uid_f),
+                    ).fetchone()
+                    if not row:
+                        self._send_json({"found": False})
+                        return
+                    self._send_json({"found": True, "message": dict(row)})
+                    return
+
                 if path == "/api/email/cache/messages":
                     acc_f = _to_int(qs.get("account_id", [""])[0])
                     q_f = (qs.get("q", [""])[0] or "").strip().lower()
@@ -1327,6 +1343,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
                 if path == "/api/plaid/enrollments":
                     self._send_json({"enrollments": list_plaid_enrollments(conn)})
+                    return
+                if path == "/api/plaid/export-bundle":
+                    st_cfg = get_settings(conn)
+                    if str(st_cfg.get("plaid_sync_keys_e2ee") or "false").lower() != "true":
+                        self._send_json({"enabled": False, "bundle": None})
+                        return
+                    self._send_json({"enabled": True, "bundle": export_plaid_bundle(conn)})
                     return
                 if path == "/api/teller/config":
                     self._send_json(get_public_teller_status(conn))
@@ -2885,6 +2908,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                     except PlaidError as pe:
                         self._send_json({"ok": False, "error": str(pe)}, pe.status or 400)
                     return
+                if path == "/api/plaid/import-bundle":
+                    st_cfg = get_settings(conn)
+                    if str(st_cfg.get("plaid_sync_keys_e2ee") or "false").lower() != "true":
+                        self._send_json({"ok": False, "skipped": True, "reason": "plaid_sync_keys_e2ee is disabled"})
+                        return
+                    res = import_plaid_bundle(conn, body.get("bundle") or body)
+                    self._send_json(res)
+                    return
+
                 if path == "/api/plaid/enrollments":
                     try:
                         res = plaid_exchange_enrollment(

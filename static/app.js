@@ -14862,6 +14862,50 @@
     };
   }
 
+  function _setSnapSetting(snap, key, value) {
+    if (!snap || !snap.tables) return;
+    if (!Array.isArray(snap.tables.settings)) snap.tables.settings = [];
+    const arr = snap.tables.settings;
+    const idx = arr.findIndex((r) => r && r.key === key);
+    if (value === null || value === undefined) {
+      if (idx >= 0) arr.splice(idx, 1);
+      return;
+    }
+    const str = String(value);
+    if (idx >= 0) arr[idx].value = str;
+    else arr.push({ key, value: str });
+  }
+  function _getSnapSetting(snap, key) {
+    const arr = snap && snap.tables && Array.isArray(snap.tables.settings) ? snap.tables.settings : [];
+    const hit = arr.find((r) => r && r.key === key);
+    return hit ? String(hit.value || "") : "";
+  }
+  async function attachPlaidBundleIfEnabled(snapshot) {
+    const s = (state.meta && state.meta.settings) || {};
+    if (s.plaid_sync_keys_e2ee !== "true") {
+      _setSnapSetting(snapshot, "plaid_e2ee_bundle", null);
+      return;
+    }
+    try {
+      const res = await api("/api/plaid/export-bundle");
+      if (res && res.enabled && res.bundle) {
+        _setSnapSetting(snapshot, "plaid_e2ee_bundle", JSON.stringify(res.bundle));
+      }
+    } catch {}
+  }
+  async function applyRemotePlaidBundleIfEnabled(remoteSnap) {
+    const s = (state.meta && state.meta.settings) || {};
+    const remoteFlag = _getSnapSetting(remoteSnap, "plaid_sync_keys_e2ee");
+    const enabled = s.plaid_sync_keys_e2ee === "true" || remoteFlag === "true" || remoteFlag === "1";
+    if (!enabled) return;
+    const raw = _getSnapSetting(remoteSnap, "plaid_e2ee_bundle");
+    if (!raw) return;
+    try {
+      const bundle = JSON.parse(raw);
+      await api("/api/plaid/import-bundle", { method: "POST", body: JSON.stringify({ bundle }) });
+    } catch {}
+  }
+
   async function pushEncryptedSnapshot({ baseRevOverride = null, silent = false } = {}) {
     if (!window.PulseSyncCrypto || !window.PulseSyncCrypto.isUnlocked()) {
       if (!silent) toast("Unlock your sync encryption key first.", true);
@@ -14875,6 +14919,7 @@
       const uid = state.sync.me ? state.sync.me.user_id : cfg.user_id;
       const baseRev = baseRevOverride !== null ? Number(baseRevOverride) : Number(cfg.last_rev || 0);
       const snapshot = await api("/api/sync/export-snapshot");
+      await attachPlaidBundleIfEnabled(snapshot);
       const keyEpoch = Number((state.sync.keystore && state.sync.keystore.key_epoch) || 1);
       const enc = await window.PulseSyncCrypto.encryptBlob(snapshot, {
         user_id: uid,
@@ -14943,6 +14988,7 @@
         key_epoch: blob.key_epoch,
       });
       const applied = await api("/api/sync/apply-snapshot", { method: "POST", body: JSON.stringify({ snapshot: decrypted }) });
+      await applyRemotePlaidBundleIfEnabled(decrypted);
       if (applied && Array.isArray(applied.warnings) && applied.warnings.length) {
         state.sync.versionWarning = applied.warnings.join(" ");
         toast(`Synced with note: ${applied.warnings[0]}`);
@@ -15093,6 +15139,7 @@
           return;
         }
         const applied = await api("/api/sync/apply-snapshot", { method: "POST", body: JSON.stringify({ snapshot: m.merged }) });
+        await applyRemotePlaidBundleIfEnabled(remoteSnap);
         pushDesktopSyncLog({ remoteRev, localRev, action: "auto_merged", backup_file: applied && applied.backup_file, summary: m.summary, overrides: m.importantOverrides });
         await loadMeta();
         if (m.addedFromLocal > 0 || m.localWon > 0) {
@@ -16477,11 +16524,42 @@
     em.limit = Number(s.email_per_page || 40) || 40;
     repaintEmail();
     if (unIds.length) {
+      // Cache-first instant render when local mail storage is enabled
+      if (s.mail_local_store === "true" && !force) {
+        try {
+          const aidParam = em.accountId !== "all" ? `?account_id=${encodeURIComponent(em.accountId)}` : "";
+          const cRes = await api(`/api/email/cache/messages${aidParam}`);
+          if (cRes && Array.isArray(cRes.messages) && cRes.messages.length) {
+            em.messages = cRes.messages.map((m) => ({
+              ...m,
+              from: m.from_addr || m.from || "",
+              to: m.to_addr || m.to || "",
+              date: m.date_iso || m.date || "",
+              seen: Boolean(m.is_seen),
+              flagged: Boolean(m.is_flagged),
+              _cached: true,
+            }));
+            repaintEmail();
+          }
+        } catch {}
+      }
       if (em.accountId !== "all" && unIds.includes(Number(em.accountId))) {
         await loadEmailFolders(em.accountId, force).catch(() => {});
       }
       await loadEmailMessages(force);
+      if (s.mail_local_store === "true" && Array.isArray(em.messages) && em.messages.length && em.accountId !== "all") {
+        api("/api/email/cache/store", { method: "POST", body: JSON.stringify({ account_id: Number(em.accountId), folder: em.folder || "INBOX", messages: em.messages.slice(0, 120) }) }).catch(() => {});
+      }
       repaintEmail();
+    } else if (s.mail_local_store === "true") {
+      try {
+        const aidParam = em.accountId !== "all" ? `?account_id=${encodeURIComponent(em.accountId)}` : "";
+        const cRes = await api(`/api/email/cache/messages${aidParam}`);
+        if (cRes && Array.isArray(cRes.messages) && cRes.messages.length) {
+          em.messages = cRes.messages.map((m) => ({ ...m, from: m.from_addr || "", to: m.to_addr || "", date: m.date_iso || "", seen: Boolean(m.is_seen), flagged: Boolean(m.is_flagged), _cached: true }));
+          repaintEmail();
+        }
+      } catch {}
     }
   }
 
@@ -16508,6 +16586,24 @@
     em.markReadOnOpen = s.email_mark_read_open !== "false";
     em.limit = Number(s.email_per_page || 40) || 40;
     repaintEmail();
+    if (s.mail_local_store === "true") {
+      try {
+        const cQs = new URLSearchParams({ account_id: String(accountId), folder: String(folder || "INBOX"), uid: String(uid) });
+        const cMsg = await api(`/api/email/cache/message?${cQs.toString()}`);
+        if (cMsg && cMsg.found && cMsg.message && (cMsg.message.body_text || cMsg.message.body_html)) {
+          em.selectedMessage = {
+            ...cMsg.message,
+            from: cMsg.message.from_addr || "",
+            to: cMsg.message.to_addr || "",
+            date: cMsg.message.date_iso || "",
+            text: cMsg.message.body_text || "",
+            html: cMsg.message.body_html || "",
+            _cached: true,
+          };
+          repaintEmail();
+        }
+      } catch {}
+    }
     try {
       const qs = new URLSearchParams({
         account_id: String(accountId),
@@ -16517,6 +16613,29 @@
       });
       const detail = await api(`/api/email/message?${qs.toString()}`);
       em.selectedMessage = detail;
+      if (s.mail_local_store === "true" && detail) {
+        api("/api/email/cache/store", {
+          method: "POST",
+          body: JSON.stringify({
+            account_id: Number(accountId),
+            folder: String(folder || "INBOX"),
+            messages: [{
+              uid: String(uid),
+              message_id: detail.message_id || "",
+              subject: detail.subject || "",
+              from_addr: detail.from || "",
+              to_addr: detail.to || "",
+              date_iso: detail.date || "",
+              snippet: detail.snippet || (detail.text || "").slice(0, 200),
+              body_text: detail.text || "",
+              body_html: detail.html || "",
+              is_seen: true,
+              is_flagged: Boolean(detail.flagged),
+              has_attachments: Boolean(detail.attachments && detail.attachments.length),
+            }],
+          }),
+        }).catch(() => {});
+      }
       if (em.markReadOnOpen !== false) {
         const hit = em.messages.find((m) => String(m.account_id) === String(accountId) && m.folder === folder && String(m.uid) === String(uid));
         if (hit) hit.seen = true;
@@ -18838,6 +18957,18 @@
   function bindTellerSettingsEvents() {
     // Primary Plaid Free-Tier Bank Sync handlers
     const pForm = document.getElementById("plaid-config-form");
+    const pSyncChk = document.getElementById("chk-plaid-sync-e2ee");
+    if (pSyncChk) {
+      pSyncChk.onchange = async () => {
+        const val = pSyncChk.checked ? "true" : "false";
+        try {
+          await api("/api/settings", { method: "PUT", body: JSON.stringify({ plaid_sync_keys_e2ee: val }) });
+          state.meta.settings = { ...(state.meta.settings || {}), plaid_sync_keys_e2ee: val };
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = { ...(state.lastData.settingsBundle.settings || {}), plaid_sync_keys_e2ee: val };
+          toast(pSyncChk.checked ? "E2EE Plaid key & bank sync enabled! (Encrypted client-side)" : "Plaid E2EE sync turned OFF — keys stay strictly local.");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
     if (pForm) {
       pForm.querySelectorAll('input[name="plaid_mode"]').forEach((r) => {
         r.onchange = () => {

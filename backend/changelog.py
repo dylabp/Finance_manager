@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "6.16.0",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Release v6.16.0 — Instant Local Mail Cache w/ Risks & Opt-In E2EE Plaid Key/Bank Sync",
+        "highlights": [
+            "Added cache-first instant Mail loading on Desktop (GET /api/email/cache/message + /api/email/cache/messages + POST /api/email/cache/store) when mail_local_store is enabled (OFF by default), reducing open/list delay while refreshing live IMAP in the background.",
+            "Fixed Mail Setup Wizard key (email_cache_local -> mail_local_store) so Desktop wizard toggles the real SQLite mail_cache setting, and added explicit Local Mail Storage Risk warnings on both Desktop (Settings -> Mail) and Mobile (Mail -> Options).",
+            "Added opt-in E2EE Plaid key & bank enrollment sync (plaid_sync_keys_e2ee, OFF by default) on both Desktop & Mobile: encrypts client_id, secret, env, and connected bank access_tokens client-side (AES-256-GCM) inside the sync snapshot as plaid_e2ee_bundle so banks added on Mobile or Desktop sync automatically across devices.",
+            "Added export_plaid_bundle() / import_plaid_bundle() in backend/plaid_sync.py + /api/plaid/export-bundle & /api/plaid/import-bundle with strict deduplication by access_token/item_id, never overwriting existing local keys, and stripping plaid_e2ee_bundle automatically when disabled.",
+            "Added clear risk warnings for E2EE Plaid sync inside Settings -> Bank Sync on both Desktop and Mobile.",
+            "Paired with Life_Ledger_Server v4.16.0 (bundles Mobile PWA v6.16.0).",
+        ],
+    },
+    {
         "version": "6.15.2",
         "date": "2026-12-24",
         "channel": "release",
