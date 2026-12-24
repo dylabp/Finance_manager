@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "6.15.2",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Hotfix v6.15.2 — Fix Online-Account-Linked Mail Syncing & 'Invalid Characters' Unlock Error",
+        "highlights": [
+            "Fixed root cause in backend/server.py POST /api/email/accounts: its allowlist only accepted ('passphrase', 'none'), silently overwriting cred_enc_mode='account_dek' to 'none' while keeping cred_salt='account_dek:<uid>'. Now accepts ('account_dek', 'passphrase', 'none') in both POST and PUT and auto-repairs existing linked rows on read.",
+            "Added PulseMailCrypto.isAccountLinked() in static/mail_crypto.js (detects either cred_enc_mode='account_dek' or cred_salt starting with 'account_dek:') so already-synced accounts auto-unlock immediately on Mobile & Desktop with zero re-saving needed.",
+            "Hardened base64 decoding (fromB64) to normalize whitespace, URL-safe base64, and missing padding, and replaced raw atob 'Invalid character' errors with clear guidance when an account-linked mail row is given a separate passphrase.",
+            "Updated Mobile Mail locked card to clearly show 'Mail Linked to Online Account' / 'Open Linked Mail' instead of prompting for a separate Mail Master Passphrase.",
+            "Paired with Life_Ledger_Server v4.15.2 (bundles Mobile PWA v6.15.2).",
+        ],
+    },
+    {
         "version": "6.15.1",
         "date": "2026-12-24",
         "channel": "release",

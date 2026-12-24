@@ -10044,10 +10044,11 @@
       for (const a of accs) {
         if (a.unlocked || !a.has_saved_creds) continue;
         try {
-          if (a.cred_enc_mode === "account_dek" && acctHandle && acctHandle.dek && MC.decryptSecretWithAccountKey) {
+          const isLinked = MC.isAccountLinked ? MC.isAccountLinked(a) : (a.cred_enc_mode === "account_dek" || String(a.cred_salt || "").startsWith("account_dek:"));
+          if (isLinked && acctHandle && acctHandle.dek && MC.decryptSecretWithAccountKey) {
             const plain = await MC.decryptSecretWithAccountKey(a, acctHandle.dek);
             creds.push({ account_id: a.id, password: plain });
-          } else if (a.cred_enc_mode === "passphrase" && a.cred_salt && savedKeys[a.cred_salt] && savedKeys[a.cred_salt].key && MC.decryptSecretWithKey) {
+          } else if (!isLinked && a.cred_salt && savedKeys[a.cred_salt] && savedKeys[a.cred_salt].key && MC.decryptSecretWithKey) {
             const plain = await MC.decryptSecretWithKey(a, savedKeys[a.cred_salt].key);
             MC.setSessionSaltKey(a.cred_salt, savedKeys[a.cred_salt].key);
             creds.push({ account_id: a.id, password: plain });
@@ -16585,11 +16586,12 @@
     for (const a of savedAccs) {
       let ok = false;
       try {
-        if (a.cred_enc_mode === "account_dek" && acctHandle && acctHandle.dek && window.PulseMailCrypto.decryptSecretWithAccountKey) {
+        const isLinked = window.PulseMailCrypto.isAccountLinked ? window.PulseMailCrypto.isAccountLinked(a) : (a.cred_enc_mode === "account_dek" || String(a.cred_salt || "").startsWith("account_dek:"));
+        if (isLinked && acctHandle && acctHandle.dek && window.PulseMailCrypto.decryptSecretWithAccountKey) {
           const plain = await window.PulseMailCrypto.decryptSecretWithAccountKey(a, acctHandle.dek);
           autoCreds.push({ account_id: a.id, password: plain });
           ok = true;
-        } else if (a.cred_enc_mode === "passphrase" && a.cred_salt && savedKeys[a.cred_salt] && savedKeys[a.cred_salt].key && window.PulseMailCrypto.decryptSecretWithKey) {
+        } else if (!isLinked && a.cred_salt && savedKeys[a.cred_salt] && savedKeys[a.cred_salt].key && window.PulseMailCrypto.decryptSecretWithKey) {
           const plain = await window.PulseMailCrypto.decryptSecretWithKey(a, savedKeys[a.cred_salt].key);
           window.PulseMailCrypto.setSessionSaltKey(a.cred_salt, savedKeys[a.cred_salt].key);
           autoCreds.push({ account_id: a.id, password: plain });
@@ -16606,8 +16608,8 @@
         return;
       }
     }
-    const needAcct = remainingAccs.filter((a) => a.cred_enc_mode === "account_dek");
-    const needPass = remainingAccs.filter((a) => a.cred_enc_mode !== "account_dek");
+    const needAcct = remainingAccs.filter((a) => (window.PulseMailCrypto.isAccountLinked ? window.PulseMailCrypto.isAccountLinked(a) : (a.cred_enc_mode === "account_dek" || String(a.cred_salt || "").startsWith("account_dek:"))));
+    const needPass = remainingAccs.filter((a) => !(window.PulseMailCrypto.isAccountLinked ? window.PulseMailCrypto.isAccountLinked(a) : (a.cred_enc_mode === "account_dek" || String(a.cred_salt || "").startsWith("account_dek:"))));
     if (!needPass.length && needAcct.length) {
       const html = `<div style="display:flex;flex-direction:column;gap:12px">
         <div class="vault-security-banner secure" style="margin:0"><span>🔗</span><div><strong>${needAcct.length} Mail Account(s) Linked to Your Online Account.</strong> Unlock your Online Account to decrypt &amp; open Mail with zero extra password.</div></div>

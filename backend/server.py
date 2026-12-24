@@ -1362,6 +1362,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                         ).fetchall()
                     ]
                     for r in rows:
+                        if str(r.get("cred_salt") or "").startswith("account_dek:") and r.get("cred_enc_mode") != "account_dek":
+                            r["cred_enc_mode"] = "account_dek"
                         r["unlocked"] = int(r["id"]) in unlocked_ids
                         r["has_saved_creds"] = bool(r["has_saved_creds"])
                     self._send_json({
@@ -1381,6 +1383,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                         ).fetchall()
                     ]
                     for r in rows:
+                        if str(r.get("cred_salt") or "").startswith("account_dek:") and r.get("cred_enc_mode") != "account_dek":
+                            r["cred_enc_mode"] = "account_dek"
                         r["unlocked"] = int(r["id"]) in unlocked_ids
                         r["has_saved_creds"] = bool(r.get("cred_ciphertext"))
                     self._send_json({"accounts": rows, "provider_presets": EMAIL_PROVIDER_PRESETS})
@@ -4667,7 +4671,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             str(body.get("color_hex") or "#3b82f6")[:16],
                             is_def,
                             0 if body.get("is_enabled") in (False, 0, "0", "false") else 1,
-                            enc_mode if enc_mode in ("passphrase", "none") else "none",
+                            enc_mode if enc_mode in ("account_dek", "passphrase", "none") else "none",
                             str(body.get("cred_salt") or ""),
                             _to_int(body.get("cred_iters"), 310000) or 310000,
                             str(body.get("cred_iv") or ""),
@@ -6578,7 +6582,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if is_def:
                         conn.execute("UPDATE email_accounts SET is_default = 0 WHERE id != ?", (aid,))
                     if body.get("update_creds") or body.get("cred_ciphertext"):
-                        enc_mode = str(body.get("cred_enc_mode") or "passphrase")
+                        enc_mode = str(body.get("cred_enc_mode") or "passphrase").strip()
+                        if enc_mode not in ("account_dek", "passphrase", "none"):
+                            enc_mode = "passphrase"
                         salt = str(body.get("cred_salt") or "")
                         iters = _to_int(body.get("cred_iters"), 310000) or 310000
                         iv = str(body.get("cred_iv") or "")
