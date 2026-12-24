@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "6.9.1",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Hotfix v6.9.1 — Fix Mobile PWA Startup Hang ('Loading LifeLedger…')",
+        "highlights": [
+            "Fixed a JavaScript Temporal Dead Zone ReferenceError in mobile/app.js where applyTheme() read `state` before `const state = { ... }` finished initializing, causing the Mobile PWA to hang on 'Loading LifeLedger…'.",
+            "Verified full Mobile PWA startup execution in a Node VM harness.",
+            "Paired with Life_Ledger_Server v4.9.1 (bundles Mobile PWA v6.9.1).",
+        ],
+    },
+    {
         "version": "6.9.0",
         "date": "2026-12-23",
         "channel": "release",
