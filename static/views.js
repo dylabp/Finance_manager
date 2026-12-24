@@ -2067,6 +2067,7 @@ window.PulseViews = (function () {
         label: "Workspace",
         items: [
           ["general", "⚙", "General & Hub"],
+          ["region_setup", "🌍", "Region, Units & Setup Studio"],
           ["sections", "🗂", "Sections"],
           ["categories", "🏷", "Categories"],
           ["graphs", "📈", "Graphs"],
@@ -2151,6 +2152,7 @@ window.PulseViews = (function () {
       sidebar_style: ["sidebar color", "rename", "nav color", "icon color", "custom names", "menu names", "accent dot"],
       icons: ["app icon", "custom icon", "upload icon", "taskbar", "favicon", "logo", "catppuccin", "png"],
       general: ["currency", "usd", "date format", "week start", "monday", "sunday", "hub", "pizzahouse", "map", "personal hub", "mc world", "minecraft", "custom domain", "spark reminder", "my day", "startup", "default view", "first run", "setup wizard", "focus level", "master switches"],
+      region_setup: ["region", "regional", "units", "locale", "country", "currency", "euro", "gbp", "cad", "jpy", "miles", "kilometers", "km", "pounds", "kg", "celsius", "fahrenheit", "timezone", "date format", "time format", "12h", "24h", "number format", "guided setup", "setup studio", "tour", "onboarding", "per section", "section layout", "section color"],
       sections: ["enable", "disable", "hide tab", "master switch", "modules", "disc golf", "running", "workouts", "wellness", "medications", "routines", "shopping list", "school", "work", "spark", "vehicles", "email", "mail", "vault", "lockdown", "joint", "household", "sync", "calendar", "anger", "401k"],
       categories: ["category pack", "basic", "advanced", "max", "clean slate", "budget", "tags", "emoji", "group", "income category", "expense category", "rules"],
       graphs: ["chart", "analytics", "sparkline", "trend", "line graph", "bar chart", "pie", "forecast", "net worth chart", "tooltip", "analyst"],
@@ -6581,12 +6583,77 @@ window.PulseViews = (function () {
         </div>
         `;
           })()
+          : tab === "region_setup"
+          ? (() => {
+            const FW = typeof window !== "undefined" ? window.LifeLedgerFeatureWizards : null;
+            if (!FW) return `<div class="card"><div class="muted">Setup engine missing — reload the app.</div></div>`;
+            const ws = FW.listWizards("desktop");
+            const doneCnt = ws.filter((w) => FW.isDone(w.id, (k) => settings[k])).length;
+            return `
+              <div class="card mb-16" style="border-left:4px solid var(--green)">
+                <div class="card-header" style="flex-wrap:wrap;gap:12px">
+                  <div>
+                    <div class="card-title">🧭 Full Guided Setup Studio <span class="badge badge-green">${doneCnt}/${ws.length} sections set up</span></div>
+                    <div class="card-subtitle">Interactive walkthrough: pick which sections you want, region &amp; units, global look, reminders, and per-section layouts &amp; accent colors.</div>
+                  </div>
+                  <button type="button" class="btn btn-primary" id="btn-launch-full-studio">✨ Launch Full Setup Tour</button>
+                </div>
+              </div>
+
+              <div class="card mb-16">
+                <div class="card-header">
+                  <div>
+                    <div class="card-title">🌍 Regional, Locale &amp; Unit Settings</div>
+                    <div class="card-subtitle">Global defaults applied across finances, dates, workouts, running &amp; weather/vitals</div>
+                  </div>
+                </div>
+                <form id="desk-region-form" class="form-grid">
+                  ${FW.REGIONAL_FIELDS.map((f) => FW.renderFieldHtml(f, { isMobile: false, getVal: (k, def) => (settings[k] != null && settings[k] !== "" ? settings[k] : def) })).join("")}
+                  <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+                    <button type="submit" class="btn btn-primary btn-sm">Save Regional &amp; Unit Settings</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <div class="card-title">🎛 Independent Per-Section Setup Hub (${ws.length} features)</div>
+                    <div class="card-subtitle">Each feature has its own multi-step wizard (Enable/Mode → Layout &amp; Colors → Features → Reminders → Integrations)</div>
+                  </div>
+                </div>
+                <div class="fw-hub-grid">
+                  ${ws.map((w) => {
+                    const sk = FW.secKeys(w.id);
+                    const done = FW.isDone(w.id, (k) => settings[k]);
+                    const lay = settings[sk.layout] || w.defaultLayout || "airy_cards";
+                    const acc = settings[sk.accent] || "";
+                    const remOn = settings[sk.remind] === "true" || settings[sk.remind] === "1";
+                    return `
+                      <div class="fw-hub-card">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                          <strong style="display:flex;align-items:center;gap:6px;font-size:13.5px"><span class="fw-hub-dot" style="background:${esc(acc || "var(--blue,#3b82f6)")}"></span>${esc(w.icon)} ${esc(w.title)}</strong>
+                          <span class="badge ${done ? "badge-green" : "badge-blue"}" style="font-size:9.5px">${done ? "✓ Ready" : "Not set up"}</span>
+                        </div>
+                        <div class="muted" style="font-size:11.5px;line-height:1.35">${esc(w.subtitle)}</div>
+                        <div style="display:flex;gap:5px;flex-wrap:wrap;font-size:10.5px">
+                          <span class="badge badge-neutral">${esc(FW.getLayoutLabel(lay))}</span>
+                          <span class="badge badge-neutral">${acc ? esc(acc) : "Global Color"}</span>
+                          <span class="badge badge-neutral">${remOn ? "🔔 Alerts ON" : "Alerts OFF"}</span>
+                        </div>
+                        <button type="button" class="btn ${done ? "btn-ghost" : "btn-primary"} btn-sm" data-fw-open="${esc(w.id)}">${done ? "↻ Customize (5 steps)" : "✨ Start Setup"}</button>
+                      </div>`;
+                  }).join("")}
+                </div>
+              </div>
+            `;
+          })()
           : tab === "about"
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "6.14.0",
-                  serverVersion: "4.14.0",
+                  appVersion: diag.app_version || "6.15.0",
+                  serverVersion: "4.15.0",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
                   search: (state && state.aboutSearch) || "",

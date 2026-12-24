@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "6.15.0",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Release v6.15.0 — Interactive Guided Setup Studio, Per-Section Layouts/Colors & Regional Hub",
+        "highlights": [
+            "Upgraded static/feature_wizards.js into a full multi-step interactive setup engine powering both a 6-step Full Guided Setup Studio (Goals -> Region & Units -> Global Look -> Reminders -> Per-Section -> Review) and 15 independent multi-step per-feature wizards.",
+            "Every feature wizard now walks interactively through Enable/Core Mode -> Layout, Density & Accent Color (with live mini preview!) -> Features & Behavior -> Reminders & Quiet Hours -> Integrations & Finish.",
+            "Added live per-section CSS rendering on Desktop (#content + sidebar nav tinting) and Mobile (.m-main) for 4 layouts (Airy Cards, Compact List, Data Grid, Focus Mode), 3 densities (Cozy, Standard, Compact), and custom per-section accent colors.",
+            "Added 'Region, Units & Setup Studio' on both Desktop (Settings -> Workspace) and Mobile (Settings -> Region, Units & Setup Studio) with 1-click country presets (US/CA/UK/EU/AU/JP), currency placement, number/date/time (12h/24h) formats, week start, mi/km, lb/kg, F/C, timezone, and the complete 15-feature Setup Hub.",
+            "Fixed Desktop view mappings to match real data-view routes (daily_checkin, safe_vault, wellness, work_schedule, metrics, subscriptions, goals, investments, k401, paystubs, taxes, tax_center, credit, routines, reminders, my_day).",
+            "Updated About catalog and paired with Life_Ledger_Server v4.15.0 (bundles Mobile PWA v6.15.0).",
+        ],
+    },
+    {
         "version": "6.14.1",
         "date": "2026-12-24",
         "channel": "release",

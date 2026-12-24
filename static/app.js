@@ -6466,18 +6466,27 @@
     email: "mail",
     accounts: "finance",
     transactions: "finance",
-    budget: "finance",
+    subscriptions: "finance",
+    goals: "finance",
+    investments: "finance",
+    k401: "finance",
+    paystubs: "finance",
+    taxes: "finance",
+    tax_center: "finance",
+    credit: "finance",
     overview: "finance",
-    bank_sync: "bank_sync",
-    checkin: "checkin",
-    medications: "medications",
+    daily_checkin: "checkin",
+    my_day: "checkin",
+    routines: "checkin",
+    reminders: "checkin",
+    wellness: "medications",
+    metrics: "workouts",
     spark: "gig",
-    gig: "gig",
-    workouts: "workouts",
+    work_schedule: "gig",
     running: "workouts",
     disc_golf: "disc_golf",
     shopping: "shopping",
-    vault: "vault",
+    safe_vault: "vault",
     passwords: "vault",
     school: "school",
     assignments: "school",
@@ -6499,7 +6508,47 @@
     return DESKTOP_VIEW_TO_WIZARD[state.view] || null;
   }
 
+  function applySectionVisualPrefs(contentEl) {
+    const FW = window.LifeLedgerFeatureWizards;
+    if (!FW || !contentEl) return;
+    const s = (state.meta && state.meta.settings) || {};
+    const wid = getActiveDesktopWizardId();
+    if (!wid || state.view === "settings") {
+      contentEl.removeAttribute("data-section-layout");
+      contentEl.removeAttribute("data-section-density");
+      contentEl.removeAttribute("data-section-accent");
+      contentEl.style.removeProperty("--section-accent");
+      contentEl.style.removeProperty("--section-accent-soft");
+    } else {
+      const sk = FW.secKeys(wid);
+      const lay = s[sk.layout] || "";
+      const den = s[sk.density] || "";
+      const acc = s[sk.accent] || "";
+      if (lay) contentEl.setAttribute("data-section-layout", lay);
+      else contentEl.removeAttribute("data-section-layout");
+      if (den) contentEl.setAttribute("data-section-density", den);
+      else contentEl.removeAttribute("data-section-density");
+      if (/^#[0-9a-f]{6}$/i.test(acc)) {
+        contentEl.setAttribute("data-section-accent", "1");
+        contentEl.style.setProperty("--section-accent", acc);
+        contentEl.style.setProperty("--section-accent-soft", FW.hexToRgba(acc, 0.16));
+      } else {
+        contentEl.removeAttribute("data-section-accent");
+        contentEl.style.removeProperty("--section-accent");
+        contentEl.style.removeProperty("--section-accent-soft");
+      }
+    }
+    // Tint sidebar nav items whose mapped section has a custom accent color
+    document.querySelectorAll(".sidebar .nav-item[data-view]").forEach((btn) => {
+      const vw = DESKTOP_VIEW_TO_WIZARD[btn.dataset.view];
+      if (!vw) return;
+      const acc = s[FW.secKeys(vw).accent] || "";
+      if (/^#[0-9a-f]{6}$/i.test(acc)) btn.style.setProperty("--nav-accent", acc);
+    });
+  }
+
   function injectDesktopWizardBanner(contentEl) {
+    applySectionVisualPrefs(contentEl);
     const FW = window.LifeLedgerFeatureWizards;
     if (!FW || !contentEl) return;
     if (contentEl.querySelector("[data-fw-banner-host]")) return;
@@ -6527,8 +6576,33 @@
       await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
       state.meta.settings = { ...(state.meta.settings || {}), ...patch };
       document.querySelectorAll(`[data-fw-banner-host="${featureId}"]`).forEach((n) => n.remove());
-      toast(`${w.title} skipped — defaults kept. Re-run anytime in Settings → About.`);
+      toast(`${w.title} skipped — defaults kept. Re-run anytime in Settings → Region & Setup Studio.`);
     } catch (err) { toast(err.message, true); }
+  }
+
+  function wireInteractivePickers(rootEl, draft, onChange) {
+    rootEl.querySelectorAll("[data-fw-pick]").forEach((btn) => {
+      btn.onclick = () => {
+        const key = btn.dataset.fwPick;
+        const val = btn.dataset.fwVal;
+        draft[key] = val;
+        const hid = rootEl.querySelector(`input[name="${key}"]`);
+        if (hid) hid.value = val;
+        rootEl.querySelectorAll(`[data-fw-pick="${key}"]`).forEach((b) => b.classList.toggle("active", b === btn));
+        if (onChange) onChange(key, val);
+      };
+    });
+    rootEl.querySelectorAll("[data-fw-color-for]").forEach((inp) => {
+      inp.oninput = () => {
+        const key = inp.dataset.fwColorFor;
+        draft[key] = inp.value;
+        const hid = rootEl.querySelector(`input[name="${key}"]`);
+        if (hid) hid.value = inp.value;
+        rootEl.querySelectorAll(`[data-fw-pick="${key}"]`).forEach((b) => b.classList.remove("active"));
+        if (inp.parentElement) inp.parentElement.classList.add("active");
+        if (onChange) onChange(key, inp.value);
+      };
+    });
   }
 
   function openFeatureWizardModal(featureId) {
@@ -6536,34 +6610,229 @@
     const w = FW && FW.getWizard(featureId);
     if (!w) return;
     const s = (state.meta && state.meta.settings) || {};
-    const html = `
-      <form id="fw-modal-form" class="form-grid">
-        <div class="form-field full muted" style="font-size:12.5px">${V.esc(w.subtitle)}</div>
-        ${FW.renderFormFieldsHtml(featureId, { isMobile: false, getVal: (k, def) => (s[k] != null && s[k] !== "" ? s[k] : def) })}
-        <div class="modal-actions full" style="justify-content:space-between">
-          <button type="button" class="btn btn-ghost btn-sm" id="fw-btn-skip">Skip / Use Defaults</button>
-          <div style="display:flex;gap:8px">
-            <button type="button" class="btn btn-ghost" id="fw-btn-cancel">Cancel</button>
-            <button type="submit" class="btn btn-primary">Save &amp; Finish Setup</button>
+    const draft = FW.getDefaultDraft(featureId, (k, def) => (s[k] != null && s[k] !== "" ? s[k] : def), { isMobile: false });
+    let stepIdx = 0;
+
+    const renderStep = () => {
+      const steps = w.steps;
+      const st = steps[stepIdx];
+      const pct = Math.round(((stepIdx + 1) / steps.length) * 100);
+      const isLast = stepIdx === steps.length - 1;
+      const html = `
+        <div id="fw-step-root">
+          <div class="fw-progress-track"><div class="fw-progress-fill" style="width:${pct}%"></div></div>
+          <div class="fw-stepper">
+            ${steps.map((x, i) => `<button type="button" class="fw-step-dot ${i === stepIdx ? "active" : i < stepIdx ? "done" : ""}" data-fw-goto="${i}">${i + 1}. ${V.esc(x.title)}</button>`).join("")}
+          </div>
+          <div style="margin-bottom:10px">
+            <div style="font-weight:800;font-size:14.5px">${V.esc(w.icon)} ${V.esc(st.title)}</div>
+            <div class="muted" style="font-size:12px">${V.esc(st.desc)}</div>
+          </div>
+          ${st.kind === "style" ? `<div id="fw-live-prev-host">${FW.renderPreviewHtml(featureId, draft)}</div>` : ""}
+          <form id="fw-step-form" class="form-grid" style="gap:10px">
+            ${(st.fields || []).map((f) => FW.renderFieldHtml(f, { isMobile: false, getVal: (k, def) => (draft[k] !== undefined ? draft[k] : def) })).join("")}
+          </form>
+          <div class="modal-actions" style="justify-content:space-between;margin-top:14px">
+            <button type="button" class="btn btn-ghost btn-sm" id="fw-btn-skip">Skip / Defaults</button>
+            <div style="display:flex;gap:8px">
+              ${stepIdx > 0 ? `<button type="button" class="btn btn-ghost" id="fw-btn-prev">‹ Back</button>` : `<button type="button" class="btn btn-ghost" id="fw-btn-cancel">Cancel</button>`}
+              <button type="button" class="btn btn-primary" id="fw-btn-next">${isLast ? "✓ Save & Apply Live" : "Next ›"}</button>
+            </div>
           </div>
         </div>
-      </form>
-    `;
-    openModal(`${w.icon} ${w.title}`, html, false, { skipAutoMode: true });
-    document.getElementById("fw-btn-cancel").onclick = closeModal;
-    document.getElementById("fw-btn-skip").onclick = async () => { closeModal(); await skipFeatureWizard(featureId); };
-    document.getElementById("fw-modal-form").onsubmit = async (e) => {
-      e.preventDefault();
-      try {
-        const patch = FW.extractFormValues(featureId, e.target, { isMobile: false });
-        await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
-        state.meta.settings = { ...(state.meta.settings || {}), ...patch };
-        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = { ...(state.lastData.settingsBundle.settings || {}), ...patch };
-        closeModal();
-        toast(`${w.title} saved! ✓`);
-        renderCurrentView();
-      } catch (err) { toast(err.message, true); }
+      `;
+      openModal(`${w.icon} Guided Setup — ${w.title}`, html, false, { skipAutoMode: true });
+      const rootEl = document.getElementById("fw-step-root");
+      const formEl = document.getElementById("fw-step-form");
+      wireInteractivePickers(rootEl, draft, () => {
+        const ph = document.getElementById("fw-live-prev-host");
+        if (ph) ph.innerHTML = FW.renderPreviewHtml(featureId, draft);
+      });
+      rootEl.querySelectorAll("[data-fw-goto]").forEach((b) => {
+        b.onclick = () => { FW.captureStepInputs(st, formEl, draft, { isMobile: false }); stepIdx = Number(b.dataset.fwGoto); renderStep(); };
+      });
+      const cBtn = document.getElementById("fw-btn-cancel");
+      if (cBtn) cBtn.onclick = closeModal;
+      const pBtn = document.getElementById("fw-btn-prev");
+      if (pBtn) pBtn.onclick = () => { FW.captureStepInputs(st, formEl, draft, { isMobile: false }); stepIdx = Math.max(0, stepIdx - 1); renderStep(); };
+      document.getElementById("fw-btn-skip").onclick = async () => { closeModal(); await skipFeatureWizard(featureId); };
+      document.getElementById("fw-btn-next").onclick = async () => {
+        FW.captureStepInputs(st, formEl, draft, { isMobile: false });
+        if (!isLast) { stepIdx++; renderStep(); return; }
+        const patch = { ...draft, [w.flag]: "1" };
+        try {
+          await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+          state.meta.settings = { ...(state.meta.settings || {}), ...patch };
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = { ...(state.lastData.settingsBundle.settings || {}), ...patch };
+          closeModal();
+          toast(`${w.title} configured & applied live! ✓`);
+          renderCurrentView();
+        } catch (err) { toast(err.message, true); }
+      };
     };
+    renderStep();
+  }
+
+  function openFullSetupStudioModal() {
+    const FW = window.LifeLedgerFeatureWizards;
+    if (!FW) return;
+    const s = (state.meta && state.meta.settings) || {};
+    const ws = FW.listWizards("desktop");
+    const stepTitles = ["Goals", "Region & Units", "Global Look", "Reminders", "Per-Section", "Review"];
+    let stepIdx = 0;
+    const enabled = new Set(ws.map((w) => w.id));
+    const draft = {
+      region_preset: s.region_preset || "us",
+      currency_symbol: s.currency_symbol || "$",
+      currency_pos: s.currency_pos || "before",
+      number_format: s.number_format || "1,234.56",
+      date_format: s.date_format || "YYYY-MM-DD",
+      time_format: s.time_format || "12h",
+      week_start: s.week_start || "sunday",
+      distance_unit: s.distance_unit || "mi",
+      weight_unit: s.weight_unit || "lb",
+      temp_unit: s.temp_unit || "F",
+      user_timezone: s.user_timezone || (Intl.DateTimeFormat().resolvedOptions().timeZone || ""),
+      default_depth: state.mode || "basic",
+      theme_mode: s.theme_mode || "dark",
+      focus_level: s.focus_level || "3",
+      checkin_schedule: s.checkin_schedule || "evening",
+      notif_enabled: s.notif_enabled !== "false" ? "true" : "false",
+    };
+    ws.forEach((w) => {
+      const sk = FW.secKeys(w.id);
+      draft[sk.layout] = s[sk.layout] || w.defaultLayout || "airy_cards";
+      draft[sk.accent] = s[sk.accent] !== undefined ? s[sk.accent] : (w.defaultAccent || "");
+      draft[sk.remind] = s[sk.remind] !== undefined ? s[sk.remind] : "false";
+    });
+
+    const captureCurrent = (rootEl) => {
+      if (!rootEl) return;
+      rootEl.querySelectorAll("[name]").forEach((inp) => {
+        if (inp.type === "checkbox") draft[inp.name] = inp.checked ? "true" : "false";
+        else draft[inp.name] = String(inp.value || "");
+      });
+    };
+
+    const renderTour = () => {
+      const pct = Math.round(((stepIdx + 1) / stepTitles.length) * 100);
+      const isLast = stepIdx === stepTitles.length - 1;
+      let body = "";
+      if (stepIdx === 0) {
+        body = `
+          <div class="muted" style="font-size:12.5px;margin-bottom:8px">Pick a starter goal preset or toggle individual life sections below. Nothing deletes existing data.</div>
+          <div class="fw-goal-grid">
+            ${FW.GOAL_PRESETS.map((gp) => `<button type="button" class="fw-goal-chip" data-tour-goal="${V.esc(gp.id)}">${V.esc(gp.icon)} ${V.esc(gp.label)}</button>`).join("")}
+          </div>
+          <div class="fw-hub-grid" style="max-height:240px;overflow-y:auto">
+            ${ws.map((w) => `<label class="checkbox-row" style="padding:7px 9px;background:var(--surface-2);border-radius:8px;font-size:12px"><input type="checkbox" data-tour-sec="${V.esc(w.id)}" ${enabled.has(w.id) ? "checked" : ""} /> <span>${V.esc(w.icon)} <strong>${V.esc(w.title)}</strong></span></label>`).join("")}
+          </div>`;
+      } else if (stepIdx === 1) {
+        body = `<form class="form-grid" id="tour-reg-form">${FW.REGIONAL_FIELDS.map((f) => FW.renderFieldHtml(f, { isMobile: false, getVal: (k, def) => (draft[k] !== undefined ? draft[k] : def) })).join("")}</form>`;
+      } else if (stepIdx === 2) {
+        body = `
+          <div class="form-grid">
+            <div class="form-field full"><label>Global Data Depth</label><select name="default_depth">${[["simple", "Simple (easy & kid-friendly)"], ["basic", "Basic (recommended)"], ["advanced", "Advanced (all tools)"], ["analyst", "Analyst (max charts & data)"]].map(([v, l]) => `<option value="${v}" ${draft.default_depth === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+            <div class="form-field full"><label>Light / Dark Polarity</label><select name="theme_mode"><option value="dark" ${draft.theme_mode === "dark" ? "selected" : ""}>Dark</option><option value="light" ${draft.theme_mode === "light" ? "selected" : ""}>Light</option></select></div>
+            <div class="form-field full"><label>Global Focus Level (interactivity &amp; reminders)</label><select name="focus_level">${[["1", "1 — Silent"], ["2", "2 — Calm"], ["3", "3 — Balanced"], ["4", "4 — Active"], ["5", "5 — High Focus"]].map(([v, l]) => `<option value="${v}" ${String(draft.focus_level) === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+          </div>`;
+      } else if (stepIdx === 3) {
+        body = `
+          <div class="form-grid">
+            <div class="form-field full"><label class="checkbox-row"><input type="checkbox" name="notif_enabled" ${draft.notif_enabled === "true" ? "checked" : ""} /> <span><strong>Enable notifications &amp; reminders globally</strong></span></label></div>
+            <div class="form-field full"><label>Default Daily Check-In schedule</label><select name="checkin_schedule">${[["morning", "Morning (asks last night's sleep)"], ["lunch", "Midday / Lunch"], ["evening", "Evening (end-of-day recap)"], ["split", "Morning + Evening split"]].map(([v, l]) => `<option value="${v}" ${draft.checkin_schedule === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+          </div>`;
+      } else if (stepIdx === 4) {
+        const activeWs = ws.filter((w) => enabled.has(w.id));
+        body = `<div class="muted" style="font-size:12px;margin-bottom:8px">Customize each enabled section's layout, accent color &amp; reminder right here (or open its full 5-step wizard later):</div>
+          <div style="display:flex;flex-direction:column;gap:8px;max-height:330px;overflow-y:auto">
+            ${activeWs.map((w) => {
+              const sk = FW.secKeys(w.id);
+              return `<div class="fw-hub-card" style="padding:9px 11px">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                  <strong>${V.esc(w.icon)} ${V.esc(w.title)}</strong>
+                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                    <select name="${V.esc(sk.layout)}" style="font-size:11.5px;padding:3px 6px">${FW.SECTION_LAYOUTS.map((l) => `<option value="${l.id}" ${draft[sk.layout] === l.id ? "selected" : ""}>${V.esc(l.label)}</option>`).join("")}</select>
+                    <input type="color" name="${V.esc(sk.accent)}" value="${V.esc(/^#[0-9a-f]{6}$/i.test(draft[sk.accent] || "") ? draft[sk.accent] : (w.defaultAccent || "#3b82f6"))}" title="Section accent color" style="width:28px;height:26px;padding:0;border:none;cursor:pointer" />
+                    <label class="checkbox-row" style="font-size:11px"><input type="checkbox" name="${V.esc(sk.remind)}" ${draft[sk.remind] === "true" || draft[sk.remind] === "1" ? "checked" : ""} /> Alerts</label>
+                  </div>
+                </div>
+              </div>`;
+            }).join("")}
+          </div>`;
+      } else {
+        body = `
+          <div class="card" style="background:var(--surface-2);padding:12px;margin:0;font-size:12.5px">
+            <div class="list-row"><span class="secondary">Sections Enabled</span><strong>${enabled.size} / ${ws.length}</strong></div>
+            <div class="list-row"><span class="secondary">Region / Units</span><strong>${V.esc(draft.currency_symbol)} • ${V.esc(draft.date_format)} • ${V.esc(draft.time_format)} • ${V.esc(draft.distance_unit)}/${V.esc(draft.weight_unit)}/°${V.esc(draft.temp_unit)}</strong></div>
+            <div class="list-row"><span class="secondary">Global Look &amp; Focus</span><strong>${V.esc(draft.default_depth)} • ${V.esc(draft.theme_mode)} • Focus ${V.esc(draft.focus_level)}/5</strong></div>
+            <div class="list-row"><span class="secondary">Check-In &amp; Alerts</span><strong>${V.esc(draft.checkin_schedule)} • Alerts ${draft.notif_enabled === "true" ? "ON" : "OFF"}</strong></div>
+          </div>
+          <div class="muted" style="font-size:11.5px;margin-top:8px">Applying saves your choices immediately without touching or deleting any existing records. You can tweak any single feature anytime with its own 5-step wizard!</div>`;
+      }
+
+      const html = `
+        <div id="fw-tour-root">
+          <div class="fw-progress-track"><div class="fw-progress-fill" style="width:${pct}%"></div></div>
+          <div class="fw-stepper">${stepTitles.map((lbl, i) => `<button type="button" class="fw-step-dot ${i === stepIdx ? "active" : i < stepIdx ? "done" : ""}" data-tour-goto="${i}">${i + 1}. ${lbl}</button>`).join("")}</div>
+          ${body}
+          <div class="modal-actions" style="justify-content:space-between;margin-top:14px">
+            ${stepIdx > 0 ? `<button type="button" class="btn btn-ghost" id="tour-prev">‹ Back</button>` : `<button type="button" class="btn btn-ghost" id="tour-cancel">Close</button>`}
+            <button type="button" class="btn btn-primary" id="tour-next">${isLast ? "✓ Finish & Apply Studio" : "Next ›"}</button>
+          </div>
+        </div>`;
+      openModal("🧭 LifeLedger Guided Setup Studio", html, true, { skipAutoMode: true });
+      const rootEl = document.getElementById("fw-tour-root");
+      const rpSel = rootEl.querySelector('select[name="region_preset"]');
+      if (rpSel) rpSel.onchange = () => {
+        const p = FW.REGIONAL_PRESETS[rpSel.value];
+        if (!p) return;
+        Object.entries(p).forEach(([k, v]) => {
+          if (k === "label") return;
+          draft[k] = v;
+          const el = rootEl.querySelector(`[name="${k}"]`);
+          if (el) el.value = v;
+        });
+      };
+      rootEl.querySelectorAll("[data-tour-goal]").forEach((b) => {
+        b.onclick = () => {
+          const gp = FW.GOAL_PRESETS.find((x) => x.id === b.dataset.tourGoal);
+          if (!gp) return;
+          enabled.clear();
+          gp.sections.forEach((id) => enabled.add(id));
+          renderTour();
+        };
+      });
+      rootEl.querySelectorAll("[data-tour-sec]").forEach((cb) => {
+        cb.onchange = () => { if (cb.checked) enabled.add(cb.dataset.tourSec); else enabled.delete(cb.dataset.tourSec); };
+      });
+      rootEl.querySelectorAll("[data-tour-goto]").forEach((b) => {
+        b.onclick = () => { captureCurrent(rootEl); stepIdx = Number(b.dataset.tourGoto); renderTour(); };
+      });
+      const cBtn = document.getElementById("tour-cancel");
+      if (cBtn) cBtn.onclick = closeModal;
+      const pBtn = document.getElementById("tour-prev");
+      if (pBtn) pBtn.onclick = () => { captureCurrent(rootEl); stepIdx = Math.max(0, stepIdx - 1); renderTour(); };
+      document.getElementById("tour-next").onclick = async () => {
+        captureCurrent(rootEl);
+        if (!isLast) { stepIdx++; renderTour(); return; }
+        const patch = { ...draft, full_studio_completed: "1" };
+        ws.forEach((w) => {
+          patch[FW.secKeys(w.id).enabled] = enabled.has(w.id) ? "true" : "false";
+          if (enabled.has(w.id)) patch[w.flag] = "1";
+        });
+        try {
+          await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+          state.meta.settings = { ...(state.meta.settings || {}), ...patch };
+          state.mode = patch.default_depth || state.mode;
+          if (typeof applyTheme === "function") applyTheme();
+          closeModal();
+          toast("Guided Setup Studio applied live across all sections! ✓");
+          renderCurrentView();
+        } catch (err) { toast(err.message, true); }
+      };
+    };
+    renderTour();
   }
 
   function bindSettingsEvents() {
@@ -6680,6 +6949,32 @@
           const next = document.getElementById("desk-about-search");
           if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch {} }
         }
+      };
+    }
+    const studioBtn = document.getElementById("btn-launch-full-studio");
+    if (studioBtn) studioBtn.onclick = openFullSetupStudioModal;
+    const regForm = document.getElementById("desk-region-form");
+    if (regForm) {
+      const rp = regForm.querySelector('select[name="region_preset"]');
+      if (rp) rp.onchange = () => {
+        const FW = window.LifeLedgerFeatureWizards;
+        const p = FW && FW.REGIONAL_PRESETS[rp.value];
+        if (!p) return;
+        Object.entries(p).forEach(([k, v]) => {
+          if (k === "label") return;
+          const el = regForm.querySelector(`[name="${k}"]`);
+          if (el) el.value = v;
+        });
+      };
+      regForm.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const patch = formToObj(regForm);
+          await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+          state.meta.settings = { ...(state.meta.settings || {}), ...patch };
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = { ...(state.lastData.settingsBundle.settings || {}), ...patch };
+          toast("Regional, locale & unit settings saved! ✓");
+        } catch (err) { toast(err.message, true); }
       };
     }
 
