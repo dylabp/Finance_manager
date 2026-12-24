@@ -6466,24 +6466,28 @@
     email: "mail",
     accounts: "finance",
     transactions: "finance",
-    subscriptions: "finance",
-    goals: "finance",
-    investments: "finance",
-    k401: "finance",
-    paystubs: "finance",
-    taxes: "finance",
-    tax_center: "finance",
-    credit: "finance",
-    overview: "finance",
+    subscriptions: "bills",
+    goals: "goals",
+    investments: "investments",
+    k401: "investments",
+    paystubs: "taxes",
+    taxes: "taxes",
+    tax_center: "taxes",
+    credit: "credit",
     daily_checkin: "checkin",
     my_day: "checkin",
-    routines: "checkin",
-    reminders: "checkin",
+    routines: "routines",
+    reminders: "routines",
+    calendar: "calendar",
+    planner: "calendar",
+    notes: "notes",
+    vehicles: "vehicles",
+    my_data: "analytics",
     wellness: "medications",
     metrics: "workouts",
     spark: "gig",
     work_schedule: "gig",
-    running: "workouts",
+    running: "running",
     disc_golf: "disc_golf",
     shopping: "shopping",
     safe_vault: "vault",
@@ -6492,6 +6496,7 @@
     assignments: "school",
     household: "household",
   };
+  const _fwAutoSeenThisSession = new Set();
   const DESKTOP_SETTINGS_TO_WIZARD = {
     mail: "mail",
     bank_sync: "bank_sync",
@@ -6565,13 +6570,27 @@
     } else {
       contentEl.prepend(wrap);
     }
+    // One-time non-blocking auto-prompt on first visit to each individual feature since update (default ON; toggleable in Advanced!)
+    const autoOn = s.wizard_auto_prompt_enabled !== "false";
+    const isIndividualView = state.view !== "settings" && state.view !== "overview" && state.view !== "complete_overview" && state.view !== "help" && state.view !== "changelog";
+    if (autoOn && isIndividualView && !_fwAutoSeenThisSession.has(wid)) {
+      const modalOpen = Boolean(document.querySelector(".modal-backdrop:not(.hidden), #modal:not(.hidden)"));
+      if (!modalOpen) {
+        _fwAutoSeenThisSession.add(wid);
+        setTimeout(() => {
+          if (getActiveDesktopWizardId() === wid && !FW.isDone(wid, (k) => (state.meta.settings || {})[k])) {
+            openFeatureWizardModal(wid, { fromAutoPrompt: true });
+          }
+        }, 120);
+      }
+    }
   }
 
   async function skipFeatureWizard(featureId) {
     const FW = window.LifeLedgerFeatureWizards;
     const w = FW && FW.getWizard(featureId);
     if (!w) return;
-    const patch = { [w.flag]: "1" };
+    const patch = { [FW.secKeys(featureId).done]: "1" };
     try {
       await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
       state.meta.settings = { ...(state.meta.settings || {}), ...patch };
@@ -6605,7 +6624,7 @@
     });
   }
 
-  function openFeatureWizardModal(featureId) {
+  function openFeatureWizardModal(featureId, { fromAutoPrompt = false } = {}) {
     const FW = window.LifeLedgerFeatureWizards;
     const w = FW && FW.getWizard(featureId);
     if (!w) return;
@@ -6620,6 +6639,7 @@
       const isLast = stepIdx === steps.length - 1;
       const html = `
         <div id="fw-step-root">
+          ${fromAutoPrompt && stepIdx === 0 ? `<div class="vault-security-banner secure" style="margin:0 0 10px;font-size:12px"><span>✨</span><div><strong>First time opening ${V.esc(w.title)} since update!</strong> Take ${steps.length} quick steps to pick layout, colors, reminders &amp; options. <strong>Never overwrites existing data.</strong> (Turn off auto-prompts anytime in Settings → Advanced.)</div></div>` : ""}
           <div class="fw-progress-track"><div class="fw-progress-fill" style="width:${pct}%"></div></div>
           <div class="fw-stepper">
             ${steps.map((x, i) => `<button type="button" class="fw-step-dot ${i === stepIdx ? "active" : i < stepIdx ? "done" : ""}" data-fw-goto="${i}">${i + 1}. ${V.esc(x.title)}</button>`).join("")}
@@ -6633,9 +6653,9 @@
             ${(st.fields || []).map((f) => FW.renderFieldHtml(f, { isMobile: false, getVal: (k, def) => (draft[k] !== undefined ? draft[k] : def) })).join("")}
           </form>
           <div class="modal-actions" style="justify-content:space-between;margin-top:14px">
-            <button type="button" class="btn btn-ghost btn-sm" id="fw-btn-skip">Skip / Defaults</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="fw-btn-skip">Don't Ask Again</button>
             <div style="display:flex;gap:8px">
-              ${stepIdx > 0 ? `<button type="button" class="btn btn-ghost" id="fw-btn-prev">‹ Back</button>` : `<button type="button" class="btn btn-ghost" id="fw-btn-cancel">Cancel</button>`}
+              ${stepIdx > 0 ? `<button type="button" class="btn btn-ghost" id="fw-btn-prev">‹ Back</button>` : `<button type="button" class="btn btn-ghost" id="fw-btn-cancel">${fromAutoPrompt ? "Remind Later" : "Cancel"}</button>`}
               <button type="button" class="btn btn-primary" id="fw-btn-next">${isLast ? "✓ Save & Apply Live" : "Next ›"}</button>
             </div>
           </div>
@@ -6659,7 +6679,7 @@
       document.getElementById("fw-btn-next").onclick = async () => {
         FW.captureStepInputs(st, formEl, draft, { isMobile: false });
         if (!isLast) { stepIdx++; renderStep(); return; }
-        const patch = { ...draft, [w.flag]: "1" };
+        const patch = { ...draft, [FW.secKeys(featureId).done]: "1" };
         try {
           await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
           state.meta.settings = { ...(state.meta.settings || {}), ...patch };
@@ -6819,7 +6839,7 @@
         const patch = { ...draft, full_studio_completed: "1" };
         ws.forEach((w) => {
           patch[FW.secKeys(w.id).enabled] = enabled.has(w.id) ? "true" : "false";
-          if (enabled.has(w.id)) patch[w.flag] = "1";
+          if (enabled.has(w.id)) patch[FW.secKeys(w.id).done] = "1";
         });
         try {
           await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
@@ -6953,6 +6973,49 @@
     }
     const studioBtn = document.getElementById("btn-launch-full-studio");
     if (studioBtn) studioBtn.onclick = openFullSetupStudioModal;
+    ["chk-fw-autoprompt", "chk-adv-fw-autoprompt"].forEach((id) => {
+      const cb = document.getElementById(id);
+      if (cb) cb.onchange = async () => {
+        const patch = { wizard_auto_prompt_enabled: cb.checked ? "true" : "false" };
+        try {
+          await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+          state.meta.settings = { ...(state.meta.settings || {}), ...patch };
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = { ...(state.lastData.settingsBundle.settings || {}), ...patch };
+          toast(cb.checked ? "First-visit setup walkthroughs turned ON ✓" : "Auto-prompt setup walkthroughs disabled.");
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    ["btn-fw-mark-all", "btn-adv-fw-mark-all"].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.onclick = async () => {
+        const FW = window.LifeLedgerFeatureWizards;
+        if (!FW) return;
+        const patch = FW.markAllDonePatch("desktop");
+        try {
+          await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+          state.meta.settings = { ...(state.meta.settings || {}), ...patch };
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = { ...(state.lastData.settingsBundle.settings || {}), ...patch };
+          toast("Marked all feature setups as seen ✓");
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    ["btn-fw-reset-all", "btn-adv-fw-reset-all"].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.onclick = async () => {
+        const FW = window.LifeLedgerFeatureWizards;
+        if (!FW) return;
+        const patch = FW.resetAllDonePatch("desktop");
+        _fwAutoSeenThisSession.clear();
+        try {
+          await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+          state.meta.settings = { ...(state.meta.settings || {}), ...patch };
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = { ...(state.lastData.settingsBundle.settings || {}), ...patch };
+          toast("Reset all feature walkthroughs — you'll be prompted cleanly on each section ✓");
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    });
     const regForm = document.getElementById("desk-region-form");
     if (regForm) {
       const rp = regForm.querySelector('select[name="region_preset"]');

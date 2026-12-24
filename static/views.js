@@ -6262,6 +6262,23 @@ window.PulseViews = (function () {
           <div class="card">
             <div class="card-header">
               <div>
+                <div class="card-title">Guided Setup Walkthroughs (All Features)</div>
+                <div class="card-subtitle">Controls first-visit feature walkthroughs for existing &amp; new accounts</div>
+              </div>
+            </div>
+            <label class="checkbox-row" style="font-size:12.5px;margin-bottom:10px">
+              <input type="checkbox" id="chk-adv-fw-autoprompt" ${settings.wizard_auto_prompt_enabled !== "false" ? "checked" : ""} />
+              <span><strong>Auto-prompt Guided Setup</strong> when opening any unconfigured feature for the first time since update (never overwrites data)</span>
+            </label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-adv-fw-mark-all">✓ Mark All Setups Seen</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-adv-fw-reset-all">↻ Reset All Walkthroughs</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
                 <div class="card-title">Updates &amp; Backups Moved</div>
                 <div class="card-subtitle">Now organized in their own dedicated Settings tabs</div>
               </div>
@@ -6598,6 +6615,13 @@ window.PulseViews = (function () {
                   </div>
                   <button type="button" class="btn btn-primary" id="btn-launch-full-studio">✨ Launch Full Setup Tour</button>
                 </div>
+                <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px">
+                  <label class="checkbox-row"><input type="checkbox" id="chk-fw-autoprompt" ${settings.wizard_auto_prompt_enabled !== "false" ? "checked" : ""} /> <span><strong>Auto-prompt setup walkthrough</strong> the first time you open each individual feature (safe — never overwrites existing data)</span></label>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-fw-mark-all">✓ Mark All Seen</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-fw-reset-all">↻ Reset All Walkthroughs</button>
+                  </div>
+                </div>
               </div>
 
               <div class="card mb-16">
@@ -6652,8 +6676,8 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "6.15.0",
-                  serverVersion: "4.15.0",
+                  appVersion: diag.app_version || "6.15.1",
+                  serverVersion: "4.15.1",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
                   search: (state && state.aboutSearch) || "",

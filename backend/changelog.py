@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "6.15.1",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Patch v6.15.1 — All 26 Dedicated Feature Wizards, First-Visit Walkthrough Prompt & Global Disable Toggle",
+        "highlights": [
+            "Expanded static/feature_wizards.js from 15 to 26 dedicated multi-step wizards so EVERY individual feature has its own independent interactive walkthrough (added Bills & Subscriptions, Goals, Investments & 401k, Paystubs & Taxes, Credit Score, standalone Running Log, Calendar & Planner, Routines/Tasks/Reminders, Notes, Vehicles, and Data/Storage/Analytics).",
+            "Bumped wizard flags to setup_v2_done_<id> so existing accounts receive a gentle, one-time interactive walkthrough prompt the first time they open each individual feature since updating — even if they previously saw an older setup banner.",
+            "Guaranteed 100% non-destructive behavior: wizards write ONLY to settings/preferences keys and never overwrite, modify, or delete any existing accounts, transactions, bills, health logs, vault items, or user records.",
+            "Added a global 'Auto-prompt Guided Setup' toggle (default ON) plus 'Mark All Seen' and 'Reset All Walkthroughs' buttons in both Settings -> Advanced and Settings -> Region, Units & Setup Studio on Desktop & Mobile.",
+            "Paired with Life_Ledger_Server v4.15.1 (bundles Mobile PWA v6.15.1).",
+        ],
+    },
+    {
         "version": "6.15.0",
         "date": "2026-12-24",
         "channel": "release",
