@@ -97,6 +97,7 @@
       adminSettings: null,
       health: null,
       authMode: "login",
+      regVaultMode: "two_password",
       pendingMessage: "",
       lastError: "",
       busy: false,
@@ -12693,37 +12694,43 @@
       <div style="display:flex;flex-direction:column;gap:12px">
         <div class="vault-security-banner warn" style="margin:0">
           <span>⚠️</span>
-          <div><strong>Save this 24-word Recovery Key right now!</strong> It is shown <strong>only once</strong>. Your sync server cannot reset your encryption passphrase if you lose it.</div>
+          <div><strong>Save this 32-character Recovery Key right now!</strong> It is shown <strong>only once</strong>. Your sync server cannot decrypt your vault if you lose it.</div>
         </div>
-        <div class="recovery-key-box" id="sync-recovery-display">${esc(recoveryKey)}</div>
+        <div class="recovery-key-box" id="sync-recovery-display" style="font-family:monospace;font-size:15px;letter-spacing:0.06em;text-align:center">${esc(recoveryKey)}</div>
         <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
           <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-recovery">📋 Copy Recovery Key</button>
           <button type="button" class="btn btn-primary btn-sm" id="btn-recovery-saved">I Have Saved It Safely</button>
         </div>
       </div>
     `;
-    openModal("Your 24-Word Sync Recovery Key", html, false, { skipAutoMode: true });
+    openModal("Your 32-Character Recovery Key", html, false, { skipAutoMode: true });
     document.getElementById("btn-copy-recovery").onclick = async () => {
       try {
         await navigator.clipboard.writeText(recoveryKey);
         toast("Recovery key copied!");
       } catch {
-        toast("Select and copy the words manually.", true);
+        toast("Select and copy the key manually.", true);
       }
     };
     document.getElementById("btn-recovery-saved").onclick = closeModal;
   }
 
   function openRecoverPassphraseModal(rerenderCb) {
+    const isSingle = (state.sync.me && state.sync.me.auth_mode) === "single_password";
     const html = `
       <form id="sync-recover-form" class="form-grid">
         <div class="form-field full">
-          <label>24-Word Recovery Key</label>
-          <textarea name="recovery_key" rows="3" required placeholder="word1 word2 word3 ..."></textarea>
+          <label>32-Character Recovery Key (or legacy 24-word phrase)</label>
+          <textarea name="recovery_key" rows="3" required placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX (or legacy words)"></textarea>
         </div>
         <div class="form-field full">
-          <label>New Sync Encryption Passphrase (min 10 chars)</label>
-          <input type="password" name="new_passphrase" required minlength="10" autocomplete="new-password" />
+          <label>${isSingle ? "New Password (Login + Vault Unlock, min 8 chars)" : "New Sync Encryption Passphrase (min 10 chars)"}</label>
+          <input type="password" name="new_passphrase" required minlength="${isSingle ? 8 : 10}" autocomplete="new-password" />
+        </div>
+        <div class="form-field full muted" style="font-size:11.5px;line-height:1.4">
+          ${isSingle
+            ? "Unwraps your existing DEK locally with your Recovery Key, derives new linked HKDF keys, and atomically updates both your server login credential and wrapped keystore."
+            : "Unwraps your existing DEK locally and re-wraps it with a new Master Passphrase without touching your encrypted data."}
         </div>
         <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
           <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('modal-close').click()">Cancel</button>
@@ -12738,12 +12745,331 @@
         if (!state.sync.keystore) throw new Error("No keystore loaded yet.");
         const f = formToObj(e.target);
         const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
-        const updatedKs = await window.PulseSyncCrypto.recoverAndRewrap(f.recovery_key, f.new_passphrase, state.sync.keystore, uid);
-        const putRes = await syncRelay("PUT", "/sync/v1/keystore", updatedKs);
-        if (!putRes.ok) throw new Error((putRes.data && putRes.data.error) || "Failed to update keystore.");
-        state.sync.keystore = updatedKs;
+        if (isSingle) {
+          const newSalt = window.PulseSyncCrypto.generateAuthSalt();
+          const newIters = window.PulseSyncCrypto.PBKDF2_ITERS;
+          const derived = await window.PulseSyncCrypto.deriveLinkedKeys(f.new_passphrase, newSalt, newIters);
+          const updatedKs = await window.PulseSyncCrypto.recoverAndRewrapWithVaultKey(f.recovery_key, derived.vault_key, newSalt, newIters, state.sync.keystore, uid);
+          const res = await syncRelay("POST", "/sync/v1/me/recovery-update-auth", {
+            new_auth_hash: derived.auth_hash,
+            new_auth_salt: newSalt,
+            new_auth_iters: newIters,
+            keystore: updatedKs,
+          });
+          if (!res.ok) throw new Error((res.data && res.data.error) || "Failed to update linked login & keystore.");
+          state.sync.keystore = updatedKs;
+          if (state.sync.me) {
+            state.sync.me.auth_salt = newSalt;
+            state.sync.me.auth_iters = newIters;
+          }
+          toast("Password & vault key recovered and unlocked!");
+        } else {
+          const updatedKs = await window.PulseSyncCrypto.recoverAndRewrap(f.recovery_key, f.new_passphrase, state.sync.keystore, uid);
+          const putRes = await syncRelay("PUT", "/sync/v1/keystore", updatedKs);
+          if (!putRes.ok) throw new Error((putRes.data && putRes.data.error) || "Failed to update keystore.");
+          state.sync.keystore = updatedKs;
+          toast("Encryption key recovered & unlocked!");
+        }
         closeModal();
-        toast("Encryption key recovered & unlocked!");
+        updateSidebarSyncBtn();
+        if (rerenderCb) rerenderCb();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+
+  function openBackupCodesModal(codes) {
+    const formatted = (codes || []).join("\n");
+    openModal(
+      "Save Your 8 One-Time Backup Codes",
+      `<div style="display:flex;flex-direction:column;gap:12px">
+        <div class="vault-security-banner warn" style="margin:0">
+          <span>⚠️</span>
+          <div><strong>Save these 8 single-use backup codes now!</strong> They are stored hashed on the server and will <strong>not be shown again</strong>.</div>
+        </div>
+        <pre class="recovery-key-box" style="font-family:monospace;font-size:14px;text-align:center;line-height:1.7">${esc(formatted)}</pre>
+        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-bcs">📋 Copy Codes</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-close-bcs">I Saved Them</button>
+        </div>
+      </div>`,
+      false,
+      { skipAutoMode: true }
+    );
+    document.getElementById("btn-copy-bcs").onclick = async () => {
+      try { await navigator.clipboard.writeText(formatted); toast("Backup codes copied!"); } catch { toast("Copy manually.", true); }
+    };
+    document.getElementById("btn-close-bcs").onclick = closeModal;
+  }
+
+  async function openTotpSetupModal(rerenderCb) {
+    try {
+      const res = await syncRelay("POST", "/sync/v1/me/2fa/totp/setup", {});
+      if (!res.ok) throw new Error((res.data && res.data.error) || "Could not start TOTP setup.");
+      const { secret, qr_svg_data_uri } = res.data;
+      openModal(
+        "Set Up Authenticator App (TOTP)",
+        `<form id="sync-totp-enable-form" class="form-grid">
+          <div class="form-field full" style="display:flex;flex-direction:column;align-items:center;gap:10px">
+            <img src="${esc(qr_svg_data_uri)}" alt="TOTP QR Code" width="180" height="180" style="border-radius:10px;background:#fff;padding:6px" />
+            <div class="muted" style="font-size:11.5px;text-align:center">Scan with Google Authenticator, Apple Passwords, Authy, or 1Password — or enter manually:</div>
+            <code style="font-size:13px;letter-spacing:0.08em;user-select:all">${esc(secret)}</code>
+          </div>
+          <div class="form-field full"><label>Confirm 6-Digit Code</label><input type="text" name="code" required inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456" /></div>
+          <div class="form-field full"><button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">Activate TOTP 2FA</button></div>
+        </form>`,
+        false,
+        { skipAutoMode: true }
+      );
+      document.getElementById("sync-totp-enable-form").onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const en = await syncRelay("POST", "/sync/v1/me/2fa/totp/enable", { code: e.target.code.value.trim() });
+          if (!en.ok) throw new Error((en.data && en.data.error) || "Verification failed.");
+          closeModal();
+          toast("Authenticator App (TOTP) 2FA enabled!");
+          await loadSyncState({ includeRemote: true, rerender: true });
+          if (en.data.backup_codes && en.data.backup_codes.length) openBackupCodesModal(en.data.backup_codes);
+          else if (rerenderCb) rerenderCb();
+        } catch (err) { toast(err.message, true); }
+      };
+    } catch (err) { toast(err.message, true); }
+  }
+
+  function open2FALoginModal(challenge, rerenderCb) {
+    const methods = Array.isArray(challenge.methods) ? challenge.methods : ["totp"];
+    const defMethod = methods[0] || "totp";
+    openModal(
+      "Two-Factor Verification Required",
+      `<form id="sync-2fa-verify-form" class="form-grid">
+        <div class="muted form-field full" style="font-size:12px">Signing in as <strong>${esc(challenge.user?.username || "")}</strong>${challenge.email_hint ? ` • ${esc(challenge.email_hint)}` : ""}. Your vault key stays strictly in RAM until verification succeeds.</div>
+        <div class="form-field full">
+          <label>Verification Method</label>
+          <select name="method" id="sync-2fa-method">
+            ${methods.includes("totp") ? `<option value="totp" ${defMethod === "totp" ? "selected" : ""}>Authenticator App (6-digit TOTP)</option>` : ""}
+            ${methods.includes("email") ? `<option value="email" ${defMethod === "email" ? "selected" : ""}>Email OTP (6-digit code)</option>` : ""}
+            ${methods.includes("backup") ? `<option value="backup" ${defMethod === "backup" ? "selected" : ""}>Single-Use Backup Code (XXXX-XXXX)</option>` : ""}
+          </select>
+        </div>
+        <div class="form-field full" id="sync-2fa-send-row" style="${defMethod === "email" ? "" : "display:none"}">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-2fa-send-email">✉ Send / Resend Email Code</button>
+        </div>
+        <div class="form-field full"><label>Verification Code</label><input type="text" name="code" required autocomplete="one-time-code" placeholder="123456 or XXXX-XXXX" /></div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-2fa-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Verify &amp; Sign In</button>
+        </div>
+      </form>`,
+      false,
+      { skipAutoMode: true }
+    );
+    const msel = document.getElementById("sync-2fa-method");
+    const srow = document.getElementById("sync-2fa-send-row");
+    msel.onchange = () => { srow.style.display = msel.value === "email" ? "" : "none"; };
+    const sbtn = document.getElementById("btn-sync-2fa-send-email");
+    if (sbtn) {
+      sbtn.onclick = async () => {
+        try {
+          const r = await syncRelay("POST", "/sync/v1/auth/2fa/send-email-otp", { pending_token: challenge.pending_token });
+          if (!r.ok) throw new Error((r.data && r.data.error) || "Could not send code.");
+          toast(r.data.message || "Code sent!");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    document.getElementById("btn-sync-2fa-cancel").onclick = () => {
+      window.PulseSyncCrypto.clearPendingVaultKey();
+      closeModal();
+    };
+    document.getElementById("sync-2fa-verify-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const f = formToObj(e.target);
+        const vr = await syncRelay("POST", "/sync/v1/auth/2fa/verify", {
+          pending_token: challenge.pending_token,
+          method: f.method,
+          code: (f.code || "").trim(),
+        });
+        if (!vr.ok) throw new Error((vr.data && vr.data.error) || "2FA verification failed.");
+        const userInfo = vr.data.user || {};
+        const pvk = window.PulseSyncCrypto.getPendingVaultKey();
+        window.PulseSyncCrypto.clearPendingVaultKey();
+        closeModal();
+        toast(`Verified & signed in as ${userInfo.username || ""}!`);
+        await loadSyncState({ includeRemote: true, rerender: false });
+        let newRecKey = "";
+        if (pvk && userInfo.auth_mode === "single_password") {
+          if (state.sync.keystoreExists && state.sync.keystore) {
+            await window.PulseSyncCrypto.unlockWithVaultKey(pvk, state.sync.keystore, userInfo.user_id);
+            toast("Vault unlocked automatically after 2FA!");
+          } else {
+            const created = await window.PulseSyncCrypto.createKeystoreWithVaultKey(pvk, userInfo.user_id, null, userInfo.auth_salt, userInfo.auth_iters);
+            const putRes = await syncRelay("PUT", "/sync/v1/keystore", created.keystore);
+            if (!putRes.ok) throw new Error((putRes.data && putRes.data.error) || "Failed to create keystore.");
+            state.sync.keystore = created.keystore;
+            state.sync.keystoreExists = true;
+            newRecKey = created.recoveryKey;
+          }
+        }
+        updateSidebarSyncBtn();
+        if (rerenderCb) rerenderCb();
+        if (newRecKey) openRecoveryKeyModal(newRecKey);
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+
+  async function openEmailPasswordResetModal() {
+    const urlIn = (document.getElementById("sync-server-url")?.value || state.sync.config.server_url || "").trim();
+    if (!urlIn) return toast("Save your Sync Server URL first.", true);
+    let smtpOn = true;
+    try {
+      const cap = await syncRelay("GET", "/sync/v1/auth/capabilities", null, urlIn);
+      if (cap.ok && cap.data) smtpOn = Boolean(cap.data.smtp_enabled);
+    } catch {}
+    openModal(
+      "Forgot Password? (Email Reset)",
+      `<div style="display:flex;flex-direction:column;gap:12px">
+        <div class="vault-security-banner warn" style="margin:0;font-size:12px;line-height:1.45">
+          <span>⚠️</span>
+          <div>Resetting your password via email restores account login, but does NOT decrypt your existing vault. To keep your data, enter your Recovery Key after resetting; otherwise you will need to wipe and recreate your vault.</div>
+        </div>
+        ${!smtpOn ? `<div class="muted" style="font-size:12px">Email password reset is currently unavailable because SMTP is not configured on this server. Ask the server admin or use an already-unlocked device with your Recovery Key.</div>` : `
+          <form id="sync-pr-req-form" class="form-grid">
+            <div class="form-field full"><label>Username or Email Address</label><input type="text" name="identifier" required placeholder="dylan or you@example.com" /></div>
+            <div class="form-field full"><button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">Send 15-Minute Reset Email</button></div>
+          </form>
+          <hr style="border:none;border-top:1px solid var(--border-subtle);margin:4px 0" />
+          <form id="sync-pr-conf-form" class="form-grid">
+            <div class="form-field full"><label>Have a Reset Token? Paste it here</label><input type="text" name="token" required minlength="20" placeholder="Single-use reset token from email" /></div>
+            <div class="form-field full"><label>New Account Password (min 8 chars)</label><input type="password" name="new_password" required minlength="8" autocomplete="new-password" /></div>
+            <div class="form-field full"><button type="submit" class="btn btn-ghost btn-sm" style="width:100%;justify-content:center">Confirm Password Reset &amp; Revoke Sessions</button></div>
+          </form>
+        `}
+      </div>`,
+      false,
+      { skipAutoMode: true }
+    );
+    const rf = document.getElementById("sync-pr-req-form");
+    if (rf) rf.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await syncRelay("POST", "/sync/v1/auth/password-reset/request", { identifier: e.target.identifier.value.trim() }, urlIn);
+        if (!res.ok) throw new Error((res.data && res.data.error) || "Reset request failed.");
+        toast(res.data.message || "If matching, reset email sent!");
+      } catch (err) { toast(err.message, true); }
+    };
+    const cf = document.getElementById("sync-pr-conf-form");
+    if (cf) cf.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const tok = e.target.token.value.trim();
+        const np = e.target.new_password.value;
+        const insp = await syncRelay("GET", `/sync/v1/auth/password-reset/inspect?token=${encodeURIComponent(tok)}`, null, urlIn);
+        if (!insp.ok || !insp.data.valid) throw new Error((insp.data && insp.data.error) || "Invalid or expired reset token.");
+        const body = { token: tok };
+        if (insp.data.auth_mode === "single_password") {
+          const ns = window.PulseSyncCrypto.generateAuthSalt();
+          const d = await window.PulseSyncCrypto.deriveLinkedKeys(np, ns, window.PulseSyncCrypto.PBKDF2_ITERS);
+          body.new_auth_hash = d.auth_hash;
+          body.new_auth_salt = ns;
+          body.new_auth_iters = window.PulseSyncCrypto.PBKDF2_ITERS;
+        } else {
+          body.new_password = np;
+        }
+        const res = await syncRelay("POST", "/sync/v1/auth/password-reset/confirm", body, urlIn);
+        if (!res.ok) throw new Error((res.data && res.data.error) || "Could not complete password reset.");
+        closeModal();
+        toast("Password reset! Sign in now and enter your Recovery Key to keep your existing vault.");
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+
+  function openSwitchAuthModeModal(rerenderCb) {
+    const me = state.sync.me || {};
+    const curMode = me.auth_mode === "single_password" ? "single_password" : "two_password";
+    const targetMode = curMode === "single_password" ? "two_password" : "single_password";
+    const html = `
+      <form id="sync-switch-mode-form" class="form-grid">
+        <div class="form-field full">
+          <div class="vault-security-banner ${targetMode === "single_password" ? "warn" : "secure"}" style="margin:0;font-size:12px;line-height:1.45">
+            <span>${targetMode === "single_password" ? "⚠️" : "🛡"}</span>
+            <div>${targetMode === "single_password"
+              ? "<strong>Switching to Mode A — Single-Password Mode:</strong> Convenient one-step login &amp; unlock. Risk: if your login password is compromised, your vault is too (2FA strongly recommended). Email resets still cannot recover your vault without your Recovery Key."
+              : "<strong>Switching to Mode B — Two-Password Mode:</strong> Separates your server login password from your local-only Master Passkey. Strongest defense if your login password is ever exposed or reset."}</div>
+          </div>
+        </div>
+        ${curMode === "single_password" ? `
+          <div class="form-field full"><label>Current Single Password</label><input type="password" name="cur_password" required autocomplete="current-password" /></div>
+        ` : `
+          <div class="form-field"><label>Current Account Login Password</label><input type="password" name="cur_password" required autocomplete="current-password" /></div>
+          <div class="form-field"><label>Current Master Passphrase</label><input type="password" name="cur_passkey" required autocomplete="current-password" /></div>
+        `}
+        ${targetMode === "single_password" ? `
+          <div class="form-field full"><label>New Single Password (min 8 chars, 10+ recommended)</label><input type="password" name="new_password" required minlength="8" autocomplete="new-password" /></div>
+          <div class="form-field full"><label>Confirm New Password</label><input type="password" name="new_password_confirm" required minlength="8" autocomplete="new-password" /></div>
+        ` : `
+          <div class="form-field"><label>New Account Login Password (min 8 chars)</label><input type="password" name="new_password" required minlength="8" autocomplete="new-password" /></div>
+          <div class="form-field"><label>New Master Passphrase (min 10 chars)</label><input type="password" name="new_passkey" required minlength="10" autocomplete="new-password" /></div>
+        `}
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('modal-close').click()">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">⇄ Switch to ${targetMode === "single_password" ? "Single-Password Mode" : "Two-Password Mode"}</button>
+        </div>
+      </form>
+    `;
+    openModal(`Switch to ${targetMode === "single_password" ? "Single-Password Mode (Mode A)" : "Two-Password Mode (Mode B)"}`, html, false, { skipAutoMode: true });
+    document.getElementById("sync-switch-mode-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const f = formToObj(e.target);
+        if (targetMode === "single_password" && f.new_password !== f.new_password_confirm) {
+          throw new Error("New passwords do not match.");
+        }
+        const uid = me.user_id || state.sync.config.user_id;
+        let curVaultKey = null;
+        let payload = { target_mode: targetMode };
+        if (curMode === "single_password") {
+          const curDerived = await window.PulseSyncCrypto.deriveLinkedKeys(f.cur_password, me.auth_salt, me.auth_iters);
+          payload.current_auth_hash = curDerived.auth_hash;
+          curVaultKey = curDerived.vault_key;
+        } else {
+          payload.current_password = f.cur_password;
+        }
+        let newDerived = null;
+        let newSalt = "";
+        let newIters = window.PulseSyncCrypto.PBKDF2_ITERS;
+        if (targetMode === "single_password") {
+          newSalt = window.PulseSyncCrypto.generateAuthSalt();
+          newDerived = await window.PulseSyncCrypto.deriveLinkedKeys(f.new_password, newSalt, newIters);
+          payload.new_auth_hash = newDerived.auth_hash;
+          payload.new_auth_salt = newSalt;
+          payload.new_auth_iters = newIters;
+        } else {
+          payload.new_password = f.new_password;
+        }
+        const updatedKs = await window.PulseSyncCrypto.rewrapCurrentKeystore({
+          currentMode: curMode,
+          currentPasskey: f.cur_passkey,
+          currentVaultKey: curVaultKey,
+          targetMode,
+          newVaultKey: newDerived ? newDerived.vault_key : null,
+          newPassphrase: f.new_passkey,
+          newSaltB64: newSalt,
+          newIters,
+          keystore: state.sync.keystore,
+          userId: uid,
+        });
+        payload.keystore = updatedKs;
+        const res = await syncRelay("POST", "/sync/v1/me/auth-mode", payload);
+        if (!res.ok) throw new Error((res.data && res.data.error) || "Failed to switch password mode.");
+        state.sync.keystore = updatedKs;
+        if (state.sync.me) {
+          state.sync.me.auth_mode = targetMode;
+          state.sync.me.auth_salt = newSalt;
+          state.sync.me.auth_iters = newIters;
+        }
+        closeModal();
+        toast(`Switched to ${targetMode === "single_password" ? "Mode A — Single-Password Mode" : "Mode B — Two-Password Mode"}!`);
         updateSidebarSyncBtn();
         if (rerenderCb) rerenderCb();
       } catch (err) {
@@ -13027,7 +13353,12 @@
       try {
         const f = formToObj(e.target);
         const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
-        await window.PulseSyncCrypto.unlockWithPassphrase(f.passphrase, state.sync.keystore, uid);
+        if (state.sync.me && state.sync.me.auth_mode === "single_password" && state.sync.me.auth_salt) {
+          const d = await window.PulseSyncCrypto.deriveLinkedKeys(f.passphrase, state.sync.me.auth_salt, state.sync.me.auth_iters);
+          await window.PulseSyncCrypto.unlockWithVaultKey(d.vault_key, state.sync.keystore, uid);
+        } else {
+          await window.PulseSyncCrypto.unlockWithPassphrase(f.passphrase, state.sync.keystore, uid);
+        }
         if (e.target.remember_key && e.target.remember_key.checked && window.LifeLedgerDeviceKeys) {
           await window.LifeLedgerDeviceKeys.setSyncKey(window.PulseSyncCrypto.getRuntimeKey());
           try { localStorage.setItem("ll_desk_stay_asked", "1"); } catch {}
@@ -13100,6 +13431,14 @@
       };
     });
 
+    const regModeSel = document.getElementById("sync-reg-vault-mode");
+    if (regModeSel) {
+      regModeSel.onchange = () => {
+        state.sync.regVaultMode = regModeSel.value;
+        rerenderSettingsCached();
+      };
+    }
+
     const authForm = document.getElementById("sync-auth-form");
     if (authForm) {
       authForm.onsubmit = async (e) => {
@@ -13112,22 +13451,83 @@
           state.sync.lastError = "";
           state.sync.pendingMessage = "";
           if (state.sync.authMode === "register") {
-            const res = await syncRelay("POST", "/sync/v1/auth/register", { username: f.username, password: f.password });
+            const vMode = f.auth_mode || state.sync.regVaultMode || "two_password";
+            let regBody;
+            if (vMode === "single_password") {
+              const authSalt = window.PulseSyncCrypto.generateAuthSalt();
+              const authIters = window.PulseSyncCrypto.PBKDF2_ITERS;
+              const derived = await window.PulseSyncCrypto.deriveLinkedKeys(f.password, authSalt, authIters);
+              regBody = {
+                username: f.username,
+                email: (f.email || "").trim(),
+                auth_mode: "single_password",
+                auth_salt: authSalt,
+                auth_iters: authIters,
+                auth_hash: derived.auth_hash,
+              };
+            } else {
+              regBody = {
+                username: f.username,
+                password: f.password,
+                email: (f.email || "").trim(),
+                auth_mode: "two_password",
+              };
+            }
+            const res = await syncRelay("POST", "/sync/v1/auth/register", regBody);
             if (!res.ok) throw new Error((res.data && res.data.error) || `HTTP ${res.status}`);
             state.sync.pendingMessage = res.data.message || "Account requested — waiting for admin approval.";
             if (res.data.status === "approved") state.sync.authMode = "login";
             toast(state.sync.pendingMessage);
             rerenderSettingsCached();
           } else {
-            const res = await syncRelay("POST", "/sync/v1/auth/login", { username: f.username, password: f.password });
+            const pRes = await syncRelay("GET", `/sync/v1/auth/params?username=${encodeURIComponent(f.username)}`);
+            let derived = null;
+            let loginBody = { username: f.username };
+            if (pRes.ok && pRes.data && pRes.data.auth_mode === "single_password" && pRes.data.auth_salt) {
+              derived = await window.PulseSyncCrypto.deriveLinkedKeys(f.password, pRes.data.auth_salt, pRes.data.auth_iters);
+              loginBody.auth_hash = derived.auth_hash;
+            } else {
+              loginBody.password = f.password;
+            }
+            const res = await syncRelay("POST", "/sync/v1/auth/login", loginBody);
             if (res.status === 403) {
               state.sync.pendingMessage = (res.data && res.data.error) || "Account not approved.";
               rerenderSettingsCached();
               return;
             }
             if (!res.ok) throw new Error((res.data && res.data.error) || `HTTP ${res.status}`);
-            toast(`Signed in as ${res.data.user?.username || f.username}!`);
-            await loadSyncState({ includeRemote: true, rerender: true });
+            if (res.data && res.data.requires_2fa && res.data.pending_token) {
+              // Hold vault_key strictly in client RAM until 2FA succeeds (never stored on disk!)
+              if (derived && derived.vault_key) window.PulseSyncCrypto.setPendingVaultKey(derived.vault_key);
+              open2FALoginModal(res.data, rerenderSettingsCached);
+              return;
+            }
+            const userInfo = res.data.user || {};
+            toast(`Signed in as ${userInfo.username || f.username}!`);
+            await loadSyncState({ includeRemote: true, rerender: false });
+            let newRecKey = "";
+            if (derived && userInfo.auth_mode === "single_password") {
+              if (state.sync.keystoreExists && state.sync.keystore) {
+                await window.PulseSyncCrypto.unlockWithVaultKey(derived.vault_key, state.sync.keystore, userInfo.user_id);
+                toast("Vault unlocked automatically (Single-Password Mode)!");
+              } else {
+                const created = await window.PulseSyncCrypto.createKeystoreWithVaultKey(
+                  derived.vault_key,
+                  userInfo.user_id,
+                  null,
+                  userInfo.auth_salt || pRes.data.auth_salt,
+                  userInfo.auth_iters || pRes.data.auth_iters
+                );
+                const putRes = await syncRelay("PUT", "/sync/v1/keystore", created.keystore);
+                if (!putRes.ok) throw new Error((putRes.data && putRes.data.error) || "Failed to initialize keystore.");
+                state.sync.keystore = created.keystore;
+                state.sync.keystoreExists = true;
+                newRecKey = created.recoveryKey;
+              }
+            }
+            updateSidebarSyncBtn();
+            rerenderSettingsCached();
+            if (newRecKey) openRecoveryKeyModal(newRecKey);
           }
         } catch (err) {
           state.sync.lastError = err.message;
@@ -13148,6 +13548,7 @@
         try { await syncRelay("POST", "/sync/v1/auth/logout", {}); } catch {}
         await api("/api/sync/logout-local", { method: "POST", body: "{}" }).catch(() => {});
         if (window.PulseSyncCrypto) window.PulseSyncCrypto.lock();
+        if (window.LifeLedgerDeviceKeys) await window.LifeLedgerDeviceKeys.clearSyncKey().catch(() => {});
         await loadSyncState({ includeRemote: false, rerender: true });
         toast("Signed out this device (local data untouched).");
       };
@@ -13159,9 +13560,15 @@
         e.preventDefault();
         try {
           const f = formToObj(e.target);
-          if (f.passphrase !== f.confirm) throw new Error("Passphrases do not match.");
           const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
-          const created = await window.PulseSyncCrypto.createKeystore(f.passphrase, uid);
+          let created;
+          if (state.sync.me && state.sync.me.auth_mode === "single_password" && state.sync.me.auth_salt) {
+            const d = await window.PulseSyncCrypto.deriveLinkedKeys(f.passphrase, state.sync.me.auth_salt, state.sync.me.auth_iters);
+            created = await window.PulseSyncCrypto.createKeystoreWithVaultKey(d.vault_key, uid, null, state.sync.me.auth_salt, state.sync.me.auth_iters);
+          } else {
+            if (f.passphrase !== f.confirm) throw new Error("Passphrases do not match.");
+            created = await window.PulseSyncCrypto.createKeystore(f.passphrase, uid);
+          }
           const putRes = await syncRelay("PUT", "/sync/v1/keystore", created.keystore);
           if (!putRes.ok) throw new Error((putRes.data && putRes.data.error) || "Failed to save keystore.");
           state.sync.keystore = created.keystore;
@@ -13182,7 +13589,12 @@
         try {
           const f = formToObj(e.target);
           const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
-          await window.PulseSyncCrypto.unlockWithPassphrase(f.passphrase, state.sync.keystore, uid);
+          if (state.sync.me && state.sync.me.auth_mode === "single_password" && state.sync.me.auth_salt) {
+            const d = await window.PulseSyncCrypto.deriveLinkedKeys(f.passphrase, state.sync.me.auth_salt, state.sync.me.auth_iters);
+            await window.PulseSyncCrypto.unlockWithVaultKey(d.vault_key, state.sync.keystore, uid);
+          } else {
+            await window.PulseSyncCrypto.unlockWithPassphrase(f.passphrase, state.sync.keystore, uid);
+          }
           if (e.target.remember_key && e.target.remember_key.checked && window.LifeLedgerDeviceKeys) {
             await window.LifeLedgerDeviceKeys.setSyncKey(window.PulseSyncCrypto.getRuntimeKey());
             try { localStorage.setItem("ll_desk_stay_asked", "1"); } catch {}
@@ -13195,6 +13607,173 @@
         } catch (err) {
           toast(err.message, true);
         }
+      };
+    }
+
+    const swModeBtn = document.getElementById("btn-sync-switch-mode");
+    if (swModeBtn) swModeBtn.onclick = () => openSwitchAuthModeModal(rerenderSettingsCached);
+
+    const emailResetBtn = document.getElementById("btn-sync-open-email-reset");
+    if (emailResetBtn) emailResetBtn.onclick = () => openEmailPasswordResetModal();
+
+    const emailForm = document.getElementById("sync-email-form");
+    if (emailForm) {
+      emailForm.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const em = (e.target.email.value || "").trim();
+          const res = await syncRelay("PUT", "/sync/v1/me/email", { email: em });
+          if (!res.ok) throw new Error((res.data && res.data.error) || "Failed to save email.");
+          if (state.sync.me) state.sync.me.email = res.data.email || "";
+          toast(res.data.email ? "Account email saved!" : "Account email cleared.");
+          await loadSyncState({ includeRemote: true, rerender: true });
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+
+    const totpSetupBtn = document.getElementById("btn-sync-totp-setup");
+    if (totpSetupBtn) totpSetupBtn.onclick = () => openTotpSetupModal(rerenderSettingsCached);
+
+    const totpDisBtn = document.getElementById("btn-sync-totp-disable");
+    if (totpDisBtn) {
+      totpDisBtn.onclick = () => {
+        const isSingle = (state.sync.me && state.sync.me.auth_mode) === "single_password";
+        openModal(
+          "Disable Authenticator App (TOTP)",
+          `<form id="sync-totp-dis-form" class="form-grid">
+            <div class="muted form-field full" style="font-size:12px">Verify with your ${isSingle ? "account password" : "login password"} or a current 6-digit TOTP code to disable Authenticator 2FA.</div>
+            <div class="form-field full"><label>Password (optional if entering code)</label><input type="password" name="password" autocomplete="current-password" /></div>
+            <div class="form-field full"><label>6-Digit TOTP Code (optional if entering password)</label><input type="text" name="code" inputmode="numeric" maxlength="6" placeholder="123456" /></div>
+            <div class="form-field full"><button type="submit" class="btn btn-danger btn-sm" style="width:100%;justify-content:center">Disable TOTP 2FA</button></div>
+          </form>`,
+          false,
+          { skipAutoMode: true }
+        );
+        document.getElementById("sync-totp-dis-form").onsubmit = async (e) => {
+          e.preventDefault();
+          try {
+            const f = formToObj(e.target);
+            const body = { code: (f.code || "").trim() };
+            if (f.password) {
+              if (isSingle && state.sync.me.auth_salt) {
+                const d = await window.PulseSyncCrypto.deriveLinkedKeys(f.password, state.sync.me.auth_salt, state.sync.me.auth_iters);
+                body.auth_hash = d.auth_hash;
+              } else body.password = f.password;
+            }
+            const res = await syncRelay("POST", "/sync/v1/me/2fa/totp/disable", body);
+            if (!res.ok) throw new Error((res.data && res.data.error) || "Failed to disable TOTP.");
+            closeModal();
+            toast("Authenticator App (TOTP) 2FA disabled.");
+            await loadSyncState({ includeRemote: true, rerender: true });
+          } catch (err) { toast(err.message, true); }
+        };
+      };
+    }
+
+    const emailOtpEnBtn = document.getElementById("btn-sync-email-otp-enable");
+    if (emailOtpEnBtn) {
+      emailOtpEnBtn.onclick = () => {
+        const curEmail = (state.sync.me && state.sync.me.email) || "";
+        openModal(
+          "Enable Email OTP (2FA)",
+          `<form id="sync-eotp-send-form" class="form-grid">
+            <div class="muted form-field full" style="font-size:12px">We'll email a 6-digit confirmation code to verify you can receive codes before enabling Email OTP.</div>
+            <div class="form-field full"><label>Email Address</label><input type="email" name="email" required value="${esc(curEmail)}" placeholder="you@example.com" /></div>
+            <div class="form-field full"><button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">Send 6-Digit Verification Code</button></div>
+          </form>
+          <form id="sync-eotp-ver-form" class="form-grid mt-12" style="display:none">
+            <div class="form-field full"><label>Enter 6-Digit Code From Email</label><input type="text" name="code" required inputmode="numeric" maxlength="6" placeholder="123456" /></div>
+            <div class="form-field full"><button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">Confirm &amp; Enable Email OTP</button></div>
+          </form>`,
+          false,
+          { skipAutoMode: true }
+        );
+        document.getElementById("sync-eotp-send-form").onsubmit = async (e) => {
+          e.preventDefault();
+          try {
+            const em = e.target.email.value.trim();
+            const res = await syncRelay("POST", "/sync/v1/me/2fa/email/send-setup", { email: em });
+            if (!res.ok) throw new Error((res.data && res.data.error) || "Could not send verification email.");
+            toast(`Code sent to ${res.data.email_hint || em}!`);
+            document.getElementById("sync-eotp-ver-form").style.display = "";
+          } catch (err) { toast(err.message, true); }
+        };
+        document.getElementById("sync-eotp-ver-form").onsubmit = async (e) => {
+          e.preventDefault();
+          try {
+            const res = await syncRelay("POST", "/sync/v1/me/2fa/email/enable", { code: e.target.code.value.trim() });
+            if (!res.ok) throw new Error((res.data && res.data.error) || "Invalid code.");
+            closeModal();
+            toast("Email OTP 2FA enabled!");
+            await loadSyncState({ includeRemote: true, rerender: true });
+            if (res.data.backup_codes && res.data.backup_codes.length) openBackupCodesModal(res.data.backup_codes);
+          } catch (err) { toast(err.message, true); }
+        };
+      };
+    }
+
+    const emailOtpDisBtn = document.getElementById("btn-sync-email-otp-disable");
+    if (emailOtpDisBtn) {
+      emailOtpDisBtn.onclick = () => {
+        const isSingle = (state.sync.me && state.sync.me.auth_mode) === "single_password";
+        openModal(
+          "Disable Email OTP (2FA)",
+          `<form id="sync-eotp-dis-form" class="form-grid">
+            <div class="form-field full"><label>Confirm Account Password</label><input type="password" name="password" required autocomplete="current-password" /></div>
+            <div class="form-field full"><button type="submit" class="btn btn-danger btn-sm" style="width:100%;justify-content:center">Disable Email OTP</button></div>
+          </form>`,
+          false,
+          { skipAutoMode: true }
+        );
+        document.getElementById("sync-eotp-dis-form").onsubmit = async (e) => {
+          e.preventDefault();
+          try {
+            const pw = e.target.password.value;
+            const body = {};
+            if (isSingle && state.sync.me.auth_salt) {
+              const d = await window.PulseSyncCrypto.deriveLinkedKeys(pw, state.sync.me.auth_salt, state.sync.me.auth_iters);
+              body.auth_hash = d.auth_hash;
+            } else body.password = pw;
+            const res = await syncRelay("POST", "/sync/v1/me/2fa/email/disable", body);
+            if (!res.ok) throw new Error((res.data && res.data.error) || "Failed to disable Email OTP.");
+            closeModal();
+            toast("Email OTP disabled.");
+            await loadSyncState({ includeRemote: true, rerender: true });
+          } catch (err) { toast(err.message, true); }
+        };
+      };
+    }
+
+    const bcRegenBtn = document.getElementById("btn-sync-backup-regen");
+    if (bcRegenBtn) {
+      bcRegenBtn.onclick = () => {
+        const isSingle = (state.sync.me && state.sync.me.auth_mode) === "single_password";
+        openModal(
+          "Regenerate 8 Backup Codes",
+          `<form id="sync-bc-regen-form" class="form-grid">
+            <div class="muted form-field full" style="font-size:12px">This invalidates all previous unused backup codes and creates 8 fresh single-use codes.</div>
+            <div class="form-field full"><label>Confirm Account Password</label><input type="password" name="password" required autocomplete="current-password" /></div>
+            <div class="form-field full"><button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">Generate 8 New Backup Codes</button></div>
+          </form>`,
+          false,
+          { skipAutoMode: true }
+        );
+        document.getElementById("sync-bc-regen-form").onsubmit = async (e) => {
+          e.preventDefault();
+          try {
+            const pw = e.target.password.value;
+            const body = {};
+            if (isSingle && state.sync.me.auth_salt) {
+              const d = await window.PulseSyncCrypto.deriveLinkedKeys(pw, state.sync.me.auth_salt, state.sync.me.auth_iters);
+              body.auth_hash = d.auth_hash;
+            } else body.password = pw;
+            const res = await syncRelay("POST", "/sync/v1/me/2fa/backup-codes/regenerate", body);
+            if (!res.ok) throw new Error((res.data && res.data.error) || "Failed to regenerate backup codes.");
+            closeModal();
+            await loadSyncState({ includeRemote: true, rerender: true });
+            openBackupCodesModal(res.data.backup_codes || []);
+          } catch (err) { toast(err.message, true); }
+        };
       };
     }
 
@@ -13224,12 +13803,13 @@
     const regenRecBtn = document.getElementById("btn-sync-regen-recovery");
     if (regenRecBtn) {
       regenRecBtn.onclick = () => {
+        const isSingle = (state.sync.me && state.sync.me.auth_mode) === "single_password";
         openModal(
-          "Generate New Recovery Key",
+          "Generate New 32-Char Recovery Key",
           `<form id="sync-regen-rec-form" class="form-grid">
-            <div class="muted form-field full" style="font-size:12px;line-height:1.45">Your original 24 words aren't stored anywhere in plaintext. Enter your sync encryption passphrase to verify your identity and issue a brand-new 24-word recovery key for your <strong>exact same encrypted data</strong>.</div>
-            <div class="form-field full"><label>Sync Encryption Passphrase</label><input type="password" name="passphrase" required autocomplete="current-password" placeholder="Enter your sync passphrase" /></div>
-            <div class="form-field full"><button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">🛟 Generate New 24-Word Key</button></div>
+            <div class="muted form-field full" style="font-size:12px;line-height:1.45">Your original recovery key isn't stored anywhere in plaintext. Enter your ${isSingle ? "account password" : "sync encryption passphrase"} to issue a brand-new 32-character Recovery Key for your <strong>exact same encrypted data</strong>.</div>
+            <div class="form-field full"><label>${isSingle ? "Account Password" : "Sync Encryption Passphrase"}</label><input type="password" name="passphrase" required autocomplete="current-password" placeholder="Enter password" /></div>
+            <div class="form-field full"><button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">🛟 Generate New 32-Char Key</button></div>
           </form>`,
           false,
           { skipAutoMode: true }
@@ -13239,7 +13819,13 @@
           try {
             const pw = e.target.passphrase.value;
             const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
-            const out = await window.PulseSyncCrypto.regenerateRecoveryKey(pw, state.sync.keystore, uid);
+            let out;
+            if (isSingle && state.sync.me.auth_salt) {
+              const d = await window.PulseSyncCrypto.deriveLinkedKeys(pw, state.sync.me.auth_salt, state.sync.me.auth_iters);
+              out = await window.PulseSyncCrypto.regenerateRecoveryKeyWithVaultKey(d.vault_key, state.sync.keystore, uid);
+            } else {
+              out = await window.PulseSyncCrypto.regenerateRecoveryKey(pw, state.sync.keystore, uid);
+            }
             const putRes = await syncRelay("PUT", "/sync/v1/keystore", out.keystore);
             if (!putRes.ok) throw new Error((putRes.data && putRes.data.error) || "Failed to update keystore.");
             state.sync.keystore = out.keystore;
@@ -13273,7 +13859,7 @@
             const res = await syncRelay("POST", "/sync/v1/keystore/reset-archive", { confirm_text: "RESET KEY", reason: "desktop_forgotten_passphrase" });
             if (!res.ok) throw new Error((res.data && res.data.error) || "Reset failed.");
             window.PulseSyncCrypto.lock();
-            if (window.PulseDeviceKeyStore && window.PulseDeviceKeyStore.clear) await window.PulseDeviceKeyStore.clear().catch(() => {});
+            if (window.LifeLedgerDeviceKeys) await window.LifeLedgerDeviceKeys.clearSyncKey().catch(() => {});
             state.sync.keystore = null;
             state.sync.keystoreExists = false;
             closeModal();
@@ -13305,14 +13891,21 @@
           e.preventDefault();
           try {
             const f = e.target;
-            const res = await syncRelay("POST", "/sync/v1/me/delete", {
-              password: f.password.value,
+            const delBody = {
               confirm_username: f.confirm_username.value.trim(),
               confirm_text: f.confirm_text.value.trim(),
               include_archives: Boolean(f.include_archives && f.include_archives.checked),
-            });
+            };
+            if (state.sync.me && state.sync.me.auth_mode === "single_password" && state.sync.me.auth_salt) {
+              const d = await window.PulseSyncCrypto.deriveLinkedKeys(f.password.value, state.sync.me.auth_salt, state.sync.me.auth_iters);
+              delBody.auth_hash = d.auth_hash;
+            } else {
+              delBody.password = f.password.value;
+            }
+            const res = await syncRelay("POST", "/sync/v1/me/delete", delBody);
             if (!res.ok) throw new Error((res.data && res.data.error) || "Account deletion rejected.");
             window.PulseSyncCrypto.lock();
+            if (window.LifeLedgerDeviceKeys) await window.LifeLedgerDeviceKeys.clearSyncKey().catch(() => {});
             await api("/api/sync/logout-local", { method: "POST", body: JSON.stringify({ clear_server_url: false }) }).catch(() => {});
             state.sync.me = null;
             state.sync.keystore = null;

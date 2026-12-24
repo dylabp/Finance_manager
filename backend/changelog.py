@@ -2,6 +2,62 @@
 
 CHANGELOG = [
     {
+        "version": "5.3.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v5.3.0 — Two-Mode E2EE Login, 32-Char Recovery Key, 2FA, Email Reset & Mobile Display Layout",
+        "highlights": [
+            "Two-Mode E2EE Login (Desktop & Mobile PWA): choose Mode B (Two-Password Mode, default separate login + local Master Passkey) or Mode A (Single-Password Mode via client-side PBKDF2-SHA256 310k + HKDF-SHA256 domain separation into auth_hash and RAM-only vault_key — plaintext password never leaves your device). Switch modes anytime atomically.",
+            "32-Character Recovery Key (160-bit unambiguous alphabet XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX) with full backward compatibility for legacy 16–24 word phrases.",
+            "Two-Factor Authentication (2FA): Authenticator App (TOTP with offline QR code & Base32 key), Email OTP (6-digit, 10m expiry, 5-attempt cap, 60s resend cooldown — gracefully disabled if server SMTP isn't configured), and 8 single-use backup codes. Mode A holds vault_key strictly in RAM until 2FA succeeds.",
+            "Forgot Password? Email Reset (single-use 15m token, revokes all active sessions without modifying encrypted vault blobs) + clear E2EE warning + confirmed Wipe & Reset Vault archive flow.",
+            "Independent Mobile Display Layout setting (Clean Phone, Roomy / Simple, Dense / Data, Follow App Layout) plus proper CSS precedence with Spacing, App Layout, Developer Layouts & Layout Studio sliders.",
+            "Polished Mobile Settings & Account/Security (fixed .m-focus-grid 5-col collision, removed duplicate #btn-more-export, grouped cards & collapsible Danger Zone/Risks/Privacy Notice) and fixed Desktop saved-key clearing on logout, vault reset, and account deletion (LifeLedgerDeviceKeys.clearSyncKey()).",
+            "Paired with Life_Ledger_Server v3.2.0 (bundles Mobile PWA v5.3.0).",
+        ],
+    },
+    {
+        "version": "5.3.0-beta.1",
+        "date": "2026-12-23",
+        "channel": "beta",
+        "title": "Beta v5.3.0-beta.1 — Mobile Display Layout Setting, Settings De-Clutter & Beta Promotion",
+        "highlights": [
+            "Promoted Two-Mode E2EE Login (Single-Password / Two-Password), 32-char Recovery Key, 2FA (TOTP + Email OTP + 8 Backup Codes), Email Password Reset, and Wipe & Reset Vault to Beta.",
+            "Added a dedicated Mobile Display Layout setting (Clean Phone, Roomy / Simple, Dense / Data, Follow App Layout) inside Settings → Appearance — completely separate from App Layout and Desktop layout.",
+            "Fixed a CSS class collision where the 5-column Focus Level picker (.m-focus-grid) squished App Layout, Layouts & Tabs, and Setup Wizard cards into 5 narrow columns on mobile; renamed Focus Level picker to .m-focus-lvl-grid.",
+            "De-cluttered Mobile Settings Hub & Account/Security: fixed duplicate #btn-more-export ID, grouped actions into focused cards (Account & Sync, Security/2FA/Key Mode, Offline Backups), collapsed Active Risks, Privacy Notice, Diagnostics, and Danger Zone into crisp expandable sections, and made 3-column time inputs responsive on narrow phones.",
+            "Paired with Life_Ledger_Server v3.2.0-beta.1.",
+        ],
+    },
+    {
+        "version": "5.3.0-alpha.2",
+        "date": "2026-12-23",
+        "channel": "alpha",
+        "title": "Alpha v5.3.0-alpha.2 — 2FA (TOTP + Email OTP + Backup Codes), Email Reset & Wipe/Reset Vault (Phase 2)",
+        "highlights": [
+            "Added Two-Factor Authentication management in Desktop Settings → Sync and Mobile Account & Security: Authenticator App (TOTP with offline QR code & manual Base32 secret), Email OTP (6-digit code, 10m expiry, 5-attempt cap, 60s resend cooldown — gracefully disabled when server SMTP isn't configured), and 8 single-use backup codes.",
+            "Added 2FA login challenge modal/screen supporting TOTP, Email OTP, and Backup Codes. In Single-Password Mode, vault_key stays strictly in client RAM (never disk/IndexedDB) until 2FA succeeds, then unwraps the DEK immediately.",
+            "Added Forgot Password? email reset flow (plus auto-detecting ?reset_token=... links on Mobile PWA) with clear E2EE warning that email reset restores login ONLY and cannot decrypt the vault without the Recovery Key.",
+            "Updated Wipe & Reset Vault flow (archives encrypted vault to data/forgotten_vaults/ so you keep your account and can start fresh if both password and Recovery Key are lost).",
+            "Updated Desktop local blind relay (/sync/v1/auth/capabilities, 2fa/verify, 2fa/send-email-otp, password-reset/*) and captured Bearer session tokens safely in sync_local.json (0600) after 2FA completion.",
+            "Paired with Life_Ledger_Server v3.2.0-alpha.2.",
+        ],
+    },
+    {
+        "version": "5.3.0-alpha.1",
+        "date": "2026-12-23",
+        "channel": "alpha",
+        "title": "Alpha v5.3.0-alpha.1 — Two-Mode E2EE Vault Login (Mode A / Mode B) & 32-Char Recovery Key (Phase 1)",
+        "highlights": [
+            "Added Two-Mode E2EE Login across Desktop and Mobile PWA: Mode B (Two-Password Mode, default separate login + local Master Passkey) and Mode A (Single-Password Mode using client-side PBKDF2-SHA256 310,000 iters + HKDF-SHA256 domain separation into auth_hash and RAM-only vault_key — server NEVER receives plaintext password).",
+            "Upgraded newly generated Recovery Keys to high-entropy 32-character grouped keys (XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX, 160-bit unambiguous alphabet) while retaining full backward compatibility with legacy 16–24 word recovery phrases.",
+            "Added live Switch Password Mode (Mode A ↔ Mode B) with atomic credential + re-wrapped keystore updates in Desktop Settings → Sync and Mobile Account & Security.",
+            "Updated Recovery Key unlock/reset flows so Single-Password Mode atomically updates both login auth_hash and the re-wrapped keystore.",
+            "Added Mode A risk disclosure warning directly in sign-up and mode-switch flows, and updated Account Deletion to verify auth_hash in Single-Password Mode.",
+            "Paired with Life_Ledger_Server v3.2.0-alpha.1.",
+        ],
+    },
+    {
         "version": "5.2.0",
         "date": "2026-12-23",
         "channel": "release",

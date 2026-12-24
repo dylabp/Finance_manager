@@ -25,7 +25,18 @@ from .db import DATA_DIR, export_full_backup, restore_full_backup
 _CFG_LOCK = threading.Lock()
 _SYNC_PATH_RE = re.compile(r"^/sync/v1/[a-zA-Z0-9/._?&=%-]{1,220}$")
 _ALLOWED_METHODS = {"GET", "POST", "PUT", "DELETE"}
-_PUBLIC_PATHS = {"/sync/v1/health", "/sync/v1/auth/register", "/sync/v1/auth/login"}
+_PUBLIC_PATHS = {
+    "/sync/v1/health",
+    "/sync/v1/auth/capabilities",
+    "/sync/v1/auth/params",
+    "/sync/v1/auth/register",
+    "/sync/v1/auth/login",
+    "/sync/v1/auth/2fa/send-email-otp",
+    "/sync/v1/auth/2fa/verify",
+    "/sync/v1/auth/password-reset/request",
+    "/sync/v1/auth/password-reset/inspect",
+    "/sync/v1/auth/password-reset/confirm",
+}
 _MAX_RELAY_BYTES = 256 * 1024 * 1024
 
 
@@ -241,7 +252,7 @@ def relay_request(
         parsed = {"result": parsed}
 
     # Capture session token strictly on disk (never expose raw token back to browser)
-    if base_path == "/sync/v1/auth/login" and 200 <= status < 300 and parsed.get("token"):
+    if base_path in ("/sync/v1/auth/login", "/sync/v1/auth/2fa/verify") and 200 <= status < 300 and parsed.get("token"):
         tok = str(parsed.pop("token"))
         user_info = parsed.get("user") if isinstance(parsed.get("user"), dict) else {}
         with _CFG_LOCK:

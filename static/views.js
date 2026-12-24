@@ -3640,21 +3640,46 @@ window.PulseViews = (function () {
                   <input name="username" required autocomplete="username" placeholder="dylan" />
                 </div>
                 <div class="form-field">
-                  <label>Account Password (server login)</label>
+                  <label>${sy.authMode === "register" && sy.regVaultMode === "single_password" ? "Password (Login + Vault Unlock)" : "Account Password (server login)"}</label>
                   <input type="password" name="password" required minlength="8" autocomplete="${sy.authMode === "register" ? "new-password" : "current-password"}" placeholder="Min 8 chars" />
                 </div>
+                ${sy.authMode === "register" ? `
+                  <div class="form-field full">
+                    <label>Email (optional — for 2FA &amp; password reset)</label>
+                    <input type="email" name="email" autocomplete="email" placeholder="you@example.com" />
+                  </div>
+                  <div class="form-field full">
+                    <label>Password Mode</label>
+                    <select name="auth_mode" id="sync-reg-vault-mode">
+                      <option value="two_password" ${(sy.regVaultMode || "two_password") === "two_password" ? "selected" : ""}>Mode B — Two-Password Mode (Separate Login &amp; Master Passkey — Default)</option>
+                      <option value="single_password" ${sy.regVaultMode === "single_password" ? "selected" : ""}>Mode A — Single-Password Mode (Linked Login + Vault Unlock)</option>
+                    </select>
+                  </div>
+                  <div class="form-field full" id="sync-reg-mode-a-warn" style="${sy.regVaultMode === "single_password" ? "" : "display:none"}">
+                    <div class="vault-security-banner warn" style="margin:0;font-size:11.5px;line-height:1.45">
+                      <span>⚠️</span>
+                      <div>Convenient one-step login &amp; unlock. Risk: if your login password is compromised, your vault is too (2FA strongly recommended). Email resets still cannot recover your vault without your Recovery Key.</div>
+                    </div>
+                  </div>
+                ` : ""}
                 <div class="form-field full">
                   <button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">
                     ${sy.authMode === "register" ? "Request Account (Admin Approval Required)" : "Sign In to Sync Server"}
                   </button>
                 </div>
               </form>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-open-email-reset">🔑 Forgot Password? (Email Reset)</button>
+              </div>
               <div class="muted mt-8" style="font-size:11px;line-height:1.4">
-                Your <strong>account password</strong> only authenticates with the server. The very first account on a fresh server becomes approved Admin; all later sign-ups stay <strong>Pending</strong> until approved.
+                ${sy.authMode === "register" && sy.regVaultMode === "single_password"
+                  ? "In <strong>Single-Password Mode</strong>, your browser/desktop derives separate <code>auth_hash</code> and <code>vault_key</code> via PBKDF2 + HKDF. Your plaintext password is <strong>never sent to the server</strong>."
+                  : "Your <strong>account password</strong> only authenticates with the server. The very first account on a fresh server becomes approved Admin; all later sign-ups stay <strong>Pending</strong> until approved."}
               </div>
             ` : `
               <hr style="border:none;border-top:1px solid var(--border-subtle);margin:14px 0" />
               <div class="list-row"><span class="secondary">Account / Role</span><strong>${esc(cfg.username || "")} <span class="badge ${isAdmin ? "badge-blue" : "badge-neutral"}" style="font-size:9.5px">${esc((me && me.role) || cfg.user_role || "user")}</span></strong></div>
+              <div class="list-row"><span class="secondary">Vault Mode</span><span class="badge ${(me && me.auth_mode) === "single_password" ? "badge-amber" : "badge-green"}" style="font-size:10px">${(me && me.auth_mode) === "single_password" ? "Mode A • Single-Password" : "Mode B • Two-Password"}</span></div>
               <div class="list-row"><span class="secondary">Storage Used</span><strong class="num">${me ? `${fmtBytes(me.storage_bytes)} / ${fmtBytes(me.quota_bytes)}` : "—"}</strong></div>
               <div class="list-row"><span class="secondary">Server Latest Rev</span><strong class="num">rev ${me ? esc(me.latest_rev) : esc(cfg.last_rev || 0)}</strong></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
@@ -3669,7 +3694,7 @@ window.PulseViews = (function () {
             <div class="card-header">
               <div>
                 <div class="card-title">2. End-to-End Encryption Key</div>
-                <div class="card-subtitle">Separate from login password — held in RAM only</div>
+                <div class="card-subtitle">${(me && me.auth_mode) === "single_password" ? "Single-Password Mode (HKDF-linked) — DEK held in RAM only" : "Separate from login password — held in RAM only"}</div>
               </div>
               ${unlocked
                 ? `<span class="badge badge-green">🔓 Unlocked</span>`
@@ -3680,24 +3705,37 @@ window.PulseViews = (function () {
             ${!signedIn ? `
               <div class="empty-state" style="padding:20px">Sign in on the left to initialize or unlock your zero-knowledge encryption key.</div>
             ` : !hasKeystore ? `
-              <form id="sync-setup-key-form" class="form-grid">
-                <div class="form-field full">
-                  <label>Create Sync Encryption Passphrase (min 10 chars)</label>
-                  <input type="password" name="passphrase" required minlength="10" autocomplete="new-password" placeholder="Strong passphrase (never sent to server)" />
-                </div>
-                <div class="form-field full">
-                  <label>Confirm Passphrase</label>
-                  <input type="password" name="confirm" required minlength="10" autocomplete="new-password" placeholder="Repeat passphrase" />
-                </div>
-                <div class="form-field full">
-                  <button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">🔐 Create Encryption Key &amp; 24-Word Recovery Key</button>
-                </div>
-              </form>
-              <div class="muted mt-8" style="font-size:11px;line-height:1.4">Uses PBKDF2-SHA256 (310,000 iterations) to wrap a random 256-bit DEK. A 24-word Recovery Key is generated once so you can regain access if you forget this passphrase.</div>
+              ${(me && me.auth_mode) === "single_password" ? `
+                <form id="sync-setup-key-form" class="form-grid">
+                  <div class="form-field full">
+                    <label>Enter Your Account Password to Initialize Vault</label>
+                    <input type="password" name="passphrase" required minlength="8" autocomplete="current-password" placeholder="Your linked account password" />
+                  </div>
+                  <div class="form-field full">
+                    <button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">🔐 Create Linked Vault &amp; 32-Char Recovery Key</button>
+                  </div>
+                </form>
+                <div class="muted mt-8" style="font-size:11px;line-height:1.4">Wraps a random 256-bit DEK using your HKDF-derived vault key and generates a one-time 32-character Recovery Key.</div>
+              ` : `
+                <form id="sync-setup-key-form" class="form-grid">
+                  <div class="form-field full">
+                    <label>Create Sync Encryption Passphrase (min 10 chars)</label>
+                    <input type="password" name="passphrase" required minlength="10" autocomplete="new-password" placeholder="Strong passphrase (never sent to server)" />
+                  </div>
+                  <div class="form-field full">
+                    <label>Confirm Passphrase</label>
+                    <input type="password" name="confirm" required minlength="10" autocomplete="new-password" placeholder="Repeat passphrase" />
+                  </div>
+                  <div class="form-field full">
+                    <button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">🔐 Create Encryption Key &amp; 32-Char Recovery Key</button>
+                  </div>
+                </form>
+                <div class="muted mt-8" style="font-size:11px;line-height:1.4">Uses PBKDF2-SHA256 (310,000 iterations) to wrap a random 256-bit DEK. A 32-character Recovery Key is generated once so you can regain access if you forget this passphrase.</div>
+              `}
             ` : !unlocked ? `
               <form id="sync-unlock-form" class="form-grid">
                 <div class="form-field full">
-                  <label>Enter Sync Encryption Passphrase</label>
+                  <label>${(me && me.auth_mode) === "single_password" ? "Enter Your Password to Unlock Vault" : "Enter Sync Encryption Passphrase"}</label>
                   <input type="password" name="passphrase" required autocomplete="current-password" placeholder="Unlock DEK into memory" />
                 </div>
                 <label class="checkbox-row full" style="font-size:12px;gap:8px">
@@ -3709,24 +3747,74 @@ window.PulseViews = (function () {
                 </div>
               </form>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-open-recover">🛟 Forgot Passphrase? Use Recovery Key</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-open-recover">🛟 Forgot Password/Passphrase? Use Recovery Key</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-reset-archive" style="color:var(--amber)">♻ Forgot Both? Archive &amp; Reset Key</button>
               </div>
             ` : `
               <div class="list-row"><span class="secondary">Key Status</span><strong class="pos">Unlocked in RAM (AES-256-GCM)</strong></div>
+              <div class="list-row"><span class="secondary">Password Mode</span><strong>${(me && me.auth_mode) === "single_password" ? "Mode A • Single-Password" : "Mode B • Two-Password"}</strong></div>
               <div class="list-row"><span class="secondary">Key Epoch</span><strong class="num">Epoch ${esc((sy.keystore && sy.keystore.key_epoch) || 1)}</strong></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-lock">🔒 Lock Now</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-forget-key">Forget Saved Key</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-change-pass">Change Passphrase</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-switch-mode">⇄ Switch Password Mode</button>
+                ${(me && me.auth_mode) === "single_password" ? "" : `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-change-pass">Change Passphrase</button>`}
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-regen-recovery">🛟 New Recovery Key</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-open-recover">Use Recovery Key</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-reset-archive" style="color:var(--amber)">♻ Reset Key (Archive Old)</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-reset-archive" style="color:var(--amber)">♻ Wipe &amp; Reset Vault</button>
                 <button type="button" class="btn btn-danger btn-sm" id="btn-sync-delete-account">⚠ Delete Sync Account</button>
               </div>
             `}
           </div>
         </div>
+
+        ${signedIn ? `
+        <!-- Security, Email & Two-Factor Authentication (Phase 2) -->
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Security, Email &amp; Two-Factor Authentication (2FA)</div>
+              <div class="card-subtitle">Protect your account with Authenticator App (TOTP), Email OTP, and 8 single-use backup codes</div>
+            </div>
+            ${me && (me.totp_enabled || me.email_otp_enabled)
+              ? `<span class="badge badge-green">🛡 2FA Active</span>`
+              : `<span class="badge badge-amber">2FA Off</span>`}
+          </div>
+          <div class="grid g-2">
+            <div>
+              <form id="sync-email-form" class="form-grid">
+                <div class="form-field full">
+                  <label>Account Email (for Email OTP &amp; Password Reset)</label>
+                  <div style="display:flex;gap:8px;align-items:center">
+                    <input type="email" name="email" value="${esc((me && me.email) || "")}" placeholder="you@example.com" style="flex:1" />
+                    <button type="submit" class="btn btn-ghost btn-sm">Save Email</button>
+                  </div>
+                </div>
+              </form>
+              <div class="list-row mt-8"><span class="secondary">SMTP Email Service</span>${me && me.smtp_enabled ? `<span class="badge badge-green">Configured</span>` : `<span class="badge badge-neutral">Not Configured (TOTP Still Active)</span>`}</div>
+              <div class="list-row"><span class="secondary">Authenticator App (TOTP)</span>${me && me.totp_enabled ? `<span class="badge badge-green">Enabled</span>` : `<span class="badge badge-neutral">Off</span>`}</div>
+              <div class="list-row"><span class="secondary">Email OTP (6-digit, 10m)</span>${me && me.email_otp_enabled ? `<span class="badge badge-green">Enabled</span>` : `<span class="badge badge-neutral">${me && me.smtp_enabled ? "Off" : "Unavailable (No SMTP)"}</span>`}</div>
+              <div class="list-row"><span class="secondary">Backup Codes Remaining</span><strong class="num">${me ? esc(me.backup_codes_remaining || 0) : 0} / 8</strong></div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;justify-content:center">
+              ${me && me.totp_enabled
+                ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-totp-disable">Disable Authenticator App (TOTP)</button>`
+                : `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-totp-setup">📱 Set Up Authenticator App (TOTP)</button>`}
+              ${me && me.email_otp_enabled
+                ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-email-otp-disable">Disable Email OTP</button>`
+                : `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-email-otp-enable" ${!(me && me.smtp_enabled) ? "disabled title='Server SMTP is not configured'" : ""}>✉ Enable Email OTP (6-digit Code)</button>`}
+              ${me && (me.totp_enabled || me.email_otp_enabled)
+                ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-backup-regen">↻ Regenerate 8 Backup Codes</button>`
+                : ""}
+              <div class="muted" style="font-size:11px;line-height:1.4">
+                ${me && me.smtp_enabled
+                  ? "Email resets restore server login ONLY — your vault still requires your password/passkey or Recovery Key."
+                  : "Server SMTP is not configured yet, so Email OTP and Email Password Reset are gracefully disabled. Authenticator App (TOTP) works offline with zero email setup."}
+              </div>
+            </div>
+          </div>
+        </div>
+        ` : ""}
 
         <!-- Sync Controls & Revisions -->
         <div class="grid g-2 mb-16">
