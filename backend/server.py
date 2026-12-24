@@ -836,6 +836,23 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(get_dependency_status())
                     return
 
+                m_dscr = re.fullmatch(r"/api/system/dependencies/script/(install-app\.sh|install-app\.bat|requirements\.txt)", path)
+                if m_dscr:
+                    fname = m_dscr.group(1)
+                    fpath = Path(__file__).resolve().parent.parent / fname
+                    if not fpath.is_file():
+                        self._send_error("Installer script not found.", 404)
+                        return
+                    data = fpath.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain; charset=utf-8")
+                    self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+
                 if path == "/api/calendar/feeds":
                     rows = [dict(r) for r in conn.execute("SELECT * FROM calendar_feeds ORDER BY name ASC").fetchall()]
                     self._send_json({"feeds": rows})

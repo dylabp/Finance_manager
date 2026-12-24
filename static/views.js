@@ -4543,6 +4543,12 @@ window.PulseViews = (function () {
               </tr>`).join("")}
             </tbody>
           </table></div>` : `<div class="muted" style="padding:10px 0;font-size:12px">Click <strong>↻ Recheck</strong> to inspect dependencies.</div>`}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;border-top:1px solid var(--border-subtle);padding-top:10px">
+            <span class="muted" style="font-size:11.5px">Fallback installer scripts:</span>
+            <a class="btn btn-ghost btn-sm" href="/api/system/dependencies/script/install-app.sh" download="install-app.sh">⬇ install-app.sh (Linux/macOS)</a>
+            <a class="btn btn-ghost btn-sm" href="/api/system/dependencies/script/install-app.bat" download="install-app.bat">⬇ install-app.bat (Windows)</a>
+            <a class="btn btn-ghost btn-sm" href="/api/system/dependencies/script/requirements.txt" download="requirements.txt">⬇ requirements.txt</a>
+          </div>
         </div>
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
@@ -10339,11 +10345,20 @@ window.PulseViews = (function () {
 
         <!-- Quick Actions: Workout / Run / Bills / Assignments -->
         <div class="card">
-          <div class="card-header"><div class="card-title">2. Activity, Bills &amp; Tasks</div></div>
+          <div class="card-header"><div class="card-title">2. Activity, Jobs, Bills &amp; Tasks</div></div>
+          ${(() => {
+            const gRems = (md.gig_reminders || []).filter((r) => r.enabled && r.due_today);
+            if (!gRems.length) return "";
+            return `<div style="margin-bottom:10px;padding:9px 11px;border-radius:10px;background:rgba(245,185,66,0.12);border:1px solid rgba(245,185,66,0.45)">
+              <div style="font-size:11.5px;font-weight:700;color:#f5b942;margin-bottom:4px">🚗 GIG &amp; JOB EARNINGS DUE TODAY</div>
+              ${gRems.map((r) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;margin-top:3px"><span>${esc(r.emoji || "🚗")} <strong>${esc(r.name || "Gig")}</strong> — ${esc(r.message || "Log earnings & miles")}</span><button type="button" class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11px" data-action="add-spark">+ Log</button></div>`).join("")}
+            </div>`;
+          })()}
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
             <button class="btn btn-ghost btn-sm" data-action="add-workout">+ Log Workout</button>
             <button class="btn btn-ghost btn-sm" data-action="add-run">+ Log Run</button>
-            <button class="btn btn-ghost btn-sm" data-action="add-spark">+ Spark Entry</button>
+            <button class="btn btn-ghost btn-sm" data-action="add-spark">+ Gig / Spark Entry</button>
+            <button class="btn btn-ghost btn-sm" data-nav="paystubs">💼 Paystubs</button>
             <button class="btn btn-ghost btn-sm" data-action="add-note">+ Quick Note</button>
           </div>
           ${md.bills_due.length ? `<div style="margin-bottom:10px"><div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">DUE BILLS / SUBS</div>${md.bills_due.map((b) => `<div class="list-row"><span>${esc(b.title)} <strong class="num neg">${money(b.amount)}</strong></span>${b.kind === "subscription" ? `<button class="btn btn-ghost btn-sm" data-quick-pay-sub="${b.id}">Pay</button>` : `<button class="btn btn-ghost btn-sm" data-nav="accounts">Pay</button>`}</div>`).join("")}</div>` : `<div class="muted" style="font-size:12.5px;margin-bottom:10px">✓ No bills or subscriptions due today.</div>`}
