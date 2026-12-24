@@ -6358,6 +6358,109 @@
     };
   }
 
+  function openDesktopInterfaceWizard() {
+    const s = state.meta.settings || {};
+    const curTM = resolveThemeAndMode(s.theme, s.theme_mode);
+    const curHh = s.feature_joint_enabled === "false" ? "off" : (s.household_mode || "local");
+    const themeList = (window.PulseViews && window.PulseViews.THEME_PRESETS) || [];
+    const layoutOpts = [
+      ["sidebar", "Classic Sidebar (Default)"],
+      ["topbar", "Top Ribbon Bar"],
+      ["dock", "Floating Bottom Dock"],
+      ["focus", "Focus Minimal"],
+      ["airy", "Airy Spacious"],
+      ["editorial", "Editorial Single-Column"],
+    ];
+    openModal("🧭 Redo Interface Setup", `
+      <div class="muted mb-12" style="font-size:12.5px;line-height:1.45">
+        Quickly re-pick your layout, depth, theme &amp; household setup anytime. <strong>All of your accounts, transactions, bills, and history stay 100% untouched.</strong>
+      </div>
+      <form id="desk-iface-wiz-form" class="form-grid">
+        <div class="form-field full"><label>1. Experience Depth</label>
+          <select name="mode">
+            <option value="simple" ${state.mode === "simple" ? "selected" : ""}>Simple — Big tiles, calm essentials</option>
+            <option value="basic" ${state.mode === "basic" ? "selected" : ""}>Basic — Clean everyday view (Recommended)</option>
+            <option value="advanced" ${state.mode === "advanced" ? "selected" : ""}>Advanced — All fields &amp; extra controls</option>
+            <option value="analyst" ${state.mode === "analyst" ? "selected" : ""}>Analyst — Maximum charts &amp; metrics</option>
+          </select>
+        </div>
+        <div class="form-field full"><label>2. Hub Modules Preset</label>
+          <select name="hub_preset">
+            <option value="keep">Keep my current modules ON/OFF</option>
+            <option value="all">✦ Everything On</option>
+            <option value="everyday">☀ Everyday Life</option>
+            <option value="finance">💰 Finance Only</option>
+            <option value="student">🎓 Student + Finance</option>
+            <option value="private_local">🛡 Private Local Only (Sync Off)</option>
+          </select>
+        </div>
+        <div class="form-field"><label>3. Theme</label>
+          <select name="theme">
+            ${themeList.map((t) => `<option value="${esc(t.id)}" ${curTM.theme === t.id ? "selected" : ""}>${esc(t.name)}${t.group === "windows" ? " (Windows)" : ""}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field"><label>Light / Dark Mode</label>
+          <select name="theme_mode">
+            <option value="dark" ${curTM.mode === "dark" ? "selected" : ""}>☾ Dark</option>
+            <option value="light" ${curTM.mode === "light" ? "selected" : ""}>☀ Light</option>
+          </select>
+        </div>
+        <div class="form-field"><label>4. Navigation Layout</label>
+          <select name="layout_mode">
+            ${layoutOpts.map(([k, lbl]) => `<option value="${k}" ${(s.layout_mode || "sidebar") === k ? "selected" : ""}>${esc(lbl)}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field"><label>5. Household Mode</label>
+          <select name="household_mode">
+            <option value="off" ${curHh === "off" ? "selected" : ""}>Solo (Household Off)</option>
+            <option value="local" ${curHh === "local" ? "selected" : ""}>Local Members (Same Account)</option>
+            <option value="online" ${curHh === "online" ? "selected" : ""}>Online Linked (Same Server)</option>
+            <option value="both" ${curHh === "both" ? "selected" : ""}>Both Local + Online Linked</option>
+          </select>
+        </div>
+        <div class="modal-actions full">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Apply Interface Setup</button>
+        </div>
+      </form>
+    `);
+    document.getElementById("desk-iface-wiz-form").onsubmit = async (ev) => {
+      ev.preventDefault();
+      const f = formToObj(ev.target);
+      const patch = {
+        mode: f.mode || "basic",
+        theme: f.theme || "dark",
+        theme_mode: f.theme_mode === "light" ? "light" : "dark",
+        layout_mode: f.layout_mode || "sidebar",
+        household_mode: f.household_mode || "local",
+        feature_joint_enabled: f.household_mode === "off" ? "false" : "true",
+      };
+      if (f.hub_preset === "private_local") patch.feature_sync_enabled = "false";
+      if (f.hub_preset === "all") {
+        patch.feature_sync_enabled = "true";
+        patch.disabled_sections = "";
+      }
+      try {
+        await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+        state.mode = patch.mode;
+        Object.assign(state.meta.settings, patch);
+        if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) {
+          Object.assign(state.lastData.settingsBundle.settings, patch);
+        }
+        closeModal();
+        updateChrome();
+        redrawCurrentCharts();
+        if (f.hub_preset && f.hub_preset !== "keep" && f.hub_preset !== "all" && f.hub_preset !== "private_local") {
+          const pBtn = document.querySelector(`[data-master-preset="${f.hub_preset}"]`);
+          if (pBtn) pBtn.click();
+        } else {
+          rerenderSettingsCached();
+        }
+        toast(`Interface setup applied (${patch.mode} • ${getThemeDisplayName(patch.theme)} ${patch.theme_mode}) ✓`);
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+
   function bindSettingsEvents() {
     const toggleAdvBtn = document.getElementById("btn-toggle-adv-settings");
     if (toggleAdvBtn) {
@@ -6831,6 +6934,10 @@
           await loadJointState({ rerender: true });
         } catch (err) { toast(err.message, true); }
       };
+    });
+    ["btn-desktop-redo-setup", "btn-desktop-redo-setup-themes"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.onclick = openDesktopInterfaceWizard;
     });
     const jRefresh = document.getElementById("btn-joint-refresh");
     if (jRefresh) jRefresh.onclick = () => loadJointState({ rerender: true });

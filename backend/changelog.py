@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "6.10.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v6.10.0 — Overhauled Mobile Settings, Always-Visible Advanced/More Hub & Redo Interface Setup Wizard (Desktop & Mobile)",
+        "highlights": [
+            "Overhauled Mobile Settings into clean, intuitive groups ('Look & Feel', 'Account, Data & Sharing', 'More & Help') with a live 'Your Setup' summary card, 1-tap Light/Dark flip, and an always-visible 'Advanced & More Settings' sub-page holding App Behavior, Plaid Bank Sync, Gig Presets, People, Courses, Admin & Setup Tools regardless of Basic/Advanced mode.",
+            "Added a non-destructive 'Redo Interface Setup' wizard on BOTH Mobile (Settings top card & Advanced/More) and Desktop (Settings -> General & Hub and Settings -> Themes & Layouts) so you can re-pick your layout, data depth, theme + Light/Dark mode, and Household mode anytime without touching any saved data.",
+            "Paired with Life_Ledger_Server v4.10.0 (bundles Mobile PWA v6.10.0).",
+        ],
+    },
+    {
         "version": "6.9.1",
         "date": "2026-12-23",
         "channel": "release",

@@ -2298,6 +2298,7 @@ window.PulseViews = (function () {
                 <button type="button" class="${curMode === "light" ? "active" : ""}" data-gallery-mode="light">☀ Light</button>
                 <button type="button" class="${curMode === "dark" ? "active" : ""}" data-gallery-mode="dark">☾ Dark</button>
               </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-desktop-redo-setup-themes">🧭 Redo Interface Setup</button>
               <button type="button" class="btn ${advOpen ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-toggle-theme-adv">${advOpen ? "Hide Advanced Builder" : "⚙ Advanced Theme Builder"}</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-theme">↺ Reset Defaults</button>
             </div>
@@ -5094,6 +5095,7 @@ window.PulseViews = (function () {
               <div class="card-title">Master Control Center — Feature Switches <span class="badge badge-green">v4.0</span></div>
               <div class="card-subtitle">Turn <strong>any</strong> LifeLedger module or platform feature completely ON or OFF. Disabled features disappear everywhere across the sidebar, Settings &amp; Mobile app — <strong>zero data is ever deleted</strong>.</div>
             </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-desktop-redo-setup">🧭 Redo Interface Setup</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
             <button type="button" class="btn btn-primary btn-sm" data-master-preset="all">✦ Everything On</button>
