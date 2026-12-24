@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "4.8.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.8.0 — Mobile Calendar Tab & Delegated Touch-Safe Settings",
+        "highlights": [
+            "Added full interactive Calendar tab on Mobile (More → Calendar) displaying Money, Bills/Work, Reminders/School, and Fitness/Disc Golf activity dots with day agenda view and quick + Reminder / + Transaction actions.",
+            "Converted Mobile Settings & Calendar controls to permanent document-level event delegation so taps NEVER go dead even when background sync/notification polls trigger a re-render.",
+            "Paired with Life_Ledger_Server v2.8.0 (Public Sign-Up toggle OFF by default + customizable Max Users limit).",
+        ],
+    },
+    {
         "version": "4.7.1",
         "date": "2026-12-23",
         "channel": "release",
