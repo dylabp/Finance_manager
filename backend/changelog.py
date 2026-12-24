@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "4.9.1",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.9.1 — Complete Delegated Touch Fix for Mobile Settings & Notifications",
+        "highlights": [
+            "Moved EVERY Settings, Check-In & Notifications, Advanced Preferences, Account & Security, and Appearance button/select/checkbox/form to permanent document-level event delegation (zero double-fires, zero dead taps even during background sync/heartbeat re-renders).",
+            "Updated mobile/sw.js to fetch app.js & styles.css network-first so iPhone Home Screen PWAs pick up fixes immediately.",
+            "Paired with Life_Ledger_Server v2.9.1 (bundles Mobile PWA v4.9.1).",
+        ],
+    },
+    {
         "version": "4.9.0",
         "date": "2026-12-23",
         "channel": "release",
