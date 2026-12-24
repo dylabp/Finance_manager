@@ -143,6 +143,25 @@ from .storage import (
     vacuum_database,
 )
 from .shortcuts import create_desktop_shortcut
+from .teller_sync import (
+    TellerError,
+    create_enrollment as teller_create_enrollment,
+    create_missing_local_accounts as teller_create_missing_locals,
+    delete_enrollment as teller_delete_enrollment,
+    get_public_teller_status,
+    list_enrollments as teller_list_enrollments,
+    sync_all_enabled as teller_sync_all,
+    test_connection as teller_test_connection,
+    update_enrollment as teller_update_enrollment,
+    update_teller_account,
+    update_teller_config,
+)
+from .transfer_matcher import (
+    find_link_candidates,
+    link_transactions,
+    match_transfers,
+    unlink_transaction,
+)
 from .shopping import (
     AISLES as SHOPPING_AISLES,
     ensure_default_list,
@@ -419,6 +438,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if qs.get("date_to"):
                         where.append("t.date <= ?")
                         params.append(qs["date_to"])
+                    if qs.get("status"):
+                        st_q = qs["status"].strip().lower()
+                        if st_q == "transfers":
+                            where.append("COALESCE(t.is_transfer, 0) = 1")
+                        elif st_q == "non_transfers":
+                            where.append("COALESCE(t.is_transfer, 0) = 0")
+                        elif st_q in ("pending", "posted", "cleared"):
+                            where.append("LOWER(COALESCE(t.status, 'cleared')) = ?")
+                            params.append(st_q)
                     if qs.get("deductible") == "true":
                         where.append("t.is_tax_deductible = 1")
 
@@ -427,8 +455,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                     rows = [
                         dict(r)
                         for r in conn.execute(
-                            f"""SELECT t.*, a.name AS account_name, a.type AS account_type
-                            FROM transactions t LEFT JOIN accounts a ON t.account_id = a.id
+                            f"""SELECT t.*, a.name AS account_name, a.type AS account_type,
+                                       la.name AS linked_account_name, lt.date AS linked_date,
+                                       lt.description AS linked_description
+                            FROM transactions t
+                            LEFT JOIN accounts a ON t.account_id = a.id
+                            LEFT JOIN transactions lt ON t.linked_transaction_id = lt.id
+                            LEFT JOIN accounts la ON lt.account_id = la.id
                             {sql_where}
                             ORDER BY t.date DESC, t.id DESC
                             LIMIT ?""",
@@ -438,8 +471,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                     totals_row = conn.execute(
                         f"""SELECT
                             COUNT(*) AS cnt,
-                            COALESCE(SUM(CASE WHEN t.type IN ('income','deposit','refund') THEN t.amount ELSE 0 END), 0) AS inflow,
-                            COALESCE(SUM(CASE WHEN t.type IN ('expense','payment') THEN t.amount ELSE 0 END), 0) AS outflow
+                            COALESCE(SUM(CASE WHEN COALESCE(t.is_transfer, 0) = 0 AND t.type IN ('income','deposit','refund') THEN t.amount ELSE 0 END), 0) AS inflow,
+                            COALESCE(SUM(CASE WHEN COALESCE(t.is_transfer, 0) = 0 AND t.type IN ('expense','payment') THEN t.amount ELSE 0 END), 0) AS outflow,
+                            COALESCE(SUM(CASE WHEN COALESCE(t.is_transfer, 0) = 1 THEN 1 ELSE 0 END), 0) AS transfer_cnt
                         FROM transactions t {sql_where}""",
                         tuple(params),
                     ).fetchone()
@@ -450,6 +484,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             "inflow": round(_to_float(totals_row["inflow"]), 2),
                             "outflow": round(_to_float(totals_row["outflow"]), 2),
                             "net": round(_to_float(totals_row["inflow"]) - _to_float(totals_row["outflow"]), 2),
+                            "transfer_count": int(totals_row["transfer_cnt"] or 0),
                         }
                     )
                     return
@@ -1211,6 +1246,21 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(get_sync_config())
                     return
 
+                # ---------- Bank Sync (Teller.io) — Local-Only Config & Enrollments ----------
+                if path == "/api/teller/config":
+                    self._send_json(get_public_teller_status(conn))
+                    return
+
+                if path == "/api/teller/enrollments":
+                    self._send_json({"enrollments": teller_list_enrollments(conn)})
+                    return
+
+                m_tlc = re.fullmatch(r"/api/transactions/(\d+)/link-candidates", path)
+                if m_tlc:
+                    tid = int(m_tlc.group(1))
+                    self._send_json({"candidates": find_link_candidates(conn, tid)})
+                    return
+
                 if path == "/api/sync/export-snapshot":
                     self._send_json(export_sync_snapshot())
                     return
@@ -1481,6 +1531,26 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/settings":
                     self._send_json(update_settings(body))
+                    return
+
+                if path == "/api/teller/config":
+                    update_teller_config(body)
+                    self._send_json(get_public_teller_status(conn))
+                    return
+
+                m_tenr_put = re.fullmatch(r"/api/teller/enrollments/(\d+)", path)
+                if m_tenr_put:
+                    try:
+                        res = teller_update_enrollment(conn, int(m_tenr_put.group(1)), body)
+                        self._send_json(res, 200 if res.get("ok") else 404)
+                    except TellerError as te:
+                        self._send_json({"ok": False, "error": str(te), "needs_relink": te.needs_relink}, te.status or 400)
+                    return
+
+                m_ta = re.fullmatch(r"/api/teller/accounts/(\d+)", path)
+                if m_ta:
+                    res = update_teller_account(conn, int(m_ta.group(1)), body)
+                    self._send_json(res, 200 if res.get("ok") else 404)
                     return
 
                 if path == "/api/system/reset-settings":
@@ -2683,6 +2753,62 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_json(res, 409)
                         return
                     self._send_json(res, 201)
+                    return
+
+                # ---------- Teller.io Bank Sync & Transfer Matching ----------
+                if path == "/api/teller/test-connection":
+                    self._send_json(teller_test_connection())
+                    return
+
+                if path == "/api/teller/enrollments":
+                    try:
+                        res = teller_create_enrollment(
+                            conn,
+                            str(body.get("access_token") or ""),
+                            str(body.get("institution_name") or ""),
+                            str(body.get("enrollment_id") or ""),
+                        )
+                        self._send_json(res, 201)
+                    except TellerError as te:
+                        self._send_json({"ok": False, "error": str(te), "needs_relink": te.needs_relink}, te.status or 400)
+                    return
+
+                if path == "/api/teller/sync":
+                    rb_raw = body.get("refresh_balances") if "refresh_balances" in body else None
+                    res = teller_sync_all(
+                        conn,
+                        force=True,
+                        enrollment_id=_to_int(body.get("enrollment_id")),
+                        teller_account_row_id=_to_int(body.get("teller_account_id")),
+                        refresh_balances=None if rb_raw is None else bool(rb_raw),
+                    )
+                    self._send_json(res)
+                    return
+
+                m_tcm = re.fullmatch(r"/api/teller/enrollments/(\d+)/create-missing-locals", path)
+                if m_tcm:
+                    res = teller_create_missing_locals(conn, int(m_tcm.group(1)))
+                    self._send_json(res, 200 if res.get("ok") else 404)
+                    return
+
+                if path == "/api/teller/ack-push":
+                    update_teller_config({"pending_e2ee_push": False})
+                    self._send_json({"ok": True})
+                    return
+
+                if path == "/api/transactions/match-transfers":
+                    self._send_json(match_transfers(conn))
+                    return
+
+                if path == "/api/transactions/link-transfer":
+                    res = link_transactions(conn, _to_int(body.get("id_a"), 0) or 0, _to_int(body.get("id_b"), 0) or 0)
+                    self._send_json(res, 200 if res.get("ok") else 400)
+                    return
+
+                m_unl = re.fullmatch(r"/api/transactions/(\d+)/unlink-transfer", path)
+                if m_unl:
+                    res = unlink_transaction(conn, int(m_unl.group(1)))
+                    self._send_json(res, 200 if res.get("ok") else 404)
                     return
 
                 if path == "/api/spark":
@@ -4885,6 +5011,26 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(update_settings(body))
                     return
 
+                if path == "/api/teller/config":
+                    update_teller_config(body)
+                    self._send_json(get_public_teller_status(conn))
+                    return
+
+                m_tenr_put = re.fullmatch(r"/api/teller/enrollments/(\d+)", path)
+                if m_tenr_put:
+                    try:
+                        res = teller_update_enrollment(conn, int(m_tenr_put.group(1)), body)
+                        self._send_json(res, 200 if res.get("ok") else 404)
+                    except TellerError as te:
+                        self._send_json({"ok": False, "error": str(te), "needs_relink": te.needs_relink}, te.status or 400)
+                    return
+
+                m_ta = re.fullmatch(r"/api/teller/accounts/(\d+)", path)
+                if m_ta:
+                    res = update_teller_account(conn, int(m_ta.group(1)), body)
+                    self._send_json(res, 200 if res.get("ok") else 404)
+                    return
+
                 m_ang = re.fullmatch(r"/api/anger/(\d+)", path)
                 if m_ang:
                     aid = int(m_ang.group(1))
@@ -6430,6 +6576,12 @@ class PulseHandler(BaseHTTPRequestHandler):
         path = parsed.path
         try:
             with get_conn() as conn:
+                m_tenr = re.fullmatch(r"/api/teller/enrollments/(\d+)", path)
+                if m_tenr:
+                    res = teller_delete_enrollment(conn, int(m_tenr.group(1)))
+                    self._send_json(res, 200 if res.get("ok") else 404)
+                    return
+
                 m = re.fullmatch(r"/api/shifts/series/([A-Za-z0-9_-]+)", path)
                 if m:
                     grp = m.group(1)
@@ -6586,7 +6738,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                             if row and row["synced_transaction_id"]:
                                 conn.execute("DELETE FROM transactions WHERE id = ?", (row["synced_transaction_id"],))
                         if table == "transactions":
-                            trow = conn.execute("SELECT type, account_id, to_account_id, amount FROM transactions WHERE id = ?", (rid,)).fetchone()
+                            trow = conn.execute("SELECT type, account_id, to_account_id, amount, linked_transaction_id FROM transactions WHERE id = ?", (rid,)).fetchone()
+                            if trow and trow["linked_transaction_id"] is not None:
+                                conn.execute("UPDATE transactions SET is_transfer = 0, linked_transaction_id = NULL WHERE id = ?", (int(trow["linked_transaction_id"]),))
                             if trow and trow["type"] == "transfer" and trow["account_id"] and trow["to_account_id"]:
                                 _adjust_account_balance(conn, trow["account_id"], "expense", float(trow["amount"] or 0), -1)
                                 _adjust_account_balance(conn, trow["to_account_id"], "income", float(trow["amount"] or 0), -1)

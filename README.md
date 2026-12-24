@@ -53,7 +53,23 @@ The **Portable ZIP** (`lifeledger-portable.zip`) is the easiest, cleanest, and m
 | **Health & Hobbies** | Medications (Apple Health-style daily/PRN/one-time + refills), Wellness & Workouts, **Running Log** (offline GPX/TCX/Garmin, splits, PBs, shoes), **Disc Golf** (courses, bag, UDisc import, scorecards) |
 | **Household & Joint** | Multiple local household members with customizable per-module owner/split assignment (**Jobs**, **Accounts**, **Transactions**, **Subscriptions**, etc.) + optional E2EE Linked Accounts |
 | **Security & Sync** | **Safe & Vault**, **Passwords**, **Lockdown Ledger** (selective encryption at rest), **Protected Data** (prevent accidental overwrites), optional zero-knowledge **E2EE Cloud Sync** + **iPhone PWA** |
-| **Imports & Integrations** | Bank CSV/OFX/QFX/JSON, **Stride Mileage / Spark CSV**, **401(k) CSV/JSON**, **UDisc CSV**, **GPX / TCX**, **iCal `.ics` feeds**, optional **Garmin**, optional **Mail (IMAP/SMTP)** (local mail cache strictly OFF by default) |
+| **Imports & Integrations** | **Automatic Bank Sync (Teller.io — Basic & Advanced)**, Bank CSV/OFX/QFX/JSON, **Stride Mileage / Spark CSV**, **401(k) CSV/JSON**, **UDisc CSV**, **GPX / TCX**, **iCal `.ics` feeds**, optional **Garmin**, optional **Mail (IMAP/SMTP)** (local mail cache strictly OFF by default) |
+
+---
+
+## Automatic Bank Sync (Teller.io) — Easy 3-Step Setup
+
+Open **Settings → Bank Sync (Teller.io)** (starts in **Basic** mode for zero-experience setup; flip **Advanced Setup** for full controls):
+
+1. **Choose how to connect (one-time):**
+   - **Mode B — Easy Setup / Stateless Proxy (easiest for friends):** Pick your home/friend's **[LifeLedger Sync Server](https://github.com/dylabp/Life_Ledger_Server)** that has Teller configured. Zero developer files needed on your computer.
+   - **Mode A — Strict E2EE / Direct (default, most private):** Create a free account at `teller.io`, add an application, copy your **Application ID** (`app_...`), and download `certificate.pem` + `private_key.pem`. Paste those file paths under **Advanced Setup → Mode A** and click **Save**.
+2. **Click `＋ Add a Bank`:** Sign in directly inside Teller's secure window (LifeLedger **never** sees or stores your bank password).
+3. **Click `+ Add Missing` (or `Edit`):** Automatically creates checking/savings/credit-card accounts in LifeLedger and maps them cleanly. Click **Edit** on any bank later to rename it, toggle accounts, refresh live balances, reconnect after 2FA, or disconnect.
+
+- **Deduplication & Pending:** Overlapping pulls never duplicate rows (`(account_id, external_id)`), and `pending` charges update to `posted` in place.
+- **Automatic Transfer & CC Payment Matching:** Checking outflows and credit-card payments (±4 days, opposite sign) automatically link as **`⇄ Transfer`** and are excluded from spending/income/budget totals while staying visible in your ledger and account balances.
+- **Privacy:** Teller `access_token` values and cert paths stay strictly local (`data/teller_local.json` with `0600` + local-only SQLite tables) and are **never** included in cloud sync or JSON backups.
 
 ---
 
@@ -76,6 +92,7 @@ The **Portable ZIP** (`lifeledger-portable.zip`) is the easiest, cleanest, and m
 ## Security & Privacy Risks *(Please Read)*
 - **Local-Only Desktop Mode:** Lowest risk — zero external server connections. Keep regular backups of your `data/` folder.
 - **Cloud E2EE Sync / Mobile PWA:** Your data is **ALWAYS encrypted on-device (AES-256-GCM)** before upload, whether you know the server admin or not. However, the server can still see **metadata** (username, IP address, timestamps, device names, blob size), and whoever controls the server serves the Mobile web app files.
+- **Bank Sync Mode B (Stateless Proxy):** Easier setup using the host's Teller certificate; no bank passwords or access tokens are stored or logged on the server, though transaction JSON passes through server RAM during sync. Use **Mode A (Direct mTLS)** if you want strictly zero-knowledge bank sync.
 - **Keep Me Signed In (90 days):** Convenient, but anyone holding your unlocked phone or computer stays signed in until you sign out or revoke the session.
 - **Lost Passphrase + Recovery Key:** Zero-knowledge encryption means nobody (including the server admin) can recover your data without one of them.
 - **Developer Mode / Custom CSS / Muted Updates:** Experimental tools can corrupt data, custom CSS can hide buttons, and muting update pop-ups can delay security fixes.

@@ -912,6 +912,9 @@
           if (state.settingsTab === "sync" && syncCfgRes.has_token) {
             loadSyncState({ includeRemote: true, rerender: true }).catch(() => {});
           }
+          if (state.settingsTab === "bank_sync") {
+            loadTellerState({ rerender: true }).catch(() => {});
+          }
           if (state.settingsTab === "joint" && syncCfgRes.has_token && (settings.feature_sync_enabled !== "false")) {
             syncRelay("GET", "/sync/v1/links").then((lr) => {
               if (lr && lr.ok) {
@@ -5614,20 +5617,33 @@
         }, 280);
       };
     }
-    ["tx-account", "tx-category", "tx-type", "tx-from", "tx-to"].forEach((id) => {
+    ["tx-account", "tx-category", "tx-type", "tx-status", "tx-from", "tx-to"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) {
         el.onchange = () => {
-          const map = { "tx-account": "account_id", "tx-category": "category", "tx-type": "type", "tx-from": "date_from", "tx-to": "date_to" };
+          const map = { "tx-account": "account_id", "tx-category": "category", "tx-type": "type", "tx-status": "status", "tx-from": "date_from", "tx-to": "date_to" };
           state.txFilters[map[id]] = el.value;
           renderCurrentView();
         };
       }
     });
+    const matchBtn = document.getElementById("btn-tx-match-transfers");
+    if (matchBtn) {
+      matchBtn.onclick = async () => {
+        matchBtn.disabled = true;
+        try {
+          const res = await api("/api/transactions/match-transfers", { method: "POST", body: "{}" });
+          const n = Number(res.matched_pairs || 0);
+          toast(n ? `Matched ${n} transfer / credit card payment pair(s)!` : "No new unambiguous transfer pairs found.");
+          renderCurrentView();
+        } catch (err) { toast(err.message, true); }
+        finally { matchBtn.disabled = false; }
+      };
+    }
     const clr = document.getElementById("tx-filter-clear");
     if (clr) {
       clr.onclick = () => {
-        state.txFilters = { search: "", account_id: "", category: "", type: "", date_from: "", date_to: "" };
+        state.txFilters = { search: "", account_id: "", category: "", type: "", status: "", date_from: "", date_to: "" };
         renderCurrentView();
       };
     }
@@ -6044,6 +6060,7 @@
         else {
           doSwitch();
           if (nextTab === "sync") loadSyncState({ includeRemote: true, rerender: true }).catch(() => {});
+          if (nextTab === "bank_sync") loadTellerState({ rerender: true }).catch(() => {});
           if (nextTab === "storage") loadStorageState({ includeSync: true, rerender: true }).catch(() => {});
         }
       };
@@ -6368,6 +6385,9 @@
         _applyMasterUpdate({ ...feat, disabled_sections: disabled.join(",") }, label);
       };
     });
+
+    // Bank Sync (Teller.io) bindings
+    bindTellerSettingsEvents();
 
     // Household & Joint Accounts bindings
     const jRefresh = document.getElementById("btn-joint-refresh");
@@ -12130,6 +12150,19 @@
       if (item) openTransactionModal(item);
       return;
     }
+    const unlinkTx = e.target.closest("[data-unlink-tx]");
+    if (unlinkTx) {
+      const tid = unlinkTx.dataset.unlinkTx;
+      api(`/api/transactions/${tid}/unlink-transfer`, { method: "POST", body: "{}" })
+        .then(() => { toast("Transfer pair unlinked."); renderCurrentView(); })
+        .catch((err) => toast(err.message, true));
+      return;
+    }
+    const linkTx = e.target.closest("[data-link-tx]");
+    if (linkTx) {
+      openLinkTransferModal(Number(linkTx.dataset.linkTx));
+      return;
+    }
     const editAcc = e.target.closest("[data-edit-acc]");
     if (editAcc) {
       const item = state.accounts.find((x) => String(x.id) === editAcc.dataset.editAcc);
@@ -15876,6 +15909,431 @@
     };
   }
 
+  async function loadTellerState({ rerender = false } = {}) {
+    try {
+      const [tc, enrRes, accRes] = await Promise.all([
+        api("/api/teller/config").catch(() => null),
+        api("/api/teller/enrollments").catch(() => null),
+        (!state.accounts || !state.accounts.length) ? api("/api/accounts").catch(() => null) : Promise.resolve(null),
+      ]);
+      if (tc) state.lastData.tellerConfig = tc;
+      if (enrRes) state.lastData.tellerEnrollments = enrRes.enrollments || [];
+      if (accRes && Array.isArray(accRes.accounts)) state.accounts = accRes.accounts;
+      if (rerender && state.view === "settings" && state.settingsTab === "bank_sync" && state.lastData.settingsBundle) {
+        rerenderSettingsCached();
+      }
+    } catch {}
+  }
+
+  function _loadTellerConnectScript() {
+    if (window.TellerConnect) return Promise.resolve(window.TellerConnect);
+    return new Promise((resolve, reject) => {
+      const existing = document.getElementById("ll-teller-connect-js");
+      if (existing) {
+        existing.addEventListener("load", () => resolve(window.TellerConnect));
+        existing.addEventListener("error", () => reject(new Error("Could not load Teller Connect widget from cdn.teller.io.")));
+        return;
+      }
+      const s = document.createElement("script");
+      s.id = "ll-teller-connect-js";
+      s.src = "https://cdn.teller.io/connect/connect.js";
+      s.async = true;
+      s.onload = () => window.TellerConnect ? resolve(window.TellerConnect) : reject(new Error("TellerConnect did not initialize."));
+      s.onerror = () => reject(new Error("Could not load https://cdn.teller.io/connect/connect.js (offline or blocked). Use Paste Token instead."));
+      document.head.appendChild(s);
+    });
+  }
+
+  function openManualTellerTokenModal() {
+    const html = `
+      <form id="teller-manual-form" class="form-grid">
+        <div class="form-field full">
+          <div class="muted" style="font-size:12px;line-height:1.45">Paste a Teller <code>access_token</code> (e.g. from Teller sandbox/dev dashboard or if the Connect CDN script is blocked offline). It is stored strictly locally and never synced to the server.</div>
+        </div>
+        <div class="form-field full">
+          <label>Institution Name (optional)</label>
+          <input type="text" name="institution_name" placeholder="e.g. Chase, Local Credit Union" />
+        </div>
+        <div class="form-field full">
+          <label>Teller access_token</label>
+          <input type="password" name="access_token" required placeholder="token_xxxxxxxxxxxxx" autocomplete="off" />
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-cancel-mt">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Link Institution</button>
+        </div>
+      </form>
+    `;
+    openModal("Paste Teller Access Token", html);
+    const cBtn = document.getElementById("btn-cancel-mt");
+    if (cBtn) cBtn.onclick = closeModal;
+    const form = document.getElementById("teller-manual-form");
+    if (form) {
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const f = formToObj(form);
+          const res = await api("/api/teller/enrollments", { method: "POST", body: JSON.stringify(f) });
+          closeModal();
+          toast(`Linked ${res.institution_name} (${(res.accounts || []).length} account(s) found)!`);
+          await loadTellerState({ rerender: true });
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+  }
+
+  async function openLinkTransferModal(txId) {
+    try {
+      const src = (state.lastData.transactions || []).find((t) => Number(t.id) === Number(txId));
+      const res = await api(`/api/transactions/${txId}/link-candidates`);
+      const cands = res.candidates || [];
+      const html = `
+        <div style="display:flex;flex-direction:column;gap:10px">
+          ${src ? `<div class="card" style="padding:10px 12px;background:var(--surface-2);font-size:12.5px"><strong>Selected:</strong> ${esc(src.date)} • ${esc(src.account_name || "Account")} • ${esc(src.description)} • <strong>${money(src.amount)}</strong> (${esc(src.type)})</div>` : ""}
+          ${cands.length ? cands.map((c) => `
+            <div class="list-row" style="gap:10px">
+              <div style="min-width:0">
+                <div class="list-title">${esc(c.description)} ${c.exact_match ? `<span class="badge badge-green" style="font-size:9px">Exact Match</span>` : ""}</div>
+                <div class="list-sub">${esc(c.date)} • ${esc(c.account_name || "Account")} • ${esc(c.type)}${c.day_diff != null ? ` • ${c.day_diff}d apart` : ""}</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+                <strong class="num">${money(c.amount)}</strong>
+                <button type="button" class="btn btn-primary btn-sm" data-confirm-link="${c.id}">Link Pair</button>
+              </div>
+            </div>`).join("") : `<div class="muted" style="font-size:12.5px;padding:12px 0">No matching unlinked transactions found in other accounts within ±10 days.</div>`}
+        </div>
+      `;
+      openModal("⇄ Link Transfer / Credit Card Payment", html);
+      document.querySelectorAll("[data-confirm-link]").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            await api("/api/transactions/link-transfer", { method: "POST", body: JSON.stringify({ id_a: txId, id_b: Number(btn.dataset.confirmLink) }) });
+            closeModal();
+            toast("Transactions linked as transfer (excluded from income/spending totals).");
+            renderCurrentView();
+          } catch (err) { toast(err.message, true); }
+        };
+      });
+    } catch (err) { toast(err.message, true); }
+  }
+
+  async function maybePushTellerSyncChanges() {
+    if (!state.sync || !state.sync.config || !state.sync.config.has_token) return;
+    if (!window.PulseSyncCrypto || !window.PulseSyncCrypto.isUnlocked()) return;
+    try {
+      await runSmartSync();
+      await api("/api/teller/ack-push", { method: "POST", body: "{}" }).catch(() => {});
+    } catch {}
+  }
+
+  function openEditTellerBankModal(enrId) {
+    const enrs = state.lastData.tellerEnrollments || [];
+    const enr = enrs.find((x) => Number(x.id) === Number(enrId));
+    if (!enr) return;
+    const localAccs = state.accounts || [];
+    const accs = enr.accounts || [];
+    const unmapped = accs.filter((a) => !a.local_account_id).length;
+    const html = `
+      <form id="teller-edit-enr-form" class="form-grid">
+        <div class="form-field full">
+          <label>Bank Display Name</label>
+          <input type="text" name="institution_name" value="${esc(enr.institution_name || "")}" required />
+        </div>
+        <div class="form-field full">
+          <label>Linked Accounts (${accs.length})</label>
+          <div style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow:auto;padding-right:4px">
+            ${accs.map((a) => `
+              <div class="card" style="padding:9px 11px;background:var(--surface-2);display:flex;flex-direction:column;gap:6px">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                  <label class="checkbox-row" style="margin:0"><input type="checkbox" data-mod-ta-tog="${a.id}" ${a.sync_enabled ? "checked" : ""} /> <strong>${esc(a.name)}</strong> ${a.last_four ? `<span class="muted">••••${esc(a.last_four)}</span>` : ""}</label>
+                  <span class="muted" style="font-size:11px">${esc(a.type || "")}</span>
+                </div>
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                  <select data-mod-ta-map="${a.id}" style="flex:1;min-width:160px;font-size:12px;padding:4px 6px">
+                    <option value="">— Not linked to a local account —</option>
+                    ${localAccs.map((la) => `<option value="${la.id}" ${String(a.local_account_id) === String(la.id) ? "selected" : ""}>${esc(la.name)} (${esc(la.type)})</option>`).join("")}
+                  </select>
+                  ${!a.local_account_id ? `<button type="button" class="btn btn-ghost btn-sm" data-mod-ta-create="${a.id}">+ Auto-Create</button>` : ""}
+                </div>
+              </div>`).join("") || `<div class="muted" style="font-size:12px">No accounts found.</div>`}
+          </div>
+          ${unmapped ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-mod-ta-create-all" style="margin-top:6px">+ Add All ${unmapped} Missing Local Account(s)</button>` : ""}
+        </div>
+        <div class="form-field full">
+          <details>
+            <summary style="cursor:pointer;font-size:12px;color:var(--text-secondary)">Reconnect / Replace Token (if bank asked for 2FA)</summary>
+            <div style="margin-top:8px">
+              <input type="password" name="access_token" placeholder="Paste new token_… (leave blank to keep existing)" autocomplete="off" style="width:100%" />
+            </div>
+          </details>
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px">
+          <div style="display:flex;gap:6px">
+            <button type="button" class="btn btn-danger btn-sm" id="btn-mod-ta-del">Disconnect Bank</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-mod-ta-sync-bal">↻ Sync w/ Balances</button>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Save Bank</button>
+        </div>
+      </form>
+    `;
+    openModal(`Edit ${enr.institution_name}`, html, true);
+    const refreshModal = async () => {
+      const accRes = await api("/api/accounts").catch(() => null);
+      if (accRes && Array.isArray(accRes.accounts)) state.accounts = accRes.accounts;
+      await loadTellerState({ rerender: true });
+      openEditTellerBankModal(enrId);
+    };
+    document.querySelectorAll("[data-mod-ta-tog]").forEach((cb) => {
+      cb.onchange = async () => { await api(`/api/teller/accounts/${cb.dataset.modTaTog}`, { method: "PUT", body: JSON.stringify({ sync_enabled: cb.checked }) }); await loadTellerState({ rerender: true }); };
+    });
+    document.querySelectorAll("[data-mod-ta-map]").forEach((sel) => {
+      sel.onchange = async () => { await api(`/api/teller/accounts/${sel.dataset.modTaMap}`, { method: "PUT", body: JSON.stringify({ local_account_id: sel.value ? Number(sel.value) : null }) }); await loadTellerState({ rerender: true }); toast("Account linked!"); };
+    });
+    document.querySelectorAll("[data-mod-ta-create]").forEach((btn) => {
+      btn.onclick = async () => { await api(`/api/teller/accounts/${btn.dataset.modTaCreate}`, { method: "PUT", body: JSON.stringify({ create_local: true }) }); toast("Local account created & linked!"); await refreshModal(); };
+    });
+    const allBtn = document.getElementById("btn-mod-ta-create-all");
+    if (allBtn) allBtn.onclick = async () => { await api(`/api/teller/enrollments/${enrId}/create-missing-locals`, { method: "POST", body: "{}" }); toast("Created all missing accounts!"); await refreshModal(); };
+    const balBtn = document.getElementById("btn-mod-ta-sync-bal");
+    if (balBtn) balBtn.onclick = async () => {
+      balBtn.disabled = true;
+      try {
+        const res = await api("/api/teller/sync", { method: "POST", body: JSON.stringify({ enrollment_id: enrId, refresh_balances: true }) });
+        toast(`Synced +${res.imported || 0} new, ${res.updated || 0} posted (balances refreshed).`);
+        closeModal();
+        await loadTellerState({ rerender: true });
+        if (res.sync_needed) await maybePushTellerSyncChanges();
+      } catch (err) { toast(err.message, true); }
+      finally { balBtn.disabled = false; }
+    };
+    const delBtn = document.getElementById("btn-mod-ta-del");
+    if (delBtn) delBtn.onclick = async () => {
+      if (!confirm(`Disconnect "${enr.institution_name}"? Previously imported transactions stay safe.`)) return;
+      await api(`/api/teller/enrollments/${enrId}`, { method: "DELETE" });
+      closeModal(); toast(`Disconnected ${enr.institution_name}.`); await loadTellerState({ rerender: true });
+    };
+    const frm = document.getElementById("teller-edit-enr-form");
+    if (frm) frm.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const body = { institution_name: frm.institution_name.value.trim() };
+        if (frm.access_token && frm.access_token.value.trim()) body.access_token = frm.access_token.value.trim();
+        await api(`/api/teller/enrollments/${enrId}`, { method: "PUT", body: JSON.stringify(body) });
+        closeModal(); toast("Bank updated!"); await loadTellerState({ rerender: true });
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+
+  function bindTellerSettingsEvents() {
+    const cfgForm = document.getElementById("teller-config-form");
+    if (cfgForm) {
+      cfgForm.querySelectorAll('input[name="teller_mode"]').forEach((r) => {
+        r.onchange = () => {
+          const isProxy = r.value === "proxy" && r.checked;
+          const df = document.getElementById("teller-direct-fields");
+          const pf = document.getElementById("teller-proxy-fields");
+          if (df) df.style.display = isProxy ? "none" : "";
+          if (pf) pf.style.display = isProxy ? "" : "none";
+        };
+      });
+      cfgForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const els = cfgForm.elements;
+        const payload = {
+          mode: els.teller_mode?.value || "direct",
+          direct_app_id: els.direct_app_id?.value || "",
+          direct_env: els.direct_env?.value || "development",
+          direct_cert_path: els.direct_cert_path?.value || "",
+          direct_key_path: els.direct_key_path?.value || "",
+          proxy_server_url: els.proxy_server_url?.value || "",
+          refresh_hours: Number(els.refresh_hours?.value ?? 6),
+          sync_on_launch: Boolean(els.sync_on_launch?.checked),
+          sync_balances: Boolean(els.sync_balances?.checked),
+        };
+        try {
+          state.lastData.tellerConfig = await api("/api/teller/config", { method: "PUT", body: JSON.stringify(payload) });
+          toast("Bank Sync settings saved locally (scheduler updated)!");
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+
+    const testBtn = document.getElementById("btn-teller-test");
+    if (testBtn) {
+      testBtn.onclick = async () => {
+        testBtn.disabled = true;
+        try {
+          const res = await api("/api/teller/test-connection", { method: "POST", body: "{}" });
+          if (res.ok) toast(res.message || "Teller connection looks ready!");
+          else toast(res.error || "Connection check failed.", true);
+        } catch (err) { toast(err.message, true); }
+        finally { testBtn.disabled = false; }
+      };
+    }
+
+    const manBtn = document.getElementById("btn-teller-manual-token");
+    if (manBtn) manBtn.onclick = openManualTellerTokenModal;
+
+    const connBtn = document.getElementById("btn-teller-connect");
+    if (connBtn) {
+      connBtn.onclick = async () => {
+        const tc = state.lastData.tellerConfig || {};
+        let appId = tc.direct_app_id || "";
+        let env = tc.direct_env || "development";
+        if (tc.mode === "proxy") {
+          try {
+            const pRes = await api("/api/teller/test-connection", { method: "POST", body: "{}" });
+            if (!pRes.ok || !pRes.app_id) { toast(pRes.error || "Stateless proxy is not enabled on this server.", true); return; }
+            appId = pRes.app_id;
+            env = pRes.env || "development";
+          } catch (err) { toast(err.message, true); return; }
+        } else if (!appId) {
+          toast("Enter and save your TELLER_APP_ID first.", true);
+          return;
+        }
+        connBtn.disabled = true;
+        try {
+          const TC = await _loadTellerConnectScript();
+          const widget = TC.setup({
+            applicationId: appId,
+            environment: env,
+            onSuccess: async (enrollment) => {
+              try {
+                const inst = (enrollment.enrollment && enrollment.enrollment.institution && enrollment.enrollment.institution.name) || "";
+                const res = await api("/api/teller/enrollments", {
+                  method: "POST",
+                  body: JSON.stringify({
+                    access_token: enrollment.accessToken,
+                    institution_name: inst,
+                    enrollment_id: (enrollment.enrollment && enrollment.enrollment.id) || "",
+                  }),
+                });
+                toast(`Connected ${res.institution_name} (${(res.accounts || []).length} account(s) found)!`);
+                await loadTellerState({ rerender: true });
+              } catch (err) { toast(err.message, true); }
+            },
+            onExit: () => {},
+          });
+          widget.open();
+        } catch (err) {
+          toast(err.message, true);
+        } finally { connBtn.disabled = false; }
+      };
+    }
+
+    const doSync = async (btn, extraBody = {}) => {
+      if (btn) { btn.disabled = true; btn.textContent = "Syncing…"; }
+      try {
+        const res = await api("/api/teller/sync", { method: "POST", body: JSON.stringify(extraBody) });
+        if ((res.errors || []).length && !res.sync_needed) {
+          toast(res.errors[0].error || "Bank sync reported an error.", true);
+        } else {
+          toast(`Synced: +${res.imported || 0} new, ${res.updated || 0} posted, ${res.matched_transfers || 0} transfer pair(s) matched.`);
+        }
+        await loadTellerState({ rerender: true });
+        if (res.sync_needed) await maybePushTellerSyncChanges();
+      } catch (err) { toast(err.message, true); }
+      finally { if (btn) { btn.disabled = false; btn.textContent = "↻ Sync Now"; } }
+    };
+
+    const syncNowBtn = document.getElementById("btn-teller-sync-now");
+    if (syncNowBtn) syncNowBtn.onclick = () => doSync(syncNowBtn, {});
+    document.querySelectorAll("[data-teller-sync-enr]").forEach((b) => {
+      b.onclick = () => doSync(b, { enrollment_id: Number(b.dataset.tellerSyncEnr) });
+    });
+
+    const matchBtn2 = document.getElementById("btn-teller-match-transfers");
+    if (matchBtn2) {
+      matchBtn2.onclick = async () => {
+        matchBtn2.disabled = true;
+        try {
+          const res = await api("/api/transactions/match-transfers", { method: "POST", body: "{}" });
+          const n = Number(res.matched_pairs || 0);
+          toast(n ? `Matched ${n} transfer / credit card payment pair(s)!` : "No new unambiguous transfer pairs found.");
+          if (n) await maybePushTellerSyncChanges();
+        } catch (err) { toast(err.message, true); }
+        finally { matchBtn2.disabled = false; }
+      };
+    }
+
+    // Basic / Advanced toggle + quick Easy Proxy button + Edit Bank modal + 1-click Add Missing
+    document.querySelectorAll("[data-teller-ui-mode]").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          state.lastData.tellerConfig = await api("/api/teller/config", { method: "PUT", body: JSON.stringify({ ui_mode: btn.dataset.tellerUiMode }) });
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    const quickProxyBtn = document.getElementById("btn-teller-use-proxy-quick");
+    if (quickProxyBtn) {
+      quickProxyBtn.onclick = async () => {
+        try {
+          state.lastData.tellerConfig = await api("/api/teller/config", { method: "PUT", body: JSON.stringify({ mode: "proxy" }) });
+          toast("Switched to Easy Proxy mode! You can now click Add a Bank.");
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    document.querySelectorAll("[data-teller-create-missing]").forEach((btn) => {
+      btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+          const res = await api(`/api/teller/enrollments/${btn.dataset.tellerCreateMissing}/create-missing-locals`, { method: "POST", body: "{}" });
+          const accRes = await api("/api/accounts").catch(() => null);
+          if (accRes && Array.isArray(accRes.accounts)) state.accounts = accRes.accounts;
+          toast(`Created ${res.created_count || 0} local account(s) & mapped automatically!`);
+          await loadTellerState({ rerender: true });
+        } catch (err) { toast(err.message, true); }
+        finally { btn.disabled = false; }
+      };
+    });
+    document.querySelectorAll("[data-teller-edit-enr]").forEach((btn) => {
+      btn.onclick = () => openEditTellerBankModal(Number(btn.dataset.tellerEditEnr));
+    });
+
+    document.querySelectorAll("[data-teller-acc-tog]").forEach((cb) => {
+      cb.onchange = async () => {
+        try {
+          await api(`/api/teller/accounts/${cb.dataset.tellerAccTog}`, { method: "PUT", body: JSON.stringify({ sync_enabled: cb.checked }) });
+          toast(cb.checked ? "Account sync enabled." : "Account sync paused.");
+          await loadTellerState({ rerender: true });
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-teller-acc-map]").forEach((sel) => {
+      sel.onchange = async () => {
+        try {
+          await api(`/api/teller/accounts/${sel.dataset.tellerAccMap}`, { method: "PUT", body: JSON.stringify({ local_account_id: sel.value ? Number(sel.value) : null }) });
+          toast("Account mapping updated.");
+          await loadTellerState({ rerender: true });
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-teller-acc-create]").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          const res = await api(`/api/teller/accounts/${btn.dataset.tellerAccCreate}`, { method: "PUT", body: JSON.stringify({ create_local: true }) });
+          const accRes = await api("/api/accounts").catch(() => null);
+          if (accRes && Array.isArray(accRes.accounts)) state.accounts = accRes.accounts;
+          toast(`Created local account "${res.account?.local_account_name || "Account"}" & mapped!`);
+          await loadTellerState({ rerender: true });
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-teller-del-enr]").forEach((btn) => {
+      btn.onclick = async () => {
+        const inst = btn.dataset.tellerInst || "this bank";
+        if (!confirm(`Disconnect "${inst}"? Your previously imported historical transactions will stay safely in LifeLedger.`)) return;
+        try {
+          await api(`/api/teller/enrollments/${btn.dataset.tellerDelEnr}`, { method: "DELETE" });
+          toast(`Disconnected ${inst}.`);
+          await loadTellerState({ rerender: true });
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+  }
+
   // Boot
   (async function init() {
     await loadMeta();
@@ -15884,6 +16342,14 @@
     updatePersonalHubSidebar();
     api("/api/sync/config").then((cfg) => { state.sync.config = cfg; updateSidebarSyncBtn(); }).catch(() => {});
     scheduleEmailPoll();
+    // Watch for background Teller sync completions that need E2EE push to sync server
+    setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const tc = await api("/api/teller/config");
+        if (tc && tc.pending_e2ee_push) await maybePushTellerSyncChanges();
+      } catch {}
+    }, 60000);
     const startView = (state.meta.settings && state.meta.settings.default_start_view) || "complete_overview";
     const disabledSet = new Set(((state.meta.settings && state.meta.settings.disabled_sections) || "").split(",").map((x) => x.trim()).filter(Boolean));
     if (startView && !disabledSet.has(startView)) state.view = startView;

@@ -301,7 +301,7 @@ def apply_remote_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
     Handles older or newer schema versions gracefully with non-blocking warnings."""
     if not isinstance(payload, dict) or not isinstance(payload.get("tables"), dict):
         raise ValueError("Decrypted snapshot is invalid (missing 'tables' object).")
-    local_schema = 25
+    local_schema = 26
     remote_schema = 0
     try:
         remote_schema = int(payload.get("schema_version") or 0)

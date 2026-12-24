@@ -2,6 +2,59 @@
 
 CHANGELOG = [
     {
+        "version": "5.0.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v5.0.0 — Teller.io Automatic Bank Sync, Transfer Matching & Basic/Advanced Setup",
+        "highlights": [
+            "Automatic Bank Sync via Teller.io (Schema v26) with two privacy modes kept strictly locally in data/teller_local.json (chmod 0600, never synced or backed up): Mode A — Direct mTLS (default, zero-knowledge) and Mode B — Easy Setup / Stateless Proxy (zero storage on server).",
+            "Simple Basic Mode (default) on BOTH Desktop and Mobile: Easy 3-Step Setup Guide, compact connected-bank list, 1-click + Add Missing Accounts, and Edit Bank modal/sheet (rename, toggle accounts, remap, refresh live balances, 2FA token relink, disconnect). All technical controls sit cleanly in Advanced Setup.",
+            "Dynamic background refresh scheduler (Manual Only / 1h / 4h / 6h default / 12h / 24h) + Sync on App Launch + Sync Now, (account_id, external_id) deduplication, in-place pending → posted updates, merchant-rule reuse, and automatic E2EE sync push to Mobile PWA.",
+            "Symmetric Cross-Account Transfer & Credit Card Payment Matcher running after every Teller sync and CSV/OFX/JSON import (±4d window, opposite economic sign, keyword tie-breaker, leaves ambiguous ties unlinked). Excludes is_transfer = 1 rows from income, spending, cash-flow, tax, and budget totals while keeping them visible in ledgers and balances.",
+            "Added Pending/Posted/Transfers status filters on Desktop & Mobile, searchable Bank Sync Help guides in both apps, quiet Mobile Today reconnect banner for needs_relink banks, and full pairing with Life_Ledger_Server v3.0.0.",
+        ],
+    },
+    {
+        "version": "5.0.0-beta.2",
+        "date": "2026-12-23",
+        "channel": "beta",
+        "title": "Beta v5.0.0-beta.2 — Simple Basic Bank Sync UI, Edit/Relink Modal & 1-Click Account Setup (Phase 3)",
+        "highlights": [
+            "Redesigned Settings → Bank Sync (Teller.io) on BOTH Desktop and Mobile with a clean Basic (default) vs Advanced Setup toggle: beginners see a calm 3-step guide, simple connected-bank list with status chips, 1-click + Add Missing Accounts, and a clean Edit Bank modal/sheet (rename bank, toggle accounts, auto-create/remap local accounts, refresh live balances, reconnect/replace 2FA token, or disconnect).",
+            "Added opt-in Refresh Live Account Balances from Teller (/balances), PUT /api/teller/enrollments/<id> (rename / relink token while preserving mappings & history), and POST /api/teller/enrollments/<id>/create-missing-locals.",
+            "Kept all technical controls (Mode A vs Mode B radio cards, TELLER_APP_ID/ENV/cert/key paths, Proxy URL, Test Connection, Paste Token, refresh rate, Sync on Launch, inline account mapping tables, and Match Transfers) cleanly inside Advanced Setup.",
+            "Updated READMEs for both repos with beginner-friendly 3-step Teller.io setup instructions and Mode B disclosure.",
+            "Paired with Life_Ledger_Server v3.0.0-beta.2 (bundles Mobile PWA v5.0.0-beta.2).",
+        ],
+    },
+    {
+        "version": "5.0.0-beta.1",
+        "date": "2026-12-23",
+        "channel": "beta",
+        "title": "Beta v5.0.0-beta.1 — Mobile Bank Sync (Mode B Proxy), Transfer Parity & Status Filters (Phase 2)",
+        "highlights": [
+            "Added optional Mobile PWA Mode B Bank Sync (Settings → Bank Sync (Teller.io)) using Life_Ledger_Server's stateless proxy — tokens stay strictly in phone localStorage (never in snapshot), supports Teller Connect widget & Paste Token, dedups by (account_id, external_id), updates pending → posted in place, and syncs via E2EE.",
+            "Added Mobile transfer/pending parity: Pending & ⇄ Transfer badges, client-side cross-account transfer matcher (±4d, opposite economic sign, keyword tie-breaker), 30d income/spend/category exclusions, Pending filter chip, and one-click Unlink/Mark Transfer inside the transaction edit sheet.",
+            "Added Desktop Transactions status filter (Pending Only, Posted Only, Linked Transfers, Hide Transfers).",
+            "Paired with Life_Ledger_Server v3.0.0-beta.1 (adds full Stable / Beta / Alpha branch channel selector to the server updater).",
+        ],
+    },
+    {
+        "version": "5.0.0-alpha.1",
+        "date": "2026-12-23",
+        "channel": "alpha",
+        "title": "Alpha v5.0.0-alpha.1 — Teller.io Automatic Bank Sync & Transfer Matching (Phase 1)",
+        "highlights": [
+            "Added Settings → Bank Sync (Teller.io) with two local-only connection modes (stored in data/teller_local.json, chmod 0600, never synced or backed up): Mode A — Strict E2EE / Direct mTLS (default, zero-knowledge) and Mode B — Easy Setup / Stateless Proxy (optional zero-storage proxy via Life_Ledger_Server).",
+            "Added local-only SQLite tables (teller_enrollments, teller_accounts — strictly excluded from BACKUP_TABLES & E2EE sync) plus Schema v26 additions on transactions (external_id with unique per-account index, is_transfer, linked_transaction_id) that sync cleanly to Mobile PWA.",
+            "Implemented multi-institution Teller Connect JS widget linking (plus Paste Token fallback), per-account sync_enabled toggle, local account mapping / + Create Local Account, disconnect enrollment, and 2FA/needs_relink error feedback.",
+            "Added dynamic background sync scheduler (Manual Only / 1h / 4h / 6h default / 12h / 24h) + Sync on App Launch + Sync Now, with (local_account_id, external_id) deduplication, in-place pending → posted updates, merchant-rule reuse, and automatic E2EE sync push signaling.",
+            "Implemented Cross-Account Transfer & Credit Card Payment Matcher running automatically after every Teller sync & CSV/OFX/JSON import (±4 day window, opposite economic sign, keyword tie-breaking, leaves ambiguous pairs unlinked).",
+            "Excluded is_transfer = 1 rows from spending, income, cash-flow, tax, and budget totals while keeping them visible in ledgers and account balances, with Transfer/Pending badges and one-click manual Link / Unlink actions.",
+            "Paired with Life_Ledger_Server v3.0.0-alpha.1 (optional stateless /api/teller-proxy/* endpoint).",
+        ],
+    },
+    {
         "version": "4.13.0",
         "date": "2026-12-23",
         "channel": "release",

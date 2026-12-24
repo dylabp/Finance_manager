@@ -789,6 +789,7 @@ def commit_import(
     do_lock = bool(prot_cfg["auto_protect_imported_tx"]) if protect_imported is None else bool(protect_imported)
 
     imported = 0
+    imported_ids: list[int] = []
     skipped = 0
     skipped_protected = 0
     excluded = 0
@@ -828,6 +829,8 @@ def commit_import(
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
             (date, account_id, desc, merch, category, tx_type, amount, source_tag, status, is_ded, ihash),
         )
+        if cur.lastrowid:
+            imported_ids.append(int(cur.lastrowid))
         if do_lock and cur.lastrowid:
             lock_record(
                 conn,
@@ -857,10 +860,16 @@ def commit_import(
         (filename or "upload.csv", fmt or "csv", imported, skipped, account_id),
     )
     conn.commit()
+    matched_transfers = 0
+    if imported_ids:
+        from .transfer_matcher import match_transfers
+        tm_res = match_transfers(conn, focus_ids=imported_ids)
+        matched_transfers = int(tm_res.get("matched_pairs") or 0)
     return {
         "imported": imported,
         "skipped_duplicates": skipped,
         "skipped_protected": skipped_protected,
         "locked_created": locked_created,
         "excluded": excluded,
+        "matched_transfers": matched_transfers,
     }

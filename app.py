@@ -297,6 +297,49 @@ def main() -> None:
 
     threading.Thread(target=_bg_subscriptions_sync, daemon=True).start()
 
+    # Teller.io automatic bank sync scheduler (dynamically rescheduled when refresh_hours changes)
+    def _bg_teller_sync() -> None:
+        from backend.db import get_conn
+        from backend.teller_sync import get_reschedule_event, get_teller_config, sync_all_enabled
+
+        ev = get_reschedule_event()
+        first_run = True
+        while True:
+            try:
+                cfg = get_teller_config()
+                rh = int(cfg.get("refresh_hours", 6))
+                if first_run:
+                    first_run = False
+                    ev.wait(timeout=4.0)
+                    ev.clear()
+                    cfg = get_teller_config()
+                    rh = int(cfg.get("refresh_hours", 6))
+                    if cfg.get("sync_on_launch", True):
+                        with get_conn() as conn:
+                            res = sync_all_enabled(conn, force=True)
+                            if res.get("imported") or res.get("updated"):
+                                _log(f"Teller launch sync: +{res['imported']} new, {res['updated']} updated, {res['matched_transfers']} transfer pair(s)")
+                            elif res.get("errors"):
+                                _log(f"Teller launch sync warning: {res['errors'][0].get('error')}")
+                else:
+                    if rh > 0:
+                        with get_conn() as conn:
+                            res = sync_all_enabled(conn, force=False)
+                            if res.get("imported") or res.get("updated"):
+                                _log(f"Teller auto-sync: +{res['imported']} new, {res['updated']} updated, {res['matched_transfers']} transfer pair(s)")
+                            elif res.get("errors"):
+                                _log(f"Teller auto-sync warning: {res['errors'][0].get('error')}")
+                # Wait dynamically for refresh_hours (or forever when Manual Only = 0) until rescheduled
+                timeout = (rh * 3600) if rh > 0 else None
+                ev.wait(timeout=timeout)
+                ev.clear()
+            except Exception as exc:
+                _log(f"Background Teller sync error: {exc}")
+                ev.wait(timeout=300)
+                ev.clear()
+
+    threading.Thread(target=_bg_teller_sync, daemon=True).start()
+
     try:
         server.serve_forever()
     except KeyboardInterrupt:
