@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "5.3.0-beta.1",
+        "date": "2026-12-23",
+        "channel": "beta",
+        "title": "Beta v5.3.0-beta.1 — Mobile Display Layout Setting, Settings De-Clutter & Beta Promotion",
+        "highlights": [
+            "Promoted Two-Mode E2EE Login (Single-Password / Two-Password), 32-char Recovery Key, 2FA (TOTP + Email OTP + 8 Backup Codes), Email Password Reset, and Wipe & Reset Vault to Beta.",
+            "Added a dedicated Mobile Display Layout setting (Clean Phone, Roomy / Simple, Dense / Data, Follow App Layout) inside Settings → Appearance — completely separate from App Layout and Desktop layout.",
+            "Fixed a CSS class collision where the 5-column Focus Level picker (.m-focus-grid) squished App Layout, Layouts & Tabs, and Setup Wizard cards into 5 narrow columns on mobile; renamed Focus Level picker to .m-focus-lvl-grid.",
+            "De-cluttered Mobile Settings Hub & Account/Security: fixed duplicate #btn-more-export ID, grouped actions into focused cards (Account & Sync, Security/2FA/Key Mode, Offline Backups), collapsed Active Risks, Privacy Notice, Diagnostics, and Danger Zone into crisp expandable sections, and made 3-column time inputs responsive on narrow phones.",
+            "Paired with Life_Ledger_Server v3.2.0-beta.1.",
+        ],
+    },
+    {
         "version": "5.3.0-alpha.2",
         "date": "2026-12-23",
         "channel": "alpha",
