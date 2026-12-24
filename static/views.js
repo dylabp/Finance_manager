@@ -2927,6 +2927,19 @@ window.PulseViews = (function () {
                 <label class="checkbox-row"><input type="checkbox" name="notif_spark_odo" ${settings.notif_spark_odo !== "false" ? "checked" : ""} /> Dec 31 Odometer Photo</label>
                 <label class="checkbox-row"><input type="checkbox" name="notif_vehicles" ${settings.notif_vehicles !== "false" ? "checked" : ""} /> Vehicle Maint.</label>
               </div>
+              <div class="form-field full" style="margin-top:8px;padding:10px 12px;border:1px solid rgba(245,158,11,0.55);background:rgba(245,158,11,0.08);border-radius:10px">
+                <label class="checkbox-row" style="font-weight:700"><input type="checkbox" name="push_locked_broadcast_enabled" ${settings.push_locked_broadcast_enabled === "true" ? "checked" : ""} /> 🌙 Allow Sync Server to broadcast scheduled reminders when phone is locked/closed</label>
+                <div class="muted" style="font-size:11.5px;margin-top:4px;line-height:1.45;color:var(--amber)">
+                  <strong>⚠ Unencrypted Ping Data Warning:</strong> If enabled, only your reminder clock times, days, and chosen short labels <strong>(nothing else — zero balances, transactions, notes, or decryption keys)</strong> are stored <strong>unencrypted</strong> on your sync server so APNs/Web Push can wake your iPhone even after swiping the app closed.
+                </div>
+                <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px">
+                  <select name="push_locked_broadcast_titles" style="max-width:340px">
+                    <option value="false" ${settings.push_locked_broadcast_titles !== "true" ? "selected" : ""}>Generic labels only (Recommended)</option>
+                    <option value="true" ${settings.push_locked_broadcast_titles === "true" ? "selected" : ""}>Include reminder titles (leaves encryption!)</option>
+                  </select>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-desk-push-sched-sync">↻ Sync to Server</button>
+                </div>
+              </div>
               <div class="form-field full" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px">
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
                   <button type="button" class="btn btn-ghost btn-sm" id="btn-notif-test">🔔 Send Test</button>

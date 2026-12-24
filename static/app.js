@@ -8955,6 +8955,8 @@
           notif_quiet_start: els.notif_quiet_start?.value || "22:00",
           notif_quiet_end: els.notif_quiet_end?.value || "07:30",
           notif_check_interval_mins: els.notif_check_interval_mins?.value || "30",
+          push_locked_broadcast_enabled: els.push_locked_broadcast_enabled?.checked ? "true" : "false",
+          push_locked_broadcast_titles: els.push_locked_broadcast_titles?.value || "false",
         };
         try {
           state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(payload) });
@@ -8964,6 +8966,79 @@
           rerenderSettingsCached();
         } catch (err) {
           toast(err.message, true);
+        }
+      };
+    }
+
+    const deskPushSyncBtn = document.getElementById("btn-desk-push-sched-sync");
+    if (deskPushSyncBtn) {
+      deskPushSyncBtn.onclick = async () => {
+        deskPushSyncBtn.disabled = true;
+        try {
+          const cfg = await api("/api/sync/config").catch(() => ({}));
+          if (!cfg || !cfg.has_token || !cfg.server_url) {
+            toast("Connect & sign in to your Sync Server first.", true);
+            return;
+          }
+          const s = state.meta.settings || {};
+          if (s.push_locked_broadcast_enabled !== "true") {
+            await syncRelay("DELETE", "/sync/v1/push/schedules");
+            toast("Cleared unencrypted push schedule from server ✓");
+            return;
+          }
+          const incTitles = s.push_locked_broadcast_titles === "true";
+          const tzOff = new Date().getTimezoneOffset();
+          const schedules = [];
+          const add = (label, body, category, hhmm, days) => {
+            const t = String(hhmm || "").trim().slice(0, 5);
+            if (t.length === 5 && t[2] === ":") schedules.push({ label, body, category, hhmm: t, days, tz_offset_min: tzOff, enabled: true });
+          };
+          if (s.notif_checkin !== "false") {
+            add(
+              incTitles ? "Daily Check-In Reminder" : "LifeLedger Check-In",
+              incTitles ? "Review meds, bills, shifts & daily check-in." : "Open LifeLedger for your scheduled check-in.",
+              "checkin",
+              s.checkin_reminder_time || "20:00",
+              [0, 1, 2, 3, 4, 5, 6]
+            );
+          }
+          if (s.notif_gig !== "false") {
+            add(
+              incTitles ? "Gig / Spark Earnings Log" : "Earnings Log Reminder",
+              incTitles ? "Record weekly gig miles & earnings." : "Time to log your gig/job earnings.",
+              "gig",
+              s.spark_reminder_time || "19:00",
+              [0]
+            );
+          }
+          const medRes = await api("/api/medications").catch(() => null);
+          if (medRes && Array.isArray(medRes.medications)) {
+            medRes.medications.filter((m) => m.is_active).forEach((m) => {
+              (m.times || []).forEach((sl) => {
+                if (/^\d{2}:\d{2}$/.test(String(sl))) {
+                  add(
+                    incTitles ? `Take ${m.name}` : "Medication Reminder",
+                    incTitles ? String(m.dosage_display || "Scheduled dose") : "Time for a scheduled medication.",
+                    "meds",
+                    sl,
+                    [0, 1, 2, 3, 4, 5, 6]
+                  );
+                }
+              });
+            });
+          }
+          const r = await syncRelay("PUT", "/sync/v1/push/schedules", { schedules });
+          if (r && r.ok) {
+            const d = r.data || {};
+            const lim = (d.limits && d.limits.push_max_schedules_per_user) || 20;
+            toast(`Synced ${(d.schedules || []).length}/${lim} locked-screen ping(s) to server ✓`);
+          } else {
+            toast((r && (r.error || (r.data && r.data.error))) || "Could not sync push schedule.", true);
+          }
+        } catch (err) {
+          toast(err.message, true);
+        } finally {
+          deskPushSyncBtn.disabled = false;
         }
       };
     }
