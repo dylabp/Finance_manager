@@ -757,7 +757,43 @@
     }
   }
 
+  const DEFAULT_SB_HEADERS = [
+    { id: "daily", label: "Today & Inbox" },
+    { id: "money", label: "Money" },
+    { id: "work", label: "Work & Taxes" },
+    { id: "health", label: "Health & Fitness" },
+    { id: "school", label: "School & Life" },
+    { id: "tools", label: "Tools & Security" },
+    { id: "system", label: "System" },
+  ];
+
+  const DEFAULT_SB_ASSIGNMENTS = {
+    my_day: "daily", email: "daily", daily_checkin: "daily", calendar: "daily", reminders: "daily",
+    planner: "daily", notes: "daily", routines: "daily", shopping: "daily", complete_overview: "daily",
+    overview: "money", transactions: "money", accounts: "money", subscriptions: "money", goals: "money",
+    credit: "money", investments: "money", k401: "money", metrics: "money",
+    paystubs: "work", work_schedule: "work", spark: "work", "tree:taxes": "work",
+    wellness: "health", medications: "health", "tree:wellness": "health", "tree:running": "health", "tree:disc_golf": "health",
+    school: "school", assignments: "school", vehicles: "school", schedule: "school",
+    safe_vault: "tools", passwords: "tools",
+    household: "system", my_data: "system", settings: "system", help: "system", changelog: "system",
+  };
+
+  function _getSidebarLayout(s) {
+    let raw = {};
+    try { raw = JSON.parse((s && s.sidebar_layout_json) || "{}") || {}; } catch { raw = {}; }
+    const headers = Array.isArray(raw.headers) && raw.headers.length ? raw.headers.filter((h) => h && h.id) : DEFAULT_SB_HEADERS.map((h) => ({ ...h }));
+    const assignments = { ...DEFAULT_SB_ASSIGNMENTS, ...(raw.assignments && typeof raw.assignments === "object" ? raw.assignments : {}) };
+    const order = Array.isArray(raw.order) ? raw.order : [];
+    const custom_items = Array.isArray(raw.custom_items) ? raw.custom_items.filter((x) => x && x.id && x.label) : [];
+    return { headers, assignments, order, custom_items };
+  }
+
   function applySidebarCustomStyling(s) {
+    // Left <-> Right sidebar position
+    const side = (s && s.sidebar_side === "right") ? "right" : "left";
+    document.documentElement.setAttribute("data-sidebar-side", side);
+
     let sbMap = {};
     try { sbMap = JSON.parse((s && s.sidebar_custom_json) || "{}") || {}; } catch { sbMap = {}; }
     const styleBtn = (btn, key) => {
@@ -770,7 +806,13 @@
         btn.classList.remove("nav-custom-color");
         btn.style.removeProperty("--nav-accent");
       }
-      // Find label span safely (skip .nav-icon, .nav-tree-caret & status .badge pills)
+      // Custom Icon
+      const iconEl = btn.querySelector(".nav-icon");
+      if (iconEl) {
+        if (!iconEl.dataset.origIcon) iconEl.dataset.origIcon = iconEl.textContent;
+        iconEl.textContent = (cfg.icon && String(cfg.icon).trim()) ? String(cfg.icon).trim() : iconEl.dataset.origIcon;
+      }
+      // Custom Label (skip .nav-icon, .nav-tree-caret & status .badge pills)
       const labelSpan = Array.from(btn.children).find((el) => el.tagName === "SPAN" && !el.classList.contains("nav-icon") && !el.classList.contains("nav-tree-caret") && !el.classList.contains("badge"));
       if (labelSpan) {
         const flashEl = labelSpan.querySelector("#tax-season-flash");
@@ -791,40 +833,144 @@
   }
 
   function applySidebarOrder(s) {
-    let sbOrder = {};
-    try { sbOrder = JSON.parse((s && s.sidebar_order_json) || "{}") || {}; } catch { sbOrder = {}; }
-    const order = Array.isArray(sbOrder.items) ? sbOrder.items : [];
-    if (!order.length) return;
     const navList = document.getElementById("nav-list");
     if (!navList) return;
-    // Reorder .nav-item buttons ONLY within their own .nav-section slice so groups & headers never break!
-    const children = Array.from(navList.children);
-    let slice = [];
-    const flush = () => {
-      const movable = slice.filter((el) => el.classList.contains("nav-item") && el.dataset.view);
-      if (movable.length < 2) { slice = []; return; }
-      const anchor = slice[slice.length - 1].nextSibling;
-      const sorted = [...movable].sort((a, b) => {
-        const ia = order.indexOf(a.dataset.view);
-        const ib = order.indexOf(b.dataset.view);
-        if (ia === -1 && ib === -1) return 0;
-        if (ia === -1) return 1;
-        if (ib === -1) return -1;
-        return ia - ib;
-      });
-      // Keep non-movable items (trees) after sorted plain items within the same section
-      const rest = slice.filter((el) => !movable.includes(el));
-      [...sorted, ...rest].forEach((el) => navList.insertBefore(el, anchor));
-      slice = [];
-    };
-    children.forEach((el) => {
-      if (el.classList.contains("nav-section") || el.classList.contains("nav-zone-label") || el.classList.contains("nav-zone-divider")) {
-        flush();
-      } else {
-        slice.push(el);
-      }
+    const hasCustomLayout = Boolean(s && s.sidebar_layout_json && s.sidebar_layout_json !== "{}");
+    const layout = _getSidebarLayout(s);
+    let legacyOrder = [];
+    try { const lo = JSON.parse((s && s.sidebar_order_json) || "{}") || {}; legacyOrder = Array.isArray(lo.items) ? lo.items : []; } catch {}
+    const orderArr = layout.order.length ? layout.order : legacyOrder;
+
+    // Remove previously injected custom nav buttons & dynamic headers before rebuilding
+    navList.querySelectorAll(".nav-custom-link, .nav-dyn-section").forEach((el) => el.remove());
+
+    if (!hasCustomLayout && !orderArr.length) return;
+
+    // Collect every existing nav node keyed cleanly
+    const nodeByKey = new Map();
+    const putNode = (key, el) => { if (key && el && !nodeByKey.has(key)) nodeByKey.set(key, el); };
+    navList.querySelectorAll(":scope > .nav-item[data-view]").forEach((el) => putNode(el.dataset.view, el));
+    const taxWrap = navList.querySelector(':scope > [data-section-key="taxes"]');
+    if (taxWrap) putNode("tree:taxes", taxWrap);
+    const dgWrap = navList.querySelector(':scope > [data-section-key="disc_golf"]');
+    if (dgWrap) putNode("tree:disc_golf", dgWrap);
+    const runSep = navList.querySelector("#nav-running-separate");
+    if (runSep) putNode("tree:running", runSep);
+    const fitComb = navList.querySelector("#nav-fitness-combined");
+    if (fitComb) putNode("tree:wellness", fitComb);
+
+    // Build custom link/file buttons
+    const customNodes = [];
+    layout.custom_items.forEach((ci) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "nav-item nav-custom-link" + (/^#[0-9a-fA-F]{6}$/.test(ci.color || "") ? " nav-custom-color" : "");
+      if (/^#[0-9a-fA-F]{6}$/.test(ci.color || "")) btn.style.setProperty("--nav-accent", ci.color);
+      btn.dataset.customNavId = String(ci.id);
+      const ic = document.createElement("span");
+      ic.className = "nav-icon";
+      ic.textContent = (ci.icon && String(ci.icon).trim()) ? String(ci.icon).trim() : (ci.kind === "file" ? "📄" : "🔗");
+      const lbl = document.createElement("span");
+      lbl.textContent = String(ci.label || "Link");
+      const tag = document.createElement("span");
+      tag.className = "badge badge-neutral";
+      tag.style.cssText = "margin-left:auto;font-size:9px;padding:1px 5px";
+      tag.textContent = ci.kind === "file" ? "FILE" : "URL";
+      btn.appendChild(ic); btn.appendChild(lbl); btn.appendChild(tag);
+      btn.onclick = async () => {
+        try {
+          if (ci.kind === "file") {
+            await api("/api/custom-nav/open", { method: "POST", body: JSON.stringify({ id: String(ci.id) }) });
+            toast(`Opened ${ci.label}`);
+          } else {
+            const url = String(ci.target || "").trim();
+            if (!/^https?:\/\//i.test(url)) return toast("Only http:// or https:// links allowed.", true);
+            window.open(url, "_blank", "noopener,noreferrer");
+          }
+        } catch (err) { toast(err.message || "Could not open custom item.", true); }
+      };
+      customNodes.push({ key: `custom:${ci.id}`, group: ci.group || "__none__", el: btn });
     });
-    flush();
+
+    if (!hasCustomLayout) {
+      // Legacy within-section sort only
+      const children = Array.from(navList.children);
+      let slice = [];
+      const flush = () => {
+        const movable = slice.filter((el) => el.classList.contains("nav-item") && el.dataset.view);
+        if (movable.length < 2) { slice = []; return; }
+        const anchor = slice[slice.length - 1].nextSibling;
+        const sorted = [...movable].sort((a, b) => {
+          const ia = orderArr.indexOf(a.dataset.view);
+          const ib = orderArr.indexOf(b.dataset.view);
+          if (ia === -1 && ib === -1) return 0;
+          if (ia === -1) return 1;
+          if (ib === -1) return -1;
+          return ia - ib;
+        });
+        const rest = slice.filter((el) => !movable.includes(el));
+        [...sorted, ...rest].forEach((el) => navList.insertBefore(el, anchor));
+        slice = [];
+      };
+      children.forEach((el) => {
+        if (el.classList.contains("nav-section") || el.classList.contains("nav-zone-label") || el.classList.contains("nav-zone-divider")) flush();
+        else slice.push(el);
+      });
+      flush();
+      customNodes.forEach((cn) => navList.appendChild(cn.el));
+      return;
+    }
+
+    // Full dynamic header + cross-group + unbound rebuild!
+    navList.querySelectorAll(":scope > .nav-section, :scope > .nav-zone-label, :scope > .nav-zone-divider").forEach((el) => el.classList.add("hidden"));
+    const allEntries = [];
+    nodeByKey.forEach((el, key) => {
+      allEntries.push({ key, group: layout.assignments[key] || DEFAULT_SB_ASSIGNMENTS[key] || "system", el });
+    });
+    customNodes.forEach((cn) => allEntries.push(cn));
+
+    const sortEntries = (arr) => [...arr].sort((a, b) => {
+      const ia = orderArr.indexOf(a.key);
+      const ib = orderArr.indexOf(b.key);
+      if (ia === -1 && ib === -1) return 0;
+      if (ia === -1) return 1;
+      if (ib === -1) return -1;
+      return ia - ib;
+    });
+
+    const frag = document.createDocumentFragment();
+    // 1. Unbound / Top (No Header) items first!
+    const unbound = sortEntries(allEntries.filter((e) => e.group === "__none__"));
+    unbound.forEach((e) => frag.appendChild(e.el));
+
+    // 2. Each custom header in user-defined order
+    const knownHids = new Set(layout.headers.map((h) => h.id));
+    layout.headers.forEach((h) => {
+      const items = sortEntries(allEntries.filter((e) => e.group === h.id));
+      if (!items.length) return;
+      const hdr = document.createElement("div");
+      hdr.className = "nav-section nav-dyn-section";
+      hdr.dataset.dynGroup = h.id;
+      hdr.textContent = String(h.label || "Group");
+      frag.appendChild(hdr);
+      items.forEach((e) => frag.appendChild(e.el));
+    });
+
+    // 3. Safety net: any orphaned items still render cleanly at the bottom
+    const orphans = allEntries.filter((e) => e.group !== "__none__" && !knownHids.has(e.group));
+    if (orphans.length) {
+      const hdr = document.createElement("div");
+      hdr.className = "nav-section nav-dyn-section";
+      hdr.textContent = "Other";
+      frag.appendChild(hdr);
+      sortEntries(orphans).forEach((e) => frag.appendChild(e.el));
+    }
+
+    // Preserve any hidden extra nodes (e.g. nav-anger-btn, nav-hunter-btn, nav-personal-hub)
+    Array.from(navList.children).forEach((el) => {
+      if (!frag.contains(el) && !allEntries.some((e) => e.el === el)) frag.appendChild(el);
+    });
+    navList.appendChild(frag);
   }
 
   function renderSettingsPreserveScroll(html) {
@@ -7901,17 +8047,178 @@
     const ordResetBtn = document.getElementById("btn-order-reset");
     if (ordResetBtn) {
       ordResetBtn.onclick = async () => {
-        await api("/api/settings", { method: "PUT", body: JSON.stringify({ settings_group_order_json: "[]", sidebar_order_json: "{}" }) });
-        state.meta.settings.settings_group_order_json = "[]";
-        state.meta.settings.sidebar_order_json = "{}";
-        if (state.lastData.settingsBundle) {
-          state.lastData.settingsBundle.settings.settings_group_order_json = "[]";
-          state.lastData.settingsBundle.settings.sidebar_order_json = "{}";
-        }
-        toast("Menu order reset! Refresh to restore original DOM order.");
+        if (!confirm("Reset sidebar position, headers, presets, custom icons/labels, and shortcuts?")) return;
+        const patch = { settings_group_order_json: "[]", sidebar_order_json: "{}", sidebar_layout_json: "{}", sidebar_custom_json: "{}", sidebar_side: "left" };
+        await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+        Object.assign(state.meta.settings, patch);
+        if (state.lastData.settingsBundle) Object.assign(state.lastData.settingsBundle.settings, patch);
+        document.documentElement.setAttribute("data-sidebar-side", "left");
+        toast("Sidebar reset to default! Reload once if you want original HTML order.");
         rerenderSettingsCached();
       };
     }
+
+    // Left <-> Right sidebar position toggle
+    document.querySelectorAll("[data-sb-side]").forEach((btn) => {
+      btn.onclick = async () => {
+        const side = btn.dataset.sbSide === "right" ? "right" : "left";
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ sidebar_side: side }) });
+        state.meta.settings.sidebar_side = side;
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings.sidebar_side = side;
+        applySidebarCustomStyling(state.meta.settings);
+        toast(`Sidebar moved to ${side}!`);
+        rerenderSettingsCached();
+      };
+    });
+
+    // Save helper for full sidebar_layout_json
+    const saveSbLayout = async (nextLayout, msg) => {
+      const raw = JSON.stringify(nextLayout);
+      await api("/api/settings", { method: "PUT", body: JSON.stringify({ sidebar_layout_json: raw }) });
+      state.meta.settings.sidebar_layout_json = raw;
+      if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings.sidebar_layout_json = raw;
+      applySidebarCustomStyling(state.meta.settings);
+      if (msg) toast(msg);
+    };
+
+    // Instant Sidebar Presets
+    document.querySelectorAll("[data-sb-preset]").forEach((btn) => {
+      btn.onclick = async () => {
+        const pid = btn.dataset.sbPreset;
+        const cur = _getSidebarLayout(state.meta.settings);
+        let next = { headers: DEFAULT_SB_HEADERS.map((h) => ({ ...h })), assignments: { ...DEFAULT_SB_ASSIGNMENTS }, order: [], custom_items: cur.custom_items || [] };
+        if (pid === "daily") {
+          next.headers = [
+            { id: "daily", label: "Daily Essentials" },
+            { id: "money", label: "Money & Bills" },
+            { id: "health", label: "Health & Fitness" },
+            { id: "work", label: "Work & School" },
+            { id: "system", label: "System" },
+          ];
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, my_day: "__none__", email: "__none__", daily_checkin: "__none__", school: "work", assignments: "work", safe_vault: "system", passwords: "system" };
+          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "planner"];
+        } else if (pid === "finance") {
+          next.headers = [
+            { id: "money", label: "Money & Investing" },
+            { id: "work", label: "Income & Taxes" },
+            { id: "daily", label: "Daily & Mail" },
+            { id: "health", label: "Health & Life" },
+            { id: "system", label: "System" },
+          ];
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, overview: "money", transactions: "money", accounts: "money", subscriptions: "money", investments: "money", k401: "money", credit: "money", goals: "money", metrics: "money", school: "health", assignments: "health", vehicles: "health", schedule: "health", safe_vault: "system", passwords: "system" };
+        } else if (pid === "student_work") {
+          next.headers = [
+            { id: "daily", label: "Inbox & Today" },
+            { id: "school", label: "School & Jobs" },
+            { id: "money", label: "Money" },
+            { id: "health", label: "Health & Hobbies" },
+            { id: "system", label: "System" },
+          ];
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, paystubs: "school", work_schedule: "school", spark: "school", "tree:taxes": "money", safe_vault: "system", passwords: "system" };
+        } else if (pid === "health") {
+          next.headers = [
+            { id: "health", label: "Health, Meds & Fitness" },
+            { id: "daily", label: "Today & Mail" },
+            { id: "money", label: "Money & Bills" },
+            { id: "system", label: "System" },
+          ];
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, daily_checkin: "health", routines: "health", paystubs: "money", work_schedule: "money", spark: "money", "tree:taxes": "money", school: "daily", assignments: "daily", vehicles: "daily", schedule: "daily", safe_vault: "system", passwords: "system" };
+        } else if (pid === "flat") {
+          next.headers = [];
+          const flatAssign = {};
+          Object.keys(DEFAULT_SB_ASSIGNMENTS).forEach((k) => { flatAssign[k] = "__none__"; });
+          next.assignments = flatAssign;
+          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "overview", "transactions", "accounts", "subscriptions", "medications", "wellness", "settings"];
+        }
+        await saveSbLayout(next, `Applied "${pid}" sidebar preset!`);
+        rerenderSettingsCached();
+      };
+    });
+
+    // Custom Headers Add / Rename / Reorder / Delete
+    const addHdrBtn = document.getElementById("btn-sb-hdr-add");
+    if (addHdrBtn) {
+      addHdrBtn.onclick = async () => {
+        const name = prompt("New header name:", "Favorites");
+        if (!name || !name.trim()) return;
+        const cur = _getSidebarLayout(state.meta.settings);
+        const id = "grp_" + Date.now().toString(36);
+        cur.headers.push({ id, label: name.trim().slice(0, 40) });
+        await saveSbLayout(cur, `Added header "${name.trim()}"!`);
+        rerenderSettingsCached();
+      };
+    }
+    const saveHdrBtn = document.getElementById("btn-sb-hdr-save");
+    if (saveHdrBtn) {
+      saveHdrBtn.onclick = async () => {
+        const cur = _getSidebarLayout(state.meta.settings);
+        const rows = Array.from(document.querySelectorAll("#sb-hdr-list [data-sbh-id]"));
+        const nextHdrs = rows.map((r) => {
+          const id = r.dataset.sbhId;
+          const lbl = (r.querySelector("[data-sbh-label]")?.value || "").trim() || "Group";
+          return { id, label: lbl.slice(0, 40) };
+        });
+        cur.headers = nextHdrs;
+        await saveSbLayout(cur, "Headers saved!");
+        rerenderSettingsCached();
+      };
+    }
+    document.querySelectorAll("[data-sbh-move]").forEach((btn) => {
+      btn.onclick = async () => {
+        const [iS, dS] = btn.dataset.sbhMove.split("|");
+        const i = Number(iS), sw = i + Number(dS);
+        const cur = _getSidebarLayout(state.meta.settings);
+        if (sw < 0 || sw >= cur.headers.length) return;
+        [cur.headers[i], cur.headers[sw]] = [cur.headers[sw], cur.headers[i]];
+        await saveSbLayout(cur, "Reordered header!");
+        rerenderSettingsCached();
+      };
+    });
+    document.querySelectorAll("[data-sbh-del]").forEach((btn) => {
+      btn.onclick = async () => {
+        const hid = btn.dataset.sbhDel;
+        const cur = _getSidebarLayout(state.meta.settings);
+        cur.headers = cur.headers.filter((h) => h.id !== hid);
+        Object.keys(cur.assignments).forEach((k) => { if (cur.assignments[k] === hid) cur.assignments[k] = "__none__"; });
+        cur.custom_items.forEach((ci) => { if (ci.group === hid) ci.group = "__none__"; });
+        await saveSbLayout(cur, "Header removed (items moved to Top / No Header).");
+        rerenderSettingsCached();
+      };
+    });
+
+    // Advanced: Custom URL / Local File Shortcuts
+    const customAddForm = document.getElementById("sb-custom-add-form");
+    if (customAddForm) {
+      customAddForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(customAddForm);
+        const label = String(fd.get("label") || "").trim();
+        const target = String(fd.get("target") || "").trim();
+        const kind = String(fd.get("kind") || "url");
+        if (!label || !target) return toast("Label and Target are required.", true);
+        if (kind === "url" && !/^https?:\/\//i.test(target)) return toast("URL must start with https:// or http://", true);
+        const cur = _getSidebarLayout(state.meta.settings);
+        cur.custom_items.push({
+          id: "c_" + Date.now().toString(36),
+          label: label.slice(0, 40),
+          icon: String(fd.get("icon") || "").trim().slice(0, 4),
+          kind,
+          target,
+          group: String(fd.get("group") || "__none__"),
+          color: String(fd.get("color") || "#0a84ff"),
+        });
+        await saveSbLayout(cur, `Added shortcut "${label}"!`);
+        rerenderSettingsCached();
+      };
+    }
+    document.querySelectorAll("[data-sbc-del]").forEach((btn) => {
+      btn.onclick = async () => {
+        const cur = _getSidebarLayout(state.meta.settings);
+        cur.custom_items = cur.custom_items.filter((x) => String(x.id) !== String(btn.dataset.sbcDel));
+        await saveSbLayout(cur, "Removed custom shortcut.");
+        rerenderSettingsCached();
+      };
+    });
 
     const gitCheckBtn = document.getElementById("btn-git-check");
     const updPopupChk = document.getElementById("chk-update-popup");
@@ -9356,15 +9663,26 @@
         sbGrid.querySelectorAll("[data-sb-row]").forEach((row) => {
           const k = row.dataset.sbRow;
           const lbl = (row.querySelector("[data-sb-label]")?.value || "").trim();
+          const ic = (row.querySelector("[data-sb-icon]")?.value || "").trim();
           const stTxt = (row.querySelector("[data-sb-state]")?.textContent || "").trim();
           const color = /^#[0-9a-fA-F]{6}$/.test(stTxt) ? stTxt : "";
-          if (lbl || color) {
+          if (lbl || ic || color) {
             out[k] = {};
             if (lbl) out[k].label = lbl;
+            if (ic) out[k].icon = ic;
             if (color) out[k].color = color;
           }
         });
         return out;
+      };
+      const collectSbAssignments = () => {
+        const cur = _getSidebarLayout(state.meta.settings);
+        sbGrid.querySelectorAll("[data-sb-group]").forEach((sel) => {
+          const k = sel.dataset.sbGroup;
+          if (sel.value) cur.assignments[k] = sel.value;
+          else if (DEFAULT_SB_ASSIGNMENTS[k]) cur.assignments[k] = DEFAULT_SB_ASSIGNMENTS[k];
+        });
+        return cur;
       };
       const saveSbMap = async (mapObj, msg) => {
         const raw = JSON.stringify(mapObj);
@@ -9409,6 +9727,8 @@
           const st = sbGrid.querySelector(`[data-sb-state="${k}"]`);
           const row = sbGrid.querySelector(`[data-sb-row="${k}"]`);
           if (lInp) lInp.value = "";
+          const iInp = sbGrid.querySelector(`[data-sb-icon="${k}"]`);
+          if (iInp) iInp.value = "";
           if (st) st.textContent = "Default";
           if (row) row.style.borderLeft = "";
           await saveSbMap(collectSbMap(), "Reset button to default.");
@@ -9416,7 +9736,16 @@
       });
       const saveAllBtn = document.getElementById("btn-sb-save-all");
       if (saveAllBtn) {
-        saveAllBtn.onclick = () => saveSbMap(collectSbMap(), "Saved all sidebar colors & names!");
+        saveAllBtn.onclick = async () => {
+          const mapObj = collectSbMap();
+          const layoutObj = collectSbAssignments();
+          const patch = { sidebar_custom_json: JSON.stringify(mapObj), sidebar_layout_json: JSON.stringify(layoutObj) };
+          Object.assign(state.meta.settings, patch);
+          if (state.lastData.settingsBundle) Object.assign(state.lastData.settingsBundle.settings, patch);
+          await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+          applySidebarCustomStyling(state.meta.settings);
+          toast("Saved all sidebar names, icons, colors & header groups!");
+        };
       }
       const resetAllBtn = document.getElementById("btn-sb-reset-all");
       if (resetAllBtn) {

@@ -946,7 +946,7 @@ window.PulseViews = (function () {
       return `<div class="card" style="padding:16px">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
           <div style="display:flex;gap:11px;align-items:center">
-            <div class="avatar">${ACC_ICON[a.type] || "▤"}</div>
+            <button type="button" class="avatar icon-pick-btn" data-pick-icon="accounts:${a.id}" data-cur-icon="${esc(a.icon || "")}" title="Click to change account icon" style="cursor:pointer;border:none;font-size:18px;padding:0;display:flex;align-items:center;justify-content:center">${formatIcon(a.icon, ACC_ICON[a.type] || "▤")}</button>
             <div>
               <div style="font-weight:700;font-size:14px">${esc(a.name)} ${a.mask ? `<span class="muted" style="font-weight:400">••${esc(a.mask)}</span>` : ""} ${a.teller_synced ? `<span class="badge ${a.teller_synced.status === "needs_relink" ? "badge-amber" : a.teller_synced.sync_enabled ? "badge-green" : "badge-neutral"}" style="font-size:9.5px;vertical-align:middle" title="${esc(`${a.teller_synced.bank_name}${a.teller_synced.last_synced_at ? " • Last synced " + a.teller_synced.last_synced_at.replace("T", " ").slice(0, 16) : ""}`)}">${a.teller_synced.status === "needs_relink" ? "⚠ Relink" : a.teller_synced.sync_enabled ? "🏦 Bank Sync" : "Sync Paused"}</span>` : ""} ${a.balance_locked ? `<span class="badge badge-amber" style="font-size:9.5px;vertical-align:middle" title="Balance manually edited — protected from automatic bank sync overwrites">🔒 Balance Locked</span>` : ""}</div>
               <div class="list-sub">${esc(a.institution || a.type_label)} • ${esc(a.type_label)}</div>
@@ -955,7 +955,6 @@ window.PulseViews = (function () {
           <div style="text-align:right">
             <div class="num ${a.is_liability && a.balance > 0 ? "neg" : ""}" style="font-size:18px;font-weight:700">${a.is_liability ? (a.balance > 0 ? "-" : "") : ""}${money(a.balance)}</div>
             <div style="margin-top:4px;display:flex;gap:8px;justify-content:flex-end;align-items:center">
-              <button type="button" class="icon-pick-btn" data-pick-icon="accounts:${a.id}" data-cur-icon="${esc(a.icon || "")}" title="Change icon">${formatIcon(a.icon, "▤")}</button>
               <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-transfer-from="${a.id}" title="Transfer funds between accounts">⇄ Transfer</button>
               ${a.is_liability && a.balance > 0 ? `<button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-make-payment="${a.id}">Pay</button>` : ""}
               <button class="link-btn" data-edit-acc="${a.id}">Edit</button>
@@ -2693,95 +2692,105 @@ window.PulseViews = (function () {
           ? (() => {
             let sbMap = {};
             try { sbMap = JSON.parse(settings.sidebar_custom_json || "{}") || {}; } catch { sbMap = {}; }
-            let sbOrder = {};
-            try { sbOrder = JSON.parse(settings.sidebar_order_json || "{}") || {}; } catch { sbOrder = {}; }
+            let sbLayout = {};
+            try { sbLayout = JSON.parse(settings.sidebar_layout_json || "{}") || {}; } catch { sbLayout = {}; }
             let sgOrder = [];
             try { sgOrder = JSON.parse(settings.settings_group_order_json || "[]") || []; } catch { sgOrder = []; }
+            const DEFAULT_HDRS = [
+              { id: "daily", label: "Today & Inbox" },
+              { id: "money", label: "Money" },
+              { id: "work", label: "Work & Taxes" },
+              { id: "health", label: "Health & Fitness" },
+              { id: "school", label: "School & Life" },
+              { id: "tools", label: "Tools & Security" },
+              { id: "system", label: "System" },
+            ];
+            const headers = Array.isArray(sbLayout.headers) && sbLayout.headers.length ? sbLayout.headers : DEFAULT_HDRS;
+            const assignments = sbLayout.assignments || {};
+            const customItems = Array.isArray(sbLayout.custom_items) ? sbLayout.custom_items : [];
+            const side = settings.sidebar_side === "right" ? "right" : "left";
             const DEFAULT_SG = ["Appearance", "Workspace", "Finance & Tools", "Security & Data", "System"];
             const effSg = [...sgOrder.filter((x) => DEFAULT_SG.includes(x)), ...DEFAULT_SG.filter((x) => !sgOrder.includes(x))];
-            const DEFAULT_MAIN_ITEMS = [
-              ["complete_overview", "Life Hub Overview"], ["my_day", "My Day"], ["daily_checkin", "Daily Check-In"],
-              ["planner", "Planner"], ["calendar", "Calendar"], ["reminders", "Reminders"], ["routines", "Routines"], ["shopping", "Shopping List"], ["email", "Mail"], ["overview", "Finance Dashboard"],
-              ["metrics", "Metrics & Trends"], ["transactions", "Transactions"], ["subscriptions", "Subscriptions & Bills"],
-              ["accounts", "Accounts & Debts"], ["credit", "Credit Monitoring"], ["investments", "IRAs & Stocks"],
-              ["k401", "401(k) & Retirement"], ["goals", "Goals"], ["spark", "Walmart Spark"], ["paystubs", "Jobs & Paystubs"],
-              ["work_schedule", "Work Schedule"], ["school", "School & Semesters"], ["assignments", "Assignments"],
-              ["vehicles", "Vehicles"], ["schedule", "Schedule & Upkeep"], ["notes", "Notes"],
-              ["safe_vault", "Safe & Vault"], ["passwords", "Passwords"], ["medications", "Medications"],
-            ];
-            const itemOrderArr = Array.isArray(sbOrder.items) ? sbOrder.items : [];
-            const sortedMainItems = [
-              ...itemOrderArr.map((k) => DEFAULT_MAIN_ITEMS.find((x) => x[0] === k)).filter(Boolean),
-              ...DEFAULT_MAIN_ITEMS.filter((x) => !itemOrderArr.includes(x[0])),
-            ];
             const SWATCHES = ["#00c805", "#0a84ff", "#a78bfa", "#ff5000", "#f5b942", "#ec4899", "#14b8a6", "#64748b"];
             return `
-        <div class="card mb-16" style="border-left:4px solid var(--blue)">
+        <div class="card mb-16" style="border-left:4px solid var(--green)">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
-              <div class="card-title">↕ Reorder Menus (Main Sidebar &amp; Settings)</div>
-              <div class="card-subtitle">Safely move items up or down within their groups — never hides or breaks navigation links or tree menus</div>
+              <div class="card-title">🧭 Sidebar Position &amp; Instant Presets</div>
+              <div class="card-subtitle">Put the sidebar on the <strong>Left</strong> or <strong>Right</strong>, or load a clean preset layout — all custom labels, colors, icons &amp; headers sync across layouts</div>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-order-reset">↺ Reset All Order</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn ${side === "left" ? "btn-primary" : "btn-ghost"} btn-sm" data-sb-side="left">◀ Left Sidebar</button>
+              <button type="button" class="btn ${side === "right" ? "btn-primary" : "btn-ghost"} btn-sm" data-sb-side="right">Right Sidebar ▶</button>
+            </div>
           </div>
-          <div class="grid g-2">
-            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:12px">
-              <div style="font-size:12px;font-weight:700;margin-bottom:8px">Settings Sidebar Groups</div>
-              <div id="sg-order-list" style="display:flex;flex-direction:column;gap:5px">
-                ${effSg.map((g, i) => `
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--border-subtle)" data-sg-key="${esc(g)}">
-                    <span style="font-size:12.5px;font-weight:600">${esc(g)}</span>
-                    <div style="display:flex;gap:4px">
-                      <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px" data-sg-move="${i}|-1" ${i === 0 ? "disabled" : ""}>▲</button>
-                      <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px" data-sg-move="${i}|1" ${i === effSg.length - 1 ? "disabled" : ""}>▼</button>
-                    </div>
-                  </div>
-                `).join("")}
-              </div>
-            </div>
-            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:12px">
-              <div style="font-size:12px;font-weight:700;margin-bottom:8px">Main Sidebar Items Order (within each group)</div>
-              <div id="sb-order-list" style="display:flex;flex-direction:column;gap:4px;max-height:240px;overflow:auto">
-                ${sortedMainItems.map(([k, lbl], i) => `
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 9px;border-radius:8px;background:var(--surface);border:1px solid var(--border-subtle)" data-sbo-key="${esc(k)}">
-                    <span style="font-size:12px">${esc(lbl)}</span>
-                    <div style="display:flex;gap:4px">
-                      <button type="button" class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:10.5px" data-sbo-move="${i}|-1" ${i === 0 ? "disabled" : ""}>▲</button>
-                      <button type="button" class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:10.5px" data-sbo-move="${i}|1" ${i === sortedMainItems.length - 1 ? "disabled" : ""}>▼</button>
-                    </div>
-                  </div>
-                `).join("")}
-              </div>
-            </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <span class="muted" style="font-size:11.5px">Presets:</span>
+            <button type="button" class="sb-preset-chip" data-sb-preset="default">📬 Default (Mail on Top)</button>
+            <button type="button" class="sb-preset-chip" data-sb-preset="daily">☀ Daily Focus</button>
+            <button type="button" class="sb-preset-chip" data-sb-preset="finance">💵 Finance First</button>
+            <button type="button" class="sb-preset-chip" data-sb-preset="student_work">🎓 Student &amp; Work</button>
+            <button type="button" class="sb-preset-chip" data-sb-preset="health">♥ Health &amp; Hobbies</button>
+            <button type="button" class="sb-preset-chip" data-sb-preset="flat">☰ Flat (No Headers)</button>
+            <button type="button" class="btn btn-ghost btn-sm" style="margin-left:auto" id="btn-order-reset">↺ Reset Everything</button>
           </div>
         </div>
 
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
-              <div class="card-title">🎨 Sidebar Colors &amp; Custom Labels</div>
-              <div class="card-subtitle">Color-code any sidebar button or rename it to whatever makes sense to you — updates live across all themes &amp; layouts</div>
+              <div class="card-title">🗂 Custom Headers (Groups)</div>
+              <div class="card-subtitle">Rename, reorder, add, or delete headers. Deleting a header safely moves its items to <strong>No Header (Top)</strong>.</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-sb-hdr-add">+ Add Header</button>
+          </div>
+          <div id="sb-hdr-list" style="display:flex;flex-direction:column;gap:6px">
+            ${headers.map((h, i) => `
+              <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border-subtle)" data-sbh-id="${esc(h.id)}">
+                <input type="text" data-sbh-label="${esc(h.id)}" value="${esc(h.label)}" style="flex:1;min-width:140px" />
+                <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px" data-sbh-move="${i}|-1" ${i === 0 ? "disabled" : ""}>▲</button>
+                <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px" data-sbh-move="${i}|1" ${i === headers.length - 1 ? "disabled" : ""}>▼</button>
+                <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;color:var(--red)" data-sbh-del="${esc(h.id)}" title="Remove header (moves items to top)">×</button>
+              </div>`).join("")}
+          </div>
+          <div style="display:flex;justify-content:flex-end;margin-top:10px">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-sb-hdr-save">💾 Save Headers</button>
+          </div>
+        </div>
+
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🎨 Items: Name, Icon, Color &amp; Header Assignment</div>
+              <div class="card-subtitle">Move any item under any header — or choose <strong>— No Header (Top) —</strong> so it floats cleanly above all headers!</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-sb-reset-all">↺ Reset All Defaults</button>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-sb-save-all">💾 Save Sidebar Styling</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-sb-reset-all">↺ Reset Labels/Colors/Icons</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-sb-save-all">💾 Save Sidebar Styling &amp; Groups</button>
             </div>
           </div>
           <div class="sb-cust-grid" id="sb-cust-grid">
             ${SIDEBAR_ITEMS_META.map((item) => {
               const cur = sbMap[item.key] || {};
               const curLabel = cur.label || "";
+              const curIcon = cur.icon || "";
               const curColor = /^#[0-9a-fA-F]{6}$/.test(cur.color || "") ? cur.color : "";
+              const curGrp = assignments[item.key] || "";
               return `<div class="sb-cust-row" data-sb-row="${esc(item.key)}" ${curColor ? `style="border-left:3px solid ${esc(curColor)}"` : ""}>
                 <div class="sb-cust-top">
-                  <span style="font-size:16px;width:22px;text-align:center">${item.icon}</span>
+                  <span style="font-size:16px;width:22px;text-align:center">${esc(curIcon || item.icon)}</span>
                   <strong style="font-size:13px">${esc(item.defaultLabel)}</strong>
-                  <span class="badge badge-neutral" style="margin-left:auto;font-size:9.5px">${esc(item.group)}</span>
+                  <select data-sb-group="${esc(item.key)}" style="margin-left:auto;max-width:150px;font-size:11px;padding:3px 6px">
+                    <option value="">Default (${esc(item.group)})</option>
+                    <option value="__none__" ${curGrp === "__none__" ? "selected" : ""}>— No Header (Top) —</option>
+                    ${headers.map((h) => `<option value="${esc(h.id)}" ${curGrp === h.id ? "selected" : ""}>${esc(h.label)}</option>`).join("")}
+                  </select>
                 </div>
                 <div class="sb-cust-controls">
-                  <input type="text" data-sb-label="${esc(item.key)}" value="${esc(curLabel)}" placeholder="Rename (default: ${esc(item.defaultLabel)})" autocomplete="off" />
+                  <input type="text" class="sb-icon-input" data-sb-icon="${esc(item.key)}" value="${esc(curIcon)}" placeholder="${esc(item.icon)}" title="Custom icon/emoji" />
+                  <input type="text" data-sb-label="${esc(item.key)}" value="${esc(curLabel)}" placeholder="Rename (${esc(item.defaultLabel)})" autocomplete="off" />
                   <input type="color" data-sb-color="${esc(item.key)}" value="${curColor || "#00c805"}" title="Pick accent color" />
-                  <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 7px;font-size:11px" data-sb-clear="${esc(item.key)}" title="Clear color & custom name">↺</button>
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 7px;font-size:11px" data-sb-clear="${esc(item.key)}" title="Clear customization">↺</button>
                 </div>
                 <div style="display:flex;gap:5px;align-items:center">
                   <span class="muted" style="font-size:10px;margin-right:2px">Quick:</span>
@@ -2790,6 +2799,51 @@ window.PulseViews = (function () {
                 </div>
               </div>`;
             }).join("")}
+          </div>
+        </div>
+
+        <details class="card mb-16" style="border-left:4px solid var(--amber)">
+          <summary style="cursor:pointer;font-weight:700;font-size:14px">🧪 Advanced: Custom Sidebar Shortcuts (URL or Local File)</summary>
+          <div class="muted" style="font-size:12px;margin:8px 0 12px">Add your own buttons to the sidebar that open a website (<code>https://…</code>) or a local file on your PC. File paths are strictly allowlisted to only the shortcuts you save here.</div>
+          <div id="sb-custom-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px">
+            ${customItems.length ? customItems.map((ci) => `
+              <div style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border-subtle);flex-wrap:wrap">
+                <span style="font-size:15px">${esc(ci.icon || (ci.kind === "file" ? "📄" : "🔗"))}</span>
+                <strong>${esc(ci.label)}</strong>
+                <span class="badge badge-neutral" style="font-size:9.5px">${esc(String(ci.kind || "url").toUpperCase())}</span>
+                <code class="muted" style="font-size:11px;word-break:break-all">${esc(ci.target || "")}</code>
+                <button type="button" class="btn btn-ghost btn-sm" style="margin-left:auto;color:var(--red);padding:2px 8px" data-sbc-del="${esc(ci.id)}">Remove</button>
+              </div>`).join("") : `<div class="muted" style="font-size:12px">No custom shortcuts yet.</div>`}
+          </div>
+          <form id="sb-custom-add-form" class="form-grid">
+            <div class="form-field"><label>Label *</label><input name="label" required placeholder="e.g. Budget Sheet or Bank" /></div>
+            <div class="form-field"><label>Icon (emoji)</label><input name="icon" placeholder="🔗" maxlength="4" /></div>
+            <div class="form-field"><label>Type</label>
+              <select name="kind"><option value="url">Website URL (https://)</option><option value="file">Local File Path</option></select>
+            </div>
+            <div class="form-field"><label>Header Group</label>
+              <select name="group">
+                <option value="__none__">— No Header (Top) —</option>
+                ${headers.map((h) => `<option value="${esc(h.id)}">${esc(h.label)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field full"><label>Target URL or File Path *</label><input name="target" required placeholder="https://example.com  or  /home/user/Taxes.pdf" /></div>
+            <div class="form-field"><label>Accent Color</label><input name="color" type="color" value="#0a84ff" style="height:34px;padding:2px" /></div>
+            <div class="form-field" style="display:flex;align-items:flex-end"><button type="submit" class="btn btn-primary btn-sm">+ Add Custom Shortcut</button></div>
+          </form>
+        </details>
+
+        <div class="card mb-16">
+          <div class="card-header"><div class="card-title">↕ Settings Sidebar Group Order</div></div>
+          <div id="sg-order-list" style="display:flex;flex-direction:column;gap:5px">
+            ${effSg.map((g, i) => `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border-subtle)" data-sg-key="${esc(g)}">
+                <span style="font-size:12.5px;font-weight:600">${esc(g)}</span>
+                <div style="display:flex;gap:4px">
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px" data-sg-move="${i}|-1" ${i === 0 ? "disabled" : ""}>▲</button>
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px" data-sg-move="${i}|1" ${i === effSg.length - 1 ? "disabled" : ""}>▼</button>
+                </div>
+              </div>`).join("")}
           </div>
         </div>`;
           })()

@@ -2185,6 +2185,49 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_error(str(exc), 400)
                     return
 
+                if path == "/api/custom-nav/open":
+                    cid = str((body or {}).get("id") or "").strip()
+                    if not cid:
+                        self._send_error("Custom item id required.", 400)
+                        return
+                    row = conn.execute("SELECT value FROM settings WHERE key = 'sidebar_layout_json'").fetchone()
+                    layout = {}
+                    if row and row[0]:
+                        try:
+                            layout = json.loads(row[0]) or {}
+                        except Exception:
+                            layout = {}
+                    c_items = layout.get("custom_items") if isinstance(layout.get("custom_items"), list) else []
+                    hit = next((x for x in c_items if isinstance(x, dict) and str(x.get("id")) == cid), None)
+                    if not hit:
+                        self._send_error("Custom nav item not found.", 404)
+                        return
+                    kind = str(hit.get("kind") or "url").lower()
+                    target = str(hit.get("target") or "").strip()
+                    if kind == "file":
+                        p = Path(target).expanduser()
+                        if not p.exists():
+                            self._send_error(f"File not found: {p}", 404)
+                            return
+                        try:
+                            import subprocess as _sp
+                            if sys.platform == "win32":
+                                os.startfile(str(p))  # type: ignore[attr-defined]
+                            elif sys.platform == "darwin":
+                                _sp.Popen(["open", str(p)])
+                            else:
+                                _sp.Popen(["xdg-open", str(p)])
+                        except Exception as exc:
+                            self._send_error(f"Could not open file: {exc}", 500)
+                            return
+                        self._send_json({"ok": True, "opened": str(p)})
+                        return
+                    if not target.lower().startswith(("https://", "http://")):
+                        self._send_error("Only http:// and https:// URLs are allowed.", 400)
+                        return
+                    self._send_json({"ok": True, "url": target})
+                    return
+
                 if path == "/api/system/dependencies/install":
                     try:
                         target = str((body or {}).get("target") or "all").strip().lower()

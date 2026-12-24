@@ -29,22 +29,19 @@
       </div>
 
       <nav class="nav-list" id="nav-list">
-        <div class="nav-section">Today &amp; Planning</div>
-        <button class="nav-item active" data-view="complete_overview">
-          <span class="nav-icon">✦</span>
-          <span>Life Hub Overview</span>
-        </button>
+        <div class="nav-section" data-nav-group="daily">Today &amp; Inbox</div>
         <button class="nav-item" data-view="my_day" data-section-key="my_day">
           <span class="nav-icon">☀</span>
           <span>My Day</span>
         </button>
+        <button class="nav-item" data-view="email" data-section-key="email">
+          <span class="nav-icon">✉</span>
+          <span>Mail</span>
+          <span id="sidebar-mail-badge" class="badge badge-blue hidden" style="margin-left:auto;font-size:9.5px;padding:1px 6px">0</span>
+        </button>
         <button class="nav-item" data-view="daily_checkin" data-section-key="daily_checkin">
           <span class="nav-icon">✓</span>
           <span>Daily Check-In</span>
-        </button>
-        <button class="nav-item" data-view="planner" data-section-key="planner">
-          <span class="nav-icon">🗓</span>
-          <span>Planner</span>
         </button>
         <button class="nav-item" data-view="calendar" data-section-key="calendar">
           <span class="nav-icon">📅</span>
@@ -54,6 +51,14 @@
           <span class="nav-icon">☑</span>
           <span>Reminders</span>
         </button>
+        <button class="nav-item" data-view="planner" data-section-key="planner">
+          <span class="nav-icon">🗓</span>
+          <span>Planner</span>
+        </button>
+        <button class="nav-item" data-view="notes" data-section-key="notes">
+          <span class="nav-icon">✎</span>
+          <span>Notes</span>
+        </button>
         <button class="nav-item" data-view="routines" data-section-key="routines">
           <span class="nav-icon">🔁</span>
           <span>Routines</span>
@@ -62,9 +67,9 @@
           <span class="nav-icon">🛒</span>
           <span>Shopping List</span>
         </button>
-        <button class="nav-item" data-view="notes" data-section-key="notes">
-          <span class="nav-icon">✎</span>
-          <span>Notes</span>
+        <button class="nav-item active" data-view="complete_overview">
+          <span class="nav-icon">✦</span>
+          <span>Life Hub Overview</span>
         </button>
 
         <div class="nav-zone-label nav-zone-finance">Money &amp; Wealth</div>
@@ -210,11 +215,6 @@
         </button>
 
         <div class="nav-section" data-nav-group="misc">Tools &amp; Security</div>
-        <button class="nav-item" data-view="email" data-section-key="email">
-          <span class="nav-icon">✉</span>
-          <span>Mail</span>
-          <span id="sidebar-mail-badge" class="badge badge-blue hidden" style="margin-left:auto;font-size:9.5px;padding:1px 6px">0</span>
-        </button>
         <button class="nav-item" data-view="safe_vault" data-section-key="safe_vault">
           <span class="nav-icon">🔐</span>
           <span>Safe &amp; Vault</span>

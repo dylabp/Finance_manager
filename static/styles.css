@@ -5836,3 +5836,34 @@ form.modal-mode-all [data-vault-field] {
   line-height: 1.65 !important;
   padding: 16px 18px !important;
 }
+
+/* Full Sidebar Position: Left <-> Right */
+html[data-sidebar-side="right"] .app-shell {
+  flex-direction: row-reverse;
+}
+html[data-sidebar-side="right"] .sidebar {
+  border-right: none;
+  border-left: 1px solid var(--border-subtle);
+}
+.sidebar .nav-item.nav-custom-link {
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+.sb-preset-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.sb-preset-chip:hover {
+  border-color: var(--green);
+}
+.sb-icon-input {
+  width: 44px !important;
+  text-align: center;
+  font-size: 15px;
+  padding: 4px !important;
+}
