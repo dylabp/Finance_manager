@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "4.10.1",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.10.1 — Deep iOS Touch, Checkbox & Passphrase Input Fix",
+        "highlights": [
+            "Fixed iOS Safari / Standalone PWA input focus & checkbox tap bugs: removed global overscroll-behavior-y: none (fixes keyboard/hit-box desync), removed user-scalable=no/maximum-scale=1.0 from viewport (inputs remain 16px so no auto-zoom), removed touch-action: manipulation from inputs/selects/labels, and removed backdrop-filter from cards in Apple theme.",
+            "Replaced WebKit-fragile ::after + inline-grid checkboxes with crisp cross-browser inline SVG data-URI checkmarks across ALL 53 mobile checkboxes, fixed 1fr 1fr checkbox grids with minmax(0, 1fr) (.m-check-grid) so narrow iPhones never overlap adjacent toggles, and raised toggle tap targets to 44px.",
+            "Hardened Auth & Unlock passphrase inputs with explicit id/label associations, -webkit-user-select: text, pointer-events: auto, z-index layering, Show/Hide passphrase toggle, clean iOS keyboard attributes, and safe flex-start layout when the keyboard opens.",
+            "Added isTextInputFocused() / safeBgRender() so background syncs, heartbeats, and SW updates never wipe the DOM while typing; guarded pull-to-refresh against interactive controls; moved remaining Settings, Bio, Account, Reminder, Routine & Shopping checkboxes/buttons into permanent document delegation with zero duplicates.",
+            "Paired with Life_Ledger_Server v2.10.1 (serves app.js & styles.css with Cache-Control: no-cache + bundles Mobile PWA v4.10.1).",
+        ],
+    },
+    {
         "version": "4.10.0",
         "date": "2026-12-23",
         "channel": "release",
