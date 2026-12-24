@@ -1465,8 +1465,12 @@
           bindAngerEvents();
         }
       } else if (state.view === "everything") {
-        const data = await api("/api/everything");
+        const [data, sch] = await Promise.all([
+          api("/api/everything"),
+          api("/api/dev/sql/schema").catch(() => ({ tables: [] })),
+        ]);
         state.lastData.everything = data;
+        state.lastData.sqlSchema = (sch && sch.tables) || [];
         content.innerHTML = V.renderEverything(data, state);
         bindEverythingEvents();
       } else if (state.view === "hunter") {
@@ -19440,6 +19444,101 @@
    * v3.8.0: Everything Tab, People & Course Preset Managers
    * ===================================================== */
   function bindEverythingEvents() {
+    const repaintEv = () => {
+      const data = state.lastData.everything;
+      if (!data) return;
+      document.getElementById("content").innerHTML = V.renderEverything(data, state);
+      bindEverythingEvents();
+    };
+    document.querySelectorAll("[data-ev-tab]").forEach((b) => {
+      b.onclick = () => { state.everythingTab = b.dataset.evTab; repaintEv(); };
+    });
+    const editor = document.getElementById("txt-sql-editor");
+    if (editor) {
+      editor.oninput = () => { state.sqlQuery = editor.value; };
+      editor.onkeydown = (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          e.preventDefault();
+          const rb = document.getElementById("btn-sql-run");
+          if (rb) rb.click();
+        }
+      };
+    }
+    const wrChk = document.getElementById("chk-sql-allow-writes");
+    if (wrChk) {
+      wrChk.onchange = () => {
+        if (wrChk.checked && !confirm("Enable SQL Write Mode?\n\nINSERT / UPDATE / DELETE / ALTER / DROP statements will modify pulse_finance.db directly. An automatic backup runs before each write.")) {
+          wrChk.checked = false;
+          return;
+        }
+        state.sqlAllowWrites = Boolean(wrChk.checked);
+        repaintEv();
+      };
+    }
+    const runSql = async (queryOverride = null) => {
+      const qTxt = queryOverride !== null ? queryOverride : ((document.getElementById("txt-sql-editor")?.value) || state.sqlQuery || "");
+      state.sqlQuery = qTxt;
+      state.lastData.sqlError = "";
+      try {
+        const res = await api("/api/dev/sql/run", {
+          method: "POST",
+          body: JSON.stringify({ query: qTxt, allow_writes: Boolean(state.sqlAllowWrites) }),
+        });
+        state.lastData.sqlResult = res;
+        if (res.mode === "write") {
+          const sch = await api("/api/dev/sql/schema").catch(() => null);
+          if (sch && sch.tables) state.lastData.sqlSchema = sch.tables;
+          toast(`Executed write: ${res.rows_affected} row(s) affected${res.backup_file ? " (backup saved!)" : ""}`);
+        }
+      } catch (err) {
+        state.lastData.sqlResult = null;
+        state.lastData.sqlError = err.message || "SQL query failed.";
+      }
+      repaintEv();
+    };
+    const runBtn = document.getElementById("btn-sql-run");
+    if (runBtn) runBtn.onclick = () => runSql(null);
+    const clrSql = document.getElementById("btn-sql-clear");
+    if (clrSql) clrSql.onclick = () => { state.sqlQuery = ""; state.lastData.sqlResult = null; state.lastData.sqlError = ""; repaintEv(); };
+    document.querySelectorAll("[data-sql-snip]").forEach((b) => {
+      b.onclick = () => { state.sqlQuery = b.dataset.sqlSnip; runSql(b.dataset.sqlSnip); };
+    });
+    document.querySelectorAll("[data-sql-table]").forEach((b) => {
+      b.onclick = () => {
+        const tn = b.dataset.sqlTable;
+        const q = `SELECT * FROM "${tn}" LIMIT 50;`;
+        state.sqlQuery = q;
+        runSql(q);
+      };
+    });
+    const refSch = document.getElementById("btn-sql-refresh-schema");
+    if (refSch) {
+      refSch.onclick = async () => {
+        const sch = await api("/api/dev/sql/schema").catch(() => ({ tables: [] }));
+        state.lastData.sqlSchema = sch.tables || [];
+        toast(`Loaded ${state.lastData.sqlSchema.length} tables`);
+        repaintEv();
+      };
+    }
+    const expCsv = document.getElementById("btn-sql-export-csv");
+    if (expCsv) {
+      expCsv.onclick = () => {
+        const res = state.lastData.sqlResult;
+        if (!res || !res.columns || !res.columns.length) return;
+        const csvEsc = (v) => {
+          const s = v === null || v === undefined ? "" : String(v);
+          return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+        };
+        const lines = [res.columns.map(csvEsc).join(","), ...res.rows.map((r) => r.map(csvEsc).join(","))];
+        const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = "lifeledger-sql-result.csv";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+    }
+
     const inp = document.getElementById("ev-desk-search");
     if (inp) {
       inp.oninput = () => {

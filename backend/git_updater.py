@@ -6,6 +6,7 @@ Never touches data/ (gitignored) and always creates an automatic safety backup f
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -15,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from .auto_backup import run_auto_backup
-from .db import PROJECT_ROOT
+from .db import DATA_DIR, PROJECT_ROOT
 from .updater import apply_update_zip_bytes
 
 REPO_DISPLAY = "github.com/dylabp/Finance_Manager"

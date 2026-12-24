@@ -953,6 +953,31 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"courses": rows})
                     return
 
+                if path == "/api/dev/sql/schema":
+                    st_m = get_settings(conn)
+                    if str(st_m.get("dev_everything_tab_enabled") or "false").lower() != "true":
+                        self._send_error("Enable Everything / SQL Studio in Settings → Developer Mode first.", 403)
+                        return
+                    t_rows = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC").fetchall()
+                    schema_out = []
+                    for tr in t_rows:
+                        tn = str(tr[0])
+                        tn_q = tn.replace('"', '""')
+                        try:
+                            cnt = int(conn.execute(f'SELECT COUNT(*) FROM "{tn_q}"').fetchone()[0])
+                        except Exception:
+                            cnt = 0
+                        try:
+                            cols = [
+                                {"name": str(c[1]), "type": str(c[2] or ""), "pk": bool(c[5])}
+                                for c in conn.execute(f'PRAGMA table_info("{tn_q}")').fetchall()
+                            ]
+                        except Exception:
+                            cols = []
+                        schema_out.append({"name": tn, "row_count": cnt, "columns": cols})
+                    self._send_json({"tables": schema_out})
+                    return
+
                 if path == "/api/everything":
                     from .db import BACKUP_TABLES as _BT
                     settings_map = get_settings(conn)
@@ -2183,6 +2208,72 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_json(install_git_cli())
                     except Exception as exc:
                         self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/dev/sql/run":
+                    import time as _t
+                    st_m = get_settings(conn)
+                    if str(st_m.get("dev_everything_tab_enabled") or "false").lower() != "true":
+                        self._send_error("Enable Everything / SQL Studio in Settings → Developer Mode first.", 403)
+                        return
+                    sql_raw = str((body or {}).get("query") or "").strip()
+                    allow_writes = bool((body or {}).get("allow_writes"))
+                    if not sql_raw:
+                        self._send_error("Enter a SQL query to run.", 400)
+                        return
+                    if len(sql_raw) > 50_000:
+                        self._send_error("SQL query too long (max 50,000 chars).", 400)
+                        return
+                    # Strip leading comments / whitespace to inspect statement verb
+                    cleaned_head = re.sub(r"(--[^\n]*(?:\n|$)|/\*[\s\S]*?\*/|\s)+", " ", sql_raw).strip()
+                    verb = (cleaned_head.split(" ", 1)[0] if cleaned_head else "").upper()
+                    if re.search(r"\b(ATTACH|DETACH|LOAD_EXTENSION)\b", sql_raw, re.IGNORECASE):
+                        self._send_error("ATTACH, DETACH, and LOAD_EXTENSION are blocked for database safety.", 400)
+                        return
+                    read_verbs = {"SELECT", "WITH", "PRAGMA", "EXPLAIN", "VALUES"}
+                    pragma_writes = bool(
+                        verb == "PRAGMA"
+                        and ("=" in sql_raw or re.search(r"\b(WAL_CHECKPOINT|OPTIMIZE|SHRINK_MEMORY|INCREMENTAL_VACUUM|VACUUM)\b", sql_raw, re.IGNORECASE))
+                    )
+                    is_read = verb in read_verbs and not pragma_writes
+                    if not is_read and not allow_writes:
+                        self._send_error(f"Write statement '{verb}' blocked in Read-Only mode. Turn on 'Allow Writes (Auto-Backup)' to execute.", 400)
+                        return
+                    backup_file = ""
+                    if not is_read:
+                        try:
+                            b_res = run_auto_backup(reason="pre-sql-edit", force=True)
+                            backup_file = str((b_res or {}).get("filename") or "")
+                        except Exception:
+                            backup_file = ""
+                    t0 = _t.perf_counter()
+                    try:
+                        # Single-statement safe execution when read-only; executescript/execute when write allowed
+                        if is_read:
+                            cur = conn.execute(sql_raw)
+                            cols = [d[0] for d in (cur.description or [])]
+                            raw_rows = cur.fetchmany(501)
+                            truncated = len(raw_rows) > 500
+                            rows = [[(v.decode("utf-8", errors="replace") if isinstance(v, (bytes, bytearray)) else v) for v in r] for r in raw_rows[:500]]
+                            elapsed_ms = round((_t.perf_counter() - t0) * 1000.0, 2)
+                            self._send_json({
+                                "ok": True, "mode": "read", "columns": cols, "rows": rows,
+                                "row_count": len(rows), "truncated": truncated, "elapsed_ms": elapsed_ms,
+                                "rows_affected": 0, "backup_file": "",
+                            })
+                        else:
+                            cur = conn.execute(sql_raw)
+                            cols = [d[0] for d in (cur.description or [])] if cur.description else []
+                            rows = [[(v.decode("utf-8", errors="replace") if isinstance(v, (bytes, bytearray)) else v) for v in r] for r in cur.fetchmany(500)] if cols else []
+                            conn.commit()
+                            elapsed_ms = round((_t.perf_counter() - t0) * 1000.0, 2)
+                            self._send_json({
+                                "ok": True, "mode": "write", "columns": cols, "rows": rows,
+                                "row_count": len(rows), "truncated": False, "elapsed_ms": elapsed_ms,
+                                "rows_affected": max(0, int(cur.rowcount or 0)), "backup_file": backup_file,
+                            })
+                    except Exception as exc:
+                        self._send_error(f"SQL Error: {exc}", 400)
                     return
 
                 if path == "/api/custom-nav/open":

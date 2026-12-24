@@ -14943,33 +14943,108 @@ window.PulseViews = (function () {
 
     const totalVisibleTables = Object.values(tables).filter((arr) => Array.isArray(arr) && arr.length > 0).length;
 
+    const evTab = (state && state.everythingTab) || "sql";
+    const sqlRes = (state && state.lastData && state.lastData.sqlResult) || null;
+    const sqlErr = (state && state.lastData && state.lastData.sqlError) || "";
+    const sqlSchema = (state && state.lastData && state.lastData.sqlSchema) || [];
+    const sqlQuery = (state && state.sqlQuery !== undefined) ? state.sqlQuery : "SELECT id, date, merchant, category, type, amount\nFROM transactions\nORDER BY date DESC, id DESC\nLIMIT 25;";
+    const sqlWriteMode = Boolean(state && state.sqlAllowWrites);
+
+    const sqlStudioHtml = `
+      <div class="card mb-16" style="border-left:4px solid ${sqlWriteMode ? "var(--red)" : "var(--blue)"}">
+        <div class="card-header" style="flex-wrap:wrap;gap:10px">
+          <div>
+            <div class="card-title">🗄 SQLite Reader &amp; Editor <span class="badge ${sqlWriteMode ? "badge-red" : "badge-green"}" style="font-size:10px">${sqlWriteMode ? "⚠ WRITE MODE (AUTO-BACKUP)" : "🔒 READ-ONLY SAFE"}</span></div>
+            <div class="card-subtitle">Developer-only direct SQLite access (<code>Ctrl+Enter</code> to run). Writes automatically save a backup first; <code>ATTACH</code>/<code>DETACH</code>/<code>LOAD_EXTENSION</code> stay blocked.</div>
+          </div>
+          <label class="checkbox-row" style="font-size:12px;font-weight:700;color:${sqlWriteMode ? "var(--red)" : "var(--text-secondary)"}">
+            <input type="checkbox" id="chk-sql-allow-writes" ${sqlWriteMode ? "checked" : ""} /> Allow Writes (INSERT / UPDATE / DELETE)
+          </label>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+          <span class="muted" style="font-size:11px;align-self:center">Snippets:</span>
+          <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-sql-snip="SELECT name, type FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name;">Tables</button>
+          <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-sql-snip="SELECT id, date, merchant, category, type, amount FROM transactions ORDER BY date DESC, id DESC LIMIT 25;">Recent Tx (25)</button>
+          <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-sql-snip="SELECT id, name, type, balance, balance_locked FROM accounts ORDER BY name;">Accounts</button>
+          <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-sql-snip="SELECT id, name, current_amount, target_amount, target_date FROM goals;">Goals</button>
+          <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-sql-snip="SELECT id, name, plan_type, start_date, is_active FROM medication_plans;">Med Plans</button>
+          <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-sql-snip="SELECT key, value FROM settings ORDER BY key;">Settings</button>
+          <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-sql-snip="SELECT page_count * page_size AS db_bytes FROM pragma_page_count(), pragma_page_size();">DB Size</button>
+        </div>
+        <textarea id="txt-sql-editor" rows="6" spellcheck="false" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);resize:vertical">${esc(sqlQuery)}</textarea>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-sql-run">▶ Run Query (Ctrl+Enter)</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-sql-clear">Clear</button>
+            ${sqlRes && sqlRes.columns && sqlRes.columns.length ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sql-export-csv">⇩ Export CSV</button>` : ""}
+          </div>
+          <span class="muted" style="font-size:11.5px">${sqlRes ? `${sqlRes.mode === "write" ? `${sqlRes.rows_affected} row(s) affected` : `${sqlRes.row_count} row(s)${sqlRes.truncated ? " (capped at 500)" : ""}`} • ${sqlRes.elapsed_ms} ms${sqlRes.backup_file ? ` • Backup: ${esc(sqlRes.backup_file)}` : ""}` : "Ready"}</span>
+        </div>
+        ${sqlErr ? `<div class="vault-security-banner danger mt-12"><span>⚠️</span><div>${esc(sqlErr)}</div></div>` : ""}
+      </div>
+
+      ${sqlRes && sqlRes.columns && sqlRes.columns.length ? `
+        <div class="card mb-16">
+          <div class="card-header"><div class="card-title">Query Results (${sqlRes.row_count}${sqlRes.truncated ? "+" : ""})</div></div>
+          <div class="table-wrap" style="max-height:460px;overflow:auto">
+            <table>
+              <thead><tr>${sqlRes.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+              <tbody>
+                ${sqlRes.rows.map((row) => `<tr>${row.map((v) => `<td style="max-width:280px;word-break:break-word;font-size:12px;font-family:ui-monospace,monospace">${esc(v === null || v === undefined ? "NULL" : String(v).length > 260 ? String(v).slice(0, 260) + "…" : String(v))}</td>`).join("")}</tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>` : sqlRes && sqlRes.mode === "write" ? `<div class="vault-security-banner secure mb-16"><span>✓</span><div>Write query executed successfully (${sqlRes.rows_affected} row(s) affected in ${sqlRes.elapsed_ms} ms${sqlRes.backup_file ? ` • safety backup: <code>${esc(sqlRes.backup_file)}</code>` : ""}).</div></div>` : ""}
+
+      <div class="card mb-16">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Database Tables (${sqlSchema.length})</div>
+            <div class="card-subtitle">Click any table to inspect its first 50 rows</div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-sql-refresh-schema">↻ Refresh Schema</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${sqlSchema.length ? sqlSchema.map((t) => `<button type="button" class="btn btn-ghost btn-sm" style="padding:4px 9px;font-size:11.5px" data-sql-table="${esc(t.name)}" title="${esc((t.columns || []).map((c) => `${c.name}${c.type ? " " + c.type : ""}`).join(", "))}"><strong>${esc(t.name)}</strong> <span class="muted">(${t.row_count})</span></button>`).join("") : `<span class="muted" style="font-size:12px">Click Refresh Schema to load tables.</span>`}
+        </div>
+      </div>
+    `;
+
     return `
       <div class="card-hero mb-16">
         <div class="card-header" style="flex-wrap:wrap;gap:10px">
           <div>
-            <div class="rh-eyebrow">Full Database Archive — Top to Bottom</div>
+            <div class="rh-eyebrow">Developer Mode — Everything &amp; SQL Studio</div>
             <div class="rh-value">${Number(data.total_records || 0).toLocaleString()} <span style="font-size:18px;color:var(--text-muted)">total records</span></div>
-            <div class="muted" style="font-size:12.5px">v${esc(data.app_version || "3.8.0")} • ${totalVisibleTables} populated tables • Encrypted vault items (${data.vault_encrypted_count || 0}) &amp; IMAP passwords stay excluded for safety.</div>
+            <div class="muted" style="font-size:12.5px">v${esc(data.app_version || "6.18.2")} • ${totalVisibleTables} populated tables • Encrypted vault items (${data.vault_encrypted_count || 0}) &amp; IMAP passwords stay excluded from Archive view.</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <a class="btn btn-ghost btn-sm" href="/api/export/backup.json">⇩ Export Full JSON</a>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-ev-print-desk">🖨 Print Page</button>
           </div>
         </div>
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
-          <input id="ev-desk-search" placeholder="Search everything across all tables (merchant, course, person, note, date…)" value="${esc((state && state.everythingSearch) || "")}" style="flex:1;min-width:260px" />
-          ${q ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-ev-clear-search">Clear</button>` : ""}
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
-          ${groups.map((g) => {
-            const gid = "ev-sec-" + g.group.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-            const cnt = g.items.reduce((s, [t]) => s + (Array.isArray(tables[t]) ? tables[t].length : 0), 0);
-            if (!cnt) return "";
-            return `<button type="button" class="btn btn-ghost btn-sm" data-ev-desk-jump="${gid}">${esc(g.group)} (${cnt})</button>`;
-          }).join("")}
+        <div class="subtabs" style="margin-top:8px">
+          <button type="button" class="subtab-btn ${evTab === "sql" ? "active" : ""}" data-ev-tab="sql">🗄 SQL Studio (Reader / Editor)</button>
+          <button type="button" class="subtab-btn ${evTab === "archive" ? "active" : ""}" data-ev-tab="archive">∞ Archive Browser</button>
         </div>
       </div>
-      ${sectionHtml || `<div class="card"><div class="empty-state">No records match "${esc(q)}".</div></div>`}
+      ${evTab === "archive" ? `
+        <div class="card mb-16">
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <input id="ev-desk-search" placeholder="Search everything across all tables (merchant, course, person, note, date…)" value="${esc((state && state.everythingSearch) || "")}" style="flex:1;min-width:260px" />
+            ${q ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-ev-clear-search">Clear</button>` : ""}
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
+            ${groups.map((g) => {
+              const gid = "ev-sec-" + g.group.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+              const cnt = g.items.reduce((s, [t]) => s + (Array.isArray(tables[t]) ? tables[t].length : 0), 0);
+              if (!cnt) return "";
+              return `<button type="button" class="btn btn-ghost btn-sm" data-ev-desk-jump="${gid}">${esc(g.group)} (${cnt})</button>`;
+            }).join("")}
+          </div>
+        </div>
+        ${sectionHtml || `<div class="card"><div class="empty-state">No records match "${esc(q)}".</div></div>`}
+      ` : sqlStudioHtml}
     `;
   }
 
