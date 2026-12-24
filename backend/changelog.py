@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "5.2.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v5.2.0 — Expanded Hunter Tracker Sidebar Tab (Desktop & Mobile)",
+        "highlights": [
+            "Gave Hunter Tracker its own live sidebar tab (#nav-hunter-btn) on Desktop whenever enabled in Developer Settings — toggles on/off immediately just like Anger Management.",
+            "Expanded hunter_logs schema idempotently with category and chaos_level (1–10) columns.",
+            "Added 8 playful friend-lore categories with 1-tap quick log buttons, category filter chips, Avg Chaos/Rage KPI, expanded live statuses, and updated Excuse/Quote generator on both Desktop and Mobile: 5 Min Away / Late, Spark Shift, Electrician School, Crashout / Freakout, Smoke Sesh / Baked, Drinks / Party, Unhinged Lore, and Showed Up (RARE).",
+            "Paired with Life_Ledger_Server v3.1.1 (bundles Mobile PWA v5.2.0).",
+        ],
+    },
+    {
         "version": "5.1.0",
         "date": "2026-12-23",
         "channel": "release",

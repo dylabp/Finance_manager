@@ -13548,21 +13548,39 @@ window.PulseViews = (function () {
    * ===================================================== */
   function renderHunterTracker(data, settings, state) {
     const s = settings || {};
-    const logs = (data && data.logs) || [];
+    const allLogs = (data && data.logs) || [];
     const sum = (data && data.summary) || {};
     const curStatus = (data && data.status) || s.hunter_current_status || 'Definitely "5 minutes away"';
     const curNote = (data && data.custom_note) || s.hunter_custom_note || "";
+    const curCat = (state && state.hunterCatFilter) || "all";
     const angerOn = s.anger_mgmt_enabled === "true";
     const etaGuess = Number((state && state.hunterEtaInput) ?? 5);
     const realLow = Math.max(12, Math.round(etaGuess * 3.5 + 10));
     const realHigh = Math.max(25, Math.round(etaGuess * 5.2 + 22));
+    const CATS = [
+      ["late", "⏰", "5 Min Away / Late", "badge-amber"],
+      ["spark", "⚡", "Spark Shift", "badge-blue"],
+      ["electrician", "🔌", "Electrician School", "badge-purple"],
+      ["crashout", "🤬", "Crashout / Freakout", "badge-red"],
+      ["smoke", "🌿", "Smoke Sesh / Baked", "badge-green"],
+      ["party", "🍺", "Drinks / Party", "badge-amber"],
+      ["unhinged", "🤪", "Unhinged Lore", "badge-red"],
+      ["showed_up", "🏆", "Showed Up (RARE)", "badge-green"],
+    ];
+    const catMap = Object.fromEntries(CATS.map(([k, i, l, b]) => [k, { ico: i, lbl: l, badge: b }]));
+    const cc = sum.category_counts || {};
+    const logs = curCat === "all" ? allLogs : allLogs.filter((r) => (r.category || "late") === curCat);
+    const topCatInfo = catMap[sum.top_category || "late"] || catMap.late;
     const STATUS_OPTS = [
       'Definitely "5 minutes away"',
+      "Doing a Spark Run (Allegedly)",
+      "In Electrician School (Barely Awake)",
+      "Full Crashout / Freakout Mode",
+      "Baked on the Couch",
+      "Drinks / Party Mode",
+      "Unhinged Side Quest",
       "Eating Taco Bell (Allegedly)",
-      "Side Questing",
       "Playing Games / In Queue",
-      "Asleep at 2 PM",
-      "In a Meeting (Extremely Sus)",
       "MIA — Last Seen 3 Hours Ago",
       "Actually On Time (HISTORIC EVENT)",
     ];
@@ -13570,12 +13588,12 @@ window.PulseViews = (function () {
       <div class="hunter-banner mb-16">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
           <div>
-            <div style="font-size:18px;font-weight:800">🕵️ Hunter Tracker <span class="badge badge-amber" style="font-size:10px;vertical-align:middle">DEV-ONLY JOKE TAB</span></div>
-            <div class="muted" style="font-size:12.5px;margin-top:3px">Scientific-grade telemetry monitoring what Hunter is <em>allegedly</em> doing right now. Completely harmless friend lore.</div>
+            <div style="font-size:18px;font-weight:800">🕵️ Hunter Tracker <span class="badge badge-amber" style="font-size:10px;vertical-align:middle">FRIEND LORE • DEV TAB</span></div>
+            <div class="muted" style="font-size:12.5px;margin-top:3px">Full telemetry on Hunter's side quests: Spark shifts, electrician school, crashouts, smoke/party logs, ETA lies &amp; unhinged lore.</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-hunter-add">+ Log Sighting</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-back-dev">← Back to Dev Mode</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-hunter-add">+ Log Event</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-back-dev">← Dev Mode</button>
             ${angerOn ? `<button type="button" class="btn btn-ghost btn-sm" data-nav="anger" style="color:var(--green)">🧘 Anger Management</button>` : ""}
           </div>
         </div>
@@ -13583,14 +13601,14 @@ window.PulseViews = (function () {
 
       <div class="grid g-4 mb-16">
         <div class="kpi-card">
-          <div class="kpi-label">Sightings Logged</div>
+          <div class="kpi-label">Total Lore Entries</div>
           <div class="kpi-value num">${esc(sum.sightings || 0)}</div>
-          <div class="kpi-meta">${esc(sum.showed_count || 0)} actually appeared</div>
+          <div class="kpi-meta">${esc(sum.showed_count || 0)} showed up (${esc(sum.show_up_rate || 0)}%)</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Show-Up Rate</div>
-          <div class="kpi-value num">${esc(sum.show_up_rate || 0)}%</div>
-          <div class="kpi-meta">On-time streak: ${esc(sum.on_time_streak || 0)}</div>
+          <div class="kpi-label">Avg Chaos / Rage</div>
+          <div class="kpi-value num" style="color:${Number(sum.avg_chaos || 0) >= 7 ? "var(--red)" : "var(--amber)"}">${esc(sum.avg_chaos || 0)}/10</div>
+          <div class="kpi-meta">${esc(sum.crashouts || 0)} crashout(s) • Peak ${esc(sum.max_chaos || 0)}/10</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Avg "5 Min" Delay</div>
@@ -13598,9 +13616,23 @@ window.PulseViews = (function () {
           <div class="kpi-meta">${esc(sum.total_five_min_lies || 0)} certified "5 min" lies</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Most Common Lore</div>
-          <div class="kpi-value" style="font-size:14px">${esc(sum.top_location || "Taco Bell")}</div>
+          <div class="kpi-label">Top Category</div>
+          <div class="kpi-value" style="font-size:15px">${topCatInfo.ico} ${esc(topCatInfo.lbl)}</div>
           <div class="kpi-meta">Top excuse: ${esc(sum.top_excuse || "—")}</div>
+        </div>
+      </div>
+
+      <div class="card mb-16" style="padding:12px 14px">
+        <div style="font-size:12px;font-weight:700;margin-bottom:8px;color:var(--text-secondary)">⚡ Quick 1-Tap Log</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="late">⏰ +1 "5 mins away"</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="spark">⚡ +1 Spark Shift</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="electrician">🔌 +1 Electrician School</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="crashout">🤬 +1 Crashout / Freakout</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="smoke">🌿 +1 Smoke Sesh</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="party">🍺 +1 Drinks / Party</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="unhinged">🤪 +1 Unhinged Lore</button>
+          <button type="button" class="btn btn-primary btn-sm" data-hunter-quick="showed_up">🏆 +1 Showed Up!</button>
         </div>
       </div>
 
@@ -13615,17 +13647,15 @@ window.PulseViews = (function () {
           </div>
           <div class="form-field mb-12">
             <label>Field Intel Note</label>
-            <input id="hunter-status-note" value="${esc(curNote)}" placeholder="e.g. Says he's pulling out of the driveway…" />
+            <input id="hunter-status-note" value="${esc(curNote)}" placeholder="e.g. Says he's leaving Spark / trade school soon…" />
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="btn btn-primary btn-sm" id="btn-hunter-save-status">Update Status</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-quick-5min">+1 "5 mins away"</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-quick-showed">+1 Actually Showed Up!</button>
           </div>
         </div>
 
         <div class="card">
-          <div class="card-header"><div class="card-title">🧮 Scientific ETA Predictor &amp; Excuse Generator</div></div>
+          <div class="card-header"><div class="card-title">🧮 Scientific ETA Predictor &amp; Lore Generator</div></div>
           <div class="form-field mb-12">
             <label>Minutes Hunter claims he is away: <strong id="hunter-eta-raw">${etaGuess}</strong> min</label>
             <input type="range" id="hunter-eta-slider" min="1" max="45" value="${etaGuess}" style="width:100%" />
@@ -13635,31 +13665,40 @@ window.PulseViews = (function () {
             <div style="font-size:20px;font-weight:800;color:var(--amber)" id="hunter-eta-result">${realLow}–${realHigh} minutes</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-excuse">🎲 Generate Excuse</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-excuse">🎲 Random Excuse / Quote</button>
             <span class="muted" id="hunter-excuse-out" style="font-size:12px;font-style:italic"></span>
           </div>
         </div>
       </div>
 
       <div class="card">
-        <div class="card-header">
-          <div class="card-title">📜 Official Hunter Lore &amp; Sighting Log (${logs.length})</div>
+        <div class="card-header" style="flex-wrap:wrap;gap:8px">
+          <div class="card-title">📜 Official Hunter Lore Log (${logs.length}${curCat !== "all" ? ` / ${allLogs.length}` : ""})</div>
+          <div class="subtab-bar" style="margin:0;flex-wrap:wrap">
+            <button type="button" class="subtab-btn ${curCat === "all" ? "active" : ""}" data-hunter-cat-filter="all">All (${allLogs.length})</button>
+            ${CATS.map(([k, i, l]) => `<button type="button" class="subtab-btn ${curCat === k ? "active" : ""}" data-hunter-cat-filter="${k}">${i} ${esc(l.split(" ")[0])} (${cc[k] || 0})</button>`).join("")}
+          </div>
         </div>
         ${logs.length
           ? `<div class="table-wrap"><table>
-              <thead><tr><th>When</th><th>Sighting / Activity</th><th>Location</th><th>Excuse</th><th>Delay</th><th class="right">Actions</th></tr></thead>
+              <thead><tr><th>When</th><th>Category</th><th>Event / Activity</th><th>Location</th><th>Excuse / Trigger</th><th>Chaos / Delay</th><th class="right">Actions</th></tr></thead>
               <tbody>
-                ${logs.map((r) => `<tr>
-                  <td class="num" style="white-space:nowrap">${esc(r.date)}<div class="muted" style="font-size:10.5px">${esc(r.time || "")}</div></td>
-                  <td><strong>${esc(r.activity)}</strong> ${r.actually_showed ? `<span class="badge badge-green" style="font-size:9px">Showed Up!</span>` : `<span class="badge badge-red" style="font-size:9px">No-Show</span>`}${r.notes ? `<div class="muted" style="font-size:11px">${esc(r.notes)}</div>` : ""}</td>
-                  <td class="muted">${esc(r.location || "—")}</td>
-                  <td class="muted" style="font-size:12px">${esc(r.excuse || "—")}</td>
-                  <td class="num" style="white-space:nowrap">${esc(r.promised_mins || 0)}m → <strong>${esc(r.actual_delay_mins || 0)}m</strong><div class="muted" style="font-size:10.5px">Lore ${esc(r.lore_rating || 5)}/10</div></td>
-                  <td class="right"><button type="button" class="link-btn danger" data-hunter-del="${r.id}">Del</button></td>
-                </tr>`).join("")}
+                ${logs.map((r) => {
+                  const ci = catMap[r.category || "late"] || catMap.late;
+                  const ch = Number(r.chaos_level ?? 5);
+                  return `<tr>
+                    <td class="num" style="white-space:nowrap">${esc(r.date)}<div class="muted" style="font-size:10.5px">${esc(r.time || "")}</div></td>
+                    <td style="white-space:nowrap"><span class="badge ${ci.badge}" style="font-size:9.5px">${ci.ico} ${esc(ci.lbl)}</span></td>
+                    <td><strong>${esc(r.activity)}</strong> ${r.actually_showed ? `<span class="badge badge-green" style="font-size:9px">Showed Up!</span>` : ""}${r.notes ? `<div class="muted" style="font-size:11px">${esc(r.notes)}</div>` : ""}</td>
+                    <td class="muted">${esc(r.location || "—")}</td>
+                    <td class="muted" style="font-size:12px">${esc(r.excuse || "—")}</td>
+                    <td class="num" style="white-space:nowrap"><strong>${ch}/10</strong> chaos<div class="muted" style="font-size:10.5px">${esc(r.promised_mins || 0)}m → ${esc(r.actual_delay_mins || 0)}m • Lore ${esc(r.lore_rating || 5)}/10</div></td>
+                    <td class="right"><button type="button" class="link-btn danger" data-hunter-del="${r.id}">Del</button></td>
+                  </tr>`;
+                }).join("")}
               </tbody>
             </table></div>`
-          : `<div class="empty-state">No Hunter sightings logged yet. Click <strong>+1 "5 mins away"</strong> or <strong>+ Log Sighting</strong> to start building the lore.</div>`}
+          : `<div class="empty-state">No matching Hunter lore logged yet. Hit a <strong>1-Tap Log</strong> button above or click <strong>+ Log Event</strong>!</div>`}
       </div>
     `;
   }

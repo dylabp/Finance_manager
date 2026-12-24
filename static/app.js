@@ -6872,7 +6872,8 @@
         await api("/api/settings", { method: "PUT", body: JSON.stringify({ hunter_tracker_enabled: val }) });
         state.meta.settings.hunter_tracker_enabled = val;
         if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) state.lastData.settingsBundle.settings.hunter_tracker_enabled = val;
-        toast(devHunterChk.checked ? "Hunter Tracker enabled (Dev Mode only)!" : "Hunter Tracker disabled.");
+        toast(devHunterChk.checked ? "Hunter Tracker tab enabled in sidebar!" : "Hunter Tracker disabled.");
+        updateDevTabsSidebar();
         rerenderSettingsCached();
       };
     }
@@ -15336,6 +15337,11 @@
       const show = (state.meta.settings && state.meta.settings.anger_mgmt_enabled) === "true";
       angerBtn.style.display = show ? "" : "none";
     }
+    const hunterBtn = document.getElementById("nav-hunter-btn");
+    if (hunterBtn) {
+      const showH = (state.meta.settings && state.meta.settings.hunter_tracker_enabled) === "true";
+      hunterBtn.style.display = showH ? "" : "none";
+    }
   }
 
   let _breathTimer = null;
@@ -15521,18 +15527,40 @@
       state.meta.settings.hunter_custom_note = note;
       toast("Hunter status updated!");
     };
-    const quick5 = document.getElementById("btn-hunter-quick-5min");
-    if (quick5) quick5.onclick = async () => {
-      await api("/api/hunter", { method: "POST", body: JSON.stringify({ activity: 'Claimed "5 minutes away"', location: "Unknown (probably Taco Bell)", excuse: "Traffic / red lights", promised_mins: 5, actual_delay_mins: 32, actually_showed: false, lore_rating: 7 }) });
-      toast('Logged certified "5 minutes away" moment!');
-      renderCurrentView();
+    const QUICK_MAP = {
+      late: { activity: 'Claimed "5 minutes away"', category: "late", location: "Unknown (probably Taco Bell)", excuse: "Traffic / red lights", promised_mins: 5, actual_delay_mins: 32, actually_showed: false, lore_rating: 7, chaos_level: 4, status: 'Definitely "5 minutes away"' },
+      spark: { activity: "Spark delivery shift chaos", category: "spark", location: "Walmart parking lot", excuse: "Waiting on a $7 order", promised_mins: 10, actual_delay_mins: 35, actually_showed: false, lore_rating: 7, chaos_level: 6, status: "Doing a Spark Run (Allegedly)" },
+      electrician: { activity: "Electrician trade school session", category: "electrician", location: "Trade school lab", excuse: "Codebook was wrong", promised_mins: 5, actual_delay_mins: 20, actually_showed: true, lore_rating: 6, chaos_level: 5, status: "In Electrician School (Barely Awake)" },
+      crashout: { activity: "Full crashout / rage freakout", category: "crashout", location: "Unknown blast zone", excuse: "Everybody else's fault", promised_mins: 0, actual_delay_mins: 0, actually_showed: true, lore_rating: 9, chaos_level: 9, status: "Full Crashout / Freakout Mode" },
+      smoke: { activity: "Smoke sesh / completely baked", category: "smoke", location: "Couch HQ", excuse: "Forgot what day it was", promised_mins: 5, actual_delay_mins: 45, actually_showed: false, lore_rating: 8, chaos_level: 5, status: "Baked on the Couch" },
+      party: { activity: "Drinks / party mode activated", category: "party", location: "Somewhere loud", excuse: "Just one drink bro", promised_mins: 10, actual_delay_mins: 40, actually_showed: true, lore_rating: 8, chaos_level: 8, status: "Drinks / Party Mode" },
+      unhinged: { activity: "Unhinged side-quest lore moment", category: "unhinged", location: "Unknown", excuse: "Trust the process", promised_mins: 5, actual_delay_mins: 30, actually_showed: true, lore_rating: 10, chaos_level: 10, status: "Unhinged Side Quest" },
+      showed_up: { activity: "Actually showed up!! (Historic Event)", category: "showed_up", location: "IRL", excuse: "No excuse needed", promised_mins: 5, actual_delay_mins: 5, actually_showed: true, lore_rating: 10, chaos_level: 1, status: "Actually On Time (HISTORIC EVENT)" },
     };
-    const quickShow = document.getElementById("btn-hunter-quick-showed");
-    if (quickShow) quickShow.onclick = async () => {
-      await api("/api/hunter", { method: "POST", body: JSON.stringify({ activity: "Actually showed up!! (Historic Event)", location: "IRL", excuse: "No excuse needed", promised_mins: 5, actual_delay_mins: 5, actually_showed: true, lore_rating: 10 }) });
-      toast("Historic event recorded!");
-      renderCurrentView();
-    };
+    document.querySelectorAll("[data-hunter-quick]").forEach((btn) => {
+      btn.onclick = async () => {
+        const qk = btn.dataset.hunterQuick;
+        const p = QUICK_MAP[qk];
+        if (!p) return;
+        await api("/api/hunter", { method: "POST", body: JSON.stringify(p) });
+        if (p.status) {
+          await api("/api/settings", { method: "PUT", body: JSON.stringify({ hunter_current_status: p.status }) }).catch(() => {});
+          state.meta.settings.hunter_current_status = p.status;
+        }
+        toast(`Logged: ${p.activity}`);
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-hunter-cat-filter]").forEach((btn) => {
+      btn.onclick = () => {
+        state.hunterCatFilter = btn.dataset.hunterCatFilter;
+        const c = document.getElementById("content");
+        if (c && state.lastData.hunter) {
+          c.innerHTML = V.renderHunterTracker(state.lastData.hunter, state.meta.settings || {}, state);
+          bindHunterEvents();
+        }
+      };
+    });
     const slider = document.getElementById("hunter-eta-slider");
     if (slider) {
       slider.oninput = () => {
@@ -15547,9 +15575,12 @@
     const EXCUSES = [
       '"Bro I\'m literally walking out the door right now" (still in sweatpants)',
       '"My phone died" (posted on Instagram 4 minutes ago)',
-      '"Just grabbing food real quick, need anything?"',
+      '"Spark sent me 20 miles away for $9, I\'m raging"',
+      '"The instructor blamed me for tripping the breaker again"',
+      '"Just grabbing Taco Bell real quick, need anything?"',
       '"There was crazy traffic" (it\'s 9:45 PM on a Tuesday)',
-      '"I fell asleep for 10 minutes" (slept for 4 hours)',
+      '"I swear I was only having one drink"',
+      '"Bro I zoned out for 10 minutes" (been 3 hours)',
       '"Wait I thought we said 8?" (screenshot literally says 6)',
     ];
     const excBtn = document.getElementById("btn-hunter-excuse");
@@ -15573,8 +15604,21 @@
       <form id="hunter-log-form" class="form-grid">
         <div class="form-field"><label>Date</label><input type="date" name="date" value="${today}" required /></div>
         <div class="form-field"><label>Time</label><input type="time" name="time" value="${nowTime}" /></div>
-        <div class="form-field full"><label>What is Hunter doing / claiming?</label><input name="activity" required placeholder='e.g. "I am 5 minutes away"' /></div>
-        <div class="form-field"><label>Alleged Location</label><input name="location" placeholder="Taco Bell, bed, side quest…" /></div>
+        <div class="form-field full"><label>What is Hunter doing / claiming?</label><input name="activity" required placeholder='e.g. "I am 5 minutes away", crashed out at Spark…' /></div>
+        <div class="form-field"><label>Category</label>
+          <select name="category">
+            <option value="late">⏰ "5 Min Away" / Late</option>
+            <option value="spark">⚡ Spark Shift</option>
+            <option value="electrician">🔌 Electrician School</option>
+            <option value="crashout">🤬 Crashout / Freakout</option>
+            <option value="smoke">🌿 Smoke Sesh / Baked</option>
+            <option value="party">🍺 Drinks / Party</option>
+            <option value="unhinged">🤪 Unhinged Lore</option>
+            <option value="showed_up">🏆 Showed Up (RARE)</option>
+          </select>
+        </div>
+        <div class="form-field"><label>Chaos / Rage Level (1–10)</label><input type="number" name="chaos_level" min="1" max="10" value="5" /></div>
+        <div class="form-field"><label>Alleged Location</label><input name="location" placeholder="Taco Bell, Walmart lot, lab, couch…" /></div>
         <div class="form-field"><label>Excuse Used</label><input name="excuse" placeholder="Red lights, phone died…" /></div>
         <div class="form-field"><label>Promised (mins)</label><input type="number" name="promised_mins" min="0" value="5" /></div>
         <div class="form-field"><label>Actual Delay (mins)</label><input type="number" name="actual_delay_mins" min="0" value="25" /></div>

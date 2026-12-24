@@ -1092,6 +1092,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                     delays = [int(r["actual_delay_mins"]) for r in rows if r.get("actual_delay_mins") is not None and int(r["actual_delay_mins"]) > 0]
                     excuses: dict[str, int] = {}
                     locs: dict[str, int] = {}
+                    cat_counts: dict[str, int] = {}
+                    chaos_vals: list[int] = []
                     for r in rows:
                         ex = str(r.get("excuse") or "").strip()
                         if ex:
@@ -1099,6 +1101,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                         lc = str(r.get("location") or "").strip()
                         if lc:
                             locs[lc] = locs.get(lc, 0) + 1
+                        ct = str(r.get("category") or "late").strip() or "late"
+                        cat_counts[ct] = cat_counts.get(ct, 0) + 1
+                        if r.get("chaos_level") is not None:
+                            chaos_vals.append(int(r["chaos_level"] or 0))
                     on_time_streak = 0
                     for r in rows:
                         if int(r.get("actually_showed") or 0) == 1 and int(r.get("actual_delay_mins") or 0) <= int(r.get("promised_mins") or 5):
@@ -1114,7 +1120,17 @@ class PulseHandler(BaseHTTPRequestHandler):
                             "showed_count": showed,
                             "show_up_rate": round((showed / total) * 100, 1) if total else 0.0,
                             "avg_delay_mins": round(sum(delays) / len(delays), 1) if delays else 0.0,
+                            "avg_chaos": round(sum(chaos_vals) / len(chaos_vals), 1) if chaos_vals else 0.0,
+                            "max_chaos": max(chaos_vals) if chaos_vals else 0,
                             "total_five_min_lies": sum(1 for r in rows if int(r.get("promised_mins") or 0) <= 10 and int(r.get("actual_delay_mins") or 0) > 15),
+                            "crashouts": cat_counts.get("crashout", 0),
+                            "spark_count": cat_counts.get("spark", 0),
+                            "electrician_count": cat_counts.get("electrician", 0),
+                            "smoke_count": cat_counts.get("smoke", 0),
+                            "party_count": cat_counts.get("party", 0),
+                            "unhinged_count": cat_counts.get("unhinged", 0),
+                            "category_counts": cat_counts,
+                            "top_category": max(cat_counts.items(), key=lambda kv: kv[1])[0] if cat_counts else "late",
                             "on_time_streak": on_time_streak,
                             "top_excuse": max(excuses.items(), key=lambda kv: kv[1])[0] if excuses else "None yet (rare!)",
                             "top_location": max(locs.items(), key=lambda kv: kv[1])[0] if locs else "Unknown (probably Taco Bell)",
@@ -2320,17 +2336,19 @@ class PulseHandler(BaseHTTPRequestHandler):
                         return
                     cur = conn.execute(
                         """INSERT INTO hunter_logs (
-                            date, time, activity, location, excuse, promised_mins,
-                            actual_delay_mins, actually_showed, lore_rating, notes
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                            date, time, activity, category, location, excuse, promised_mins,
+                            actual_delay_mins, actually_showed, lore_rating, chaos_level, notes
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                         (
                             d, t, act,
+                            (body.get("category") or "late").strip().lower(),
                             (body.get("location") or "").strip(),
                             (body.get("excuse") or "").strip(),
                             max(0, _to_int(body.get("promised_mins"), 5) or 0),
                             max(0, _to_int(body.get("actual_delay_mins"), 0) or 0),
                             1 if body.get("actually_showed") else 0,
                             max(1, min(10, _to_int(body.get("lore_rating"), 5) or 5)),
+                            max(1, min(10, _to_int(body.get("chaos_level"), 5) or 5)),
                             (body.get("notes") or "").strip(),
                         ),
                     )

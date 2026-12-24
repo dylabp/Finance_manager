@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "5.1.0"
+APP_VERSION = "5.2.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1265,16 +1265,23 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 date TEXT NOT NULL,
                 time TEXT DEFAULT '',
                 activity TEXT NOT NULL,
+                category TEXT DEFAULT 'late',
                 location TEXT DEFAULT '',
                 excuse TEXT DEFAULT '',
                 promised_mins INTEGER DEFAULT 5,
                 actual_delay_mins INTEGER DEFAULT 0,
                 actually_showed INTEGER DEFAULT 0,
                 lore_rating INTEGER DEFAULT 5,
+                chaos_level INTEGER DEFAULT 5,
                 notes TEXT DEFAULT '',
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
             )"""
         )
+        h_cols = {r["name"] for r in conn.execute("PRAGMA table_info(hunter_logs)").fetchall()}
+        if "category" not in h_cols:
+            conn.execute("ALTER TABLE hunter_logs ADD COLUMN category TEXT DEFAULT 'late'")
+        if "chaos_level" not in h_cols:
+            conn.execute("ALTER TABLE hunter_logs ADD COLUMN chaos_level INTEGER DEFAULT 5")
 
         conn.execute(
             """CREATE TABLE IF NOT EXISTS four01k_contributions (
