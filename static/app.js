@@ -7751,6 +7751,42 @@
       };
     }
 
+    const gitInstallBtn = document.getElementById("btn-git-install");
+    if (gitInstallBtn) {
+      gitInstallBtn.onclick = async () => {
+        const stEl = document.getElementById("git-install-status");
+        gitInstallBtn.disabled = true;
+        gitInstallBtn.textContent = "Installing Git via winget…";
+        if (stEl) stEl.textContent = "Downloading and installing Git.Git (may take 30–90 seconds)…";
+        try {
+          const res = await api("/api/updates/install-git", { method: "POST", body: "{}" });
+          toast(res.message || "Git install finished.", !res.ok);
+          if (stEl) stEl.textContent = res.message || "";
+          state.lastData.gitStatus = await api("/api/updates/git-status");
+          if (state.lastData.gitStatus && state.lastData.gitStatus.git_available) rerenderSettingsCached();
+        } catch (err) {
+          toast(err.message, true);
+          if (stEl) stEl.textContent = err.message;
+        } finally {
+          gitInstallBtn.disabled = false;
+          gitInstallBtn.textContent = "⬇ Auto-Install Git (Windows)";
+        }
+      };
+    }
+    const gitRecheckBtn = document.getElementById("btn-git-recheck");
+    if (gitRecheckBtn) {
+      gitRecheckBtn.onclick = async () => {
+        gitRecheckBtn.disabled = true;
+        gitRecheckBtn.textContent = "Checking…";
+        try {
+          state.lastData.gitStatus = await api("/api/updates/git-status?fetch=1");
+          rerenderSettingsCached();
+          toast(state.lastData.gitStatus.git_available ? "Git CLI detected! ✓" : "Git CLI still not found — finish installing or restart LifeLedger.");
+        } catch (err) { toast(err.message, true); }
+        finally { gitRecheckBtn.disabled = false; gitRecheckBtn.textContent = "↻ Re-Check Git"; }
+      };
+    }
+
     // 1-Click Connect unzipped ZIP install to GitHub (Beta 2.1.C / ALPHA 2.3.A)
     document.querySelectorAll("[data-git-init]").forEach((btn) => {
       btn.onclick = async () => {
@@ -11952,6 +11988,11 @@
       e.preventDefault();
       state.simpleHome = false;
       state.view = navBtn.dataset.view || navBtn.dataset.nav;
+      if (state.view === "my_data") {
+        state.view = "settings";
+        state.settingsTab = "storage";
+        loadStorageState({ includeSync: true, rerender: true }).catch(() => {});
+      }
       if (state.view === "settings" && navBtn.dataset.settingsTab) {
         state.settingsTab = navBtn.dataset.settingsTab;
       }

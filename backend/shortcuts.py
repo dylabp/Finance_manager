@@ -121,9 +121,24 @@ def _create_linux_shortcuts(also_menu: bool = True) -> list[str]:
 
 def _create_windows_shortcut() -> list[str]:
     app_dir = PROJECT_ROOT.resolve()
+    electron_exe = app_dir / "electron-runtime" / "electron.exe"
+    vbs_launcher = app_dir / "LifeLedger.vbs"
     run_bat = app_dir / "run.bat"
-    if not run_bat.is_file():
-        raise FileNotFoundError(f"Could not find {run_bat}")
+
+    if electron_exe.is_file():
+        target_path = str(electron_exe)
+        target_args = f'"{app_dir / "electron"}"'
+        win_style = 1
+    elif vbs_launcher.is_file():
+        target_path = "wscript.exe"
+        target_args = f'"{vbs_launcher}"'
+        win_style = 1
+    elif run_bat.is_file():
+        target_path = str(run_bat)
+        target_args = ""
+        win_style = 7
+    else:
+        raise FileNotFoundError(f"Could not find launcher in {app_dir}")
 
     # Escape single quotes for PowerShell single-quoted literals
     def _ps(s: str) -> str:
@@ -131,7 +146,9 @@ def _create_windows_shortcut() -> list[str]:
 
     icon_ico = app_dir / "electron" / "icon.ico"
     icon_line = f"$Shortcut.IconLocation = '{_ps(str(icon_ico))},0'; " if icon_ico.is_file() else ""
+    args_line = f"$Shortcut.Arguments = '{_ps(target_args)}'; " if target_args else ""
 
+    # Also embed Windows AppUserModelID ("com.lifeledger.app") on the .lnk so taskbar pinning binds to our icon
     ps_script = (
         "$WshShell = New-Object -ComObject WScript.Shell; "
         "$Desktop = [Environment]::GetFolderPath('Desktop'); "
@@ -139,16 +156,35 @@ def _create_windows_shortcut() -> list[str]:
         "$Targets = @((Join-Path $Desktop '" + _ps(APP_NAME) + ".lnk'), (Join-Path $Programs '" + _ps(APP_NAME) + ".lnk')); "
         "foreach ($LnkPath in $Targets) { "
         "$Shortcut = $WshShell.CreateShortcut($LnkPath); "
-        f"$Shortcut.TargetPath = '{_ps(str(run_bat))}'; "
+        f"$Shortcut.TargetPath = '{_ps(target_path)}'; "
+        f"{args_line}"
         f"$Shortcut.WorkingDirectory = '{_ps(str(app_dir))}'; "
-        "$Shortcut.WindowStyle = 7; "
+        f"$Shortcut.WindowStyle = {win_style}; "
         f"{icon_line}"
         f"$Shortcut.Description = '{_ps(APP_NAME)}'; "
         "$Shortcut.Save(); "
-        "Write-Output $LnkPath }"
+        "Write-Output $LnkPath }; "
+        # Stamp System.AppUserModel.ID onto the shortcuts when supported (best-effort)
+        "try { "
+        "Add-Type -TypeDefinition '"
+        "using System; using System.Runtime.InteropServices; using System.Runtime.InteropServices.ComTypes; "
+        "[ComImport, Guid(\"886d8eeb-8cf2-4446-8d02-cdba1dbdcf99\"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] "
+        "interface IPropertyStore { int GetCount(out uint c); int GetAt(uint i, out PropertyKey k); int GetValue(ref PropertyKey k, out PropVariant v); int SetValue(ref PropertyKey k, ref PropVariant v); int Commit(); } "
+        "[StructLayout(LayoutKind.Sequential, Pack=4)] struct PropertyKey { public Guid fmtid; public uint pid; } "
+        "[StructLayout(LayoutKind.Explicit)] struct PropVariant { [FieldOffset(0)] public ushort vt; [FieldOffset(8)] public IntPtr p; } "
+        "[ComImport, Guid(\"00021401-0000-0000-C000-000000000046\")] class CShellLink {} "
+        "public static class LnkAppId { "
+        "[DllImport(\"ole32.dll\")] static extern int PropVariantClear(ref PropVariant v); "
+        "public static void Set(string path, string id) { "
+        "var sl = new CShellLink(); ((IPersistFile)sl).Load(path, 2); "
+        "var ps = (IPropertyStore)sl; var k = new PropertyKey { fmtid = new Guid(\"9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3\"), pid = 5 }; "
+        "var v = new PropVariant { vt = 31, p = Marshal.StringToCoTaskMemUni(id) }; "
+        "try { ps.SetValue(ref k, ref v); ps.Commit(); ((IPersistFile)sl).Save(path, true); } finally { PropVariantClear(ref v); } } }' -ErrorAction Stop; "
+        "foreach ($LnkPath in $Targets) { [LnkAppId]::Set($LnkPath, 'com.lifeledger.app') } "
+        "} catch {}"
     )
     shell = shutil.which("powershell") or shutil.which("pwsh") or "powershell"
-    res = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", ps_script], capture_output=True, text=True, timeout=15)
+    res = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", ps_script], capture_output=True, text=True, timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if res.returncode != 0:
         raise RuntimeError((res.stderr or res.stdout or "PowerShell shortcut creation failed.").strip())
     out = [ln.strip() for ln in (res.stdout or "").splitlines() if ln.strip()]

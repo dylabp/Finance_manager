@@ -1,25 +1,39 @@
 @echo off
-title LifeLedger
 cd /d "%~dp0"
 
 if exist "electron-runtime\electron.exe" (
     start "" "electron-runtime\electron.exe" "electron"
-    goto :end
+    exit /b 0
+)
+
+where pyw >nul 2>nul
+if %errorlevel%==0 (
+    start "" pyw -3 app.py %*
+    exit /b 0
+)
+
+where pythonw >nul 2>nul
+if %errorlevel%==0 (
+    start "" pythonw app.py %*
+    exit /b 0
+)
+
+if exist "LifeLedger.vbs" (
+    start "" wscript.exe "LifeLedger.vbs"
+    exit /b 0
 )
 
 where py >nul 2>nul
 if %errorlevel%==0 (
-    py -3 app.py %*
-    goto :end
+    start "" /B py -3 app.py %*
+    exit /b 0
 )
 
 where python >nul 2>nul
 if %errorlevel%==0 (
-    python app.py %*
-    goto :end
+    start "" /B python app.py %*
+    exit /b 0
 )
 
 echo Python 3 was not found. Install Python 3 from https://www.python.org/downloads/
 pause
-
-:end

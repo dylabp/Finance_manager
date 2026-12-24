@@ -107,13 +107,15 @@ def _open_standalone(url: str, force_browser: bool = False) -> None:
             try:
                 env = dict(os.environ)
                 env["PULSE_APP_URL"] = url
-                subprocess.Popen(
-                    [electron_bin, str(electron_dir)],
+                popen_kw: dict = dict(
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     env=env,
                     start_new_session=True,
                 )
+                if sys.platform == "win32":
+                    popen_kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+                subprocess.Popen([electron_bin, str(electron_dir)], **popen_kw)
                 return
             except Exception as exc:
                 _log(f"Electron launch failed, falling back: {exc}")
@@ -127,12 +129,14 @@ def _open_standalone(url: str, force_browser: bool = False) -> None:
                     prof = DATA_DIR / "app_browser_profile"
                     prof.mkdir(parents=True, exist_ok=True)
                     extra.append(f"--user-data-dir={prof}")
-                subprocess.Popen(
-                    browser_cmd + extra,
+                b_kw: dict = dict(
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     start_new_session=True,
                 )
+                if sys.platform == "win32":
+                    b_kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+                subprocess.Popen(browser_cmd + extra, **b_kw)
                 return
             except Exception as exc:
                 _log(f"App-mode browser launch failed, falling back: {exc}")

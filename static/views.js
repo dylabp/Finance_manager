@@ -2094,7 +2094,7 @@ window.PulseViews = (function () {
           ["lockdown", "🛡️", "Lockdown Ledger"],
           ["online_account", "👤", "Online Account"],
           ["sync", "🔄", "Sync & Cloud (E2EE)"],
-          ["storage", "💽", "Storage & Sync Data"],
+          ["storage", "💽", "My Data & Storage"],
           ["backups", "💾", "Backups"],
           ["rules", "📋", "Rules & Data"],
         ],
@@ -2175,7 +2175,7 @@ window.PulseViews = (function () {
       developer: ["sql", "sqlite", "database inspector", "query runner", "sample data", "sample packs", "github packs", "test notification", "anger management", "hunter", "debug", "experimental", "raw tables", "complete shutdown"],
     };
 
-    const ADV_SETTINGS_TABS = new Set(["customize", "sidebar_style", "graphs", "lockdown", "storage", "rules", "advanced", "developer"]);
+    const ADV_SETTINGS_TABS = new Set(["customize", "sidebar_style", "graphs", "lockdown", "rules", "advanced", "developer"]);
     const showAllSettings = (state && (state.mode === "advanced" || state.mode === "analyst" || state.showAllSettings)) || ADV_SETTINGS_TABS.has(tab);
     const curSearchQ = (state && state.settingsSearch || "").trim();
     const visibleGroups = SETTINGS_GROUPS.map((grp) => ({
@@ -4493,7 +4493,23 @@ window.PulseViews = (function () {
                         <button type="button" class="btn btn-ghost btn-sm btn-alpha" data-git-init="ALPHA">☢ Connect to ALPHA</button>
                       </div>
                     </div>
-                  ` : ""}
+                  ` : `
+                    <div style="background:var(--surface-2);border:1px solid rgba(245,185,66,0.55);border-radius:12px;padding:14px">
+                      <div style="font-weight:700;font-size:13.5px;margin-bottom:4px">🛠 Install &amp; Link Git CLI (Windows / Step-by-Step)</div>
+                      <div class="muted" style="font-size:11.5px;margin-bottom:8px;line-height:1.45">Direct Cloud Update works fine without Git, or install Git once to unlock branch switching &amp; commit rollback:</div>
+                      <ol style="font-size:11.5px;line-height:1.6;padding-left:18px;margin:0 0 10px">
+                        <li>Click <strong>Auto-Install Git (Windows)</strong> below — or run in PowerShell/Terminal:<br/><code>winget install --id Git.Git -e --source winget</code></li>
+                        <li><em>Alternative manual download:</em> <a href="https://git-scm.com/download/win" target="_blank" rel="noopener">git-scm.com/download/win</a> (keep default options, ensuring <strong>“Git from the command line and also from 3rd-party software”</strong> is selected).</li>
+                        <li>Click <strong>↻ Re-Check Git</strong> below (or restart LifeLedger once after install).</li>
+                        <li>Then click <strong>🔗 Connect to main (Stable)</strong> — your <code>data/</code> folder stays 100% safe!</li>
+                      </ol>
+                      <div style="display:flex;gap:8px;flex-wrap:wrap">
+                        <button type="button" class="btn btn-primary btn-sm" id="btn-git-install">⬇ Auto-Install Git (Windows)</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="btn-git-recheck">↻ Re-Check Git</button>
+                      </div>
+                      <div id="git-install-status" class="muted" style="font-size:11px;margin-top:8px"></div>
+                    </div>
+                  `}
 
                   <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px">
                     <div style="font-weight:700;font-size:13.5px;margin-bottom:4px">☁ Direct Cloud Update <span class="badge badge-blue" style="font-size:9.5px">No Git Needed</span></div>
@@ -5728,14 +5744,24 @@ window.PulseViews = (function () {
                 <div class="kpi-meta">${esc(sq.table_count || 0)} tables • ${esc(sq.total_rows || 0)} rows${sq.reclaimable_bytes ? ` • ${fmtB(sq.reclaimable_bytes)} free` : ""}</div>
               </div>
               <div class="kpi-card">
-                <div class="kpi-label">Browser Storage</div>
-                <div class="kpi-value num">${fmtB(totalBrowserBytes)}</div>
-                <div class="kpi-meta">${brLs.length} localStorage keys • ${brCaches.length} SW cache(s)</div>
+                <div class="kpi-label">Backups Saved</div>
+                <div class="kpi-value num">${esc((files.backups && files.backups.length) || 0)} local${signedIn ? ` / ${esc(syncBackups.length)} cloud` : ""}</div>
+                <div class="kpi-meta">${fmtB((files.backups || []).reduce((s, b) => s + Number(b.size_bytes || 0), 0))}${signedIn ? ` • Cloud max ${maxBackups}` : " • Local folder"}</div>
               </div>
               <div class="kpi-card">
-                <div class="kpi-label">Sync Cloud Used</div>
-                <div class="kpi-value num">${signedIn && me ? fmtB(syncUsed) : "Offline"}</div>
-                <div class="kpi-meta">${signedIn && me ? `${syncPct}% of ${fmtB(syncQuota)} • rev ${esc(me.latest_rev || 0)}` : "Not signed in to Sync"}</div>
+                <div class="kpi-label">Browser &amp; Cloud Used</div>
+                <div class="kpi-value num">${signedIn && me ? fmtB(syncUsed) : fmtB(totalBrowserBytes)}</div>
+                <div class="kpi-meta">${signedIn && me ? `${syncPct}% of ${fmtB(syncQuota)} • rev ${esc(me.latest_rev || 0)} • ${fmtB(totalBrowserBytes)} browser` : `${brLs.length} localStorage • ${brCaches.length} SW cache(s)`}</div>
+              </div>
+            </div>
+
+            <div class="card" style="background:var(--surface-2);margin-bottom:14px;padding:12px 14px">
+              <div style="font-size:12px;font-weight:700;margin-bottom:6px">📍 Where Your Data Is Stored</div>
+              <div class="grid g-2" style="gap:8px;font-size:11.5px">
+                <div><strong>SQLite DB:</strong> <code>${esc(ov.db_path || "")}</code></div>
+                <div><strong>Backups Folder:</strong> <code>${esc(ov.backup_dir || "")}</code> (${esc((files.backups && files.backups.length) || 0)} file(s))</div>
+                <div><strong>Browser Cache / Prefs:</strong> <code>localStorage</code> (${brLs.length} keys, ${fmtB(brLsBytes)}) • ${brCaches.length} SW cache(s)</div>
+                <div><strong>Sync Server:</strong> ${signedIn ? `<code>${esc(cfg.server_url || "Connected")}</code> (${esc(me && me.username || cfg.username || "")} • ${esc(me && me.role || "user")})` : "<em>Not signed in — data stays 100% local on this device</em>"}</div>
               </div>
             </div>
 

@@ -26,20 +26,93 @@ LEGACY_BRANCH_ALIASES = ("ALPHA-CROSSPLAT",)
 SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 
 
+def _find_git_bin() -> str | None:
+    """Locate git CLI even on Windows when PATH hasn't refreshed after installation."""
+    found = shutil.which("git")
+    if found:
+        return found
+    if os.name == "nt":
+        candidates = [
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git" / "cmd" / "git.exe",
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git" / "bin" / "git.exe",
+            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Git" / "cmd" / "git.exe",
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Git" / "cmd" / "git.exe",
+            Path(os.environ.get("USERPROFILE", "")) / "scoop" / "apps" / "git" / "current" / "cmd" / "git.exe",
+        ]
+        for c in candidates:
+            if c and c.is_file():
+                return str(c)
+    return None
+
+
 def _git(args: list[str], timeout: int = 20) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [
-            "git",
-            "-c", "safe.directory=*",
-            "-c", "core.fileMode=false",
-            "-c", "core.autocrlf=false",
-            *args,
-        ],
+    git_bin = _find_git_bin() or "git"
+    kw: dict[str, Any] = dict(
         cwd=str(PROJECT_ROOT),
         capture_output=True,
         text=True,
         timeout=timeout,
     )
+    if os.name == "nt":
+        kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    return subprocess.run(
+        [
+            git_bin,
+            "-c", "safe.directory=*",
+            "-c", "core.fileMode=false",
+            "-c", "core.autocrlf=false",
+            *args,
+        ],
+        **kw,
+    )
+
+
+def install_git_cli() -> dict[str, Any]:
+    """Best-effort auto-install of Git CLI on Windows (winget) with clear fallback instructions."""
+    existing = _find_git_bin()
+    if existing:
+        return {
+            "ok": True,
+            "already_installed": True,
+            "git_path": existing,
+            "message": f"Git CLI is already installed ({existing}). Refreshing status…",
+        }
+    if os.name != "nt":
+        return {
+            "ok": False,
+            "message": "Auto-install is for Windows (winget). On Linux install via your package manager (e.g. 'sudo pacman -S git' or 'sudo apt install git'). On macOS run 'xcode-select --install'.",
+        }
+    winget = shutil.which("winget")
+    if not winget:
+        return {
+            "ok": False,
+            "message": "winget (Windows App Installer) was not found. Please download Git manually from https://git-scm.com/download/win, install with default options, then restart LifeLedger.",
+        }
+    try:
+        res = subprocess.run(
+            [
+                winget, "install", "--id", "Git.Git", "-e", "--source", "winget",
+                "--accept-package-agreements", "--accept-source-agreements", "--silent",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=240,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
+        )
+    except Exception as exc:
+        return {"ok": False, "message": f"Could not run winget: {exc}. Try installing manually from https://git-scm.com/download/win."}
+    found = _find_git_bin()
+    if found:
+        return {
+            "ok": True,
+            "git_path": found,
+            "message": f"Git CLI installed successfully at {found}! You can now click 'Connect to main (Stable)'.",
+        }
+    out = (res.stderr or res.stdout or "").strip()[:260]
+    return {
+        "ok": False,
+        "message": f"winget finished (code {res.returncode}) but git.exe wasn't found yet. {out or 'Restart LifeLedger or install manually from https://git-scm.com/download/win.'}",
+    }
 
 
 def _dirty_code_files() -> list[str]:
@@ -109,24 +182,28 @@ def get_git_status(fetch: bool = False, limit: int = 35) -> dict[str, Any]:
             "repo_display": REPO_DISPLAY,
             "message": "You are running the self-contained Linux AppImage (read-only). To update, download the newest LifeLedger-x86_64.AppImage from GitHub Releases — your data stays safe in ~/.local/share/lifeledger/data!",
         }
-    git_bin = shutil.which("git")
+    git_bin = _find_git_bin()
     if not git_bin:
         return {
             "git_available": False,
             "is_git_repo": False,
             "can_connect_git": False,
             "can_direct_zip": True,
+            "is_windows": os.name == "nt",
+            "winget_available": bool(shutil.which("winget")) if os.name == "nt" else False,
             "repo_display": REPO_DISPLAY,
-            "message": "Git CLI is not installed on this system — you can still update straight from GitHub using Direct Cloud Sync below (or drop in a ZIP).",
+            "message": "Git CLI was not detected on this system — click Auto-Install Git below (Windows), follow the step-by-step guide, or use Direct Cloud Update.",
         }
     if not _is_git_repo():
         return {
             "git_available": True,
+            "git_path": git_bin,
             "is_git_repo": False,
             "can_connect_git": True,
             "can_direct_zip": True,
+            "is_windows": os.name == "nt",
             "repo_display": REPO_DISPLAY,
-            "message": "This folder was unzipped from an archive (no .git folder yet). Click Connect to GitHub below to enable full branch switching & commit rollback — your data/ folder stays 100% safe!",
+            "message": "Git CLI found! This folder was unzipped from an archive (no .git folder yet). Click Connect to GitHub below to enable branch switching & commit rollback — your data/ folder stays 100% safe!",
         }
 
     fetch_error = ""
@@ -225,7 +302,7 @@ def get_git_status(fetch: bool = False, limit: int = 35) -> dict[str, Any]:
 
 def reset_local_code() -> dict[str, Any]:
     """Safely discard local tracked code edits (never touches gitignored data/)."""
-    if not shutil.which("git") or not _is_git_repo():
+    if not _find_git_bin() or not _is_git_repo():
         raise RuntimeError("Git repository is not available in this folder.")
     backup_file = _safe_backup("pre-code-reset")
     res = _git(["reset", "--hard", "HEAD"])
@@ -248,7 +325,7 @@ def switch_branch(branch: str, allow_beta: bool = False, allow_alpha: bool = Fal
         raise ValueError("Confirmation required to switch to the unstable Beta branch.")
     if br in ("ALPHA", "ALPHA-CROSSPLAT") and not allow_alpha:
         raise ValueError("Confirmation required to switch to the EXTREMELY UNSTABLE ALPHA branch.")
-    if not shutil.which("git") or not _is_git_repo():
+    if not _find_git_bin() or not _is_git_repo():
         raise RuntimeError("Git repository is not available in this folder.")
 
     backup_file = _safe_backup(f"pre-switch-{br.lower()}")
@@ -279,7 +356,7 @@ def switch_branch(branch: str, allow_beta: bool = False, allow_alpha: bool = Fal
 
 
 def pull_latest(branch: str | None = None, force_clean: bool = False) -> dict[str, Any]:
-    if not shutil.which("git") or not _is_git_repo():
+    if not _find_git_bin() or not _is_git_repo():
         raise RuntimeError("Git repository is not available in this folder.")
 
     fr = _git(["fetch", "origin", "--prune"], timeout=25)
@@ -320,7 +397,7 @@ def checkout_commit(sha: str, force_clean: bool = False) -> dict[str, Any]:
     s = (sha or "").strip()
     if not SHA_RE.match(s):
         raise ValueError("Invalid commit hash.")
-    if not shutil.which("git") or not _is_git_repo():
+    if not _find_git_bin() or not _is_git_repo():
         raise RuntimeError("Git repository is not available in this folder.")
 
     backup_file = _safe_backup("pre-rollback")
@@ -365,8 +442,8 @@ def init_git_repo(branch: str = "main", allow_beta: bool = False, allow_alpha: b
         raise ValueError("Confirmation required to connect to the unstable Beta branch.")
     if br in ("ALPHA", "ALPHA-CROSSPLAT") and not allow_alpha:
         raise ValueError("Confirmation required to connect to the EXTREMELY UNSTABLE ALPHA branch.")
-    if not shutil.which("git"):
-        raise RuntimeError("Git CLI is not installed on this system. Use Direct Cloud Update below instead.")
+    if not _find_git_bin():
+        raise RuntimeError("Git CLI is not installed on this system. Click Auto-Install Git or use Direct Cloud Update below instead.")
 
     backup_file = _safe_backup(f"pre-git-connect-{br.lower()}")
     if not _is_git_repo():

@@ -123,6 +123,7 @@ from .git_updater import (
     checkout_commit,
     get_git_status,
     init_git_repo,
+    install_git_cli,
     pull_latest,
     reset_local_code,
     switch_branch,
@@ -2095,6 +2096,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                     try:
                         en = body.get("enabled") in (True, 1, "1", "true", "on")
                         self._send_json(set_autostart(en))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/updates/install-git":
+                    try:
+                        self._send_json(install_git_cli())
                     except Exception as exc:
                         self._send_error(str(exc), 400)
                     return

@@ -69,7 +69,7 @@ async function waitForServer(url, maxMs = 15000) {
 }
 
 function findPython() {
-  if (process.platform === "win32") return "python";
+  if (process.platform === "win32") return "pythonw";
   return "python3";
 }
 
@@ -82,27 +82,37 @@ function startBackendIfNeeded() {
   const logFd = fs.openSync(path.join(dataDir, "pulse-finance.log"), "a");
 
   ownsServer = true;
-  serverProc = spawn(
-    findPython(),
-    [path.join(ROOT_DIR, "app.py"), "--host", HOST, "--port", String(PORT), "--no-browser"],
-    {
-      cwd: ROOT_DIR,
-      stdio: ["ignore", logFd, logFd],
-      env: { ...process.env, PULSE_NO_BROWSER: "1", PULSE_DESKTOP_APP: "1" },
-    }
-  );
-  serverProc.on("exit", (code) => {
-    serverProc = null;
-    if (!isQuitting && code === 0 && mainWindow && !mainWindow.isDestroyed()) {
-      isQuitting = true;
-      app.quit();
-    }
-  });
-  serverProc.on("error", (err) => {
-    if (!isQuitting) {
-      dialog.showErrorBox(APP_TITLE, `Could not start Python backend:\n${err.message}`);
-    }
-  });
+  const spawnOpts = {
+    cwd: ROOT_DIR,
+    stdio: ["ignore", logFd, logFd],
+    windowsHide: true,
+    env: { ...process.env, PULSE_NO_BROWSER: "1", PULSE_DESKTOP_APP: "1" },
+  };
+  const launchPy = (bin, allowFallback) => {
+    const proc = spawn(
+      bin,
+      [path.join(ROOT_DIR, "app.py"), "--host", HOST, "--port", String(PORT), "--no-browser"],
+      spawnOpts
+    );
+    serverProc = proc;
+    proc.on("exit", (code) => {
+      if (serverProc === proc) serverProc = null;
+      if (!isQuitting && code === 0 && mainWindow && !mainWindow.isDestroyed()) {
+        isQuitting = true;
+        app.quit();
+      }
+    });
+    proc.on("error", (err) => {
+      if (allowFallback && process.platform === "win32" && err && err.code === "ENOENT") {
+        launchPy("python", false);
+        return;
+      }
+      if (!isQuitting) {
+        dialog.showErrorBox(APP_TITLE, `Could not start Python backend:\n${err.message}`);
+      }
+    });
+  };
+  launchPy(findPython(), true);
 }
 
 function stopBackend() {
@@ -146,6 +156,7 @@ function openPersonalHubWin(targetUrl) {
 }
 
 function createWindow(url) {
+  const iconPath = getIconPath();
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -155,7 +166,7 @@ function createWindow(url) {
     backgroundColor: "#0b0e11",
     autoHideMenuBar: true,
     show: false,
-    icon: getIconPath(),
+    icon: iconPath,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -163,6 +174,9 @@ function createWindow(url) {
       spellcheck: false,
     },
   });
+  if (process.platform === "win32" && iconPath && typeof mainWindow.setIcon === "function") {
+    try { mainWindow.setIcon(iconPath); } catch (_) {}
+  }
 
   mainWindow.once("ready-to-show", () => {
     mainWindow.show();

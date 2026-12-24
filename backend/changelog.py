@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "6.8.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v6.8.0 — My Data & Storage Page (Desktop & Mobile), Windows Taskbar/Icon/Terminal Fixes & Git Auto-Install",
+        "highlights": [
+            "Added a dedicated, full-featured 'My Data & Storage' page on BOTH Desktop (top-level sidebar + unlocked for all modes in Settings) and Mobile PWA (More -> My Data & Storage) — available to every user, including non-admins. Shows exact storage locations (SQLite path / IndexedDB / Cache Storage / localStorage breakdown / Sync Server URL & quota), local & cloud backup counts + mobile export history, category stacked bar, searchable table-by-table row/byte breakdown, and 1-click backup/cleanup actions.",
+            "Fixed Windows desktop app experience: regenerated multi-resolution electron/icon.ico (16/24/32/48/64/128/256 px), added silent windowless LifeLedger.vbs launcher, updated run.bat/electron/main.js/app.py to use pythonw/windowsHide/CREATE_NO_WINDOW so zero terminal stays open, and stamped System.AppUserModel.ID ('com.lifeledger.app') onto Windows .lnk shortcuts for proper taskbar icon pinning.",
+            "Fixed Windows Git updater detection & linking: searches standard Windows Git install paths even when PATH hasn't refreshed, adds a 1-click 'Auto-Install Git (Windows)' button via winget (POST /api/updates/install-git), and embeds a step-by-step Windows install & GitHub linking guide right in the Updater UI.",
+            "Paired with Life_Ledger_Server v4.8.0 (bundles Mobile PWA v6.8.0).",
+        ],
+    },
+    {
         "version": "6.7.0",
         "date": "2026-12-23",
         "channel": "release",
