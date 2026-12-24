@@ -67,7 +67,9 @@ from .joint import (
     clear_scope as joint_clear_scope,
     compute_joint_summary,
     delete_member as joint_delete_member,
+    list_records_for_table as joint_list_records,
     set_scope as joint_set_scope,
+    update_member as joint_update_member,
 )
 from .k401_import import parse_401k_import
 from .changelog import CHANGELOG
@@ -729,6 +731,14 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/joint":
                     self._send_json(compute_joint_summary(conn))
+                    return
+
+                if path == "/api/joint/records":
+                    tname = (parse_qs(parsed.query).get("table") or [""])[0].strip()
+                    try:
+                        self._send_json({"table": tname, "records": joint_list_records(conn, tname)})
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
                     return
 
                 if path == "/api/email/cache":
@@ -1598,6 +1608,16 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/locks/settings":
                     cfg = update_protection_settings(conn, body)
                     self._send_json({"ok": True, "settings": cfg})
+                    return
+
+                m_jmupd = re.fullmatch(r"/api/joint/members/(\d+)", path)
+                if m_jmupd:
+                    try:
+                        mem = joint_update_member(conn, int(m_jmupd.group(1)), body)
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, "member": mem, "summary": compute_joint_summary(conn)})
                     return
 
                 if path == "/api/settings":
@@ -5144,6 +5164,16 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/locks/settings":
                     cfg = update_protection_settings(conn, body)
                     self._send_json({"ok": True, "settings": cfg})
+                    return
+
+                m_jmupd = re.fullmatch(r"/api/joint/members/(\d+)", path)
+                if m_jmupd:
+                    try:
+                        mem = joint_update_member(conn, int(m_jmupd.group(1)), body)
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, "member": mem, "summary": compute_joint_summary(conn)})
                     return
 
                 if path == "/api/settings":

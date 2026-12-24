@@ -2089,7 +2089,7 @@ window.PulseViews = (function () {
         label: "Security & Data",
         items: [
           ["vault", "🔐", "Safe & Vault"],
-          ["joint", "👥", "Local Users & Household"],
+          ["joint", "👥", "Household & Shared"],
           ["protected", "🔒", "Protected Data"],
           ["lockdown", "🛡️", "Lockdown Ledger"],
           ["online_account", "👤", "Online Account"],
@@ -3395,7 +3395,11 @@ window.PulseViews = (function () {
             const syncCfg = sy.config || {};
             const syncOn = settings.feature_sync_enabled !== "false";
             const signedIn = Boolean(syncCfg.has_token);
+            const hhEnabled = settings.feature_joint_enabled !== "false";
+            const hhMode = !hhEnabled ? "off" : (settings.household_mode || "local");
             const links = (state && state.lastData && Array.isArray(state.lastData.syncLinks)) ? state.lastData.syncLinks : [];
+            const pickedMod = (state && state.jointPickerTable) || (tagTbls[0] && tagTbls[0].table) || "accounts";
+            const pickedRecs = (state && state.lastData && state.lastData.jointPickerRecords && state.lastData.jointPickerRecords[pickedMod]) || [];
             const groups = [];
             const groupMap = {};
             tbls.forEach((t) => {
@@ -3404,43 +3408,106 @@ window.PulseViews = (function () {
               groupMap[g].push(t);
             });
             return `
-            <div class="card mb-16" style="border-left:4px solid var(--green)">
-              <div class="card-header">
+            <div class="card mb-16" style="border-left:4px solid ${hhEnabled ? "var(--green)" : "var(--border)"}">
+              <div class="card-header" style="flex-wrap:wrap;gap:10px">
                 <div>
-                  <div class="card-title">👥 Household &amp; Joint Accounts <span class="badge badge-green">All Modules</span></div>
-                  <div class="card-subtitle">Add household members, choose which modules show owner/split pickers (including <strong>Jobs</strong>, <strong>Accounts</strong>, <strong>Transactions</strong> &amp; <strong>Subscriptions</strong>), and link separate sync logins right here.</div>
+                  <div class="card-title">👥 Household &amp; Shared Setup <span class="badge ${hhEnabled ? "badge-green" : "badge-neutral"}">${hhMode === "off" ? "Disabled (Solo)" : hhMode === "online" ? "Linked Online Accounts" : hhMode === "both" ? "Local + Online Linked" : "Local Household"}</span></div>
+                  <div class="card-subtitle">Choose whether you use LifeLedger solo, track 2+ people inside this single account, or link separate logins on your same sync server.</div>
                 </div>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-joint-refresh">↻ Refresh</button>
               </div>
+              <div class="grid g-4" style="gap:10px">
+                ${[
+                  ["off", "Solo (Off)", "Completely disables Household & hides sidebar/owner pickers. Zero data deleted."],
+                  ["local", "Local Members", "Track 2+ people inside this same account. Works 100% offline, no server needed."],
+                  ["online", "Online Linked", "Link separate user logins on the same Life_Ledger_Server (encrypted relay)."],
+                  ["both", "Local + Online", "Use local member tags here AND link a separate online account on the server."],
+                ].map(([k, lbl, dsc]) => `
+                  <button type="button" class="btn ${hhMode === k ? "btn-primary" : "btn-ghost"}" style="height:auto;text-align:left;padding:10px 12px;display:flex;flex-direction:column;align-items:flex-start;gap:3px;white-space:normal" data-hh-mode="${k}">
+                    <strong style="font-size:12.5px">${lbl}</strong>
+                    <span style="font-size:11px;opacity:0.82;font-weight:400;line-height:1.35">${dsc}</span>
+                  </button>
+                `).join("")}
+              </div>
+            </div>
+
+            ${hhMode === "off" ? `
+              <div class="card">
+                <div class="empty-state" style="padding:26px">
+                  <div style="font-size:28px;margin-bottom:8px">👤</div>
+                  <strong>Household &amp; Shared features are turned off.</strong>
+                  <div class="muted mt-8" style="font-size:12.5px">LifeLedger is in clean Solo mode — no owner pickers or split tags appear anywhere. Your existing members &amp; tags are safely preserved if you ever turn it back on above.</div>
+                </div>
+              </div>
+            ` : `
+            ${(hhMode === "local" || hhMode === "both") ? `
+            <div class="card mb-16" style="border-left:4px solid var(--green)">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">🏠 Local Household Members <span class="badge badge-neutral">${mems.length} Member${mems.length === 1 ? "" : "s"}</span></div>
+                  <div class="card-subtitle">Profiles stored inside this account (works completely offline). When an expense or bill is marked <strong>Shared (Split)</strong>, the split % below calculates each person's share.</div>
+                </div>
+              </div>
               <div class="grid g-4 mb-16">
-                <div class="kpi-card"><div class="kpi-label">Joint Net Worth</div><div class="kpi-value num">${money(f.joint_net || 0)}</div><div class="kpi-meta">${f.joint_accounts || 0} shared account(s)</div></div>
-                <div class="kpi-card"><div class="kpi-label">Joint Monthly Bills</div><div class="kpi-value num neg">${money(f.joint_bills_monthly || 0)}</div><div class="kpi-meta">${f.joint_bills_count || 0} active shared bill(s)</div></div>
-                <div class="kpi-card"><div class="kpi-label">30d Joint Spending</div><div class="kpi-value num">${money(f.joint_spend_30d || 0)}</div><div class="kpi-meta">Split: ${money(f.primary_share_spend_30d || 0)} / ${money(f.partner_share_spend_30d || 0)}</div></div>
+                <div class="kpi-card"><div class="kpi-label">Shared Net Worth</div><div class="kpi-value num">${money(f.joint_net || 0)}</div><div class="kpi-meta">${f.joint_accounts || 0} shared account(s)</div></div>
+                <div class="kpi-card"><div class="kpi-label">Shared Monthly Bills</div><div class="kpi-value num neg">${money(f.joint_bills_monthly || 0)}</div><div class="kpi-meta">${f.joint_bills_count || 0} active shared bill(s)</div></div>
+                <div class="kpi-card"><div class="kpi-label">30d Shared Spending</div><div class="kpi-value num">${money(f.joint_spend_30d || 0)}</div><div class="kpi-meta">Your share ${money(f.primary_share_spend_30d || 0)} • Other ${money(f.partner_share_spend_30d || 0)}</div></div>
                 <div class="kpi-card"><div class="kpi-label">Total Shared Items</div><div class="kpi-value num">${j.total_joint_items || 0}</div><div class="kpi-meta">${mems.length} member(s) • ${(j.joint_counts && j.joint_counts.jobs) || 0} shared job(s)</div></div>
               </div>
               <form id="joint-add-member-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:12px">
-                <div class="form-field" style="width:52px"><label>Icon</label><input class="input" name="emoji" value="👤" style="text-align:center" /></div>
-                <div class="form-field" style="flex:1;min-width:160px"><label>Member Name</label><input class="input" name="name" required placeholder="e.g. Alex, Partner" /></div>
+                <div class="form-field" style="width:54px"><label>Icon</label><input class="input" name="emoji" value="👤" style="text-align:center" /></div>
+                <div class="form-field" style="flex:1;min-width:150px"><label>Member Name</label><input class="input" name="name" required placeholder="e.g. Alex, Jordan" /></div>
                 <div class="form-field" style="width:130px"><label>Role</label><select class="input" name="role"><option>Owner</option><option selected>Partner</option><option>Family</option><option>Roommate</option></select></div>
                 <div class="form-field" style="width:110px"><label>Default Split %</label><input class="input" type="number" min="0" max="100" step="1" name="default_split_pct" value="50" /></div>
+                <div class="form-field" style="width:56px"><label>Color</label><input type="color" name="color" value="#3b82f6" style="height:38px;padding:2px;width:100%" /></div>
                 <button type="submit" class="btn btn-primary btn-sm" style="height:38px">+ Add Member</button>
               </form>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
                 ${mems.length ? mems.map((m) => `
-                  <span style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);font-size:12.5px">
-                    <span>${esc(m.emoji || "👤")} <strong>${esc(m.name)}</strong></span>
+                  <span style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:var(--surface-2);border:1px solid ${esc(m.color || "var(--border)")};font-size:12.5px">
+                    <span style="width:8px;height:8px;border-radius:999px;background:${esc(m.color || "#3b82f6")};display:inline-block"></span>
+                    <span>${esc(m.emoji || "👤")} <strong>${esc(m.name)}</strong>${m.is_primary ? " <span class=\"muted\" style=\"font-size:10px\">(You)</span>" : ""}</span>
                     <span class="badge badge-neutral">${esc(m.role)} • ${m.default_split_pct}%${(j.member_counts && j.member_counts[String(m.id)]) ? ` • ${j.member_counts[String(m.id)]} assigned` : ""}</span>
-                    <button type="button" class="btn btn-ghost btn-xs" style="border:none;padding:0 4px" data-joint-del-mem="${esc(m.id)}">×</button>
+                    <button type="button" class="btn btn-ghost btn-xs" style="border:none;padding:0 4px" data-joint-edit-mem="${esc(m.id)}" title="Edit member">✎</button>
+                    <button type="button" class="btn btn-ghost btn-xs" style="border:none;padding:0 4px" data-joint-del-mem="${esc(m.id)}" title="Remove member">×</button>
                   </span>
-                `).join("") : `<span class="muted" style="font-size:12.5px">No household members added yet — add 2+ people above and an <strong>Assign To / Owner</strong> dropdown automatically appears in Jobs, Accounts &amp; Transactions!</span>`}
+                `).join("") : `<span class="muted" style="font-size:12.5px">No local members added yet — add 2+ people above and an <strong>Assign To / Owner</strong> picker appears across Jobs, Accounts, Bills &amp; Transactions!</span>`}
               </div>
+            </div>
+
+            <div class="card mb-16">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">🏷 Assign Items (Shared, Just Me, or Specific Member)</div>
+                  <div class="card-subtitle">Pick a module to browse real named items — no guessing ID numbers.</div>
+                </div>
+              </div>
+              <form id="joint-scope-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end">
+                <div class="form-field"><label>Module</label><select class="input" id="joint-scope-module" name="table_name">${tagTbls.map((t) => `<option value="${esc(t.table)}" ${t.table === pickedMod ? "selected" : ""}>${esc(t.label)}</option>`).join("")}</select></div>
+                <div class="form-field"><label>Item</label><select class="input" id="joint-scope-record" name="record_id">${pickedRecs.length ? pickedRecs.map((r) => `<option value="${r.id}">${esc(r.label)}${r.sub ? ` (${esc(r.sub)})` : ""}</option>`).join("") : `<option value="">No items in module yet</option>`}</select></div>
+                <div class="form-field"><label>Ownership</label><select class="input" id="joint-scope-kind" name="scope"><option value="joint">Shared (Split)</option><option value="personal">Just Me (Personal)</option><option value="member">Specific Member</option></select></div>
+                <div class="form-field" id="joint-scope-mem-wrap"><label>Member</label><select class="input" name="member_id"><option value="">— Pick Member —</option>${mems.map((m) => `<option value="${m.id}">${esc(m.emoji || "👤")} ${esc(m.name)}</option>`).join("")}</select></div>
+                <div class="form-field"><label>Your Share %</label><input class="input" type="number" min="0" max="100" step="1" name="split_pct" value="50" /></div>
+                <button type="submit" class="btn btn-primary btn-sm" style="height:38px" ${pickedRecs.length ? "" : "disabled"}>Save Assignment</button>
+              </form>
+              ${scopes.length ? `
+                <div class="table-wrap mt-12">
+                  <table><thead><tr><th>Module</th><th>Item</th><th>Owner / Sharing</th><th>Share %</th><th class="right">Action</th></tr></thead>
+                  <tbody>${scopes.slice(0, 80).map((s) => {
+                    const mm = s.member_id != null ? memById[String(s.member_id)] : null;
+                    const scopeLbl = s.scope === "member" && mm ? `${mm.emoji || "👤"} ${mm.name}` : s.scope === "joint" ? "Shared (Split)" : "Just Me (Personal)";
+                    return `<tr><td><strong>${esc(s.table_name)}</strong></td><td>${esc(s.record_label || ("#" + s.record_id))}</td><td><span class="badge ${s.scope === "joint" ? "badge-green" : s.scope === "member" ? "badge-blue" : "badge-neutral"}">${esc(scopeLbl)}</span></td><td class="mono">${esc(s.split_pct)}%</td>
+                    <td class="right"><button type="button" class="btn btn-ghost btn-xs" data-joint-clr="${esc(s.table_name)}|${esc(s.record_id)}">Remove</button></td></tr>`;
+                  }).join("")}
+                  </tbody></table>
+                </div>` : `<div class="muted mt-12" style="font-size:12px">No items tagged yet. Select a module and item above to tag it as Shared, Just Me, or assign it to a member!</div>`}
             </div>
 
             <div class="card mb-16">
               <div class="card-header" style="flex-wrap:wrap;gap:8px">
                 <div>
-                  <div class="card-title">🧩 Modules With Member / Joint Assignment</div>
-                  <div class="card-subtitle">Pick exactly which areas show ownership assignment (e.g. Jobs, Accounts, Transactions, Subscriptions, Goals, Shopping, Reminders…).</div>
+                  <div class="card-title">🧩 Enabled Modules for Member Assignment</div>
+                  <div class="card-subtitle">Pick exactly which areas show ownership/split pickers when adding or editing records.</div>
                 </div>
                 <div style="display:flex;gap:6px">
                   <button type="button" class="btn btn-ghost btn-xs" id="btn-joint-mods-core">Core Money &amp; Jobs</button>
@@ -3463,51 +3530,26 @@ window.PulseViews = (function () {
                 </div>
               </form>
             </div>
+            ` : ""}
 
-            <div class="card mb-16">
-              <div class="card-header">
-                <div>
-                  <div class="card-title">🏷 Tag Any Item as Joint / Shared, Personal, or Member</div>
-                  <div class="card-subtitle">Works on every enabled module above (Jobs, Accounts, Transactions, Bills, Reminders, Routines, Vehicles &amp; more).</div>
-                </div>
-              </div>
-              <form id="joint-scope-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;align-items:end">
-                <div class="form-field"><label>Module</label><select class="input" name="table_name">${tagTbls.map((t) => `<option value="${esc(t.table)}">${esc(t.label)}</option>`).join("")}</select></div>
-                <div class="form-field"><label>Item ID #</label><input class="input" type="number" min="1" required name="record_id" placeholder="e.g. 1" /></div>
-                <div class="form-field"><label>Ownership</label><select class="input" name="scope"><option value="joint">Joint / Shared</option><option value="personal">Personal Only</option><option value="member">Specific Member</option></select></div>
-                <div class="form-field"><label>Member (if Member)</label><select class="input" name="member_id"><option value="">— Any —</option>${mems.map((m) => `<option value="${m.id}">${esc(m.emoji || "👤")} ${esc(m.name)}</option>`).join("")}</select></div>
-                <div class="form-field"><label>Split %</label><input class="input" type="number" min="0" max="100" step="1" name="split_pct" value="50" /></div>
-                <button type="submit" class="btn btn-primary btn-sm" style="height:38px">Save Tag</button>
-              </form>
-              ${scopes.length ? `
-                <div class="table-wrap mt-12">
-                  <table><thead><tr><th>Module</th><th>Item #</th><th>Owner / Scope</th><th>Split %</th><th class="right">Action</th></tr></thead>
-                  <tbody>${scopes.slice(0, 60).map((s) => {
-                    const mm = s.member_id != null ? memById[String(s.member_id)] : null;
-                    const scopeLbl = s.scope === "member" && mm ? `${mm.emoji || "👤"} ${mm.name}` : s.scope;
-                    return `<tr><td><strong>${esc(s.table_name)}</strong></td><td class="mono">#${esc(s.record_id)}</td><td><span class="badge ${s.scope === "joint" ? "badge-green" : s.scope === "member" ? "badge-blue" : "badge-neutral"}">${esc(scopeLbl)}</span></td><td class="mono">${esc(s.split_pct)}%</td>
-                    <td class="right"><button type="button" class="btn btn-ghost btn-xs" data-joint-clr="${esc(s.table_name)}|${esc(s.record_id)}">Remove</button></td></tr>`;
-                  }).join("")}
-                  </tbody></table>
-                </div>` : `<div class="muted mt-12" style="font-size:12px">No items tagged yet. When you have 2+ members, you can assign items directly while adding/editing Jobs, Accounts &amp; Transactions!</div>`}
-            </div>
-
+            ${(hhMode === "online" || hhMode === "both") ? `
             <div class="card" style="border-left:4px solid var(--blue)">
               <div class="card-header" style="flex-wrap:wrap;gap:8px">
                 <div>
-                  <div class="card-title">🔗 Linked Household Accounts (Same Sync Server)</div>
-                  <div class="card-subtitle">Link two separate logins on your <strong>Life_Ledger_Server</strong> (v1.7.0+) to share a zero-knowledge encrypted space. Your sync server only relays opaque ciphertext and never sees your data.</div>
+                  <div class="card-title">🔗 Linked Online Accounts (Same Sync Server)</div>
+                  <div class="card-subtitle">Link two <strong>separate user logins</strong> on the same <strong>Life_Ledger_Server</strong>. Both accounts stay private &amp; zero-knowledge encrypted — the server only relays link status &amp; opaque ciphertext.</div>
                 </div>
-                ${syncOn && signedIn ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-joint-links-refresh">↻ Check Links</button>` : ""}
+                ${syncOn && signedIn ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-joint-links-refresh">↻ Refresh Links</button>` : ""}
               </div>
               ${!syncOn
-                ? `<div class="muted" style="font-size:12.5px">Cloud E2EE Sync is currently turned off in <strong>Settings → General &amp; Hub</strong>. Local household members above work 100% offline with zero server needed!</div>`
+                ? `<div class="muted" style="font-size:12.5px">Cloud E2EE Sync is currently turned off in <strong>Settings → General &amp; Hub</strong>. Enable Sync to link separate online logins (or switch to <strong>Local Members</strong> above to stay 100% offline).</div>`
                 : !signedIn
                 ? `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-                    <span class="muted" style="font-size:12.5px">Sign in to your sync server first to request or accept links with another user. Local household members work offline anytime.</span>
-                    <button type="button" class="btn btn-primary btn-sm" data-settings-tab="sync">Open Sync Settings →</button>
+                    <span class="muted" style="font-size:12.5px">Sign in to your sync server first to send or accept link requests with another user login.</span>
+                    <button type="button" class="btn btn-primary btn-sm" data-settings-tab="online_account">Open Online Account →</button>
                   </div>`
                 : `
+                  <div class="muted mb-12" style="font-size:11.5px">Signed in as <strong>${esc(syncCfg.username || (sy.me && sy.me.username) || "you")}</strong> on <code>${esc(syncCfg.server_url || "")}</code>. Ask your partner for their exact username on this same server.</div>
                   <form id="joint-link-req-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:12px">
                     <div class="form-field" style="flex:1;min-width:190px"><label>Partner Sync Username</label><input class="input" name="username" required placeholder="e.g. partner_user" /></div>
                     <button type="submit" class="btn btn-primary btn-sm" style="height:38px">+ Send Link Request</button>
@@ -3517,17 +3559,18 @@ window.PulseViews = (function () {
                         <div class="list-row">
                           <div>
                             <strong>${esc(l.partner_username || l.username || "User")}</strong>
-                            <span class="badge ${l.status === "accepted" ? "badge-green" : l.status === "revoked" ? "badge-neutral" : "badge-amber"}" style="margin-left:6px">${esc(l.status || "pending")}</span>
-                            <span class="muted" style="font-size:11.5px;margin-left:6px">${esc(l.direction || "")}</span>
+                            <span class="badge ${l.status === "accepted" ? "badge-green" : l.status === "revoked" || l.status === "rejected" ? "badge-neutral" : "badge-amber"}" style="margin-left:6px">${esc(l.status || "pending")}</span>
+                            <span class="muted" style="font-size:11.5px;margin-left:6px">${l.direction === "incoming" ? "Incoming request" : l.direction === "outgoing" ? "Sent by you" : esc(l.direction || "")}</span>
                           </div>
                           <div style="display:flex;gap:6px">
-                            ${l.status === "pending" && l.direction === "incoming" ? `<button type="button" class="btn btn-primary btn-xs" data-joint-link-act="accept|${esc(l.id)}">Accept</button>` : ""}
-                            ${l.status !== "revoked" ? `<button type="button" class="btn btn-danger btn-xs" data-joint-link-act="revoke|${esc(l.id)}">Revoke</button>` : ""}
+                            ${l.status === "pending" && l.direction === "incoming" ? `<button type="button" class="btn btn-primary btn-xs" data-joint-link-act="accept|${esc(l.id)}">Accept</button><button type="button" class="btn btn-ghost btn-xs" data-joint-link-act="reject|${esc(l.id)}">Decline</button>` : ""}
+                            ${l.status !== "revoked" && l.status !== "rejected" ? `<button type="button" class="btn btn-danger btn-xs" data-joint-link-act="revoke|${esc(l.id)}">Revoke</button>` : ""}
                           </div>
                         </div>`).join("")
-                    : `<div class="muted" style="font-size:12px">No linked sync accounts yet. Enter a username on your sync server above or click <strong>↻ Check Links</strong>.</div>`}
+                    : `<div class="muted" style="font-size:12px">No linked online accounts yet. Enter a partner's username on your sync server above or click <strong>↻ Refresh Links</strong>.</div>`}
                 `}
-            </div>`;
+            </div>` : ""}
+            `}`;
           })()
           : tab === "protected"
           ? (() => {
@@ -3775,7 +3818,7 @@ window.PulseViews = (function () {
           <span>👤</span>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;width:100%">
             <div>
-              <strong>Online Account (Cloud Identity)</strong> — Separate from <button type="button" class="link-btn" data-settings-tab="joint">Local Users &amp; Household</button>. Controls your server login, Password Mode (auto-login vs. separate master passphrase), 2FA, Recovery Key, and active devices.
+              <strong>Online Account (Cloud Identity)</strong> — Controls your server login, Password Mode (auto-login vs. separate master passphrase), 2FA, Recovery Key, and active devices. To add local household members OR link a second online account on this server, open <button type="button" class="link-btn" data-settings-tab="joint">Household &amp; Shared</button>.
             </div>
             <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="sync">Open Sync &amp; Cloud →</button>
           </div>
@@ -4034,7 +4077,7 @@ window.PulseViews = (function () {
               ${signedIn ? `<button type="button" class="btn btn-danger btn-sm" id="btn-sync-logout">Sign Out</button>` : ""}
             </div>
             <div class="muted mt-8" style="font-size:11px;line-height:1.4">
-              Need to add a local household profile? Open <button type="button" class="link-btn" data-settings-tab="joint">Local Users &amp; Household</button>.
+              Want to add a local household member or link a partner's account on this server? Open <button type="button" class="link-btn" data-settings-tab="joint">Household &amp; Shared</button>.
             </div>
           </div>
 

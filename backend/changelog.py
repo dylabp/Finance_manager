@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "6.9.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v6.9.0 — Reworked Household Hub, Fixed Online-Account Link, Desktop Theme Polarity Fix & Clear Split-Bill Wording",
+        "highlights": [
+            "Reworked Household & Shared into a dedicated top-level sidebar tab (auto-hidden when disabled) + Settings tab with a 4-way setup mode selector: Solo (Off), Local Members (same account, offline), Online Linked (separate logins on the same sync server), or Both.",
+            "Fixed the broken 'Local Users & Household' link inside Online Account & Sync Settings (now switches view cleanly and fetches /api/joint, item lists, and /sync/v1/links immediately).",
+            "Added Edit Member (PUT /api/joint/members/<id> — name, role, icon, color, default share %, primary toggle) and real named item dropdowns (GET /api/joint/records?table=...) instead of raw Item ID numbers, plus enriched Mobile Household sheet with Solo/Local/Online/Both switcher, member edit/delete, Bills & Jobs tagging, and Decline action on link requests.",
+            "Reworked confusing split-bill wording ('Full amount (you get reimbursed)' -> 'Full bill amount (entire charge counts)' / 'Only your share (bill / # people)') and plain-English labels ('Shared (Split)', 'Just Me (Personal)').",
+            "CRITICAL FIX: Resolved Desktop CSS collision where updateChrome() wrote data-mode='basic' over v6.7.0's light/dark data-mode attribute — moved Desktop theme polarity to data-polarity='light|dark' so all 26+ themes (including Windows 11/10/8/7/Vista/XP/98) flip cleanly between Light & Dark without affecting Simple/Basic/Advanced/Analyst depth.",
+            "Paired with Life_Ledger_Server v4.9.0 (bundles Mobile PWA v6.9.0).",
+        ],
+    },
+    {
         "version": "6.8.0",
         "date": "2026-12-23",
         "channel": "release",

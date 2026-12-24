@@ -560,7 +560,7 @@
     const density = s.theme_density || "normal";
 
     root.setAttribute("data-theme", theme);
-    root.setAttribute("data-mode", mode);
+    root.setAttribute("data-polarity", mode);
     const themeBtn = document.getElementById("btn-theme");
     if (themeBtn) {
       const nextMode = mode === "dark" ? "light" : "dark";
@@ -924,6 +924,10 @@
     if (V && V.setChartPrefs) V.setChartPrefs(state.meta.settings);
     const demoBadge = document.getElementById("demo-badge");
     demoBadge.classList.toggle("hidden", state.meta.settings.is_demo_active !== "true");
+    const hhNavEl = document.getElementById("nav-household-btn");
+    if (hhNavEl) {
+      hhNavEl.classList.toggle("hidden", state.meta.settings.feature_joint_enabled === "false");
+    }
     const ciNavBtn = document.querySelector('.nav-item[data-view="daily_checkin"]');
     if (ciNavBtn) {
       ciNavBtn.classList.toggle("checkin-blink", Boolean(state.meta && state.meta.checkin_needs_attention));
@@ -3188,7 +3192,7 @@
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const isLight = document.documentElement.getAttribute("data-mode") === "light";
+    const isLight = document.documentElement.getAttribute("data-polarity") === "light";
     if (rawPts.length < 2) {
       if (C && C.attachZoomToolbar) C.attachZoomToolbar(canvas, false);
       ctx.fillStyle = isLight ? "#f4f6f8" : "#11161a";
@@ -3939,11 +3943,12 @@
       <div class="form-field adv-only"><label>Custom Interval (days)</label><input type="number" min="1" name="custom_days" value="${s.custom_days || 30}" /></div>
       <div class="form-field adv-only"><label>Reminder Days Before</label><input type="number" min="0" name="reminder_days" value="${s.reminder_days ?? 3}" /></div>
       <div class="form-field adv-only"><label>Split Between (# people)</label><input type="number" min="1" name="split_count" value="${s.split_count || 1}" /></div>
-      <div class="form-field adv-only"><label>Charge Mode</label>
+      <div class="form-field adv-only"><label>How Much Counts in Budget</label>
         <select name="charge_mode">
-          <option value="full" ${s.charge_mode !== "share" ? "selected" : ""}>Full amount (you get reimbursed)</option>
-          <option value="share" ${s.charge_mode === "share" ? "selected" : ""}>Only your split share</option>
+          <option value="full" ${s.charge_mode !== "share" ? "selected" : ""}>Full bill amount (entire charge counts)</option>
+          <option value="share" ${s.charge_mode === "share" ? "selected" : ""}>Only your share (bill ÷ # people)</option>
         </select>
+        <div class="muted" style="font-size:10.5px;margin-top:3px">For split bills, choose whether to budget the full bill or just your portion.</div>
       </div>
       <div class="form-field adv-only"><label>Trial End Date (optional)</label><input type="date" name="trial_end_date" value="${V.esc(s.trial_end_date || "")}" /></div>
       <div class="form-field adv-only"><label>Intro / Trial Price ($)</label><input type="number" step="0.01" min="0" name="intro_amount" value="${s.intro_amount ?? ""}" placeholder="0.00" /></div>
@@ -6479,6 +6484,7 @@
           if (nextTab === "sync") loadSyncState({ includeRemote: true, rerender: true }).catch(() => {});
           if (nextTab === "bank_sync") loadTellerState({ rerender: true }).catch(() => {});
           if (nextTab === "storage") loadStorageState({ includeSync: true, rerender: true }).catch(() => {});
+          if (nextTab === "joint") loadJointState({ rerender: true }).catch(() => {});
         }
       };
     });
@@ -6807,8 +6813,44 @@
     bindTellerSettingsEvents();
 
     // Household & Joint Accounts bindings
+    const hhNavBtn = document.getElementById("nav-household-btn");
+    if (hhNavBtn) hhNavBtn.classList.toggle("hidden", state.meta.settings.feature_joint_enabled === "false");
+    document.querySelectorAll("[data-hh-mode]").forEach((btn) => {
+      btn.onclick = async () => {
+        const mode = btn.dataset.hhMode;
+        const enabled = mode === "off" ? "false" : "true";
+        const patch = { household_mode: mode, feature_joint_enabled: enabled };
+        try {
+          await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+          Object.assign(state.meta.settings, patch);
+          if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) {
+            Object.assign(state.lastData.settingsBundle.settings, patch);
+          }
+          if (hhNavBtn) hhNavBtn.classList.toggle("hidden", enabled === "false");
+          toast(mode === "off" ? "Household disabled (Solo mode) ✓" : `Household mode: ${mode} ✓`);
+          await loadJointState({ rerender: true });
+        } catch (err) { toast(err.message, true); }
+      };
+    });
     const jRefresh = document.getElementById("btn-joint-refresh");
-    if (jRefresh) jRefresh.onclick = () => renderCurrentView();
+    if (jRefresh) jRefresh.onclick = () => loadJointState({ rerender: true });
+    const jScopeMod = document.getElementById("joint-scope-module");
+    if (jScopeMod) jScopeMod.onchange = async () => {
+      state.jointPickerTable = jScopeMod.value;
+      try {
+        const res = await api(`/api/joint/records?table=${encodeURIComponent(jScopeMod.value)}`);
+        if (!state.lastData.jointPickerRecords) state.lastData.jointPickerRecords = {};
+        state.lastData.jointPickerRecords[jScopeMod.value] = (res && res.records) || [];
+      } catch {}
+      rerenderSettingsCached();
+    };
+    const jScopeKind = document.getElementById("joint-scope-kind");
+    const jScopeMemWrap = document.getElementById("joint-scope-mem-wrap");
+    if (jScopeKind && jScopeMemWrap) {
+      const syncMemVis = () => { jScopeMemWrap.style.display = jScopeKind.value === "member" ? "" : "none"; };
+      jScopeKind.onchange = syncMemVis;
+      syncMemVis();
+    }
     const jAddMem = document.getElementById("joint-add-member-form");
     if (jAddMem) jAddMem.onsubmit = async (e) => {
       e.preventDefault();
@@ -6819,9 +6861,45 @@
           if (state.meta) state.meta.joint_members = res.summary.members || [];
         }
         toast("Added household member 👥");
-        renderCurrentView();
+        rerenderSettingsCached();
       } catch (err) { toast(err.message, true); }
     };
+    document.querySelectorAll("[data-joint-edit-mem]").forEach((b) => {
+      b.onclick = () => {
+        const j = (state.lastData && state.lastData.joint) || { members: [] };
+        const m = (j.members || []).find((x) => String(x.id) === String(b.dataset.jointEditMem));
+        if (!m) return;
+        openModal(`Edit Member — ${esc(m.name)}`, `
+          <form id="joint-edit-mem-form" class="form-grid">
+            <div class="form-field"><label>Icon</label><input class="input" name="emoji" value="${esc(m.emoji || "👤")}" /></div>
+            <div class="form-field"><label>Name</label><input class="input" name="name" required value="${esc(m.name)}" /></div>
+            <div class="form-field"><label>Role</label><select class="input" name="role">${["Owner", "Partner", "Family", "Roommate"].map((r) => `<option ${m.role === r ? "selected" : ""}>${r}</option>`).join("")}</select></div>
+            <div class="form-field"><label>Default Split %</label><input class="input" type="number" min="0" max="100" step="1" name="default_split_pct" value="${esc(m.default_split_pct ?? 50)}" /></div>
+            <div class="form-field"><label>Color</label><input type="color" name="color" value="${esc(m.color || "#3b82f6")}" style="height:38px;padding:2px;width:100%" /></div>
+            <label class="checkbox-row full"><input type="checkbox" name="is_primary" value="1" ${m.is_primary ? "checked" : ""} /> Primary person (You)</label>
+            <div class="modal-actions full">
+              <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+              <button type="submit" class="btn btn-primary">Save Member</button>
+            </div>
+          </form>
+        `);
+        document.getElementById("joint-edit-mem-form").onsubmit = async (ev) => {
+          ev.preventDefault();
+          const data = formToObj(ev.target);
+          data.is_primary = Boolean(ev.target.querySelector('[name="is_primary"]')?.checked);
+          try {
+            const res = await api(`/api/joint/members/${m.id}`, { method: "PUT", body: JSON.stringify(data) });
+            if (res.summary) {
+              state.lastData.joint = res.summary;
+              if (state.meta) state.meta.joint_members = res.summary.members || [];
+            }
+            closeModal();
+            toast("Member updated ✓");
+            rerenderSettingsCached();
+          } catch (err) { toast(err.message, true); }
+        };
+      };
+    });
     document.querySelectorAll("[data-joint-del-mem]").forEach((b) => {
       b.onclick = async () => {
         if (!confirm("Remove this household member and their personal tags?")) return;
@@ -11988,6 +12066,11 @@
       e.preventDefault();
       state.simpleHome = false;
       state.view = navBtn.dataset.view || navBtn.dataset.nav;
+      if (state.view === "household") {
+        state.view = "settings";
+        state.settingsTab = "joint";
+        loadJointState({ rerender: true }).catch(() => {});
+      }
       if (state.view === "my_data") {
         state.view = "settings";
         state.settingsTab = "storage";
@@ -12172,14 +12255,19 @@
     const setTabBtn = e.target && e.target.closest ? e.target.closest("[data-settings-tab]") : null;
     if (setTabBtn) {
       e.preventDefault();
-      state.settingsTab = setTabBtn.dataset.settingsTab;
+      const nextSt = setTabBtn.dataset.settingsTab;
+      state.view = "settings";
+      state.settingsTab = nextSt;
       const cached = state.lastData.settingsBundle;
-      if (state.view === "settings" && cached) {
+      if (cached) {
         document.getElementById("content").innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
         bindSettingsEvents();
       } else {
         renderCurrentView();
       }
+      if (nextSt === "joint") loadJointState({ rerender: true }).catch(() => {});
+      if (nextSt === "storage") loadStorageState({ includeSync: true, rerender: true }).catch(() => {});
+      if (nextSt === "sync" || nextSt === "online_account") loadSyncState({ includeRemote: true, rerender: true }).catch(() => {});
       return;
     }
 
@@ -13268,6 +13356,30 @@
       }
     } catch {}
     return { localKeys, localBytes, sessionBytes, caches: cachesList, estimate };
+  }
+
+  async function loadJointState({ rerender = false } = {}) {
+    try {
+      const res = await api("/api/joint");
+      state.lastData.joint = res;
+      if (state.meta) state.meta.joint_members = (res && res.members) || [];
+      const tbl = state.jointPickerTable || ((res && res.tables && res.tables[0] && res.tables[0].table) || "accounts");
+      state.jointPickerTable = tbl;
+      const rRes = await api(`/api/joint/records?table=${encodeURIComponent(tbl)}`).catch(() => null);
+      if (!state.lastData.jointPickerRecords) state.lastData.jointPickerRecords = {};
+      state.lastData.jointPickerRecords[tbl] = (rRes && rRes.records) || [];
+    } catch {}
+    if (state.sync && state.sync.config && state.sync.config.has_token) {
+      try {
+        const lr = await syncRelay("GET", "/sync/v1/links");
+        if (lr && lr.ok) state.lastData.syncLinks = (lr.data && lr.data.links) || [];
+      } catch {}
+    }
+    if (rerender && state.view === "settings" && state.settingsTab === "joint" && state.lastData.settingsBundle) {
+      const c = state.lastData.settingsBundle;
+      renderSettingsPreserveScroll(V.renderSettings(c.settings, c.rules, c.budgets, state.meta.categories, c.logs, c.diag, state, c.categoryObjs || []));
+      bindSettingsEvents();
+    }
   }
 
   async function loadStorageState({ includeSync = true, rerender = false } = {}) {

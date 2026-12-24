@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-mode="dark">
+<html lang="en" data-theme="dark" data-polarity="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LifeLedger v6.8.0</title>
+  <title>LifeLedger v6.9.0</title>
   <meta name="theme-color" content="#0d1115" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=6.8.0" />
+  <link rel="stylesheet" href="/styles.css?v=6.9.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -23,7 +23,7 @@
           </svg>
         </div>
         <div>
-          <div class="brand-name">LifeLedger <span class="badge badge-green" style="font-size:9.5px;padding:1px 6px;vertical-align:middle">v6.8.0</span></div>
+          <div class="brand-name">LifeLedger <span class="badge badge-green" style="font-size:9.5px;padding:1px 6px;vertical-align:middle">v6.9.0</span></div>
           <div class="brand-sub">Personal Life Hub</div>
         </div>
       </div>
@@ -229,6 +229,10 @@
         </button>
 
         <div class="nav-section">System</div>
+        <button class="nav-item" data-view="household" id="nav-household-btn">
+          <span class="nav-icon">👥</span>
+          <span>Household</span>
+        </button>
         <button class="nav-item" data-view="my_data">
           <span class="nav-icon">💽</span>
           <span>My Data &amp; Storage</span>
@@ -262,7 +266,7 @@
           <span>● Sample data active</span>
           <button class="link-btn danger" id="btn-clear-demo">Start fresh</button>
         </div>
-        <div class="privacy-note">LifeLedger <strong>v6.8.0</strong> • Schema v27 • Local-first SQLite</div>
+        <div class="privacy-note">LifeLedger <strong>v6.9.0</strong> • Schema v27 • Local-first SQLite</div>
       </div>
     </aside>
 
@@ -341,13 +345,13 @@
   <!-- Toasts -->
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="/device_key_store.js?v=6.8.0"></script>
-  <script src="/vault_crypto.js?v=6.8.0"></script>
-  <script src="/sync_crypto.js?v=6.8.0"></script>
-  <script src="/mail_crypto.js?v=6.8.0"></script>
-  <script src="/charts.js?v=6.8.0"></script>
-  <script src="/views.js?v=6.8.0"></script>
-  <script src="/app.js?v=6.8.0"></script>
+  <script src="/device_key_store.js?v=6.9.0"></script>
+  <script src="/vault_crypto.js?v=6.9.0"></script>
+  <script src="/sync_crypto.js?v=6.9.0"></script>
+  <script src="/mail_crypto.js?v=6.9.0"></script>
+  <script src="/charts.js?v=6.9.0"></script>
+  <script src="/views.js?v=6.9.0"></script>
+  <script src="/app.js?v=6.9.0"></script>
   <script>
     const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent)
       || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

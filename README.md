@@ -1,9 +1,9 @@
-# LifeLedger (`v6.8.0`)
+# LifeLedger (`v6.9.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v6.8.0` (`73` SQLite tables, Schema `v27`)  
-**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v4.8.0`, bundles Mobile PWA `v6.8.0`)
+**Current Version:** `v6.9.0` (`73` SQLite tables, Schema `v27`)  
+**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v4.9.0`, bundles Mobile PWA `v6.9.0`)
 
 ---
 
@@ -150,7 +150,7 @@ Open the **Changelog** tab inside the app for the complete history.
                                 | Optional HTTPS Relay (ciphertext only)
                                 v
 +--------------------------------------------------------------------+
-|  Companion Repo: Life_Ledger_Server (v4.8.0)                       |
+|  Companion Repo: Life_Ledger_Server (v4.9.0)                       |
 |  - Opaque AES-256-GCM blobs, wrapped DEKs, metadata-only Admin     |
 |  - Stateless optional Plaid (per-user/shared), Mail & legacy relays|
 +--------------------------------------------------------------------+
@@ -160,7 +160,7 @@ Open the **Changelog** tab inside the app for the complete history.
 
 - `app.py` — Entry point (`--no-browser`, port binding, graceful shutdown, auto-backup, Plaid/legacy bank sync & notification schedulers).
 - `backend/` — Pure Python stdlib modules (zero pip dependencies):
-  - `db.py` — `APP_VERSION = "6.8.0"`, `73` SQLite tables (WAL mode, Schema `v27` with `accounts.balance_locked` & `transactions.manual_override`), `DEFAULT_SETTINGS`, safe additive column migrations, `BACKUP_TABLES` export/restore.
+  - `db.py` — `APP_VERSION = "6.9.0"`, `73` SQLite tables (WAL mode, Schema `v27` with `accounts.balance_locked` & `transactions.manual_override`), `DEFAULT_SETTINGS`, safe additive column migrations, `BACKUP_TABLES` export/restore.
   - `server.py` — HTTP routing, JSON API, static serving, strict input validation.
   - `gig_platforms.py` — Multi-platform gig presets (`spark`, `doordash`, `instacart`, `uber_eats`, `uber`, `lyft`, `grubhub`, `amazon_flex`, `shipt`, `stride`), preset packs, and `daily` / `weekly` / `custom_days` scheduling.
   - `plaid_sync.py`, `teller_sync.py` *(legacy)* & `transfer_matcher.py` — Plaid Free Tier per-user keys (10 free live banks/person via Mode A Direct or Mode B Stateless Relay with optional `Shared Plaid Key` permission), cursor-based `/transactions/sync`, and cross-account ±4d transfer/CC-payment matching.

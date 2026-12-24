@@ -71,6 +71,60 @@ def add_member(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[str, Any]
     return dict(row) if row else {}
 
 
+def update_member(conn: sqlite3.Connection, member_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    row = conn.execute("SELECT * FROM household_members WHERE id = ?", (int(member_id),)).fetchone()
+    if not row:
+        raise ValueError("Household member not found.")
+    cur = dict(row)
+    name = str(body.get("name") if "name" in body else cur["name"]).strip()[:60]
+    if not name:
+        raise ValueError("Member name is required.")
+    role = str(body.get("role") if "role" in body else cur["role"]).strip()[:32] or "Partner"
+    emoji = str(body.get("emoji") if "emoji" in body else cur["emoji"]).strip()[:8] or "👤"
+    color = str(body.get("color") if "color" in body else cur["color"]).strip()[:16] or "#3b82f6"
+    raw_sp = body.get("default_split_pct") if "default_split_pct" in body else cur["default_split_pct"]
+    default_split = max(0.0, min(100.0, float(raw_sp if raw_sp not in (None, "") else 50.0)))
+    is_primary = int(bool(body.get("is_primary"))) if "is_primary" in body else int(cur.get("is_primary") or 0)
+    if is_primary:
+        conn.execute("UPDATE household_members SET is_primary = 0 WHERE id != ?", (int(member_id),))
+    conn.execute(
+        """UPDATE household_members
+           SET name = ?, role = ?, emoji = ?, color = ?, default_split_pct = ?, is_primary = ?
+           WHERE id = ?""",
+        (name, role, emoji, color, default_split, is_primary, int(member_id)),
+    )
+    conn.commit()
+    out = conn.execute("SELECT * FROM household_members WHERE id = ?", (int(member_id),)).fetchone()
+    return dict(out) if out else {}
+
+
+def list_records_for_table(conn: sqlite3.Connection, table_name: str, limit: int = 200) -> list[dict[str, Any]]:
+    t = str(table_name or "").strip()
+    if t not in JOINT_TABLE_SET:
+        raise ValueError(f"Unsupported table: {t}")
+    cols = {r[1] for r in conn.execute(f'PRAGMA table_info("{t}")').fetchall()}
+    if not cols:
+        return []
+    label_candidates = ["name", "title", "merchant", "description", "employer", "course_name", "course", "medication_name", "date", "notes"]
+    sub_candidates = ["category", "type", "amount", "balance", "frequency", "role", "due_date", "date", "status"]
+    label_col = next((c for c in label_candidates if c in cols), None)
+    sub_col = next((c for c in sub_candidates if c in cols and c != label_col), None)
+    sel = ["id"]
+    if label_col:
+        sel.append(label_col)
+    if sub_col:
+        sel.append(sub_col)
+    rows = conn.execute(f'SELECT {", ".join(sel)} FROM "{t}" ORDER BY id DESC LIMIT ?', (max(1, min(300, int(limit))),)).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        lbl = str(r[label_col] or "").strip() if label_col else ""
+        if not lbl:
+            lbl = f"{t} #{r['id']}"
+        sub = str(r[sub_col] or "").strip() if (sub_col and r[sub_col] is not None) else ""
+        out.append({"id": int(r["id"]), "label": lbl[:72], "sub": sub[:40]})
+    return out
+
+
 def delete_member(conn: sqlite3.Connection, member_id: int) -> bool:
     conn.execute("DELETE FROM joint_scopes WHERE member_id = ?", (int(member_id),))
     rc = conn.execute("DELETE FROM household_members WHERE id = ?", (int(member_id),))
@@ -140,6 +194,21 @@ def compute_joint_summary(conn: sqlite3.Connection) -> dict[str, Any]:
     scopes = list_scopes(conn)
     by_key = {(s["table_name"], int(s["record_id"])): s for s in scopes}
 
+    # Resolve human-readable labels for tagged scopes so the UI never shows bare IDs
+    label_cache: dict[tuple[str, int], str] = {}
+    needed_tables = {str(s["table_name"]) for s in scopes if s.get("table_name") in JOINT_TABLE_SET}
+    for tn in needed_tables:
+        try:
+            for rec in list_records_for_table(conn, tn, limit=300):
+                label_cache[(tn, rec["id"])] = rec["label"]
+        except Exception:
+            pass
+    enriched_scopes: list[dict[str, Any]] = []
+    for s in scopes:
+        d = dict(s)
+        d["record_label"] = label_cache.get((str(s["table_name"]), int(s["record_id"])), f"Item #{s['record_id']}")
+        enriched_scopes.append(d)
+
     # Joint accounts total
     joint_cash = 0.0
     joint_debt = 0.0
@@ -206,7 +275,7 @@ def compute_joint_summary(conn: sqlite3.Connection) -> dict[str, Any]:
         "members": members,
         "member_count": len(members),
         "tables": JOINT_TABLES,
-        "scopes": scopes,
+        "scopes": enriched_scopes,
         "joint_counts": counts_by_table,
         "member_counts": member_counts,
         "total_joint_items": sum(counts_by_table.values()),
