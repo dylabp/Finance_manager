@@ -12144,6 +12144,21 @@
       if (item) openGoalModal(item);
       return;
     }
+    const accSyncBtn = e.target.closest("#btn-acc-sync-banks");
+    if (accSyncBtn) {
+      accSyncBtn.disabled = true;
+      accSyncBtn.textContent = "Syncing…";
+      api("/api/teller/sync", { method: "POST", body: "{}" })
+        .then(async (res) => {
+          const ov = res.skipped_csv_overlaps ? `, ${res.skipped_csv_overlaps} CSV overlap(s) skipped` : "";
+          toast(`Synced: +${res.imported || 0} new, ${res.updated || 0} posted, ${res.matched_transfers || 0} transfer(s)${ov}.`);
+          if (res.sync_needed) await maybePushTellerSyncChanges();
+          renderCurrentView();
+        })
+        .catch((err) => toast(err.message, true))
+        .finally(() => { accSyncBtn.disabled = false; accSyncBtn.textContent = "↻ Sync Banks"; });
+      return;
+    }
     const editTx = e.target.closest("[data-edit-tx]");
     if (editTx) {
       const item = (state.lastData.transactions || []).find((x) => String(x.id) === editTx.dataset.editTx);
@@ -16149,6 +16164,7 @@
           refresh_hours: Number(els.refresh_hours?.value ?? 6),
           sync_on_launch: Boolean(els.sync_on_launch?.checked),
           sync_balances: Boolean(els.sync_balances?.checked),
+          dedup_csv_overlap: Boolean(els.dedup_csv_overlap?.checked),
         };
         try {
           state.lastData.tellerConfig = await api("/api/teller/config", { method: "PUT", body: JSON.stringify(payload) });

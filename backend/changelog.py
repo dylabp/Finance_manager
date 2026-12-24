@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "5.1.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v5.1.0 — CSV-to-Teller Overlap Guard, Accounts Sync Badges & Local Sync History (Phase 5)",
+        "highlights": [
+            "Added probable cross-source CSV/manual duplicate guard (dedup_csv_overlap, default ON in Advanced Setup): prevents double-imports when transitioning from manual CSV imports to Teller bank sync (matches same account, cent amount, type, and ±2 days + merchant keyword or exact date).",
+            "Added local-only Bank Sync Run History (last 30 runs stored strictly in data/teller_local.json — zero tokens or transaction payloads) with a collapsible summary table in Settings → Bank Sync → Advanced Setup.",
+            "Added live Bank Sync status badges (🏦 Bank Sync / ⚠ Relink / Sync Paused) on synced account cards inside Accounts + a 1-click ↻ Sync Banks button in the Accounts header (local-only read join, zero impact on E2EE sync).",
+            "Paired with Life_Ledger_Server v3.1.0 (metadata-only in-memory Teller proxy request counters).",
+        ],
+    },
+    {
         "version": "5.0.0",
         "date": "2026-12-23",
         "channel": "release",

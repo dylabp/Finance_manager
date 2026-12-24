@@ -410,7 +410,31 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/accounts":
-                    self._send_json(fetch_accounts_summary(conn))
+                    res = fetch_accounts_summary(conn)
+                    # Attach local-only Teller Bank Sync badge metadata (never synced/backed up)
+                    try:
+                        t_rows = conn.execute(
+                            """SELECT ta.local_account_id, ta.sync_enabled, ta.last_synced_at, ta.last_four,
+                                      te.institution_name, te.status
+                               FROM teller_accounts ta
+                               JOIN teller_enrollments te ON ta.enrollment_id = te.id
+                               WHERE ta.local_account_id IS NOT NULL"""
+                        ).fetchall()
+                        t_map = {int(r["local_account_id"]): dict(r) for r in t_rows}
+                        for a in res.get("accounts") or []:
+                            tm = t_map.get(int(a["id"]))
+                            if tm:
+                                a["teller_synced"] = {
+                                    "bank_name": tm["institution_name"],
+                                    "sync_enabled": bool(tm["sync_enabled"]),
+                                    "last_synced_at": tm["last_synced_at"] or "",
+                                    "status": tm["status"] or "active",
+                                    "last_four": tm["last_four"] or "",
+                                }
+                        res["teller_connected_count"] = int(conn.execute("SELECT COUNT(*) FROM teller_enrollments").fetchone()[0])
+                    except Exception:
+                        res["teller_connected_count"] = 0
+                    self._send_json(res)
                     return
 
                 if path == "/api/transactions":

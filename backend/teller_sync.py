@@ -62,11 +62,13 @@ def _default_config() -> dict[str, Any]:
         "refresh_hours": 6,  # 0 = Manual Only
         "sync_on_launch": True,
         "sync_balances": False,  # Opt-in live balance overwrite from Teller /balances
+        "dedup_csv_overlap": True,  # Soft-skip probable CSV/manual duplicates on first bank sync
         "ui_mode": "basic",  # "basic" (simple guided list) | "advanced" (technical setup)
         "last_sync_at": "",
         "last_sync_status": "",
         "last_sync_error": "",
         "last_sync_summary": {},
+        "sync_history": [],
         "pending_e2ee_push": False,
     }
 
@@ -111,6 +113,9 @@ def get_teller_config() -> dict[str, Any]:
             base["refresh_hours"] = 6
         base["sync_on_launch"] = bool(base.get("sync_on_launch", True))
         base["sync_balances"] = bool(base.get("sync_balances", False))
+        base["dedup_csv_overlap"] = bool(base.get("dedup_csv_overlap", True))
+        if not isinstance(base.get("sync_history"), list):
+            base["sync_history"] = []
         if base.get("ui_mode") not in ("basic", "advanced"):
             base["ui_mode"] = "basic"
         return base
@@ -145,6 +150,8 @@ def update_teller_config(patch: dict[str, Any]) -> dict[str, Any]:
             cur["sync_on_launch"] = bool(patch["sync_on_launch"])
         if "sync_balances" in patch:
             cur["sync_balances"] = bool(patch["sync_balances"])
+        if "dedup_csv_overlap" in patch:
+            cur["dedup_csv_overlap"] = bool(patch["dedup_csv_overlap"])
         if "ui_mode" in patch and patch["ui_mode"] in ("basic", "advanced"):
             cur["ui_mode"] = str(patch["ui_mode"])
         if "pending_e2ee_push" in patch:
@@ -170,6 +177,21 @@ def _record_sync_meta(status: str, error: str = "", summary: dict[str, Any] | No
         cur["last_sync_error"] = error
         if summary is not None:
             cur["last_sync_summary"] = summary
+            hist = cur.get("sync_history")
+            if not isinstance(hist, list):
+                hist = []
+            hist.insert(0, {
+                "at": cur["last_sync_at"],
+                "mode": cur.get("mode", "direct"),
+                "status": status,
+                "imported": int(summary.get("imported") or 0),
+                "updated": int(summary.get("updated") or 0),
+                "skipped": int(summary.get("skipped") or 0),
+                "skipped_csv_overlaps": int(summary.get("skipped_csv_overlaps") or 0),
+                "matched_transfers": int(summary.get("matched_transfers") or 0),
+                "errors": int(summary.get("errors") or 0),
+            })
+            cur["sync_history"] = hist[:30]
         if dirty_push:
             cur["pending_e2ee_push"] = True
         _write_raw_config(cur)
@@ -693,6 +715,42 @@ def _apply_local_tx_delta(conn: sqlite3.Connection, local_account_id: int, tx_ty
     conn.execute("UPDATE accounts SET balance = ? WHERE id = ?", (round(bal + sign * delta, 2), local_account_id))
 
 
+def _desc_tokens(text: str) -> set[str]:
+    stop = {"the", "and", "for", "pos", "debit", "credit", "card", "purchase", "payment", "ach", "online", "inc", "llc", "com", "www"}
+    return {t for t in re.findall(r"[a-z0-9]{3,}", (text or "").lower()) if t not in stop}
+
+
+def _has_probable_csv_dup(conn: sqlite3.Connection, local_id: int, norm: dict[str, Any]) -> bool:
+    """Detect probable overlapping manual/CSV transaction when transitioning to Teller sync."""
+    try:
+        d_new = dt.date.fromisoformat(str(norm["date"])[:10])
+    except Exception:
+        return False
+    d_lo = (d_new - dt.timedelta(days=2)).isoformat()
+    d_hi = (d_new + dt.timedelta(days=2)).isoformat()
+    rows = conn.execute(
+        """SELECT date, description, merchant, type, amount
+           FROM transactions
+           WHERE account_id = ?
+             AND COALESCE(source, '') != 'teller'
+             AND (external_id IS NULL OR external_id = '')
+             AND type = ?
+             AND ABS(ABS(amount) - ?) < 0.005
+             AND date BETWEEN ? AND ?""",
+        (local_id, norm["type"], float(norm["amount"]), d_lo, d_hi),
+    ).fetchall()
+    if not rows:
+        return False
+    toks_new = _desc_tokens(f"{norm.get('description') or ''} {norm.get('merchant') or ''}")
+    for r in rows:
+        if r["date"] == norm["date"]:
+            return True  # Exact same account + date + type + cent amount
+        toks_old = _desc_tokens(f"{r['description'] or ''} {r['merchant'] or ''}")
+        if toks_new and toks_old and (toks_new & toks_old):
+            return True  # Within ±2 days with matching merchant/description keyword
+    return False
+
+
 def sync_all_enabled(
     conn: sqlite3.Connection,
     *,
@@ -737,6 +795,7 @@ def sync_all_enabled(
     total_imported = 0
     total_updated = 0
     total_skipped = 0
+    total_csv_overlaps = 0
     touched_ids: list[int] = []
     account_results: list[dict[str, Any]] = []
     errors: list[dict[str, Any]] = []
@@ -751,6 +810,8 @@ def sync_all_enabled(
         acc_imported = 0
         acc_updated = 0
         acc_skipped = 0
+        acc_csv_overlaps = 0
+        check_csv = bool(cfg.get("dedup_csv_overlap", True))
 
         try:
             raw_txs = cl.fetch_transactions(tok, t_acc_id, count=count)
@@ -796,6 +857,9 @@ def sync_all_enabled(
                         acc_updated += 1
                     else:
                         acc_skipped += 1
+                elif check_csv and _has_probable_csv_dup(conn, local_id, norm):
+                    acc_csv_overlaps += 1
+                    acc_skipped += 1
                 else:
                     cur = conn.execute(
                         """INSERT INTO transactions (
@@ -842,6 +906,7 @@ def sync_all_enabled(
             total_imported += acc_imported
             total_updated += acc_updated
             total_skipped += acc_skipped
+            total_csv_overlaps += acc_csv_overlaps
             account_results.append({
                 "teller_account_id": ta_id,
                 "name": t["name"],
@@ -849,6 +914,7 @@ def sync_all_enabled(
                 "imported": acc_imported,
                 "updated": acc_updated,
                 "skipped": acc_skipped,
+                "skipped_csv_overlaps": acc_csv_overlaps,
                 "balance_updated": bal_updated,
                 "ok": True,
             })
@@ -882,6 +948,7 @@ def sync_all_enabled(
         "imported": total_imported,
         "updated": total_updated,
         "skipped": total_skipped,
+        "skipped_csv_overlaps": total_csv_overlaps,
         "matched_transfers": matched_pairs,
         "errors": len(errors),
     }
@@ -896,6 +963,7 @@ def sync_all_enabled(
         "imported": total_imported,
         "updated": total_updated,
         "skipped": total_skipped,
+        "skipped_csv_overlaps": total_csv_overlaps,
         "matched_transfers": matched_pairs,
         "sync_needed": sync_needed,
         "last_sync_at": now_iso,

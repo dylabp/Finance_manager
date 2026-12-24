@@ -947,7 +947,7 @@ window.PulseViews = (function () {
           <div style="display:flex;gap:11px;align-items:center">
             <div class="avatar">${ACC_ICON[a.type] || "▤"}</div>
             <div>
-              <div style="font-weight:700;font-size:14px">${esc(a.name)} ${a.mask ? `<span class="muted" style="font-weight:400">••${esc(a.mask)}</span>` : ""}</div>
+              <div style="font-weight:700;font-size:14px">${esc(a.name)} ${a.mask ? `<span class="muted" style="font-weight:400">••${esc(a.mask)}</span>` : ""} ${a.teller_synced ? `<span class="badge ${a.teller_synced.status === "needs_relink" ? "badge-amber" : a.teller_synced.sync_enabled ? "badge-green" : "badge-neutral"}" style="font-size:9.5px;vertical-align:middle" title="${esc(`${a.teller_synced.bank_name}${a.teller_synced.last_synced_at ? " • Last synced " + a.teller_synced.last_synced_at.replace("T", " ").slice(0, 16) : ""}`)}">${a.teller_synced.status === "needs_relink" ? "⚠ Relink" : a.teller_synced.sync_enabled ? "🏦 Bank Sync" : "Sync Paused"}</span>` : ""}</div>
               <div class="list-sub">${esc(a.institution || a.type_label)} • ${esc(a.type_label)}</div>
             </div>
           </div>
@@ -994,6 +994,7 @@ window.PulseViews = (function () {
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
         <h3 style="font-size:15px">Checking, Savings &amp; Deposits</h3>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
+          ${data.teller_connected_count ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-acc-sync-banks" title="Pull latest transactions from connected Teller banks">↻ Sync Banks</button>` : ""}
           <button type="button" class="btn btn-ghost btn-sm" data-action="transfer-funds" style="border-color:var(--blue);color:var(--blue)">⇄ Internal Transfer</button>
           <button class="btn btn-primary btn-sm" data-action="add-account">+ Add Account / Debt</button>
         </div>
@@ -3120,6 +3121,7 @@ window.PulseViews = (function () {
                     <div class="form-field" style="justify-content:flex-end;gap:6px">
                       <label class="checkbox-row"><input type="checkbox" name="sync_on_launch" ${tc.sync_on_launch !== false ? "checked" : ""} /> Sync on App Launch</label>
                       <label class="checkbox-row"><input type="checkbox" name="sync_balances" ${tc.sync_balances ? "checked" : ""} /> Also refresh live account balances from Teller</label>
+                      <label class="checkbox-row"><input type="checkbox" name="dedup_csv_overlap" ${tc.dedup_csv_overlap !== false ? "checked" : ""} /> Skip probable CSV/manual overlaps on import</label>
                     </div>
 
                     <div class="form-field full" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px">
@@ -3194,6 +3196,28 @@ window.PulseViews = (function () {
                     </div>`;
                   }).join("") : `<div class="empty-state" style="padding:20px 10px">No bank institutions connected yet. Click <strong>＋ Add a Bank</strong> above to link your first bank or credit card.</div>`}
                 </div>
+                ${(Array.isArray(tc.sync_history) && tc.sync_history.length) ? `
+                  <details class="card mb-16">
+                    <summary style="cursor:pointer;font-weight:700;font-size:13px;list-style:none">📜 Recent Bank Sync Runs (${tc.sync_history.length}, local-only metadata)</summary>
+                    <div class="table-wrap" style="margin-top:10px">
+                      <table style="font-size:11.5px">
+                        <thead><tr><th>Time</th><th>Mode</th><th>Status</th><th>+New</th><th>Posted</th><th>CSV Skip</th><th>Transfers</th><th>Errors</th></tr></thead>
+                        <tbody>
+                          ${tc.sync_history.slice(0, 20).map((h) => `<tr>
+                            <td class="num muted">${esc(String(h.at || "").replace("T", " "))}</td>
+                            <td>${esc(h.mode || "direct")}</td>
+                            <td><span class="badge ${h.status === "ok" ? "badge-green" : h.status === "partial" ? "badge-amber" : "badge-red"}" style="font-size:9px">${esc(h.status || "ok")}</span></td>
+                            <td class="num">${Number(h.imported || 0)}</td>
+                            <td class="num">${Number(h.updated || 0)}</td>
+                            <td class="num">${Number(h.skipped_csv_overlaps || 0)}</td>
+                            <td class="num">${Number(h.matched_transfers || 0)}</td>
+                            <td class="num">${Number(h.errors || 0)}</td>
+                          </tr>`).join("")}
+                        </tbody>
+                      </table>
+                    </div>
+                  </details>
+                ` : ""}
               `}
             `;
           })()
