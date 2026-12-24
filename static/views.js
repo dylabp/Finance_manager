@@ -3021,6 +3021,17 @@ window.PulseViews = (function () {
                     </div>` : ""}
                   </div>
                 </details>
+                <details class="card mb-16">
+                  <summary style="cursor:pointer;font-weight:700;font-size:13px;list-style:none">🛠 Server Host Guide &amp; Troubleshooting (Setting up Teller.io on your server)</summary>
+                  <ol style="margin:10px 0 0;padding-left:18px;font-size:12px;line-height:1.5;display:flex;flex-direction:column;gap:5px">
+                    <li>Sign up free at <code>https://teller.io</code> → Developer Dashboard → create an Application → copy your <strong>Application ID</strong> (<code>app_...</code>) and download <code>certificate.pem</code> + <code>private_key.pem</code>.</li>
+                    <li>Put both files on your server PC outside git (e.g. <code>C:\lifeledger-server\certs\</code> on Windows, <code>~/lifeledger-server/certs/</code> on Linux, or mount <code>/certs:ro</code> in Docker).</li>
+                    <li>Open your <strong>Server Admin Console (<code>/</code>) → Admin → Bank Sync (Teller.io Proxy) Control</strong> (<code>v3.8.0+</code>). Paste <code>app_...</code>, pick <code>development</code> (free real banks, up to 100), and paste both full paths (Windows tip: <strong>Shift + Right-click → Copy as path</strong>). Click <strong>Save Teller Settings</strong> — no restart needed!</li>
+                    <li>Verify <code>https://your-sync-domain/api/teller-proxy/config</code> shows <code>"enabled": true</code>.</li>
+                    <li>Back here on Desktop: sign in under <strong>Settings → Online Account</strong> (base URL only, not <code>/m/</code>), then click <strong>Use My Sync Server (Easy Mode)</strong> → <strong>＋ Add a Bank</strong>.</li>
+                  </ol>
+                  <div class="muted" style="font-size:11.5px;margin-top:8px;line-height:1.45"><strong>Common errors:</strong> <code>file not found</code> → check for hidden <code>.pem.txt</code> • <code>HTTP 403</code> → update Desktop to <code>v5.8.1+</code> (Cloudflare User-Agent fix) • <code>HTTP 401</code> → sign into Online Account first • <code>HTTP 404</code> → update server to <code>v3.8.0+</code> • <code>mTLS handshake failed</code> → certs must be from the same Teller app.</div>
+                </details>
 
                 <div class="card mb-16">
                   <div class="card-header">
@@ -12433,10 +12444,11 @@ window.PulseViews = (function () {
         title: "🏦 Automatic Bank Sync (Teller.io — Basic & Advanced)",
         tags: "bank sync teller teller.io mtls cert key proxy stateless automatic transactions transfer credit card payment pending posted",
         steps: [
-          `<strong>Easy 3-Step Setup (Basic Mode):</strong> Open <strong>Settings → Bank Sync (Teller.io)</strong> → pick <strong>Use My Sync Server (Easy Mode)</strong> or configure your own free <code>teller.io</code> app → click <strong>＋ Add a Bank</strong> → click <strong>+ Add Missing</strong> to auto-create checking, savings, or credit card accounts.`,
-          `<strong>Two Privacy Modes:</strong> <strong>Mode A — Direct mTLS (Default)</strong> calls <code>api.teller.io</code> straight from your computer using your own <code>cert.pem</code> + <code>key.pem</code> (zero-knowledge). <strong>Mode B — Stateless Proxy</strong> uses your sync server's Teller certificate with zero token or transaction storage (though JSON passes through server RAM during sync).`,
-          `<strong>Smart Matching &amp; Deduplication:</strong> Overlapping pulls never create duplicates, <code>pending</code> charges update to <code>posted</code> in place, and cross-account transfers / credit-card payments (±4 days, opposite sign) automatically link as <strong>⇄ Transfer</strong> so they never double-count in spending, income, or budgets.`,
-          `<strong>Edit &amp; 2FA Relink:</strong> Click <strong>✎ Edit</strong> on any connected bank to rename it, toggle accounts, refresh live balances, replace a 2FA-expired token without losing history, or disconnect safely.`,
+          `<strong>1. Get free Teller.io keys:</strong> Create an account at <code>https://teller.io</code> → Developer Dashboard → create an Application → copy your <strong>Application ID</strong> (<code>app_...</code>) and download <code>certificate.pem</code> + <code>private_key.pem</code> (never commit <code>private_key.pem</code> to GitHub).`,
+          `<strong>2. Server Host Setup (Mode B Easy Proxy — Server <code>v3.8.0+</code>):</strong> Put both <code>.pem</code> files on your server (e.g. <code>C:\\lifeledger-server\\certs\\</code> or Linux <code>~/lifeledger-server/certs/</code>). Open your <strong>Server Admin Console (<code>/</code>) → Admin → Bank Sync (Teller.io Proxy) Control</strong>, paste your <code>app_...</code> ID, pick <code>development</code> (free, up to 100 real banks), paste both full paths (Windows: <strong>Shift + Right-click → Copy as path</strong>), and click <strong>Save Teller Settings</strong> (no restart needed). Confirm <code>/api/teller-proxy/config</code> returns <code>"enabled": true</code>.`,
+          `<strong>3. App Setup (You &amp; Friends):</strong> Sign in under <strong>Settings → Online Account</strong> (base server URL, not <code>/m/</code>) → <strong>Settings → Bank Sync (Teller.io)</strong> → <strong>Use My Sync Server (Easy Mode)</strong> → <strong>＋ Add a Bank</strong> → <strong>+ Add Missing</strong>. Prefer no server proxy? Switch to <strong>Advanced Setup → Mode A (Direct mTLS)</strong> and paste your own cert/key paths locally.`,
+          `<strong>4. Smart Matching &amp; Deduplication:</strong> Overlapping pulls never create duplicates, <code>pending</code> charges update to <code>posted</code> in place, and cross-account transfers / credit-card payments (±4 days, opposite sign) automatically link as <strong>⇄ Transfer</strong> so they never double-count in budgets.`,
+          `<strong>5. Troubleshooting:</strong> <code>file not found</code> → check for hidden <code>.pem.txt</code> • <code>HTTP 403</code> → update Desktop to <code>v5.8.1+</code> (Cloudflare fix) • <code>HTTP 401</code> → sign into Online Account first • <code>HTTP 404</code> → update server to <code>v3.8.0+</code> • <code>mTLS handshake failed</code> → both certs must come from the same Teller app.`,
         ],
         actions: [
           `<button type="button" class="btn btn-primary btn-sm" data-open-settings="bank_sync">🏦 Open Bank Sync</button>`,

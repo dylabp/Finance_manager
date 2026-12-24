@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "5.8.2",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v5.8.2 — Built-In Teller.io Bank Sync Server & App Setup Guides",
+        "highlights": [
+            "Embedded complete step-by-step Teller.io server + app setup and troubleshooting guides directly inside Desktop Settings → Bank Sync, Desktop Help Center, and Mobile PWA Settings → Bank Sync (both Basic & Advanced).",
+            "Paired with Life_Ledger_Server v3.8.1 (built-in setup guide right inside the Admin Dashboard Bank Sync card).",
+        ],
+    },
+    {
         "version": "5.8.1",
         "date": "2026-12-23",
         "channel": "release",
