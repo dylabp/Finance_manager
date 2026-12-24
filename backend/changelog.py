@@ -2,6 +2,34 @@
 
 CHANGELOG = [
     {
+        "version": "5.3.0-alpha.2",
+        "date": "2026-12-23",
+        "channel": "alpha",
+        "title": "Alpha v5.3.0-alpha.2 — 2FA (TOTP + Email OTP + Backup Codes), Email Reset & Wipe/Reset Vault (Phase 2)",
+        "highlights": [
+            "Added Two-Factor Authentication management in Desktop Settings → Sync and Mobile Account & Security: Authenticator App (TOTP with offline QR code & manual Base32 secret), Email OTP (6-digit code, 10m expiry, 5-attempt cap, 60s resend cooldown — gracefully disabled when server SMTP isn't configured), and 8 single-use backup codes.",
+            "Added 2FA login challenge modal/screen supporting TOTP, Email OTP, and Backup Codes. In Single-Password Mode, vault_key stays strictly in client RAM (never disk/IndexedDB) until 2FA succeeds, then unwraps the DEK immediately.",
+            "Added Forgot Password? email reset flow (plus auto-detecting ?reset_token=... links on Mobile PWA) with clear E2EE warning that email reset restores login ONLY and cannot decrypt the vault without the Recovery Key.",
+            "Updated Wipe & Reset Vault flow (archives encrypted vault to data/forgotten_vaults/ so you keep your account and can start fresh if both password and Recovery Key are lost).",
+            "Updated Desktop local blind relay (/sync/v1/auth/capabilities, 2fa/verify, 2fa/send-email-otp, password-reset/*) and captured Bearer session tokens safely in sync_local.json (0600) after 2FA completion.",
+            "Paired with Life_Ledger_Server v3.2.0-alpha.2.",
+        ],
+    },
+    {
+        "version": "5.3.0-alpha.1",
+        "date": "2026-12-23",
+        "channel": "alpha",
+        "title": "Alpha v5.3.0-alpha.1 — Two-Mode E2EE Vault Login (Mode A / Mode B) & 32-Char Recovery Key (Phase 1)",
+        "highlights": [
+            "Added Two-Mode E2EE Login across Desktop and Mobile PWA: Mode B (Two-Password Mode, default separate login + local Master Passkey) and Mode A (Single-Password Mode using client-side PBKDF2-SHA256 310,000 iters + HKDF-SHA256 domain separation into auth_hash and RAM-only vault_key — server NEVER receives plaintext password).",
+            "Upgraded newly generated Recovery Keys to high-entropy 32-character grouped keys (XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX, 160-bit unambiguous alphabet) while retaining full backward compatibility with legacy 16–24 word recovery phrases.",
+            "Added live Switch Password Mode (Mode A ↔ Mode B) with atomic credential + re-wrapped keystore updates in Desktop Settings → Sync and Mobile Account & Security.",
+            "Updated Recovery Key unlock/reset flows so Single-Password Mode atomically updates both login auth_hash and the re-wrapped keystore.",
+            "Added Mode A risk disclosure warning directly in sign-up and mode-switch flows, and updated Account Deletion to verify auth_hash in Single-Password Mode.",
+            "Paired with Life_Ledger_Server v3.2.0-alpha.1.",
+        ],
+    },
+    {
         "version": "5.2.0",
         "date": "2026-12-23",
         "channel": "release",
