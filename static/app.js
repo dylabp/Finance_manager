@@ -14087,6 +14087,70 @@
     };
   }
 
+  function openEmailAppPasswordGuideModal() {
+    const providers = [
+      ["Gmail / Google Workspace", "https://myaccount.google.com/apppasswords", "imap.gmail.com:993 • smtp.gmail.com:465 (SSL)", [
+        "Turn on <strong>2-Step Verification</strong> in your Google Account.",
+        "Open Google App Passwords below, enter a name like <em>LifeLedger</em>, and click <strong>Create</strong>.",
+        "Paste the generated 16-character password (spaces optional) into LifeLedger.",
+      ]],
+      ["iCloud Mail (Apple)", "https://account.apple.com", "imap.mail.me.com:993 • smtp.mail.me.com:587 (STARTTLS)", [
+        "Sign in at <strong>account.apple.com</strong> with Two-Factor Authentication enabled.",
+        "Go to <strong>Sign-In and Security → App-Specific Passwords</strong> → click <strong>Generate</strong>.",
+        "Name it <em>LifeLedger</em> and paste the generated password.",
+      ]],
+      ["Yahoo Mail", "https://login.yahoo.com/account/security", "imap.mail.yahoo.com:993 • smtp.mail.yahoo.com:465 (SSL)", [
+        "Open Yahoo Account Security below (enable 2-step verification if prompted).",
+        "Click <strong>Generate and manage app passwords</strong> → name it <em>LifeLedger</em> → <strong>Generate</strong>.",
+        "Copy the code into the App Password field.",
+      ]],
+      ["Outlook / Hotmail / Live", "https://account.live.com/proofs/AppPassword", "outlook.office365.com:993 • smtp.office365.com:587 (STARTTLS)", [
+        "<strong>Note:</strong> Microsoft has deprecated basic password IMAP for many personal Outlook.com accounts in favor of OAuth2.",
+        "If App Passwords are available for your account, open the link below → <strong>Create a new app password</strong>.",
+        "For Microsoft 365 work/school accounts, your IT admin must enable Authenticated SMTP / IMAP.",
+      ]],
+      ["Proton Mail", "https://proton.me/mail/bridge", "127.0.0.1:1143 • 127.0.0.1:1025 (STARTTLS)", [
+        "Proton Mail is end-to-end encrypted, so you need the official <strong>Proton Mail Bridge</strong> app running locally (paid Proton plan).",
+        "Copy the IMAP/SMTP host, port, and Bridge-generated password shown inside Proton Bridge.",
+      ]],
+      ["Fastmail", "https://app.fastmail.com/settings/security/tokens", "imap.fastmail.com:993 • smtp.fastmail.com:465 (SSL)", [
+        "Go to <strong>Settings → Privacy &amp; Security → Integrations → App Passwords</strong>.",
+        "Create a new password with <strong>IMAP</strong> and <strong>SMTP</strong> access enabled.",
+      ]],
+      ["Zoho Mail", "https://accounts.zoho.com/home#security/security_pwd", "imap.zoho.com:993 • smtp.zoho.com:465 (SSL)", [
+        "First enable <strong>IMAP Access</strong> inside Zoho Mail Settings.",
+        "Open <strong>Security → App Passwords</strong> below → <strong>Generate New Password</strong>.",
+      ]],
+    ];
+    openModal(
+      "🔑 How to Create an Email App Password",
+      `<div class="muted mb-12" style="font-size:12.5px;line-height:1.5">
+        An <strong>App Password</strong> is a separate password generated specifically for LifeLedger so you never have to give your main email password. You can revoke it anytime from your provider's security page.
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;max-height:60vh;overflow-y:auto;padding-right:4px">
+        ${providers.map(([name, url, servers, steps]) => `
+          <div style="border:1px solid var(--border);border-radius:10px;padding:11px 13px;background:var(--bg-elevated)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px">
+              <strong style="font-size:13.5px">${V.esc(name)}</strong>
+              <a href="${V.esc(url)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm" style="padding:2px 9px;font-size:11px">Open Security Page ↗</a>
+            </div>
+            <div class="muted" style="font-size:11px;font-family:var(--font-mono);margin-bottom:5px">${V.esc(servers)}</div>
+            <ol style="margin:0;padding-left:18px;font-size:12px;line-height:1.5">
+              ${steps.map((s) => `<li>${s}</li>`).join("")}
+            </ol>
+          </div>
+        `).join("")}
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:12px">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-app-pw-close">Done</button>
+      </div>`,
+      true,
+      { skipAutoMode: true }
+    );
+    const cb = document.getElementById("btn-app-pw-close");
+    if (cb) cb.onclick = closeModal;
+  }
+
   function openEmailAccountFormModal(existing = null) {
     const presets = state.email.providerPresets || {};
     const a = existing || {
@@ -14143,7 +14207,10 @@
         <div style="display:flex;flex-direction:column;gap:5px"><label>SMTP TLS</label><select name="smtp_tls" id="ma-smtp-tls">${["ssl", "starttls", "none"].map((t) => `<option value="${t}" ${a.smtp_tls === t ? "selected" : ""}>${t.toUpperCase()}</option>`).join("")}</select></div>
       </div>
       <div class="form-field full">
-        <label>${existing ? "New App Password / Password (leave blank to keep current)" : "App Password / IMAP-SMTP Password"}</label>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <label for="ma-password" style="margin:0">${existing ? "New App Password / Password (leave blank to keep current)" : "App Password / IMAP-SMTP Password"}</label>
+          <button type="button" class="btn btn-ghost btn-sm" id="ma-app-pw-help" style="padding:2px 8px;font-size:11px">🔑 How to get an App Password →</button>
+        </div>
         <input type="password" name="password" id="ma-password" placeholder="${existing ? "Unchanged" : "Paste App Password"}" autocomplete="off" ${existing ? "" : "required"} />
       </div>
       <div class="form-field full" style="gap:8px">
@@ -14190,6 +14257,8 @@
       masterWrap.classList.toggle("hidden", !saveEncCb.checked || (window.PulseMailCrypto && window.PulseMailCrypto.isUnlocked()));
     };
     document.getElementById("btn-ma-cancel").onclick = closeModal;
+    const appPwHelpBtn = document.getElementById("ma-app-pw-help");
+    if (appPwHelpBtn) appPwHelpBtn.onclick = () => openEmailAppPasswordGuideModal();
 
     document.getElementById("btn-ma-test").onclick = async () => {
       const out = document.getElementById("ma-test-result");
@@ -14475,6 +14544,7 @@
           renderCurrentView();
         }
         else if (a === "add-account") openEmailAccountFormModal(null);
+        else if (a === "app-pw-guide") openEmailAppPasswordGuideModal();
         else if (a === "export") openEmailExportModal();
         else if (a === "unlock-prompt") openEmailUnlockModal(null);
         else if (a === "compose") openEmailComposeModal();

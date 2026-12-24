@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "4.12.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.12.0 — Mobile Offline Backup Emphasis & Email App Password Guides",
+        "highlights": [
+            "Added calm, non-annoying offline backup emphasis on Mobile (especially for mobile-only / no desktop sync users): tracks last exported JSON backup, shows a dismissible Today card after 14 days (with Back Up Now, Later 14d, and Don't Show Again), adds an Offline Backups & Storage card in Account & Security (showing Home Screen PWA vs Browser Tab mode), surfaces backup & iOS 7-day eviction risks in Active Risks, and adds a Mobile-Only Offline Backup guide in Help.",
+            "Added a comprehensive Email App Password guide covering Gmail, iCloud Mail, Yahoo Mail, Outlook/Microsoft 365, Proton Mail Bridge, Fastmail, and Zoho Mail with exact steps, IMAP/SMTP ports, and direct security page links — linked directly from Desktop Email empty state, Add/Edit Email Account modal, Desktop About/Help, and Mobile Help & Import Guides.",
+            "Paired with Life_Ledger_Server v2.12.0 (bundles Mobile PWA v4.12.0).",
+        ],
+    },
+    {
         "version": "4.11.0",
         "date": "2026-12-23",
         "channel": "release",

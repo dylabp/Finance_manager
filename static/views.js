@@ -11687,7 +11687,7 @@ window.PulseViews = (function () {
         steps: [
           `<strong>Zero Disk Storage Guarantee:</strong> Emails, headers, bodies, and attachments are <strong>never written to SQLite, backups, or disk</strong>. LifeLedger fetches them live over TLS and keeps only a bounded 90-second RAM cache.`,
           `<strong>Encrypted Credentials Only:</strong> Email account passwords are encrypted client-side with <span class="help-code">AES-256-GCM</span> using your Mail Master Passphrase (or choose <em>Session Only</em> to never save even an encrypted password). Encrypted creds automatically sync double-encrypted when E2EE Cloud Sync is enabled.`,
-          `<strong>App Passwords Required:</strong> Gmail, iCloud, and Yahoo require an <strong>App-Specific Password</strong> (not your regular login password). Outlook personal accounts may restrict basic IMAP/SMTP in favor of OAuth2; Proton Mail works via local <strong>Proton Bridge</strong>.`,
+          `<strong>App Passwords Required:</strong> Gmail, iCloud, and Yahoo require an <strong>App-Specific Password</strong> (not your regular login password). Click <em>How to Create an App Password</em> inside the Mail tab for step-by-step links: Gmail (<code>myaccount.google.com/apppasswords</code>), iCloud (<code>account.apple.com</code>), Yahoo (<code>login.yahoo.com/account/security</code>), Outlook (<code>account.live.com/proofs/AppPassword</code>), Fastmail, Zoho, and Proton Mail Bridge.`,
           `<strong>Hub Tie-Ins:</strong> From any open email, turn it directly into a <strong>Reminder</strong>, <strong>Calendar Appointment</strong>, <strong>Note</strong>, <strong>Assignment</strong>, <strong>Transaction</strong> (auto-fills detected amounts!), or <strong>Subscription</strong>.`,
         ],
         actions: [
@@ -12141,7 +12141,10 @@ window.PulseViews = (function () {
           <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:20px">
             ${Object.entries(presets).slice(0, 7).map(([, p]) => `<span class="badge badge-neutral">${esc(p.label.split(" / ")[0])}</span>`).join("")}
           </div>
-          <button type="button" class="btn btn-primary" data-mail-act="add-account">+ Connect Your First Email Account</button>
+          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary" data-mail-act="add-account">+ Connect Your First Email Account</button>
+            <button type="button" class="btn btn-ghost" data-mail-act="app-pw-guide">🔑 How to Create an App Password</button>
+          </div>
           <div class="muted" style="font-size:11.5px;margin-top:14px">
             Tip: Gmail, iCloud &amp; Yahoo require an <strong>App Password</strong>. Outlook personal accounts may require OAuth2. Proton Mail works with local <strong>Proton Bridge</strong>.
           </div>
