@@ -1502,11 +1502,42 @@
     };
   }
 
-  function openSparkModal() {
+  function getDesktopGigPlatforms() {
+    const DEFAULTS = [
+      { id: "spark", name: "Walmart Spark", emoji: "⚡", color: "#0071ce", enabled: true, schedule: "weekly", weekly_day: 0, custom_days: [0, 5, 6], reminder_time: "19:00", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+      { id: "doordash", name: "DoorDash", emoji: "🚗", color: "#ff3008", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0, 5, 6], reminder_time: "20:00", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+      { id: "instacart", name: "Instacart", emoji: "🛒", color: "#43b02a", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0, 6], reminder_time: "19:30", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+      { id: "uber_eats", name: "Uber Eats", emoji: "🍔", color: "#06c167", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0, 5, 6], reminder_time: "20:00", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+      { id: "uber", name: "Uber Rideshare", emoji: "🚘", color: "#374151", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0, 5, 6], reminder_time: "20:00", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+      { id: "lyft", name: "Lyft", emoji: "💗", color: "#ff00bf", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0, 5, 6], reminder_time: "20:00", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+      { id: "grubhub", name: "Grubhub", emoji: "🥡", color: "#f63440", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0, 5, 6], reminder_time: "20:00", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+      { id: "amazon_flex", name: "Amazon Flex", emoji: "📦", color: "#ff9900", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0, 3, 6], reminder_time: "19:00", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+      { id: "shipt", name: "Shipt", emoji: "🛍", color: "#00a86b", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0, 6], reminder_time: "19:30", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+      { id: "stride", name: "Stride Mileage", emoji: "🛣", color: "#0ea5e9", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0], reminder_time: "19:00", track_miles: true, track_pay: false, track_tips: false, track_hours: false, track_trips: false },
+    ];
+    try {
+      const raw = state.meta && state.meta.settings && state.meta.settings.gig_platforms_json;
+      const arr = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(arr) && arr.length) return arr;
+    } catch {}
+    return DEFAULTS;
+  }
+
+  function openSparkModal(defaultPlatform = "") {
     const ws = mondayISO();
+    const allPlats = getDesktopGigPlatforms();
+    const enabledPlats = allPlats.filter((p) => p.enabled);
+    const pickList = enabledPlats.length ? enabledPlats : allPlats.slice(0, 1);
+    const selId = defaultPlatform || (pickList[0] && pickList[0].id) || "spark";
     const html = `<form id="spark-modal-form" class="form-grid">
+      <div class="form-field full">
+        <label>Gig Platform</label>
+        <select name="platform">
+          ${pickList.map((p) => `<option value="${V.esc(p.id)}" ${p.id === selId ? "selected" : ""}>${V.esc(p.emoji || "🚗")} ${V.esc(p.name)}</option>`).join("")}
+        </select>
+      </div>
       <div class="form-field">
-        <label>Week Start (Monday)</label>
+        <label>Week Start / Date</label>
         <input type="date" name="week_start" value="${ws}" required />
       </div>
       <div class="form-field">
@@ -7648,6 +7679,89 @@
       };
     });
 
+    const gigLogBtn = document.getElementById("btn-gig-log-now");
+    if (gigLogBtn) gigLogBtn.onclick = () => openSparkModal();
+    const saveGigList = async (list, presetName) => {
+      const payload = { gig_platforms_json: JSON.stringify(list) };
+      if (presetName !== undefined) payload.gig_active_preset = presetName;
+      state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(payload) });
+      if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+      toast("Gig platform settings saved!");
+      rerenderSettingsCached();
+    };
+    const GIG_PACK_MAP = {
+      spark_only: ["spark"],
+      food_delivery: ["doordash", "uber_eats", "grubhub"],
+      grocery_delivery: ["spark", "instacart", "shipt"],
+      rideshare: ["uber", "lyft"],
+      multi_app: ["spark", "doordash", "instacart", "uber_eats", "stride"],
+      none: [],
+    };
+    document.querySelectorAll("[data-gig-preset]").forEach((btn) => {
+      btn.onclick = () => {
+        const pid = btn.dataset.gigPreset;
+        const allow = new Set(GIG_PACK_MAP[pid] || []);
+        const next = getDesktopGigPlatforms().map((p) => ({ ...p, enabled: allow.has(p.id) }));
+        saveGigList(next, pid).catch((err) => toast(err.message, true));
+      };
+    });
+    const gigSaveBtn = document.getElementById("btn-gig-save");
+    if (gigSaveBtn) {
+      gigSaveBtn.onclick = () => {
+        const next = getDesktopGigPlatforms().map((p) => ({ ...p }));
+        document.querySelectorAll("[data-gig-idx]").forEach((el) => {
+          const i = Number(el.dataset.gigIdx);
+          if (!next[i]) return;
+          if (el.dataset.gigCday !== undefined) {
+            const d = Number(el.dataset.gigCday);
+            const s = new Set((next[i].custom_days || []).map(Number));
+            if (el.checked) s.add(d); else s.delete(d);
+            next[i].custom_days = Array.from(s).sort((a, b) => a - b);
+            return;
+          }
+          const f = el.dataset.gigField;
+          if (!f) return;
+          if (el.type === "checkbox") next[i][f] = el.checked;
+          else if (f === "weekly_day") next[i][f] = Number(el.value || 0);
+          else next[i][f] = el.value;
+        });
+        saveGigList(next, "custom").catch((err) => toast(err.message, true));
+      };
+    }
+    document.querySelectorAll("[data-gig-field='schedule']").forEach((sel) => {
+      sel.onchange = () => {
+        const i = Number(sel.dataset.gigIdx);
+        const next = getDesktopGigPlatforms().map((p) => ({ ...p }));
+        if (next[i]) { next[i].schedule = sel.value; saveGigList(next, "custom").catch(() => {}); }
+      };
+    });
+    document.querySelectorAll("[data-gig-del]").forEach((btn) => {
+      btn.onclick = () => {
+        const i = Number(btn.dataset.gigDel);
+        const next = getDesktopGigPlatforms().filter((_, idx) => idx !== i);
+        saveGigList(next, "custom").catch((err) => toast(err.message, true));
+      };
+    });
+    const gigAddForm = document.getElementById("gig-add-custom-form");
+    if (gigAddForm) {
+      gigAddForm.onsubmit = (e) => {
+        e.preventDefault();
+        const f = formToObj(gigAddForm);
+        const name = (f.name || "").trim();
+        if (!name) return;
+        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 32) || ("custom_" + Date.now());
+        const next = getDesktopGigPlatforms().map((p) => ({ ...p }));
+        next.push({
+          id: slug, name, emoji: (f.emoji || "🚚").trim() || "🚚", color: "#0ea5e9",
+          enabled: true, schedule: f.schedule || "weekly", weekly_day: 0, custom_days: [0, 5, 6],
+          reminder_time: f.reminder_time || "19:00",
+          track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true,
+          is_custom: true,
+        });
+        saveGigList(next, "custom").catch((err) => toast(err.message, true));
+      };
+    }
+
     const notifForm = document.getElementById("notif-settings-form");
     if (notifForm) {
       notifForm.onsubmit = async (e) => {
@@ -7660,6 +7774,10 @@
           notif_assignments: els.notif_assignments?.checked ? "true" : "false",
           notif_reminders: els.notif_reminders?.checked ? "true" : "false",
           notif_checkin: els.notif_checkin?.checked ? "true" : "false",
+          notif_gig: els.notif_gig?.checked ? "true" : "false",
+          notif_routines: els.notif_routines?.checked ? "true" : "false",
+          notif_workouts: els.notif_workouts?.checked ? "true" : "false",
+          notif_shopping: els.notif_shopping?.checked ? "true" : "false",
           notif_spark_odo: els.notif_spark_odo?.checked ? "true" : "false",
           notif_vehicles: els.notif_vehicles?.checked ? "true" : "false",
           notif_quiet_start: els.notif_quiet_start?.value || "22:00",

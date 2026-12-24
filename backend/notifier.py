@@ -217,6 +217,24 @@ def check_and_send_notifications(force: bool = False) -> dict[str, Any]:
             if sr["is_active_window"] and not sr["is_done"] and sr["days_until"] <= 3:
                 queued.append((f"spark-odo-{sr['year']}", "Spark Dec 31 Odometer Photo", "Snap your odometer photo for IRS mileage tax proof!", "critical" if sr["days_until"] == 0 else "normal"))
 
+        if not essentials_only and s.get("notif_gig", "true") == "true":
+            now_mins = now.hour * 60 + now.minute
+            for gr in md.get("gig_reminders") or []:
+                if not gr.get("due_today"):
+                    continue
+                rt = str(gr.get("reminder_time") or "19:00")
+                try:
+                    rh, rm = [int(x) for x in rt.split(":")[:2]]
+                    if now_mins >= (rh * 60 + rm) or focus_lvl == "5" or force:
+                        queued.append((f"gig-{gr['id']}", f"{gr.get('emoji') or '🚗'} {gr.get('name')} Log Due", gr.get("message") or "Log your miles & pay.", "normal"))
+                except Exception:
+                    pass
+
+        if not essentials_only and s.get("notif_routines", "true") == "true":
+            rt_due = int(conn.execute("SELECT COUNT(*) FROM routines WHERE is_active=1").fetchone()[0])
+            if rt_due > 0 and now.hour >= 18:
+                queued.append(("routines-daily", "Routines Check-In — LifeLedger", f"You have {rt_due} active routine(s) to check off today.", "normal"))
+
         if not essentials_only and s.get("notif_checkin", "true") == "true":
             ci_time = s.get("checkin_reminder_time", "20:00")
             try:

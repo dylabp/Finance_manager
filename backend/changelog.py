@@ -2,6 +2,21 @@
 
 CHANGELOG = [
     {
+        "version": "5.8.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v5.8.0 — Multi-Platform Gig Work Presets (Spark, DoorDash, Instacart, Stride…) & Expanded Mobile Notifications",
+        "highlights": [
+            "Turned Walmart Spark into a preset inside a full Multi-Platform Gig Work system (backend/gig_platforms.py): Walmart Spark, DoorDash, Instacart, Uber Eats, Uber Rideshare, Lyft, Grubhub, Amazon Flex, Shipt, Stride Mileage, plus unlimited custom platforms.",
+            "Added dedicated Gig Work & Mileage settings tab on Desktop and Gig Work & Presets screen on Mobile (synced via gig_platforms_json) with 1-tap preset packs (Spark Only, Food Delivery, Grocery Delivery, Rideshare, Full Multi-App, Off).",
+            "Added per-platform customizable logging schedules (Every Day, Weekly on any day such as Every Sunday, Custom Days checkboxes Sun–Sat, or Manual Only), reminder times, and tracked field toggles (Miles, Base Pay, Tips, Hours, Trips).",
+            "Non-breaking migration adds platform column to spark_entries (default 'spark') so all historical Walmart Spark rows stay intact; Desktop & Mobile entry forms tag payouts and transactions by platform.",
+            "Massively expanded Mobile Notifications: new header Bell & Notification Center Inbox (unread badge, mark read, clear, snooze 1h/tomorrow, 1-tap jump to target tab), new channels (Gig Platforms, Routines, Workouts, Shopping List, School Assignments, Bills lead days), Daily Digest Mode, Haptic Pattern picker, Medication quiet-hours bypass, and upgraded iPhone Alarms (.ics) exporting recurring RRULE schedules for every enabled Gig Platform.",
+            "Expanded Desktop Notifications (backend/notifier.py) for multi-platform Gig reminders, Routines, Workouts, and Shopping List toggles.",
+            "Paired with Life_Ledger_Server v3.7.0 (bundles Mobile PWA v5.8.0).",
+        ],
+    },
+    {
         "version": "5.7.0",
         "date": "2026-12-23",
         "channel": "release",

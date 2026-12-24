@@ -2077,6 +2077,7 @@ window.PulseViews = (function () {
           ["finance", "💳", "Finance, Subs & Credit"],
           ["bank_sync", "🏦", "Bank Sync (Teller.io)"],
           ["income", "💼", "Taxes & Work"],
+          ["gig_work", "🚗", "Gig Work & Mileage"],
           ["notifications", "🔔", "Notifications"],
           ["mail", "✉", "Mail"],
           ["integrations", "🔗", "Integrations"],
@@ -2154,7 +2155,8 @@ window.PulseViews = (function () {
       finance: ["accounts", "credit card", "utilization", "subscriptions", "recurring bills", "goals", "savings", "debt", "pay in 4", "401k", "ira", "roth", "investments", "brokerage", "budget", "cashflow", "net worth", "shopping prices"],
       bank_sync: ["teller", "teller.io", "bank sync", "automatic bank", "mtls", "cert.pem", "key.pem", "proxy", "stateless proxy", "access token", "connect bank", "plaid alternative", "refresh interval", "sync on launch", "pending", "posted", "transfer matching", "credit card payment", "chase", "amex", "credit union", "deduplicate", "relink", "2fa"],
       income: ["taxes", "w-2", "1099", "spark", "odometer", "irs", "mileage", "standard deduction", "tax bracket", "tax season", "shift", "hourly rate", "overtime", "time off", "paycheck", "withholding"],
-      notifications: ["focus level", "interactivity", "silent", "calm", "balanced", "active", "high focus", "frequency", "cooldown", "quiet hours", "do not disturb", "dnd", "interval", "push", "toast", "notify-send", "kdialog", "autostart", "background service", "launch on startup", "bills alert", "assignments alert", "reminders alert", "daily check-in", "medication", "vehicle maintenance", "spark odo", "test notification"],
+      gig_work: ["gig", "spark", "walmart spark", "doordash", "instacart", "uber", "uber eats", "lyft", "grubhub", "amazon flex", "shipt", "stride", "mileage", "tips", "delivery", "rideshare", "preset", "every sunday", "daily", "custom days", "reminder", "custom platform"],
+      notifications: ["focus level", "interactivity", "silent", "calm", "balanced", "active", "high focus", "frequency", "cooldown", "quiet hours", "do not disturb", "dnd", "interval", "push", "toast", "notify-send", "kdialog", "autostart", "background service", "launch on startup", "bills alert", "assignments alert", "reminders alert", "daily check-in", "medication", "vehicle maintenance", "spark odo", "gig", "doordash", "routines", "workouts", "shopping", "test notification"],
       mail: ["email", "imap", "smtp", "gmail", "icloud", "yahoo", "outlook", "microsoft 365", "proton", "bridge", "fastmail", "zoho", "app password", "remote images", "auto load images", "html", "plain text", "threads", "sort", "group", "layout", "reader theme", "zoom", "shortcuts", "local cache", "offline mail", "store emails", "export mbox", "multiple accounts", "badge", "signature"],
       integrations: ["garmin", "udisc", "stride", "spark", "gpx", "fit", "health", "disc golf", "running", "courses", "rotating holes", "api", "external"],
       imports: ["csv", "ofx", "qfx", "json", "401k import", "bank statement", "chase", "apple card", "amex", "fidelity", "vanguard", "schwab", "udisc csv", "stride csv", "garmin csv", "duplicate", "column mapping"],
@@ -2888,7 +2890,11 @@ window.PulseViews = (function () {
                 <label class="checkbox-row"><input type="checkbox" name="notif_assignments" ${settings.notif_assignments !== "false" ? "checked" : ""} /> Assignments Due</label>
                 <label class="checkbox-row"><input type="checkbox" name="notif_reminders" ${settings.notif_reminders !== "false" ? "checked" : ""} /> Reminders Due</label>
                 <label class="checkbox-row"><input type="checkbox" name="notif_checkin" ${settings.notif_checkin !== "false" ? "checked" : ""} /> Daily Check-In</label>
-                <label class="checkbox-row"><input type="checkbox" name="notif_spark_odo" ${settings.notif_spark_odo !== "false" ? "checked" : ""} /> Spark Dec 31 Odo</label>
+                <label class="checkbox-row"><input type="checkbox" name="notif_gig" ${settings.notif_gig !== "false" ? "checked" : ""} /> Gig Platforms (Spark/DoorDash/etc.)</label>
+                <label class="checkbox-row"><input type="checkbox" name="notif_routines" ${settings.notif_routines !== "false" ? "checked" : ""} /> Routines Due</label>
+                <label class="checkbox-row"><input type="checkbox" name="notif_workouts" ${settings.notif_workouts === "true" ? "checked" : ""} /> Workouts / Running</label>
+                <label class="checkbox-row"><input type="checkbox" name="notif_shopping" ${settings.notif_shopping === "true" ? "checked" : ""} /> Shopping List Nudge</label>
+                <label class="checkbox-row"><input type="checkbox" name="notif_spark_odo" ${settings.notif_spark_odo !== "false" ? "checked" : ""} /> Dec 31 Odometer Photo</label>
                 <label class="checkbox-row"><input type="checkbox" name="notif_vehicles" ${settings.notif_vehicles !== "false" ? "checked" : ""} /> Vehicle Maint.</label>
               </div>
               <div class="form-field full" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px">
@@ -5309,6 +5315,113 @@ window.PulseViews = (function () {
           </div>
         </div>
         `
+          : tab === "gig_work"
+          ? (() => {
+            const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+            const DEFAULT_GIG = [
+              { id: "spark", name: "Walmart Spark", emoji: "⚡", color: "#0071ce", enabled: true, schedule: "weekly", weekly_day: 0, custom_days: [0, 5, 6], reminder_time: "19:00", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+              { id: "doordash", name: "DoorDash", emoji: "🚗", color: "#ff3008", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0, 5, 6], reminder_time: "20:00", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+              { id: "instacart", name: "Instacart", emoji: "🛒", color: "#43b02a", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0, 6], reminder_time: "19:30", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+              { id: "uber_eats", name: "Uber Eats", emoji: "🍔", color: "#06c167", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0, 5, 6], reminder_time: "20:00", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+              { id: "uber", name: "Uber Rideshare", emoji: "🚘", color: "#374151", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0, 5, 6], reminder_time: "20:00", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+              { id: "lyft", name: "Lyft", emoji: "💗", color: "#ff00bf", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0, 5, 6], reminder_time: "20:00", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+              { id: "grubhub", name: "Grubhub", emoji: "🥡", color: "#f63440", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0, 5, 6], reminder_time: "20:00", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+              { id: "amazon_flex", name: "Amazon Flex", emoji: "📦", color: "#ff9900", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0, 3, 6], reminder_time: "19:00", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+              { id: "shipt", name: "Shipt", emoji: "🛍", color: "#00a86b", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0, 6], reminder_time: "19:30", track_miles: true, track_pay: true, track_tips: true, track_hours: true, track_trips: true },
+              { id: "stride", name: "Stride Mileage", emoji: "🛣", color: "#0ea5e9", enabled: false, schedule: "weekly", weekly_day: 0, custom_days: [0], reminder_time: "19:00", track_miles: true, track_pay: false, track_tips: false, track_hours: false, track_trips: false },
+            ];
+            let plats = DEFAULT_GIG;
+            try {
+              const p = JSON.parse(settings.gig_platforms_json || "[]");
+              if (Array.isArray(p) && p.length) plats = p;
+            } catch {}
+            const activePreset = settings.gig_active_preset || "spark_only";
+            const enabledCount = plats.filter((x) => x.enabled).length;
+            const PACKS = [
+              ["spark_only", "⚡ Spark Only"],
+              ["food_delivery", "🍔 Food Delivery"],
+              ["grocery_delivery", "🛒 Grocery Delivery"],
+              ["rideshare", "🚘 Rideshare"],
+              ["multi_app", "🚀 Full Multi-App"],
+              ["none", "Off / None"],
+            ];
+            return `
+        <div class="card mb-16" style="border-left:4px solid var(--green)">
+          <div class="card-header">
+            <div>
+              <div class="card-title">🚗 Gig Work Platforms &amp; Presets <span class="badge badge-green">${enabledCount} enabled</span></div>
+              <div class="card-subtitle">Walmart Spark is now a preset alongside DoorDash, Instacart, Uber, Lyft, Grubhub, Amazon Flex, Shipt, Stride &amp; custom platforms. Pick one or combine multiple — schedules sync automatically to Mobile &amp; Notifications.</div>
+            </div>
+          </div>
+          <div class="muted" style="font-size:11.5px;margin-bottom:6px;font-weight:700">1-Tap Preset Packs</div>
+          <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px">
+            ${PACKS.map(([pid, lbl]) => `<button type="button" class="btn ${activePreset === pid ? "btn-primary" : "btn-ghost"} btn-sm" data-gig-preset="${pid}">${lbl}</button>`).join("")}
+          </div>
+          <div id="gig-platforms-list" style="display:flex;flex-direction:column;gap:10px">
+            ${plats.map((p, idx) => {
+              const cDays = new Set((p.custom_days || []).map(Number));
+              return `
+              <div style="padding:11px 12px;border-radius:11px;background:var(--surface-2);border:1px solid ${p.enabled ? "var(--green)" : "var(--border-subtle)"}">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+                  <label class="checkbox-row" style="font-size:13.5px;font-weight:700;gap:8px">
+                    <input type="checkbox" data-gig-idx="${idx}" data-gig-field="enabled" ${p.enabled ? "checked" : ""} />
+                    <span>${esc(p.emoji || "🚗")} ${esc(p.name)}</span>
+                    ${p.is_custom ? `<span class="badge badge-blue" style="font-size:9.5px">Custom</span>` : ""}
+                  </label>
+                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                    <select data-gig-idx="${idx}" data-gig-field="schedule" style="font-size:12px;padding:4px 8px;border-radius:8px;background:var(--surface);border:1px solid var(--border-subtle);color:var(--text)">
+                      <option value="daily" ${p.schedule === "daily" ? "selected" : ""}>Log Every Day</option>
+                      <option value="weekly" ${p.schedule === "weekly" ? "selected" : ""}>Log Weekly (Pick Day)</option>
+                      <option value="custom_days" ${p.schedule === "custom_days" ? "selected" : ""}>Custom Days</option>
+                      <option value="off" ${p.schedule === "off" ? "selected" : ""}>No Reminder (Manual)</option>
+                    </select>
+                    ${p.schedule === "weekly" ? `
+                    <select data-gig-idx="${idx}" data-gig-field="weekly_day" style="font-size:12px;padding:4px 8px;border-radius:8px;background:var(--surface);border:1px solid var(--border-subtle);color:var(--text)">
+                      ${DAY_LABELS.map((dl, di) => `<option value="${di}" ${Number(p.weekly_day || 0) === di ? "selected" : ""}>Every ${dl}</option>`).join("")}
+                    </select>` : ""}
+                    <input type="time" data-gig-idx="${idx}" data-gig-field="reminder_time" value="${esc(p.reminder_time || "19:00")}" style="font-size:12px;padding:3px 7px;border-radius:8px;background:var(--surface);border:1px solid var(--border-subtle);color:var(--text)" />
+                    ${p.is_custom ? `<button type="button" class="btn btn-ghost btn-sm" data-gig-del="${idx}" style="color:var(--red)">✕</button>` : ""}
+                  </div>
+                </div>
+                ${p.schedule === "custom_days" ? `
+                <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px">
+                  ${DAY_LABELS.map((dl, di) => `<label class="checkbox-row" style="font-size:11.5px;padding:3px 8px;border-radius:999px;background:var(--surface);border:1px solid ${cDays.has(di) ? "var(--green)" : "var(--border-subtle)"}">
+                    <input type="checkbox" data-gig-idx="${idx}" data-gig-cday="${di}" ${cDays.has(di) ? "checked" : ""} /> ${dl}
+                  </label>`).join("")}
+                </div>` : ""}
+                ${p.enabled ? `
+                <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;color:var(--text-secondary)">
+                  <label class="checkbox-row"><input type="checkbox" data-gig-idx="${idx}" data-gig-field="track_miles" ${p.track_miles !== false ? "checked" : ""} /> Miles</label>
+                  <label class="checkbox-row"><input type="checkbox" data-gig-idx="${idx}" data-gig-field="track_pay" ${p.track_pay !== false ? "checked" : ""} /> Base Pay</label>
+                  <label class="checkbox-row"><input type="checkbox" data-gig-idx="${idx}" data-gig-field="track_tips" ${p.track_tips !== false ? "checked" : ""} /> Tips</label>
+                  <label class="checkbox-row"><input type="checkbox" data-gig-idx="${idx}" data-gig-field="track_hours" ${p.track_hours !== false ? "checked" : ""} /> Hours</label>
+                  <label class="checkbox-row"><input type="checkbox" data-gig-idx="${idx}" data-gig-field="track_trips" ${p.track_trips !== false ? "checked" : ""} /> Trips</label>
+                </div>` : ""}
+              </div>`;
+            }).join("")}
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-gig-log-now">+ Log Gig Entry Now</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-gig-save">Save Gig Settings</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">＋ Add Custom Gig Platform</div>
+              <div class="card-subtitle">Track any local courier, catering, tutoring, or mileage-based side hustle</div>
+            </div>
+          </div>
+          <form id="gig-add-custom-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+            <div class="form-field" style="width:58px"><label>Emoji</label><input class="input" name="emoji" value="🚚" style="text-align:center" /></div>
+            <div class="form-field" style="flex:1;min-width:170px"><label>Platform Name</label><input class="input" name="name" required placeholder="e.g. Roadie, GoPuff, Catering" /></div>
+            <div class="form-field" style="width:150px"><label>Log Schedule</label><select class="input" name="schedule"><option value="daily">Every Day</option><option value="weekly" selected>Every Sunday</option><option value="custom_days">Custom Days</option><option value="off">Manual Only</option></select></div>
+            <div class="form-field" style="width:110px"><label>Time</label><input class="input" type="time" name="reminder_time" value="19:00" /></div>
+            <button type="submit" class="btn btn-primary btn-sm" style="height:38px">+ Add Platform</button>
+          </form>
+        </div>
+            `;
+          })()
           : tab === "income"
           ? `
         <div class="card">

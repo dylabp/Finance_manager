@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "5.7.0"
+APP_VERSION = "5.8.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -125,12 +125,19 @@ DEFAULT_SETTINGS = {
     "notif_quiet_end": "07:30",
     "notif_check_interval_mins": "30",
     "notif_bills": "true",
+    "notif_bills_lead_days": "1",
     "notif_assignments": "true",
     "notif_reminders": "true",
     "notif_checkin": "true",
+    "notif_gig": "true",
+    "notif_workouts": "false",
+    "notif_routines": "true",
+    "notif_shopping": "false",
     "notif_spark_odo": "true",
     "notif_vehicles": "true",
     "notif_sent_keys": "{}",
+    "gig_active_preset": "spark_only",
+    "gig_platforms_json": "",
     "theme_custom_bg": "#0b0f14",
     "theme_custom_surface": "#141a22",
     "theme_custom_text": "#f3f6fa",
@@ -368,6 +375,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
 
             CREATE TABLE IF NOT EXISTS spark_entries (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                platform TEXT NOT NULL DEFAULT 'spark',
                 week_start TEXT NOT NULL,
                 week_end TEXT NOT NULL,
                 base_pay REAL NOT NULL DEFAULT 0,
@@ -1104,6 +1112,9 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         )
 
         # Safe migrations for existing databases
+        sp_cols = [r["name"] for r in conn.execute("PRAGMA table_info(spark_entries)").fetchall()]
+        if "platform" not in sp_cols:
+            conn.execute("ALTER TABLE spark_entries ADD COLUMN platform TEXT NOT NULL DEFAULT 'spark'")
         p_cols = [r["name"] for r in conn.execute("PRAGMA table_info(paystubs)").fetchall()]
         if "job_id" not in p_cols:
             conn.execute("ALTER TABLE paystubs ADD COLUMN job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL")

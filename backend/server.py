@@ -552,6 +552,17 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_spark_analytics(conn, yr))
                     return
 
+                if path == "/api/gig/presets":
+                    from .gig_platforms import GIG_PLATFORM_CATALOG, GIG_PRESET_PACKS, load_gig_platforms
+                    st = get_settings()
+                    self._send_json({
+                        "catalog": GIG_PLATFORM_CATALOG,
+                        "presets": GIG_PRESET_PACKS,
+                        "active_preset": st.get("gig_active_preset") or "spark_only",
+                        "platforms": load_gig_platforms(st),
+                    })
+                    return
+
                 if path == "/api/jobs":
                     yr = _to_int(qs.get("year"))
                     data = compute_paystub_analytics(conn, yr)
@@ -2856,6 +2867,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/spark":
                     ws = body.get("week_start") or dt.date.today().isoformat()
                     we = body.get("week_end") or ws
+                    from .gig_platforms import platform_name_map
+                    _pmap = platform_name_map(get_settings())
+                    platform = str(body.get("platform") or "spark").strip().lower()[:40] or "spark"
+                    platform_label = _pmap.get(platform) or str(body.get("platform_name") or ("Walmart Spark" if platform == "spark" else platform.replace("_", " ").title())).strip()
                     base = round(_to_float(body.get("base_pay")), 2)
                     tips = round(_to_float(body.get("tips")), 2)
                     inc = round(_to_float(body.get("incentives")), 2)
@@ -2876,22 +2891,22 @@ class PulseHandler(BaseHTTPRequestHandler):
                         cur_tx = conn.execute(
                             """INSERT INTO transactions (
                                 date, account_id, description, merchant, category, type, amount, source, notes, is_demo
-                            ) VALUES (?, ?, ?, 'Walmart Spark', 'Walmart Spark', 'income', ?, 'spark', ?, 0)""",
-                            (we, dep_acc, f"Walmart Spark Weekly Payout ({ws} to {we})", gross, f"{miles:.1f} mi • {hrs:.1f} hrs • Tips ${tips:.2f}"),
+                            ) VALUES (?, ?, ?, ?, ?, 'income', ?, ?, ?, 0)""",
+                            (we, dep_acc, f"{platform_label} Payout ({ws} to {we})", platform_label, platform_label, gross, platform, f"{miles:.1f} mi • {hrs:.1f} hrs • Tips ${tips:.2f}"),
                         )
                         tx_id = cur_tx.lastrowid
                         _adjust_account_balance(conn, dep_acc, "income", gross, +1)
 
                     cur = conn.execute(
                         """INSERT INTO spark_entries (
-                            week_start, week_end, base_pay, tips, incentives, mileage, hours_worked,
+                            platform, week_start, week_end, base_pay, tips, incentives, mileage, hours_worked,
                             trips_count, gas_expense, other_expenses, odometer_start, odometer_end,
                             deposit_account_id, synced_transaction_id, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
-                        (ws, we, base, tips, inc, miles, hrs, trips, gas, other, odo_s, odo_e, dep_acc, tx_id, (body.get("notes") or "").strip()),
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        (platform, ws, we, base, tips, inc, miles, hrs, trips, gas, other, odo_s, odo_e, dep_acc, tx_id, (body.get("notes") or "").strip()),
                     )
                     conn.commit()
-                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    self._send_json({"id": cur.lastrowid, "platform": platform, "ok": True}, 201)
                     return
 
                 if path == "/api/backup/restore":
