@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "6.13.0",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Release v6.13.0 — Unified Account Key Linking for Mail & Local Device Key Saving Without Sync",
+        "highlights": [
+            "Mail can now link directly to your Online Account key (cred_enc_mode='account_dek') on both Desktop and Mobile — unlocks automatically whenever signed in, with zero extra password required.",
+            "Every key-protected feature (Mail, Safe & Password Vault, Lockdown Ledger) now offers the choice between linking to your Online Account key or using a separate passphrase/PIN.",
+            "Added local non-extractable Web Crypto key saving ('Remember key on this computer / phone') for BOTH Mail and Safe & Password Vault — works completely offline even when NO sync account is connected, with explicit 'Forget saved key' controls.",
+            "Added tryAutoUnlockVault() and tryAutoUnlockMail() on Desktop boot/sync-unlock, tryAutoUnlockMobileMail() on Mobile (respecting manual Lock), and extended LifeLedgerDeviceKeys + Mobile PWAStore with vault_key and mail_keys.",
+            "Paired with Life_Ledger_Server v4.13.0 (bundles Mobile PWA v6.13.0).",
+        ],
+    },
+    {
         "version": "6.12.1",
         "date": "2026-12-23",
         "channel": "release",

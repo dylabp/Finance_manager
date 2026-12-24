@@ -10850,6 +10850,10 @@ window.PulseViews = (function () {
               <label>Confirm Passphrase / PIN</label>
               <input type="password" name="confirm" id="vault-setup-confirm" placeholder="Re-enter to confirm" autocomplete="new-password" ${hasAcctKey ? "" : "required"} minlength="4" />
             </div>
+            <label class="checkbox-row ${hasAcctKey ? "hidden" : ""}" id="vault-setup-remember-wrap" style="font-size:12px">
+              <input type="checkbox" name="remember_key" id="vault-setup-remember" />
+              <span>Remember key on this computer (non-extractable local key — works even without a sync account)</span>
+            </label>
             <div class="grid g-2">
               <div class="form-field">
                 <label>Auto-Lock After</label>
@@ -10894,12 +10898,19 @@ window.PulseViews = (function () {
               ${cfg.hint ? `<div class="muted" style="font-size:11px;margin-top:4px">Hint: ${esc(cfg.hint)}</div>` : ""}
             </div>
             <div id="vault-unlock-err" class="neg" style="font-size:12px;display:none"></div>
+            <label class="checkbox-row" style="font-size:12px">
+              <input type="checkbox" name="remember_key" id="vault-remember-cb" />
+              <span>Remember key on this computer (no passphrase next time; works even with no sync account)</span>
+            </label>
             <button type="submit" class="btn btn-primary" id="btn-vault-unlock" style="width:100%;justify-content:center">🔓 Unlock Vault</button>
           </form>
         `}
-        <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;font-size:11.5px">
+        <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px">
           <span class="muted">Zero-knowledge encrypted</span>
-          <button type="button" class="link-btn danger" data-action="vault-reset">Forgot secret / Reset Vault</button>
+          <span style="display:flex;gap:12px;align-items:center">
+            <button type="button" class="link-btn" id="btn-vault-forget-key">Forget saved key</button>
+            <button type="button" class="link-btn danger" data-action="vault-reset">Forgot secret / Reset Vault</button>
+          </span>
         </div>
       </div>
       ${renderVaultSecurityFooter(status, true)}

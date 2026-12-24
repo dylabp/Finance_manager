@@ -9522,16 +9522,73 @@
     return true;
   }
 
+  async function tryAutoUnlockVault(statusObj = null) {
+    const VC = window.PulseVaultCrypto;
+    const SC = window.PulseSyncCrypto;
+    const DK = window.LifeLedgerDeviceKeys;
+    if (!VC || !VC.isSupported() || VC.isUnlocked()) return false;
+    try {
+      const status = statusObj || await api("/api/vault/status");
+      if (!status || !status.initialized || !status.config) return false;
+      const cfg = status.config;
+      if (cfg.secret_kind === "account_dek") {
+        const handle = SC && SC.getRuntimeKey ? SC.getRuntimeKey() : null;
+        if (handle && handle.dek && VC.unlockWithAccountKey) {
+          await VC.unlockWithAccountKey(handle.dek, cfg);
+          return true;
+        }
+        return false;
+      }
+      if (DK && DK.getVaultKey && VC.restoreWithKey) {
+        const saved = await DK.getVaultKey();
+        if (saved && saved.key && (!saved.kdf_salt || !cfg.kdf_salt || saved.kdf_salt === cfg.kdf_salt)) {
+          await VC.restoreWithKey(saved.key, cfg);
+          return true;
+        }
+      }
+    } catch {}
+    return false;
+  }
+
+  async function tryAutoUnlockMail() {
+    const MC = window.PulseMailCrypto;
+    const SC = window.PulseSyncCrypto;
+    const DK = window.LifeLedgerDeviceKeys;
+    if (!MC) return false;
+    try {
+      const data = await api("/api/email/accounts");
+      const accs = (data && data.accounts) || [];
+      if (!accs.length) return false;
+      const acctHandle = SC && SC.getRuntimeKey ? SC.getRuntimeKey() : null;
+      const savedKeys = DK && DK.getMailKeys ? await DK.getMailKeys() : {};
+      const creds = [];
+      for (const a of accs) {
+        if (a.unlocked || !a.has_saved_creds) continue;
+        try {
+          if (a.cred_enc_mode === "account_dek" && acctHandle && acctHandle.dek && MC.decryptSecretWithAccountKey) {
+            const plain = await MC.decryptSecretWithAccountKey(a, acctHandle.dek);
+            creds.push({ account_id: a.id, password: plain });
+          } else if (a.cred_enc_mode === "passphrase" && a.cred_salt && savedKeys[a.cred_salt] && savedKeys[a.cred_salt].key && MC.decryptSecretWithKey) {
+            const plain = await MC.decryptSecretWithKey(a, savedKeys[a.cred_salt].key);
+            MC.setSessionSaltKey(a.cred_salt, savedKeys[a.cred_salt].key);
+            creds.push({ account_id: a.id, password: plain });
+          }
+        } catch {}
+      }
+      if (!creds.length) return false;
+      await api("/api/email/session/unlock", { method: "POST", body: JSON.stringify({ credentials: creds }) });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function loadVaultView(viewName, content) {
     const status = await api("/api/vault/status");
     state.vaultStatus = status;
     const VC = window.PulseVaultCrypto;
-    const SC = window.PulseSyncCrypto;
-    if (VC && VC.isSupported() && status.initialized && !VC.isUnlocked() && status.config && status.config.secret_kind === "account_dek") {
-      const handle = SC && SC.getRuntimeKey ? SC.getRuntimeKey() : null;
-      if (handle && handle.dek && VC.unlockWithAccountKey) {
-        try { await VC.unlockWithAccountKey(handle.dek, status.config); } catch {}
-      }
+    if (VC && VC.isSupported() && status.initialized && !VC.isUnlocked()) {
+      await tryAutoUnlockVault(status);
     }
     if (VC && VC.isSupported() && status.initialized && VC.isUnlocked()) {
       vaultTouchTimer();
@@ -9580,10 +9637,12 @@
           const useAcct = setupForm.querySelector('input[name="key_source"]:checked')?.value === "account_dek";
           const sw = document.getElementById("vault-setup-secret-wrap");
           const cw = document.getElementById("vault-setup-confirm-wrap");
+          const rw = document.getElementById("vault-setup-remember-wrap");
           const si = document.getElementById("vault-setup-secret");
           const ci = document.getElementById("vault-setup-confirm");
           if (sw) sw.classList.toggle("hidden", useAcct);
           if (cw) cw.classList.toggle("hidden", useAcct);
+          if (rw) rw.classList.toggle("hidden", useAcct);
           if (si) si.required = !useAcct;
           if (ci) ci.required = !useAcct;
         };
@@ -9618,6 +9677,15 @@
             });
           }
           await api("/api/vault/setup", { method: "POST", body: JSON.stringify(cfg) });
+          if (!useAcct && window.LifeLedgerDeviceKeys) {
+            const remCb = document.getElementById("vault-setup-remember");
+            const kh = window.PulseVaultCrypto.getKeyHandle && window.PulseVaultCrypto.getKeyHandle();
+            if (remCb && remCb.checked && kh && kh.key) {
+              await window.LifeLedgerDeviceKeys.setVaultKey(kh.key, cfg.kdf_salt, cfg.secret_kind);
+            } else {
+              await window.LifeLedgerDeviceKeys.clearVaultKey();
+            }
+          }
           toast(useAcct ? "Vault linked to your Online Account key & unlocked! 🔗" : "Encrypted vault created & unlocked!");
           renderCurrentView();
         } catch (err) {
@@ -9641,7 +9709,17 @@
         if (errEl) errEl.style.display = "none";
         if (btn) { btn.disabled = true; btn.textContent = "Decrypting..."; }
         try {
-          await window.PulseVaultCrypto.unlock(f.secret, state.vaultStatus && state.vaultStatus.config);
+          const vCfg = state.vaultStatus && state.vaultStatus.config;
+          await window.PulseVaultCrypto.unlock(f.secret, vCfg);
+          if (window.LifeLedgerDeviceKeys) {
+            const remCb = document.getElementById("vault-remember-cb");
+            const kh = window.PulseVaultCrypto.getKeyHandle && window.PulseVaultCrypto.getKeyHandle();
+            if (remCb && remCb.checked && kh && kh.key) {
+              await window.LifeLedgerDeviceKeys.setVaultKey(kh.key, vCfg && vCfg.kdf_salt, vCfg && vCfg.secret_kind);
+            } else {
+              await window.LifeLedgerDeviceKeys.clearVaultKey();
+            }
+          }
           vaultTouchTimer();
           toast("Vault unlocked!");
           renderCurrentView();
@@ -9649,6 +9727,13 @@
           if (errEl) { errEl.textContent = err.message; errEl.style.display = "block"; }
           if (btn) { btn.disabled = false; btn.textContent = "🔓 Unlock Vault"; }
         }
+      };
+    }
+    const forgetVaultKeyBtn = document.getElementById("btn-vault-forget-key");
+    if (forgetVaultKeyBtn) {
+      forgetVaultKeyBtn.onclick = async () => {
+        if (window.LifeLedgerDeviceKeys && window.LifeLedgerDeviceKeys.clearVaultKey) await window.LifeLedgerDeviceKeys.clearVaultKey();
+        toast("Cleared saved local Vault key from this computer.");
       };
     }
 
@@ -10294,6 +10379,7 @@
       if (f.confirm !== "DELETE_VAULT") { toast("Please type DELETE_VAULT exactly.", true); return; }
       try {
         await api("/api/vault/reset", { method: "POST", body: JSON.stringify({ confirm: "DELETE_VAULT" }) });
+        if (window.LifeLedgerDeviceKeys && window.LifeLedgerDeviceKeys.clearVaultKey) await window.LifeLedgerDeviceKeys.clearVaultKey();
         vaultLockNow(true);
         closeModal();
         toast("Vault wiped cleanly.");
@@ -14587,6 +14673,8 @@
           await window.PulseSyncCrypto.unlockWithPassphrase(f.passphrase, state.sync.keystore, uid);
         }
         await tryAutoUnlockLockdown();
+        await tryAutoUnlockVault();
+        await tryAutoUnlockMail();
         if (e.target.remember_key && e.target.remember_key.checked && window.LifeLedgerDeviceKeys) {
           await window.LifeLedgerDeviceKeys.setSyncKey(window.PulseSyncCrypto.getRuntimeKey());
           try { localStorage.setItem("ll_desk_stay_asked", "1"); } catch {}
@@ -14739,7 +14827,9 @@
               if (state.sync.keystoreExists && state.sync.keystore) {
                 await window.PulseSyncCrypto.unlockWithVaultKey(derived.vault_key, state.sync.keystore, userInfo.user_id);
                 await tryAutoUnlockLockdown();
-                toast("Vault unlocked automatically (Single-Password Mode)!");
+                await tryAutoUnlockVault();
+                await tryAutoUnlockMail();
+                toast("Vault & linked features unlocked automatically (Single-Password Mode)!");
               } else {
                 const created = await window.PulseSyncCrypto.createKeystoreWithVaultKey(
                   derived.vault_key,
@@ -14826,6 +14916,8 @@
             await window.PulseSyncCrypto.unlockWithPassphrase(f.passphrase, state.sync.keystore, uid);
           }
           await tryAutoUnlockLockdown();
+          await tryAutoUnlockVault();
+          await tryAutoUnlockMail();
           if (e.target.remember_key && e.target.remember_key.checked && window.LifeLedgerDeviceKeys) {
             await window.LifeLedgerDeviceKeys.setSyncKey(window.PulseSyncCrypto.getRuntimeKey());
             try { localStorage.setItem("ll_desk_stay_asked", "1"); } catch {}
@@ -16001,14 +16093,66 @@
       toast("No encrypted credentials saved. Click Accounts → Unlock for session-only accounts.", true);
       return;
     }
+    // Auto-decrypt any Online-Account-linked or locally remembered mail accounts first!
+    const acctHandle = window.PulseSyncCrypto && window.PulseSyncCrypto.getRuntimeKey ? window.PulseSyncCrypto.getRuntimeKey() : null;
+    const savedKeys = window.LifeLedgerDeviceKeys && window.LifeLedgerDeviceKeys.getMailKeys ? await window.LifeLedgerDeviceKeys.getMailKeys() : {};
+    const autoCreds = [];
+    const remainingAccs = [];
+    for (const a of savedAccs) {
+      let ok = false;
+      try {
+        if (a.cred_enc_mode === "account_dek" && acctHandle && acctHandle.dek && window.PulseMailCrypto.decryptSecretWithAccountKey) {
+          const plain = await window.PulseMailCrypto.decryptSecretWithAccountKey(a, acctHandle.dek);
+          autoCreds.push({ account_id: a.id, password: plain });
+          ok = true;
+        } else if (a.cred_enc_mode === "passphrase" && a.cred_salt && savedKeys[a.cred_salt] && savedKeys[a.cred_salt].key && window.PulseMailCrypto.decryptSecretWithKey) {
+          const plain = await window.PulseMailCrypto.decryptSecretWithKey(a, savedKeys[a.cred_salt].key);
+          window.PulseMailCrypto.setSessionSaltKey(a.cred_salt, savedKeys[a.cred_salt].key);
+          autoCreds.push({ account_id: a.id, password: plain });
+          ok = true;
+        }
+      } catch {}
+      if (!ok) remainingAccs.push(a);
+    }
+    if (autoCreds.length) {
+      await api("/api/email/session/unlock", { method: "POST", body: JSON.stringify({ credentials: autoCreds }) });
+      if (!remainingAccs.length) {
+        toast(`Unlocked ${autoCreds.length} mail account(s) automatically! ✓`);
+        await loadAndRenderEmail({ force: true });
+        return;
+      }
+    }
+    const needAcct = remainingAccs.filter((a) => a.cred_enc_mode === "account_dek");
+    const needPass = remainingAccs.filter((a) => a.cred_enc_mode !== "account_dek");
+    if (!needPass.length && needAcct.length) {
+      const html = `<div style="display:flex;flex-direction:column;gap:12px">
+        <div class="vault-security-banner secure" style="margin:0"><span>🔗</span><div><strong>${needAcct.length} Mail Account(s) Linked to Your Online Account.</strong> Unlock your Online Account to decrypt &amp; open Mail with zero extra password.</div></div>
+        <div class="modal-actions"><button type="button" class="btn btn-ghost" id="btn-mu-acct-cancel">Cancel</button><button type="button" class="btn btn-primary" id="btn-mu-acct-go">Unlock Online Account →</button></div>
+      </div>`;
+      openModal("Unlock Linked Mail", html, false, { skipAutoMode: true });
+      document.getElementById("btn-mu-acct-cancel").onclick = closeModal;
+      document.getElementById("btn-mu-acct-go").onclick = () => {
+        closeModal();
+        if (state.sync && state.sync.config && state.sync.config.has_token) {
+          openQuickUnlockSyncModal(async () => { await tryAutoUnlockMail(); await loadAndRenderEmail({ force: true }); });
+        } else {
+          state.view = "settings"; state.settingsTab = "online_account"; renderCurrentView();
+        }
+      };
+      return;
+    }
     const html = `<form id="mail-unlock-all-form" class="form-grid">
       <div class="form-field full muted" style="font-size:12.5px">
-        Enter your <strong>Mail Master Passphrase</strong> to decrypt ${savedAccs.length} saved account password(s) right inside your browser (<code>AES-256-GCM</code>). Decrypted secrets live strictly in volatile RAM until Lock or exit.
+        Enter your <strong>Mail Master Passphrase</strong> to decrypt ${needPass.length} saved account password(s) right inside your browser (<code>AES-256-GCM</code>). Decrypted secrets live strictly in volatile RAM until Lock or exit.
       </div>
       <div class="form-field full">
         <label>Mail Master Passphrase</label>
         <input type="password" name="passphrase" placeholder="Master passphrase" required autocomplete="off" />
       </div>
+      <label class="checkbox-row full" style="font-size:12px">
+        <input type="checkbox" name="remember_mail_key" id="mail-unlock-remember" />
+        <span>Remember key on this computer (non-extractable local key — works even without a sync account)</span>
+      </label>
       <div id="mail-unlock-err" class="neg full" style="font-size:12px"></div>
       <div class="modal-actions full">
         <button type="button" class="btn btn-ghost" id="btn-mua-cancel">Cancel</button>
@@ -16025,13 +16169,19 @@
       goBtn.disabled = true;
       goBtn.textContent = "Decrypting…";
       const pass = e.target.passphrase.value;
+      const remember = Boolean(e.target.remember_mail_key && e.target.remember_mail_key.checked);
       try {
         const creds = [];
         let failCount = 0;
-        for (const a of savedAccs) {
+        for (const a of needPass) {
           try {
             const plain = await window.PulseMailCrypto.decryptSecret(a, pass);
             creds.push({ account_id: a.id, password: plain });
+            if (remember && window.LifeLedgerDeviceKeys && window.PulseMailCrypto.deriveMailKey && a.cred_salt) {
+              const mk = await window.PulseMailCrypto.deriveMailKey(pass, a.cred_salt, a.cred_iters);
+              await window.LifeLedgerDeviceKeys.setMailKey(a.cred_salt, mk, a.cred_iters);
+              window.PulseMailCrypto.setSessionSaltKey(a.cred_salt, mk);
+            }
           } catch { failCount++; }
         }
         if (!creds.length) {
@@ -16069,7 +16219,7 @@
                 <span class="mail-acc-dot" style="background:${V.esc(a.color_hex || "#3b82f6")}"></span>
                 <div style="min-width:0">
                   <div class="list-title">${V.esc(a.label)} ${a.is_default ? `<span class="badge badge-green" style="font-size:9px">Default</span>` : ""} ${a.unlocked ? `<span class="badge badge-blue" style="font-size:9px">Unlocked</span>` : `<span class="badge badge-neutral" style="font-size:9px">Locked</span>`}</div>
-                  <div class="list-sub">${V.esc(a.email_address)} • ${V.esc(a.imap_host)}:${a.imap_port} • ${a.has_saved_creds ? "Encrypted cred" : "Session-only"}</div>
+                  <div class="list-sub">${V.esc(a.email_address)} • ${V.esc(a.imap_host)}:${a.imap_port} • ${a.cred_enc_mode === "account_dek" ? "🔗 Linked to Online Account" : a.has_saved_creds ? "Encrypted cred" : "Session-only"}</div>
                 </div>
               </div>
               <div style="display:flex;gap:5px;flex-wrap:wrap">
@@ -16096,6 +16246,7 @@
           <div class="form-field full" style="flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-ma-clear-ram">🧹 Clear RAM Cache</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-ma-forget-keys">Forget Saved Keys</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-ma-lock-all">🔒 Lock All</button>
             </div>
             <button type="submit" class="btn btn-primary btn-sm">Save Preferences</button>
@@ -16138,6 +16289,13 @@
       await refreshEmailStatus();
       repaintEmail();
     };
+    const forgetMailBtn = document.getElementById("btn-ma-forget-keys");
+    if (forgetMailBtn) {
+      forgetMailBtn.onclick = async () => {
+        if (window.LifeLedgerDeviceKeys && window.LifeLedgerDeviceKeys.clearMailKeys) await window.LifeLedgerDeviceKeys.clearMailKeys();
+        toast("Cleared saved local Mail keys from this computer.");
+      };
+    }
     document.getElementById("btn-ma-lock-all").onclick = async () => {
       await api("/api/email/session/lock", { method: "POST", body: "{}" });
       window.PulseMailCrypto.lock();
@@ -16240,6 +16398,9 @@
       color_hex: "#0ea5e9", is_default: state.email.accounts.length === 0 ? 1 : 0, is_enabled: 1,
       cred_enc_mode: "passphrase",
     };
+    const acctHandle = window.PulseSyncCrypto && window.PulseSyncCrypto.getRuntimeKey ? window.PulseSyncCrypto.getRuntimeKey() : null;
+    const hasAcctKey = Boolean(acctHandle && acctHandle.dek);
+    const defaultEncMode = a.cred_enc_mode === "none" ? "none" : (a.cred_enc_mode === "account_dek" || (hasAcctKey && !existing)) ? "account_dek" : "passphrase";
     const isCryptoUnlocked = window.PulseMailCrypto && window.PulseMailCrypto.isUnlocked();
     const curPresetNote = (presets[a.provider] && presets[a.provider].note) || "";
     const html = `<form id="mail-acc-form" class="form-grid">
@@ -16293,11 +16454,15 @@
         </div>
         <input type="password" name="password" id="ma-password" placeholder="${existing ? "Unchanged" : "Paste App Password"}" autocomplete="off" ${existing ? "" : "required"} />
       </div>
-      <div class="form-field full" style="gap:8px">
-        <label class="checkbox-row" style="font-size:12px"><input type="checkbox" name="save_encrypted" id="ma-save-enc" ${a.cred_enc_mode === "none" ? "" : "checked"} /> Encrypt &amp; save password in <code>email_accounts</code> (AES-256-GCM; syncs double-encrypted via Cloud Sync)</label>
-        <div id="ma-master-wrap" class="${isCryptoUnlocked || a.cred_enc_mode === "none" ? "hidden" : ""}" style="display:flex;flex-direction:column;gap:5px">
-          <label style="font-size:11.5px">Mail Master Passphrase (min 4 chars — encrypts saved mail passwords client-side)</label>
-          <input type="password" name="master_passphrase" id="ma-master-pass" placeholder="Set or enter your Mail Master Passphrase" autocomplete="off" style="width:100%" />
+      <div class="form-field full" style="gap:8px;background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px">
+        <div style="font-size:12px;font-weight:700">How should this mail App Password be protected?</div>
+        ${hasAcctKey ? `<label class="checkbox-row" style="font-size:12px"><input type="radio" name="cred_mode_choice" value="account_dek" ${defaultEncMode === "account_dek" ? "checked" : ""} /> <span><strong>🔗 Link to Online Account Key</strong> — unlocks automatically when signed in (no extra password)</span></label>` : ""}
+        <label class="checkbox-row" style="font-size:12px"><input type="radio" name="cred_mode_choice" value="passphrase" ${defaultEncMode === "passphrase" ? "checked" : ""} /> <span><strong>🔑 Separate Mail Master Passphrase</strong> — encrypted in <code>email_accounts</code> (AES-256-GCM)</span></label>
+        <label class="checkbox-row" style="font-size:12px"><input type="radio" name="cred_mode_choice" value="none" ${defaultEncMode === "none" ? "checked" : ""} /> <span>Session-only (RAM only — do not save password)</span></label>
+        <div id="ma-master-wrap" class="${defaultEncMode !== "passphrase" ? "hidden" : ""}" style="display:flex;flex-direction:column;gap:6px;margin-top:4px">
+          ${!isCryptoUnlocked ? `<label style="font-size:11.5px">Mail Master Passphrase (min 4 chars — encrypts saved mail passwords client-side)</label>
+          <input type="password" name="master_passphrase" id="ma-master-pass" placeholder="Set or enter your Mail Master Passphrase" autocomplete="off" style="width:100%" />` : `<div class="muted" style="font-size:11.5px">✓ Mail Master Passphrase is unlocked in RAM.</div>`}
+          <label class="checkbox-row" style="font-size:11.5px"><input type="checkbox" name="remember_mail_key" id="ma-remember-key" /> <span>Remember key on this computer (non-extractable local key — works even without a sync account)</span></label>
         </div>
       </div>
       <div class="form-field full">
@@ -16331,11 +16496,14 @@
       document.getElementById("ma-smtp-port").value = p.smtp_port || 465;
       document.getElementById("ma-smtp-tls").value = p.smtp_tls || "ssl";
     };
-    const saveEncCb = document.getElementById("ma-save-enc");
     const masterWrap = document.getElementById("ma-master-wrap");
-    saveEncCb.onchange = () => {
-      masterWrap.classList.toggle("hidden", !saveEncCb.checked || (window.PulseMailCrypto && window.PulseMailCrypto.isUnlocked()));
-    };
+    const mailAccFormEl = document.getElementById("mail-acc-form");
+    mailAccFormEl.querySelectorAll('input[name="cred_mode_choice"]').forEach((r) => {
+      r.onchange = () => {
+        const picked = mailAccFormEl.querySelector('input[name="cred_mode_choice"]:checked')?.value || "passphrase";
+        masterWrap.classList.toggle("hidden", picked !== "passphrase");
+      };
+    });
     document.getElementById("btn-ma-cancel").onclick = closeModal;
     const appPwHelpBtn = document.getElementById("ma-app-pw-help");
     if (appPwHelpBtn) appPwHelpBtn.onclick = () => openEmailAppPasswordGuideModal();
@@ -16358,7 +16526,9 @@
       e.preventDefault();
       const obj = formToObj(e.target);
       const pw = obj.password || "";
-      const wantEnc = saveEncCb.checked;
+      const pickedMode = e.target.querySelector('input[name="cred_mode_choice"]:checked')?.value || "passphrase";
+      const wantEnc = pickedMode !== "none";
+      const rememberMail = Boolean(e.target.remember_mail_key && e.target.remember_mail_key.checked);
       const payload = {
         label: obj.label,
         email_address: obj.email_address,
@@ -16379,13 +16549,23 @@
       try {
         if (pw) {
           payload.session_password = pw;
-          if (wantEnc) {
+          if (pickedMode === "account_dek") {
+            const ah = window.PulseSyncCrypto && window.PulseSyncCrypto.getRuntimeKey ? window.PulseSyncCrypto.getRuntimeKey() : null;
+            if (!ah || !ah.dek) throw new Error("Unlock your Online Account first to link this mail account.");
+            const enc = await window.PulseMailCrypto.encryptSecretWithAccountKey(pw, ah.dek, ah.user_id);
+            Object.assign(payload, enc, { update_creds: true });
+          } else if (pickedMode === "passphrase") {
             const mp = (obj.master_passphrase || "").trim();
             if (!window.PulseMailCrypto.isUnlocked()) {
-              if (mp.length < 4) throw new Error("Enter a Mail Master Passphrase (min 4 chars) to encrypt this password, or uncheck Encrypt & save.");
+              if (mp.length < 4) throw new Error("Enter a Mail Master Passphrase (min 4 chars) to encrypt this password, or choose Link / Session-only.");
               window.PulseMailCrypto.setSessionPassphrase(mp);
             }
             const enc = await window.PulseMailCrypto.encryptSecret(pw, mp || undefined);
+            if (rememberMail && mp && window.LifeLedgerDeviceKeys && window.PulseMailCrypto.deriveMailKey) {
+              const mk = await window.PulseMailCrypto.deriveMailKey(mp, enc.cred_salt, enc.cred_iters);
+              await window.LifeLedgerDeviceKeys.setMailKey(enc.cred_salt, mk, enc.cred_iters);
+              window.PulseMailCrypto.setSessionSaltKey(enc.cred_salt, mk);
+            }
             Object.assign(payload, enc, { update_creds: true });
           } else {
             payload.cred_enc_mode = "none";
@@ -18539,6 +18719,8 @@
     await loadMeta();
     await tryRestoreDesktopSyncKey();
     await tryAutoUnlockLockdown();
+    await tryAutoUnlockVault();
+    await tryAutoUnlockMail();
     updatePersonalHubSidebar();
     api("/api/sync/config").then((cfg) => { state.sync.config = cfg; updateSidebarSyncBtn(); }).catch(() => {});
     scheduleEmailPoll();

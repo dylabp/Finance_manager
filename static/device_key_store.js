@@ -90,9 +90,29 @@
     }),
     clearLockdownKey: () => kvDel("lockdown_key"),
 
+    getVaultKey: () => kvGet("vault_key"),
+    setVaultKey: (cryptoKey, kdfSalt, secretKind) => kvSet("vault_key", {
+      key: cryptoKey, // Non-extractable CryptoKey
+      kdf_salt: String(kdfSalt || ""),
+      secret_kind: String(secretKind || "passphrase"),
+      saved_at: new Date().toISOString(),
+    }),
+    clearVaultKey: () => kvDel("vault_key"),
+
+    getMailKeys: async () => (await kvGet("mail_keys")) || {},
+    setMailKey: async (saltB64, cryptoKey, iters) => {
+      if (!saltB64 || !cryptoKey) return false;
+      const cur = (await kvGet("mail_keys")) || {};
+      cur[String(saltB64)] = { key: cryptoKey, iters: Number(iters || 310000), saved_at: new Date().toISOString() };
+      return kvSet("mail_keys", cur);
+    },
+    clearMailKeys: () => kvDel("mail_keys"),
+
     clearAll: async () => {
       await kvDel("sync_device_key");
       await kvDel("lockdown_key");
+      await kvDel("vault_key");
+      await kvDel("mail_keys");
       return true;
     },
   };
