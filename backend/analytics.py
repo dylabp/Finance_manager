@@ -813,7 +813,7 @@ def compute_tax_summary(conn: sqlite3.Connection, tax_year: int | None = None, s
     year_end = f"{year}-12-31"
     deductible_tx_rows = conn.execute(
         "SELECT COALESCE(SUM(amount), 0) AS total, category FROM transactions "
-        "WHERE is_tax_deductible = 1 AND type IN ('expense', 'payment') AND date BETWEEN ? AND ? "
+        "WHERE is_tax_deductible = 1 AND COALESCE(is_transfer, 0) = 0 AND type IN ('expense', 'payment') AND date BETWEEN ? AND ? "
         "GROUP BY category ORDER BY total DESC",
         (year_start, year_end),
     ).fetchall()
@@ -823,7 +823,7 @@ def compute_tax_summary(conn: sqlite3.Connection, tax_year: int | None = None, s
 
     other_income_row = conn.execute(
         "SELECT COALESCE(SUM(amount), 0) FROM transactions "
-        "WHERE type IN ('income', 'deposit') AND source NOT IN ('spark', 'paystub') AND date BETWEEN ? AND ?",
+        "WHERE COALESCE(is_transfer, 0) = 0 AND type IN ('income', 'deposit') AND source NOT IN ('spark', 'paystub') AND date BETWEEN ? AND ?",
         (year_start, year_end),
     ).fetchone()
     other_income = _safe_float(other_income_row[0] if other_income_row else 0.0)
@@ -1175,7 +1175,7 @@ def compute_personalized_insights(conn: sqlite3.Connection, settings: dict[str, 
     # 4. Week-over-week spending check
     def _spend_between(d1: dt.date, d2: dt.date) -> float:
         r = conn.execute(
-            "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE type IN ('expense','payment') AND date BETWEEN ? AND ?",
+            "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE COALESCE(is_transfer, 0) = 0 AND type IN ('expense','payment') AND date BETWEEN ? AND ?",
             (d1.isoformat(), d2.isoformat()),
         ).fetchone()
         return _safe_float(r[0] if r else 0.0)
@@ -1219,13 +1219,13 @@ def compute_dashboard(conn: sqlite3.Connection, range_key: str = "3M") -> dict[s
         we = ws + dt.timedelta(days=6)
         inc = _safe_float(
             conn.execute(
-                "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE type IN ('income','deposit','refund') AND date BETWEEN ? AND ?",
+                "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE COALESCE(is_transfer, 0) = 0 AND type IN ('income','deposit','refund') AND date BETWEEN ? AND ?",
                 (ws.isoformat(), we.isoformat()),
             ).fetchone()[0]
         )
         spd = _safe_float(
             conn.execute(
-                "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE type IN ('expense','payment') AND date BETWEEN ? AND ?",
+                "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE COALESCE(is_transfer, 0) = 0 AND type IN ('expense','payment') AND date BETWEEN ? AND ?",
                 (ws.isoformat(), we.isoformat()),
             ).fetchone()[0]
         )
@@ -1254,7 +1254,7 @@ def compute_dashboard(conn: sqlite3.Connection, range_key: str = "3M") -> dict[s
     # Current week spending by category + budget progress
     cat_spend = conn.execute(
         "SELECT category, SUM(amount) AS total FROM transactions "
-        "WHERE type IN ('expense','payment') AND date BETWEEN ? AND ? "
+        "WHERE COALESCE(is_transfer, 0) = 0 AND type IN ('expense','payment') AND date BETWEEN ? AND ? "
         "GROUP BY category ORDER BY total DESC",
         (this_monday.isoformat(), this_sunday.isoformat()),
     ).fetchall()
@@ -1404,7 +1404,9 @@ def compute_metrics(conn: sqlite3.Connection, range_key: str = "3M") -> dict[str
         key = _monday_of(d).isoformat() if use_weekly else d.strftime("%Y-%m-01")
         amt = _safe_float(t["amount"])
         tp = t["type"]
-        if tp in INCOME_TYPES:
+        if t.get("is_transfer"):
+            buckets[key]["transfers"] += amt
+        elif tp in INCOME_TYPES:
             buckets[key]["income"] += amt
             total_income += amt
             income_sources[t["category"] or "Other Income"] += amt
@@ -4508,8 +4510,8 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
             (today_s,),
         ).fetchall()
     ]
-    tx_in = sum(_safe_float(t["amount"]) for t in tx_today if t["type"] in INCOME_TYPES)
-    tx_out = sum(_safe_float(t["amount"]) for t in tx_today if t["type"] in SPENDING_TYPES)
+    tx_in = sum(_safe_float(t["amount"]) for t in tx_today if not t.get("is_transfer") and t["type"] in INCOME_TYPES)
+    tx_out = sum(_safe_float(t["amount"]) for t in tx_today if not t.get("is_transfer") and t["type"] in SPENDING_TYPES)
 
     # Today's workouts, runs, wellness
     workouts_today = [dict(r) for r in conn.execute("SELECT * FROM wellness_workouts WHERE date = ? ORDER BY id DESC", (today_s,)).fetchall()] if "wellness" not in disabled else []
@@ -4680,8 +4682,8 @@ def compute_analyst_report(conn: sqlite3.Connection, range_key: str = "3M") -> d
             (start_s, today.isoformat()),
         ).fetchall()
     ]
-    spend_txs = [t for t in txs if t["type"] in SPENDING_TYPES and _safe_float(t["amount"]) > 0]
-    inc_txs = [t for t in txs if t["type"] in INCOME_TYPES and _safe_float(t["amount"]) > 0]
+    spend_txs = [t for t in txs if not t.get("is_transfer") and t["type"] in SPENDING_TYPES and _safe_float(t["amount"]) > 0]
+    inc_txs = [t for t in txs if not t.get("is_transfer") and t["type"] in INCOME_TYPES and _safe_float(t["amount"]) > 0]
 
     spend_vals = sorted(_safe_float(t["amount"]) for t in spend_txs)
     total_spend = sum(spend_vals)
@@ -4749,8 +4751,8 @@ def compute_analyst_report(conn: sqlite3.Connection, range_key: str = "3M") -> d
     for i in range(5, -1, -1):
         ms = _add_months(dt.date(today.year, today.month, 1), -i)
         me = _add_months(ms, 1) - dt.timedelta(days=1)
-        m_inc = sum(_safe_float(r["amount"]) for r in conn.execute("SELECT type, amount FROM transactions WHERE date BETWEEN ? AND ?", (ms.isoformat(), me.isoformat())).fetchall() if r["type"] in INCOME_TYPES)
-        m_spd = sum(_safe_float(r["amount"]) for r in conn.execute("SELECT type, amount FROM transactions WHERE date BETWEEN ? AND ?", (ms.isoformat(), me.isoformat())).fetchall() if r["type"] in SPENDING_TYPES)
+        m_inc = sum(_safe_float(r["amount"]) for r in conn.execute("SELECT type, amount FROM transactions WHERE COALESCE(is_transfer, 0) = 0 AND date BETWEEN ? AND ?", (ms.isoformat(), me.isoformat())).fetchall() if r["type"] in INCOME_TYPES)
+        m_spd = sum(_safe_float(r["amount"]) for r in conn.execute("SELECT type, amount FROM transactions WHERE COALESCE(is_transfer, 0) = 0 AND date BETWEEN ? AND ?", (ms.isoformat(), me.isoformat())).fetchall() if r["type"] in SPENDING_TYPES)
         m_net = m_inc - m_spd
         sr = round((m_net / m_inc) * 100.0, 1) if m_inc > 0 else 0.0
         mo_incomes.append(m_inc)

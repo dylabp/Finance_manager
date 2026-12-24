@@ -2,6 +2,21 @@
 
 CHANGELOG = [
     {
+        "version": "5.0.0-alpha.1",
+        "date": "2026-12-23",
+        "channel": "alpha",
+        "title": "Alpha v5.0.0-alpha.1 — Teller.io Automatic Bank Sync & Transfer Matching (Phase 1)",
+        "highlights": [
+            "Added Settings → Bank Sync (Teller.io) with two local-only connection modes (stored in data/teller_local.json, chmod 0600, never synced or backed up): Mode A — Strict E2EE / Direct mTLS (default, zero-knowledge) and Mode B — Easy Setup / Stateless Proxy (optional zero-storage proxy via Life_Ledger_Server).",
+            "Added local-only SQLite tables (teller_enrollments, teller_accounts — strictly excluded from BACKUP_TABLES & E2EE sync) plus Schema v26 additions on transactions (external_id with unique per-account index, is_transfer, linked_transaction_id) that sync cleanly to Mobile PWA.",
+            "Implemented multi-institution Teller Connect JS widget linking (plus Paste Token fallback), per-account sync_enabled toggle, local account mapping / + Create Local Account, disconnect enrollment, and 2FA/needs_relink error feedback.",
+            "Added dynamic background sync scheduler (Manual Only / 1h / 4h / 6h default / 12h / 24h) + Sync on App Launch + Sync Now, with (local_account_id, external_id) deduplication, in-place pending → posted updates, merchant-rule reuse, and automatic E2EE sync push signaling.",
+            "Implemented Cross-Account Transfer & Credit Card Payment Matcher running automatically after every Teller sync & CSV/OFX/JSON import (±4 day window, opposite economic sign, keyword tie-breaking, leaves ambiguous pairs unlinked).",
+            "Excluded is_transfer = 1 rows from spending, income, cash-flow, tax, and budget totals while keeping them visible in ledgers and account balances, with Transfer/Pending badges and one-click manual Link / Unlink actions.",
+            "Paired with Life_Ledger_Server v3.0.0-alpha.1 (optional stateless /api/teller-proxy/* endpoint).",
+        ],
+    },
+    {
         "version": "4.13.0",
         "date": "2026-12-23",
         "channel": "release",

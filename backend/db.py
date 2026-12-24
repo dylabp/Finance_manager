@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "4.13.0"
+APP_VERSION = "5.0.0-alpha.1"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1534,6 +1534,51 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_mail_cache_acc_folder ON mail_cache(account_id, folder, date_iso DESC)")
 
+        # Local-only Teller.io bank sync tables (EXCLUDED from BACKUP_TABLES & E2EE sync!)
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS teller_enrollments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                institution_name TEXT NOT NULL DEFAULT 'Connected Bank',
+                access_token TEXT NOT NULL,
+                enrollment_id TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                last_error TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS teller_accounts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                enrollment_id INTEGER NOT NULL,
+                teller_account_id TEXT NOT NULL UNIQUE,
+                local_account_id INTEGER,
+                name TEXT NOT NULL,
+                type TEXT DEFAULT '',
+                subtype TEXT DEFAULT '',
+                last_four TEXT DEFAULT '',
+                sync_enabled INTEGER NOT NULL DEFAULT 1,
+                last_synced_at TEXT DEFAULT '',
+                FOREIGN KEY (enrollment_id) REFERENCES teller_enrollments(id) ON DELETE CASCADE,
+                FOREIGN KEY (local_account_id) REFERENCES accounts(id) ON DELETE SET NULL
+            )"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_teller_accounts_enr ON teller_accounts(enrollment_id)")
+
+        # Idempotent Schema v26 additions on transactions (syncs cleanly via E2EE)
+        tx_cols = {r["name"] for r in conn.execute("PRAGMA table_info(transactions)").fetchall()}
+        if "external_id" not in tx_cols:
+            conn.execute("ALTER TABLE transactions ADD COLUMN external_id TEXT")
+        if "is_transfer" not in tx_cols:
+            conn.execute("ALTER TABLE transactions ADD COLUMN is_transfer INTEGER NOT NULL DEFAULT 0")
+        if "linked_transaction_id" not in tx_cols:
+            conn.execute("ALTER TABLE transactions ADD COLUMN linked_transaction_id INTEGER")
+        conn.execute(
+            """CREATE UNIQUE INDEX IF NOT EXISTS idx_tx_acct_ext
+               ON transactions(account_id, external_id)
+               WHERE external_id IS NOT NULL AND external_id != ''"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_is_transfer ON transactions(is_transfer)")
+
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute(
@@ -1826,7 +1871,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 25,
+        "schema_version": 26,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1852,7 +1897,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "LifeLedger",
-            "schema_version": 25,
+            "schema_version": 26,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }
