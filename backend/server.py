@@ -121,6 +121,7 @@ from .gps import parse_gps_file
 from .importer import commit_import, preview_import
 from .auto_backup import delete_backup_file, list_backups, read_backup_payload, resolve_backup_file, run_auto_backup
 from .autostart import get_autostart_status, set_autostart
+from .deps import get_dependency_status, install_dependency
 from .git_updater import (
     checkout_commit,
     get_git_status,
@@ -820,6 +821,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/updates/git-status":
                     do_fetch = (qs.get("fetch") or "").lower() in ("1", "true", "yes")
                     self._send_json(get_git_status(fetch=do_fetch))
+                    return
+
+                if path == "/api/system/dependencies":
+                    self._send_json(get_dependency_status())
                     return
 
                 if path == "/api/calendar/feeds":
@@ -2150,6 +2155,14 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/updates/install-git":
                     try:
                         self._send_json(install_git_cli())
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/system/dependencies/install":
+                    try:
+                        target = str((body or {}).get("target") or "all").strip().lower()
+                        self._send_json(install_dependency(target))
                     except Exception as exc:
                         self._send_error(str(exc), 400)
                     return

@@ -1068,7 +1068,7 @@
           content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
           bindSettingsEvents();
         }
-        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, ldRes, notifRes, iconsRes, syncCfgRes, emailStatRes, locksRes, jointRes] = await Promise.all([
+        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, depsRes, ldRes, notifRes, iconsRes, syncCfgRes, emailStatRes, locksRes, jointRes] = await Promise.all([
           api("/api/settings"),
           api("/api/rules"),
           api("/api/budgets"),
@@ -1077,6 +1077,7 @@
           api("/api/categories"),
           api("/api/backups").catch(() => null),
           api("/api/updates/git-status").catch(() => null),
+          api("/api/system/dependencies").catch(() => null),
           api("/api/lockdown/status").catch(() => null),
           api("/api/notifications/status").catch(() => null),
           api("/api/icons").catch(() => null),
@@ -1094,6 +1095,7 @@
         }
         if (backupsRes) state.lastData.backups = backupsRes;
         if (gitRes) state.lastData.gitStatus = gitRes;
+        if (depsRes) state.lastData.systemDeps = depsRes;
         if (ldRes) state.lastData.lockdown = ldRes;
         if (locksRes) state.lastData.locks = locksRes;
         if (jointRes) state.lastData.joint = jointRes;
@@ -8447,6 +8449,56 @@
         }
       };
     }
+
+    const depsRecheckBtn = document.getElementById("btn-deps-recheck");
+    if (depsRecheckBtn) {
+      depsRecheckBtn.onclick = async () => {
+        depsRecheckBtn.disabled = true;
+        depsRecheckBtn.textContent = "Checking…";
+        try {
+          state.lastData.systemDeps = await api("/api/system/dependencies");
+          state.lastData.gitStatus = await api("/api/updates/git-status").catch(() => state.lastData.gitStatus);
+          toast("Dependency status refreshed ✓");
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const depsAllBtn = document.getElementById("btn-deps-install-all");
+    if (depsAllBtn) {
+      depsAllBtn.onclick = async () => {
+        const msgEl = document.getElementById("desk-deps-msg");
+        depsAllBtn.disabled = true;
+        depsAllBtn.textContent = "Installing…";
+        if (msgEl) msgEl.textContent = "Installing missing dependencies… (may take 30–120 seconds)";
+        try {
+          const res = await api("/api/system/dependencies/install", { method: "POST", body: JSON.stringify({ target: "all" }) });
+          if (res.status) state.lastData.systemDeps = res.status;
+          state.lastData.gitStatus = await api("/api/updates/git-status").catch(() => state.lastData.gitStatus);
+          toast(res.message || "Finished.", !res.ok);
+          rerenderSettingsCached();
+          const m2 = document.getElementById("desk-deps-msg");
+          if (m2) m2.textContent = res.message || "";
+        } catch (err) { toast(err.message, true); if (msgEl) msgEl.textContent = err.message; }
+      };
+    }
+    document.querySelectorAll("[data-desk-dep-install]").forEach((btn) => {
+      btn.onclick = async () => {
+        const tgt = btn.dataset.deskDepInstall;
+        const msgEl = document.getElementById("desk-deps-msg");
+        btn.disabled = true;
+        btn.textContent = "Installing…";
+        if (msgEl) msgEl.textContent = `Installing ${tgt}…`;
+        try {
+          const res = await api("/api/system/dependencies/install", { method: "POST", body: JSON.stringify({ target: tgt }) });
+          if (res.status) state.lastData.systemDeps = res.status;
+          state.lastData.gitStatus = await api("/api/updates/git-status").catch(() => state.lastData.gitStatus);
+          toast(res.message || "Finished.", !res.ok);
+          rerenderSettingsCached();
+          const m2 = document.getElementById("desk-deps-msg");
+          if (m2) m2.textContent = res.message || "";
+        } catch (err) { toast(err.message, true); }
+      };
+    });
 
     const gitInstallBtn = document.getElementById("btn-git-install");
     if (gitInstallBtn) {

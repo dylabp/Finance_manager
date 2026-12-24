@@ -4511,12 +4511,39 @@ window.PulseViews = (function () {
           : tab === "updates"
           ? (() => {
             const g = (state && state.lastData && state.lastData.gitStatus) || null;
+            const deps = (state && state.lastData && state.lastData.systemDeps) || null;
+            const depItems = (deps && Array.isArray(deps.items)) ? deps.items : [];
+            const depMissing = depItems.filter((it) => !it.installed && it.can_install);
             const brs = (g && g.branches) || {};
             const mainB = brs.main || {};
             const betaB = brs.Beta || {};
             const alphaB = brs.ALPHA || brs["ALPHA-CROSSPLAT"] || {};
             const commits = (g && g.commits) || [];
             return `
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🛠 System Dependencies &amp; Environment ${deps ? `<span class="badge ${depMissing.length ? "badge-amber" : "badge-green"}" style="font-size:10px">${depMissing.length ? `${depMissing.length} Missing` : "All Ready"}</span>` : ""}</div>
+              <div class="card-subtitle">Check installation status of Python 3, pip, Git CLI &amp; runtime — install missing items anytime even after initial setup</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-deps-recheck">↻ Recheck</button>
+              ${depMissing.length ? `<button type="button" class="btn btn-primary btn-sm" id="btn-deps-install-all">⬇ Install Missing</button>` : ""}
+            </div>
+          </div>
+          <div id="desk-deps-msg" class="muted" style="font-size:12px;margin-bottom:8px"></div>
+          ${depItems.length ? `<div class="table-wrap"><table>
+            <thead><tr><th>Component</th><th>Status</th><th>Version / Detail</th><th style="text-align:right">Action</th></tr></thead>
+            <tbody>
+              ${depItems.map((it) => `<tr>
+                <td><strong>${esc(it.label)}</strong></td>
+                <td><span class="badge ${it.installed ? "badge-green" : (it.required ? "badge-red" : "badge-amber")}">${it.installed ? "Installed" : "Missing"}</span></td>
+                <td class="muted" style="font-size:11.5px">${esc((it.version ? it.version + " • " : "") + (it.detail || ""))}</td>
+                <td style="text-align:right">${it.installed ? `<span class="muted" style="font-size:11px">Ready</span>` : (it.can_install ? `<button type="button" class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-desk-dep-install="${esc(it.id)}">Install</button>` : `<code style="font-size:10.5px">${esc(it.install_cmd || "Optional")}</code>`)}</td>
+              </tr>`).join("")}
+            </tbody>
+          </table></div>` : `<div class="muted" style="padding:10px 0;font-size:12px">Click <strong>↻ Recheck</strong> to inspect dependencies.</div>`}
+        </div>
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
