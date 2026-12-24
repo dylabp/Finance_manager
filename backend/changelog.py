@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "6.11.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v6.11.0 — Mobile Notifications ON by Default, Front-and-Center iOS Setup & Notification Deep-Linking",
+        "highlights": [
+            "Enabled Mobile Notifications by default (notif_enabled='1') with an explicit Master Toggle + live iOS Diagnostics pills (Home Screen Installed, Service Worker Ready, Permission State) inside Settings -> Check-In & Notifications.",
+            "Added a smart, front-and-center 'Turn On Mobile Notifications' card right on the Today tab when iOS permission hasn't been granted yet (handles Safari Tab -> Add to Home Screen guide, 1-tap Allow prompt with immediate confirmation alert, Blocked -> iOS Settings guidance, and 1-tap .ics iPhone Alarms export).",
+            "Fixed iOS Service Worker notification delivery (falls back to navigator.serviceWorker.ready instead of throwing bare new Notification()), added renotify support, and added notification tap deep-linking straight to Check-In, Meds, Bills, Work, School, or Routines via sw.js notificationclick + postMessage/#tab=.",
+            "Fires checkScheduledMobileReminders() 1.2s after boot (instead of waiting 45s) and continues logging to the Notification Center Inbox even before OS push permission is granted.",
+            "Paired with Life_Ledger_Server v4.11.0 (bundles Mobile PWA v6.11.0).",
+        ],
+    },
+    {
         "version": "6.10.1",
         "date": "2026-12-23",
         "channel": "release",
