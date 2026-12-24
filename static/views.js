@@ -2075,7 +2075,7 @@ window.PulseViews = (function () {
         label: "Finance & Tools",
         items: [
           ["finance", "💳", "Finance, Subs & Credit"],
-          ["bank_sync", "🏦", "Bank Sync (Teller.io)"],
+          ["bank_sync", "🏦", "Bank Sync (Free • Plaid)"],
           ["income", "💼", "Taxes & Work"],
           ["gig_work", "🚗", "Gig Work & Mileage"],
           ["notifications", "🔔", "Notifications"],
@@ -2153,7 +2153,7 @@ window.PulseViews = (function () {
       categories: ["category pack", "basic", "advanced", "max", "clean slate", "budget", "tags", "emoji", "group", "income category", "expense category", "rules"],
       graphs: ["chart", "analytics", "sparkline", "trend", "line graph", "bar chart", "pie", "forecast", "net worth chart", "tooltip", "analyst"],
       finance: ["accounts", "credit card", "utilization", "subscriptions", "recurring bills", "goals", "savings", "debt", "pay in 4", "401k", "ira", "roth", "investments", "brokerage", "budget", "cashflow", "net worth", "shopping prices"],
-      bank_sync: ["teller", "teller.io", "bank sync", "automatic bank", "mtls", "cert.pem", "key.pem", "proxy", "stateless proxy", "access token", "connect bank", "plaid alternative", "refresh interval", "sync on launch", "pending", "posted", "transfer matching", "credit card payment", "chase", "amex", "credit union", "deduplicate", "relink", "2fa"],
+      bank_sync: ["plaid", "bank sync", "automatic bank", "free bank sync", "trial plan", "client_id", "secret", "proxy", "stateless proxy", "access token", "connect bank", "chase", "amex", "capital one", "credit union", "pending", "posted", "transfer matching", "credit card payment", "teller", "deprecated", "legacy"],
       income: ["taxes", "w-2", "1099", "spark", "odometer", "irs", "mileage", "standard deduction", "tax bracket", "tax season", "shift", "hourly rate", "overtime", "time off", "paycheck", "withholding"],
       gig_work: ["gig", "spark", "walmart spark", "doordash", "instacart", "uber", "uber eats", "lyft", "grubhub", "amazon flex", "shipt", "stride", "mileage", "tips", "delivery", "rideshare", "preset", "every sunday", "daily", "custom days", "reminder", "custom platform"],
       notifications: ["focus level", "interactivity", "silent", "calm", "balanced", "active", "high focus", "frequency", "cooldown", "quiet hours", "do not disturb", "dnd", "interval", "push", "toast", "notify-send", "kdialog", "autostart", "background service", "launch on startup", "bills alert", "assignments alert", "reminders alert", "daily check-in", "medication", "vehicle maintenance", "spark odo", "gig", "doordash", "routines", "workouts", "shopping", "test notification"],
@@ -2948,9 +2948,14 @@ window.PulseViews = (function () {
           })()
           : tab === "bank_sync"
           ? (() => {
+            const pc = (state && state.lastData && state.lastData.plaidConfig) || {};
+            const pEnrs = (state && state.lastData && Array.isArray(state.lastData.plaidEnrollments)) ? state.lastData.plaidEnrollments : [];
             const tc = (state && state.lastData && state.lastData.tellerConfig) || {};
             const enrs = (state && state.lastData && Array.isArray(state.lastData.tellerEnrollments)) ? state.lastData.tellerEnrollments : [];
             const localAccs = (state && Array.isArray(state.accounts)) ? state.accounts : [];
+            const pMode = pc.mode === "proxy" ? "proxy" : "direct";
+            const pCanConn = pMode === "proxy" ? Boolean(pc.proxy_ready) : Boolean(pc.direct_ready);
+            const pSum = pc.last_sync_summary || {};
             const mode = tc.mode === "proxy" ? "proxy" : "direct";
             const uiMode = tc.ui_mode === "advanced" ? "advanced" : "basic";
             const isAdvUI = uiMode === "advanced";
@@ -2961,6 +2966,110 @@ window.PulseViews = (function () {
             const showGuideOpen = !canConnect || enrs.length === 0;
             return `
               <div class="card mb-16" style="border-left:4px solid var(--green)">
+                <div class="card-header">
+                  <div>
+                    <div class="card-title">🏦 Free Automatic Bank Sync (Plaid) <span class="badge ${pMode === "direct" ? "badge-green" : "badge-blue"}">${pMode === "direct" ? "Mode A • Direct" : "Mode B • Easy Proxy"}</span></div>
+                    <div class="card-subtitle">Replaces deprecated Teller.io • <strong>$0/mo Trial Plan</strong> (up to 10 live US/Canada banks, <strong>no cert files required</strong>). Transfers &amp; CC payments auto-match!</div>
+                  </div>
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-sync-now" ${pEnrs.length ? "" : "disabled"}>↻ Sync Now</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="btn-plaid-connect">＋ Add a Bank</button>
+                  </div>
+                </div>
+                ${pc.last_sync_error ? `<div class="vault-security-banner warn" style="margin:0 0 12px"><span>⚠</span><div>${esc(pc.last_sync_error)}</div></div>` : ""}
+                <div class="grid g-3 mb-12" style="gap:10px">
+                  <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Banks Connected</div><div class="kpi-value num" style="font-size:20px">${pEnrs.length}</div></div>
+                  <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Accounts Syncing</div><div class="kpi-value num" style="font-size:20px">${Number(pc.enabled_account_count || 0)}</div></div>
+                  <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Last Synced</div><div style="font-size:12.5px;font-weight:700;margin-top:4px">${pc.last_sync_at ? esc(pc.last_sync_at.replace("T", " ").slice(0, 16)) : "Never"}</div>${pSum && (pSum.imported || pSum.updated || pSum.matched_transfers) ? `<div class="muted" style="font-size:10.5px">+${pSum.imported || 0} new • ${pSum.updated || 0} updated • ${pSum.matched_transfers || 0} transfer(s)</div>` : ""}</div>
+                </div>
+                <form id="plaid-config-form" class="form-grid">
+                  <div class="form-field full" style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">
+                    <label class="checkbox-row"><input type="radio" name="plaid_mode" value="direct" ${pMode === "direct" ? "checked" : ""} /> <strong>Mode A — Direct (My own free Plaid keys, zero server involvement)</strong></label>
+                    <label class="checkbox-row"><input type="radio" name="plaid_mode" value="proxy" ${pMode === "proxy" ? "checked" : ""} /> <strong>Mode B — Easy Proxy (Use my Sync Server)</strong></label>
+                  </div>
+                  <div class="form-field" id="plaid-direct-cid" style="${pMode === "direct" ? "" : "display:none"}">
+                    <label>Plaid Client ID (<code>PLAID_CLIENT_ID</code>)</label>
+                    <input type="text" name="direct_client_id" value="${esc(pc.direct_client_id || "")}" placeholder="64f..." autocomplete="off" />
+                  </div>
+                  <div class="form-field" id="plaid-direct-sec" style="${pMode === "direct" ? "" : "display:none"}">
+                    <label>Plaid Secret (${pc.direct_secret_set ? "saved — leave blank to keep" : "required for Mode A"})</label>
+                    <input type="password" name="direct_secret" placeholder="${pc.direct_secret_set ? "•••••••• (saved)" : "Paste secret from Plaid Dashboard"}" autocomplete="new-password" />
+                  </div>
+                  <div class="form-field" id="plaid-direct-env" style="${pMode === "direct" ? "" : "display:none"}">
+                    <label>Environment</label>
+                    <select name="direct_env">
+                      <option value="production" ${(pc.direct_env || "production") === "production" ? "selected" : ""}>production (Free Trial Plan — up to 10 live banks)</option>
+                      <option value="sandbox" ${pc.direct_env === "sandbox" ? "selected" : ""}>sandbox (fake test banks)</option>
+                    </select>
+                  </div>
+                  <div class="form-field full" id="plaid-proxy-url" style="${pMode === "proxy" ? "" : "display:none"}">
+                    <label>Proxy Server URL (leave blank to reuse your Online Account Sync Server)</label>
+                    <input type="text" name="proxy_server_url" value="${esc(pc.proxy_server_url || "")}" placeholder="${esc(pc.resolved_proxy_url || "https://sync.yourdomain.com")}" />
+                  </div>
+                  <div class="form-field full" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                    <button type="submit" class="btn btn-primary btn-sm">Save Plaid Settings</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-test">Test Connection</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-use-proxy-quick">Use My Sync Server (Easy Mode)</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-manual-token">Paste Access Token</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-match-transfers">⇄ Match Transfers</button>
+                  </div>
+                </form>
+              </div>
+
+              <details class="card mb-16" ${!pCanConn || !pEnrs.length ? "open" : ""}>
+                <summary style="cursor:pointer;font-weight:700;font-size:13.5px;list-style:none">📖 3-Step Free Setup Guide (Plaid Trial Plan — $0/mo, No Cert Files)</summary>
+                <ol style="margin:10px 0 0;padding-left:18px;font-size:12.5px;line-height:1.55;display:flex;flex-direction:column;gap:5px">
+                  <li><strong>Option 1 — Easiest (Friends on your Sync Server):</strong> Make sure you're signed in under <strong>Settings → Online Account</strong>, then click <strong>Use My Sync Server (Easy Mode)</strong> → <strong>＋ Add a Bank</strong>! Zero keys needed on your PC.</li>
+                  <li><strong>Option 2 — Direct / Server Host (Free, $0/mo):</strong> Go to <code>https://dashboard.plaid.com/signup</code> (no credit card), open <strong>Developers → Keys</strong>, copy your <strong><code>client_id</code></strong> and <strong><code>production</code></strong> (or <code>sandbox</code>) <strong><code>secret</code></strong>. Paste them into <strong>Mode A</strong> above (or your <strong>Server Admin Console → Bank Sync (Plaid) Control</strong> so friends can share it).</li>
+                  <li>Click <strong>＋ Add a Bank</strong> → sign in inside Plaid's official bank OAuth popup → click <strong>+ Add Missing</strong> on your new bank card below to create &amp; map accounts automatically.</li>
+                </ol>
+                <div class="muted" style="font-size:11.5px;margin-top:8px"><strong>Note:</strong> Plaid Trial Plan allows up to <strong>10 free live bank connections</strong> (Chase, BofA, Wells Fargo, Capital One, Amex, Citi, Discover, Fidelity &amp; more). <strong>100% Free Alternative:</strong> CSV / OFX / QFX import always works with unlimited banks &amp; zero third-party services.</div>
+              </details>
+
+              <div class="card mb-16">
+                <div class="card-header">
+                  <div>
+                    <div class="card-title">Connected Plaid Banks (${pEnrs.length})</div>
+                    <div class="card-subtitle">Incremental cursor-based sync (<code>/transactions/sync</code>) • pending → posted • removed transactions handled automatically</div>
+                  </div>
+                </div>
+                ${pEnrs.length ? pEnrs.map((e) => {
+                  const accs = e.accounts || [];
+                  const unmap = accs.filter((a) => !a.local_account_id).length;
+                  return `<div class="card" style="padding:12px 14px;margin-bottom:10px;background:var(--surface-2);border:1px solid ${e.status === "needs_relink" ? "rgba(245,158,11,0.55)" : "var(--border-subtle)"}">
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+                      <div>
+                        <strong style="font-size:14px">🏛 ${esc(e.institution_name)}</strong>
+                        <span class="badge ${e.status === "active" ? "badge-green" : "badge-amber"}" style="margin-left:6px">${e.status === "active" ? "Connected ✓" : esc(e.status)}</span>
+                      </div>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap">
+                        ${unmap ? `<button type="button" class="btn btn-primary btn-sm" data-plaid-create-missing="${e.id}">+ Add ${unmap} Missing</button>` : ""}
+                        <button type="button" class="btn btn-ghost btn-sm" data-plaid-sync-enr="${e.id}">↻ Sync</button>
+                        <button type="button" class="btn btn-danger btn-sm" data-plaid-del-enr="${e.id}" data-plaid-inst="${esc(e.institution_name)}">Disconnect</button>
+                      </div>
+                    </div>
+                    ${e.last_error ? `<div style="font-size:11.5px;color:#fbbf24;margin-bottom:6px">${esc(e.last_error)}</div>` : ""}
+                    <div class="table-wrap">
+                      <table style="font-size:12px">
+                        <thead><tr><th>Sync</th><th>Account</th><th>Type</th><th>Map to Local Account</th></tr></thead>
+                        <tbody>
+                          ${accs.map((a) => `<tr>
+                            <td><input type="checkbox" data-plaid-acc-tog="${a.id}" ${a.sync_enabled ? "checked" : ""} style="accent-color:var(--green)" /></td>
+                            <td><strong>${esc(a.name)}</strong> ${a.last_four ? `<span class="muted">••••${esc(a.last_four)}</span>` : ""}</td>
+                            <td class="muted">${esc(a.type)}${a.subtype ? ` / ${esc(a.subtype)}` : ""}</td>
+                            <td><select data-plaid-acc-map="${a.id}" style="min-width:170px;font-size:11.5px;padding:3px 6px"><option value="">— Unmapped —</option>${localAccs.map((la) => `<option value="${la.id}" ${String(a.local_account_id) === String(la.id) ? "selected" : ""}>${esc(la.name)} (${esc(la.type)})</option>`).join("")}</select></td>
+                          </tr>`).join("")}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>`;
+                }).join("") : `<div class="empty-state" style="padding:18px">No Plaid banks connected yet. Set up your free keys or click <strong>Use My Sync Server</strong>, then tap <strong>＋ Add a Bank</strong>!</div>`}
+              </div>
+
+              <details class="card mb-16">
+                <summary style="cursor:pointer;font-weight:700;font-size:13px;list-style:none">🕰 Legacy / Deprecated: Teller.io <span class="badge badge-amber" style="margin-left:6px">API Shut Down</span></summary>
+                <div class="muted" style="font-size:12px;margin:8px 0 12px">Teller.io discontinued its developer API / public signups. This section is kept strictly for legacy users who already hold old certificates. Use <strong>Plaid Free Tier</strong> above for all new connections.</div>
+              <div class="card mb-16" style="border-left:4px solid var(--amber)">
                 <div class="card-header">
                   <div>
                     <div class="card-title">🏦 Bank Sync <span class="badge ${mode === "direct" ? "badge-green" : "badge-blue"}">${mode === "direct" ? "Direct (Private)" : "Easy Proxy"}</span></div>
@@ -3239,6 +3348,7 @@ window.PulseViews = (function () {
                   </details>
                 ` : ""}
               `}
+              </details>
             `;
           })()
           : tab === "joint"
@@ -12441,14 +12551,14 @@ window.PulseViews = (function () {
       },
       {
         id: "bank_sync",
-        title: "🏦 Automatic Bank Sync (Teller.io — Basic & Advanced)",
-        tags: "bank sync teller teller.io mtls cert key proxy stateless automatic transactions transfer credit card payment pending posted",
+        title: "🏦 Free Automatic Bank Sync (Plaid Free Tier — Replaces Teller.io)",
+        tags: "plaid bank sync automatic free trial client_id secret proxy stateless transactions transfer credit card payment pending posted teller deprecated",
         steps: [
-          `<strong>1. Get free Teller.io keys:</strong> Create an account at <code>https://teller.io</code> → Developer Dashboard → create an Application → copy your <strong>Application ID</strong> (<code>app_...</code>) and download <code>certificate.pem</code> + <code>private_key.pem</code> (never commit <code>private_key.pem</code> to GitHub).`,
-          `<strong>2. Server Host Setup (Mode B Easy Proxy — Server <code>v3.8.0+</code>):</strong> Put both <code>.pem</code> files on your server (e.g. <code>C:\\lifeledger-server\\certs\\</code> or Linux <code>~/lifeledger-server/certs/</code>). Open your <strong>Server Admin Console (<code>/</code>) → Admin → Bank Sync (Teller.io Proxy) Control</strong>, paste your <code>app_...</code> ID, pick <code>development</code> (free, up to 100 real banks), paste both full paths (Windows: <strong>Shift + Right-click → Copy as path</strong>), and click <strong>Save Teller Settings</strong> (no restart needed). Confirm <code>/api/teller-proxy/config</code> returns <code>"enabled": true</code>.`,
-          `<strong>3. App Setup (You &amp; Friends):</strong> Sign in under <strong>Settings → Online Account</strong> (base server URL, not <code>/m/</code>) → <strong>Settings → Bank Sync (Teller.io)</strong> → <strong>Use My Sync Server (Easy Mode)</strong> → <strong>＋ Add a Bank</strong> → <strong>+ Add Missing</strong>. Prefer no server proxy? Switch to <strong>Advanced Setup → Mode A (Direct mTLS)</strong> and paste your own cert/key paths locally.`,
-          `<strong>4. Smart Matching &amp; Deduplication:</strong> Overlapping pulls never create duplicates, <code>pending</code> charges update to <code>posted</code> in place, and cross-account transfers / credit-card payments (±4 days, opposite sign) automatically link as <strong>⇄ Transfer</strong> so they never double-count in budgets.`,
-          `<strong>5. Troubleshooting:</strong> <code>file not found</code> → check for hidden <code>.pem.txt</code> • <code>HTTP 403</code> → update Desktop to <code>v5.8.1+</code> (Cloudflare fix) • <code>HTTP 401</code> → sign into Online Account first • <code>HTTP 404</code> → update server to <code>v3.8.0+</code> • <code>mTLS handshake failed</code> → both certs must come from the same Teller app.`,
+          `<strong>Why Plaid?</strong> Teller.io discontinued its developer API &amp; public signups. <strong>Plaid's Free Trial Plan</strong> is <strong>$0/mo</strong>, requires no credit card and <strong>no mTLS certificate files</strong>, and supports up to <strong>10 live US/Canada banks</strong> (Chase, BofA, Wells Fargo, Capital One, Amex, Citi, Discover, Fidelity &amp; more).`,
+          `<strong>1. Get Free Plaid Keys (2 minutes):</strong> Sign up at <code>https://dashboard.plaid.com/signup</code> → open <strong>Developers → Keys</strong> → copy your <strong><code>client_id</code></strong> and <strong><code>production</code></strong> (or <code>sandbox</code>) <strong><code>secret</code></strong>.`,
+          `<strong>2. Mode A (Direct) or Mode B (Easy Server Proxy):</strong> Paste your keys in <strong>Settings → Bank Sync → Mode A</strong> (strictly local, zero server involvement) <em>or</em> inside your <strong>Server Admin Console (<code>/</code>) → Bank Sync (Plaid Free Tier) Control</strong> so approved friends can just click <strong>Use My Sync Server (Easy Mode)</strong> with zero setup!`,
+          `<strong>3. Connect &amp; Map:</strong> Click <strong>＋ Add a Bank</strong> → sign in via Plaid's official bank OAuth popup → click <strong>+ Add Missing</strong> to auto-create &amp; map checking, savings, and credit card accounts. Incremental <code>/transactions/sync</code> handles pending → posted and auto-links <strong>⇄ Transfers</strong>!`,
+          `<strong>100% Free Unlimited Fallback:</strong> Manual CSV / OFX / QFX import always works with unlimited banks &amp; zero third-party services.`,
         ],
         actions: [
           `<button type="button" class="btn btn-primary btn-sm" data-open-settings="bank_sync">🏦 Open Bank Sync</button>`,

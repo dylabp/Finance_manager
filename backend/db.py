@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "5.8.2"
+APP_VERSION = "6.0.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1581,6 +1581,36 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_teller_accounts_enr ON teller_accounts(enrollment_id)")
+        # Plaid Free-Tier Bank Sync tables (replaces deprecated Teller.io; local-only, never synced)
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS plaid_enrollments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                institution_name TEXT NOT NULL DEFAULT 'Connected Bank',
+                access_token TEXT NOT NULL,
+                item_id TEXT DEFAULT '',
+                sync_cursor TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                last_error TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS plaid_accounts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                enrollment_id INTEGER NOT NULL,
+                plaid_account_id TEXT NOT NULL UNIQUE,
+                local_account_id INTEGER,
+                name TEXT NOT NULL,
+                type TEXT DEFAULT '',
+                subtype TEXT DEFAULT '',
+                last_four TEXT DEFAULT '',
+                sync_enabled INTEGER NOT NULL DEFAULT 1,
+                last_synced_at TEXT DEFAULT '',
+                FOREIGN KEY (enrollment_id) REFERENCES plaid_enrollments(id) ON DELETE CASCADE,
+                FOREIGN KEY (local_account_id) REFERENCES accounts(id) ON DELETE SET NULL
+            )"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_plaid_accounts_enr ON plaid_accounts(enrollment_id)")
 
         # Idempotent Schema v26 additions on transactions (syncs cleanly via E2EE)
         tx_cols = {r["name"] for r in conn.execute("PRAGMA table_info(transactions)").fetchall()}

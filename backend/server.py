@@ -143,6 +143,19 @@ from .storage import (
     vacuum_database,
 )
 from .shortcuts import create_desktop_shortcut
+from .plaid_sync import (
+    PlaidError,
+    create_link_token as plaid_create_link_token,
+    create_missing_plaid_local_accounts as plaid_create_missing_locals,
+    delete_plaid_enrollment as plaid_delete_enrollment,
+    exchange_and_create_enrollment as plaid_exchange_enrollment,
+    get_public_plaid_status,
+    list_plaid_enrollments,
+    sync_all_plaid,
+    test_plaid_connection,
+    update_plaid_account,
+    update_plaid_config,
+)
 from .teller_sync import (
     TellerError,
     create_enrollment as teller_create_enrollment,
@@ -1298,6 +1311,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 # ---------- Bank Sync (Teller.io) — Local-Only Config & Enrollments ----------
+                if path == "/api/plaid/config":
+                    self._send_json(get_public_plaid_status(conn))
+                    return
+                if path == "/api/plaid/enrollments":
+                    self._send_json({"enrollments": list_plaid_enrollments(conn)})
+                    return
                 if path == "/api/teller/config":
                     self._send_json(get_public_teller_status(conn))
                     return
@@ -1584,6 +1603,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(update_settings(body))
                     return
 
+                if path == "/api/plaid/config":
+                    update_plaid_config(body)
+                    self._send_json(get_public_plaid_status(conn))
+                    return
+                m_pa = re.fullmatch(r"/api/plaid/accounts/(\d+)", path)
+                if m_pa:
+                    res = update_plaid_account(conn, int(m_pa.group(1)), body)
+                    self._send_json(res, 200 if res.get("ok") else 404)
+                    return
                 if path == "/api/teller/config":
                     update_teller_config(body)
                     self._send_json(get_public_teller_status(conn))
@@ -2809,6 +2837,44 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 # ---------- Teller.io Bank Sync & Transfer Matching ----------
+                if path == "/api/plaid/test-connection":
+                    self._send_json(test_plaid_connection())
+                    return
+                if path == "/api/plaid/link-token":
+                    try:
+                        enr_id = _to_int(body.get("enrollment_id"))
+                        acc_tok = ""
+                        if enr_id:
+                            erow = conn.execute("SELECT access_token FROM plaid_enrollments WHERE id = ?", (enr_id,)).fetchone()
+                            acc_tok = str(erow["access_token"] or "") if erow else ""
+                        self._send_json(plaid_create_link_token(access_token=acc_tok))
+                    except PlaidError as pe:
+                        self._send_json({"ok": False, "error": str(pe)}, pe.status or 400)
+                    return
+                if path == "/api/plaid/enrollments":
+                    try:
+                        res = plaid_exchange_enrollment(
+                            conn,
+                            public_token=str(body.get("public_token") or ""),
+                            access_token=str(body.get("access_token") or ""),
+                            institution_name=str(body.get("institution_name") or ""),
+                        )
+                        self._send_json(res, 201)
+                    except PlaidError as pe:
+                        self._send_json({"ok": False, "error": str(pe)}, pe.status or 400)
+                    return
+                if path == "/api/plaid/sync":
+                    res = sync_all_plaid(conn, enrollment_id=_to_int(body.get("enrollment_id")))
+                    self._send_json(res)
+                    return
+                m_pcm = re.fullmatch(r"/api/plaid/enrollments/(\d+)/create-missing-locals", path)
+                if m_pcm:
+                    self._send_json(plaid_create_missing_locals(conn, int(m_pcm.group(1))))
+                    return
+                if path == "/api/plaid/ack-push":
+                    update_plaid_config({"pending_e2ee_push": False})
+                    self._send_json({"ok": True})
+                    return
                 if path == "/api/teller/test-connection":
                     self._send_json(teller_test_connection())
                     return
@@ -5068,6 +5134,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(update_settings(body))
                     return
 
+                if path == "/api/plaid/config":
+                    update_plaid_config(body)
+                    self._send_json(get_public_plaid_status(conn))
+                    return
+                m_pa = re.fullmatch(r"/api/plaid/accounts/(\d+)", path)
+                if m_pa:
+                    res = update_plaid_account(conn, int(m_pa.group(1)), body)
+                    self._send_json(res, 200 if res.get("ok") else 404)
+                    return
                 if path == "/api/teller/config":
                     update_teller_config(body)
                     self._send_json(get_public_teller_status(conn))
@@ -6633,6 +6708,12 @@ class PulseHandler(BaseHTTPRequestHandler):
         path = parsed.path
         try:
             with get_conn() as conn:
+                m_penr = re.fullmatch(r"/api/plaid/enrollments/(\d+)", path)
+                if m_penr:
+                    res = plaid_delete_enrollment(conn, int(m_penr.group(1)))
+                    self._send_json(res, 200 if res.get("ok") else 404)
+                    return
+
                 m_tenr = re.fullmatch(r"/api/teller/enrollments/(\d+)", path)
                 if m_tenr:
                     res = teller_delete_enrollment(conn, int(m_tenr.group(1)))

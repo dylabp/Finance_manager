@@ -1,0 +1,595 @@
+"""Plaid Free-Tier Automatic Bank Sync Engine for LifeLedger (Replaces Deprecated Teller.io).
+
+Plaid Trial Plan provides $0/mo, no credit card, up to 10 live US/Canada bank connections
+using OAuth (NO mTLS certificate .pem files required!).
+
+Supports TWO user-configurable connection modes stored strictly locally in
+DATA_DIR/plaid_local.json (chmod 0600 on POSIX, NEVER synced or backed up):
+
+- Mode A — Strict E2EE / Direct (Default, Zero-Knowledge):
+  User supplies their own free PLAID_CLIENT_ID + PLAID_SECRET (production/sandbox).
+  Desktop calls https://production.plaid.com (or sandbox.plaid.com) directly.
+
+- Mode B — Easy Setup / Stateless Proxy (Optional, Zero-Storage on Server):
+  Desktop sends requests to {server_url}/api/plaid-proxy/* using its sync Bearer token
+  and X-Plaid-Access-Token header. Host's PLAID_SECRET stays on server; user tokens and
+  transaction JSON are NEVER stored or logged on the server.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import re
+import sqlite3
+import ssl
+import stat
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+from .db import DATA_DIR, get_conn
+from .importer import apply_rules, load_rules, parse_date_flex
+from .sync_local import _read_raw_config as get_local_sync_config
+from .transfer_matcher import LIABILITY_ACCOUNT_TYPES, match_transfers
+
+PLAID_HOSTS: dict[str, str] = {
+    "sandbox": "sandbox.plaid.com",
+    "development": "development.plaid.com",
+    "production": "production.plaid.com",
+}
+VALID_REFRESH_HOURS = (0, 1, 4, 6, 12, 24)
+_CFG_LOCK = threading.Lock()
+_UA = "LifeLedger-Desktop/6.0.0"
+
+
+class PlaidError(RuntimeError):
+    def __init__(self, message: str, status: int = 0, code: str = "") -> None:
+        super().__init__(message)
+        self.status = status
+        self.code = code
+        self.needs_relink = code in ("ITEM_LOGIN_REQUIRED", "INVALID_ACCESS_TOKEN", "ITEM_NOT_FOUND")
+
+
+def _cfg_path() -> Path:
+    return DATA_DIR / "plaid_local.json"
+
+
+def _default_config() -> dict[str, Any]:
+    return {
+        "mode": "direct",  # "direct" | "proxy"
+        "direct_client_id": "",
+        "direct_secret": "",
+        "direct_env": "production",
+        "proxy_server_url": "",
+        "refresh_hours": 6,
+        "sync_on_launch": True,
+        "sync_balances": True,
+        "ui_mode": "basic",
+        "last_sync_at": "",
+        "last_sync_status": "",
+        "last_sync_error": "",
+        "last_sync_summary": {},
+        "pending_e2ee_push": False,
+    }
+
+
+def _write_raw_config(cfg: dict[str, Any]) -> None:
+    p = _cfg_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    tmp.replace(p)
+    if os.name == "posix":
+        try:
+            os.chmod(p, stat.S_IRUSR | stat.S_IWUSR)
+        except Exception:
+            pass
+
+
+def get_plaid_config() -> dict[str, Any]:
+    with _CFG_LOCK:
+        cfg = _default_config()
+        p = _cfg_path()
+        if p.is_file():
+            try:
+                raw = json.loads(p.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    cfg.update(raw)
+            except Exception:
+                pass
+        if cfg.get("mode") not in ("direct", "proxy"):
+            cfg["mode"] = "direct"
+        if cfg.get("direct_env") not in PLAID_HOSTS:
+            cfg["direct_env"] = "production"
+        return cfg
+
+
+def update_plaid_config(patch: dict[str, Any]) -> dict[str, Any]:
+    with _CFG_LOCK:
+        cfg = _default_config()
+        p = _cfg_path()
+        if p.is_file():
+            try:
+                raw = json.loads(p.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    cfg.update(raw)
+            except Exception:
+                pass
+        if "mode" in patch and patch["mode"] in ("direct", "proxy"):
+            cfg["mode"] = str(patch["mode"])
+        for k in ("direct_client_id", "proxy_server_url"):
+            if k in patch:
+                cfg[k] = str(patch[k] or "").strip()
+        if "direct_secret" in patch:
+            sv = str(patch["direct_secret"] or "").strip()
+            if sv:
+                cfg["direct_secret"] = sv
+        if patch.get("clear_direct_secret"):
+            cfg["direct_secret"] = ""
+        if "direct_env" in patch and str(patch["direct_env"]).lower() in PLAID_HOSTS:
+            cfg["direct_env"] = str(patch["direct_env"]).lower()
+        if "refresh_hours" in patch:
+            try:
+                rh = int(patch["refresh_hours"])
+                cfg["refresh_hours"] = rh if rh in VALID_REFRESH_HOURS else 6
+            except (TypeError, ValueError):
+                pass
+        for bk in ("sync_on_launch", "sync_balances", "pending_e2ee_push"):
+            if bk in patch:
+                cfg[bk] = bool(patch[bk])
+        if "ui_mode" in patch and patch["ui_mode"] in ("basic", "advanced"):
+            cfg["ui_mode"] = str(patch["ui_mode"])
+        _write_raw_config(cfg)
+    return cfg
+
+
+def _resolve_proxy_url(cfg: dict[str, Any]) -> str:
+    raw = (cfg.get("proxy_server_url") or "").strip().rstrip("/")
+    if not raw:
+        sc = get_local_sync_config()
+        raw = (sc.get("server_url") or "").strip().rstrip("/")
+    if raw.lower().endswith("/m"):
+        raw = raw[:-2].rstrip("/")
+    return raw
+
+
+def get_public_plaid_status(conn: sqlite3.Connection) -> dict[str, Any]:
+    cfg = get_plaid_config()
+    proxy_url = _resolve_proxy_url(cfg)
+    has_sec = bool(cfg.get("direct_secret"))
+    enr_cnt = int(conn.execute("SELECT COUNT(*) FROM plaid_enrollments").fetchone()[0])
+    acc_cnt = int(conn.execute("SELECT COUNT(*) FROM plaid_accounts WHERE sync_enabled = 1 AND local_account_id IS NOT NULL").fetchone()[0])
+    safe = {k: v for k, v in cfg.items() if k != "direct_secret"}
+    return {
+        **safe,
+        "direct_secret_set": has_sec,
+        "direct_ready": bool(cfg.get("direct_client_id") and has_sec),
+        "resolved_proxy_url": proxy_url,
+        "proxy_ready": bool(proxy_url),
+        "enrollment_count": enr_cnt,
+        "enabled_account_count": acc_cnt,
+    }
+
+
+def _record_sync_meta(status: str, error: str = "", summary: dict[str, Any] | None = None, dirty_push: bool = False) -> None:
+    patch: dict[str, Any] = {}
+    with _CFG_LOCK:
+        cfg = _default_config()
+        p = _cfg_path()
+        if p.is_file():
+            try:
+                raw = json.loads(p.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    cfg.update(raw)
+            except Exception:
+                pass
+        cfg["last_sync_at"] = dt.datetime.now().isoformat(timespec="seconds")
+        cfg["last_sync_status"] = status
+        cfg["last_sync_error"] = error
+        if summary is not None:
+            cfg["last_sync_summary"] = summary
+        if dirty_push:
+            cfg["pending_e2ee_push"] = True
+        _write_raw_config(cfg)
+    return None
+
+
+class PlaidClient:
+    def __init__(self, cfg: dict[str, Any] | None = None) -> None:
+        self.cfg = cfg if cfg is not None else get_plaid_config()
+
+    def _parse(self, status: int, raw: bytes) -> dict[str, Any]:
+        text = raw.decode("utf-8", errors="replace") if raw else ""
+        data: Any = {}
+        if text:
+            try:
+                data = json.loads(text)
+            except Exception:
+                data = {"error": text[:200]}
+        if 200 <= status < 300:
+            return data if isinstance(data, dict) else {}
+        if isinstance(data, dict):
+            code = str(data.get("error_code") or "")
+            msg = str(data.get("error_message") or data.get("display_message") or data.get("error") or f"Plaid HTTP {status}")
+        else:
+            code, msg = "", f"Plaid HTTP {status}"
+        raise PlaidError(msg, status=status, code=code)
+
+    def fetch_proxy_config(self) -> dict[str, Any]:
+        base = _resolve_proxy_url(self.cfg)
+        if not base:
+            return {"enabled": False, "error": "No Sync Server URL configured yet. Save it in Settings → Online Account first."}
+        url = f"{base}/api/plaid-proxy/config"
+        headers = {"Accept": "application/json", "User-Agent": _UA}
+        sc = get_local_sync_config()
+        if sc.get("token"):
+            headers["Authorization"] = f"Bearer {sc['token']}"
+        req = urllib.request.Request(url, method="GET", headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as err:
+            raw = err.read().decode("utf-8", errors="replace") if hasattr(err, "read") else ""
+            detail = ""
+            try:
+                detail = str(json.loads(raw).get("error") or "")
+            except Exception:
+                detail = raw.strip()[:140]
+            if err.code == 404:
+                return {"enabled": False, "error": f"Server at {base} needs updating to v4.0.0+ to enable Plaid Free Tier Bank Sync."}
+            return {"enabled": False, "error": f"HTTP {err.code} from {url}{f' — {detail}' if detail else ''}"}
+        except Exception as exc:
+            return {"enabled": False, "error": f"Could not reach Plaid proxy at {base}: {exc}"}
+
+    def post(self, path: str, payload: dict[str, Any], access_token: str = "") -> dict[str, Any]:
+        if self.cfg.get("mode") == "proxy":
+            base = _resolve_proxy_url(self.cfg)
+            if not base:
+                raise PlaidError("Sync Server URL is not configured (Settings → Online Account).", 400, "config_missing")
+            headers = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": _UA}
+            if access_token:
+                headers["X-Plaid-Access-Token"] = access_token
+            sc = get_local_sync_config()
+            if sc.get("token"):
+                headers["Authorization"] = f"Bearer {sc['token']}"
+            req = urllib.request.Request(f"{base}/api/plaid-proxy{path}", data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+        else:
+            cid = str(self.cfg.get("direct_client_id") or "").strip()
+            sec = str(self.cfg.get("direct_secret") or "").strip()
+            if not cid or not sec:
+                raise PlaidError("Enter & save your free PLAID_CLIENT_ID and PLAID_SECRET first (dashboard.plaid.com/signup).", 400, "config_missing")
+            host = PLAID_HOSTS.get(str(self.cfg.get("direct_env") or "production"), "production.plaid.com")
+            body = {**payload, "client_id": cid, "secret": sec}
+            if access_token:
+                body["access_token"] = access_token
+            headers = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": _UA}
+            req = urllib.request.Request(f"https://{host}{path}", data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
+        ctx = ssl.create_default_context()
+        try:
+            with urllib.request.urlopen(req, timeout=30, context=ctx) as resp:
+                return self._parse(resp.status, resp.read())
+        except urllib.error.HTTPError as err:
+            raw = err.read() if hasattr(err, "read") else b""
+            if err.code == 401 and self.cfg.get("mode") == "proxy":
+                raise PlaidError("Sign in to your Online Account (Settings → Online Account) before using Easy Proxy Bank Sync.", 401, "auth_required") from err
+            return self._parse(err.code, raw)
+        except OSError as exc:
+            raise PlaidError(f"Could not reach Plaid API: {exc}", 504, "unreachable") from exc
+
+
+def test_plaid_connection() -> dict[str, Any]:
+    cfg = get_plaid_config()
+    client = PlaidClient(cfg)
+    if cfg["mode"] == "proxy":
+        info = client.fetch_proxy_config()
+        if not info.get("enabled"):
+            return {"ok": False, "mode": "proxy", "error": info.get("error") or info.get("reason") or "Plaid proxy is not enabled on this server yet."}
+        return {"ok": True, "mode": "proxy", "env": info.get("env"), "message": f"Plaid Easy Proxy is ready ({info.get('env')})!"}
+    if not cfg.get("direct_client_id") or not cfg.get("direct_secret"):
+        return {"ok": False, "mode": "direct", "error": "Enter your free PLAID_CLIENT_ID and PLAID_SECRET (from dashboard.plaid.com/signup)."}
+    try:
+        lt = client.post("/link/token/create", {
+            "client_name": "LifeLedger",
+            "language": "en",
+            "country_codes": ["US"],
+            "user": {"client_user_id": "ll_test_check"},
+            "products": ["transactions"],
+        })
+        if lt.get("link_token"):
+            return {"ok": True, "mode": "direct", "env": cfg.get("direct_env"), "message": f"Plaid credentials verified ({cfg.get('direct_env')})!"}
+        return {"ok": False, "mode": "direct", "error": "Plaid did not return a link_token."}
+    except PlaidError as exc:
+        return {"ok": False, "mode": "direct", "error": str(exc)}
+
+
+def create_link_token(access_token: str = "") -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "client_name": "LifeLedger",
+        "language": "en",
+        "country_codes": ["US"],
+        "user": {"client_user_id": "ll_desktop_local"},
+    }
+    if access_token:
+        payload["access_token"] = access_token
+    else:
+        payload["products"] = ["transactions"]
+    res = PlaidClient().post("/link/token/create", payload)
+    return {"ok": True, "link_token": res.get("link_token", ""), "expiration": res.get("expiration", "")}
+
+
+def _map_plaid_local_type(p_type: str, p_subtype: str) -> str:
+    t = str(p_type or "").lower()
+    st = str(p_subtype or "").lower()
+    if t == "credit" or "credit" in st:
+        return "credit_card"
+    if t == "loan":
+        if "student" in st:
+            return "student_loan"
+        if "auto" in st:
+            return "car_loan"
+        if "mortgage" in st:
+            return "mortgage"
+        return "loan"
+    if t == "investment":
+        return "brokerage"
+    if "savings" in st or "money market" in st or "cd" in st:
+        return "savings"
+    return "checking"
+
+
+def exchange_and_create_enrollment(conn: sqlite3.Connection, public_token: str = "", access_token: str = "", institution_name: str = "") -> dict[str, Any]:
+    client = PlaidClient()
+    tok = (access_token or "").strip()
+    item_id = ""
+    if public_token and not tok:
+        ex = client.post("/item/public_token/exchange", {"public_token": public_token.strip()})
+        tok = str(ex.get("access_token") or "").strip()
+        item_id = str(ex.get("item_id") or "")
+    if not tok:
+        raise PlaidError("No Plaid public_token or access_token provided.", 400, "missing_token")
+
+    acc_resp = client.post("/accounts/get", {}, access_token=tok)
+    plaid_accs = acc_resp.get("accounts") or []
+    item_info = acc_resp.get("item") or {}
+    item_id = item_id or str(item_info.get("item_id") or "")
+    inst = (institution_name or "").strip() or "Connected Bank"
+
+    cur = conn.execute(
+        "INSERT INTO plaid_enrollments (institution_name, access_token, item_id, sync_cursor, status) VALUES (?, ?, ?, '', 'active')",
+        (inst, tok, item_id),
+    )
+    enr_id = int(cur.lastrowid)
+    created_accs = []
+    for a in plaid_accs:
+        aid = str(a.get("account_id") or "")
+        if not aid:
+            continue
+        name = str(a.get("name") or a.get("official_name") or "Account")
+        tp = str(a.get("type") or "")
+        st = str(a.get("subtype") or "")
+        mask = str(a.get("mask") or "")
+        conn.execute(
+            """INSERT OR IGNORE INTO plaid_accounts (enrollment_id, plaid_account_id, name, type, subtype, last_four, sync_enabled)
+               VALUES (?, ?, ?, ?, ?, ?, 1)""",
+            (enr_id, aid, name, tp, st, mask),
+        )
+        created_accs.append({"plaid_account_id": aid, "name": name, "type": tp, "subtype": st, "last_four": mask})
+    conn.commit()
+    return {"ok": True, "id": enr_id, "institution_name": inst, "accounts": created_accs}
+
+
+def list_plaid_enrollments(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT id, institution_name, item_id, status, last_error, created_at FROM plaid_enrollments ORDER BY id DESC"
+    ).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        accs = conn.execute(
+            """SELECT pa.id, pa.enrollment_id, pa.plaid_account_id, pa.local_account_id,
+                      pa.name, pa.type, pa.subtype, pa.last_four, pa.sync_enabled, pa.last_synced_at,
+                      a.name AS local_account_name, a.type AS local_account_type
+               FROM plaid_accounts pa
+               LEFT JOIN accounts a ON pa.local_account_id = a.id
+               WHERE pa.enrollment_id = ?
+               ORDER BY pa.id ASC""",
+            (r["id"],),
+        ).fetchall()
+        out.append({**dict(r), "accounts": [dict(a) for a in accs]})
+    return out
+
+
+def create_missing_plaid_local_accounts(conn: sqlite3.Connection, enrollment_id: int) -> dict[str, Any]:
+    enr = conn.execute("SELECT institution_name FROM plaid_enrollments WHERE id = ?", (enrollment_id,)).fetchone()
+    if not enr:
+        return {"ok": False, "error": "Enrollment not found."}
+    unmapped = conn.execute(
+        "SELECT id, name, type, subtype, last_four FROM plaid_accounts WHERE enrollment_id = ? AND local_account_id IS NULL",
+        (enrollment_id,),
+    ).fetchall()
+    created = 0
+    for pa in unmapped:
+        ltype = _map_plaid_local_type(pa["type"], pa["subtype"])
+        suffix = f" (••{pa['last_four']})" if pa["last_four"] else ""
+        lname = f"{pa['name']}{suffix}"
+        cur = conn.execute(
+            "INSERT INTO accounts (name, institution, type, balance, last_four, is_active, is_demo) VALUES (?, ?, ?, 0, ?, 1, 0)",
+            (lname, enr["institution_name"], ltype, pa["last_four"] or ""),
+        )
+        conn.execute("UPDATE plaid_accounts SET local_account_id = ?, sync_enabled = 1 WHERE id = ?", (int(cur.lastrowid), pa["id"]))
+        created += 1
+    conn.commit()
+    return {"ok": True, "created_count": created}
+
+
+def update_plaid_account(conn: sqlite3.Connection, pa_id: int, patch: dict[str, Any]) -> dict[str, Any]:
+    row = conn.execute("SELECT * FROM plaid_accounts WHERE id = ?", (pa_id,)).fetchone()
+    if not row:
+        return {"ok": False, "error": "Account not found."}
+    sync_on = int(bool(patch["sync_enabled"])) if "sync_enabled" in patch else int(row["sync_enabled"])
+    local_id = row["local_account_id"]
+    if patch.get("create_local"):
+        enr = conn.execute("SELECT institution_name FROM plaid_enrollments WHERE id = ?", (row["enrollment_id"],)).fetchone()
+        ltype = _map_plaid_local_type(row["type"], row["subtype"])
+        suffix = f" (••{row['last_four']})" if row["last_four"] else ""
+        cur = conn.execute(
+            "INSERT INTO accounts (name, institution, type, balance, last_four, is_active, is_demo) VALUES (?, ?, ?, 0, ?, 1, 0)",
+            (f"{row['name']}{suffix}", (enr["institution_name"] if enr else ""), ltype, row["last_four"] or ""),
+        )
+        local_id = int(cur.lastrowid)
+    elif "local_account_id" in patch:
+        local_id = int(patch["local_account_id"]) if patch["local_account_id"] else None
+    conn.execute("UPDATE plaid_accounts SET sync_enabled = ?, local_account_id = ? WHERE id = ?", (sync_on, local_id, pa_id))
+    conn.commit()
+    return {"ok": True, "id": pa_id, "sync_enabled": bool(sync_on), "local_account_id": local_id}
+
+
+def delete_plaid_enrollment(conn: sqlite3.Connection, enrollment_id: int) -> dict[str, Any]:
+    row = conn.execute("SELECT access_token FROM plaid_enrollments WHERE id = ?", (enrollment_id,)).fetchone()
+    if row and row["access_token"]:
+        try:
+            PlaidClient().post("/item/remove", {}, access_token=row["access_token"])
+        except Exception:
+            pass
+    conn.execute("DELETE FROM plaid_accounts WHERE enrollment_id = ?", (enrollment_id,))
+    conn.execute("DELETE FROM plaid_enrollments WHERE id = ?", (enrollment_id,))
+    conn.commit()
+    return {"ok": True}
+
+
+def normalize_plaid_transaction(raw_tx: dict[str, Any], account_type: str, rules: list[dict[str, Any]]) -> dict[str, Any] | None:
+    ext_id = str(raw_tx.get("transaction_id") or "").strip()
+    if not ext_id:
+        return None
+    try:
+        raw_amt = float(raw_tx.get("amount") or 0.0)
+    except (TypeError, ValueError):
+        return None
+    if abs(raw_amt) < 0.005:
+        return None
+    tx_date = parse_date_flex(raw_tx.get("date") or raw_tx.get("authorized_date")) or dt.date.today().isoformat()
+    desc = str(raw_tx.get("name") or raw_tx.get("merchant_name") or "Transaction").strip()
+    merchant = str(raw_tx.get("merchant_name") or desc).strip()[:120]
+    status = "pending" if raw_tx.get("pending") else "posted"
+    is_liab = str(account_type or "").lower() in LIABILITY_ACCOUNT_TYPES
+    # Plaid sign convention: positive = outflow/charge, negative = inflow/payment/refund
+    if raw_amt > 0:
+        tx_type = "expense"
+    else:
+        tx_type = "payment" if is_liab else "income"
+    amt = round(abs(raw_amt), 2)
+    fallback_cat = "Income" if tx_type == "income" else ("Credit Card Payment" if tx_type == "payment" else "Other")
+    cat, _, _ = apply_rules(f"{desc} {merchant}", rules, fallback_cat=fallback_cat, default_type=tx_type)
+    return {
+        "external_id": f"plaid:{ext_id}",
+        "date": tx_date,
+        "description": desc,
+        "merchant": merchant,
+        "type": tx_type,
+        "amount": amt,
+        "category": cat,
+        "status": status,
+    }
+
+
+def _apply_delta(conn: sqlite3.Connection, local_id: int, tx_type: str, amount: float, sign: int = 1) -> None:
+    acc = conn.execute("SELECT type FROM accounts WHERE id = ?", (local_id,)).fetchone()
+    if not acc:
+        return
+    is_liab = str(acc["type"] or "").lower() in LIABILITY_ACCOUNT_TYPES
+    if is_liab:
+        delta = amount if tx_type == "expense" else -amount
+    else:
+        delta = amount if tx_type in ("income", "deposit", "refund") else -amount
+    conn.execute("UPDATE accounts SET balance = ROUND(balance + ?, 2) WHERE id = ?", (sign * delta, local_id))
+
+
+def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int | None = None) -> dict[str, Any]:
+    own = conn is None
+    c = get_conn().__enter__() if own else conn
+    cfg = get_plaid_config()
+    client = PlaidClient(cfg)
+    imported = updated = removed_cnt = matched = 0
+    errors: list[dict[str, Any]] = []
+    try:
+        rules = load_rules(c)
+        q = "SELECT * FROM plaid_enrollments" + (" WHERE id = ?" if enrollment_id else "")
+        enrs = c.execute(q, (enrollment_id,) if enrollment_id else ()).fetchall()
+        for enr in enrs:
+            eid = int(enr["id"])
+            tok = str(enr["access_token"] or "")
+            mapped = {
+                str(r["plaid_account_id"]): dict(r)
+                for r in c.execute(
+                    "SELECT pa.*, a.type AS local_type FROM plaid_accounts pa LEFT JOIN accounts a ON pa.local_account_id = a.id WHERE pa.enrollment_id = ? AND pa.sync_enabled = 1 AND pa.local_account_id IS NOT NULL",
+                    (eid,),
+                ).fetchall()
+            }
+            if not mapped:
+                continue
+            cursor = str(enr["sync_cursor"] or "")
+            has_more = True
+            try:
+                pages = 0
+                while has_more and pages < 20:
+                    pages += 1
+                    payload: dict[str, Any] = {"count": 250}
+                    if cursor:
+                        payload["cursor"] = cursor
+                    res = client.post("/transactions/sync", payload, access_token=tok)
+                    for raw_tx in (res.get("added") or []) + (res.get("modified") or []):
+                        paid = str(raw_tx.get("account_id") or "")
+                        ma = mapped.get(paid)
+                        if not ma:
+                            continue
+                        norm = normalize_plaid_transaction(raw_tx, ma.get("local_type") or ma.get("type") or "", rules)
+                        if not norm:
+                            continue
+                        local_id = int(ma["local_account_id"])
+                        ex = c.execute("SELECT id, type, amount, status FROM transactions WHERE account_id = ? AND external_id = ?", (local_id, norm["external_id"])).fetchone()
+                        if ex:
+                            _apply_delta(c, local_id, ex["type"], float(ex["amount"]), -1)
+                            c.execute(
+                                "UPDATE transactions SET date=?, description=?, merchant=?, type=?, amount=?, status=? WHERE id=?",
+                                (norm["date"], norm["description"], norm["merchant"], norm["type"], norm["amount"], norm["status"], ex["id"]),
+                            )
+                            _apply_delta(c, local_id, norm["type"], norm["amount"], +1)
+                            updated += 1
+                        else:
+                            c.execute(
+                                """INSERT INTO transactions (date, account_id, description, merchant, category, type, amount, source, external_id, status, is_demo)
+                                   VALUES (?, ?, ?, ?, ?, ?, ?, 'plaid', ?, ?, 0)""",
+                                (norm["date"], local_id, norm["description"], norm["merchant"], norm["category"], norm["type"], norm["amount"], norm["external_id"], norm["status"]),
+                            )
+                            _apply_delta(c, local_id, norm["type"], norm["amount"], +1)
+                            imported += 1
+                    for rem in res.get("removed") or []:
+                        rid = f"plaid:{rem.get('transaction_id') or ''}"
+                        ex = c.execute("SELECT id, account_id, type, amount FROM transactions WHERE external_id = ?", (rid,)).fetchone()
+                        if ex:
+                            _apply_delta(c, int(ex["account_id"]), ex["type"], float(ex["amount"]), -1)
+                            c.execute("DELETE FROM transactions WHERE id = ?", (ex["id"],))
+                            removed_cnt += 1
+                    cursor = str(res.get("next_cursor") or cursor)
+                    has_more = bool(res.get("has_more"))
+                c.execute("UPDATE plaid_enrollments SET sync_cursor = ?, status = 'active', last_error = '' WHERE id = ?", (cursor, eid))
+                c.execute("UPDATE plaid_accounts SET last_synced_at = datetime('now') WHERE enrollment_id = ? AND sync_enabled = 1", (eid,))
+                c.commit()
+            except PlaidError as pe:
+                new_st = "needs_relink" if pe.needs_relink else "error"
+                c.execute("UPDATE plaid_enrollments SET status = ?, last_error = ? WHERE id = ?", (new_st, str(pe), eid))
+                c.commit()
+                errors.append({"enrollment_id": eid, "error": str(pe), "needs_relink": pe.needs_relink})
+        if imported or updated:
+            mres = match_transfers(c)
+            matched = int(mres.get("matched_pairs") or 0)
+            c.commit()
+        summary = {"imported": imported, "updated": updated, "removed": removed_cnt, "matched_transfers": matched, "errors": len(errors)}
+        _record_sync_meta("error" if errors and not (imported or updated) else "ok", errors[0]["error"] if errors else "", summary, dirty_push=bool(imported or updated or removed_cnt))
+        return {"ok": True, **summary, "sync_needed": bool(imported or updated or removed_cnt), "errors": errors}
+    finally:
+        if own:
+            c.close()

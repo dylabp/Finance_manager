@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "6.0.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v6.0.0 — Overhaul Bank Sync: Free Plaid Trial Plan ($0/mo, No Certs) & Deprecate Teller.io",
+        "highlights": [
+            "Replaced deprecated Teller.io (API shut down) with Plaid Free Tier (Trial Plan: $0/mo, no credit card, up to 10 live US/Canada banks, zero .pem cert files required) keeping the exact same two-mode privacy model: Mode A Direct (local client_id + secret) and Mode B Easy Stateless Proxy (via Life_Ledger_Server v4.0.0+).",
+            "Added backend/plaid_sync.py with cursor-based /transactions/sync (handles added, modified pending→posted, and removed items), correct Plaid sign mapping (positive outflow / negative inflow & CC payment), automatic ±4-day Transfer/CC Payment matching, and Plaid Link popup + Paste Access Token fallback.",
+            "Added built-in 3-Step Plaid Free Setup Guides in Desktop Settings → Bank Sync, Desktop Help Center, and Mobile PWA Settings → Bank Sync. Legacy Teller.io stays neatly tucked under a collapsed Legacy / Deprecated section.",
+            "Paired with Life_Ledger_Server v4.0.0 (bundles Mobile PWA v6.0.0).",
+        ],
+    },
+    {
         "version": "5.8.2",
         "date": "2026-12-23",
         "channel": "release",

@@ -16879,11 +16879,15 @@
 
   async function loadTellerState({ rerender = false } = {}) {
     try {
-      const [tc, enrRes, accRes] = await Promise.all([
+      const [pc, pEnrRes, tc, enrRes, accRes] = await Promise.all([
+        api("/api/plaid/config").catch(() => null),
+        api("/api/plaid/enrollments").catch(() => null),
         api("/api/teller/config").catch(() => null),
         api("/api/teller/enrollments").catch(() => null),
         (!state.accounts || !state.accounts.length) ? api("/api/accounts").catch(() => null) : Promise.resolve(null),
       ]);
+      if (pc) state.lastData.plaidConfig = pc;
+      if (pEnrRes) state.lastData.plaidEnrollments = pEnrRes.enrollments || [];
       if (tc) state.lastData.tellerConfig = tc;
       if (enrRes) state.lastData.tellerEnrollments = enrRes.enrollments || [];
       if (accRes && Array.isArray(accRes.accounts)) state.accounts = accRes.accounts;
@@ -16891,6 +16895,19 @@
         rerenderSettingsCached();
       }
     } catch {}
+  }
+
+  function _loadPlaidLinkScript() {
+    if (window.Plaid) return Promise.resolve(window.Plaid);
+    return new Promise((resolve, reject) => {
+      const ex = document.getElementById("ll-plaid-link-js");
+      if (ex) { ex.addEventListener("load", () => resolve(window.Plaid)); ex.addEventListener("error", () => reject(new Error("Could not load Plaid Link from cdn.plaid.com."))); return; }
+      const s = document.createElement("script");
+      s.id = "ll-plaid-link-js"; s.src = "https://cdn.plaid.com/link/v2/stable/link-initialize.js"; s.async = true;
+      s.onload = () => window.Plaid ? resolve(window.Plaid) : reject(new Error("Plaid Link failed to initialize."));
+      s.onerror = () => reject(new Error("Could not load Plaid Link widget from cdn.plaid.com (try Paste Access Token)."));
+      document.head.appendChild(s);
+    });
   }
 
   function _loadTellerConnectScript() {
@@ -17093,6 +17110,148 @@
   }
 
   function bindTellerSettingsEvents() {
+    // Primary Plaid Free-Tier Bank Sync handlers
+    const pForm = document.getElementById("plaid-config-form");
+    if (pForm) {
+      pForm.querySelectorAll('input[name="plaid_mode"]').forEach((r) => {
+        r.onchange = () => {
+          const isProxy = r.value === "proxy" && r.checked;
+          ["plaid-direct-cid", "plaid-direct-sec", "plaid-direct-env"].forEach((id) => { const el = document.getElementById(id); if (el) el.style.display = isProxy ? "none" : ""; });
+          const pu = document.getElementById("plaid-proxy-url"); if (pu) pu.style.display = isProxy ? "" : "none";
+        };
+      });
+      pForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const els = pForm.elements;
+        const payload = {
+          mode: els.plaid_mode?.value || "direct",
+          direct_client_id: els.direct_client_id?.value || "",
+          direct_env: els.direct_env?.value || "production",
+          proxy_server_url: els.proxy_server_url?.value || "",
+        };
+        if (els.direct_secret && els.direct_secret.value.trim()) payload.direct_secret = els.direct_secret.value.trim();
+        try {
+          state.lastData.plaidConfig = await api("/api/plaid/config", { method: "PUT", body: JSON.stringify(payload) });
+          toast("Plaid Bank Sync settings saved locally!");
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const pTest = document.getElementById("btn-plaid-test");
+    if (pTest) {
+      pTest.onclick = async () => {
+        pTest.disabled = true;
+        try {
+          const r = await api("/api/plaid/test-connection", { method: "POST", body: "{}" });
+          toast(r.ok ? (r.message || "Plaid ready!") : (r.error || "Plaid check failed."), !r.ok);
+        } catch (err) { toast(err.message, true); }
+        finally { pTest.disabled = false; }
+      };
+    }
+    const pQuickProxy = document.getElementById("btn-plaid-use-proxy-quick");
+    if (pQuickProxy) {
+      pQuickProxy.onclick = async () => {
+        pQuickProxy.disabled = true;
+        try {
+          state.lastData.plaidConfig = await api("/api/plaid/config", { method: "PUT", body: JSON.stringify({ mode: "proxy" }) });
+          const r = await api("/api/plaid/test-connection", { method: "POST", body: "{}" }).catch((e) => ({ ok: false, error: e.message }));
+          toast(r.ok ? "Connected to Plaid Easy Proxy! Click ＋ Add a Bank." : (r.error || "Switched to Easy Proxy — ask server admin to enable Plaid."), !r.ok);
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+        finally { pQuickProxy.disabled = false; }
+      };
+    }
+    const pConn = document.getElementById("btn-plaid-connect");
+    if (pConn) {
+      pConn.onclick = async () => {
+        pConn.disabled = true;
+        try {
+          const ltRes = await api("/api/plaid/link-token", { method: "POST", body: "{}" });
+          if (!ltRes.ok || !ltRes.link_token) throw new Error(ltRes.error || "Could not create Plaid link_token.");
+          const Plaid = await _loadPlaidLinkScript();
+          const handler = Plaid.create({
+            token: ltRes.link_token,
+            onSuccess: async (public_token, metadata) => {
+              try {
+                const inst = (metadata && metadata.institution && metadata.institution.name) || "Connected Bank";
+                const res = await api("/api/plaid/enrollments", { method: "POST", body: JSON.stringify({ public_token, institution_name: inst }) });
+                if (!res.ok) throw new Error(res.error || "Failed to save bank link.");
+                toast(`Connected ${res.institution_name} (${(res.accounts || []).length} account(s) found)!`);
+                await loadTellerState({ rerender: true });
+              } catch (err) { toast(err.message, true); }
+            },
+            onExit: () => {},
+          });
+          handler.open();
+        } catch (err) { toast(err.message, true); }
+        finally { pConn.disabled = false; }
+      };
+    }
+    const pMan = document.getElementById("btn-plaid-manual-token");
+    if (pMan) {
+      pMan.onclick = () => {
+        openModal("Paste Plaid Access Token", `<form id="plaid-man-form" class="form-grid"><div class="form-field full"><label>Institution Name</label><input name="institution_name" required placeholder="Chase, Capital One..." /></div><div class="form-field full"><label>Plaid access_token</label><input name="access_token" required placeholder="access-production-..." /></div><div class="modal-actions full"><button type="submit" class="btn btn-primary btn-sm">Link Bank</button></div></form>`);
+        document.getElementById("plaid-man-form").onsubmit = async (e) => {
+          e.preventDefault();
+          const f = formToObj(e.target);
+          try {
+            const res = await api("/api/plaid/enrollments", { method: "POST", body: JSON.stringify(f) });
+            if (!res.ok) throw new Error(res.error || "Failed.");
+            closeModal(); toast(`Linked ${res.institution_name}!`); await loadTellerState({ rerender: true });
+          } catch (err) { toast(err.message, true); }
+        };
+      };
+    }
+    const doPlaidSync = async (btn, extra = {}) => {
+      if (btn) btn.disabled = true;
+      try {
+        const res = await api("/api/plaid/sync", { method: "POST", body: JSON.stringify(extra) });
+        if ((res.errors || []).length && !res.sync_needed) toast(res.errors[0].error || "Plaid sync error.", true);
+        else toast(`Plaid synced: +${res.imported || 0} new, ${res.updated || 0} updated, ${res.removed || 0} removed, ${res.matched_transfers || 0} transfer(s).`);
+        await loadTellerState({ rerender: true });
+        if (res.sync_needed) await maybePushTellerSyncChanges();
+      } catch (err) { toast(err.message, true); }
+      finally { if (btn) btn.disabled = false; }
+    };
+    const pSyncNow = document.getElementById("btn-plaid-sync-now");
+    if (pSyncNow) pSyncNow.onclick = () => doPlaidSync(pSyncNow, {});
+    document.querySelectorAll("[data-plaid-sync-enr]").forEach((b) => { b.onclick = () => doPlaidSync(b, { enrollment_id: Number(b.dataset.plaidSyncEnr) }); });
+    document.querySelectorAll("[data-plaid-create-missing]").forEach((b) => {
+      b.onclick = async () => {
+        try {
+          const r = await api(`/api/plaid/enrollments/${b.dataset.plaidCreateMissing}/create-missing-locals`, { method: "POST", body: "{}" });
+          const ar = await api("/api/accounts").catch(() => null);
+          if (ar && Array.isArray(ar.accounts)) state.accounts = ar.accounts;
+          toast(`Created ${r.created_count || 0} local account(s)!`);
+          await loadTellerState({ rerender: true });
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-plaid-del-enr]").forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm(`Disconnect "${b.dataset.plaidInst || "this bank"}"? Historical transactions stay safe.`)) return;
+        try { await api(`/api/plaid/enrollments/${b.dataset.plaidDelEnr}`, { method: "DELETE" }); toast("Bank disconnected."); await loadTellerState({ rerender: true }); }
+        catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-plaid-acc-tog]").forEach((cb) => {
+      cb.onchange = async () => {
+        try { await api(`/api/plaid/accounts/${cb.dataset.plaidAccTog}`, { method: "PUT", body: JSON.stringify({ sync_enabled: cb.checked }) }); toast(cb.checked ? "Sync enabled." : "Sync paused."); }
+        catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-plaid-acc-map]").forEach((sel) => {
+      sel.onchange = async () => {
+        try { await api(`/api/plaid/accounts/${sel.dataset.plaidAccMap}`, { method: "PUT", body: JSON.stringify({ local_account_id: sel.value ? Number(sel.value) : null }) }); toast("Account mapping saved."); }
+        catch (err) { toast(err.message, true); }
+      };
+    });
+    const pMatch = document.getElementById("btn-plaid-match-transfers");
+    if (pMatch) pMatch.onclick = async () => {
+      try { const r = await api("/api/transactions/match-transfers", { method: "POST", body: "{}" }); toast(r.matched_pairs ? `Matched ${r.matched_pairs} transfer pair(s)!` : "No new unambiguous transfer pairs found."); }
+      catch (err) { toast(err.message, true); }
+    };
+
     const cfgForm = document.getElementById("teller-config-form");
     if (cfgForm) {
       cfgForm.querySelectorAll('input[name="teller_mode"]').forEach((r) => {

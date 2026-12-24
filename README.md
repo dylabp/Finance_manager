@@ -1,9 +1,9 @@
-# LifeLedger (`v5.8.2`)
+# LifeLedger (`v6.0.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v5.8.2` (`71` SQLite tables, Schema `v26`)  
-**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v3.8.1`, bundles Mobile PWA `v5.8.2`)
+**Current Version:** `v6.0.0` (`73` SQLite tables, Schema `v26`)  
+**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v4.0.0`, bundles Mobile PWA `v6.0.0`)
 
 ---
 
@@ -59,19 +59,17 @@ The **Portable ZIP** (`lifeledger-portable.zip`) is the easiest and most reliabl
 
 ---
 
-## Automatic Bank Sync (Teller.io) — Easy 3-Step Setup
+## Automatic Bank Sync (Plaid Free Tier — $0/mo, Replaces Deprecated Teller.io)
 
-Open **Settings → Bank Sync (Teller.io)** (starts in **Basic** mode; flip **Advanced Setup** for full controls):
+Teller.io discontinued its developer API / public signups, so LifeLedger now uses **Plaid's Free Trial Plan** (**$0/mo, no credit card, up to 10 live US/Canada banks, no mTLS cert files required**):
 
 1. **Choose how to connect (one-time):**
-   - **Mode B — Easy Setup / Stateless Proxy:** Point to a **[LifeLedger Sync Server](https://github.com/dylabp/Life_Ledger_Server)** with Teller configured. Zero developer cert files needed on your PC.
-   - **Mode A — Strict E2EE / Direct (default, most private):** Create a free app at `teller.io`, paste your **Application ID** (`app_...`) and local paths to `certificate.pem` + `private_key.pem`, and click **Save**.
-2. **Click `＋ Add a Bank`:** Sign in inside Teller's secure window — LifeLedger **never** sees or stores your bank password.
-3. **Click `+ Add Missing` (or `Edit`):** Auto-creates and maps accounts cleanly. Click **Edit** anytime to rename, pause accounts, refresh balances, relink after 2FA, or disconnect.
+   - **Mode B — Easy Setup / Stateless Proxy (easiest for friends):** Sign in under **Settings → Online Account**, open **Settings → Bank Sync (Free • Plaid)**, and click **Use My Sync Server (Easy Mode)**. Your server host enters their free Plaid keys once in the Admin Dashboard.
+   - **Mode A — Strict E2EE / Direct (default, most private):** Create a free account at `https://dashboard.plaid.com/signup`, open **Developers → Keys**, copy **`client_id`** and **`production`** (or `sandbox`) **`secret`**, paste them in **Mode A**, and click **Save Plaid Settings**.
+2. **Click `＋ Add a Bank`:** Sign in inside Plaid's official bank OAuth popup (LifeLedger **never** sees or stores your bank password).
+3. **Click `+ Add Missing`:** Auto-creates checking/savings/credit-card accounts and maps them cleanly. Incremental `/transactions/sync` handles `pending` → `posted`, removed items, and automatic **⇄ Transfer / CC Payment** matching!
 
-- Overlapping pulls deduplicate by `(account_id, external_id)` and transition `pending` → `posted` in place.
-- Opposite-sign checking/credit-card entries within ±4 days auto-link as **`⇄ Transfer`** and stay out of spending/income/budget totals while remaining visible in balances and ledgers.
-- Teller tokens and cert paths stay strictly local (`data/teller_local.json` `0600`) and are **never** synced or included in JSON backups.
+*(Legacy Teller.io remains tucked inside a collapsed **Legacy / Deprecated** section only for old pre-shutdown certificates. Manual CSV / OFX / QFX import always stays 100% free for unlimited banks!)*
 
 ---
 
