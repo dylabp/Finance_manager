@@ -178,6 +178,7 @@
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
     changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v3.8.0"],
+    server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
 
@@ -1075,6 +1076,19 @@
     if (hubNavBtn && stAll.feature_hub_viewer_enabled === "false") {
       hubNavBtn.classList.add("hidden");
     }
+    // Dynamic Server Admin / Moderator / Custom Role tab
+    const saNavBtn = document.getElementById("nav-server-admin-btn");
+    const saNavLbl = document.getElementById("nav-server-admin-label");
+    const isSrvStaff = Boolean(window.ServerAdminPanel && window.ServerAdminPanel.isStaff(state));
+    if (saNavBtn) {
+      saNavBtn.classList.toggle("hidden", !isSrvStaff);
+      if (isSrvStaff && saNavLbl) {
+        saNavLbl.textContent = `${window.ServerAdminPanel.getRoleLabel(state)} Panel`;
+      }
+    }
+    if (!isSrvStaff && state.view === "server_admin") {
+      state.view = "complete_overview";
+    }
     // Hide/show section-gated nav buttons & footer calendar button
     document.querySelectorAll("[data-section-key]").forEach((el) => {
       el.classList.toggle("hidden", disabled.has(el.dataset.sectionKey));
@@ -1463,6 +1477,18 @@
           state.lastData.anger = data;
           content.innerHTML = V.renderAngerManagement(data, state.meta.settings || {}, state);
           bindAngerEvents();
+        }
+      } else if (state.view === "server_admin") {
+        if (window.ServerAdminPanel) {
+          await window.ServerAdminPanel.loadForTab(state, syncRelay, (state.srvAdmin && state.srvAdmin.tab) || "overview");
+          content.innerHTML = window.ServerAdminPanel.render(state);
+          const repaintSa = () => {
+            const c = document.getElementById("content");
+            if (!c) return;
+            c.innerHTML = window.ServerAdminPanel.render(state);
+            window.ServerAdminPanel.bind({ state, syncRelay, toast, repaint: repaintSa });
+          };
+          window.ServerAdminPanel.bind({ state, syncRelay, toast, repaint: repaintSa });
         }
       } else if (state.view === "everything") {
         const [data, sch] = await Promise.all([
@@ -15126,7 +15152,8 @@
           if (devRes && devRes.ok) {
             state.sync.devices = devRes.data.devices || [];
           }
-          if (meRes.data.role === "admin") {
+          const meIsStaff = Boolean(meRes.data.role === "admin" || meRes.data.is_staff || (Array.isArray(meRes.data.permissions) && meRes.data.permissions.length > 0));
+          if (meIsStaff) {
             const reqBr = state.sync.adminUpdaterBranch || "master";
             const [ovRes, uRes, aRes, sRes, upRes, mpRes, mbRes] = await Promise.all([
               syncRelay("GET", "/sync/v1/admin/overview").catch(() => null),
@@ -15153,6 +15180,7 @@
             state.sync.adminMailProxy = null;
             state.sync.adminMobileBlocked = null;
           }
+          updateChrome();
         }
       } else if (!cfg.has_token) {
         state.sync.me = null;
@@ -16260,6 +16288,14 @@
 
     const refBtn = document.getElementById("btn-sync-refresh");
     if (refBtn) refBtn.onclick = () => loadSyncState({ includeRemote: true, rerender: true }).then(() => toast("Sync status refreshed!"));
+    const openSaTabBtn = document.getElementById("btn-open-server-admin-tab");
+    if (openSaTabBtn) {
+      openSaTabBtn.onclick = () => {
+        state.view = "server_admin";
+        updateChrome();
+        renderCurrentView();
+      };
+    }
     const admRefBtn = document.getElementById("btn-sync-admin-refresh");
     if (admRefBtn) admRefBtn.onclick = () => loadSyncState({ includeRemote: true, rerender: true }).then(() => toast("Admin metadata refreshed!"));
 

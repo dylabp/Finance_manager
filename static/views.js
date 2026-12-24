@@ -3900,6 +3900,7 @@ window.PulseViews = (function () {
             const me = sy.me || null;
             const unlocked = Boolean(window.PulseSyncCrypto && window.PulseSyncCrypto.isUnlocked());
             const signedIn = Boolean(cfg.has_token);
+            const isStaff = signedIn && Boolean((me && (me.role === "admin" || me.is_staff || (Array.isArray(me.permissions) && me.permissions.length > 0))) || cfg.user_role === "admin" || (window.ServerAdminPanel && window.ServerAdminPanel.isStaff(state)));
             const isAdmin = signedIn && ((me && me.role === "admin") || cfg.user_role === "admin");
             const isSingle = Boolean(me && me.auth_mode === "single_password");
             const devices = sy.devices || [];
@@ -4118,6 +4119,7 @@ window.PulseViews = (function () {
             const unlocked = Boolean(window.PulseSyncCrypto && window.PulseSyncCrypto.isUnlocked());
             const signedIn = Boolean(cfg.has_token);
             const hasKeystore = Boolean(sy.keystoreExists);
+            const isStaff = signedIn && Boolean((me && (me.role === "admin" || me.is_staff || (Array.isArray(me.permissions) && me.permissions.length > 0))) || cfg.user_role === "admin" || (window.ServerAdminPanel && window.ServerAdminPanel.isStaff(state)));
             const isAdmin = signedIn && ((me && me.role === "admin") || cfg.user_role === "admin");
             const revisions = sy.revisions || [];
             const backups = sy.backups || [];
@@ -4357,14 +4359,17 @@ window.PulseViews = (function () {
           </table></div>` : `<div class="empty-state" style="padding:18px">No encrypted snapshots uploaded yet. Click <strong>⇧ Push Local Snapshot</strong> once unlocked.</div>`}
         </div>` : ""}
 
-        ${isAdmin ? `
+        ${isStaff ? `
         <div class="card" style="border-color:rgba(59,130,246,0.45)">
-          <div class="card-header">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
             <div>
-              <div class="card-title">🛡 Admin Console <span class="badge badge-blue" style="font-size:9.5px">Metadata Only</span></div>
-              <div class="card-subtitle">Approve/reject accounts, monitor storage quotas &amp; revoke sessions — ZERO access to user plaintext or keys</div>
+              <div class="card-title">🛡 Server Admin &amp; Role Panel <span class="badge badge-blue" style="font-size:9.5px">${esc((me && me.role_name) || (isAdmin ? "Admin" : "Staff"))}</span></div>
+              <div class="card-subtitle">All server controls (users, custom roles, bans, proxies, DB &amp; backups, notifications, security, updates &amp; deps) now live in your dedicated sidebar tab.</div>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-admin-refresh">↻ Refresh Admin</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-open-server-admin-tab">Open ${esc((me && me.role_name) || (isAdmin ? "Admin" : "Staff"))} Panel →</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-admin-refresh">↻ Refresh</button>
+            </div>
           </div>
           ${admOv ? `<div class="grid g-4 mb-16">
             <div class="kpi-card"><div class="kpi-label">Total Users</div><div class="kpi-value num">${esc(admOv.users.total)}</div></div>
@@ -5873,6 +5878,7 @@ window.PulseViews = (function () {
             const cfg = sy.config || {};
             const me = sy.me || null;
             const signedIn = Boolean(cfg.has_token);
+            const isStaff = signedIn && Boolean((me && (me.role === "admin" || me.is_staff || (Array.isArray(me.permissions) && me.permissions.length > 0))) || cfg.user_role === "admin" || (window.ServerAdminPanel && window.ServerAdminPanel.isStaff(state)));
             const isAdmin = signedIn && ((me && me.role === "admin") || cfg.user_role === "admin");
             const revisions = sy.revisions || [];
             const syncBackups = sy.backups || [];
