@@ -16626,8 +16626,10 @@
       // Cache-first instant render when local mail storage is enabled
       if (s.mail_local_store === "true" && !force) {
         try {
-          const aidParam = em.accountId !== "all" ? `?account_id=${encodeURIComponent(em.accountId)}` : "";
-          const cRes = await api(`/api/email/cache/messages${aidParam}`);
+          const cQs = new URLSearchParams();
+          if (em.accountId !== "all") cQs.set("account_id", String(em.accountId));
+          if (em.accountId !== "all" && em.folder) cQs.set("folder", String(em.folder));
+          const cRes = await api(`/api/email/cache/messages${cQs.toString() ? "?" + cQs.toString() : ""}`);
           if (cRes && Array.isArray(cRes.messages) && cRes.messages.length) {
             em.messages = cRes.messages.map((m) => ({
               ...m,
@@ -16685,6 +16687,7 @@
     em.markReadOnOpen = s.email_mark_read_open !== "false";
     em.limit = Number(s.email_per_page || 40) || 40;
     repaintEmail();
+    let _servedFromCache = false;
     if (s.mail_local_store === "true") {
       try {
         const cQs = new URLSearchParams({ account_id: String(accountId), folder: String(folder || "INBOX"), uid: String(uid) });
@@ -16699,10 +16702,13 @@
             html: cMsg.message.body_html || "",
             _cached: true,
           };
+          em.loadingMsg = false;
+          _servedFromCache = true;
           repaintEmail();
         }
       } catch {}
     }
+    if (_servedFromCache) return;
     try {
       const qs = new URLSearchParams({
         account_id: String(accountId),

@@ -771,6 +771,7 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/email/cache/messages":
                     acc_f = _to_int(qs.get("account_id", [""])[0])
+                    fld_f = (qs.get("folder", [""])[0] or "").strip()
                     q_f = (qs.get("q", [""])[0] or "").strip().lower()
                     sql = "SELECT id, account_id, folder, uid, message_id, subject, from_addr, to_addr, date_iso, snippet, is_seen, is_flagged, has_attachments, cached_at FROM mail_cache"
                     params: list[Any] = []
@@ -778,6 +779,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if acc_f:
                         wh.append("account_id = ?")
                         params.append(acc_f)
+                    if fld_f:
+                        wh.append("folder = ?")
+                        params.append(fld_f)
                     if q_f:
                         wh.append("(lower(subject) LIKE ? OR lower(from_addr) LIKE ? OR lower(snippet) LIKE ?)")
                         like = f"%{q_f}%"
