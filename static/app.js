@@ -808,6 +808,7 @@
     const stAll = (state.meta && state.meta.settings) || {};
     if (stAll.feature_mail_enabled === "false") disabled.add("email");
     if (stAll.feature_vault_enabled === "false") disabled.add("safe_vault");
+    if (stAll.dev_everything_tab_enabled !== "true") disabled.add("everything");
     // Redirect gracefully if current view was disabled
     if (disabled.has(state.view)) {
       state.view = "complete_overview";
@@ -3849,7 +3850,13 @@
     const cats = state.meta.categories || ["Phone & Subscriptions", "Rent & Housing", "Utilities & Internet", "Entertainment", "Auto & Maintenance", "Health & Medical", "Other"];
     const html = `<form id="sub-form" class="form-grid">
       <div class="form-field"><label>Name</label><input name="name" value="${V.esc(s.name || "")}" placeholder="e.g. Spotify, Rent, Car Insurance" required /></div>
-      <div class="form-field"><label>Amount ($)</label><input type="number" step="0.01" min="0" name="amount" value="${s.amount ?? ""}" placeholder="15.99" required /></div>
+      <div class="form-field"><label id="sub-amt-lbl">${s.is_variable ? "Estimated Amount ($ optional — auto-averaged after first bill)" : "Amount ($)"}</label><input type="number" step="0.01" min="0" name="amount" id="sub-amt-inp" value="${s.is_variable && s.base_amount != null ? s.base_amount : (s.amount ?? "")}" placeholder="${s.is_variable ? "Auto-avg from history" : "15.99"}" ${s.is_variable ? "" : "required"} /></div>
+      <div class="form-field full" style="display:flex;align-items:center;padding-top:2px">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0">
+          <input type="checkbox" name="is_variable" id="sub-var-chk" ${s.is_variable ? "checked" : ""} style="width:16px;height:16px;accent-color:var(--green)" />
+          <span><strong>Variable bill</strong> (amount changes each due date — displays average of previous bills)</span>
+        </label>
+      </div>
       <div class="form-field"><label>Frequency</label>
         <select name="frequency" id="sub-freq-sel">
           ${[
@@ -3914,12 +3921,6 @@
       <div class="form-field adv-only"><label>Trial End Date (optional)</label><input type="date" name="trial_end_date" value="${V.esc(s.trial_end_date || "")}" /></div>
       <div class="form-field adv-only"><label>Intro / Trial Price ($)</label><input type="number" step="0.01" min="0" name="intro_amount" value="${s.intro_amount ?? ""}" placeholder="0.00" /></div>
       <div class="form-field adv-only"><label>Color Tag</label><input type="color" name="color_hex" value="${V.esc(s.color_hex || "#ec4899")}" style="height:38px;padding:2px" /></div>
-      <div class="form-field adv-only" style="display:flex;align-items:center;padding-top:18px">
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0">
-          <input type="checkbox" name="is_variable" ${s.is_variable ? "checked" : ""} style="width:16px;height:16px" />
-          <span>Variable bill (amount changes)</span>
-        </label>
-      </div>
       <div class="form-field full adv-only"><label>Cancel / Manage URL (optional)</label><input name="cancel_url" value="${V.esc(s.cancel_url || "")}" placeholder="https://..." /></div>
       <div class="form-field full adv-only"><label>Notes</label><textarea name="notes" rows="2" placeholder="Account login hint, renewal reminder, split details...">${V.esc(s.notes || "")}</textarea></div>
       <div class="modal-actions full">
@@ -3928,6 +3929,17 @@
       </div>
     </form>`;
     openModal(existing ? `Edit ${s.name}` : "Add Subscription / Bill", html);
+    const varChk = document.getElementById("sub-var-chk");
+    const amtLbl = document.getElementById("sub-amt-lbl");
+    const amtInp = document.getElementById("sub-amt-inp");
+    if (varChk && amtLbl && amtInp) {
+      varChk.onchange = () => {
+        const on = varChk.checked;
+        amtLbl.textContent = on ? "Estimated Amount ($ optional — auto-averaged after first bill)" : "Amount ($)";
+        amtInp.placeholder = on ? "Auto-avg from history" : "15.99";
+        amtInp.required = !on;
+      };
+    }
     document.getElementById("sub-form").onsubmit = async (e) => {
       e.preventDefault();
       const payload = formToObj(e.target);
@@ -3950,7 +3962,8 @@
   function openChargeSubModal(sub) {
     if (!sub) return;
     const html = `<form id="charge-sub-form" class="form-grid">
-      <div class="form-field"><label>Amount ($)</label><input type="number" step="0.01" min="0" name="amount" value="${sub.effective_charge}" required /></div>
+      ${sub.is_variable ? `<div class="form-field full" style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.35);border-radius:8px;padding:8px 10px;font-size:12px">⚡ <strong>Variable Bill:</strong> Enter what this bill actually was.${sub.is_variable_avg ? ` Previous average: <strong>${V.money(sub.avg_amount)}</strong> (${sub.avg_sample_count} bill${sub.avg_sample_count === 1 ? "" : "s"}).` : " Future averages will update automatically after you log this bill."}</div>` : ""}
+      <div class="form-field"><label>${sub.is_variable ? "Actual Bill Amount ($)" : "Amount ($)"}</label><input type="number" step="0.01" min="0" name="amount" value="${sub.effective_charge}" required /></div>
       <div class="form-field"><label>Charge Date</label><input type="date" name="charge_date" value="${todayISO()}" required /></div>
       <div class="form-field full adv-only"><label>Notes (optional)</label><input name="notes" placeholder="e.g. Variable utility reading, manual payment" /></div>
       <div class="form-field full adv-only">
@@ -7194,6 +7207,19 @@
         toast(updPopupChk.checked ? "Startup update pop-up enabled." : "Startup update pop-up disabled.");
       };
     }
+    const autoUpd10mChk = document.getElementById("chk-auto-update-10m");
+    if (autoUpd10mChk) {
+      autoUpd10mChk.onchange = async () => {
+        const val = autoUpd10mChk.checked ? "true" : "false";
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ auto_update_check_10m: val }) });
+        state.meta.settings.auto_update_check_10m = val;
+        if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) {
+          state.lastData.settingsBundle.settings.auto_update_check_10m = val;
+        }
+        scheduleAutoUpdateCheck10m();
+        toast(autoUpd10mChk.checked ? "Auto-checking for updates every 10 minutes." : "10-minute auto update check disabled.");
+      };
+    }
     const devOpenHub = document.getElementById("btn-dev-open-hub");
     if (devOpenHub) {
       devOpenHub.onclick = () => openPersonalHubWindow(document.getElementById("dev-hub-url")?.value);
@@ -8757,6 +8783,35 @@
     }
     const devCreditOpen = document.getElementById("btn-dev-credit-open");
     if (devCreditOpen) devCreditOpen.onclick = openCreditSyncHelperModal;
+    const devEvBtn = document.getElementById("btn-dev-everything-tab");
+    if (devEvBtn) {
+      devEvBtn.onclick = async () => {
+        const nv = devEvBtn.dataset.nextVal || "true";
+        try {
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ dev_everything_tab_enabled: nv }) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          updateChrome();
+          rerenderSettingsCached();
+          toast(nv === "true" ? "Everything Archive tab shown in sidebar." : "Everything Archive tab hidden (Developer Mode).");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const devAuto10Btn = document.getElementById("btn-dev-auto-upd-10m");
+    if (devAuto10Btn) {
+      devAuto10Btn.onclick = async () => {
+        const nv = devAuto10Btn.dataset.nextVal || "true";
+        try {
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ auto_update_check_10m: nv }) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          scheduleAutoUpdateCheck10m();
+          rerenderSettingsCached();
+          toast(nv === "true" ? "Auto-checking for updates every 10 minutes." : "10-minute auto update check disabled.");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    document.querySelectorAll("[data-goto-view]").forEach((b) => {
+      b.onclick = () => { state.view = b.dataset.gotoView; renderCurrentView(); };
+    });
     const devTaxFlash = document.getElementById("btn-dev-tax-flash");
     if (devTaxFlash) {
       devTaxFlash.onclick = async () => {
@@ -14792,10 +14847,22 @@
     sidebarSyncBtn.onclick = () => runSmartSync();
   }
 
-  async function checkStartupUpdatesPopup() {
+  let _lastNotifiedUpdSha = "";
+  async function checkStartupUpdatesPopup(opts = {}) {
     try {
+      const s = (state.meta && state.meta.settings) || {};
+      if (opts.periodic && s.auto_update_check_10m === "false") return;
       const info = await api("/api/updates/check-startup");
       if (!info || !info.has_update) return;
+      if (opts.periodic && info.tip_short && info.tip_short === _lastNotifiedUpdSha) return;
+      if (info.tip_short) _lastNotifiedUpdSha = info.tip_short;
+      if (opts.periodic) {
+        const mb = document.getElementById("modal-backdrop");
+        if (mb && !mb.classList.contains("hidden")) {
+          toast(`New update available on ${info.branch} (${info.behind} commit(s)) — open Settings → Updates.`);
+          return;
+        }
+      }
       const badgeCls = info.is_alpha ? "alpha-pill" : info.is_beta ? "beta-pill" : "badge badge-green";
       const chLbl = info.is_alpha ? "ALPHA" : info.is_beta ? "BETA" : "STABLE";
       const html = `
@@ -14836,8 +14903,18 @@
     } catch {}
   }
 
-  // =========================================================
-  // 401(k) & Retirement Module (Simple / Basic / Advanced / Analyst)
+  function scheduleAutoUpdateCheck10m() {
+    if (window.__llAutoUpdTimer) {
+      clearInterval(window.__llAutoUpdTimer);
+      window.__llAutoUpdTimer = null;
+    }
+    const on = ((state.meta && state.meta.settings && state.meta.settings.auto_update_check_10m) || "true") !== "false";
+    if (on) {
+      window.__llAutoUpdTimer = setInterval(() => {
+        if (document.visibilityState === "visible") checkStartupUpdatesPopup({ periodic: true });
+      }, 10 * 60 * 1000);
+    }
+  }
   // =========================================================
   function draw401kCharts(data) {
     const canvas = document.getElementById("chart-k401-growth");
@@ -17874,5 +17951,6 @@
     if (startView && !disabledSet.has(startView)) state.view = startView;
     await renderCurrentView();
     setTimeout(checkStartupUpdatesPopup, 1200);
+    scheduleAutoUpdateCheck10m();
   })();
 })();

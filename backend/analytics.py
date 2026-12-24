@@ -3821,12 +3821,18 @@ def compute_subscriptions(conn: sqlite3.Connection) -> dict[str, Any]:
 
     paid_ytd_by_sub: dict[int, float] = defaultdict(float)
     cnt_by_sub: dict[int, int] = defaultdict(int)
+    vals_by_sub: dict[int, list[float]] = defaultdict(list)
+    last_amt_by_sub: dict[int, float] = {}
     auto_paid_ytd = 0.0
-    for ch in conn.execute("SELECT subscription_id, charge_date, amount FROM subscription_charges").fetchall():
-        cnt_by_sub[ch["subscription_id"]] += 1
+    for ch in conn.execute("SELECT subscription_id, charge_date, amount FROM subscription_charges ORDER BY charge_date DESC, id DESC").fetchall():
+        sid_c = ch["subscription_id"]
+        amt_c = _safe_float(ch["amount"])
+        cnt_by_sub[sid_c] += 1
+        vals_by_sub[sid_c].append(amt_c)
+        if sid_c not in last_amt_by_sub:
+            last_amt_by_sub[sid_c] = amt_c
         if str(ch["charge_date"]) >= yr_start:
-            amt_c = _safe_float(ch["amount"])
-            paid_ytd_by_sub[ch["subscription_id"]] += amt_c
+            paid_ytd_by_sub[sid_c] += amt_c
             auto_paid_ytd += amt_c
 
     monthly_burn = 0.0
@@ -3844,7 +3850,12 @@ def compute_subscriptions(conn: sqlite3.Connection) -> dict[str, Any]:
     upcoming_14d: list[dict[str, Any]] = []
 
     for s in subs:
-        amt = round(_safe_float(s.get("amount")), 2)
+        base_amt = round(_safe_float(s.get("amount")), 2)
+        prev_vals = vals_by_sub.get(s["id"], [])
+        is_var = bool(s.get("is_variable"))
+        is_var_avg = bool(is_var and len(prev_vals) > 0)
+        avg_amt = round(sum(prev_vals) / len(prev_vals), 2) if prev_vals else base_amt
+        amt = avg_amt if is_var_avg else base_amt
         split_n = max(1, int(s.get("split_count") or 1))
         your_amt = round(amt / split_n, 2)
         charge_amt = your_amt if s.get("charge_mode") == "share" else amt
@@ -3858,6 +3869,11 @@ def compute_subscriptions(conn: sqlite3.Connection) -> dict[str, Any]:
         acc = acc_map.get(s.get("account_id"))
         s.update({
             "amount": amt,
+            "base_amount": base_amt,
+            "avg_amount": avg_amt if prev_vals else None,
+            "avg_sample_count": len(prev_vals),
+            "last_charge_amount": round(last_amt_by_sub[s["id"]], 2) if s["id"] in last_amt_by_sub else None,
+            "is_variable_avg": is_var_avg,
             "your_amount": your_amt,
             "effective_charge": charge_amt,
             "monthly_cost": mo_cost,

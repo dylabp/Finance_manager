@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "6.4.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v6.4.0 — Variable Bills (Auto-Averaged), Dev Everything Tab & 10m Update Checks",
+        "highlights": [
+            "Upgraded Variable Bills (e.g. electric, water, gas) on Desktop & Mobile PWA: choose 'Variable bill' right at setup (Amount becomes optional estimate), enter the actual bill amount when paying, and display the clearly badged Avg of previous bills across totals, monthly burn, and forecasts.",
+            "Added tap-to-pay sheet for Bills/Subs on Mobile PWA (logs actual payment into subscription_charges & optionally advances next due date) plus Edit button.",
+            "Moved the scrollable Everything Archive tab out of main navigation into Developer Mode (dev_everything_tab_enabled, default OFF) on both Desktop & Mobile.",
+            "Added automatic background update checking every 10 minutes (auto_update_check_10m, default ON, disablable in Settings → Updates or Developer Mode on Desktop & Mobile).",
+            "Paired with Life_Ledger_Server v4.4.0 (bundles Mobile PWA v6.4.0).",
+        ],
+    },
+    {
         "version": "6.3.0",
         "date": "2026-12-23",
         "channel": "release",

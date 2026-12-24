@@ -4445,6 +4445,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               <label class="checkbox-row" style="font-size:12px;margin-right:4px" title="Show a pop-up on launch when a newer commit exists on your active branch"><input type="checkbox" id="chk-update-popup" ${settings.update_popup_enabled !== "false" ? "checked" : ""} /> Notify on startup</label>
+              <label class="checkbox-row" style="font-size:12px;margin-right:4px" title="Automatically check GitHub for updates every 10 minutes while the app is open"><input type="checkbox" id="chk-auto-update-10m" ${settings.auto_update_check_10m !== "false" ? "checked" : ""} /> Auto-check every 10m</label>
               <button type="button" class="btn btn-primary btn-sm" id="btn-git-check">↻ Check for Updates</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
@@ -6284,6 +6285,15 @@ window.PulseViews = (function () {
               <div style="display:flex;flex-wrap:wrap;gap:8px">
                 <button type="button" class="btn ${settings.dev_credit_sync_helper_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-credit-helper" data-next-val="${settings.dev_credit_sync_helper_enabled === "true" ? "false" : "true"}">${settings.dev_credit_sync_helper_enabled === "true" ? "★ Credit Helper: ON" : "★ Credit Helper: OFF"}</button>
                 ${settings.dev_credit_sync_helper_enabled === "true" ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-dev-credit-open">⚡ Open Alert Parser &amp; Importer →</button>` : ""}
+              </div>
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">∞ Everything Archive Tab &amp; 10-Min Auto-Update</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">The scrollable <strong>Everything</strong> archive tab is hidden from the main sidebar by default to keep navigation clean. Toggle it on here when needed, or control the 10-minute background update checker.</div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <button type="button" class="btn ${settings.dev_everything_tab_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-everything-tab" data-next-val="${settings.dev_everything_tab_enabled === "true" ? "false" : "true"}">${settings.dev_everything_tab_enabled === "true" ? "∞ Everything Tab: ON" : "∞ Everything Tab: OFF"}</button>
+                ${settings.dev_everything_tab_enabled === "true" ? `<button type="button" class="btn btn-ghost btn-sm" data-goto-view="everything">∞ Open Everything →</button>` : ""}
+                <button type="button" class="btn ${settings.auto_update_check_10m !== "false" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-auto-upd-10m" data-next-val="${settings.auto_update_check_10m !== "false" ? "false" : "true"}">${settings.auto_update_check_10m !== "false" ? "🔄 10m Auto-Check: ON" : "🔄 10m Auto-Check: OFF"}</button>
               </div>
             </div>
             ${settings.feature_hub_viewer_enabled !== "false" ? `<div style="background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.38);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;flex-direction:column;gap:8px">` : `<div class="hidden" style="display:none">`}
@@ -9707,7 +9717,7 @@ window.PulseViews = (function () {
                             <td style="font-size:12.5px">${esc(sb.account_name)}</td>
                             <td class="muted" style="font-size:12.5px">${esc(sb.frequency_label)}</td>
                             <td>${dueBadge}</td>
-                            <td class="right num"><strong>${money(sb.effective_charge)}</strong>${sb.charge_mode === "share" && sb.split_count > 1 ? `<div class="muted" style="font-size:10.5px">of ${money(sb.amount)}</div>` : ""}</td>
+                            <td class="right num"><strong>${money(sb.effective_charge)}</strong>${sb.is_variable_avg ? `<div class="muted" style="font-size:10.5px"><span class="badge badge-amber" style="font-size:9px;padding:1px 5px">Avg</span> of ${sb.avg_sample_count} bill${sb.avg_sample_count === 1 ? "" : "s"}</div>` : sb.is_variable ? `<div class="muted" style="font-size:10.5px"><span class="badge badge-neutral" style="font-size:9px;padding:1px 5px">Var Est.</span></div>` : ""}${sb.charge_mode === "share" && sb.split_count > 1 ? `<div class="muted" style="font-size:10.5px">of ${money(sb.amount)}</div>` : ""}</td>
                             <td class="right num muted">${money(sb.monthly_cost)}</td>
                             <td>${stBadge}</td>
                             <td class="right" style="white-space:nowrap">
@@ -11827,7 +11837,7 @@ window.PulseViews = (function () {
       if (div.label === "Settings & Full Archive") {
         const themesTile = apps.find((a) => a.view === "settings" && a.settingsTab === "themes");
         if (themesTile) items.splice(1, 0, themesTile);
-        if (!dis.has("everything")) items.push({ view: "everything", label: "Everything", icon: "∞", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)" });
+        if (settings.dev_everything_tab_enabled === "true" && !dis.has("everything")) items.push({ view: "everything", label: "Everything", icon: "∞", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)" });
       }
       if (!items.length) return "";
       return `
