@@ -35,5 +35,10 @@ if %errorlevel%==0 (
     exit /b 0
 )
 
+if exist "install-app.bat" (
+    echo Python 3 was not found. Running install-app.bat to install Python 3 and Git CLI...
+    call install-app.bat
+    exit /b %errorlevel%
+)
 echo Python 3 was not found. Install Python 3 from https://www.python.org/downloads/
 pause

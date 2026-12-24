@@ -1,0 +1,2 @@
+# LifeLedger Desktop runs on pure Python stdlib + SQLite (zero required external packages).
+# Closed-app iOS PWA Web Push (`pywebpush`) belongs on LifeLedger Sync Server's requirements.txt.

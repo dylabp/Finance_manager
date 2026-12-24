@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "6.18.0-beta.1",
+        "date": "2026-12-24",
+        "channel": "beta",
+        "title": "Beta v6.18.0-beta.1 — Closed-App iOS Web Push (pywebpush/VAPID) & Auto-Installing Setup Scripts",
+        "highlights": [
+            "Added full W3C Web Push (VAPID via Apple APNs / Google FCM) client flow in Mobile PWA (/m/) — iOS 16.4+ Home Screen PWAs can now receive real Lock Screen notifications even when completely closed (powered by optional pywebpush on the sync server).",
+            "Upgraded mobile/sw.js push handler to safely parse title, body, tab, url, tag, and renotify for zero-knowledge wake-up & server/admin alerts.",
+            "Added Enable Closed-App Push, Send Real Test Push, Disable, and Check Server controls inside Mobile Settings -> Check-In & Notifications (while keeping offline .ics iPhone Alarms as a zero-server backup).",
+            "Added auto-installing setup scripts: install-app.sh (Linux/macOS: apt/pacman/dnf/yum/zypper/apk/brew) and install-app.bat (Windows: winget) to auto-install Python 3 and Git CLI if missing.",
+            "Updated run.sh, run.bat, and installers/LifeLedger.nsi to offer/invoke auto-installation cleanly when Python 3 or Git CLI is missing.",
+            "Kept on Beta branch for real iPhone testing before promoting to main/master. Paired with Life_Ledger_Server v4.18.0-beta.1.",
+        ],
+    },
+    {
         "version": "6.17.0",
         "date": "2026-12-24",
         "channel": "release",

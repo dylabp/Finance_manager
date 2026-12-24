@@ -1,9 +1,9 @@
-# LifeLedger (`v6.17.0`)
+# LifeLedger (`v6.18.0-beta.1`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v6.17.0` (`73` SQLite tables, Schema `v27`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v4.17.0`, bundles Mobile PWA `v6.17.0` at `/m/`)
+**Current Version:** `v6.18.0-beta.1` (`Beta` branch • `73` SQLite tables, Schema `v27`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v4.18.0-beta.1`, bundles Mobile PWA `v6.18.0-beta.1` at `/m/`)
 
 ---
 
@@ -22,10 +22,11 @@ LifeLedger is an **all-in-one, local-first personal finance & life hub** that ru
 
 The **Portable ZIP** (`lifeledger-portable.zip`) is the easiest and most reliable way to run LifeLedger. Your personal `data/` folder lives right inside the app folder, so backing up or moving computers is just copying one folder.
 
-### Requirements
-- **Python 3.10+** (standard library only — **zero `pip install` needed!**)
-  - **Windows:** Install from [python.org](https://www.python.org/downloads/) (check **"Add Python to PATH"**).
-  - **Linux (CachyOS / Arch / Ubuntu / Fedora):** Python 3 is almost always pre-installed.
+### Requirements & Auto-Installer
+- **Python 3.10+** (Desktop runs on standard library only — **zero `pip install` needed!** Optional closed-app iPhone push uses `pywebpush` on the Sync Server.)
+- **One-click dependency setup (auto-installs Python 3 & Git CLI if missing):**
+  - **Windows:** Run `install-app.bat` *(uses `winget` automatically)*.
+  - **Linux / macOS:** Run `chmod +x install-app.sh && ./install-app.sh` *(detects `apt`, `pacman`, `dnf`, `yum`, `zypper`, `apk`, or `brew`)*.
 
 ### 3-Step Install
 1. **Download** `lifeledger-portable.zip` from **[Releases](https://github.com/dylabp/Finance_manager/releases)** *(or directly from the repo root)*.

@@ -47,6 +47,9 @@ Section "LifeLedger" SecMain
   File "..\app.py"
   File "..\run.bat"
   File "..\run.sh"
+  File "..\install-app.bat"
+  File "..\install-app.sh"
+  File "..\requirements.txt"
   File "..\setup-garmin.bat"
   File "..\setup-garmin.sh"
   File "..\Create Shortcut (Windows).bat"
@@ -107,11 +110,24 @@ Section "LifeLedger" SecMain
   !endif
   CreateShortCut "$SMPROGRAMS\LifeLedger\Uninstall LifeLedger.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\electron\icon.ico" 0
 
-  ; Gentle Python check
+  ; Auto-offer Python 3 + Git CLI install via winget if missing
   nsExec::ExecToStack 'cmd /c where py >nul 2>&1 || where python >nul 2>&1'
   Pop $0
   ${If} $0 != 0
-    MessageBox MB_ICONINFORMATION|MB_OK "LifeLedger is installed!$\r$\n$\r$\nPython 3 was not detected in PATH yet. Install Python 3.12+ from https://www.python.org/downloads/ (check 'Add python.exe to PATH') before launching LifeLedger."
+    MessageBox MB_ICONQUESTION|MB_YESNO "Python 3 was not detected in PATH.$\r$\n$\r$\nRun install-app.bat now to auto-install Python 3.12 and Git CLI via winget?" IDYES do_auto_deps IDNO skip_auto_deps
+    do_auto_deps:
+      ExecWait 'cmd /c "$INSTDIR\install-app.bat"'
+    skip_auto_deps:
+  ${EndIf}
+  nsExec::ExecToStack 'cmd /c where git >nul 2>&1'
+  Pop $1
+  ${If} $1 != 0
+    ${If} $0 == 0
+      MessageBox MB_ICONQUESTION|MB_YESNO "Git CLI was not detected (optional, enables Git-based Auto Updater).$\r$\n$\r$\nInstall Git CLI via winget now?" IDYES do_auto_git IDNO skip_auto_git
+      do_auto_git:
+        ExecWait 'cmd /c winget install -e --id Git.Git --accept-package-agreements --accept-source-agreements'
+      skip_auto_git:
+    ${EndIf}
   ${EndIf}
 SectionEnd
 
@@ -120,6 +136,9 @@ Section "Uninstall"
   Delete "$INSTDIR\app.py"
   Delete "$INSTDIR\run.bat"
   Delete "$INSTDIR\run.sh"
+  Delete "$INSTDIR\install-app.bat"
+  Delete "$INSTDIR\install-app.sh"
+  Delete "$INSTDIR\requirements.txt"
   Delete "$INSTDIR\Launch LifeLedger.vbs"
   Delete "$INSTDIR\setup-garmin.bat"
   Delete "$INSTDIR\setup-garmin.sh"
