@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "5.5.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v5.5.0 — Mobile Local Mail Cache & Auto-Load Remote Images",
+        "highlights": [
+            "Added opt-in local mail caching on Mobile Mail (OFF by default, never synced to cloud): stores up to 80 headers/folder and 25 opened bodies locally in localStorage for instant loading, with a 1-tap Clear Local Mail Cache button and automatic wipe on sign-out.",
+            "Added Auto-load remote images toggle on Mobile Mail (matching Desktop's Settings → Mail toggle, OFF by default against tracking pixels) plus a 1-tap Load N Image(s) button inside HTML email reader sheets.",
+            "Paired with Life_Ledger_Server v3.4.0 (live Admin Dashboard toggle for Mobile Mail Relay + PWA CSP img-src https: support for remote email images).",
+        ],
+    },
+    {
         "version": "5.4.0",
         "date": "2026-12-23",
         "channel": "release",
