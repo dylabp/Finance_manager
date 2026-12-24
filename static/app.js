@@ -5925,24 +5925,66 @@
     if (toggleAdvBtn) {
       toggleAdvBtn.onclick = () => { state.showAllSettings = !state.showAllSettings; renderCurrentView(); };
     }
-    // Live search filter for the grouped Settings sidebar
+    // Deep live search filter for the grouped Settings sidebar (matches tab name, group, toggles, keywords & integrations)
     const setSearch = document.getElementById("settings-nav-search");
     const applySettingsFilter = () => {
       const q = (state.settingsSearch || "").trim().toLowerCase();
+      const terms = q ? q.split(/\s+/).filter(Boolean) : [];
+      let totalVisible = 0;
       document.querySelectorAll(".settings-nav-group").forEach((grp) => {
         let any = false;
         grp.querySelectorAll("[data-settings-tab]").forEach((btn) => {
-          const hay = (btn.dataset.settingsLabel || btn.textContent || "").toLowerCase();
-          const show = !q || hay.includes(q);
+          const isAdv = btn.dataset.settingsIsAdv === "1";
+          const lbl = (btn.dataset.settingsLabel || btn.textContent || "").toLowerCase();
+          const kwsRaw = btn.dataset.settingsKeywords || "";
+          const kwsList = kwsRaw ? kwsRaw.split(",").map((s) => s.trim()).filter(Boolean) : [];
+          const hay = lbl + " " + kwsRaw;
+          let show = true;
+          let matchedKws = [];
+          if (!q) {
+            if (isAdv && !(state.mode === "advanced" || state.mode === "analyst" || state.showAllSettings) && state.settingsTab !== btn.dataset.settingsTab) {
+              show = false;
+            }
+          } else {
+            show = terms.every((t) => hay.includes(t));
+            if (show) {
+              matchedKws = kwsList.filter((kw) => terms.some((t) => kw.includes(t))).slice(0, 3);
+            }
+          }
+          const matchEl = btn.querySelector(".settings-nav-match");
+          if (matchEl) {
+            if (matchedKws.length && q) {
+              matchEl.textContent = "Matches: " + matchedKws.join(", ");
+              matchEl.classList.remove("hidden");
+            } else {
+              matchEl.textContent = "";
+              matchEl.classList.add("hidden");
+            }
+          }
           btn.classList.toggle("hidden", !show);
-          if (show) any = true;
+          if (show) { any = true; totalVisible += 1; }
         });
         grp.classList.toggle("hidden", !any);
       });
+      const emptyEl = document.getElementById("settings-nav-empty");
+      if (emptyEl) {
+        emptyEl.classList.toggle("hidden", totalVisible > 0 || !q);
+        if (q && !totalVisible) emptyEl.textContent = `No settings matched "${state.settingsSearch.trim()}".`;
+      }
     };
     if (setSearch) {
       setSearch.oninput = () => {
+        const hadQ = Boolean((state.settingsSearch || "").trim());
         state.settingsSearch = setSearch.value;
+        const hasQ = Boolean(setSearch.value.trim());
+        // Re-render once when entering search mode so Advanced tabs are mounted & searchable
+        if (hasQ && !hadQ && !(state.mode === "advanced" || state.mode === "analyst" || state.showAllSettings)) {
+          const pos = setSearch.selectionStart || setSearch.value.length;
+          rerenderSettingsCached();
+          const nx = document.getElementById("settings-nav-search");
+          if (nx) { nx.focus(); try { nx.setSelectionRange(pos, pos); } catch {} }
+          return;
+        }
         applySettingsFilter();
       };
       applySettingsFilter();
@@ -7534,6 +7576,25 @@
       };
     });
 
+    const FOCUS_META_JS = {
+      "1": ["🔕", "Silent", "Badges only — no pop-ups or nudges."],
+      "2": ["🌙", "Calm", "Essentials only (key reminders & Spark odo). Max once/day."],
+      "3": ["⚖️", "Balanced", "Normal daily bills, assignments, reminders & check-in alerts."],
+      "4": ["⚡", "Active", "Repeats unfinished alerts every 30 min during waking hours."],
+      "5": ["🔥", "High Focus", "Most interactive — repeats every 15 min & starts check-in nudges early."],
+    };
+    document.querySelectorAll("[data-focus-lvl]").forEach((btn) => {
+      btn.onclick = () => {
+        const lvl = btn.dataset.focusLvl;
+        const inp = document.getElementById("focus-lvl-input");
+        if (inp) inp.value = lvl;
+        document.querySelectorAll("[data-focus-lvl]").forEach((b) => b.classList.toggle("active", b.dataset.focusLvl === lvl));
+        const fm = FOCUS_META_JS[lvl] || FOCUS_META_JS["3"];
+        const prev = document.getElementById("focus-lvl-preview");
+        if (prev) prev.innerHTML = `${fm[0]} <strong>Level ${lvl} — ${fm[1]}:</strong> ${fm[2]}`;
+      };
+    });
+
     const notifForm = document.getElementById("notif-settings-form");
     if (notifForm) {
       notifForm.onsubmit = async (e) => {
@@ -7541,6 +7602,7 @@
         const els = e.target.elements;
         const payload = {
           notif_enabled: els.notif_enabled?.checked ? "true" : "false",
+          focus_level: els.focus_level?.value || "3",
           notif_bills: els.notif_bills?.checked ? "true" : "false",
           notif_assignments: els.notif_assignments?.checked ? "true" : "false",
           notif_reminders: els.notif_reminders?.checked ? "true" : "false",
@@ -14659,14 +14721,33 @@
     });
     const sInp = document.getElementById("mail-search-input");
     const runSearch = async () => {
-      em.search = sInp ? sInp.value.trim() : "";
+      const val = sInp ? sInp.value.trim() : "";
+      em.search = val;
+      em.liveSearch = val;
       em.offset = 0;
       await loadEmailMessages(false);
       repaintEmail();
     };
     const sBtn = document.getElementById("btn-mail-search");
     if (sBtn) sBtn.onclick = runSearch;
-    if (sInp) sInp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); runSearch(); } };
+    const sClr = document.getElementById("btn-mail-search-clear");
+    if (sClr) sClr.onclick = async () => {
+      em.liveSearch = "";
+      em.search = "";
+      em.offset = 0;
+      await loadEmailMessages(false);
+      repaintEmail();
+    };
+    if (sInp) {
+      sInp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); runSearch(); } };
+      sInp.oninput = () => {
+        em.liveSearch = sInp.value;
+        const pos = sInp.selectionStart || sInp.value.length;
+        repaintEmail();
+        const nx = document.getElementById("mail-search-input");
+        if (nx) { nx.focus(); try { nx.setSelectionRange(pos, pos); } catch {} }
+      };
+    }
     const mrChk = document.getElementById("chk-mail-markread");
     if (mrChk) mrChk.onchange = () => { em.markReadOnOpen = mrChk.checked; };
     const saveMailPref = (obj) => {

@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "4.12.0"
+APP_VERSION = "4.13.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -120,6 +120,7 @@ DEFAULT_SETTINGS = {
     "tax_season_flash_enabled": "true",
     "tax_season_force_show": "false",
     "notif_enabled": "true",
+    "focus_level": "3",
     "notif_quiet_start": "22:00",
     "notif_quiet_end": "07:30",
     "notif_check_interval_mins": "30",

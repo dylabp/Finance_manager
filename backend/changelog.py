@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "4.13.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.13.0 — Deep Settings & Mail Search + 5-Level Focus System",
+        "highlights": [
+            "Upgraded Desktop Settings search to index individual settings, toggles, integrations, and aliases across all 26 tabs (e.g. gmail, app password, quiet hours, garmin, udisc, 401k, recovery key, focus level, delete account) — auto-revealing Advanced tabs while searching and showing matched setting snippets inline.",
+            "Added a live Settings Search bar on Mobile PWA covering every sub-menu, toggle, dropdown, description, and keyword with instant jump results (updates in place without losing iOS keyboard focus).",
+            "Upgraded Desktop Mail search with instant multi-field client-side filtering (sender, recipient, subject, snippet, loaded body, folder, account, date, and flags like unread/starred/attachment), result count, and quick clear button — while Enter / Search Server still queries the full IMAP mailbox.",
+            "Added a 5-Level Focus / Interactivity System on both Desktop & Mobile (emphasized on Mobile): Level 1 Silent (badges only), Level 2 Calm (essentials only, 4h cooldown), Level 3 Balanced (default, 90m cooldown), Level 4 Active (30m repeat nudges + unfinished Focus Banner), and Level 5 High Focus (15m repeat follow-ups + early check-in & unfinished item banner).",
+            "Paired with Life_Ledger_Server v2.13.0 (bundles Mobile PWA v4.13.0).",
+        ],
+    },
+    {
         "version": "4.12.0",
         "date": "2026-12-23",
         "channel": "release",

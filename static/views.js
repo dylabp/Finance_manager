@@ -2126,31 +2126,68 @@ window.PulseViews = (function () {
       });
     });
 
+    const SETTINGS_SEARCH_INDEX = {
+      themes: ["dark", "light", "obsidian", "robinhood", "catppuccin", "tokyo night", "dracula", "gruvbox", "apple", "vista", "paper sepia", "ocean breeze", "midnight", "accent", "color", "palette", "border", "radius", "blur", "font", "button shape", "density", "custom css", "theme editor", "wallpaper", "gradient"],
+      layouts: ["sidebar", "top bar", "topbar", "bottom bar", "compact", "split", "cards", "reorder", "tab order", "group order", "menu order", "layout preset", "mode", "simple", "basic", "advanced", "analyst"],
+      customize: ["header buttons", "mode toggle", "theme button", "import button", "add button", "show", "hide", "ui", "clutter", "toolbar", "widgets", "badges", "density", "labels"],
+      sidebar_style: ["sidebar color", "rename", "nav color", "icon color", "custom names", "menu names", "accent dot"],
+      icons: ["app icon", "custom icon", "upload icon", "taskbar", "favicon", "logo", "catppuccin", "png"],
+      general: ["currency", "usd", "date format", "week start", "monday", "sunday", "hub", "pizzahouse", "map", "personal hub", "mc world", "minecraft", "custom domain", "spark reminder", "my day", "startup", "default view", "first run", "setup wizard", "focus level", "master switches"],
+      sections: ["enable", "disable", "hide tab", "master switch", "modules", "disc golf", "running", "workouts", "wellness", "medications", "routines", "shopping list", "school", "work", "spark", "vehicles", "email", "mail", "vault", "lockdown", "joint", "household", "sync", "calendar", "anger", "401k"],
+      categories: ["category pack", "basic", "advanced", "max", "clean slate", "budget", "tags", "emoji", "group", "income category", "expense category", "rules"],
+      graphs: ["chart", "analytics", "sparkline", "trend", "line graph", "bar chart", "pie", "forecast", "net worth chart", "tooltip", "analyst"],
+      finance: ["accounts", "credit card", "utilization", "subscriptions", "recurring bills", "goals", "savings", "debt", "pay in 4", "401k", "ira", "roth", "investments", "brokerage", "budget", "cashflow", "net worth", "shopping prices"],
+      income: ["taxes", "w-2", "1099", "spark", "odometer", "irs", "mileage", "standard deduction", "tax bracket", "tax season", "shift", "hourly rate", "overtime", "time off", "paycheck", "withholding"],
+      notifications: ["focus level", "interactivity", "silent", "calm", "balanced", "active", "high focus", "frequency", "cooldown", "quiet hours", "do not disturb", "dnd", "interval", "push", "toast", "notify-send", "kdialog", "autostart", "background service", "launch on startup", "bills alert", "assignments alert", "reminders alert", "daily check-in", "medication", "vehicle maintenance", "spark odo", "test notification"],
+      mail: ["email", "imap", "smtp", "gmail", "icloud", "yahoo", "outlook", "microsoft 365", "proton", "bridge", "fastmail", "zoho", "app password", "remote images", "auto load images", "html", "plain text", "threads", "sort", "group", "layout", "reader theme", "zoom", "shortcuts", "local cache", "offline mail", "store emails", "export mbox", "multiple accounts", "badge", "signature"],
+      integrations: ["garmin", "udisc", "stride", "spark", "gpx", "fit", "health", "disc golf", "running", "courses", "rotating holes", "api", "external"],
+      imports: ["csv", "ofx", "qfx", "json", "401k import", "bank statement", "chase", "apple card", "amex", "fidelity", "vanguard", "schwab", "udisc csv", "stride csv", "garmin csv", "duplicate", "column mapping"],
+      vault: ["password manager", "passwords", "safe", "vault", "passphrase", "encryption", "aes-256", "auto lock", "clipboard", "secrets", "credentials", "totp", "2fa", "notes"],
+      joint: ["household", "joint account", "members", "partner", "spouse", "family", "assign person", "split", "linked accounts", "same server", "shared"],
+      protected: ["immutable", "locked data", "freeze", "prevent overwrite", "import protection", "shift lock", "read-only records", "protect dates"],
+      lockdown: ["lockdown ledger", "hide finances", "privacy lock", "mask", "passphrase", "pin", "scopes", "panic lock", "blur balances"],
+      sync: ["e2ee", "end-to-end", "cloud sync", "server url", "sign in", "username", "password", "approval", "stay signed in", "keep signed in", "reprompt", "auto sync", "conflict", "recovery key", "reset key", "forgotten passkey", "archive", "delete account", "revoke device", "sessions", "mobile pwa", "iphone"],
+      storage: ["quota", "gb", "mb", "database size", "cloud backups", "upload backup", "max 3 backups", "attachments", "revision", "history", "clear oldest"],
+      backups: ["auto backup", "export json", "restore", "backup folder", "interval", "keep count", "offline backup", "sqlite copy", "snapshot", "download"],
+      rules: ["auto-categorize", "rules engine", "merchant match", "regex", "keyword", "contains", "assign category", "split", "recurring rule", "priority", "rule pack"],
+      updates: ["version", "changelog", "release notes", "branch", "main", "beta", "alpha", "git update", "cloud update", "zip package", "check on startup", "update popup", "don't show again", "installer", "appimage", "exe"],
+      advanced: ["server port", "host", "data directory", "paths", "shutdown", "stop server", "quit backend", "reset settings", "wipe local", "cache", "service worker", "cors", "logs", "diagnostics"],
+      developer: ["sql", "sqlite", "database inspector", "query runner", "sample data", "sample packs", "github packs", "test notification", "anger management", "hunter", "debug", "experimental", "raw tables", "complete shutdown"],
+    };
+
     const ADV_SETTINGS_TABS = new Set(["customize", "sidebar_style", "graphs", "lockdown", "storage", "rules", "advanced", "developer"]);
     const showAllSettings = (state && (state.mode === "advanced" || state.mode === "analyst" || state.showAllSettings)) || ADV_SETTINGS_TABS.has(tab);
+    const curSearchQ = (state && state.settingsSearch || "").trim();
     const visibleGroups = SETTINGS_GROUPS.map((grp) => ({
       ...grp,
       items: grp.items.filter(([id]) => {
         if (id in MASTER_TAB_GATES && !MASTER_TAB_GATES[id]) return false;
-        return showAllSettings || !ADV_SETTINGS_TABS.has(id);
+        return showAllSettings || Boolean(curSearchQ) || !ADV_SETTINGS_TABS.has(id);
       }),
     })).filter((grp) => grp.items.length > 0);
 
     return `
       <div class="settings-shell">
         <aside class="settings-nav" aria-label="Settings categories">
-          <input type="search" class="settings-nav-search" id="settings-nav-search" placeholder="Search settings…" value="${esc((state && state.settingsSearch) || "")}" autocomplete="off" />
+          <input type="search" class="settings-nav-search" id="settings-nav-search" placeholder="Search settings, toggles, apps…" value="${esc((state && state.settingsSearch) || "")}" autocomplete="off" />
           ${visibleGroups.map((grp) => `
             <div class="settings-nav-group" data-settings-group="${esc(grp.label)}">
               <div class="settings-nav-group-label">${esc(grp.label)}</div>
-              ${grp.items.map(([id, ico, lbl]) => `
-                <button type="button" class="settings-nav-btn ${tab === id ? "active" : ""}" data-settings-tab="${id}" data-settings-label="${esc((lbl + " " + grp.label).toLowerCase())}">
+              ${grp.items.map(([id, ico, lbl]) => {
+                const kws = (SETTINGS_SEARCH_INDEX[id] || []).join(", ");
+                const isAdvTab = ADV_SETTINGS_TABS.has(id);
+                return `
+                <button type="button" class="settings-nav-btn ${tab === id ? "active" : ""}" data-settings-tab="${id}" data-settings-label="${esc((lbl + " " + grp.label).toLowerCase())}" data-settings-keywords="${esc(kws.toLowerCase())}" data-settings-is-adv="${isAdvTab ? "1" : "0"}">
                   <span class="settings-nav-ico">${ico}</span>
-                  <span>${esc(lbl)}</span>
-                </button>
-              `).join("")}
+                  <span class="settings-nav-btn-col">
+                    <span style="display:flex;align-items:center;gap:6px"><span>${esc(lbl)}</span>${isAdvTab && !showAllSettings ? `<span class="settings-nav-adv-tag">Adv</span>` : ""}</span>
+                    <span class="settings-nav-match hidden"></span>
+                  </span>
+                </button>`;
+              }).join("")}
             </div>
           `).join("")}
+          <div class="settings-nav-empty hidden" id="settings-nav-empty">No settings matched.</div>
           ${!(state && (state.mode === "advanced" || state.mode === "analyst")) ? `
             <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-adv-settings" style="width:100%;margin-top:10px;justify-content:center">
               ${showAllSettings ? "Hide Advanced Settings" : "Show Advanced Settings →"}
@@ -2779,6 +2816,15 @@ window.PulseViews = (function () {
             const caps = ns.capabilities || {};
             const auto = ns.autostart || {};
             const recent = ns.recent || [];
+            const focusLvl = ["1", "2", "3", "4", "5"].includes(String(settings.focus_level || "3")) ? String(settings.focus_level || "3") : "3";
+            const FOCUS_META = [
+              ["1", "🔕", "Silent", "Badges only — no pop-ups or nudges."],
+              ["2", "🌙", "Calm", "Essentials only (key reminders & Spark odo). Max once/day."],
+              ["3", "⚖️", "Balanced", "Normal daily bills, assignments, reminders & check-in alerts."],
+              ["4", "⚡", "Active", "Repeats unfinished alerts every 30 min during waking hours."],
+              ["5", "🔥", "High Focus", "Most interactive — repeats every 15 min & starts check-in nudges early."],
+            ];
+            const curFM = FOCUS_META.find(([v]) => v === focusLvl) || FOCUS_META[2];
             return `
         <div class="grid g-2 mb-16">
           <div class="card">
@@ -2792,6 +2838,19 @@ window.PulseViews = (function () {
             <form id="notif-settings-form" class="form-grid">
               <div class="form-field full">
                 <label class="checkbox-row"><input type="checkbox" name="notif_enabled" ${settings.notif_enabled !== "false" ? "checked" : ""} /> Enable desktop push notifications</label>
+              </div>
+              <div class="form-field full">
+                <label>Focus Level (Interactivity &amp; Alert Frequency)</label>
+                <input type="hidden" name="focus_level" id="focus-lvl-input" value="${esc(focusLvl)}" />
+                <div class="focus-lvl-grid">
+                  ${FOCUS_META.map(([v, ico, lbl]) => `
+                    <button type="button" class="focus-lvl-btn ${focusLvl === v ? "active" : ""}" data-focus-lvl="${v}" title="${esc(lbl)}">
+                      <span class="focus-lvl-ico">${ico}</span>
+                      <span>${esc(lbl)}</span>
+                      <span class="focus-lvl-num">Lv ${v}</span>
+                    </button>`).join("")}
+                </div>
+                <div class="muted mt-4" id="focus-lvl-preview" style="font-size:11.5px">${curFM[1]} <strong>Level ${curFM[0]} — ${esc(curFM[2])}:</strong> ${esc(curFM[3])}</div>
               </div>
               <div class="form-field">
                 <label>Quiet Hours Start</label>
@@ -12244,8 +12303,15 @@ window.PulseViews = (function () {
     const canPrev = offset > 0;
     const canNext = offset + limit < totalMatched;
 
-    // Apply client-side attachment filter + sorting + optional subject threading + grouping
-    const filteredMsgs = (em.filter === "attachments") ? msgs.filter((m) => m.has_attachments) : msgs;
+    // Apply client-side attachment filter + live multi-field search + sorting + optional subject threading + grouping
+    const liveQ = String(em.liveSearch !== undefined ? em.liveSearch : (em.search || "")).trim().toLowerCase();
+    const filteredMsgs = msgs.filter((m) => {
+      if (em.filter === "attachments" && !m.has_attachments) return false;
+      if (!liveQ) return true;
+      const flags = [m.seen ? "read" : "unread", m.flagged ? "starred flagged" : "", m.has_attachments ? "attachment attach file" : "", m.answered ? "replied" : ""].join(" ");
+      const hay = [m.from, m.to, m.subject, m.snippet, m.preview, m.body_text, m.folder, m.account_label, m.date, flags].filter(Boolean).join(" ").toLowerCase();
+      return liveQ.split(/\s+/).every((tok) => hay.includes(tok));
+    });
     const sortedMsgs = _mailSortList(filteredMsgs, sortKey);
     let displayMsgs = sortedMsgs;
     const threadCounts = {};
@@ -12433,8 +12499,9 @@ window.PulseViews = (function () {
     const toolbarHtml = `
       <div class="mail-topbar">
         <div class="mail-toolbar" style="flex:1;min-width:260px">
-          <input type="search" id="mail-search-input" value="${esc(em.search || "")}" placeholder="Search subject, sender, or body (/)…" style="flex:1;min-width:170px;max-width:300px" />
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-mail-search">Search</button>
+          <input type="search" id="mail-search-input" value="${esc(em.liveSearch !== undefined ? em.liveSearch : (em.search || ""))}" placeholder="Instant filter or Enter for server search (/)…" style="flex:1;min-width:170px;max-width:300px" />
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-mail-search" title="Search full mailbox on IMAP server">Search Server</button>
+          ${liveQ ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-mail-search-clear" title="Clear search">×</button><span class="mail-search-count" id="mail-search-count">${displayMsgs.length} shown</span>` : `<span class="mail-search-count" id="mail-search-count"></span>`}
           <div class="subtab-bar" style="margin:0">
             ${[["all", "All"], ["unread", "Unread"], ["starred", "Starred"], ["attachments", "📎"]].map(([k, l]) => `<button type="button" class="subtab-btn ${(em.filter || "all") === k ? "active" : ""}" data-mail-filter="${k}" title="${k === "attachments" ? "With attachments" : l}">${l}</button>`).join("")}
           </div>

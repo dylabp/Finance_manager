@@ -21,6 +21,23 @@ from .db import PROJECT_ROOT, get_conn, get_settings, update_settings
 APP_NAME = "LifeLedger"
 _RECENT_LOG: list[dict[str, str]] = []
 
+# 5-Level Focus / Interactivity configuration (shared semantics with Mobile PWA)
+FOCUS_LEVEL_CFG: dict[str, dict[str, Any]] = {
+    "1": {"label": "Silent", "cooldown_mins": 0, "essentials_only": True, "max_per_cycle": 0},
+    "2": {"label": "Calm", "cooldown_mins": 240, "essentials_only": True, "max_per_cycle": 2},
+    "3": {"label": "Balanced", "cooldown_mins": 90, "essentials_only": False, "max_per_cycle": 5},
+    "4": {"label": "Active", "cooldown_mins": 30, "essentials_only": False, "max_per_cycle": 6},
+    "5": {"label": "High Focus", "cooldown_mins": 15, "essentials_only": False, "max_per_cycle": 8},
+}
+
+
+def get_focus_level_cfg(settings: dict[str, str] | None = None) -> tuple[str, dict[str, Any]]:
+    s = settings if settings is not None else get_settings()
+    lvl = str(s.get("focus_level", "3")).strip()
+    if lvl not in FOCUS_LEVEL_CFG:
+        lvl = "3"
+    return lvl, FOCUS_LEVEL_CFG[lvl]
+
 
 def _record_log(title: str, body: str, delivered: bool, method: str) -> None:
     _RECENT_LOG.insert(0, {
@@ -128,6 +145,10 @@ def check_and_send_notifications(force: bool = False) -> dict[str, Any]:
     if not force and s.get("notif_enabled", "true") != "true":
         return {"ok": True, "sent": 0, "reason": "disabled"}
 
+    focus_lvl, focus_cfg = get_focus_level_cfg(s)
+    if not force and focus_lvl == "1":
+        return {"ok": True, "sent": 0, "reason": "focus_silent", "focus_level": focus_lvl}
+
     now = dt.datetime.now()
     if not force and _in_quiet_hours(now, s.get("notif_quiet_start", "22:00"), s.get("notif_quiet_end", "07:30")):
         return {"ok": True, "sent": 0, "reason": "quiet_hours"}
@@ -140,29 +161,53 @@ def check_and_send_notifications(force: bool = False) -> dict[str, Any]:
             sent_map = {}
     except Exception:
         sent_map = {}
-    sent_today: set[str] = set(sent_map.get(today_s) or [])
+    today_raw = sent_map.get(today_s)
+    # Support both legacy list[str] and new dict[key, last_iso] for focus-level cooldown repeats
+    sent_times: dict[str, str] = {}
+    if isinstance(today_raw, list):
+        for k in today_raw:
+            sent_times[str(k)] = f"{today_s}T00:00:00"
+    elif isinstance(today_raw, dict):
+        sent_times = {str(k): str(v) for k, v in today_raw.items()}
+
+    cooldown_mins = int(focus_cfg.get("cooldown_mins") or 90)
+    essentials_only = bool(focus_cfg.get("essentials_only"))
+    max_per_cycle = int(focus_cfg.get("max_per_cycle") or 5)
+
+    def _on_cooldown(key: str) -> bool:
+        prev = sent_times.get(key)
+        if not prev:
+            return False
+        if focus_lvl in ("2", "3"):
+            return True  # Once per day in Calm/Balanced
+        try:
+            prev_dt = dt.datetime.fromisoformat(prev)
+            return (now - prev_dt).total_seconds() < (cooldown_mins * 60)
+        except Exception:
+            return True
 
     queued: list[tuple[str, str, str, str]] = []  # (key, title, body, urgency)
     with get_conn() as conn:
         md = compute_my_day(conn, today_s)
-        if s.get("notif_bills", "true") == "true":
+        if not essentials_only and s.get("notif_bills", "true") == "true":
             for b in md.get("bills_due") or []:
                 k = f"bill-{b.get('kind')}-{b.get('id')}"
                 queued.append((k, "Bill Due — LifeLedger", f"{b.get('title')} (${float(b.get('amount') or 0):,.2f})", "normal"))
 
-        if s.get("notif_assignments", "true") == "true":
+        if not essentials_only and s.get("notif_assignments", "true") == "true":
             for a in md.get("assignments_due") or []:
                 k = f"assign-{a.get('id')}"
                 queued.append((k, "Assignment Due — LifeLedger", f"{a.get('title')} ({a.get('course_label') or 'School'})", "normal"))
 
-        if s.get("notif_vehicles", "true") == "true":
+        if not essentials_only and s.get("notif_vehicles", "true") == "true":
             for v in md.get("vehicle_alerts") or []:
                 k = f"veh-{v.get('id')}"
                 label = v.get("name") or v.get("title") or "Maintenance"
                 queued.append((k, "Vehicle Maintenance Overdue", f"{v.get('vehicle_name')}: {label}", "normal"))
 
         if s.get("notif_reminders", "true") == "true":
-            for r in conn.execute("SELECT id, title, due_time FROM reminders WHERE is_completed=0 AND due_date <= ? AND due_date != '' LIMIT 10", (today_s,)).fetchall():
+            rem_limit = 3 if essentials_only else 10
+            for r in conn.execute("SELECT id, title, due_time FROM reminders WHERE is_completed=0 AND due_date <= ? AND due_date != '' LIMIT ?", (today_s, rem_limit)).fetchall():
                 k = f"rem-{r['id']}"
                 sub = f"Due {r['due_time']}" if r["due_time"] else "Due today / overdue"
                 queued.append((k, r["title"], f"LifeLedger Reminder • {sub}", "normal"))
@@ -172,28 +217,29 @@ def check_and_send_notifications(force: bool = False) -> dict[str, Any]:
             if sr["is_active_window"] and not sr["is_done"] and sr["days_until"] <= 3:
                 queued.append((f"spark-odo-{sr['year']}", "Spark Dec 31 Odometer Photo", "Snap your odometer photo for IRS mileage tax proof!", "critical" if sr["days_until"] == 0 else "normal"))
 
-        if s.get("notif_checkin", "true") == "true":
+        if not essentials_only and s.get("notif_checkin", "true") == "true":
             ci_time = s.get("checkin_reminder_time", "20:00")
             try:
                 ch, cm = [int(x) for x in ci_time.split(":")[:2]]
-                if (now.hour * 60 + now.minute) >= (ch * 60 + cm) or force:
+                if (now.hour * 60 + now.minute) >= (ch * 60 + cm) or focus_lvl == "5" or force:
                     ci = compute_daily_checkin(conn, today_s)
                     if ci.get("needs_attention"):
-                        queued.append(("daily-checkin", "Daily Check-In — LifeLedger", "Take 60 seconds to wrap up today's check-in!", "normal"))
+                        msg = "High Focus check-in: wrap up your unfinished items for today!" if focus_lvl == "5" else "Take 60 seconds to wrap up today's check-in!"
+                        queued.append(("daily-checkin", "Daily Check-In — LifeLedger", msg, "normal"))
             except Exception:
                 pass
 
     sent_count = 0
     for key, title, body, urg in queued:
-        if not force and key in sent_today:
+        if not force and _on_cooldown(key):
             continue
         res = send_desktop_notification(title, body, urgency=urg)
         if res["ok"] or force:
-            sent_today.add(key)
+            sent_times[key] = now.isoformat(timespec="seconds")
             sent_count += 1
-        if sent_count >= 5 and not force:
+        if sent_count >= max_per_cycle and not force:
             break  # Cap burst per cycle
 
     # Keep only today's sent keys so settings stay tiny
-    update_settings({"notif_sent_keys": json.dumps({today_s: sorted(sent_today)})})
-    return {"ok": True, "sent": sent_count, "queued_total": len(queued), "capabilities": get_notification_capabilities()}
+    update_settings({"notif_sent_keys": json.dumps({today_s: sent_times})})
+    return {"ok": True, "sent": sent_count, "queued_total": len(queued), "focus_level": focus_lvl, "capabilities": get_notification_capabilities()}
