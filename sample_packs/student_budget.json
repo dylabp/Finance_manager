@@ -1,0 +1,150 @@
+{
+  "app": "LifeLedger",
+  "schema_version": 25,
+  "exported_at": "2026-12-23T00:00:00Z",
+  "tables": {
+    "accounts": [
+      {
+        "id": 1,
+        "name": "Student Checking",
+        "type": "checking",
+        "balance": 1140.5,
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "name": "Emergency Savings",
+        "type": "savings",
+        "balance": 850.0,
+        "is_demo": 1
+      },
+      {
+        "id": 3,
+        "name": "Federal Student Loan",
+        "type": "loan",
+        "balance": -14200.0,
+        "is_demo": 1
+      }
+    ],
+    "transactions": [
+      {
+        "id": 1,
+        "date": "2026-12-20",
+        "description": "Campus Bookstore",
+        "merchant": "Campus Bookstore",
+        "category": "School & Books",
+        "type": "expense",
+        "amount": 94.5,
+        "account_id": 1,
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "date": "2026-12-21",
+        "description": "Coffee Shop",
+        "merchant": "Dunkin",
+        "category": "Coffee & Drinks",
+        "type": "expense",
+        "amount": 5.75,
+        "account_id": 1,
+        "is_demo": 1
+      },
+      {
+        "id": 3,
+        "date": "2026-12-19",
+        "description": "Part-Time Paycheck",
+        "merchant": "Library Desk",
+        "category": "Paycheck / Income",
+        "type": "income",
+        "amount": 480.0,
+        "account_id": 1,
+        "is_demo": 1
+      }
+    ],
+    "subscriptions": [
+      {
+        "id": 1,
+        "name": "Spotify Student",
+        "amount": 5.99,
+        "frequency": "monthly",
+        "next_due_date": "2026-12-28",
+        "is_active": 1,
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "name": "Split Rent",
+        "amount": 575.0,
+        "frequency": "monthly",
+        "next_due_date": "2027-01-01",
+        "is_active": 1,
+        "is_demo": 1
+      }
+    ],
+    "school_courses": [
+      {
+        "id": 1,
+        "name": "CSC-300 Data Structures",
+        "code": "CSC-300",
+        "instructor": "Dr. Patel",
+        "credits": 3,
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "name": "MATH-221 Linear Algebra",
+        "code": "MATH-221",
+        "instructor": "Prof. Lin",
+        "credits": 3,
+        "is_demo": 1
+      }
+    ],
+    "assignments": [
+      {
+        "id": 1,
+        "title": "Binary Tree Lab",
+        "course": "CSC-300",
+        "due_date": "2026-12-26",
+        "status": "pending",
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "title": "Eigenvalues Quiz Prep",
+        "course": "MATH-221",
+        "due_date": "2026-12-29",
+        "status": "pending",
+        "is_demo": 1
+      }
+    ],
+    "work_shifts": [
+      {
+        "id": 1,
+        "shift_date": "2026-12-24",
+        "role": "Library Desk",
+        "hours": 4.5,
+        "hourly_rate": 16.0,
+        "is_demo": 1
+      }
+    ],
+    "goals": [
+      {
+        "id": 1,
+        "name": "Spring Textbooks",
+        "target_amount": 350,
+        "current_amount": 180,
+        "is_demo": 1
+      }
+    ],
+    "reminders": [
+      {
+        "id": 1,
+        "title": "Submit FAFSA renewal",
+        "due_date": "2026-12-28",
+        "priority": "high",
+        "is_completed": 0,
+        "is_demo": 1
+      }
+    ]
+  }
+}

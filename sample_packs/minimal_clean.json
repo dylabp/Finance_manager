@@ -1,0 +1,62 @@
+{
+  "app": "LifeLedger",
+  "schema_version": 25,
+  "exported_at": "2026-12-23T00:00:00Z",
+  "tables": {
+    "accounts": [
+      {
+        "id": 1,
+        "name": "Checking",
+        "type": "checking",
+        "balance": 2250.0,
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "name": "Savings",
+        "type": "savings",
+        "balance": 5000.0,
+        "is_demo": 1
+      }
+    ],
+    "subscriptions": [
+      {
+        "id": 1,
+        "name": "Rent",
+        "amount": 1100.0,
+        "frequency": "monthly",
+        "next_due_date": "2027-01-01",
+        "is_active": 1,
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "name": "Phone Plan",
+        "amount": 45.0,
+        "frequency": "monthly",
+        "next_due_date": "2026-12-29",
+        "is_active": 1,
+        "is_demo": 1
+      }
+    ],
+    "goals": [
+      {
+        "id": 1,
+        "name": "Emergency Fund",
+        "target_amount": 10000,
+        "current_amount": 5000,
+        "is_demo": 1
+      }
+    ],
+    "reminders": [
+      {
+        "id": 1,
+        "title": "Weekly budget check",
+        "due_date": "2026-12-27",
+        "priority": "normal",
+        "is_completed": 0,
+        "is_demo": 1
+      }
+    ]
+  }
+}

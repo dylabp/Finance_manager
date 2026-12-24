@@ -1,0 +1,97 @@
+{
+  "app": "LifeLedger",
+  "schema_version": 25,
+  "exported_at": "2026-12-23T00:00:00Z",
+  "tables": {
+    "accounts": [
+      {
+        "id": 1,
+        "name": "Gig Checking",
+        "type": "checking",
+        "balance": 1925.4,
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "name": "Tax Set-Aside (25%)",
+        "type": "savings",
+        "balance": 1410.0,
+        "is_demo": 1
+      }
+    ],
+    "spark_entries": [
+      {
+        "id": 1,
+        "week_start": "2026-12-14",
+        "earnings": 612.4,
+        "tips": 148.0,
+        "mileage": 218.5,
+        "hours": 18.5,
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "week_start": "2026-12-07",
+        "earnings": 544.1,
+        "tips": 122.0,
+        "mileage": 195.2,
+        "hours": 16.0,
+        "is_demo": 1
+      }
+    ],
+    "vehicles": [
+      {
+        "id": 1,
+        "name": "2019 Toyota Corolla",
+        "make": "Toyota",
+        "model": "Corolla",
+        "year": 2019,
+        "mileage": 84210,
+        "is_demo": 1
+      }
+    ],
+    "transactions": [
+      {
+        "id": 1,
+        "date": "2026-12-21",
+        "description": "Maverik Gas",
+        "merchant": "Maverik",
+        "category": "Gas & Fuel",
+        "type": "expense",
+        "amount": 38.4,
+        "account_id": 1,
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "date": "2026-12-19",
+        "description": "Oil Change",
+        "merchant": "Jiffy Lube",
+        "category": "Auto & Maintenance",
+        "type": "expense",
+        "amount": 64.99,
+        "account_id": 1,
+        "is_demo": 1
+      }
+    ],
+    "goals": [
+      {
+        "id": 1,
+        "name": "Q4 Estimated Taxes",
+        "target_amount": 1800,
+        "current_amount": 1410,
+        "is_demo": 1
+      }
+    ],
+    "reminders": [
+      {
+        "id": 1,
+        "title": "Export Stride mileage CSV",
+        "due_date": "2026-12-30",
+        "priority": "high",
+        "is_completed": 0,
+        "is_demo": 1
+      }
+    ]
+  }
+}

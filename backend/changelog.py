@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "4.9.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.9.0 — On-Demand GitHub Sample Data Packs & Complete Mobile Parity",
+        "highlights": [
+            "Added 6 on-demand niche Sample Data Packs in sample_packs/ (College Student, Disc Golf Enthusiast, Endurance Runner, Gig Worker & Hustler, Couple / Household, Minimalist Essentials) — NOT auto-downloaded or bundled in PWA; pulled strictly from GitHub inside Developer Mode on both Desktop & Mobile (auto-backs up Desktop SQLite first).",
+            "Completed Mobile parity with 5 clean new modules tucked neatly inside More (zero bottom-bar clutter): 7-Day Planner, Work & Spark (shifts, time off & gig weeks), School & Assignments (1-tap complete + add), Vehicles, and Investments / 401(k) / Credit.",
+            "Paired with Life_Ledger_Server v2.9.0 (bundles Mobile PWA v4.9.0).",
+        ],
+    },
+    {
         "version": "4.8.0",
         "date": "2026-12-23",
         "channel": "release",

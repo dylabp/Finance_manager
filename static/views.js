@@ -5464,6 +5464,16 @@ window.PulseViews = (function () {
                 <button type="button" class="btn btn-danger btn-sm" id="btn-dev-fresh-install">♻️ Reset to Fresh Install</button>
               </div>
             </div>
+            <div style="background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.35);border-radius:11px;padding:12px;grid-column:1 / -1">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                <div>
+                  <div style="font-weight:700;font-size:13px;color:var(--blue, #60a5fa)">🎭 On-Demand Sample Data Packs (GitHub)</div>
+                  <div class="muted" style="font-size:11.5px"><strong>Not auto-downloaded.</strong> Fetch niche sample setups (Student, Disc Golf, Runner, Gig Driver, Household, Minimal) directly from GitHub to preview how each layout looks. Auto-backs up before loading.</div>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-dev-load-packs">⬇ Load Packs from GitHub</button>
+              </div>
+              <div id="dev-sample-packs-host" style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px"></div>
+            </div>
             <div style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.4);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
               <div>
                 <div style="font-weight:700;font-size:13px;color:#f87171">⏻ Full App Shutdown</div>

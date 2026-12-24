@@ -6815,6 +6815,45 @@
       };
     }
     const devPullSampleBtn = document.getElementById("btn-dev-pull-sample");
+    const devLoadPacksBtn = document.getElementById("btn-dev-load-packs");
+    if (devLoadPacksBtn) {
+      devLoadPacksBtn.onclick = async () => {
+        const host = document.getElementById("dev-sample-packs-host");
+        devLoadPacksBtn.disabled = true;
+        devLoadPacksBtn.textContent = "Fetching…";
+        try {
+          const data = await api("/api/dev/sample-packs");
+          const packs = data.packs || [];
+          host.innerHTML = packs.map((p) => `
+            <div class="card" style="padding:10px 12px;margin:0;display:flex;flex-direction:column;gap:5px">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><strong>${esc(p.icon)} ${esc(p.name)}</strong><span class="badge badge-neutral">${esc(p.recommended_mode)}</span></div>
+              <div class="muted" style="font-size:11px;line-height:1.35">${esc(p.description)}</div>
+              <button type="button" class="btn btn-ghost btn-sm" data-apply-pack="${esc(p.id)}" data-pack-name="${esc(p.name)}">Load Pack (${esc(data.source || "github")})</button>
+            </div>`).join("");
+          host.querySelectorAll("[data-apply-pack]").forEach((btn) => {
+            btn.onclick = async () => {
+              if (!confirm(`Load "${btn.dataset.packName}" sample pack? A safety backup will be taken first.`)) return;
+              btn.disabled = true;
+              btn.textContent = "Loading…";
+              try {
+                const res = await api("/api/dev/sample-packs/apply", { method: "POST", body: JSON.stringify({ pack_id: btn.dataset.applyPack }) });
+                toast(res.message || "Sample pack loaded!");
+              } catch (e) {
+                toast("Pack failed: " + e.message, true);
+              } finally {
+                btn.disabled = false;
+                btn.textContent = "Load Pack";
+              }
+            };
+          });
+        } catch (err) {
+          host.innerHTML = `<div class="muted" style="font-size:12px">Could not fetch sample packs: ${esc(err.message)}</div>`;
+        } finally {
+          devLoadPacksBtn.disabled = false;
+          devLoadPacksBtn.textContent = "⬇ Load Packs from GitHub";
+        }
+      };
+    }
     if (devPullSampleBtn) {
       devPullSampleBtn.onclick = async () => {
         devPullSampleBtn.disabled = true;

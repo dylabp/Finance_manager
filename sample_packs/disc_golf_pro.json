@@ -1,0 +1,125 @@
+{
+  "app": "LifeLedger",
+  "schema_version": 25,
+  "exported_at": "2026-12-23T00:00:00Z",
+  "tables": {
+    "accounts": [
+      {
+        "id": 1,
+        "name": "Checking",
+        "type": "checking",
+        "balance": 2450.0,
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "name": "Tournament Fund",
+        "type": "savings",
+        "balance": 620.0,
+        "is_demo": 1
+      }
+    ],
+    "disc_golf_courses": [
+      {
+        "id": 1,
+        "name": "Jackson Park",
+        "location": "Rapid City, SD",
+        "holes_count": 18,
+        "par": 54,
+        "rotating_holes": 1,
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "name": "Memorial Park",
+        "location": "Rapid City, SD",
+        "holes_count": 18,
+        "par": 56,
+        "rotating_holes": 0,
+        "is_demo": 1
+      }
+    ],
+    "disc_golf_discs": [
+      {
+        "id": 1,
+        "name": "Destroyer",
+        "brand": "Innova",
+        "speed": 12,
+        "glide": 5,
+        "turn": -1,
+        "fade": 3,
+        "category": "Driver",
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "name": "Buzzz",
+        "brand": "Discraft",
+        "speed": 5,
+        "glide": 4,
+        "turn": -1,
+        "fade": 1,
+        "category": "Midrange",
+        "is_demo": 1
+      },
+      {
+        "id": 3,
+        "name": "P2",
+        "brand": "Discmania",
+        "speed": 2,
+        "glide": 3,
+        "turn": 0,
+        "fade": 1,
+        "category": "Putter",
+        "is_demo": 1
+      }
+    ],
+    "disc_golf_rounds": [
+      {
+        "id": 1,
+        "date": "2026-12-21",
+        "course_name": "Jackson Park",
+        "holes_count": 18,
+        "course_par": 54,
+        "total_score": 52,
+        "notes": "Clean back 9!",
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "date": "2026-12-18",
+        "course_name": "Memorial Park",
+        "holes_count": 18,
+        "course_par": 56,
+        "total_score": 58,
+        "notes": "Windy front",
+        "is_demo": 1
+      }
+    ],
+    "saved_people": [
+      {
+        "id": 1,
+        "name": "Hunter",
+        "context": "disc_golf",
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "name": "Sam",
+        "context": "disc_golf",
+        "is_demo": 1
+      }
+    ],
+    "runs": [
+      {
+        "id": 1,
+        "date": "2026-12-20",
+        "title": "Recovery Jog",
+        "distance_mi": 3.2,
+        "duration_secs": 1680,
+        "run_type": "easy",
+        "is_demo": 1
+      }
+    ]
+  }
+}

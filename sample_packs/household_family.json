@@ -1,0 +1,107 @@
+{
+  "app": "LifeLedger",
+  "schema_version": 25,
+  "exported_at": "2026-12-23T00:00:00Z",
+  "tables": {
+    "household_members": [
+      {
+        "id": 1,
+        "name": "Jordan",
+        "emoji": "\ud83d\udc64",
+        "default_split_pct": 50,
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "name": "Taylor",
+        "emoji": "\ud83d\udc65",
+        "default_split_pct": 50,
+        "is_demo": 1
+      }
+    ],
+    "accounts": [
+      {
+        "id": 1,
+        "name": "Joint Checking",
+        "type": "checking",
+        "balance": 5420.0,
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "name": "House Savings",
+        "type": "savings",
+        "balance": 12400.0,
+        "is_demo": 1
+      },
+      {
+        "id": 3,
+        "name": "Family Credit Card",
+        "type": "credit",
+        "balance": -680.5,
+        "is_demo": 1
+      }
+    ],
+    "subscriptions": [
+      {
+        "id": 1,
+        "name": "Mortgage / Rent",
+        "amount": 1650.0,
+        "frequency": "monthly",
+        "next_due_date": "2027-01-01",
+        "is_active": 1,
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "name": "Fiber Internet",
+        "amount": 70.0,
+        "frequency": "monthly",
+        "next_due_date": "2026-12-27",
+        "is_active": 1,
+        "is_demo": 1
+      }
+    ],
+    "shopping_lists": [
+      {
+        "id": 1,
+        "name": "Weekly Groceries",
+        "icon": "\ud83d\uded2",
+        "store": "Costco",
+        "is_active": 1,
+        "is_demo": 1
+      }
+    ],
+    "shopping_items": [
+      {
+        "id": 1,
+        "list_id": 1,
+        "name": "Chicken Breast",
+        "quantity": 2,
+        "unit": "lb",
+        "aisle": "Meat",
+        "is_checked": 0,
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "list_id": 1,
+        "name": "Oat Milk",
+        "quantity": 1,
+        "unit": "carton",
+        "aisle": "Dairy",
+        "is_checked": 0,
+        "is_demo": 1
+      }
+    ],
+    "goals": [
+      {
+        "id": 1,
+        "name": "Summer Vacation",
+        "target_amount": 3500,
+        "current_amount": 2150,
+        "is_demo": 1
+      }
+    ]
+  }
+}

@@ -1103,6 +1103,26 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"table": tname, "columns": cols, "total": total, "limit": limit, "offset": offset, "rows": rows})
                     return
 
+                if path == "/api/dev/sample-packs":
+                    import urllib.request as _ureq
+                    manifest_url = "https://raw.githubusercontent.com/dylabp/Finance_manager/main/sample_packs/manifest.json"
+                    data_m = None
+                    src = "github"
+                    try:
+                        with _ureq.urlopen(manifest_url, timeout=8) as resp:
+                            data_m = json.loads(resp.read().decode("utf-8"))
+                    except Exception:
+                        local_m = PROJECT_ROOT / "sample_packs" / "manifest.json"
+                        if local_m.is_file():
+                            data_m = json.loads(local_m.read_text(encoding="utf-8"))
+                            src = "local"
+                        else:
+                            self._send_error("Could not load sample pack manifest from GitHub.", 502)
+                            return
+                    data_m["source"] = src
+                    self._send_json(data_m)
+                    return
+
                 if path == "/api/dev/important-files":
                     from .db import DB_PATH, SAMPLE_DATA_DIR
                     def _info(label: str, p: Path, is_dir: bool = False):
@@ -2028,6 +2048,73 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_json(delete_sample_data())
                     except Exception as exc:
                         self._send_error(str(exc), 500)
+                    return
+
+                if path == "/api/dev/sample-packs/apply":
+                    import urllib.request as _ureq
+                    pack_id = str(body.get("pack_id") or "").strip()
+                    manifest_url = "https://raw.githubusercontent.com/dylabp/Finance_manager/main/sample_packs/manifest.json"
+                    manifest = None
+                    try:
+                        with _ureq.urlopen(manifest_url, timeout=8) as resp:
+                            manifest = json.loads(resp.read().decode("utf-8"))
+                    except Exception:
+                        local_m = PROJECT_ROOT / "sample_packs" / "manifest.json"
+                        if local_m.is_file():
+                            manifest = json.loads(local_m.read_text(encoding="utf-8"))
+                    if not manifest:
+                        self._send_error("Sample packs manifest unavailable.", 502)
+                        return
+                    entry = next((p for p in (manifest.get("packs") or []) if p.get("id") == pack_id), None)
+                    if not entry:
+                        self._send_error("Unknown sample pack ID.", 400)
+                        return
+                    fname = Path(str(entry.get("file") or "")).name
+                    pack_data = None
+                    try:
+                        with _ureq.urlopen(f"https://raw.githubusercontent.com/dylabp/Finance_manager/main/sample_packs/{fname}", timeout=10) as resp:
+                            pack_data = json.loads(resp.read().decode("utf-8"))
+                    except Exception:
+                        lp = PROJECT_ROOT / "sample_packs" / fname
+                        if lp.is_file():
+                            pack_data = json.loads(lp.read_text(encoding="utf-8"))
+                    if not pack_data or not isinstance(pack_data.get("tables"), dict):
+                        self._send_error("Could not fetch sample pack data.", 502)
+                        return
+                    # Take automatic pre-sample-pack backup before touching anything
+                    try:
+                        from .db import create_backup
+                        create_backup(reason="pre-sample-pack")
+                    except Exception:
+                        pass
+                    inserted = 0
+                    conn = connect_db()
+                    try:
+                        valid_tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+                        for tname, rows in pack_data["tables"].items():
+                            if tname not in valid_tables or not isinstance(rows, list):
+                                continue
+                            cols = {r[1] for r in conn.execute(f"PRAGMA table_info({tname})").fetchall()}
+                            for row in rows:
+                                if not isinstance(row, dict):
+                                    continue
+                                filtered = {k: v for k, v in row.items() if k in cols and k != "id"}
+                                if not filtered:
+                                    continue
+                                keys = list(filtered.keys())
+                                qs = ",".join("?" for _ in keys)
+                                try:
+                                    conn.execute(
+                                        f"INSERT OR IGNORE INTO {tname} ({','.join(keys)}) VALUES ({qs})",
+                                        [filtered[k] for k in keys],
+                                    )
+                                    inserted += 1
+                                except Exception:
+                                    pass
+                        conn.commit()
+                    finally:
+                        conn.close()
+                    self._send_json({"ok": True, "pack": entry, "inserted": inserted, "message": f"Loaded '{entry['name']}' ({inserted} rows added; safety backup created)."})
                     return
 
                 if path == "/api/dev/pull-sample-data":

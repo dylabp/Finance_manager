@@ -1,0 +1,107 @@
+{
+  "app": "LifeLedger",
+  "schema_version": 25,
+  "exported_at": "2026-12-23T00:00:00Z",
+  "tables": {
+    "accounts": [
+      {
+        "id": 1,
+        "name": "Checking",
+        "type": "checking",
+        "balance": 3180.0,
+        "is_demo": 1
+      }
+    ],
+    "running_shoes": [
+      {
+        "id": 1,
+        "name": "Saucony Endorphin Speed 4",
+        "brand": "Saucony",
+        "current_miles": 142.5,
+        "max_miles": 400,
+        "status": "active",
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "name": "Brooks Ghost 16",
+        "brand": "Brooks",
+        "current_miles": 265.0,
+        "max_miles": 450,
+        "status": "active",
+        "is_demo": 1
+      },
+      {
+        "id": 3,
+        "name": "Nike Vaporfly 3",
+        "brand": "Nike",
+        "current_miles": 48.0,
+        "max_miles": 250,
+        "status": "active",
+        "is_demo": 1
+      }
+    ],
+    "runs": [
+      {
+        "id": 1,
+        "date": "2026-12-22",
+        "title": "Tempo 10K",
+        "distance_mi": 6.2,
+        "duration_secs": 2640,
+        "run_type": "tempo",
+        "is_demo": 1
+      },
+      {
+        "id": 2,
+        "date": "2026-12-20",
+        "title": "Sunday Long Run",
+        "distance_mi": 14.0,
+        "duration_secs": 6840,
+        "run_type": "long",
+        "is_demo": 1
+      },
+      {
+        "id": 3,
+        "date": "2026-12-18",
+        "title": "Easy Base",
+        "distance_mi": 5.0,
+        "duration_secs": 2550,
+        "run_type": "easy",
+        "is_demo": 1
+      }
+    ],
+    "workouts": [
+      {
+        "id": 1,
+        "date": "2026-12-21",
+        "title": "Core & Hip Mobility",
+        "type": "strength",
+        "duration_mins": 35,
+        "is_demo": 1
+      }
+    ],
+    "medications": [
+      {
+        "id": 1,
+        "name": "Electrolytes + Magnesium",
+        "dosage_amount": 400,
+        "dosage_unit": "mg",
+        "frequency": "daily",
+        "times_of_day": "20:00",
+        "is_active": 1,
+        "is_demo": 1
+      }
+    ],
+    "wellness_daily": [
+      {
+        "id": 1,
+        "date": "2026-12-22",
+        "sleep_hours": 8.0,
+        "water_oz": 96,
+        "steps": 14200,
+        "mood": 5,
+        "is_demo": 1
+      }
+    ]
+  }
+}

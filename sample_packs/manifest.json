@@ -1,0 +1,72 @@
+{
+  "version": "1.0.0",
+  "base_url": "https://raw.githubusercontent.com/dylabp/Finance_manager/main/sample_packs/",
+  "packs": [
+    {
+      "id": "student_budget",
+      "name": "College Student",
+      "icon": "\ud83c\udf93",
+      "niche": "School & Tight Budget",
+      "recommended_preset": "all",
+      "recommended_mode": "basic",
+      "recommended_theme": "apple_frosted",
+      "description": "Part-time work shifts, classes & assignments, textbooks, coffee budget, student loan & split rent.",
+      "file": "student_budget.json"
+    },
+    {
+      "id": "disc_golf_pro",
+      "name": "Disc Golf Enthusiast",
+      "icon": "\ud83e\udd4f",
+      "niche": "Disc Golf & Outdoor",
+      "recommended_preset": "disc_golf",
+      "recommended_mode": "advanced",
+      "recommended_theme": "forest_sage",
+      "description": "Preset courses w/ rotating holes, disc bag, scored rounds, teammates, travel costs & cross-training runs.",
+      "file": "disc_golf_pro.json"
+    },
+    {
+      "id": "marathon_runner",
+      "name": "Endurance Runner",
+      "icon": "\ud83c\udfc3",
+      "niche": "Running & Health",
+      "recommended_preset": "running",
+      "recommended_mode": "advanced",
+      "recommended_theme": "slate_indigo",
+      "description": "High-mileage training runs, 3-shoe rotation, workouts, hydration, sleep & daily vitamin check-in.",
+      "file": "marathon_runner.json"
+    },
+    {
+      "id": "gig_driver",
+      "name": "Gig Worker & Hustler",
+      "icon": "\ud83d\ude97",
+      "niche": "Spark / Stride / Taxes",
+      "recommended_preset": "finance",
+      "recommended_mode": "analyst",
+      "recommended_theme": "robinhood",
+      "description": "Spark Driver weekly earnings, Stride mileage logs, tax set-aside bucket, gas/maintenance & irregular income.",
+      "file": "gig_driver.json"
+    },
+    {
+      "id": "household_family",
+      "name": "Couple / Household",
+      "icon": "\ud83c\udfe1",
+      "niche": "Joint Accounts & Home",
+      "recommended_preset": "daily",
+      "recommended_mode": "basic",
+      "recommended_theme": "warm_sand",
+      "description": "2 household members, joint checking, split bills, groceries, shopping list, routines & shared reminders.",
+      "file": "household_family.json"
+    },
+    {
+      "id": "minimal_clean",
+      "name": "Minimalist Essentials",
+      "icon": "\u2728",
+      "niche": "Simple & Calm",
+      "recommended_preset": "essentials",
+      "recommended_mode": "simple",
+      "recommended_theme": "obsidian",
+      "description": "Clean checking + savings, 3 core bills, 2 goals, and a calm daily check-in \u2014 zero clutter.",
+      "file": "minimal_clean.json"
+    }
+  ]
+}
