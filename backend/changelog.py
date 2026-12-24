@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "5.7.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v5.7.0 — Separate Online Account Tab & Mode-Aware Lockdown Ledger Auto-Unlock",
+        "highlights": [
+            "Added a dedicated Online Account tab in Desktop Settings (separate from Local Users & Household) for server sign-in, Password Mode (Mode A vs. Mode B), 2FA, Recovery Key, email reset, and active device sessions.",
+            "Streamlined Sync & Cloud (E2EE) with a compact Online Account summary card linking straight to Online Account, removing duplicate sign-in and 2FA forms.",
+            "Upgraded Lockdown Ledger to conform to your Password Mode: in Mode A (Single-Password), Lockdown can encrypt directly with your active Online Account vault key (account_dek) and auto-unlock automatically on launch, sign-in, and 2FA with zero extra passphrase prompt.",
+            "In Mode B (Two-Password) or local-only mode, Lockdown Ledger continues requiring your separate Master Passphrase unless you opt in to saving a non-extractable device key handle.",
+            "Paired with Life_Ledger_Server v3.6.0 (bundles Mobile PWA v5.7.0).",
+        ],
+    },
+    {
         "version": "5.6.0",
         "date": "2026-12-23",
         "channel": "release",

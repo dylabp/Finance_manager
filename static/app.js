@@ -914,7 +914,7 @@
         if (syncCfgRes) {
           state.sync.config = syncCfgRes;
           updateSidebarSyncBtn();
-          if (state.settingsTab === "sync" && syncCfgRes.has_token) {
+          if ((state.settingsTab === "sync" || state.settingsTab === "online_account" || state.settingsTab === "lockdown") && syncCfgRes.has_token) {
             loadSyncState({ includeRemote: true, rerender: true }).catch(() => {});
           }
           if (state.settingsTab === "bank_sync") {
@@ -6577,15 +6577,30 @@
     }
     const ldEngageForm = document.getElementById("lockdown-engage-form");
     if (ldEngageForm) {
+      const ldPassWrap = document.getElementById("ld-custom-pass-wrap");
+      const ldSecInp = document.getElementById("ld-secret-inp");
+      const ldConfInp = document.getElementById("ld-confirm-inp");
+      ldEngageForm.querySelectorAll('input[name="key_source"]').forEach((rb) => {
+        rb.onchange = () => {
+          const useAcct = rb.value === "account_dek" && rb.checked;
+          if (ldPassWrap) ldPassWrap.style.display = useAcct ? "none" : "flex";
+          if (ldSecInp) ldSecInp.required = !useAcct;
+          if (ldConfInp) ldConfInp.required = !useAcct;
+        };
+      });
       ldEngageForm.onsubmit = async (e) => {
         e.preventDefault();
         const VC = window.PulseVaultCrypto;
         if (!VC || !VC.isSupported()) { toast("Web Crypto is unavailable in this context.", true); return; }
         const f = formToObj(ldEngageForm);
-        if (f.secret !== f.confirm) { toast("Passphrase / PIN entries do not match.", true); return; }
+        const useAcct = f.key_source === "account_dek";
+        if (!useAcct && f.secret !== f.confirm) { toast("Passphrase / PIN entries do not match.", true); return; }
         const picked = Array.from(document.querySelectorAll(".ld-scope-cb")).filter((cb) => cb.checked).map((cb) => cb.value);
         if (!picked.length) { toast("Select at least one data group to lock down.", true); return; }
-        if (!confirm(`Encrypt & lock down ${picked.length} data group(s) now?\n\nPlaintext rows for selected sections will be scrubbed from SQLite until unlocked with your passphrase. Forgotten passphrases CANNOT be recovered!`)) return;
+        const confirmMsg = useAcct
+          ? `Encrypt & lock down ${picked.length} data group(s) using your Online Account Vault Key?\n\nLockdown will auto-unlock whenever your Mode A Online Account is signed in & unlocked.`
+          : `Encrypt & lock down ${picked.length} data group(s) now?\n\nPlaintext rows for selected sections will be scrubbed from SQLite until unlocked with your passphrase. Forgotten passphrases CANNOT be recovered!`;
+        if (!confirm(confirmMsg)) return;
         const rememberCb = document.getElementById("ld-remember-engage");
         const remember = Boolean(rememberCb && rememberCb.checked);
         const btn = document.getElementById("btn-engage-lockdown");
@@ -6593,16 +6608,28 @@
         btn.textContent = "Encrypting ledger...";
         try {
           const pt = await api(`/api/lockdown/export?scopes=${encodeURIComponent(picked.join(","))}`);
-          const enc = await VC.encryptLockdownPayload(f.secret, pt, picked);
+          let enc;
+          if (useAcct) {
+            const SC = window.PulseSyncCrypto;
+            const handle = SC && SC.getRuntimeKey ? SC.getRuntimeKey() : null;
+            if (!handle || !handle.dek || !VC.encryptLockdownWithKey) {
+              throw new Error("Unlock your Online Account vault key first before engaging linked Lockdown.");
+            }
+            enc = await VC.encryptLockdownWithKey(handle.dek, pt, picked, { user_id: handle.user_id });
+          } else {
+            enc = await VC.encryptLockdownPayload(f.secret, pt, picked);
+          }
           const res = await api("/api/lockdown/engage", { method: "POST", body: JSON.stringify(enc) });
-          if (remember && window.LifeLedgerDeviceKeys && VC.deriveLockdownKey) {
+          if (useAcct) {
+            if (window.LifeLedgerDeviceKeys) await window.LifeLedgerDeviceKeys.clearLockdownKey();
+          } else if (remember && window.LifeLedgerDeviceKeys && VC.deriveLockdownKey) {
             const lk = await VC.deriveLockdownKey(f.secret, enc);
             await window.LifeLedgerDeviceKeys.setLockdownKey(lk, enc.kdf_salt, res.locked_at || "");
           } else if (window.LifeLedgerDeviceKeys) {
             await window.LifeLedgerDeviceKeys.clearLockdownKey();
           }
           await loadMeta();
-          toast(`Lockdown engaged! Encrypted ${res.scrubbed_rows} rows (${res.size_kb} KB).`);
+          toast(`Lockdown engaged! Encrypted ${res.scrubbed_rows} rows (${res.size_kb} KB)${useAcct ? " • Linked to Online Account key" : ""}.`);
           bindLockdownUnlockForm();
         } catch (err) {
           toast(err.message, true);
@@ -10337,6 +10364,21 @@
   }
 
   function bindLockdownUnlockForm() {
+    const ovOnlineBtn = document.getElementById("btn-lockdown-online-unlock");
+    if (ovOnlineBtn) {
+      ovOnlineBtn.onclick = async () => {
+        const unlockedNow = await tryAutoUnlockLockdown();
+        if (unlockedNow) { renderCurrentView(); return; }
+        if (state.sync && state.sync.config && state.sync.config.has_token) {
+          openQuickUnlockSyncModal(async () => {
+            const ok = await tryAutoUnlockLockdown();
+            if (ok) renderCurrentView();
+          });
+        } else {
+          toast("No signed-in Online Account yet — enter your Lockdown passphrase above.", true);
+        }
+      };
+    }
     const form = document.getElementById("lockdown-unlock-form");
     if (!form) return;
     form.onsubmit = async (e) => {
@@ -10378,11 +10420,26 @@
     if (!(state.meta && state.meta.lockdown_active)) return false;
     const DK = window.LifeLedgerDeviceKeys;
     const VC = window.PulseVaultCrypto;
-    if (!DK || !VC || !VC.decryptLockdownWithKey) return false;
+    const SC = window.PulseSyncCrypto;
+    if (!VC || !VC.decryptLockdownWithKey) return false;
     try {
+      const blob = await api("/api/lockdown/blob");
+      // 1. Account-linked Lockdown Ledger (Mode A Single-Password auto-unlock)
+      if (blob && blob.key_source === "account_dek") {
+        const handle = SC && SC.getRuntimeKey ? SC.getRuntimeKey() : null;
+        if (handle && handle.dek) {
+          const pt = await VC.decryptLockdownWithKey(handle.dek, blob);
+          const res = await api("/api/lockdown/unlock", { method: "POST", body: JSON.stringify({ payload: pt }) });
+          await loadMeta();
+          toast(`Lockdown auto-unlocked with Online Account key (${res.restored_rows} rows).`);
+          return true;
+        }
+        return false;
+      }
+      // 2. Separate Master Passphrase Lockdown (Mode B / Local-only) — only if user saved device key handle
+      if (!DK) return false;
       const saved = await DK.getLockdownKey();
       if (!saved || !saved.key) return false;
-      const blob = await api("/api/lockdown/blob");
       if (saved.kdf_salt && blob.kdf_salt && saved.kdf_salt !== blob.kdf_salt) return false;
       const pt = await VC.decryptLockdownWithKey(saved.key, blob);
       const res = await api("/api/lockdown/unlock", { method: "POST", body: JSON.stringify({ payload: pt }) });
@@ -12690,7 +12747,7 @@
       state.sync.lastError = err.message || String(err);
     }
     updateSidebarSyncBtn();
-    if (rerender && state.view === "settings" && (state.settingsTab === "sync" || state.settingsTab === "storage")) {
+    if (rerender && state.view === "settings" && ["sync", "online_account", "lockdown", "storage"].includes(state.settingsTab)) {
       const content = document.getElementById("content");
       const ae = document.activeElement;
       const editing = Boolean(ae && content && content.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
@@ -12915,6 +12972,7 @@
         if (pvk && userInfo.auth_mode === "single_password") {
           if (state.sync.keystoreExists && state.sync.keystore) {
             await window.PulseSyncCrypto.unlockWithVaultKey(pvk, state.sync.keystore, userInfo.user_id);
+            await tryAutoUnlockLockdown();
             toast("Vault unlocked automatically after 2FA!");
           } else {
             const created = await window.PulseSyncCrypto.createKeystoreWithVaultKey(pvk, userInfo.user_id, null, userInfo.auth_salt, userInfo.auth_iters);
@@ -13330,36 +13388,37 @@
     }
   }
 
-  async function openQuickUnlockSyncModal() {
+  async function openQuickUnlockSyncModal(onUnlockedCb = null) {
     if (!state.sync.keystore) await loadSyncState({ includeRemote: true });
     if (!state.sync.keystoreExists) {
       state.view = "settings";
-      state.settingsTab = "sync";
+      state.settingsTab = "online_account";
       await renderCurrentView();
-      toast("Set up your E2EE sync passphrase first.");
+      toast("Set up your Online Account encryption key first.");
       return;
     }
+    const isSingle = Boolean(state.sync.me && state.sync.me.auth_mode === "single_password");
     const html = `
       <form id="quick-sync-unlock-form" class="form-grid">
         <div class="form-field full">
-          <label>Enter Sync Encryption Passphrase to Unlock &amp; Sync</label>
-          <input type="password" name="passphrase" required autocomplete="current-password" placeholder="Passphrase" />
+          <label>${isSingle ? "Enter Your Online Account Password to Unlock Vault &amp; Lockdown" : "Enter Separate Master Passphrase to Unlock &amp; Sync"}</label>
+          <input type="password" name="passphrase" required autocomplete="current-password" placeholder="${isSingle ? "Account password" : "Master passphrase"}" />
         </div>
         <label class="checkbox-row full" style="font-size:12px;gap:8px">
           <input type="checkbox" name="remember_key" checked />
           <span>Keep me signed in &amp; remember key on this computer</span>
         </label>
         <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-qsu-open-settings">Open Sync Settings</button>
-          <button type="submit" class="btn btn-primary btn-sm">🔓 Unlock &amp; Sync</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-qsu-open-settings">Online Account</button>
+          <button type="submit" class="btn btn-primary btn-sm">🔓 Unlock${onUnlockedCb ? "" : " &amp; Sync"}</button>
         </div>
       </form>
     `;
-    openModal("Unlock E2EE Sync", html, false, { skipAutoMode: true });
+    openModal(isSingle ? "Unlock with Online Account" : "Unlock E2EE Sync", html, false, { skipAutoMode: true });
     document.getElementById("btn-qsu-open-settings").onclick = () => {
       closeModal();
       state.view = "settings";
-      state.settingsTab = "sync";
+      state.settingsTab = "online_account";
       renderCurrentView();
     };
     document.getElementById("quick-sync-unlock-form").onsubmit = async (e) => {
@@ -13373,6 +13432,7 @@
         } else {
           await window.PulseSyncCrypto.unlockWithPassphrase(f.passphrase, state.sync.keystore, uid);
         }
+        await tryAutoUnlockLockdown();
         if (e.target.remember_key && e.target.remember_key.checked && window.LifeLedgerDeviceKeys) {
           await window.LifeLedgerDeviceKeys.setSyncKey(window.PulseSyncCrypto.getRuntimeKey());
           try { localStorage.setItem("ll_desk_stay_asked", "1"); } catch {}
@@ -13381,7 +13441,8 @@
         }
         closeModal();
         updateSidebarSyncBtn();
-        await runSmartSync();
+        if (typeof onUnlockedCb === "function") await onUnlockedCb();
+        else await runSmartSync();
       } catch (err) {
         toast(err.message, true);
       }
@@ -13523,6 +13584,7 @@
             if (derived && userInfo.auth_mode === "single_password") {
               if (state.sync.keystoreExists && state.sync.keystore) {
                 await window.PulseSyncCrypto.unlockWithVaultKey(derived.vault_key, state.sync.keystore, userInfo.user_id);
+                await tryAutoUnlockLockdown();
                 toast("Vault unlocked automatically (Single-Password Mode)!");
               } else {
                 const created = await window.PulseSyncCrypto.createKeystoreWithVaultKey(
@@ -13609,6 +13671,7 @@
           } else {
             await window.PulseSyncCrypto.unlockWithPassphrase(f.passphrase, state.sync.keystore, uid);
           }
+          await tryAutoUnlockLockdown();
           if (e.target.remember_key && e.target.remember_key.checked && window.LifeLedgerDeviceKeys) {
             await window.LifeLedgerDeviceKeys.setSyncKey(window.PulseSyncCrypto.getRuntimeKey());
             try { localStorage.setItem("ll_desk_stay_asked", "1"); } catch {}
@@ -17122,11 +17185,11 @@
     });
   }
 
-  // Boot
+  // Boot — restore Online Account key handle FIRST so Mode A linked Lockdown Ledger auto-unlocks cleanly
   (async function init() {
     await loadMeta();
-    await tryAutoUnlockLockdown();
     await tryRestoreDesktopSyncKey();
+    await tryAutoUnlockLockdown();
     updatePersonalHubSidebar();
     api("/api/sync/config").then((cfg) => { state.sync.config = cfg; updateSidebarSyncBtn(); }).catch(() => {});
     scheduleEmailPoll();

@@ -2087,9 +2087,10 @@ window.PulseViews = (function () {
         label: "Security & Data",
         items: [
           ["vault", "🔐", "Safe & Vault"],
-          ["joint", "👥", "Household & Joint"],
+          ["joint", "👥", "Local Users & Household"],
           ["protected", "🔒", "Protected Data"],
           ["lockdown", "🛡️", "Lockdown Ledger"],
+          ["online_account", "👤", "Online Account"],
           ["sync", "🔄", "Sync & Cloud (E2EE)"],
           ["storage", "💽", "Storage & Sync Data"],
           ["backups", "💾", "Backups"],
@@ -2121,6 +2122,7 @@ window.PulseViews = (function () {
       });
     }
     const MASTER_TAB_GATES = {
+      online_account: settings.feature_sync_enabled !== "false",
       sync: settings.feature_sync_enabled !== "false",
       storage: settings.feature_sync_enabled !== "false",
       lockdown: settings.feature_lockdown_enabled !== "false",
@@ -2157,10 +2159,11 @@ window.PulseViews = (function () {
       integrations: ["garmin", "udisc", "stride", "spark", "gpx", "fit", "health", "disc golf", "running", "courses", "rotating holes", "api", "external"],
       imports: ["csv", "ofx", "qfx", "json", "401k import", "bank statement", "chase", "apple card", "amex", "fidelity", "vanguard", "schwab", "udisc csv", "stride csv", "garmin csv", "duplicate", "column mapping"],
       vault: ["password manager", "passwords", "safe", "vault", "passphrase", "encryption", "aes-256", "auto lock", "clipboard", "secrets", "credentials", "totp", "2fa", "notes"],
-      joint: ["household", "joint account", "members", "partner", "spouse", "family", "assign person", "split", "linked accounts", "same server", "shared"],
+      joint: ["local users", "household", "joint account", "members", "partner", "spouse", "family", "assign person", "split", "linked accounts", "same server", "shared"],
       protected: ["immutable", "locked data", "freeze", "prevent overwrite", "import protection", "shift lock", "read-only records", "protect dates"],
-      lockdown: ["lockdown ledger", "hide finances", "privacy lock", "mask", "passphrase", "pin", "scopes", "panic lock", "blur balances"],
-      sync: ["e2ee", "end-to-end", "cloud sync", "server url", "sign in", "username", "password", "approval", "stay signed in", "keep signed in", "reprompt", "auto sync", "conflict", "recovery key", "reset key", "forgotten passkey", "archive", "delete account", "revoke device", "sessions", "mobile pwa", "iphone"],
+      lockdown: ["lockdown ledger", "hide finances", "privacy lock", "mask", "passphrase", "pin", "scopes", "panic lock", "blur balances", "auto unlock", "single password", "account key"],
+      online_account: ["online account", "login", "sign in", "username", "password", "register", "request account", "email", "2fa", "totp", "authenticator", "email otp", "backup codes", "mode a", "mode b", "single password", "two password", "auto login", "recovery key", "forgot password", "email reset", "delete account", "devices", "sessions"],
+      sync: ["e2ee", "end-to-end", "cloud sync", "server url", "stay signed in", "keep signed in", "reprompt", "auto sync", "conflict", "recovery key", "reset key", "forgotten passkey", "archive", "delete account", "revoke device", "sessions", "mobile pwa", "iphone", "server updater"],
       storage: ["quota", "gb", "mb", "database size", "cloud backups", "upload backup", "max 3 backups", "attachments", "revision", "history", "clear oldest"],
       backups: ["auto backup", "export json", "restore", "backup folder", "interval", "keep count", "offline backup", "sqlite copy", "snapshot", "download"],
       rules: ["auto-categorize", "rules engine", "merchant match", "regex", "keyword", "contains", "assign category", "split", "recurring rule", "priority", "rule pack"],
@@ -3489,6 +3492,14 @@ window.PulseViews = (function () {
           : tab === "lockdown"
           ? (() => {
             const ld = (state && state.lastData && state.lastData.lockdown) || {};
+            const sy = (state && state.sync) || {};
+            const syCfg = sy.config || {};
+            const syMe = sy.me || null;
+            const sySignedIn = Boolean(syCfg.has_token);
+            const syModeA = sySignedIn && syMe && syMe.auth_mode === "single_password";
+            const syUnlocked = Boolean(window.PulseSyncCrypto && window.PulseSyncCrypto.isUnlocked());
+            const canUseAccountKey = syModeA && syUnlocked;
+            const ldKeySrc = ld.key_source || settings.lockdown_key_source || (canUseAccountKey ? "account_dek" : "passphrase");
             const groups = ld.groups || {
               finance: { label: "Finance & Wealth", desc: "Accounts, transactions, snapshots, budgets, goals, credit & subs", table_count: 12 },
               income: { label: "Income, Jobs & Spark", desc: "Jobs, W-2 paystubs, work shifts & Walmart Spark", table_count: 4 },
@@ -3504,25 +3515,52 @@ window.PulseViews = (function () {
             <div class="card-header">
               <div>
                 <div class="card-title">🛡️ Lockdown Ledger</div>
-                <div class="card-subtitle">Encrypts selected personal data with <strong>AES-256-GCM + PBKDF2-SHA256 (210k iters)</strong> and scrubs plaintext rows from SQLite while locked</div>
+                <div class="card-subtitle">Encrypts selected personal data with <strong>AES-256-GCM</strong> and scrubs plaintext rows from SQLite while locked</div>
               </div>
               <span class="badge ${ld.active ? "badge-amber" : "badge-green"}">${ld.active ? "Locked" : "Unlocked"}</span>
             </div>
+            <div class="vault-security-banner ${syModeA ? "secure" : "info"} mb-12" style="margin-top:0;font-size:12px;line-height:1.45">
+              <span>${syModeA ? "🔗" : "🔐"}</span>
+              <div>
+                ${syModeA
+                  ? `<strong>Mode A (Single-Password) Active:</strong> Your Online Account password doubles as your vault key. Lockdown Ledger can use your active Online Account key so it <strong>auto-unlocks automatically</strong> when you sign in (no separate passphrase prompt).`
+                  : sySignedIn
+                  ? `<strong>Mode B (Two-Password) Active:</strong> Because your Online Account uses a separate Master Passphrase, Lockdown Ledger will <strong>always require a separate passphrase</strong> unless you opt in to "Remember unlock key on this computer" below.`
+                  : `<strong>Local-Only Mode:</strong> Sign in with a Mode A Online Account in <button type="button" class="link-btn" data-settings-tab="online_account">Online Account</button> if you want single-password auto-unlock, or lock with a separate local passphrase below.`}
+              </div>
+            </div>
             <form id="lockdown-engage-form" style="display:flex;flex-direction:column;gap:11px">
-              <div class="form-field">
-                <label>Lockdown Passphrase (recommended) or PIN (min 4 chars)</label>
-                <input type="password" name="secret" id="ld-secret-inp" placeholder="e.g. Summit-Quartz-Cedar-88!" minlength="4" required autocomplete="new-password" />
-                <div class="vault-strength-bar"><div class="vault-strength-fill weak" id="ld-secret-meter" style="width:0%"></div></div>
-                <div class="muted" id="ld-secret-fb" style="font-size:11px;margin-top:3px">Enter a passphrase to see strength. Never stored anywhere on disk.</div>
+              ${canUseAccountKey ? `
+                <div class="form-field">
+                  <label>Lockdown Encryption Key Source</label>
+                  <div style="display:flex;flex-direction:column;gap:6px">
+                    <label class="checkbox-row" style="font-size:12.5px;gap:8px;padding:8px 10px;background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:9px">
+                      <input type="radio" name="key_source" value="account_dek" ${ldKeySrc === "account_dek" ? "checked" : ""} />
+                      <span><strong>Use Online Account Vault Key (Recommended for Mode A)</strong> — auto-unlocks whenever your Online Account is unlocked</span>
+                    </label>
+                    <label class="checkbox-row" style="font-size:12.5px;gap:8px;padding:8px 10px;background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:9px">
+                      <input type="radio" name="key_source" value="passphrase" ${ldKeySrc !== "account_dek" ? "checked" : ""} />
+                      <span><strong>Use a Separate Lockdown Passphrase / PIN</strong> — extra independent lock prompt</span>
+                    </label>
+                  </div>
+                </div>
+              ` : `<input type="hidden" name="key_source" value="passphrase" />`}
+              <div id="ld-custom-pass-wrap" style="${canUseAccountKey && ldKeySrc === "account_dek" ? "display:none" : "display:flex;flex-direction:column;gap:11px"}">
+                <div class="form-field">
+                  <label>Lockdown Passphrase (recommended) or PIN (min 4 chars)</label>
+                  <input type="password" name="secret" id="ld-secret-inp" placeholder="e.g. Summit-Quartz-Cedar-88!" minlength="4" ${canUseAccountKey && ldKeySrc === "account_dek" ? "" : "required"} autocomplete="new-password" />
+                  <div class="vault-strength-bar"><div class="vault-strength-fill weak" id="ld-secret-meter" style="width:0%"></div></div>
+                  <div class="muted" id="ld-secret-fb" style="font-size:11px;margin-top:3px">Enter a passphrase to see strength. Never stored anywhere on disk.</div>
+                </div>
+                <div class="form-field">
+                  <label>Confirm Passphrase / PIN</label>
+                  <input type="password" name="confirm" id="ld-confirm-inp" minlength="4" ${canUseAccountKey && ldKeySrc === "account_dek" ? "" : "required"} autocomplete="new-password" />
+                </div>
+                <label class="checkbox-row" style="font-size:12.5px;gap:8px">
+                  <input type="checkbox" name="remember_key" id="ld-remember-engage" checked />
+                  <span>Remember unlock key on this computer (skip prompt on next restart)</span>
+                </label>
               </div>
-              <div class="form-field">
-                <label>Confirm Passphrase / PIN</label>
-                <input type="password" name="confirm" minlength="4" required autocomplete="new-password" />
-              </div>
-              <label class="checkbox-row" style="font-size:12.5px;gap:8px">
-                <input type="checkbox" name="remember_key" id="ld-remember-engage" checked />
-                <span>Remember unlock key on this computer (skip prompt on next restart)</span>
-              </label>
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-ld-forget-key">Forget Saved Key</button>
                 <button type="submit" class="btn btn-primary" id="btn-engage-lockdown">🔒 Encrypt &amp; Engage Lockdown</button>
@@ -3530,7 +3568,7 @@ window.PulseViews = (function () {
             </form>
             <div class="vault-security-banner warn" style="margin-top:12px">
               <span>⚠️</span>
-              <div><strong>Zero-Knowledge Warning:</strong> Your passphrase lives only in RAM during encryption/decryption. If you forget it, locked data in <code>data/lockdown_ledger.enc</code> <strong>cannot be recovered</strong>. Safe &amp; Vault + Passwords stay independently encrypted.</div>
+              <div><strong>Zero-Knowledge Warning:</strong> ${canUseAccountKey && ldKeySrc === "account_dek" ? "When linked to your Online Account key, your account password (or 32-char Recovery Key) unlocks Lockdown Ledger automatically in RAM." : "Your passphrase lives only in RAM during encryption/decryption. If you forget it, locked data in <code>data/lockdown_ledger.enc</code> <strong>cannot be recovered</strong>."} Safe &amp; Vault + Passwords stay independently encrypted.</div>
             </div>
           </div>
 
@@ -3561,6 +3599,223 @@ window.PulseViews = (function () {
             </form>
           </div>
         </div>
+        `;
+          })()
+          : tab === "online_account"
+          ? (() => {
+            const sy = (state && state.sync) || {};
+            const cfg = sy.config || {};
+            const me = sy.me || null;
+            const unlocked = Boolean(window.PulseSyncCrypto && window.PulseSyncCrypto.isUnlocked());
+            const signedIn = Boolean(cfg.has_token);
+            const isAdmin = signedIn && ((me && me.role === "admin") || cfg.user_role === "admin");
+            const isSingle = Boolean(me && me.auth_mode === "single_password");
+            const devices = sy.devices || [];
+            const fmtBytes = (b) => {
+              const n = Number(b || 0);
+              if (n >= 1048576) return `${(n / 1048576).toFixed(2)} MB`;
+              if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`;
+              return `${n} B`;
+            };
+            return `
+        <div class="vault-security-banner secure mb-16" style="margin-top:0">
+          <span>👤</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;width:100%">
+            <div>
+              <strong>Online Account (Cloud Identity)</strong> — Separate from <button type="button" class="link-btn" data-settings-tab="joint">Local Users &amp; Household</button>. Controls your server login, Password Mode (auto-login vs. separate master passphrase), 2FA, Recovery Key, and active devices.
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="sync">Open Sync &amp; Cloud →</button>
+          </div>
+        </div>
+
+        ${sy.pendingMessage ? `<div class="vault-security-banner warn mb-16" style="margin-top:0"><span>⏳</span><div>${esc(sy.pendingMessage)}</div></div>` : ""}
+        ${sy.lastError ? `<div class="vault-security-banner danger mb-16" style="margin-top:0"><span>⚠️</span><div>${esc(sy.lastError)}</div></div>` : ""}
+
+        <div class="grid g-2 mb-16">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">1. Sync Server &amp; Account Login</div>
+                <div class="card-subtitle">Self-hosted home server (e.g. Cloudflare Tunnel / Caddy HTTPS)</div>
+              </div>
+              ${signedIn
+                ? `<span class="badge badge-green">Signed In (${esc(cfg.username || (me && me.username) || "user")})</span>`
+                : `<span class="badge badge-neutral">Not Signed In</span>`}
+            </div>
+            <form id="sync-server-form" class="form-grid">
+              <div class="form-field full">
+                <label>Sync Server URL</label>
+                <input name="server_url" id="sync-server-url" value="${esc(cfg.server_url || "")}" placeholder="https://sync.yourdomain.com or http://127.0.0.1:8750" />
+              </div>
+              <div class="form-field full">
+                <label>This Device Name</label>
+                <input name="device_name" value="${esc(cfg.device_name || "")}" placeholder="My Desktop" />
+              </div>
+              <div class="form-field full" style="display:flex;flex-direction:row;gap:8px;flex-wrap:wrap;align-items:center">
+                <button type="submit" class="btn btn-primary btn-sm">Save Server</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-test">↻ Test Connection</button>
+                ${sy.health ? `<span class="badge badge-green" style="font-size:10px">Online • ${esc(sy.health.version || "v1")}</span>` : ""}
+              </div>
+            </form>
+
+            ${!signedIn ? `
+              <hr style="border:none;border-top:1px solid var(--border-subtle);margin:14px 0" />
+              <div style="display:flex;gap:6px;margin-bottom:10px">
+                <button type="button" class="btn btn-sm ${(sy.authMode || "login") === "login" ? "btn-primary" : "btn-ghost"}" data-sync-auth-mode="login">Sign In</button>
+                <button type="button" class="btn btn-sm ${sy.authMode === "register" ? "btn-primary" : "btn-ghost"}" data-sync-auth-mode="register">Request Account</button>
+              </div>
+              <form id="sync-auth-form" class="form-grid">
+                <div class="form-field">
+                  <label>Username</label>
+                  <input name="username" required autocomplete="username" placeholder="dylan" />
+                </div>
+                <div class="form-field">
+                  <label>${sy.authMode === "register" && sy.regVaultMode === "single_password" ? "Password (Login + Auto-Unlock)" : "Account Password (server login)"}</label>
+                  <input type="password" name="password" required minlength="8" autocomplete="${sy.authMode === "register" ? "new-password" : "current-password"}" placeholder="Min 8 chars" />
+                </div>
+                ${sy.authMode === "register" ? `
+                  <div class="form-field full">
+                    <label>Email (optional — for 2FA &amp; password reset)</label>
+                    <input type="email" name="email" autocomplete="email" placeholder="you@example.com" />
+                  </div>
+                  <div class="form-field full">
+                    <label>Password Mode</label>
+                    <select name="auth_mode" id="sync-reg-vault-mode">
+                      <option value="two_password" ${(sy.regVaultMode || "two_password") === "two_password" ? "selected" : ""}>Mode B — Two-Password Mode (Separate Login &amp; Master Passphrase — Default)</option>
+                      <option value="single_password" ${sy.regVaultMode === "single_password" ? "selected" : ""}>Mode A — Single-Password Mode (Auto-Unlocks Vault &amp; Lockdown Ledger)</option>
+                    </select>
+                  </div>
+                  <div class="form-field full" id="sync-reg-mode-a-warn" style="${sy.regVaultMode === "single_password" ? "" : "display:none"}">
+                    <div class="vault-security-banner warn" style="margin:0;font-size:11.5px;line-height:1.45">
+                      <span>⚠️</span>
+                      <div>Convenient one-step login &amp; auto-unlock (also unlocks Lockdown Ledger if linked). Risk: if your login password is compromised, your vault is too (2FA strongly recommended). Email resets still cannot recover your vault without your Recovery Key.</div>
+                    </div>
+                  </div>
+                ` : ""}
+                <div class="form-field full">
+                  <button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">
+                    ${sy.authMode === "register" ? "Request Account (Admin Approval Required)" : "Sign In to Online Account"}
+                  </button>
+                </div>
+              </form>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-open-email-reset">🔑 Forgot Password? (Email Reset)</button>
+              </div>
+              <div class="muted mt-8" style="font-size:11px;line-height:1.4">
+                ${sy.authMode === "register" && sy.regVaultMode === "single_password"
+                  ? "In <strong>Single-Password Mode</strong>, your device derives separate <code>auth_hash</code> and <code>vault_key</code> via PBKDF2 + HKDF. Your plaintext password is <strong>never sent to the server</strong>."
+                  : "Your <strong>account password</strong> authenticates with the server. First account on a fresh server becomes approved Admin; later sign-ups stay <strong>Pending</strong> until approved."}
+              </div>
+            ` : `
+              <hr style="border:none;border-top:1px solid var(--border-subtle);margin:14px 0" />
+              <div class="list-row"><span class="secondary">Account / Role</span><strong>${esc(cfg.username || "")} <span class="badge ${isAdmin ? "badge-blue" : "badge-neutral"}" style="font-size:9.5px">${esc((me && me.role) || cfg.user_role || "user")}</span></strong></div>
+              <div class="list-row"><span class="secondary">Storage Used</span><strong class="num">${me ? `${fmtBytes(me.storage_bytes)} / ${fmtBytes(me.quota_bytes)}` : "—"}</strong></div>
+              <div class="list-row"><span class="secondary">Server Latest Rev</span><strong class="num">rev ${me ? esc(me.latest_rev) : esc(cfg.last_rev || 0)}</strong></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-refresh">↻ Refresh Account</button>
+                <button type="button" class="btn btn-danger btn-sm" id="btn-sync-logout">Sign Out This Device</button>
+              </div>
+            `}
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">2. Password Mode &amp; Auto-Unlock Policy</div>
+                <div class="card-subtitle">Controls whether E2EE Sync &amp; Lockdown Ledger auto-unlock on sign-in</div>
+              </div>
+              <span class="badge ${isSingle ? "badge-amber" : "badge-green"}">${isSingle ? "Mode A • Single" : "Mode B • Separate"}</span>
+            </div>
+            ${!signedIn ? `
+              <div class="empty-state" style="padding:18px">Sign in on the left to manage your Password Mode, Recovery Key, and auto-unlock behavior.</div>
+            ` : `
+              <div class="vault-security-banner ${isSingle ? "warn" : "secure"} mb-12" style="margin-top:0;font-size:12px;line-height:1.45">
+                <span>${isSingle ? "⚡" : "🛡"}</span>
+                <div>
+                  ${isSingle
+                    ? "<strong>Single-Password Mode (Mode A):</strong> Your Online Account password automatically unlocks your E2EE vault <strong>and</strong> any account-linked Lockdown Ledger container — zero extra passphrase prompts on sign-in. <em>2FA is strongly recommended.</em>"
+                    : "<strong>Two-Password Mode (Mode B):</strong> Your Online Account password signs you in only. Your E2EE vault and Lockdown Ledger still require your <strong>separate Master Passphrase</strong> (unless you save a non-extractable key handle on this computer)."}
+                </div>
+              </div>
+              <div class="list-row"><span class="secondary">Vault Status</span><strong class="${unlocked ? "pos" : ""}">${unlocked ? "Unlocked in RAM" : "Locked"}</strong></div>
+              <div class="list-row"><span class="secondary">Lockdown Ledger Mode</span><strong>${isSingle ? "Auto-unlock eligible" : "Separate passphrase required"}</strong></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-sync-switch-mode" ${!unlocked ? "disabled title='Unlock E2EE vault first'" : ""}>⇄ Switch to ${isSingle ? "Two-Password Mode (Mode B)" : "Single-Password Mode (Mode A)"}</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="lockdown">🛡 Configure Lockdown</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-regen-recovery" ${!unlocked ? "disabled" : ""}>🛟 New Recovery Key</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-open-recover">Use Recovery Key</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-reset-archive" style="color:var(--amber)">♻ Wipe &amp; Reset Vault</button>
+                <button type="button" class="btn btn-danger btn-sm" id="btn-sync-delete-account">⚠ Delete Online Account</button>
+              </div>
+            `}
+          </div>
+        </div>
+
+        ${signedIn ? `
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Security, Email &amp; Two-Factor Authentication (2FA)</div>
+              <div class="card-subtitle">Protect your Online Account with Authenticator App (TOTP), Email OTP, and 8 single-use backup codes</div>
+            </div>
+            ${me && (me.totp_enabled || me.email_otp_enabled)
+              ? `<span class="badge badge-green">🛡 2FA Active</span>`
+              : `<span class="badge badge-amber">2FA Off</span>`}
+          </div>
+          <div class="grid g-2">
+            <div>
+              <form id="sync-email-form" class="form-grid">
+                <div class="form-field full">
+                  <label>Account Email (for Email OTP &amp; Password Reset)</label>
+                  <div style="display:flex;gap:8px;align-items:center">
+                    <input type="email" name="email" value="${esc((me && me.email) || "")}" placeholder="you@example.com" style="flex:1" />
+                    <button type="submit" class="btn btn-ghost btn-sm">Save Email</button>
+                  </div>
+                </div>
+              </form>
+              <div class="list-row mt-8"><span class="secondary">SMTP Email Service</span>${me && me.smtp_enabled ? `<span class="badge badge-green">Configured</span>` : `<span class="badge badge-neutral">Not Configured (TOTP Still Active)</span>`}</div>
+              <div class="list-row"><span class="secondary">Authenticator App (TOTP)</span>${me && me.totp_enabled ? `<span class="badge badge-green">Enabled</span>` : `<span class="badge badge-neutral">Off</span>`}</div>
+              <div class="list-row"><span class="secondary">Email OTP (6-digit, 10m)</span>${me && me.email_otp_enabled ? `<span class="badge badge-green">Enabled</span>` : `<span class="badge badge-neutral">${me && me.smtp_enabled ? "Off" : "Unavailable (No SMTP)"}</span>`}</div>
+              <div class="list-row"><span class="secondary">Backup Codes Remaining</span><strong class="num">${me ? esc(me.backup_codes_remaining || 0) : 0} / 8</strong></div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;justify-content:center">
+              ${me && me.totp_enabled
+                ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-totp-disable">Disable Authenticator App (TOTP)</button>`
+                : `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-totp-setup">📱 Set Up Authenticator App (TOTP)</button>`}
+              ${me && me.email_otp_enabled
+                ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-email-otp-disable">Disable Email OTP</button>`
+                : `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-email-otp-enable" ${!(me && me.smtp_enabled) ? "disabled title='Server SMTP is not configured'" : ""}>✉ Enable Email OTP (6-digit Code)</button>`}
+              ${me && (me.totp_enabled || me.email_otp_enabled)
+                ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-backup-regen">↻ Regenerate 8 Backup Codes</button>`
+                : ""}
+              <div class="muted" style="font-size:11px;line-height:1.4">
+                ${me && me.smtp_enabled
+                  ? "Email resets restore server login ONLY — your vault still requires your password/passkey or Recovery Key."
+                  : "Server SMTP is not configured yet, so Email OTP and Email Password Reset are gracefully disabled. Authenticator App (TOTP) works offline with zero email setup."}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Signed-In Devices &amp; Sessions (${devices.filter((d) => d.is_active).length} active)</div>
+              <div class="card-subtitle">Revoke any lost laptop or phone instantly</div>
+            </div>
+          </div>
+          ${devices.length ? `<div class="table-wrap" style="max-height:220px;overflow:auto"><table>
+            <thead><tr><th>Device</th><th>Last Seen</th><th>Status</th><th class="right">Action</th></tr></thead>
+            <tbody>
+              ${devices.map((d) => `<tr>
+                <td><strong>${esc(d.device_name || "Device")}</strong>${d.is_current ? ` <span class="badge badge-blue" style="font-size:9px">This</span>` : ""}</td>
+                <td class="muted num" style="font-size:11px">${esc((d.last_seen_at || "").slice(0, 16).replace("T", " "))}</td>
+                <td>${d.is_active ? `<span class="badge badge-green" style="font-size:9.5px">Active</span>` : `<span class="badge badge-neutral" style="font-size:9.5px">Revoked</span>`}</td>
+                <td class="right">${d.is_active ? `<button type="button" class="link-btn danger" data-sync-revoke-device="${esc(d.id)}" data-sync-current="${d.is_current ? "1" : "0"}">Revoke</button>` : "—"}</td>
+              </tr>`).join("")}
+            </tbody>
+          </table></div>` : `<div class="muted" style="font-size:12px">No active devices reported yet.</div>`}
+        </div>
+        ` : ""}
         `;
           })()
           : tab === "sync"
@@ -3605,92 +3860,29 @@ window.PulseViews = (function () {
         ${sy.lastError ? `<div class="vault-security-banner danger mb-16" style="margin-top:0"><span>⚠️</span><div>${esc(sy.lastError)}</div></div>` : ""}
 
         <div class="grid g-2 mb-16">
-          <!-- Server & Account -->
+          <!-- Online Account Summary (managed in dedicated Online Account tab) -->
           <div class="card">
             <div class="card-header">
               <div>
-                <div class="card-title">1. Sync Server &amp; Account</div>
-                <div class="card-subtitle">Self-hosted home server (e.g. Cloudflare Tunnel / Caddy HTTPS)</div>
+                <div class="card-title">1. Online Account &amp; Server</div>
+                <div class="card-subtitle">Managed separately from Local Users &amp; Household</div>
               </div>
               ${signedIn
                 ? `<span class="badge badge-green">Signed In (${esc(cfg.username || (me && me.username) || "user")})</span>`
                 : `<span class="badge badge-neutral">Local Only</span>`}
             </div>
-            <form id="sync-server-form" class="form-grid">
-              <div class="form-field full">
-                <label>Sync Server URL</label>
-                <input name="server_url" id="sync-server-url" value="${esc(cfg.server_url || "")}" placeholder="https://sync.yourdomain.com or http://127.0.0.1:8750" />
-              </div>
-              <div class="form-field full">
-                <label>This Device Name</label>
-                <input name="device_name" value="${esc(cfg.device_name || "")}" placeholder="Dylan's CachyOS Desktop" />
-              </div>
-              <div class="form-field full" style="display:flex;flex-direction:row;gap:8px;flex-wrap:wrap;align-items:center">
-                <button type="submit" class="btn btn-primary btn-sm">Save Server</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-test">↻ Test Connection</button>
-                ${sy.health ? `<span class="badge badge-green" style="font-size:10px">Online • ${esc(sy.health.version || "v1")}</span>` : ""}
-              </div>
-            </form>
-
-            ${!signedIn ? `
-              <hr style="border:none;border-top:1px solid var(--border-subtle);margin:14px 0" />
-              <div style="display:flex;gap:6px;margin-bottom:10px">
-                <button type="button" class="btn btn-sm ${(sy.authMode || "login") === "login" ? "btn-primary" : "btn-ghost"}" data-sync-auth-mode="login">Sign In</button>
-                <button type="button" class="btn btn-sm ${sy.authMode === "register" ? "btn-primary" : "btn-ghost"}" data-sync-auth-mode="register">Request Account</button>
-              </div>
-              <form id="sync-auth-form" class="form-grid">
-                <div class="form-field">
-                  <label>Username</label>
-                  <input name="username" required autocomplete="username" placeholder="dylan" />
-                </div>
-                <div class="form-field">
-                  <label>${sy.authMode === "register" && sy.regVaultMode === "single_password" ? "Password (Login + Vault Unlock)" : "Account Password (server login)"}</label>
-                  <input type="password" name="password" required minlength="8" autocomplete="${sy.authMode === "register" ? "new-password" : "current-password"}" placeholder="Min 8 chars" />
-                </div>
-                ${sy.authMode === "register" ? `
-                  <div class="form-field full">
-                    <label>Email (optional — for 2FA &amp; password reset)</label>
-                    <input type="email" name="email" autocomplete="email" placeholder="you@example.com" />
-                  </div>
-                  <div class="form-field full">
-                    <label>Password Mode</label>
-                    <select name="auth_mode" id="sync-reg-vault-mode">
-                      <option value="two_password" ${(sy.regVaultMode || "two_password") === "two_password" ? "selected" : ""}>Mode B — Two-Password Mode (Separate Login &amp; Master Passkey — Default)</option>
-                      <option value="single_password" ${sy.regVaultMode === "single_password" ? "selected" : ""}>Mode A — Single-Password Mode (Linked Login + Vault Unlock)</option>
-                    </select>
-                  </div>
-                  <div class="form-field full" id="sync-reg-mode-a-warn" style="${sy.regVaultMode === "single_password" ? "" : "display:none"}">
-                    <div class="vault-security-banner warn" style="margin:0;font-size:11.5px;line-height:1.45">
-                      <span>⚠️</span>
-                      <div>Convenient one-step login &amp; unlock. Risk: if your login password is compromised, your vault is too (2FA strongly recommended). Email resets still cannot recover your vault without your Recovery Key.</div>
-                    </div>
-                  </div>
-                ` : ""}
-                <div class="form-field full">
-                  <button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">
-                    ${sy.authMode === "register" ? "Request Account (Admin Approval Required)" : "Sign In to Sync Server"}
-                  </button>
-                </div>
-              </form>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-open-email-reset">🔑 Forgot Password? (Email Reset)</button>
-              </div>
-              <div class="muted mt-8" style="font-size:11px;line-height:1.4">
-                ${sy.authMode === "register" && sy.regVaultMode === "single_password"
-                  ? "In <strong>Single-Password Mode</strong>, your browser/desktop derives separate <code>auth_hash</code> and <code>vault_key</code> via PBKDF2 + HKDF. Your plaintext password is <strong>never sent to the server</strong>."
-                  : "Your <strong>account password</strong> only authenticates with the server. The very first account on a fresh server becomes approved Admin; all later sign-ups stay <strong>Pending</strong> until approved."}
-              </div>
-            ` : `
-              <hr style="border:none;border-top:1px solid var(--border-subtle);margin:14px 0" />
-              <div class="list-row"><span class="secondary">Account / Role</span><strong>${esc(cfg.username || "")} <span class="badge ${isAdmin ? "badge-blue" : "badge-neutral"}" style="font-size:9.5px">${esc((me && me.role) || cfg.user_role || "user")}</span></strong></div>
-              <div class="list-row"><span class="secondary">Vault Mode</span><span class="badge ${(me && me.auth_mode) === "single_password" ? "badge-amber" : "badge-green"}" style="font-size:10px">${(me && me.auth_mode) === "single_password" ? "Mode A • Single-Password" : "Mode B • Two-Password"}</span></div>
-              <div class="list-row"><span class="secondary">Storage Used</span><strong class="num">${me ? `${fmtBytes(me.storage_bytes)} / ${fmtBytes(me.quota_bytes)}` : "—"}</strong></div>
-              <div class="list-row"><span class="secondary">Server Latest Rev</span><strong class="num">rev ${me ? esc(me.latest_rev) : esc(cfg.last_rev || 0)}</strong></div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-refresh">↻ Refresh Status</button>
-                <button type="button" class="btn btn-danger btn-sm" id="btn-sync-logout">Sign Out This Device</button>
-              </div>
-            `}
+            <div class="list-row"><span class="secondary">Sync Server</span><strong style="word-break:break-all">${esc(cfg.server_url || "Not configured")}</strong></div>
+            <div class="list-row"><span class="secondary">Password Mode</span><span class="badge ${(me && me.auth_mode) === "single_password" ? "badge-amber" : "badge-green"}" style="font-size:10px">${!signedIn ? "—" : (me && me.auth_mode) === "single_password" ? "Mode A • Single-Password (Auto-Unlock)" : "Mode B • Two-Password"}</span></div>
+            <div class="list-row"><span class="secondary">2FA Protection</span><span class="badge ${me && (me.totp_enabled || me.email_otp_enabled) ? "badge-green" : "badge-neutral"}" style="font-size:10px">${me && (me.totp_enabled || me.email_otp_enabled) ? "Active" : "Off"}</span></div>
+            <div class="list-row"><span class="secondary">Storage Used</span><strong class="num">${me ? `${fmtBytes(me.storage_bytes)} / ${fmtBytes(me.quota_bytes)}` : "—"}</strong></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+              <button type="button" class="btn btn-primary btn-sm" data-settings-tab="online_account">👤 Manage Online Account &amp; 2FA →</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-refresh" ${!signedIn ? "disabled" : ""}>↻ Refresh</button>
+              ${signedIn ? `<button type="button" class="btn btn-danger btn-sm" id="btn-sync-logout">Sign Out</button>` : ""}
+            </div>
+            <div class="muted mt-8" style="font-size:11px;line-height:1.4">
+              Need to add a local household profile? Open <button type="button" class="link-btn" data-settings-tab="joint">Local Users &amp; Household</button>.
+            </div>
           </div>
 
           <!-- Encryption Key & Unlock -->
@@ -3771,54 +3963,6 @@ window.PulseViews = (function () {
             `}
           </div>
         </div>
-
-        ${signedIn ? `
-        <!-- Security, Email & Two-Factor Authentication (Phase 2) -->
-        <div class="card mb-16">
-          <div class="card-header">
-            <div>
-              <div class="card-title">Security, Email &amp; Two-Factor Authentication (2FA)</div>
-              <div class="card-subtitle">Protect your account with Authenticator App (TOTP), Email OTP, and 8 single-use backup codes</div>
-            </div>
-            ${me && (me.totp_enabled || me.email_otp_enabled)
-              ? `<span class="badge badge-green">🛡 2FA Active</span>`
-              : `<span class="badge badge-amber">2FA Off</span>`}
-          </div>
-          <div class="grid g-2">
-            <div>
-              <form id="sync-email-form" class="form-grid">
-                <div class="form-field full">
-                  <label>Account Email (for Email OTP &amp; Password Reset)</label>
-                  <div style="display:flex;gap:8px;align-items:center">
-                    <input type="email" name="email" value="${esc((me && me.email) || "")}" placeholder="you@example.com" style="flex:1" />
-                    <button type="submit" class="btn btn-ghost btn-sm">Save Email</button>
-                  </div>
-                </div>
-              </form>
-              <div class="list-row mt-8"><span class="secondary">SMTP Email Service</span>${me && me.smtp_enabled ? `<span class="badge badge-green">Configured</span>` : `<span class="badge badge-neutral">Not Configured (TOTP Still Active)</span>`}</div>
-              <div class="list-row"><span class="secondary">Authenticator App (TOTP)</span>${me && me.totp_enabled ? `<span class="badge badge-green">Enabled</span>` : `<span class="badge badge-neutral">Off</span>`}</div>
-              <div class="list-row"><span class="secondary">Email OTP (6-digit, 10m)</span>${me && me.email_otp_enabled ? `<span class="badge badge-green">Enabled</span>` : `<span class="badge badge-neutral">${me && me.smtp_enabled ? "Off" : "Unavailable (No SMTP)"}</span>`}</div>
-              <div class="list-row"><span class="secondary">Backup Codes Remaining</span><strong class="num">${me ? esc(me.backup_codes_remaining || 0) : 0} / 8</strong></div>
-            </div>
-            <div style="display:flex;flex-direction:column;gap:8px;justify-content:center">
-              ${me && me.totp_enabled
-                ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-totp-disable">Disable Authenticator App (TOTP)</button>`
-                : `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-totp-setup">📱 Set Up Authenticator App (TOTP)</button>`}
-              ${me && me.email_otp_enabled
-                ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-email-otp-disable">Disable Email OTP</button>`
-                : `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-email-otp-enable" ${!(me && me.smtp_enabled) ? "disabled title='Server SMTP is not configured'" : ""}>✉ Enable Email OTP (6-digit Code)</button>`}
-              ${me && (me.totp_enabled || me.email_otp_enabled)
-                ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-backup-regen">↻ Regenerate 8 Backup Codes</button>`
-                : ""}
-              <div class="muted" style="font-size:11px;line-height:1.4">
-                ${me && me.smtp_enabled
-                  ? "Email resets restore server login ONLY — your vault still requires your password/passkey or Recovery Key."
-                  : "Server SMTP is not configured yet, so Email OTP and Email Password Reset are gracefully disabled. Authenticator App (TOTP) works offline with zero email setup."}
-              </div>
-            </div>
-          </div>
-        </div>
-        ` : ""}
 
         <!-- Sync Controls & Revisions -->
         <div class="grid g-2 mb-16">

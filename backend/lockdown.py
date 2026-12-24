@@ -108,12 +108,14 @@ def get_lockdown_status() -> dict[str, Any]:
     size_kb = round(lfile.stat().st_size / 1024.0, 1) if lfile.is_file() else 0.0
     locked_at = s.get("lockdown_locked_at") or ""
     secret_kind = s.get("lockdown_secret_kind") or "passphrase"
+    key_source = s.get("lockdown_key_source") or "passphrase"
     return {
         "active": is_active,
         "has_container": lfile.is_file(),
         "container_size_kb": size_kb,
         "locked_at": locked_at,
         "secret_kind": secret_kind,
+        "key_source": key_source,
         "scopes": scopes,
         "groups": {k: {"label": v["label"], "desc": v["desc"], "table_count": len(v["tables"])} for k, v in LOCKDOWN_GROUPS.items()},
         "vault_note": "Safe & Vault + Passwords are always encrypted independently with AES-256-GCM.",
@@ -147,22 +149,26 @@ def export_scopes_plaintext(scopes: list[str]) -> dict[str, Any]:
 
 def engage_lockdown(blob: dict[str, Any]) -> dict[str, Any]:
     """Persist verified encrypted blob to data/lockdown_ledger.enc, THEN scrub chosen tables."""
-    for req in ("kdf_salt", "kdf_iterations", "iv", "ciphertext", "scopes"):
+    for req in ("kdf_salt", "iv", "ciphertext", "scopes"):
         if not blob.get(req):
             raise ValueError(f"Missing encrypted field: {req}")
+    if blob.get("kdf_iterations") is None:
+        raise ValueError("Missing encrypted field: kdf_iterations")
     valid_scopes = parse_scopes(blob["scopes"])
     if not valid_scopes:
         raise ValueError("No valid lockdown scopes provided.")
 
+    key_source = "account_dek" if blob.get("key_source") == "account_dek" else "passphrase"
     container = {
         "app": "LifeLedger",
         "type": "lockdown_ledger_v1",
-        "kdf_alg": "PBKDF2-SHA256",
+        "key_source": key_source,
+        "kdf_alg": "ACCOUNT-DEK-AES-GCM" if key_source == "account_dek" else "PBKDF2-SHA256",
         "kdf_iterations": int(blob["kdf_iterations"]),
         "kdf_salt": str(blob["kdf_salt"]),
         "iv": str(blob["iv"]),
         "ciphertext": str(blob["ciphertext"]),
-        "secret_kind": "pin" if blob.get("secret_kind") == "pin" else "passphrase",
+        "secret_kind": "account_dek" if key_source == "account_dek" else ("pin" if blob.get("secret_kind") == "pin" else "passphrase"),
         "scopes": valid_scopes,
         "locked_at": dt.datetime.now().isoformat(timespec="seconds"),
     }
@@ -199,11 +205,13 @@ def engage_lockdown(blob: dict[str, Any]) -> dict[str, Any]:
         "lockdown_scopes": ",".join(valid_scopes),
         "lockdown_locked_at": container["locked_at"],
         "lockdown_secret_kind": container["secret_kind"],
+        "lockdown_key_source": container["key_source"],
     })
     return {
         "ok": True,
         "scrubbed_rows": scrubbed_rows,
         "scopes": valid_scopes,
+        "key_source": container["key_source"],
         "size_kb": round(len(raw) / 1024.0, 1),
         "locked_at": container["locked_at"],
     }

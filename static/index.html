@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LifeLedger v5.6.0</title>
+  <title>LifeLedger v5.7.0</title>
   <meta name="theme-color" content="#0d1115" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=5.6.0" />
+  <link rel="stylesheet" href="/styles.css?v=5.7.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -23,7 +23,7 @@
           </svg>
         </div>
         <div>
-          <div class="brand-name">LifeLedger <span class="badge badge-green" style="font-size:9.5px;padding:1px 6px;vertical-align:middle">v5.6.0</span></div>
+          <div class="brand-name">LifeLedger <span class="badge badge-green" style="font-size:9.5px;padding:1px 6px;vertical-align:middle">v5.7.0</span></div>
           <div class="brand-sub">Personal Life Hub</div>
         </div>
       </div>
@@ -258,7 +258,7 @@
           <span>● Sample data active</span>
           <button class="link-btn danger" id="btn-clear-demo">Start fresh</button>
         </div>
-        <div class="privacy-note">LifeLedger <strong>v5.6.0</strong> • Schema v26 • Local-first SQLite</div>
+        <div class="privacy-note">LifeLedger <strong>v5.7.0</strong> • Schema v26 • Local-first SQLite</div>
       </div>
     </aside>
 
@@ -328,6 +328,7 @@
         </label>
         <div id="lockdown-unlock-err" class="neg" style="font-size:12px;display:none"></div>
         <button type="submit" class="btn btn-primary" id="btn-lockdown-unlock" style="width:100%;justify-content:center">🔓 Decrypt &amp; Unlock Ledger</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-lockdown-online-unlock" style="width:100%;justify-content:center">👤 Unlock with Online Account Key (Mode A)</button>
       </form>
       <div class="muted" style="font-size:11px;margin-top:14px;line-height:1.45">Zero-knowledge encryption: your passphrase never touches disk. When "Remember" is checked, only an opaque non-extractable CryptoKey handle is saved locally in your browser.</div>
     </div>
@@ -336,13 +337,13 @@
   <!-- Toasts -->
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="/device_key_store.js?v=5.6.0"></script>
-  <script src="/vault_crypto.js?v=5.6.0"></script>
-  <script src="/sync_crypto.js?v=5.6.0"></script>
-  <script src="/mail_crypto.js?v=5.6.0"></script>
-  <script src="/charts.js?v=5.6.0"></script>
-  <script src="/views.js?v=5.6.0"></script>
-  <script src="/app.js?v=5.6.0"></script>
+  <script src="/device_key_store.js?v=5.7.0"></script>
+  <script src="/vault_crypto.js?v=5.7.0"></script>
+  <script src="/sync_crypto.js?v=5.7.0"></script>
+  <script src="/mail_crypto.js?v=5.7.0"></script>
+  <script src="/charts.js?v=5.7.0"></script>
+  <script src="/views.js?v=5.7.0"></script>
+  <script src="/app.js?v=5.7.0"></script>
   <script>
     const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent)
       || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
