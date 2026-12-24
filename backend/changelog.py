@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "4.10.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.10.0 — Multi-Dose Medications & Dedicated Mobile Check-In Hub",
+        "highlights": [
+            "Expanded Medications on Mobile (100% compatible with Desktop SQLite times_json/days_json/scheduled_slot schema): full Add/Edit/Delete sheet with Twice Daily (AM + PM), 3×/4× Daily, Weekly day chips, As-Needed (PRN), and One-Time schedules, native iOS time pickers, quick time presets, food reminders, color tags, and 1-tap +30 refill on low supply.",
+            "Each scheduled dose slot (e.g., 8:00 AM and 8:00 PM) now tracks Taken, Skipped, and Undo independently with automatic supply count updates and live daily progress bar.",
+            "Added dedicated Daily Check-In tab on Mobile (default bottom bar in Daily Focus + pinned in More): calm, uncluttered one-stop hub that only renders sections with items due today (medications per dose, work shifts with Mark Worked, due/overdue bills with Mark Paid, assignments, routines, reminders, workouts/runs, plus collapsible Vitals, Mood & Reflection).",
+            "Added quick dose-time preset chips (8 AM, 2× AM+PM, 2× 9/9, 3× Daily, Bedtime) to the Desktop Medication Add/Edit modal.",
+            "Paired with Life_Ledger_Server v2.10.0 (bundles Mobile PWA v4.10.0).",
+        ],
+    },
+    {
         "version": "4.9.1",
         "date": "2026-12-23",
         "channel": "release",

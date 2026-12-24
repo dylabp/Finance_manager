@@ -9872,7 +9872,10 @@
         </div>
         <div class="form-field">
           <label>Time(s) (24h, comma-sep)</label>
-          <input type="text" name="times" value="${esc(timesStr)}" placeholder="08:00, 20:00" />
+          <input type="text" name="times" id="med-times-inp" value="${esc(timesStr)}" placeholder="08:00, 20:00" />
+          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px">
+            ${[["08:00", "8 AM"], ["08:00, 20:00", "2× AM+PM"], ["09:00, 21:00", "2× 9/9"], ["08:00, 14:00, 20:00", "3× Daily"], ["21:00", "Bedtime"]].map(([val, lbl]) => `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px" data-med-time-preset="${val}">${lbl}</button>`).join("")}
+          </div>
         </div>
         <div class="form-field">
           <label>Start Date</label>
@@ -9919,6 +9922,12 @@
         </div>
       </form>
     `, true);
+    document.querySelectorAll("[data-med-time-preset]").forEach((btn) => {
+      btn.onclick = () => {
+        const inp = document.getElementById("med-times-inp");
+        if (inp) inp.value = btn.dataset.medTimePreset;
+      };
+    });
     document.getElementById("med-modal-form").onsubmit = async (e) => {
       e.preventDefault();
       try {
