@@ -11855,6 +11855,208 @@
         renderCurrentView();
       };
     });
+
+    const addPlanBtn = document.getElementById("btn-med-plan-add");
+    if (addPlanBtn) addPlanBtn.onclick = () => openMedicationPlanModal(null);
+    document.querySelectorAll("[data-plan-tpl]").forEach((b) => {
+      b.onclick = () => {
+        const t = b.dataset.planTpl;
+        const today = localTodayStr();
+        const tpls = {
+          taper: {
+            name: "Steroid Taper (Example)", plan_type: "taper", start_date: today, color_hex: "#f59e0b", repeat_loop: false,
+            notes: "Adjust doses & days to match your doctor's exact prescription.",
+            steps: [
+              { label: "Phase 1 — 40 mg", duration_days: 3, dosage: "40 mg", times: ["08:00"], with_food: true, instructions: "Take in morning with breakfast." },
+              { label: "Phase 2 — 30 mg", duration_days: 3, dosage: "30 mg", times: ["08:00"], with_food: true, instructions: "Step down to 30 mg." },
+              { label: "Phase 3 — 20 mg", duration_days: 3, dosage: "20 mg", times: ["08:00"], with_food: true, instructions: "Step down to 20 mg." },
+              { label: "Phase 4 — 10 mg", duration_days: 3, dosage: "10 mg", times: ["08:00"], with_food: true, instructions: "Final taper phase, then stop." },
+            ],
+          },
+          titration: {
+            name: "Dose Titration Ramp", plan_type: "titration", start_date: today, color_hex: "#3b82f6", repeat_loop: false,
+            notes: "Gradually build up to maintenance dose.",
+            steps: [
+              { label: "Week 1 — Starter", duration_days: 7, dosage: "25 mg", times: ["08:00"], with_food: true, instructions: "Start low and watch for side effects." },
+              { label: "Week 2 — Step Up", duration_days: 7, dosage: "50 mg", times: ["08:00"], with_food: true, instructions: "Increase if well tolerated." },
+              { label: "Maintenance", duration_days: 30, dosage: "100 mg", times: ["08:00"], with_food: true, instructions: "Continue full dose daily." },
+            ],
+          },
+          course: {
+            name: "10-Day Antibiotic Course", plan_type: "course", start_date: today, color_hex: "#10b981", repeat_loop: false,
+            notes: "Finish the full course even if you feel better.",
+            steps: [
+              { label: "Full Course (BID)", duration_days: 10, dosage: "500 mg", times: ["08:00", "20:00"], with_food: true, instructions: "Take 12 hours apart with food & water." },
+            ],
+          },
+          cycle: {
+            name: "5 On / 2 Off Cycle", plan_type: "cycle", start_date: today, color_hex: "#22c55e", repeat_loop: true,
+            notes: "Repeating cycle — loops automatically.",
+            steps: [
+              { label: "ON Days", duration_days: 5, dosage: "1 dose", times: ["08:00"], with_food: false, instructions: "Take normally on these days." },
+              { label: "OFF / Rest Days", duration_days: 2, dosage: "Skip", times: [], with_food: false, instructions: "No dose scheduled — rest days." },
+            ],
+          },
+        };
+        openMedicationPlanModal(tpls[t] || null, true);
+      };
+    });
+    document.querySelectorAll("[data-edit-plan]").forEach((b) => {
+      b.onclick = () => {
+        const plans = (state.lastData.medications && state.lastData.medications.plans) || [];
+        const hit = plans.find((x) => String(x.id) === b.dataset.editPlan);
+        if (hit) openMedicationPlanModal(hit, false);
+      };
+    });
+    document.querySelectorAll("[data-del-plan]").forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm("Delete this medication plan?")) return;
+        await api(`/api/medication-plans/${b.dataset.delPlan}`, { method: "DELETE" });
+        toast("Medication plan deleted.");
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-toggle-plan]").forEach((b) => {
+      b.onclick = async () => {
+        const nxt = b.dataset.planActive === "1";
+        await api(`/api/medication-plans/${b.dataset.togglePlan}`, { method: "PUT", body: JSON.stringify({ is_active: nxt }) });
+        toast(nxt ? "Plan resumed!" : "Plan paused.");
+        renderCurrentView();
+      };
+    });
+    document.querySelectorAll("[data-plan-log]").forEach((b) => {
+      b.onclick = async () => {
+        const mid = b.dataset.planMed;
+        const dose = b.dataset.planDose || "";
+        await api(`/api/medications/${mid}/log`, { method: "POST", body: JSON.stringify({ status: "taken", log_date: md, dose_taken: dose, notes: "Logged from medication plan" }) });
+        toast(`Logged ${dose || "dose"}!`);
+        renderCurrentView();
+      };
+    });
+  }
+
+  function openMedicationPlanModal(plan = null, isTemplate = false) {
+    const isEdit = Boolean(plan && plan.id && !isTemplate);
+    const meds = (state.lastData.medications && state.lastData.medications.medications) || [];
+    const steps = (plan && Array.isArray(plan.steps) && plan.steps.length)
+      ? plan.steps.map((s) => ({ ...s, times: Array.isArray(s.times) ? [...s.times] : [] }))
+      : [
+          { label: "Phase 1", duration_days: 7, dosage: "", times: ["08:00"], with_food: false, instructions: "" },
+          { label: "Phase 2", duration_days: 7, dosage: "", times: ["08:00"], with_food: false, instructions: "" },
+        ];
+    const renderStepsEditor = () => steps.map((st, idx) => `
+      <div class="card" style="padding:10px 12px;margin-bottom:8px;background:var(--surface-2)" data-pstep-row="${idx}">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px">
+          <strong style="font-size:12.5px">Step ${idx + 1}</strong>
+          <div style="display:flex;gap:4px">
+            ${idx > 0 ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px" data-pstep-up="${idx}">↑</button>` : ""}
+            ${idx < steps.length - 1 ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px" data-pstep-dn="${idx}">↓</button>` : ""}
+            ${steps.length > 1 ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px;color:var(--red)" data-pstep-rm="${idx}">×</button>` : ""}
+          </div>
+        </div>
+        <div class="form-row-2" style="gap:8px;margin-bottom:6px">
+          <div class="field"><label>Step Label</label><input type="text" data-ps-idx="${idx}" data-ps-f="label" value="${esc(st.label || "")}" placeholder="e.g. Week 1 — 40 mg" /></div>
+          <div class="field"><label>Duration (Days)</label><input type="number" min="1" max="3650" data-ps-idx="${idx}" data-ps-f="duration_days" value="${Number(st.duration_days || 7)}" /></div>
+        </div>
+        <div class="form-row-2" style="gap:8px;margin-bottom:6px">
+          <div class="field"><label>Dose Amount</label><input type="text" data-ps-idx="${idx}" data-ps-f="dosage" value="${esc(st.dosage || "")}" placeholder="e.g. 20 mg, 2 tablets, Skip" /></div>
+          <div class="field"><label>Times (comma-sep)</label><input type="text" data-ps-idx="${idx}" data-ps-f="times" value="${esc((st.times || []).join(", "))}" placeholder="08:00, 20:00" /></div>
+        </div>
+        <div class="field" style="margin-bottom:6px"><label>Special Instructions</label><input type="text" data-ps-idx="${idx}" data-ps-f="instructions" value="${esc(st.instructions || "")}" placeholder="e.g. Take with food; then switch to Phase 2" /></div>
+        <label class="checkbox-row" style="font-size:12px"><input type="checkbox" data-ps-idx="${idx}" data-ps-f="with_food" ${st.with_food ? "checked" : ""} /> 🍽 Take with food</label>
+      </div>`).join("");
+
+    openModal(
+      isEdit ? "Edit Medication Plan" : "New Custom Medication Plan",
+      `<form id="form-med-plan">
+        <div class="form-row-2">
+          <div class="field"><label>Plan Name *</label><input name="name" required value="${esc(plan?.name || "")}" placeholder="e.g. Prednisone Taper" /></div>
+          <div class="field"><label>Plan Type</label>
+            <select name="plan_type">
+              ${[["taper", "Taper (Step Down)"], ["titration", "Titration (Ramp Up)"], ["course", "Fixed Course (Antibiotic etc.)"], ["cycle", "On/Off Cycle"], ["custom", "Custom Multi-Step"]].map(([v, l]) => `<option value="${v}" ${(plan?.plan_type || "taper") === v ? "selected" : ""}>${l}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="field"><label>Start Date *</label><input name="start_date" type="date" required value="${esc(plan?.start_date || localTodayStr())}" /></div>
+          <div class="field"><label>Link to Medication (optional)</label>
+            <select name="med_id">
+              <option value="">— Standalone Plan —</option>
+              ${meds.map((m) => `<option value="${m.id}" ${String(plan?.med_id || "") === String(m.id) ? "selected" : ""}>${esc(m.icon || "💊")} ${esc(m.name)}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+        <div class="form-row-2" style="align-items:center;margin-bottom:8px">
+          <label class="checkbox-row"><input type="checkbox" name="repeat_loop" ${plan?.repeat_loop ? "checked" : ""} /> Repeat steps continuously as a cycle</label>
+          <div class="field"><label>Accent Color</label><input name="color_hex" type="color" value="${esc(plan?.color_hex || "#30d158")}" style="height:34px;padding:2px" /></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 6px">
+          <strong style="font-size:13px">Plan Steps (in order)</strong>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-pstep-add">+ Add Step</button>
+        </div>
+        <div id="psteps-host">${renderStepsEditor()}</div>
+        <div class="field" style="margin-top:8px"><label>Overall Plan Notes</label><textarea name="notes" rows="2" placeholder="Doctor instructions, warnings, what to watch for…">${esc(plan?.notes || "")}</textarea></div>
+        <div class="form-actions" style="margin-top:14px">
+          <button type="button" class="btn btn-ghost" data-close-modal="1">Cancel</button>
+          <button type="submit" class="btn btn-primary">${isEdit ? "Save Changes" : "Create Plan"}</button>
+        </div>
+      </form>`,
+      true,
+      { skipAutoMode: true }
+    );
+    const host = document.getElementById("psteps-host");
+    const syncStepsFromDom = () => {
+      if (!host) return;
+      host.querySelectorAll("[data-ps-idx]").forEach((inp) => {
+        const i = Number(inp.dataset.psIdx);
+        const f = inp.dataset.psF;
+        if (!steps[i]) return;
+        if (f === "with_food") steps[i][f] = Boolean(inp.checked);
+        else if (f === "duration_days") steps[i][f] = Math.max(1, Number(inp.value || 1));
+        else if (f === "times") steps[i][f] = String(inp.value || "").split(",").map((x) => x.trim()).filter(Boolean);
+        else steps[i][f] = inp.value;
+      });
+    };
+    const repaintSteps = () => {
+      if (!host) return;
+      host.innerHTML = renderStepsEditor();
+      host.querySelectorAll("[data-pstep-rm]").forEach((b) => { b.onclick = () => { syncStepsFromDom(); steps.splice(Number(b.dataset.pstepRm), 1); repaintSteps(); }; });
+      host.querySelectorAll("[data-pstep-up]").forEach((b) => { b.onclick = () => { syncStepsFromDom(); const i = Number(b.dataset.pstepUp); if (i > 0) [steps[i - 1], steps[i]] = [steps[i], steps[i - 1]]; repaintSteps(); }; });
+      host.querySelectorAll("[data-pstep-dn]").forEach((b) => { b.onclick = () => { syncStepsFromDom(); const i = Number(b.dataset.pstepDn); if (i < steps.length - 1) [steps[i], steps[i + 1]] = [steps[i + 1], steps[i]]; repaintSteps(); }; });
+    };
+    repaintSteps();
+    const addBtn = document.getElementById("btn-pstep-add");
+    if (addBtn) addBtn.onclick = () => {
+      syncStepsFromDom();
+      steps.push({ label: `Step ${steps.length + 1}`, duration_days: 7, dosage: "", times: ["08:00"], with_food: false, instructions: "" });
+      repaintSteps();
+    };
+    const form = document.getElementById("form-med-plan");
+    if (form) form.onsubmit = async (e) => {
+      e.preventDefault();
+      syncStepsFromDom();
+      const fd = new FormData(form);
+      const payload = {
+        name: String(fd.get("name") || "").trim(),
+        plan_type: String(fd.get("plan_type") || "taper"),
+        start_date: String(fd.get("start_date") || localTodayStr()),
+        med_id: fd.get("med_id") ? Number(fd.get("med_id")) : null,
+        repeat_loop: Boolean(fd.get("repeat_loop")),
+        color_hex: String(fd.get("color_hex") || "#30d158"),
+        notes: String(fd.get("notes") || "").trim(),
+        steps,
+      };
+      try {
+        if (isEdit) await api(`/api/medication-plans/${plan.id}`, { method: "PUT", body: JSON.stringify(payload) });
+        else await api("/api/medication-plans", { method: "POST", body: JSON.stringify(payload) });
+        closeModal();
+        toast(isEdit ? "Plan updated!" : "Custom medication plan created!");
+        state.medTab = "plans";
+        renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+    const cancelBtn = document.querySelector("[data-close-modal]");
+    if (cancelBtn) cancelBtn.onclick = () => closeModal();
   }
 
   function bindPlannerEvents() {

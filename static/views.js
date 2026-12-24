@@ -12486,6 +12486,8 @@ window.PulseViews = (function () {
     const stats = data.stats || {};
     const due = data.due_today || [];
     const meds = data.medications || [];
+    const plans = data.plans || [];
+    const activePlans = plans.filter((p) => p.status === "active");
     const logs = data.recent_logs || [];
     const series = data.daily_series || [];
 
@@ -12555,7 +12557,127 @@ window.PulseViews = (function () {
       </div>
     `;
 
-    const todayHtml = `
+    const planTypeBadge = (t) => ({
+      taper: ["Taper", "badge-amber"],
+      course: ["Course", "badge-blue"],
+      titration: ["Titration", "badge-blue"],
+      cycle: ["Cycle", "badge-green"],
+      custom: ["Custom", "badge-neutral"],
+    }[t] || ["Plan", "badge-neutral"]);
+
+    const planStatusBadge = (st) => ({
+      active: ["Active", "badge-green"],
+      upcoming: ["Upcoming", "badge-blue"],
+      completed: ["Completed", "badge-neutral"],
+      paused: ["Paused", "badge-amber"],
+    }[st] || ["Draft", "badge-neutral"]);
+
+    const activePlanBannerHtml = activePlans.length ? `
+      <div class="card mb-16" style="border-left:4px solid var(--green)">
+        <div class="card-header" style="margin-bottom:8px">
+          <div>
+            <div class="card-title">📋 Active Medication Plan${activePlans.length > 1 ? "s" : ""} Today (${activePlans.length})</div>
+            <div class="card-subtitle">Auto-calculated from your start date &amp; step durations</div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-med-tab="plans">Manage Plans ›</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          ${activePlans.map((p) => {
+            const st = p.active_step || {};
+            return `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px">
+              <div style="min-width:0;flex:1">
+                <div style="font-weight:700;font-size:13.5px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                  <span>${esc(p.med_icon || "📋")} ${esc(p.name)}</span>
+                  <span class="badge badge-green">Step ${p.step_index + 1}/${p.steps.length}: ${esc(st.label || "")}</span>
+                  ${st.dosage ? `<span class="badge badge-blue">${esc(st.dosage)}</span>` : ""}
+                  ${st.with_food ? `<span class="badge badge-amber">🍽 With food</span>` : ""}
+                </div>
+                <div class="muted" style="font-size:12px;margin-top:3px">
+                  Day ${p.day_in_step} of ${st.duration_days || 1} (${p.days_left_in_step} day${p.days_left_in_step === 1 ? "" : "s"} left in this step)
+                  ${st.times && st.times.length ? ` • Times: ${esc(st.times.join(", "))}` : ""}
+                  ${p.next_step ? ` • Next: <strong>${esc(p.next_step.label)}</strong>${p.next_step.dosage ? ` (${esc(p.next_step.dosage)})` : ""}` : " • Final step"}
+                </div>
+                ${st.instructions ? `<div style="font-size:12px;margin-top:4px;color:var(--text-primary)">📝 ${esc(st.instructions)}</div>` : ""}
+              </div>
+              <div style="display:flex;gap:6px;flex-shrink:0">
+                ${p.med_id ? `<button type="button" class="btn btn-primary btn-sm" data-plan-log="${p.id}" data-plan-med="${p.med_id}" data-plan-dose="${esc(st.dosage || st.label || "")}">✓ Log Dose</button>` : ""}
+                <button type="button" class="btn btn-ghost btn-sm" data-edit-plan="${p.id}">Edit</button>
+              </div>
+            </div>`;
+          }).join("")}
+        </div>
+      </div>` : "";
+
+    const plansHtml = `
+      <div class="card mb-16">
+        <div class="card-header" style="flex-wrap:wrap;gap:8px">
+          <div>
+            <div class="card-title">📋 Custom Medication Plans, Tapers &amp; Courses</div>
+            <div class="card-subtitle">Build multi-phase schedules like <em>"40 mg for 3 days → 30 mg for 3 days → 20 mg for 3 days"</em>, weekly ramps, antibiotic courses, or repeating on/off cycles.</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-med-plan-add">+ New Custom Plan</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <span class="muted" style="font-size:11.5px">Quick templates:</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-plan-tpl="taper">↘ Steroid Taper</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-plan-tpl="titration">↗ Titration Ramp</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-plan-tpl="course">⏱ Antibiotic Course</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-plan-tpl="cycle">↻ 5 On / 2 Off Cycle</button>
+        </div>
+      </div>
+      ${plans.length ? `<div style="display:flex;flex-direction:column;gap:14px">
+        ${plans.map((p) => {
+          const [ptLbl, ptCls] = planTypeBadge(p.plan_type);
+          const [stLbl, stCls] = planStatusBadge(p.status);
+          const cur = p.active_step;
+          return `<div class="card" style="border-left:4px solid ${esc(p.color_hex || "#30d158")}">
+            <div class="card-header" style="flex-wrap:wrap;gap:8px">
+              <div>
+                <div class="card-title" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                  <span>${esc(p.med_icon || "📋")} ${esc(p.name)}</span>
+                  <span class="badge ${ptCls}">${ptLbl}</span>
+                  <span class="badge ${stCls}">${stLbl}${p.repeat_loop && p.status === "active" ? ` • Cycle #${p.cycle_num}` : ""}</span>
+                  ${p.med_name ? `<span class="badge badge-neutral">Linked: ${esc(p.med_name)}</span>` : ""}
+                </div>
+                <div class="card-subtitle">
+                  Starts ${esc(p.start_date)}${p.repeat_loop ? ` • Repeats every ${p.total_days}d` : ` • Ends ${esc(p.end_date || p.start_date)} (${p.total_days}d total)`}
+                  ${p.status === "upcoming" ? ` • Starts in ${p.days_left_in_step} day(s)` : ""}
+                  ${p.status === "active" ? ` • ${p.progress_pct}% through ${p.repeat_loop ? "cycle" : "plan"}` : ""}
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                ${p.med_id && p.status === "active" && cur ? `<button type="button" class="btn btn-primary btn-sm" data-plan-log="${p.id}" data-plan-med="${p.med_id}" data-plan-dose="${esc(cur.dosage || cur.label || "")}">✓ Log Today's Dose</button>` : ""}
+                <button type="button" class="btn btn-ghost btn-sm" data-toggle-plan="${p.id}" data-plan-active="${p.is_active ? "0" : "1"}">${p.is_active ? "Pause" : "Resume"}</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-edit-plan="${p.id}">Edit</button>
+                <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red)" data-del-plan="${p.id}">Delete</button>
+              </div>
+            </div>
+            <div style="height:6px;border-radius:99px;background:var(--surface-3);overflow:hidden;margin-bottom:12px">
+              <div style="height:100%;width:${Math.min(100, Math.max(0, Number(p.progress_pct || 0)))}%;background:${esc(p.color_hex || "var(--green)")};transition:width .25s"></div>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:8px">
+              ${(p.timeline || []).map((st) => `
+                <div style="padding:9px 11px;border-radius:10px;border:1px solid ${st.is_current ? esc(p.color_hex || "var(--green)") : "var(--border-subtle)"};background:${st.is_current ? "var(--surface-2)" : "var(--surface-1)"};opacity:${st.is_done ? "0.62" : "1"}">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-weight:700;font-size:12.5px">
+                    <span>${st.is_done ? "✓ " : st.is_current ? "▶ " : ""}${esc(st.label)}</span>
+                    <span class="badge ${st.is_current ? "badge-green" : "badge-neutral"}" style="font-size:9.5px">${st.duration_days}d</span>
+                  </div>
+                  <div class="muted" style="font-size:11px;margin-top:3px">
+                    ${st.dosage ? `<strong>${esc(st.dosage)}</strong> • ` : ""}${esc(st.start_date.slice(5))} → ${esc(st.end_date.slice(5))}
+                    ${st.times && st.times.length ? ` • ${esc(st.times.join(", "))}` : ""}
+                  </div>
+                  ${st.with_food ? `<div style="font-size:10.5px;color:var(--amber);margin-top:2px">🍽 Take with food</div>` : ""}
+                  ${st.instructions ? `<div style="font-size:11px;margin-top:3px;line-height:1.35">${esc(st.instructions)}</div>` : ""}
+                </div>
+              `).join("")}
+            </div>
+            ${p.notes ? `<div class="muted" style="font-size:11.5px;margin-top:10px;border-top:1px solid var(--border-subtle);padding-top:8px">${esc(p.notes)}</div>` : ""}
+          </div>`;
+        }).join("")}
+      </div>` : `<div class="card empty-state">No custom medication plans yet. Pick a quick template above or click <strong>+ New Custom Plan</strong> to build a step-by-step taper, titration, course, or cycle!</div>`}
+    `;
+
+    const todayHtml = activePlanBannerHtml + `
       <div class="card mb-16">
         <div class="card-header" style="flex-wrap:wrap;gap:8px">
           <div>
@@ -12768,13 +12890,14 @@ window.PulseViews = (function () {
       <div class="card mb-16" style="padding:10px 14px">
         <div class="subtabs">
           <button type="button" class="subtab-btn ${mTab === "today" ? "active" : ""}" data-med-tab="today">Today (${due.length})</button>
+          <button type="button" class="subtab-btn ${mTab === "plans" ? "active" : ""}" data-med-tab="plans">📋 Plans &amp; Tapers (${plans.length})</button>
           <button type="button" class="subtab-btn ${mTab === "meds" ? "active" : ""}" data-med-tab="meds">All Medications (${meds.length})</button>
           <button type="button" class="subtab-btn ${mTab === "log" ? "active" : ""}" data-med-tab="log">History Log (${logs.length})</button>
           ${mode === "advanced" || mode === "analyst" ? `<button type="button" class="subtab-btn ${mTab === "analytics" ? "active" : ""}" data-med-tab="analytics">Adherence Analytics</button>` : ""}
         </div>
       </div>
 
-      ${mTab === "meds" ? allMedsHtml : mTab === "log" ? logHtml : mTab === "analytics" ? analyticsHtml : todayHtml}
+      ${mTab === "plans" ? plansHtml : mTab === "meds" ? allMedsHtml : mTab === "log" ? logHtml : mTab === "analytics" ? analyticsHtml : todayHtml}
     `;
   }
 

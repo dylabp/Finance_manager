@@ -693,6 +693,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_medications(conn, target_date_str=qs.get("date") or None))
                     return
 
+                if path == "/api/medication-plans":
+                    data = compute_medications(conn, target_date_str=qs.get("date") or None)
+                    self._send_json({"plans": data.get("plans", []), "today": data.get("today")})
+                    return
+
                 if path == "/api/backups":
                     self._send_json(list_backups())
                     return
@@ -2552,6 +2557,55 @@ class PulseHandler(BaseHTTPRequestHandler):
                         },
                         201,
                     )
+                    return
+
+                if path == "/api/medication-plans":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Plan name is required.")
+                        return
+                    start_date = (body.get("start_date") or dt.date.today().isoformat()).strip()[:10]
+                    raw_steps = body.get("steps") if isinstance(body.get("steps"), list) else []
+                    clean_steps = []
+                    for i, st in enumerate(raw_steps):
+                        if not isinstance(st, dict):
+                            continue
+                        dur = max(1, int(st.get("duration_days") or 1))
+                        times_v = st.get("times")
+                        if isinstance(times_v, str):
+                            t_list = [x.strip() for x in times_v.split(",") if x.strip()]
+                        elif isinstance(times_v, list):
+                            t_list = [str(x).strip() for x in times_v if str(x).strip()]
+                        else:
+                            t_list = []
+                        clean_steps.append({
+                            "label": str(st.get("label") or f"Step {i + 1}").strip()[:80],
+                            "duration_days": min(3650, dur),
+                            "dosage": str(st.get("dosage") or "").strip()[:80],
+                            "times": t_list,
+                            "with_food": bool(st.get("with_food")),
+                            "instructions": str(st.get("instructions") or "").strip()[:300],
+                        })
+                    if not clean_steps:
+                        self._send_error("Add at least one step to the medication plan.")
+                        return
+                    med_id_v = _to_int(body.get("med_id")) if body.get("med_id") not in (None, "", 0, "0") else None
+                    cur = conn.execute(
+                        """INSERT INTO medication_plans (name, med_id, plan_type, start_date, steps_json, repeat_loop, notes, color_hex, is_active)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            name[:120],
+                            med_id_v,
+                            str(body.get("plan_type") or "taper").strip()[:24],
+                            start_date,
+                            json.dumps(clean_steps),
+                            1 if body.get("repeat_loop") else 0,
+                            str(body.get("notes") or "").strip()[:500],
+                            str(body.get("color_hex") or "#30d158").strip()[:16],
+                            0 if body.get("is_active") is False or str(body.get("is_active")) == "0" else 1,
+                        ),
+                    )
+                    self._send_json({"id": int(cur.lastrowid), "ok": True}, 201)
                     return
 
                 if path == "/api/medications":
@@ -6077,6 +6131,67 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                m_mplan = re.fullmatch(r"/api/medication-plans/(\d+)", path)
+                if m_mplan:
+                    pid = int(m_mplan.group(1))
+                    row = conn.execute("SELECT * FROM medication_plans WHERE id = ?", (pid,)).fetchone()
+                    if not row:
+                        self._send_error("Medication plan not found", 404)
+                        return
+                    cp = dict(row)
+                    if isinstance(body.get("steps"), list):
+                        clean_steps = []
+                        for i, st in enumerate(body["steps"]):
+                            if not isinstance(st, dict):
+                                continue
+                            dur = max(1, int(st.get("duration_days") or 1))
+                            times_v = st.get("times")
+                            if isinstance(times_v, str):
+                                t_list = [x.strip() for x in times_v.split(",") if x.strip()]
+                            elif isinstance(times_v, list):
+                                t_list = [str(x).strip() for x in times_v if str(x).strip()]
+                            else:
+                                t_list = []
+                            clean_steps.append({
+                                "label": str(st.get("label") or f"Step {i + 1}").strip()[:80],
+                                "duration_days": min(3650, dur),
+                                "dosage": str(st.get("dosage") or "").strip()[:80],
+                                "times": t_list,
+                                "with_food": bool(st.get("with_food")),
+                                "instructions": str(st.get("instructions") or "").strip()[:300],
+                            })
+                        s_json = json.dumps(clean_steps)
+                    else:
+                        s_json = cp["steps_json"]
+                    med_id_v = cp["med_id"]
+                    if "med_id" in body:
+                        med_id_v = _to_int(body.get("med_id")) if body.get("med_id") not in (None, "", 0, "0") else None
+                    is_act = cp["is_active"]
+                    if "is_active" in body:
+                        is_act = 1 if body.get("is_active") in (True, 1, "1", "true", "on") else 0
+                    rep = cp["repeat_loop"]
+                    if "repeat_loop" in body:
+                        rep = 1 if body.get("repeat_loop") in (True, 1, "1", "true", "on") else 0
+                    conn.execute(
+                        """UPDATE medication_plans SET
+                            name=?, med_id=?, plan_type=?, start_date=?, steps_json=?, repeat_loop=?, notes=?, color_hex=?, is_active=?
+                           WHERE id=?""",
+                        (
+                            str(body.get("name") or cp["name"]).strip()[:120],
+                            med_id_v,
+                            str(body.get("plan_type") or cp["plan_type"]).strip()[:24],
+                            str(body.get("start_date") or cp["start_date"]).strip()[:10],
+                            s_json,
+                            rep,
+                            str(body["notes"] if "notes" in body else cp["notes"]).strip()[:500],
+                            str(body.get("color_hex") or cp["color_hex"]).strip()[:16],
+                            is_act,
+                            pid,
+                        ),
+                    )
+                    self._send_json({"ok": True, "id": pid})
+                    return
+
                 m_med = re.fullmatch(r"/api/medications/(\d+)", path)
                 if m_med:
                     mid = int(m_med.group(1))
@@ -6910,6 +7025,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/personal-bests/(\d+)", "personal_best_overrides"),
                     (r"/api/calendar/feeds/(\d+)", "calendar_feeds"),
                     (r"/api/planner/blocks/(\d+)", "planner_blocks"),
+                    (r"/api/medication-plans/(\d+)", "medication_plans"),
                     (r"/api/medications/(\d+)", "medications"),
                     (r"/api/vault/items/(\d+)", "vault_items"),
                     (r"/api/reminders/(\d+)", "reminders"),

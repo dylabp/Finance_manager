@@ -5227,6 +5227,146 @@ def compute_planner(
     }
 
 
+def _compute_med_plan_state(
+    pr: dict[str, Any],
+    focus: dt.date,
+    med_name_map: dict[int, str],
+    med_icon_map: dict[int, str],
+) -> dict[str, Any]:
+    """Compute active phase, day progress, next step, and overall dates for a custom medication plan."""
+    try:
+        raw_steps = json.loads(pr.get("steps_json") or "[]")
+        if not isinstance(raw_steps, list):
+            raw_steps = []
+    except Exception:
+        raw_steps = []
+    steps: list[dict[str, Any]] = []
+    for i, st in enumerate(raw_steps):
+        if not isinstance(st, dict):
+            continue
+        dur = max(1, int(st.get("duration_days") or 1))
+        times_v = st.get("times")
+        if isinstance(times_v, str):
+            t_list = [x.strip() for x in times_v.split(",") if x.strip()]
+        elif isinstance(times_v, list):
+            t_list = [str(x).strip() for x in times_v if str(x).strip()]
+        else:
+            t_list = []
+        steps.append({
+            "label": str(st.get("label") or f"Step {i + 1}").strip(),
+            "duration_days": dur,
+            "dosage": str(st.get("dosage") or "").strip(),
+            "times": t_list,
+            "with_food": bool(st.get("with_food")),
+            "instructions": str(st.get("instructions") or "").strip(),
+        })
+    try:
+        start_d = dt.date.fromisoformat(str(pr.get("start_date") or "")[:10])
+    except Exception:
+        start_d = focus
+    repeat_loop = bool(pr.get("repeat_loop"))
+    is_active = bool(pr.get("is_active", 1))
+    total_days = sum(s["duration_days"] for s in steps)
+    elapsed = (focus - start_d).days
+
+    status = "active"
+    active_step = None
+    next_step = None
+    step_idx = -1
+    day_in_step = 0
+    days_left_in_step = 0
+    step_end_date = ""
+    progress_pct = 0.0
+    end_date = (start_d + dt.timedelta(days=max(0, total_days - 1))).isoformat() if total_days > 0 else ""
+
+    if not steps or total_days <= 0:
+        status = "empty"
+    elif not is_active:
+        status = "paused"
+    elif elapsed < 0:
+        status = "upcoming"
+        next_step = steps[0]
+        days_left_in_step = abs(elapsed)
+    else:
+        if repeat_loop:
+            pos = elapsed % total_days
+            cycle_num = (elapsed // total_days) + 1
+            progress_pct = round(((pos + 1) / total_days) * 100.0, 1)
+            cursor = 0
+            for idx, st in enumerate(steps):
+                if pos < cursor + st["duration_days"]:
+                    step_idx = idx
+                    active_step = st
+                    day_in_step = (pos - cursor) + 1
+                    days_left_in_step = st["duration_days"] - day_in_step + 1
+                    step_end_date = (focus + dt.timedelta(days=days_left_in_step - 1)).isoformat()
+                    next_step = steps[(idx + 1) % len(steps)] if len(steps) > 1 else st
+                    break
+                cursor += st["duration_days"]
+            pr = {**pr, "cycle_num": cycle_num}
+        elif elapsed >= total_days:
+            status = "completed"
+            progress_pct = 100.0
+        else:
+            pos = elapsed
+            progress_pct = round(((pos + 1) / total_days) * 100.0, 1)
+            cursor = 0
+            for idx, st in enumerate(steps):
+                if pos < cursor + st["duration_days"]:
+                    step_idx = idx
+                    active_step = st
+                    day_in_step = (pos - cursor) + 1
+                    days_left_in_step = st["duration_days"] - day_in_step + 1
+                    step_end_date = (focus + dt.timedelta(days=days_left_in_step - 1)).isoformat()
+                    next_step = steps[idx + 1] if (idx + 1) < len(steps) else None
+                    break
+                cursor += st["duration_days"]
+
+    # Build dated timeline preview (only for non-looping or single cycle)
+    cursor_d = start_d
+    timeline = []
+    for idx, st in enumerate(steps):
+        s_end = cursor_d + dt.timedelta(days=st["duration_days"] - 1)
+        timeline.append({
+            **st,
+            "index": idx,
+            "start_date": cursor_d.isoformat(),
+            "end_date": s_end.isoformat(),
+            "is_current": (status == "active" and idx == step_idx),
+            "is_done": (status == "completed") or (status == "active" and not repeat_loop and idx < step_idx),
+        })
+        cursor_d = s_end + dt.timedelta(days=1)
+
+    mid = pr.get("med_id")
+    return {
+        "id": pr.get("id"),
+        "name": pr.get("name") or "",
+        "med_id": mid,
+        "med_name": med_name_map.get(int(mid), "") if mid else "",
+        "med_icon": med_icon_map.get(int(mid), "💊") if mid else "📋",
+        "plan_type": pr.get("plan_type") or "taper",
+        "start_date": start_d.isoformat(),
+        "end_date": end_date,
+        "repeat_loop": repeat_loop,
+        "notes": pr.get("notes") or "",
+        "color_hex": pr.get("color_hex") or "#30d158",
+        "is_active": is_active,
+        "steps": steps,
+        "timeline": timeline,
+        "total_days": total_days,
+        "elapsed_days": elapsed,
+        "status": status,
+        "step_index": step_idx,
+        "active_step": active_step,
+        "next_step": next_step,
+        "day_in_step": day_in_step,
+        "days_left_in_step": days_left_in_step,
+        "step_end_date": step_end_date,
+        "progress_pct": progress_pct,
+        "cycle_num": pr.get("cycle_num", 1),
+    }
+
+
 def compute_medications(conn: sqlite3.Connection, target_date_str: str | None = None) -> dict[str, Any]:
     """Apple Health-style medications tracker with schedules, logs, refills & adherence analytics."""
     today = dt.date.today()
@@ -5470,11 +5610,23 @@ def compute_medications(conn: sqlite3.Connection, target_date_str: str | None = 
     prn_logs_30 = sum(1 for lg in all_logs if lg["schedule_type"] in ("as_needed", "one_time") and lg["status"] == "taken")
     one_time_count = sum(1 for m in medications if m["schedule_type"] == "one_time")
 
+    # Multi-step Medication Plans (tapers, courses, titration ramps, cycles)
+    med_name_map = {int(m["id"]): m["name"] for m in medications}
+    med_icon_map = {int(m["id"]): m.get("icon") or "💊" for m in medications}
+    plans: list[dict[str, Any]] = []
+    try:
+        plan_rows = [dict(r) for r in conn.execute("SELECT * FROM medication_plans ORDER BY is_active DESC, start_date DESC, id DESC").fetchall()]
+        for pr in plan_rows:
+            plans.append(_compute_med_plan_state(pr, focus, med_name_map, med_icon_map))
+    except sqlite3.OperationalError:
+        plans = []
+
     return {
         "today": today_s,
         "focus_date": focus_s,
         "due_today": due_today,
         "medications": medications,
+        "plans": plans,
         "recent_logs": all_logs[:60],
         "daily_series": daily_series,
         "stats": {

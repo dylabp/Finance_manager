@@ -1265,6 +1265,21 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
         conn.execute(
+            """CREATE TABLE IF NOT EXISTS medication_plans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                med_id INTEGER,
+                plan_type TEXT NOT NULL DEFAULT 'taper',
+                start_date TEXT NOT NULL,
+                steps_json TEXT NOT NULL DEFAULT '[]',
+                repeat_loop INTEGER NOT NULL DEFAULT 0,
+                notes TEXT DEFAULT '',
+                color_hex TEXT DEFAULT '#30d158',
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
             """CREATE TABLE IF NOT EXISTS anger_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 date TEXT NOT NULL,
@@ -1774,6 +1789,7 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "work_time_off",
             "planner_blocks",
             "planner_daily",
+            "medication_plans",
             "medication_logs",
             "anger_logs",
             "hunter_logs",
@@ -1894,6 +1910,7 @@ BACKUP_TABLES = [
     "planner_blocks",
     "planner_daily",
     "medications",
+    "medication_plans",
     "medication_logs",
     "anger_logs",
     "hunter_logs",
@@ -1936,7 +1953,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 27,
+        "schema_version": 28,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1962,7 +1979,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "LifeLedger",
-            "schema_version": 27,
+            "schema_version": 28,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }
