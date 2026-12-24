@@ -436,6 +436,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if qs.get("date_to"):
                         where.append("t.date <= ?")
                         params.append(qs["date_to"])
+                    if qs.get("status"):
+                        st_q = qs["status"].strip().lower()
+                        if st_q == "transfers":
+                            where.append("COALESCE(t.is_transfer, 0) = 1")
+                        elif st_q == "non_transfers":
+                            where.append("COALESCE(t.is_transfer, 0) = 0")
+                        elif st_q in ("pending", "posted", "cleared"):
+                            where.append("LOWER(COALESCE(t.status, 'cleared')) = ?")
+                            params.append(st_q)
                     if qs.get("deductible") == "true":
                         where.append("t.is_tax_deductible = 1")
 

@@ -176,6 +176,28 @@ def match_transfers(
                     chosen = best_kw_only[0][2]
 
         if chosen is not None:
+            # Symmetric ambiguity guard: ensure `chosen` doesn't ALSO have multiple
+            # equally ambiguous candidates pointing to it when we only had 1 candidate.
+            if len(candidates) == 1:
+                d_b, sig_b, aid_b = parsed[chosen]
+                rev_cands = [
+                    rid for rid in by_cents.get(cents, ())
+                    if rid != chosen and rid not in paired
+                    and parsed[rid][2] != aid_b
+                    and abs(parsed[rid][1] + sig_b) <= 0.005
+                    and abs((parsed[rid][0] - d_b).days) <= day_window
+                ]
+                if len(rev_cands) > 1:
+                    kw_b = _keyword_score(by_id[chosen])
+                    rev_scored = sorted(
+                        ((_keyword_score(by_id[rid]) + kw_b, -abs((d_b - parsed[rid][0]).days), rid) for rid in rev_cands),
+                        key=lambda x: (x[0], x[1]),
+                        reverse=True,
+                    )
+                    top_rk = rev_scored[0][0]
+                    best_rk = [s for s in rev_scored if s[0] == top_rk]
+                    if top_rk == 0 or len(best_rk) > 1 or best_rk[0][2] != tid:
+                        continue
             paired.add(tid)
             paired.add(chosen)
             matches.append((tid, chosen))

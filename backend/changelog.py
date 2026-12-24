@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "5.0.0-beta.1",
+        "date": "2026-12-23",
+        "channel": "beta",
+        "title": "Beta v5.0.0-beta.1 — Mobile Bank Sync (Mode B Proxy), Transfer Parity & Status Filters (Phase 2)",
+        "highlights": [
+            "Added optional Mobile PWA Mode B Bank Sync (Settings → Bank Sync (Teller.io)) using Life_Ledger_Server's stateless proxy — tokens stay strictly in phone localStorage (never in snapshot), supports Teller Connect widget & Paste Token, dedups by (account_id, external_id), updates pending → posted in place, and syncs via E2EE.",
+            "Added Mobile transfer/pending parity: Pending & ⇄ Transfer badges, client-side cross-account transfer matcher (±4d, opposite economic sign, keyword tie-breaker), 30d income/spend/category exclusions, Pending filter chip, and one-click Unlink/Mark Transfer inside the transaction edit sheet.",
+            "Added Desktop Transactions status filter (Pending Only, Posted Only, Linked Transfers, Hide Transfers).",
+            "Paired with Life_Ledger_Server v3.0.0-beta.1 (adds full Stable / Beta / Alpha branch channel selector to the server updater).",
+        ],
+    },
+    {
         "version": "5.0.0-alpha.1",
         "date": "2026-12-23",
         "channel": "alpha",

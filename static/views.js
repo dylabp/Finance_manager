@@ -430,6 +430,10 @@ window.PulseViews = (function () {
             <option value="">All types</option>
             ${["income", "expense", "payment", "transfer", "investment", "deposit", "refund"].map((t) => `<option value="${t}" ${f.type === t ? "selected" : ""}>${t}</option>`).join("")}
           </select>
+          <select id="tx-status" title="Filter by pending, posted, or matched transfers">
+            <option value="">All statuses</option>
+            ${[["pending", "Pending Only"], ["posted", "Posted Only"], ["transfers", "Linked Transfers"], ["non_transfers", "Hide Transfers"]].map(([v, l]) => `<option value="${v}" ${f.status === v ? "selected" : ""}>${l}</option>`).join("")}
+          </select>
           <input type="date" id="tx-from" value="${esc(f.date_from)}" title="From date" />
           <input type="date" id="tx-to" value="${esc(f.date_to)}" title="To date" />
           <button class="btn btn-ghost btn-sm" id="btn-tx-match-transfers" title="Auto-match internal transfers &amp; credit card payments across accounts">⇄ Match Transfers</button>

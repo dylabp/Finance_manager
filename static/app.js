@@ -5617,11 +5617,11 @@
         }, 280);
       };
     }
-    ["tx-account", "tx-category", "tx-type", "tx-from", "tx-to"].forEach((id) => {
+    ["tx-account", "tx-category", "tx-type", "tx-status", "tx-from", "tx-to"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) {
         el.onchange = () => {
-          const map = { "tx-account": "account_id", "tx-category": "category", "tx-type": "type", "tx-from": "date_from", "tx-to": "date_to" };
+          const map = { "tx-account": "account_id", "tx-category": "category", "tx-type": "type", "tx-status": "status", "tx-from": "date_from", "tx-to": "date_to" };
           state.txFilters[map[id]] = el.value;
           renderCurrentView();
         };
@@ -5643,7 +5643,7 @@
     const clr = document.getElementById("tx-filter-clear");
     if (clr) {
       clr.onclick = () => {
-        state.txFilters = { search: "", account_id: "", category: "", type: "", date_from: "", date_to: "" };
+        state.txFilters = { search: "", account_id: "", category: "", type: "", status: "", date_from: "", date_to: "" };
         renderCurrentView();
       };
     }
