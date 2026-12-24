@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "5.4.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v5.4.0 — Mobile 1–8 Bottom Bar Tabs, Desktop-Parity More Hub & Mobile Mail",
+        "highlights": [
+            "Expanded Mobile bottom bar to support 1 to 8 customizable tabs with 1-tap size presets (1 Minimal, 3 Simple, 5 Classic, 6 + Mail, 8 Max Power Bar), header ⋯ More fallback button when More isn't pinned, and 3 new nav layouts (8-Tab Power Bar, Scrollable Rail, Icon-Only Bar).",
+            "Completely revamped the Mobile More hub to mirror Desktop's exact sidebar zones (Daily Hub, Money & Wealth, Work & Taxes, Life & School, Health & Hobbies, Tools & Security, System & Settings) with live instant search, quick-jump chips, collapsible remembered sections, and a List / Tile Grid toggle.",
+            "Added direct Mobile access to Safe & Vault, Passwords, Credit Monitoring, Upkeep & Appointments, Anger Management / Hunter Tracker (when enabled), and a live Mobile Tax Summary & Estimator sheet.",
+            "Added Mobile Mail (read, search, filter unread, sandboxed HTML iframe or plain text, reply, mark read/unread, star, delete, compose & send) reusing Desktop's encrypted email_accounts + mail_crypto.js via Life_Ledger_Server's opt-in stateless TLS-only SSRF-protected relay (/api/mail-proxy/*, MAIL_PROXY_ENABLED=1) plus mailto: fallback when relay is off.",
+            "Paired with Life_Ledger_Server v3.3.0 (bundles Mobile PWA v5.4.0 including mail_crypto.js).",
+        ],
+    },
+    {
         "version": "5.3.0",
         "date": "2026-12-23",
         "channel": "release",

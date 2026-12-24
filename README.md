@@ -1,9 +1,9 @@
-# LifeLedger (`v5.3.0`)
+# LifeLedger (`v5.4.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v5.3.0` (Database Schema `v26`, `69+` SQLite tables)  
-**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v3.2.0`, bundles Mobile PWA `v5.3.0`)
+**Current Version:** `v5.4.0` (Database Schema `v26`, `69+` SQLite tables)  
+**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v3.3.0`, bundles Mobile PWA `v5.4.0`)
 
 ---
 
@@ -53,7 +53,7 @@ The **Portable ZIP** (`lifeledger-portable.zip`) is the easiest, cleanest, and m
 | **Health & Hobbies** | Medications (Apple Health-style daily/PRN/one-time + refills), Wellness & Workouts, **Running Log** (offline GPX/TCX/Garmin, splits, PBs, shoes), **Disc Golf** (courses, bag, UDisc import, scorecards) |
 | **Household & Joint** | Multiple local household members with customizable per-module owner/split assignment (**Jobs**, **Accounts**, **Transactions**, **Subscriptions**, etc.) + optional E2EE Linked Accounts |
 | **Security & Sync** | **Safe & Vault**, **Passwords**, **Lockdown Ledger**, **Protected Data**, **Two-Mode E2EE Cloud Sync** (Single-Password or Two-Password mode, 32-char Recovery Key, TOTP/Email OTP 2FA, 8 backup codes, Email Reset & Wipe/Reset Vault) + **iPhone PWA** (with dedicated Mobile Display Layout setting) |
-| **Imports & Integrations** | **Automatic Bank Sync (Teller.io — Basic & Advanced)**, Bank CSV/OFX/QFX/JSON, **Stride Mileage / Spark CSV**, **401(k) CSV/JSON**, **UDisc CSV**, **GPX / TCX**, **iCal `.ics` feeds**, optional **Garmin**, optional **Mail (IMAP/SMTP)** (local mail cache strictly OFF by default) |
+| **Imports & Integrations** | **Automatic Bank Sync (Teller.io — Basic & Advanced)**, Bank CSV/OFX/QFX/JSON, **Stride Mileage / Spark CSV**, **401(k) CSV/JSON**, **UDisc CSV**, **GPX / TCX**, **iCal `.ics` feeds**, optional **Garmin**, optional **Desktop & Mobile Mail (IMAP/SMTP read & send; stateless TLS-only relay for Mobile)** |
 
 ---
 
