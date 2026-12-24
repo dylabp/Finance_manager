@@ -43,7 +43,7 @@ PLAID_HOSTS: dict[str, str] = {
 }
 VALID_REFRESH_HOURS = (0, 1, 4, 6, 12, 24)
 _CFG_LOCK = threading.Lock()
-_UA = "LifeLedger-Desktop/6.0.0"
+_UA = "LifeLedger-Desktop/6.1.0"
 
 
 class PlaidError(RuntimeError):
@@ -253,6 +253,13 @@ class PlaidClient:
             headers = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": _UA}
             if access_token:
                 headers["X-Plaid-Access-Token"] = access_token
+            # Always prefer sending user's own free Plaid keys when saved locally (0 host quota used!)
+            own_cid = str(self.cfg.get("direct_client_id") or "").strip()
+            own_sec = str(self.cfg.get("direct_secret") or "").strip()
+            if own_cid and own_sec:
+                headers["X-Plaid-Client-Id"] = own_cid
+                headers["X-Plaid-Secret"] = own_sec
+                headers["X-Plaid-Env"] = str(self.cfg.get("direct_env") or "production")
             sc = get_local_sync_config()
             if sc.get("token"):
                 headers["Authorization"] = f"Bearer {sc['token']}"
@@ -285,10 +292,13 @@ def test_plaid_connection() -> dict[str, Any]:
     cfg = get_plaid_config()
     client = PlaidClient(cfg)
     if cfg["mode"] == "proxy":
+        has_own = bool(cfg.get("direct_client_id") and cfg.get("direct_secret"))
         info = client.fetch_proxy_config()
-        if not info.get("enabled"):
-            return {"ok": False, "mode": "proxy", "error": info.get("error") or info.get("reason") or "Plaid proxy is not enabled on this server yet."}
-        return {"ok": True, "mode": "proxy", "env": info.get("env"), "message": f"Plaid Easy Proxy is ready ({info.get('env')})!"}
+        if has_own and info.get("allow_user_keys", True):
+            return {"ok": True, "mode": "proxy", "env": cfg.get("direct_env"), "message": f"Server relay ready — using YOUR OWN free Plaid keys ({cfg.get('direct_env')}, 0 host quota used)!"}
+        if info.get("can_use_shared") or (info.get("enabled") and info.get("share_host_globally")):
+            return {"ok": True, "mode": "proxy", "env": info.get("env"), "message": f"Server shared Plaid key approved & ready ({info.get('env')})!"}
+        return {"ok": False, "mode": "proxy", "error": info.get("error") or info.get("reason") or "Each person needs their own free Plaid keys (10 free banks at dashboard.plaid.com/signup). Paste them in Mode A (or ask admin for Shared Plaid Key permission)."}
     if not cfg.get("direct_client_id") or not cfg.get("direct_secret"):
         return {"ok": False, "mode": "direct", "error": "Enter your free PLAID_CLIENT_ID and PLAID_SECRET (from dashboard.plaid.com/signup)."}
     try:

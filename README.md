@@ -1,9 +1,9 @@
-# LifeLedger (`v6.0.0`)
+# LifeLedger (`v6.1.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v6.0.0` (`73` SQLite tables, Schema `v26`)  
-**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v4.0.0`, bundles Mobile PWA `v6.0.0`)
+**Current Version:** `v6.1.0` (`73` SQLite tables, Schema `v26`)  
+**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v4.1.0`, bundles Mobile PWA `v6.1.0`)
 
 ---
 
@@ -147,20 +147,20 @@ Open the **Changelog** tab inside the app for the complete history.
                                 | Optional HTTPS Relay (ciphertext only)
                                 v
 +--------------------------------------------------------------------+
-|  Companion Repo: Life_Ledger_Server (v3.7.0)                       |
+|  Companion Repo: Life_Ledger_Server (v4.1.0)                       |
 |  - Opaque AES-256-GCM blobs, wrapped DEKs, metadata-only Admin     |
-|  - Stateless optional Teller & Mail relays + bundled PWA (/m/)     |
+|  - Stateless optional Plaid (per-user/shared), Mail & legacy relays|
 +--------------------------------------------------------------------+
 ```
 
 ## Directory Layout
 
-- `app.py` — Entry point (`--no-browser`, port binding, graceful shutdown, auto-backup, Teller & notification schedulers).
+- `app.py` — Entry point (`--no-browser`, port binding, graceful shutdown, auto-backup, Plaid/legacy bank sync & notification schedulers).
 - `backend/` — Pure Python stdlib modules (zero pip dependencies):
-  - `db.py` — `APP_VERSION = "5.8.0"`, `71` SQLite tables (WAL mode), `DEFAULT_SETTINGS`, safe additive column migrations, `BACKUP_TABLES` export/restore.
+  - `db.py` — `APP_VERSION = "6.1.0"`, `73` SQLite tables (WAL mode), `DEFAULT_SETTINGS`, safe additive column migrations, `BACKUP_TABLES` export/restore.
   - `server.py` — HTTP routing, JSON API, static serving, strict input validation.
   - `gig_platforms.py` — Multi-platform gig presets (`spark`, `doordash`, `instacart`, `uber_eats`, `uber`, `lyft`, `grubhub`, `amazon_flex`, `shipt`, `stride`), preset packs, and `daily` / `weekly` / `custom_days` scheduling.
-  - `teller_sync.py` & `transfer_matcher.py` — Teller.io Direct mTLS (Mode A) & Stateless Proxy (Mode B) client, upsert deduplication, and cross-account ±4d transfer/CC-payment matching.
+  - `plaid_sync.py`, `teller_sync.py` *(legacy)* & `transfer_matcher.py` — Plaid Free Tier per-user keys (10 free live banks/person via Mode A Direct or Mode B Stateless Relay with optional `Shared Plaid Key` permission), cursor-based `/transactions/sync`, and cross-account ±4d transfer/CC-payment matching.
   - `analytics.py` — Overview, My Day (`gig_reminders` + `spark_reminder`), Daily Check-In, Taxes, 401(k), Credit, Running, Disc Golf.
   - `importer.py`, `stride_import.py`, `k401_import.py`, `udisc.py`, `gps.py`, `ical.py`, `garmin.py`, `prices.py` — Importers & hobby integrations.
   - `joint.py`, `locks.py`, `lockdown.py` (`key_source: "account_dek" | "passphrase"`), `sync_local.py`, `email_client.py` (opt-in `mail_cache`, excluded from sync).

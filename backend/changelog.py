@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "6.1.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v6.1.0 — Per-User Free Plaid Keys (10 Banks/Person) & Full Mobile Plaid Link",
+        "highlights": [
+            "Upgraded Bank Sync across Desktop, Mobile PWA, and Server to support per-user Plaid Free Tier keys (10 free live banks per person, $0/mo — 6 friends = 60 free banks total!).",
+            "Desktop Mode B (Stateless Proxy) now automatically sends your own locally saved Plaid keys via X-Plaid-Client-Id / X-Plaid-Secret / X-Plaid-Env headers (0 host quota used), or optionally borrows the host's key only if granted Shared Plaid Key permission.",
+            "Mobile PWA (/m/) now includes full per-user Plaid key storage (localStorage only, never stored or logged on server), Plaid Link connect popup, Paste Access Token fallback, per-account mapping, incremental /transactions/sync (added/modified/removed), Plaid sign convention, and ±4d transfer matching.",
+            "Updated Desktop Help Center, 3-Step Setup Guides, and fixed legacy Mobile bank count/banner to track both Plaid and legacy Teller connections.",
+            "Paired with Life_Ledger_Server v4.1.0 (bundles Mobile PWA v6.1.0).",
+        ],
+    },
+    {
         "version": "6.0.0",
         "date": "2026-12-23",
         "channel": "release",

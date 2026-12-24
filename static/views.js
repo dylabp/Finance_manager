@@ -2969,7 +2969,7 @@ window.PulseViews = (function () {
                 <div class="card-header">
                   <div>
                     <div class="card-title">🏦 Free Automatic Bank Sync (Plaid) <span class="badge ${pMode === "direct" ? "badge-green" : "badge-blue"}">${pMode === "direct" ? "Mode A • Direct" : "Mode B • Easy Proxy"}</span></div>
-                    <div class="card-subtitle">Replaces deprecated Teller.io • <strong>$0/mo Trial Plan</strong> (up to 10 live US/Canada banks, <strong>no cert files required</strong>). Transfers &amp; CC payments auto-match!</div>
+                    <div class="card-subtitle">Each person gets <strong>10 free live US/Canada banks</strong> with their own free Plaid keys (<strong>$0/mo, no credit card, no cert files</strong>). 6 friends = 60 free banks total!</div>
                   </div>
                   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-sync-now" ${pEnrs.length ? "" : "disabled"}>↻ Sync Now</button>
@@ -2984,8 +2984,8 @@ window.PulseViews = (function () {
                 </div>
                 <form id="plaid-config-form" class="form-grid">
                   <div class="form-field full" style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">
-                    <label class="checkbox-row"><input type="radio" name="plaid_mode" value="direct" ${pMode === "direct" ? "checked" : ""} /> <strong>Mode A — Direct (My own free Plaid keys, zero server involvement)</strong></label>
-                    <label class="checkbox-row"><input type="radio" name="plaid_mode" value="proxy" ${pMode === "proxy" ? "checked" : ""} /> <strong>Mode B — Easy Proxy (Use my Sync Server)</strong></label>
+                    <label class="checkbox-row"><input type="radio" name="plaid_mode" value="direct" ${pMode === "direct" ? "checked" : ""} /> <strong>Mode A — My Own Free Plaid Keys (Recommended — 10 Free Banks Each, Zero Server Use)</strong></label>
+                    <label class="checkbox-row"><input type="radio" name="plaid_mode" value="proxy" ${pMode === "proxy" ? "checked" : ""} /> <strong>Mode B — Sync Server Relay (Your Own Keys via Server, or Shared Host Key if Permitted)</strong></label>
                   </div>
                   <div class="form-field" id="plaid-direct-cid" style="${pMode === "direct" ? "" : "display:none"}">
                     <label>Plaid Client ID (<code>PLAID_CLIENT_ID</code>)</label>
@@ -3019,11 +3019,11 @@ window.PulseViews = (function () {
               <details class="card mb-16" ${!pCanConn || !pEnrs.length ? "open" : ""}>
                 <summary style="cursor:pointer;font-weight:700;font-size:13.5px;list-style:none">📖 3-Step Free Setup Guide (Plaid Trial Plan — $0/mo, No Cert Files)</summary>
                 <ol style="margin:10px 0 0;padding-left:18px;font-size:12.5px;line-height:1.55;display:flex;flex-direction:column;gap:5px">
-                  <li><strong>Option 1 — Easiest (Friends on your Sync Server):</strong> Make sure you're signed in under <strong>Settings → Online Account</strong>, then click <strong>Use My Sync Server (Easy Mode)</strong> → <strong>＋ Add a Bank</strong>! Zero keys needed on your PC.</li>
-                  <li><strong>Option 2 — Direct / Server Host (Free, $0/mo):</strong> Go to <code>https://dashboard.plaid.com/signup</code> (no credit card), open <strong>Developers → Keys</strong>, copy your <strong><code>client_id</code></strong> and <strong><code>production</code></strong> (or <code>sandbox</code>) <strong><code>secret</code></strong>. Paste them into <strong>Mode A</strong> above (or your <strong>Server Admin Console → Bank Sync (Plaid) Control</strong> so friends can share it).</li>
-                  <li>Click <strong>＋ Add a Bank</strong> → sign in inside Plaid's official bank OAuth popup → click <strong>+ Add Missing</strong> on your new bank card below to create &amp; map accounts automatically.</li>
+                  <li><strong>Why your own key?</strong> Plaid's free Trial Plan allows <strong>10 live bank logins per Plaid account</strong>. If 5 friends each link 2+ banks, one shared key fills up fast — so <strong>each person grabs their own free key</strong> (6 friends = 60 free live banks!).</li>
+                  <li><strong>Get your free keys (2 min, $0/mo, no credit card):</strong> Go to <code>https://dashboard.plaid.com/signup</code> → <strong>Developers → Keys</strong> → copy your <strong><code>client_id</code></strong> and <strong><code>production</code></strong> (or <code>sandbox</code>) <strong><code>secret</code></strong>.</li>
+                  <li><strong>Paste in Mode A above</strong> (strictly local, zero server involvement) and click <strong>Save Plaid Settings</strong> → <strong>＋ Add a Bank</strong>! On Mobile (<code>/m/</code>), paste your own keys inside <strong>Settings → Bank Sync</strong> to route safely through the server's stateless relay.</li>
                 </ol>
-                <div class="muted" style="font-size:11.5px;margin-top:8px"><strong>Note:</strong> Plaid Trial Plan allows up to <strong>10 free live bank connections</strong> (Chase, BofA, Wells Fargo, Capital One, Amex, Citi, Discover, Fidelity &amp; more). <strong>100% Free Alternative:</strong> CSV / OFX / QFX import always works with unlimited banks &amp; zero third-party services.</div>
+                <div class="muted" style="font-size:11.5px;margin-top:8px"><strong>Optional Shared Host Key:</strong> If you only link 1 bank and the server admin granted you <em>Shared Plaid Key</em> permission in Admin → Users, you can use <strong>Mode B → Use My Sync Server</strong> without creating a Plaid account. <strong>100% Free Unlimited Fallback:</strong> CSV / OFX / QFX import always works with unlimited banks.</div>
               </details>
 
               <div class="card mb-16">
@@ -12554,9 +12554,9 @@ window.PulseViews = (function () {
         title: "🏦 Free Automatic Bank Sync (Plaid Free Tier — Replaces Teller.io)",
         tags: "plaid bank sync automatic free trial client_id secret proxy stateless transactions transfer credit card payment pending posted teller deprecated",
         steps: [
-          `<strong>Why Plaid?</strong> Teller.io discontinued its developer API &amp; public signups. <strong>Plaid's Free Trial Plan</strong> is <strong>$0/mo</strong>, requires no credit card and <strong>no mTLS certificate files</strong>, and supports up to <strong>10 live US/Canada banks</strong> (Chase, BofA, Wells Fargo, Capital One, Amex, Citi, Discover, Fidelity &amp; more).`,
-          `<strong>1. Get Free Plaid Keys (2 minutes):</strong> Sign up at <code>https://dashboard.plaid.com/signup</code> → open <strong>Developers → Keys</strong> → copy your <strong><code>client_id</code></strong> and <strong><code>production</code></strong> (or <code>sandbox</code>) <strong><code>secret</code></strong>.`,
-          `<strong>2. Mode A (Direct) or Mode B (Easy Server Proxy):</strong> Paste your keys in <strong>Settings → Bank Sync → Mode A</strong> (strictly local, zero server involvement) <em>or</em> inside your <strong>Server Admin Console (<code>/</code>) → Bank Sync (Plaid Free Tier) Control</strong> so approved friends can just click <strong>Use My Sync Server (Easy Mode)</strong> with zero setup!`,
+          `<strong>Why Plaid (and Why Each Person Uses Their Own Key)?</strong> Teller.io discontinued its developer API &amp; public signups. <strong>Plaid's Free Trial Plan</strong> is <strong>$0/mo</strong>, requires no credit card and <strong>no mTLS certificate files</strong>, and supports up to <strong>10 live US/Canada banks per Plaid developer account</strong> (Chase, BofA, Wells Fargo, Capital One, Amex, Citi, Discover, Fidelity &amp; more). With each person using their own free key, <strong>6 friends = 60 free live banks</strong>!`,
+          `<strong>1. Get Your Own Free Plaid Keys (2 minutes):</strong> Sign up at <code>https://dashboard.plaid.com/signup</code> → open <strong>Developers → Keys</strong> → copy your <strong><code>client_id</code></strong> and <strong><code>production</code></strong> (or <code>sandbox</code>) <strong><code>secret</code></strong>.`,
+          `<strong>2. Mode A (Direct) or Mode B (Stateless Server Relay):</strong> On Desktop, paste your keys in <strong>Settings → Bank Sync → Mode A</strong> (strictly local, zero server involvement). On Mobile (<code>/m/</code>), browser CORS requires routing through your server's stateless relay — paste your own free keys in <strong>Mobile Settings → Bank Sync</strong> (never stored or logged on the server, 0 host quota used). If you only link 1 bank and the server admin granted you <em>Shared Plaid Key</em> permission, Mode B can borrow the host's key instead.`,
           `<strong>3. Connect &amp; Map:</strong> Click <strong>＋ Add a Bank</strong> → sign in via Plaid's official bank OAuth popup → click <strong>+ Add Missing</strong> to auto-create &amp; map checking, savings, and credit card accounts. Incremental <code>/transactions/sync</code> handles pending → posted and auto-links <strong>⇄ Transfers</strong>!`,
           `<strong>100% Free Unlimited Fallback:</strong> Manual CSV / OFX / QFX import always works with unlimited banks &amp; zero third-party services.`,
         ],
