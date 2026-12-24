@@ -12014,6 +12014,20 @@ window.PulseViews = (function () {
         ],
       },
       {
+        id: "bank_sync",
+        title: "🏦 Automatic Bank Sync (Teller.io — Basic & Advanced)",
+        tags: "bank sync teller teller.io mtls cert key proxy stateless automatic transactions transfer credit card payment pending posted",
+        steps: [
+          `<strong>Easy 3-Step Setup (Basic Mode):</strong> Open <strong>Settings → Bank Sync (Teller.io)</strong> → pick <strong>Use My Sync Server (Easy Mode)</strong> or configure your own free <code>teller.io</code> app → click <strong>＋ Add a Bank</strong> → click <strong>+ Add Missing</strong> to auto-create checking, savings, or credit card accounts.`,
+          `<strong>Two Privacy Modes:</strong> <strong>Mode A — Direct mTLS (Default)</strong> calls <code>api.teller.io</code> straight from your computer using your own <code>cert.pem</code> + <code>key.pem</code> (zero-knowledge). <strong>Mode B — Stateless Proxy</strong> uses your sync server's Teller certificate with zero token or transaction storage (though JSON passes through server RAM during sync).`,
+          `<strong>Smart Matching &amp; Deduplication:</strong> Overlapping pulls never create duplicates, <code>pending</code> charges update to <code>posted</code> in place, and cross-account transfers / credit-card payments (±4 days, opposite sign) automatically link as <strong>⇄ Transfer</strong> so they never double-count in spending, income, or budgets.`,
+          `<strong>Edit &amp; 2FA Relink:</strong> Click <strong>✎ Edit</strong> on any connected bank to rename it, toggle accounts, refresh live balances, replace a 2FA-expired token without losing history, or disconnect safely.`,
+        ],
+        actions: [
+          `<button type="button" class="btn btn-primary btn-sm" data-open-settings="bank_sync">🏦 Open Bank Sync</button>`,
+        ],
+      },
+      {
         id: "mail",
         title: "✉ Zero-Storage Live Mail (IMAP/SMTP & App Passwords)",
         tags: "mail email imap smtp gmail icloud outlook yahoo fastmail proton bridge app password zero storage",

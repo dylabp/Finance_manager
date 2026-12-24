@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "5.0.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v5.0.0 — Teller.io Automatic Bank Sync, Transfer Matching & Basic/Advanced Setup",
+        "highlights": [
+            "Automatic Bank Sync via Teller.io (Schema v26) with two privacy modes kept strictly locally in data/teller_local.json (chmod 0600, never synced or backed up): Mode A — Direct mTLS (default, zero-knowledge) and Mode B — Easy Setup / Stateless Proxy (zero storage on server).",
+            "Simple Basic Mode (default) on BOTH Desktop and Mobile: Easy 3-Step Setup Guide, compact connected-bank list, 1-click + Add Missing Accounts, and Edit Bank modal/sheet (rename, toggle accounts, remap, refresh live balances, 2FA token relink, disconnect). All technical controls sit cleanly in Advanced Setup.",
+            "Dynamic background refresh scheduler (Manual Only / 1h / 4h / 6h default / 12h / 24h) + Sync on App Launch + Sync Now, (account_id, external_id) deduplication, in-place pending → posted updates, merchant-rule reuse, and automatic E2EE sync push to Mobile PWA.",
+            "Symmetric Cross-Account Transfer & Credit Card Payment Matcher running after every Teller sync and CSV/OFX/JSON import (±4d window, opposite economic sign, keyword tie-breaker, leaves ambiguous ties unlinked). Excludes is_transfer = 1 rows from income, spending, cash-flow, tax, and budget totals while keeping them visible in ledgers and balances.",
+            "Added Pending/Posted/Transfers status filters on Desktop & Mobile, searchable Bank Sync Help guides in both apps, quiet Mobile Today reconnect banner for needs_relink banks, and full pairing with Life_Ledger_Server v3.0.0.",
+        ],
+    },
+    {
         "version": "5.0.0-beta.2",
         "date": "2026-12-23",
         "channel": "beta",
