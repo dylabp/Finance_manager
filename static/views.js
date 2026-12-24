@@ -933,14 +933,19 @@ window.PulseViews = (function () {
           </div>
           <div class="progress-track"><div class="progress-fill" style="width:${paidPct}%"></div></div>
         </div>`;
-      } else if (a.target_amount) {
-        const p = Math.min(100, (a.balance / a.target_amount) * 100);
+      } else if (a.target_amount && Number(a.target_amount) > 0) {
+        const bal = Number(a.balance || 0);
+        const tgt = Number(a.target_amount);
+        const p = Math.max(0, Math.min(100, (bal / tgt) * 100));
+        const rem = Math.max(0, tgt - bal);
+        const isNeg = bal < 0;
+        const isReached = bal >= tgt;
         extra = `<div class="mt-12">
           <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px">
-            <span class="muted">Goal progress ${p.toFixed(0)}%</span>
-            <span class="muted">Target ${money(a.target_amount)}</span>
+            <span class="${isNeg ? "neg" : isReached ? "pos" : "muted"}">${isNeg ? `Goal progress 0% (${money(bal)} — ${money(rem)} to go)` : isReached ? `✓ Goal reached! (${p.toFixed(0)}%)` : `Goal progress ${p.toFixed(0)}% (${money(rem)} to go)`}</span>
+            <span class="muted">Target ${money(tgt)}</span>
           </div>
-          <div class="progress-track"><div class="progress-fill" style="width:${p}%"></div></div>
+          <div class="progress-track"><div class="progress-fill ${isNeg ? "danger" : ""}" style="width:${p}%"></div></div>
         </div>`;
       }
 

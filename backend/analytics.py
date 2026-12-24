@@ -1503,14 +1503,14 @@ def compute_goals(conn: sqlite3.Connection) -> dict[str, Any]:
 
     for g in rows:
         target = max(0.0, _safe_float(g["target_amount"]))
-        current = max(0.0, _safe_float(g["current_amount"]))
-        remaining = max(0.0, target - current)
-        prog = min(100.0, (current / target * 100.0)) if target > 0 else 0.0
-        is_done = target > 0 and current >= target
+        raw_current = _safe_float(g["current_amount"])
+        remaining = max(0.0, target - raw_current)
+        prog = max(0.0, min(100.0, (raw_current / target * 100.0))) if target > 0 else 0.0
+        is_done = target > 0 and raw_current >= target
         if is_done:
             completed += 1
         total_target += target
-        total_saved += min(current, target) if target > 0 else current
+        total_saved += min(max(0.0, raw_current), target) if target > 0 else max(0.0, raw_current)
 
         days_left = None
         weekly_needed = None
