@@ -7843,15 +7843,7 @@
     });
 
     // Dedicated Updates Tab (GitHub main/Beta sync & commit rollback)
-    const rerenderSettingsCached = () => {
-      if (state.view !== "settings") return;
-      const cached = state.lastData.settingsBundle;
-      if (cached) {
-        renderSettingsPreserveScroll(V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []));
-        bindSettingsEvents();
-        bindDirectContentButtons();
-      }
-    };
+    // (rerenderSettingsCached is defined at module scope so Bank Sync / Plaid / Teller helpers can call it safely.)
 
     // Starter Category & Auto-Rule Packs (Clean / Basic / Advanced / Max)
     document.querySelectorAll("[data-cat-pack]").forEach((btn) => {
@@ -18827,6 +18819,16 @@
       await openCourseManagerModal();
       renderCurrentView();
     };
+  }
+
+  function rerenderSettingsCached() {
+    if (state.view !== "settings") return;
+    const cached = state.lastData.settingsBundle;
+    if (cached) {
+      renderSettingsPreserveScroll(V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []));
+      bindSettingsEvents();
+      bindDirectContentButtons();
+    }
   }
 
   async function loadTellerState({ rerender = false } = {}) {
