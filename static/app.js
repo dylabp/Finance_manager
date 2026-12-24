@@ -95,6 +95,10 @@
       adminUsers: [],
       adminAudit: [],
       adminSettings: null,
+      adminUpdater: null,
+      adminUpdaterBranch: "master",
+      adminMailProxy: null,
+      adminMobileBlocked: null,
       health: null,
       authMode: "login",
       regVaultMode: "two_password",
@@ -12647,21 +12651,31 @@
             state.sync.devices = devRes.data.devices || [];
           }
           if (meRes.data.role === "admin") {
-            const [ovRes, uRes, aRes, sRes] = await Promise.all([
+            const reqBr = state.sync.adminUpdaterBranch || "master";
+            const [ovRes, uRes, aRes, sRes, upRes, mpRes, mbRes] = await Promise.all([
               syncRelay("GET", "/sync/v1/admin/overview").catch(() => null),
               syncRelay("GET", "/sync/v1/admin/users").catch(() => null),
               syncRelay("GET", "/sync/v1/admin/audit").catch(() => null),
               syncRelay("GET", "/sync/v1/admin/settings").catch(() => null),
+              syncRelay("GET", `/sync/v1/admin/updates/status?branch=${encodeURIComponent(reqBr)}`).catch(() => null),
+              syncRelay("GET", "/sync/v1/admin/mail-proxy").catch(() => null),
+              syncRelay("GET", "/sync/v1/admin/mobile-access").catch(() => null),
             ]);
             if (ovRes && ovRes.ok) state.sync.adminOverview = ovRes.data;
             if (uRes && uRes.ok) state.sync.adminUsers = uRes.data.users || [];
             if (aRes && aRes.ok) state.sync.adminAudit = aRes.data.events || [];
             if (sRes && sRes.ok && sRes.data.settings) state.sync.adminSettings = sRes.data.settings;
+            if (upRes && upRes.ok) state.sync.adminUpdater = upRes.data;
+            if (mpRes && mpRes.ok) state.sync.adminMailProxy = mpRes.data;
+            if (mbRes && mbRes.ok) state.sync.adminMobileBlocked = Boolean(mbRes.data.mobile_blocked);
           } else {
             state.sync.adminOverview = null;
             state.sync.adminUsers = [];
             state.sync.adminAudit = [];
             state.sync.adminSettings = null;
+            state.sync.adminUpdater = null;
+            state.sync.adminMailProxy = null;
+            state.sync.adminMobileBlocked = null;
           }
         }
       } else if (!cfg.has_token) {
@@ -14089,6 +14103,127 @@
         }
       };
     });
+
+    const admUpdBrSel = document.getElementById("sync-adm-upd-branch");
+    if (admUpdBrSel) {
+      admUpdBrSel.onchange = async () => {
+        state.sync.adminUpdaterBranch = admUpdBrSel.value || "master";
+        try {
+          const r = await syncRelay("GET", `/sync/v1/admin/updates/status?branch=${encodeURIComponent(state.sync.adminUpdaterBranch)}`);
+          if (r && r.ok) state.sync.adminUpdater = r.data;
+        } catch {}
+        rerenderSettingsCached();
+      };
+    }
+    const admUpdCheck = document.getElementById("btn-sync-adm-upd-check");
+    if (admUpdCheck) {
+      admUpdCheck.onclick = async () => {
+        const br = state.sync.adminUpdaterBranch || "master";
+        try {
+          const r = await syncRelay("GET", `/sync/v1/admin/updates/status?fetch=1&branch=${encodeURIComponent(br)}`);
+          if (!r.ok) throw new Error((r.data && r.data.error) || "Update check failed.");
+          state.sync.adminUpdater = r.data;
+          toast(r.data.update_available ? `Server update available on ${r.data.branch}!` : `Server checked (${br}).`);
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const runDeskSrvUpd = async (sub, bodyObj, okTxt) => {
+      try {
+        const r = await syncRelay("POST", `/sync/v1/admin/updates/${sub}`, bodyObj || {});
+        if (!r.ok) throw new Error((r.data && r.data.error) || `Server update failed (HTTP ${r.status}).`);
+        toast((r.data && r.data.message) || okTxt || "Server updated!");
+        await loadSyncState({ includeRemote: true, rerender: true });
+      } catch (err) { toast(err.message, true); }
+    };
+    const admUpdPull = document.getElementById("btn-sync-adm-upd-pull");
+    if (admUpdPull) {
+      admUpdPull.onclick = () => {
+        const br = state.sync.adminUpdaterBranch || "master";
+        const u = state.sync.adminUpdater || {};
+        const isSwitch = Boolean(u.branch && !u.detached && u.branch.toLowerCase() !== br.toLowerCase());
+        if (!confirm(`Pull latest ${br} onto the sync server${isSwitch ? ` (switching from ${u.branch})` : ""}? data/ & .env stay safe.`)) return;
+        runDeskSrvUpd("git-pull", { branch: br, force_clean: Boolean(u.dirty || isSwitch) }, `Pulled ${br}! Restart server to apply.`);
+      };
+    }
+    const admUpdInit = document.getElementById("btn-sync-adm-upd-init");
+    if (admUpdInit) {
+      admUpdInit.onclick = () => {
+        const br = state.sync.adminUpdaterBranch || "master";
+        if (confirm(`Connect sync server folder to GitHub on ${br}? data/ & .env stay untouched.`)) {
+          runDeskSrvUpd("git-init", { branch: br }, `Connected server to GitHub (${br})!`);
+        }
+      };
+    }
+    const admUpdClean = document.getElementById("btn-sync-adm-upd-clean");
+    if (admUpdClean) {
+      admUpdClean.onclick = () => {
+        if (confirm("Reset local edited code files on the sync server? data/ & .env stay safe.")) {
+          runDeskSrvUpd("git-clean", {}, "Server local code reset to HEAD.");
+        }
+      };
+    }
+    const admUpdCloud = document.getElementById("btn-sync-adm-upd-cloud");
+    if (admUpdCloud) {
+      admUpdCloud.onclick = () => {
+        const br = state.sync.adminUpdaterBranch || "master";
+        if (confirm(`Download & apply latest ${br} directly from GitHub ZIP on the sync server? DB backup runs first.`)) {
+          runDeskSrvUpd("cloud-sync", { branch: br }, `Cloud updated (${br})! Restart server to apply.`);
+        }
+      };
+    }
+    const admUpdZipBtn = document.getElementById("btn-sync-adm-upd-zip");
+    const admUpdZipIn = document.getElementById("sync-adm-upd-zip-input");
+    if (admUpdZipBtn && admUpdZipIn) {
+      admUpdZipBtn.onclick = () => { admUpdZipIn.value = ""; admUpdZipIn.click(); };
+      admUpdZipIn.onchange = () => {
+        const file = admUpdZipIn.files && admUpdZipIn.files[0];
+        if (!file) return;
+        if (!confirm(`Upload & apply "${file.name}" to the sync server? data/ & .env stay safe.`)) return;
+        const reader = new FileReader();
+        reader.onload = () => runDeskSrvUpd("upload-zip", { zip_base64: String(reader.result || "") }, `Applied ${file.name}!`);
+        reader.readAsDataURL(file);
+      };
+    }
+    const admUpdRestart = document.getElementById("btn-sync-adm-upd-restart");
+    if (admUpdRestart) {
+      admUpdRestart.onclick = async () => {
+        if (!confirm("Restart the LifeLedger Sync Server now? Connected clients reconnect automatically in ~2–5 seconds.")) return;
+        try {
+          const r = await syncRelay("POST", "/sync/v1/admin/updates/restart", {});
+          if (!r.ok) throw new Error((r.data && r.data.error) || "Restart failed.");
+          toast("Sync server restarting… refreshing shortly.");
+          setTimeout(() => loadSyncState({ includeRemote: true, rerender: true }), 3200);
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const admMailBtn = document.getElementById("btn-sync-adm-toggle-mail");
+    if (admMailBtn) {
+      admMailBtn.onclick = async () => {
+        const next = !(state.sync.adminMailProxy && state.sync.adminMailProxy.enabled);
+        try {
+          const r = await syncRelay("PUT", "/sync/v1/admin/mail-proxy", { enabled: next });
+          if (!r.ok) throw new Error((r.data && r.data.error) || "Toggle failed.");
+          state.sync.adminMailProxy = r.data;
+          toast(`Mobile Mail Relay ${next ? "ENABLED" : "DISABLED"}!`);
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const admMobBtn = document.getElementById("btn-sync-adm-toggle-mobile");
+    if (admMobBtn) {
+      admMobBtn.onclick = async () => {
+        const nextBlocked = !Boolean(state.sync.adminMobileBlocked);
+        if (nextBlocked && !confirm("Block ALL mobile app access on the sync server? Mobile users will be locked out until you re-enable it.")) return;
+        try {
+          const r = await syncRelay("PUT", "/sync/v1/admin/mobile-access", { mobile_blocked: nextBlocked });
+          if (!r.ok) throw new Error((r.data && r.data.error) || "Toggle failed.");
+          state.sync.adminMobileBlocked = Boolean(r.data.mobile_blocked);
+          toast(r.data.mobile_blocked ? "Mobile access BLOCKED." : "Mobile access ALLOWED.");
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    }
   }
 
   // Wire global sidebar Sync button

@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "5.6.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v5.6.0 — Admin Server Updater & Live Switches on Mobile and Desktop",
+        "highlights": [
+            "Added admin-only Server Updates & Admin screen in Mobile PWA (Settings, Account & Security, and More → System): check updates, switch branch channels (master / Beta / ALPHA), pull via Git, connect GitHub, reset local code edits, Direct Cloud Update, upload .zip packages, restart with auto health polling, and 1-tap commit rollback.",
+            "Added live Server Switches on Mobile (Mobile Mail Relay toggle and Mobile App Access kill-switch with lockout warning) plus a quick link to the full Server Admin Console (/).",
+            "Added matching Sync Server Updater & Live Switches card directly inside Desktop App's Sync Admin panel, reusing the existing encrypted admin relay endpoints.",
+            "Paired with Life_Ledger_Server v3.5.0 (bundles Mobile PWA v5.6.0).",
+        ],
+    },
+    {
         "version": "5.5.0",
         "date": "2026-12-23",
         "channel": "release",

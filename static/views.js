@@ -3580,6 +3580,10 @@ window.PulseViews = (function () {
             const admUsers = sy.adminUsers || [];
             const admAudit = sy.adminAudit || [];
             const admCfg = sy.adminSettings || null;
+            const admUpd = sy.adminUpdater || null;
+            const admMail = sy.adminMailProxy || null;
+            const admMobBlk = sy.adminMobileBlocked;
+            const admUpdBr = sy.adminUpdaterBranch || (admUpd && admUpd.target_branch) || (admUpd && admUpd.branch && !admUpd.detached ? admUpd.branch : "master");
             const pendingUsers = admUsers.filter((u) => u.status === "pending");
             const fmtBytes = (b) => {
               const n = Number(b || 0);
@@ -4002,6 +4006,48 @@ window.PulseViews = (function () {
             </form>
             <div class="muted mt-8" style="font-size:11px">Note: Cloudflare Tunnel free tier caps single HTTP request bodies at 100 MB even when total quota is 1–2 GB.</div>
           </div>` : ""}
+
+          <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;margin-bottom:14px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+              <div style="font-size:12.5px;font-weight:700">🛠 Sync Server Updater &amp; Live Switches (Admin)</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <select id="sync-adm-upd-branch" style="font-size:11.5px;padding:3px 7px;border-radius:7px;background:var(--surface);border:1px solid var(--border-subtle);color:var(--text)">
+                  <option value="master" ${admUpdBr === "master" ? "selected" : ""}>Release (master)</option>
+                  <option value="Beta" ${admUpdBr === "Beta" ? "selected" : ""}>Beta</option>
+                  <option value="ALPHA" ${admUpdBr === "ALPHA" ? "selected" : ""}>Alpha</option>
+                </select>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-adm-upd-check">↻ Check</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-adm-upd-restart">⟳ Restart Server</button>
+              </div>
+            </div>
+            ${(() => {
+              if (!admUpd) return `<div class="muted" style="font-size:12px;margin-bottom:8px">Click <strong>Check</strong> to load server git branch &amp; commit status.</div>`;
+              const cls = admUpd.fetch_error ? "banner-danger" : (admUpd.update_available || admUpd.dirty || admUpd.in_docker) ? "banner-warn" : admUpd.is_git_repo ? "banner-secure" : "banner-info";
+              const msg = admUpd.fetch_error ? `Fetch error: ${admUpd.fetch_error}`
+                : admUpd.in_docker ? "Running in Docker — in-place edits work, though rebuilding/pulling the image persists cleanly."
+                : admUpd.update_available ? `Update available on ${admUpd.branch}: +${admUpd.behind} commit(s) (${admUpd.head_short} → ${admUpd.tip_short} — ${admUpd.tip_subject})`
+                : (admUpd.is_git_repo && admUpd.dirty) ? `Local code edits: ${(admUpd.dirty_files || []).join(", ")}. data/ & .env stay safe.`
+                : admUpd.message || `Up to date on ${admUpd.branch || admUpd.default_branch || "master"}${admUpd.head_short ? ` (${admUpd.head_short})` : ""}.`;
+              return `<div class="banner ${cls}" style="font-size:11.5px;padding:7px 10px;margin-bottom:8px">${esc(msg)}</div>`;
+            })()}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+              ${admUpd && admUpd.is_git_repo ? `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-adm-upd-pull">⬇ Pull Latest via Git (${esc(admUpdBr)})</button>` : ""}
+              ${admUpd && admUpd.git_available && !admUpd.is_git_repo ? `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-adm-upd-init">🔗 Connect Git (${esc(admUpdBr)})</button>` : ""}
+              ${admUpd && admUpd.is_git_repo && admUpd.dirty ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-adm-upd-clean">🧹 Reset Local Code</button>` : ""}
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-adm-upd-cloud">☁ Direct Cloud Update (${esc(admUpdBr)})</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-adm-upd-zip">📦 Upload Server .zip</button>
+              <input type="file" id="sync-adm-upd-zip-input" accept=".zip,application/zip" style="display:none" />
+            </div>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;border-top:1px solid var(--border-subtle);padding-top:8px;align-items:center">
+              <button type="button" class="btn ${admMail && admMail.enabled ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-sync-adm-toggle-mail">
+                ✉ Mobile Mail Relay: ${admMail ? (admMail.enabled ? "ON" : "OFF") : "—"}
+              </button>
+              <button type="button" class="btn ${admMobBlk === true ? "btn-danger" : "btn-ghost"} btn-sm" id="btn-sync-adm-toggle-mobile">
+                📱 Mobile Access: ${admMobBlk === true ? "BLOCKED" : admMobBlk === false ? "ALLOWED" : "—"}
+              </button>
+              <span class="muted" style="font-size:11px">DB &amp; <code>.env</code> stay safe during updates; live toggles apply without restarting.</span>
+            </div>
+          </div>
 
           ${admAudit.length ? `
           <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px">Recent Audit Log (Metadata Only)</div>
