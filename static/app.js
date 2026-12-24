@@ -14425,6 +14425,26 @@
       if (item) openGoalModal(item);
       return;
     }
+    const plaidQuickBtn = e.target.closest("[data-plaid-sync-now]");
+    if (plaidQuickBtn) {
+      const origTxt = plaidQuickBtn.textContent;
+      plaidQuickBtn.disabled = true;
+      plaidQuickBtn.textContent = "Syncing…";
+      api("/api/plaid/sync", { method: "POST", body: "{}" })
+        .then(async (res) => {
+          if ((res.errors || []).length && !res.sync_needed) {
+            toast(res.errors[0].error || "Plaid sync error.", true);
+          } else {
+            const bl = res.balance_locked_skipped ? ` • ${res.balance_locked_skipped} locked balance(s) preserved` : "";
+            toast(`Plaid synced: +${res.imported || 0} new, ${res.updated || 0} updated, ${res.matched_transfers || 0} transfer(s)${bl}.`);
+          }
+          if (res.sync_needed) await maybePushTellerSyncChanges();
+          renderCurrentView();
+        })
+        .catch((err) => toast(err.message, true))
+        .finally(() => { plaidQuickBtn.disabled = false; plaidQuickBtn.textContent = origTxt; });
+      return;
+    }
     const accSyncBtn = e.target.closest("#btn-acc-sync-banks");
     if (accSyncBtn) {
       accSyncBtn.disabled = true;

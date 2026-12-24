@@ -387,6 +387,7 @@ window.PulseViews = (function () {
             <button class="subtab-btn ${state.txTab === "import" ? "active" : ""}" data-tx-tab="import">⇪ Import File (CSV / OFX / JSON)</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" data-plaid-sync-now="1" title="Sync latest transactions & balances from Plaid">🏦 Sync Plaid</button>
             <a class="btn btn-ghost btn-sm" href="/api/export/transactions.csv">⇩ Export CSV</a>
             <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-finance">⇪ Import</button>
             <button type="button" class="btn btn-ghost btn-sm" data-action="transfer-funds" style="border-color:var(--blue);color:var(--blue)">⇄ Transfer</button>
@@ -994,6 +995,7 @@ window.PulseViews = (function () {
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
         <h3 style="font-size:15px">Checking, Savings &amp; Deposits</h3>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-ghost btn-sm" data-plaid-sync-now="1" title="Pull latest transactions from connected Plaid banks">🏦 Sync Plaid</button>
           ${data.teller_connected_count ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-acc-sync-banks" title="Pull latest transactions from connected Teller banks">↻ Sync Banks</button>` : ""}
           <button type="button" class="btn btn-ghost btn-sm" data-action="transfer-funds" style="border-color:var(--blue);color:var(--blue)">⇄ Internal Transfer</button>
           <button class="btn btn-primary btn-sm" data-action="add-account">+ Add Account / Debt</button>

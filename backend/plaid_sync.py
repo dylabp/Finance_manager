@@ -514,11 +514,16 @@ def _dev_allow_overwrite_manual(conn: sqlite3.Connection) -> bool:
         return False
 
 
-def _apply_delta(conn: sqlite3.Connection, local_id: int, tx_type: str, amount: float, sign: int = 1, *, allow_overwrite: bool = False) -> bool:
+def _apply_delta(conn: sqlite3.Connection, local_id: int, tx_type: str, amount: float, sign: int = 1, *, allow_overwrite: bool = False, is_new_tx: bool = False) -> bool:
     acc = conn.execute("SELECT type, COALESCE(balance_locked, 0) AS balance_locked FROM accounts WHERE id = ?", (local_id,)).fetchone()
     if not acc:
         return False
-    if not allow_overwrite and (int(acc["balance_locked"] or 0) == 1 or get_lock_info(conn, "accounts", local_id)):
+    # Password-locked accounts (Lock Vault) stay strictly frozen unless dev override is ON.
+    if not allow_overwrite and get_lock_info(conn, "accounts", local_id):
+        return False
+    # Manually calibrated balance (`balance_locked = 1` after first import) is protected from
+    # historical/modified/removed overwrites, BUT still adjusts when a brand-new transaction arrives!
+    if not allow_overwrite and int(acc["balance_locked"] or 0) == 1 and not is_new_tx:
         return False
     is_liab = str(acc["type"] or "").lower() in LIABILITY_ACCOUNT_TYPES
     if is_liab:
@@ -596,7 +601,7 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
                                    VALUES (?, ?, ?, ?, ?, ?, ?, 'plaid', ?, ?, 0, 0)""",
                                 (norm["date"], local_id, norm["description"], norm["merchant"], norm["category"], norm["type"], norm["amount"], norm["external_id"], norm["status"]),
                             )
-                            if not _apply_delta(c, local_id, norm["type"], norm["amount"], +1, allow_overwrite=allow_overwrite):
+                            if not _apply_delta(c, local_id, norm["type"], norm["amount"], +1, allow_overwrite=allow_overwrite, is_new_tx=True):
                                 bal_locked_seen.add(local_id)
                             imported += 1
                     for rem in res.get("removed") or []:
