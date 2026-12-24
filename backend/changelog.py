@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "6.3.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v6.3.0 — Automatic Form Draft Saving & Credit Monitoring Helper (Dev Beta)",
+        "highlights": [
+            "Added universal temporary form draft auto-save (24h localStorage TTL, zero server upload) across ALL Add/New/Log/Compose modals and sheets on both Desktop and Mobile PWA. Clicking outside a modal, pressing Escape, switching Basic/Advanced, or reloading preserves typed fields and restores them with a Discard button (password/auth/search/edit forms are strictly excluded).",
+            "Drafts restore type FIRST so smart type-aware fields (e.g. Pay in 4 installments, Transfer To Account) reveal automatically before populating the rest of the form, and clear automatically only after a successful submit.",
+            "Added optional Credit Monitoring Helper in Developer Mode (default OFF): honestly notes why free personal live Equifax/Experian/TransUnion APIs don't exist (FCRA/business vetting; Plaid Trial excludes Consumer Report) and offers an Alert Email/SMS Text Parser, CSV score-line quick importer, AnnualCreditReport.com link, and 1-click Monthly Check Reminder.",
+            "Paired with Life_Ledger_Server v4.3.0 (bundles Mobile PWA v6.3.0).",
+        ],
+    },
+    {
         "version": "6.2.1",
         "date": "2026-12-23",
         "channel": "release",

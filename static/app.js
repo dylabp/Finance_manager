@@ -248,6 +248,141 @@
     setTimeout(() => el.remove(), 3400);
   }
 
+  /* ---------- Universal Temporary Form Draft Auto-Save (24h localStorage TTL, zero server upload) ---------- */
+  const DRAFT_PREFIX = "ll_draft_v1_";
+  const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
+  let _lastModalSubmit = { id: "", ts: 0 };
+  let _restoringDraft = false;
+
+  function _isDraftEligibleForm(form, titleText = "") {
+    if (!form || !form.id || form.dataset.noDraft === "1") return false;
+    if (form.closest(".auth-screen")) return false;
+    if (form.querySelector('input[type="password"]')) return false;
+    if (/auth|login|register|unlock|recover|2fa|totp|otp|passkey|reset|wipe|del-acct|mail-acc|plaid-keys|plaid-paste|teller|search|import|sql/i.test(form.id)) return false;
+    const t = String(titleText || document.getElementById("modal-title")?.textContent || "").trim();
+    if (/^(edit|✎|delete|confirm|remove|unlock|lock|verify)/i.test(t)) return false;
+    return true;
+  }
+
+  function _readFormDraft(formId) {
+    try {
+      const raw = localStorage.getItem(DRAFT_PREFIX + formId);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (!obj || !obj.values || !obj.ts || (Date.now() - obj.ts > DRAFT_TTL_MS)) {
+        localStorage.removeItem(DRAFT_PREFIX + formId);
+        return null;
+      }
+      return obj;
+    } catch { return null; }
+  }
+
+  function _clearFormDraft(formId) {
+    if (!formId) return;
+    try { localStorage.removeItem(DRAFT_PREFIX + formId); } catch {}
+  }
+
+  function _saveFormDraft(form) {
+    if (_restoringDraft || !form || !_isDraftEligibleForm(form)) return;
+    const values = {};
+    let hasAny = false;
+    form.querySelectorAll("input, select, textarea").forEach((el) => {
+      if (!el.name || el.type === "password" || el.type === "file" || el.type === "hidden" || el.type === "submit" || el.type === "button") return;
+      if (el.type === "checkbox") {
+        values[el.name] = { __cb: true, checked: Boolean(el.checked) };
+      } else if (el.type === "radio") {
+        if (el.checked) values[el.name] = { __rd: true, value: el.value };
+      } else {
+        values[el.name] = el.value;
+        if (String(el.value || "").trim() !== "" && el.tagName !== "SELECT") hasAny = true;
+      }
+    });
+    if (hasAny || Object.keys(values).some((k) => values[k] && (values[k].__cb || values[k].__rd))) {
+      try { localStorage.setItem(DRAFT_PREFIX + form.id, JSON.stringify({ values, ts: Date.now() })); } catch {}
+    }
+  }
+
+  function _fmtDraftAge(ts) {
+    const mins = Math.max(0, Math.round((Date.now() - Number(ts || 0)) / 60000));
+    if (mins < 1) return "just now";
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.round(mins / 60);
+    return `${hrs}h ago`;
+  }
+
+  function _restoreFormDraft(form, titleText = "") {
+    if (!_isDraftEligibleForm(form, titleText)) return;
+    const draft = _readFormDraft(form.id);
+    if (!draft) return;
+    const vals = draft.values || {};
+    const keys = Object.keys(vals);
+    if (!keys.length) return;
+    // Skip banner if nothing meaningfully differs from defaults
+    let changed = false;
+    _restoringDraft = true;
+    try {
+      // 1) Restore `type` FIRST so smart dynamic forms reveal matching fields before restoring the rest
+      if (vals.type !== undefined) {
+        const tyEl = form.querySelector('[name="type"]');
+        if (tyEl && typeof vals.type === "string" && tyEl.value !== vals.type) {
+          tyEl.value = vals.type;
+          tyEl.dispatchEvent(new Event("change", { bubbles: true }));
+          changed = true;
+        }
+      }
+      // 2) Restore remaining fields
+      keys.forEach((k) => {
+        if (k === "type") return;
+        const v = vals[k];
+        if (v && v.__cb) {
+          const cb = form.querySelector(`input[type="checkbox"][name="${k.replace(/"/g, "")}"]`);
+          if (cb && cb.checked !== Boolean(v.checked)) { cb.checked = Boolean(v.checked); changed = true; }
+        } else if (v && v.__rd) {
+          const rd = form.querySelector(`input[type="radio"][name="${k.replace(/"/g, "")}"][value="${String(v.value).replace(/"/g, "")}"]`);
+          if (rd && !rd.checked) { rd.checked = true; rd.dispatchEvent(new Event("change", { bubbles: true })); changed = true; }
+        } else {
+          const el = form.querySelector(`[name="${k.replace(/"/g, "")}"]`);
+          if (el && el.type !== "password" && el.type !== "file" && el.type !== "hidden" && el.value !== String(v ?? "")) {
+            el.value = String(v ?? "");
+            if (el.tagName === "SELECT") el.dispatchEvent(new Event("change", { bubbles: true }));
+            changed = true;
+          }
+        }
+      });
+    } finally {
+      _restoringDraft = false;
+    }
+    if (!changed) return;
+    const oldBanner = form.querySelector(".draft-restore-banner");
+    if (oldBanner) oldBanner.remove();
+    const banner = document.createElement("div");
+    banner.className = "draft-restore-banner";
+    banner.style.cssText = "grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 11px;border-radius:8px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.42);font-size:12px;margin-bottom:4px";
+    banner.innerHTML = `<span>📝 Restored unsaved draft (${V.esc(_fmtDraftAge(draft.ts))})</span><button type="button" class="link-btn danger" data-discard-draft="1">Discard draft</button>`;
+    form.insertBefore(banner, form.firstChild);
+    banner.querySelector("[data-discard-draft]").onclick = () => {
+      _clearFormDraft(form.id);
+      form.reset();
+      const tyEl = form.querySelector('[name="type"]');
+      if (tyEl) tyEl.dispatchEvent(new Event("change", { bubbles: true }));
+      banner.remove();
+      toast("Unsaved draft discarded.");
+    };
+  }
+
+  document.addEventListener("input", (e) => {
+    const f = e.target && e.target.closest && e.target.closest("#modal-body form");
+    if (f) _saveFormDraft(f);
+  }, true);
+  document.addEventListener("change", (e) => {
+    const f = e.target && e.target.closest && e.target.closest("#modal-body form");
+    if (f) _saveFormDraft(f);
+  }, true);
+  document.addEventListener("submit", (e) => {
+    const f = e.target && e.target.closest && e.target.closest("#modal-body form");
+    if (f && f.id) _lastModalSubmit = { id: f.id, ts: Date.now() };
+  }, true);
+
   function openModal(title, html, wide = false, opts = {}) {
     document.getElementById("modal-title").textContent = title;
     const bodyEl = document.getElementById("modal-body");
@@ -307,10 +442,23 @@
       }
     }
 
+    // Restore any unsaved draft AFTER caller attaches its own change/submit listeners
+    const modalForm = bodyEl.querySelector("form");
+    if (modalForm && !opts.skipDraft) {
+      queueMicrotask(() => {
+        if (document.body.contains(modalForm)) _restoreFormDraft(modalForm, title);
+      });
+    }
+
     document.getElementById("modal-backdrop").classList.remove("hidden");
   }
 
   function closeModal() {
+    const f = document.querySelector("#modal-body form");
+    if (f && f.id && _lastModalSubmit.id === f.id && (Date.now() - _lastModalSubmit.ts) < 15000) {
+      _clearFormDraft(f.id);
+      _lastModalSubmit = { id: "", ts: 0 };
+    }
     document.getElementById("modal-backdrop").classList.add("hidden");
   }
 
@@ -1333,6 +1481,106 @@
         if (state.meta && state.meta.joint_scopes_map && res.scope) state.meta.joint_scopes_map[`${tableName}:${recordId}`] = res.scope;
       }
     } catch {}
+  }
+
+  function parseCreditAlertText(rawText) {
+    const txt = String(rawText || "");
+    const scoreMatches = txt.match(/\b([3-8]\d{2})\b/g) || [];
+    const score = scoreMatches.map(Number).find((n) => n >= 300 && n <= 850) || null;
+    const low = txt.toLowerCase();
+    const bureau = low.includes("transunion") ? "transunion" : low.includes("equifax") ? "equifax" : low.includes("experian") ? "experian" : "experian";
+    const model = low.includes("vantage") ? "VantageScore 3.0" : (low.includes("fico 9") ? "FICO 9" : "FICO 8");
+    const dateM = txt.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+    const dt = dateM ? dateM[1] : todayISO();
+    const deltaM = txt.match(/\(([+-]\d{1,3})\)/);
+    return { score, bureau, model, date: dt, delta: deltaM ? deltaM[1] : "" };
+  }
+
+  function openCreditSyncHelperModal() {
+    const html = `<form id="credit-helper-form" class="form-grid" data-no-draft="1">
+      <div class="form-field full" style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.35);border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.45">
+        <strong>Why no direct live bureau API?</strong> Equifax, Experian, and TransUnion do not offer free personal APIs to individuals due to FCRA permissible-purpose laws, business vetting, and per-pull fees (Plaid's free Trial Plan also excludes Consumer Report / Check). Use the free local helpers below instead!
+      </div>
+      <div class="form-field full">
+        <label>Paste Credit Alert Email / SMS Text (auto-detects Bureau, Score &amp; Model)</label>
+        <textarea name="alert_text" rows="3" placeholder="e.g. Your Experian FICO Score is 742 (+8) as of 2026-12-23"></textarea>
+      </div>
+      <div class="form-field full" style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-ch-parse">⚡ Parse Alert &amp; Save Score</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-ch-remind">🔔 Set Monthly Check Reminder</button>
+      </div>
+      <div class="form-field full">
+        <label>Bulk Import CSV Lines (<code>date,bureau,score,model</code>)</label>
+        <textarea name="csv_lines" rows="3" placeholder="2026-11-01,experian,735,FICO 8&#10;2026-12-01,transunion,741,VantageScore 3.0"></textarea>
+      </div>
+      <div class="form-field full" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center">
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-ch-csv">⇪ Import CSV Lines</button>
+        <span class="muted" style="font-size:11.5px">Free official weekly reports: <a href="https://www.annualcreditreport.com" target="_blank" rel="noopener">AnnualCreditReport.com</a></span>
+      </div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Close</button>
+      </div>
+    </form>`;
+    openModal("★ Credit Monitoring Helper (Dev Beta)", html, false, { skipDraft: true, skipAutoMode: true });
+    document.getElementById("btn-ch-parse").onclick = async () => {
+      const f = document.getElementById("credit-helper-form");
+      const parsed = parseCreditAlertText(f.alert_text.value);
+      if (!parsed.score) { toast("Could not find a valid credit score (300–850) in the pasted text.", true); return; }
+      try {
+        await api("/api/credit", {
+          method: "POST",
+          body: JSON.stringify({
+            date: parsed.date,
+            bureau: parsed.bureau,
+            score: parsed.score,
+            model: parsed.model,
+            source: "Alert Text Parser",
+            notes: parsed.delta ? `Change: ${parsed.delta}` : "",
+          }),
+        });
+        toast(`Saved ${parsed.bureau.toUpperCase()} ${parsed.score} (${parsed.model}) ✓`);
+        f.alert_text.value = "";
+        await renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+    document.getElementById("btn-ch-csv").onclick = async () => {
+      const f = document.getElementById("credit-helper-form");
+      const lines = String(f.csv_lines.value || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      let added = 0;
+      for (const ln of lines) {
+        const parts = ln.split(",").map((s) => s.trim());
+        if (parts.length < 3) continue;
+        const sc = parseInt(parts[2], 10);
+        if (Number.isNaN(sc) || sc < 300 || sc > 850) continue;
+        try {
+          await api("/api/credit", {
+            method: "POST",
+            body: JSON.stringify({
+              date: parts[0] || todayISO(),
+              bureau: (parts[1] || "experian").toLowerCase(),
+              score: sc,
+              model: parts[3] || "FICO 8",
+              source: "CSV Quick Import",
+            }),
+          });
+          added += 1;
+        } catch {}
+      }
+      if (added) { toast(`Imported ${added} credit score snapshot(s) ✓`); f.csv_lines.value = ""; await renderCurrentView(); }
+      else toast("No valid rows found (expected: YYYY-MM-DD,bureau,score,model).", true);
+    };
+    document.getElementById("btn-ch-remind").onclick = async () => {
+      try {
+        const d = new Date();
+        d.setMonth(d.getMonth() + 1);
+        const due = d.toISOString().slice(0, 10);
+        await api("/api/reminders", {
+          method: "POST",
+          body: JSON.stringify({ title: "Check free credit score (Experian / Credit Karma / AnnualCreditReport.com)", due_date: due, category: "Finance", recurrence: "monthly", notes: "Paste the alert into Credit Monitoring Helper to log it." }),
+        });
+        toast("Monthly credit check reminder created 🔔");
+      } catch (err) { toast(err.message, true); }
+    };
   }
 
   /* ---------- Modals for Adding / Editing ---------- */
@@ -8495,6 +8743,20 @@
         } catch (err) { toast(err.message, true); }
       };
     }
+    const devCreditToggle = document.getElementById("btn-dev-credit-helper");
+    if (devCreditToggle) {
+      devCreditToggle.onclick = async () => {
+        const nv = devCreditToggle.dataset.nextVal || "true";
+        try {
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ dev_credit_sync_helper_enabled: nv }) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          rerenderSettingsCached();
+          toast(nv === "true" ? "Credit Monitoring Helper enabled (Dev Beta)!" : "Credit Monitoring Helper hidden.");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const devCreditOpen = document.getElementById("btn-dev-credit-open");
+    if (devCreditOpen) devCreditOpen.onclick = openCreditSyncHelperModal;
     const devTaxFlash = document.getElementById("btn-dev-tax-flash");
     if (devTaxFlash) {
       devTaxFlash.onclick = async () => {

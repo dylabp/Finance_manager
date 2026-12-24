@@ -6278,6 +6278,14 @@ window.PulseViews = (function () {
                 <button type="button" class="btn ${settings.dev_sync_allow_overwrite_manual === "true" ? "btn-danger" : "btn-ghost"} btn-sm" id="btn-dev-sync-overwrite" data-next-val="${settings.dev_sync_allow_overwrite_manual === "true" ? "false" : "true"}">${settings.dev_sync_allow_overwrite_manual === "true" ? "⚠ Sync Overwrite Manual Edits: ON" : "🔒 Protect Manual Edits From Sync: ON"}</button>
               </div>
             </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">★ Credit Monitoring Sync Helper (Dev Beta)</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">Equifax, Experian, and TransUnion do not provide free personal APIs (FCRA + business vetting required; Plaid's free Trial excludes Consumer Report). Enable this free local helper to paste credit alert emails/SMS, bulk-import CSV score lines, and set a monthly reminder.</div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <button type="button" class="btn ${settings.dev_credit_sync_helper_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-credit-helper" data-next-val="${settings.dev_credit_sync_helper_enabled === "true" ? "false" : "true"}">${settings.dev_credit_sync_helper_enabled === "true" ? "★ Credit Helper: ON" : "★ Credit Helper: OFF"}</button>
+                ${settings.dev_credit_sync_helper_enabled === "true" ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-dev-credit-open">⚡ Open Alert Parser &amp; Importer →</button>` : ""}
+              </div>
+            </div>
             ${settings.feature_hub_viewer_enabled !== "false" ? `<div style="background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.38);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;flex-direction:column;gap:8px">` : `<div class="hidden" style="display:none">`}
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
                 <div>
