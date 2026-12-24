@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "6.1.1",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v6.1.1 — Exact Plaid Personal-Use → /trial-plan Guides & Cap Warnings",
+        "highlights": [
+            "Updated Bank Sync setup guides across Desktop Settings, Desktop Help Center, Mobile PWA, and README with Plaid's exact signup flow: sign up (starts in Sandbox by default) → visit https://dashboard.plaid.com/trial-plan to unlock real banks → copy the production secret (not sandbox).",
+            "Added clear warning that Plaid's /item/remove does not reset the 10-Item Trial cap (keep Environment on sandbox when just testing).",
+            "Clarified that Life_Ledger_Server's stateless per-user Plaid relay is ON by default — no host keys needed unless sharing a host key.",
+            "Paired with Life_Ledger_Server v4.1.1 (bundles Mobile PWA v6.1.1).",
+        ],
+    },
+    {
         "version": "6.1.0",
         "date": "2026-12-23",
         "channel": "release",

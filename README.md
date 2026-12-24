@@ -1,9 +1,9 @@
-# LifeLedger (`v6.1.0`)
+# LifeLedger (`v6.1.1`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v6.1.0` (`73` SQLite tables, Schema `v26`)  
-**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v4.1.0`, bundles Mobile PWA `v6.1.0`)
+**Current Version:** `v6.1.1` (`73` SQLite tables, Schema `v26`)  
+**Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v4.1.1`, bundles Mobile PWA `v6.1.1`)
 
 ---
 
@@ -61,13 +61,16 @@ The **Portable ZIP** (`lifeledger-portable.zip`) is the easiest and most reliabl
 
 ## Automatic Bank Sync (Plaid Free Tier — $0/mo, Replaces Deprecated Teller.io)
 
-Teller.io discontinued its developer API / public signups, so LifeLedger now uses **Plaid's Free Trial Plan** (**$0/mo, no credit card, up to 10 live US/Canada banks, no mTLS cert files required**):
+Teller.io discontinued its developer API / public signups, so LifeLedger now uses **Plaid's Free Trial Plan** (**$0/mo, no credit card, up to 10 live US/Canada banks per person — 6 friends = 60 free banks! — no mTLS cert files required**):
 
-1. **Choose how to connect (one-time):**
-   - **Mode B — Easy Setup / Stateless Proxy (easiest for friends):** Sign in under **Settings → Online Account**, open **Settings → Bank Sync (Free • Plaid)**, and click **Use My Sync Server (Easy Mode)**. Your server host enters their free Plaid keys once in the Admin Dashboard.
-   - **Mode A — Strict E2EE / Direct (default, most private):** Create a free account at `https://dashboard.plaid.com/signup`, open **Developers → Keys**, copy **`client_id`** and **`production`** (or `sandbox`) **`secret`**, paste them in **Mode A**, and click **Save Plaid Settings**.
-2. **Click `＋ Add a Bank`:** Sign in inside Plaid's official bank OAuth popup (LifeLedger **never** sees or stores your bank password).
-3. **Click `+ Add Missing`:** Auto-creates checking/savings/credit-card accounts and maps them cleanly. Incremental `/transactions/sync` handles `pending` → `posted`, removed items, and automatic **⇄ Transfer / CC Payment** matching!
+1. **Get your own free keys (starts in Sandbox):**
+   - Sign up at `https://dashboard.plaid.com/signup` *(choosing Personal use drops you into **Sandbox** fake data first — that's normal)*.
+   - While signed in, go directly to **`https://dashboard.plaid.com/trial-plan`** to unlock real banks *(usually automated approval in under a minute for US/Canada)*.
+   - Open **Developers → Keys** and copy your **`client_id`** and **`production`** **`secret`** *(NOT the `sandbox` secret! Warning: `/item/remove` does **not** reset the 10-Item Trial cap — keep Environment on `sandbox` if just testing).*
+2. **Choose how to connect (server per-user relay is ON by default!):**
+   - **Desktop Mode A — Direct (default, most private):** Paste your keys in **Settings → Bank Sync → Mode A** (strictly local, zero server involvement).
+   - **Desktop Mode B / Mobile PWA (`/m/`) — Stateless Relay:** Paste your own keys in **Mobile Settings → Bank Sync** (relayed through server RAM only — never stored or logged, 0 host quota used). Optional: if the admin granted you **`Shared Plaid Key`** permission, Mode B can borrow the host's key instead.
+3. **Click `＋ Add a Bank` → `+ Add Missing`:** Sign in inside Plaid's official OAuth popup (LifeLedger **never** sees or stores your bank password). Incremental `/transactions/sync` handles `pending` → `posted`, removed items, and automatic **⇄ Transfer / CC Payment** matching!
 
 *(Legacy Teller.io remains tucked inside a collapsed **Legacy / Deprecated** section only for old pre-shutdown certificates. Manual CSV / OFX / QFX import always stays 100% free for unlimited banks!)*
 
@@ -147,7 +150,7 @@ Open the **Changelog** tab inside the app for the complete history.
                                 | Optional HTTPS Relay (ciphertext only)
                                 v
 +--------------------------------------------------------------------+
-|  Companion Repo: Life_Ledger_Server (v4.1.0)                       |
+|  Companion Repo: Life_Ledger_Server (v4.1.1)                       |
 |  - Opaque AES-256-GCM blobs, wrapped DEKs, metadata-only Admin     |
 |  - Stateless optional Plaid (per-user/shared), Mail & legacy relays|
 +--------------------------------------------------------------------+
@@ -157,7 +160,7 @@ Open the **Changelog** tab inside the app for the complete history.
 
 - `app.py` — Entry point (`--no-browser`, port binding, graceful shutdown, auto-backup, Plaid/legacy bank sync & notification schedulers).
 - `backend/` — Pure Python stdlib modules (zero pip dependencies):
-  - `db.py` — `APP_VERSION = "6.1.0"`, `73` SQLite tables (WAL mode), `DEFAULT_SETTINGS`, safe additive column migrations, `BACKUP_TABLES` export/restore.
+  - `db.py` — `APP_VERSION = "6.1.1"`, `73` SQLite tables (WAL mode), `DEFAULT_SETTINGS`, safe additive column migrations, `BACKUP_TABLES` export/restore.
   - `server.py` — HTTP routing, JSON API, static serving, strict input validation.
   - `gig_platforms.py` — Multi-platform gig presets (`spark`, `doordash`, `instacart`, `uber_eats`, `uber`, `lyft`, `grubhub`, `amazon_flex`, `shipt`, `stride`), preset packs, and `daily` / `weekly` / `custom_days` scheduling.
   - `plaid_sync.py`, `teller_sync.py` *(legacy)* & `transfer_matcher.py` — Plaid Free Tier per-user keys (10 free live banks/person via Mode A Direct or Mode B Stateless Relay with optional `Shared Plaid Key` permission), cursor-based `/transactions/sync`, and cross-account ±4d transfer/CC-payment matching.
