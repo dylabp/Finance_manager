@@ -16288,6 +16288,58 @@
 
     const refBtn = document.getElementById("btn-sync-refresh");
     if (refBtn) refBtn.onclick = () => loadSyncState({ includeRemote: true, rerender: true }).then(() => toast("Sync status refreshed!"));
+    const scNewBtn = document.getElementById("btn-sync-sc-new-tok");
+    if (scNewBtn) {
+      scNewBtn.onclick = async () => {
+        const lbl = prompt("Label for this iPhone Shortcut token:", "Desktop/iPhone Shortcuts");
+        if (lbl === null) return;
+        const r = await syncRelay("POST", "/sync/v1/shortcuts/tokens", { label: lbl || "iPhone Shortcuts" });
+        if (r && r.ok && r.data && r.data.token) {
+          prompt("Copy your ingest-only Shortcut token now (shown once):", r.data.token);
+          toast("Shortcut token created!");
+        } else {
+          toast((r && r.error) || "Could not create Shortcut token.", true);
+        }
+      };
+    }
+    const scPullBtn = document.getElementById("btn-sync-sc-pull");
+    if (scPullBtn) {
+      scPullBtn.onclick = async () => {
+        const r = await syncRelay("GET", "/sync/v1/shortcuts/inbox");
+        if (!r || !r.ok) { toast((r && r.error) || "Could not load Shortcut inbox.", true); return; }
+        const items = (r.data && r.data.items) || [];
+        if (!items.length) { toast("Shortcut inbox is empty."); return; }
+        const ackIds = [];
+        for (const it of items) {
+          const k = String(it.kind || "generic").toLowerCase();
+          const p = it.payload || {};
+          const dt = String(p.date || (p.timestamp ? String(p.timestamp).slice(0, 10) : "") || new Date().toISOString().slice(0, 10)).slice(0, 10);
+          try {
+            if (k === "transaction") {
+              let amt = Number(String(p.amount ?? 0).replace(/[^0-9.-]/g, "")) || 0;
+              const type = String(p.type || (amt > 0 && p.is_income ? "income" : "expense")).toLowerCase();
+              if (type === "expense" && amt > 0) amt = -Math.abs(amt);
+              await api("/api/transactions", { method: "POST", body: JSON.stringify({ date: dt, merchant: p.merchant || "Apple Pay", amount: amt, type, category: p.category || "Uncategorized", notes: p.notes || "iPhone Shortcut" }) });
+            } else if (k === "reminder") {
+              await api("/api/reminders", { method: "POST", body: JSON.stringify({ title: p.title || "Shortcut Reminder", due_date: p.due_date || dt, priority: p.priority || "medium", notes: p.notes || "" }) });
+            } else if (k === "workout") {
+              await api("/api/wellness/workouts", { method: "POST", body: JSON.stringify({ date: dt, type: p.type || "Workout", duration_min: Number(p.duration_min || 0), distance_mi: Number(p.distance_mi || 0), calories: Number(p.calories || 0), notes: p.notes || "iPhone Shortcut" }) });
+            } else {
+              await api("/api/notes", { method: "POST", body: JSON.stringify({ title: p.title || `iPhone Shortcut (${k} — ${dt})`, content: p.content || JSON.stringify(p, null, 2), category: k === "health" ? "Health" : k === "shift" ? "Shifts" : k === "gig" ? "Gig Work" : "Shortcuts" }) });
+            }
+            ackIds.push(it.id);
+          } catch (err) {
+            console.warn("Shortcut import item failed:", it, err);
+          }
+        }
+        if (ackIds.length) {
+          await syncRelay("POST", "/sync/v1/shortcuts/inbox/ack", { ids: ackIds });
+          toast(`Imported & purged ${ackIds.length}/${items.length} Shortcut item(s)!`);
+        } else {
+          toast("Could not import queued items — check console.", true);
+        }
+      };
+    }
     const openSaTabBtn = document.getElementById("btn-open-server-admin-tab");
     if (openSaTabBtn) {
       openSaTabBtn.onclick = () => {

@@ -4359,6 +4359,21 @@ window.PulseViews = (function () {
           </table></div>` : `<div class="empty-state" style="padding:18px">No encrypted snapshots uploaded yet. Click <strong>⇧ Push Local Snapshot</strong> once unlocked.</div>`}
         </div>` : ""}
 
+        ${signedIn ? `
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">⚡ iPhone Shortcuts &amp; Apple Health Inbox</div>
+              <div class="card-subtitle">Pull queued Apple Health, Apple Pay, Siri Meds, Shift &amp; Gig items from your server and auto-purge them from the server after saving locally. (Manage tokens &amp; copy full setup guides in Mobile PWA → <strong>More → Advanced &amp; More → iPhone Shortcuts</strong>.)</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-sync-sc-pull">⬇ Pull Shortcut Inbox</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-sc-new-tok">＋ New Shortcut Token</button>
+            </div>
+          </div>
+          <div class="muted" style="font-size:11.5px">Endpoint pattern: <code>${esc((cfg.server_url || "https://your-server").replace(/\/+$/, ""))}/sync/v1/ingest/{health|transaction|medication|reminder|note|shift|gig|workout}</code> with header <code>X-Shortcut-Token</code>.</div>
+        </div>` : ""}
+
         ${isStaff ? `
         <div class="card" style="border-color:rgba(59,130,246,0.45)">
           <div class="card-header" style="flex-wrap:wrap;gap:8px">
