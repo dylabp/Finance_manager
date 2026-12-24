@@ -13141,6 +13141,79 @@
       };
     }
 
+    const resetArchBtn = document.getElementById("btn-sync-reset-archive");
+    if (resetArchBtn) {
+      resetArchBtn.onclick = () => {
+        openModal(
+          "Reset Sync Key & Archive Old Data",
+          `<form id="sync-reset-arch-form" class="form-grid">
+            <div class="muted form-field full" style="font-size:12px;line-height:1.45">Your old encrypted revisions, backups, attachments, and keystore will <strong>NOT be destroyed</strong> — the server moves them safely into <code>data/forgotten_vaults/</code>. You'll keep your same account and immediately set a new encryption passphrase &amp; 24-word recovery key.</div>
+            <div class="form-field full"><label>Type <code>RESET KEY</code> to confirm</label><input type="text" name="confirm_text" required autocomplete="off" placeholder="RESET KEY" /></div>
+            <div class="form-field full"><button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">♻ Archive Old Vault &amp; Reset Key</button></div>
+          </form>`,
+          false,
+          { skipAutoMode: true }
+        );
+        document.getElementById("sync-reset-arch-form").onsubmit = async (e) => {
+          e.preventDefault();
+          try {
+            const ct = e.target.confirm_text.value.trim().toUpperCase();
+            if (ct !== "RESET KEY") throw new Error('Type "RESET KEY" exactly to continue.');
+            const res = await syncRelay("POST", "/sync/v1/keystore/reset-archive", { confirm_text: "RESET KEY", reason: "desktop_forgotten_passphrase" });
+            if (!res.ok) throw new Error((res.data && res.data.error) || "Reset failed.");
+            window.PulseSyncCrypto.lock();
+            if (window.PulseDeviceKeyStore && window.PulseDeviceKeyStore.clear) await window.PulseDeviceKeyStore.clear().catch(() => {});
+            state.sync.keystore = null;
+            state.sync.keystoreExists = false;
+            closeModal();
+            toast(`Archived ${res.data.archived_blobs || 0} rev(s) into forgotten_vaults/. Create your new passphrase!`);
+            rerenderSettingsCached();
+          } catch (err) { toast(err.message, true); }
+        };
+      };
+    }
+
+    const delAcctBtn = document.getElementById("btn-sync-delete-account");
+    if (delAcctBtn) {
+      delAcctBtn.onclick = () => {
+        const uname = (state.sync.me && state.sync.me.username) || (state.sync.config && state.sync.config.username) || "";
+        openModal(
+          "Permanently Delete Sync Account",
+          `<form id="sync-del-acct-form" class="form-grid">
+            <div class="muted form-field full" style="font-size:12px;line-height:1.45;color:#fca5a5">Multi-step safety hurdle. Permanently deletes your sync server account, keystore, sessions, encrypted blobs, backups &amp; attachments (verified <strong>0 rows remain</strong>) and signs out this PC. Your local SQLite ledger stays safe unless you reset it separately.</div>
+            <div class="form-field"><label>Account Password</label><input type="password" name="password" required autocomplete="current-password" /></div>
+            <div class="form-field"><label>Confirm Exact Username (${esc(uname)})</label><input type="text" name="confirm_username" required autocomplete="off" placeholder="${esc(uname)}" /></div>
+            <div class="form-field full"><label>Type <code>DELETE MY ACCOUNT</code></label><input type="text" name="confirm_text" required autocomplete="off" placeholder="DELETE MY ACCOUNT" /></div>
+            <label class="checkbox-row full" style="font-size:12px;gap:8px"><input type="checkbox" name="include_archives" checked /> Also permanently delete any <code>forgotten_vaults/</code> archives</label>
+            <div class="form-field full"><button type="submit" class="btn btn-danger btn-sm" style="width:100%;justify-content:center">⚠ Delete Sync Account &amp; Verify Wipe</button></div>
+          </form>`,
+          false,
+          { skipAutoMode: true }
+        );
+        document.getElementById("sync-del-acct-form").onsubmit = async (e) => {
+          e.preventDefault();
+          try {
+            const f = e.target;
+            const res = await syncRelay("POST", "/sync/v1/me/delete", {
+              password: f.password.value,
+              confirm_username: f.confirm_username.value.trim(),
+              confirm_text: f.confirm_text.value.trim(),
+              include_archives: Boolean(f.include_archives && f.include_archives.checked),
+            });
+            if (!res.ok) throw new Error((res.data && res.data.error) || "Account deletion rejected.");
+            window.PulseSyncCrypto.lock();
+            await api("/api/sync/logout-local", { method: "POST", body: JSON.stringify({ clear_server_url: false }) }).catch(() => {});
+            state.sync.me = null;
+            state.sync.keystore = null;
+            state.sync.keystoreExists = false;
+            closeModal();
+            toast(`Sync account "${res.data.deleted_username}" wiped — 0 rows remaining.`);
+            rerenderSettingsCached();
+          } catch (err) { toast(err.message, true); }
+        };
+      };
+    }
+
     const autoChk = document.getElementById("chk-sync-auto");
     if (autoChk) {
       autoChk.onchange = async () => {

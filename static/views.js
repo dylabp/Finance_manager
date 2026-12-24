@@ -3353,6 +3353,7 @@ window.PulseViews = (function () {
               </form>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-open-recover">🛟 Forgot Passphrase? Use Recovery Key</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-reset-archive" style="color:var(--amber)">♻ Forgot Both? Archive &amp; Reset Key</button>
               </div>
             ` : `
               <div class="list-row"><span class="secondary">Key Status</span><strong class="pos">Unlocked in RAM (AES-256-GCM)</strong></div>
@@ -3363,6 +3364,8 @@ window.PulseViews = (function () {
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-change-pass">Change Passphrase</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-regen-recovery">🛟 New Recovery Key</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-open-recover">Use Recovery Key</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-reset-archive" style="color:var(--amber)">♻ Reset Key (Archive Old)</button>
+                <button type="button" class="btn btn-danger btn-sm" id="btn-sync-delete-account">⚠ Delete Sync Account</button>
               </div>
             `}
           </div>

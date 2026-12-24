@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "4.11.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.11.0 — Archive-and-Reset Forgotten Passkey & Verified Account Deletion",
+        "highlights": [
+            "Added Forgot Both Passphrase & Recovery Key flow on Mobile Unlock screen, Mobile Account & Security, Mobile Advanced Preferences, and Desktop Settings → Sync: moves existing encrypted revisions, backups, attachments, and old keystore safely into data/forgotten_vaults/ on the sync server (zero data destroyed!) so you can immediately create a new encryption key on the same account.",
+            "Added multi-hurdle Permanent Account Deletion on both Mobile and Desktop (requires account password, exact username, typed 'DELETE MY ACCOUNT', acknowledgement checkbox, and optional forgotten_vaults/ purge) with server-verified 0-row wipe receipt + local-only phone wipe option ('WIPE LOCAL').",
+            "Paired with Life_Ledger_Server v2.11.0 (adds archived_vaults tracking, forgotten_vaults/ archive storage, Database tab Forgotten Vaults viewer & multi-hurdle admin Delete User with verified 0-row wipe).",
+        ],
+    },
+    {
         "version": "4.10.2",
         "date": "2026-12-23",
         "channel": "release",
