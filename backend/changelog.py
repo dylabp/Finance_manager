@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "6.5.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v6.5.0 — Mobile Disc Golf Live Round Mode & Optional Dev GPS",
+        "highlights": [
+            "Added full-focus UDisc-style Live Disc Golf Round Mode (Mobile only): pick any preset course (or custom), add playing partners or guests, navigate holes with color-coded pills, tap big thumb-friendly +/- & OB controls, view live stats + leaderboard + hole-by-hole circle/square grid scorecard, auto-save progress to localStorage, and finish straight into disc_golf_rounds & disc_golf_scores.",
+            "Added Resume Live Round banner on Today & Disc Golf tabs so switching apps or locking your screen never loses a stroke.",
+            "Added optional Developer Mode GPS Distance tracker (dev_dg_gps_enabled, default OFF): live distance in ft/m, compass bearing arrow, accuracy, tee-to-disc throw distance, 1-tap Save Basket GPS per hole (works offline), and hole,lat,lng CSV pin import. (UDisc has no public API for course GPS coordinates.)",
+            "Paired with Life_Ledger_Server v4.5.0 (bundles Mobile PWA v6.5.0).",
+        ],
+    },
+    {
         "version": "6.4.0",
         "date": "2026-12-23",
         "channel": "release",
