@@ -14436,7 +14436,8 @@
             toast(res.errors[0].error || "Plaid sync error.", true);
           } else {
             const bl = res.balance_locked_skipped ? ` • ${res.balance_locked_skipped} locked balance(s) preserved` : "";
-            toast(`Plaid synced: +${res.imported || 0} new, ${res.updated || 0} updated, ${res.matched_transfers || 0} transfer(s)${bl}.`);
+            const bu = res.balances_updated ? `, ${res.balances_updated} live balance(s)` : "";
+            toast(`Plaid synced: +${res.imported || 0} new, ${res.updated || 0} updated${bu}, ${res.matched_transfers || 0} transfer(s)${bl}.`);
           }
           if (res.sync_needed) await maybePushTellerSyncChanges();
           renderCurrentView();
@@ -19808,7 +19809,8 @@
         else {
           const prot = Number(res.skipped_protected || 0);
           const bl = Number(res.balance_locked_skipped || 0);
-          const extra = [prot ? `${prot} protected skipped` : "", bl ? `${bl} locked balance(s) preserved` : ""].filter(Boolean).join(", ");
+          const bu = Number(res.balances_updated || 0);
+          const extra = [bu ? `${bu} live balance(s) updated` : "", prot ? `${prot} protected skipped` : "", bl ? `${bl} locked balance(s) preserved` : ""].filter(Boolean).join(", ");
           toast(`Plaid synced: +${res.imported || 0} new, ${res.updated || 0} updated, ${res.removed || 0} removed, ${res.matched_transfers || 0} transfer(s)${extra ? ` • ${extra}` : ""}.`);
         }
         await loadTellerState({ rerender: true });

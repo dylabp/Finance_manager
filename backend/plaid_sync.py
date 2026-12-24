@@ -540,6 +540,7 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
     cfg = get_plaid_config()
     client = PlaidClient(cfg)
     imported = updated = removed_cnt = skipped_protected = matched = 0
+    balances_updated = 0
     balance_locked_skipped = 0
     bal_locked_seen: set[int] = set()
     errors: list[dict[str, Any]] = []
@@ -618,6 +619,41 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
                     has_more = bool(res.get("has_more"))
                 c.execute("UPDATE plaid_enrollments SET sync_cursor = ?, status = 'active', last_error = '' WHERE id = ?", (cursor, eid))
                 c.execute("UPDATE plaid_accounts SET last_synced_at = datetime('now') WHERE enrollment_id = ? AND sync_enabled = 1", (eid,))
+                # Pull LIVE account balances from Plaid (/accounts/balance/get -> fallback /accounts/get)
+                if cfg.get("sync_balances", True):
+                    try:
+                        try:
+                            b_res = client.post("/accounts/balance/get", {}, access_token=tok)
+                        except PlaidError:
+                            b_res = client.post("/accounts/get", {}, access_token=tok)
+                        for p_acc in (b_res.get("accounts") or []):
+                            paid = str(p_acc.get("account_id") or "")
+                            ma = mapped.get(paid)
+                            if not ma:
+                                continue
+                            cur_bal = (p_acc.get("balances") or {}).get("current")
+                            if cur_bal is None:
+                                continue
+                            try:
+                                bal_val = round(float(cur_bal), 2)
+                            except (TypeError, ValueError):
+                                continue
+                            local_id = int(ma["local_account_id"])
+                            arow = c.execute(
+                                "SELECT balance, COALESCE(balance_locked, 0) AS balance_locked FROM accounts WHERE id = ?",
+                                (local_id,),
+                            ).fetchone()
+                            if not arow:
+                                continue
+                            if not allow_overwrite and (int(arow["balance_locked"] or 0) == 1 or get_lock_info(c, "accounts", local_id)):
+                                bal_locked_seen.add(local_id)
+                                continue
+                            if abs(float(arow["balance"] or 0.0) - bal_val) >= 0.005:
+                                c.execute("UPDATE accounts SET balance = ? WHERE id = ?", (bal_val, local_id))
+                                balances_updated += 1
+                    except PlaidError:
+                        # Non-fatal: transactions already synced cleanly
+                        pass
                 c.commit()
             except PlaidError as pe:
                 new_st = "needs_relink" if pe.needs_relink else "error"
@@ -633,13 +669,15 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
             "imported": imported,
             "updated": updated,
             "removed": removed_cnt,
+            "balances_updated": balances_updated,
             "skipped_protected": skipped_protected,
             "balance_locked_skipped": balance_locked_skipped,
             "matched_transfers": matched,
             "errors": len(errors),
         }
-        _record_sync_meta("error" if errors and not (imported or updated) else "ok", errors[0]["error"] if errors else "", summary, dirty_push=bool(imported or updated or removed_cnt))
-        return {"ok": True, **summary, "sync_needed": bool(imported or updated or removed_cnt), "errors": errors}
+        changed = bool(imported or updated or removed_cnt or balances_updated)
+        _record_sync_meta("error" if errors and not changed else "ok", errors[0]["error"] if errors else "", summary, dirty_push=changed)
+        return {"ok": True, **summary, "sync_needed": changed, "errors": errors}
     finally:
         if own:
             c.close()
