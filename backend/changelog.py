@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "6.17.0",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Release v6.17.0 — Universal '+' All-Fields Modal Tab, Type-First Vault & Full-Screen Notes Editor",
+        "highlights": [
+            "Added a universal '+' (All Fields) tab right next to Basic / Advanced in openModal() that dispatches ll-modal-mode and keeps every field open regardless of account, transaction, or vault item type.",
+            "Reordered Safe & Vault item modals on BOTH Desktop and Mobile to start with Type/Category first and dynamically show only relevant fields per type (warranty, document, id_policy, secure_note, recovery) unless '+' All Fields is selected.",
+            "Wired openAccountModal() and openTransactionModal() to respond live to Basic / Advanced / '+' tab switches while keeping type-first smart filtering by default.",
+            "Added a true full-screen, distraction-free Notes Editor on Desktop (Full Screen toggle + flex writing canvas + live word count) and Mobile (100dvh edge-to-edge Apple-Notes-style editor with sticky header, huge bold Title, full-height textarea, Pin/Delete footer & live word count).",
+            "Fixed Mobile modal-open selector (#m-modal-host .m-sheet) for both the full-screen Notes editor and first-visit wizard auto-prompt guard.",
+            "Paired with Life_Ledger_Server v4.17.0 (bundles Mobile PWA v6.17.0).",
+        ],
+    },
+    {
         "version": "6.16.0",
         "date": "2026-12-24",
         "channel": "release",

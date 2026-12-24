@@ -411,28 +411,34 @@
             }
           });
         }
-        if (advFields.length > 0) {
-          let mode = state.mode === "basic" ? "basic" : "advanced";
+        if (advFields.length > 0 || form.querySelector("[data-tx-field], [data-acc-field], [data-vault-field]")) {
+          let mode = form.dataset.defaultModalMode || (state.mode === "basic" ? "basic" : "advanced");
           const bar = document.createElement("div");
           bar.className = "modal-mode-bar";
           bar.innerHTML = `
             <div class="subtabs">
               <button type="button" class="subtab-btn" data-modal-mode="basic">Basic</button>
               <button type="button" class="subtab-btn" data-modal-mode="advanced">Advanced</button>
+              <button type="button" class="subtab-btn" data-modal-mode="all" title="Keep every field open regardless of type">+</button>
             </div>
             <span class="modal-mode-hint"></span>
           `;
           form.parentNode.insertBefore(bar, form);
           const applyMode = (m) => {
             mode = m;
+            form.dataset.modalMode = m;
             form.classList.toggle("modal-mode-basic", m === "basic");
+            form.classList.toggle("modal-mode-all", m === "all");
             bar.querySelectorAll("[data-modal-mode]").forEach((btn) => {
               btn.classList.toggle("active", btn.dataset.modalMode === m);
             });
             bar.querySelector(".modal-mode-hint").textContent =
-              m === "basic"
-                ? `${advFields.length} extra field${advFields.length === 1 ? "" : "s"} hidden`
-                : "Showing all fields";
+              m === "all"
+                ? "All fields open (ignoring type)"
+                : m === "basic"
+                  ? "Type-smart basic fields"
+                  : "Type-smart advanced fields";
+            form.dispatchEvent(new CustomEvent("ll-modal-mode", { detail: { mode: m } }));
           };
           bar.querySelectorAll("[data-modal-mode]").forEach((btn) => {
             btn.onclick = () => applyMode(btn.dataset.modalMode);
@@ -1695,18 +1701,22 @@
       if (wrap) wrap.classList.toggle("hidden", !show);
     };
     const applyTxFieldVis = () => {
+      const mMode = formEl.dataset.modalMode || (isAdvMode ? "advanced" : "basic");
+      const showAll = devAll || mMode === "all";
+      const advOn = mMode === "advanced" || showAll;
       const ty = typeSel.value;
       const isTr = ty === "transfer";
       if (accLbl) {
         accLbl.textContent = isTr ? "From Account" : (ty === "income" || ty === "deposit" ? "Deposit To" : (ty === "payment" ? "Payment Account" : (ty === "investment" ? "Investment / Source Account" : "Account")));
       }
-      setTxVis("to_account_id", isTr || devAll);
-      setTxVis("category", !isTr || devAll);
-      setTxVis("status", devAll || isAdvMode || Boolean(existing && tx.status && tx.status !== "cleared"));
-      setTxVis("notes", devAll || isAdvMode || Boolean(existing && tx.notes));
-      setTxVis("is_tax_deductible", devAll || ((isAdvMode || Boolean(existing && tx.is_tax_deductible)) && ["expense", "refund"].includes(ty)));
+      setTxVis("to_account_id", isTr || showAll);
+      setTxVis("category", !isTr || showAll);
+      setTxVis("status", advOn || Boolean(existing && tx.status && tx.status !== "cleared"));
+      setTxVis("notes", advOn || Boolean(existing && tx.notes));
+      setTxVis("is_tax_deductible", showAll || ((advOn || Boolean(existing && tx.is_tax_deductible)) && ["expense", "refund"].includes(ty)));
     };
     typeSel.addEventListener("change", applyTxFieldVis);
+    formEl.addEventListener("ll-modal-mode", applyTxFieldVis);
     applyTxFieldVis();
     formEl.onsubmit = async (e) => {
       e.preventDefault();
@@ -1818,6 +1828,9 @@
       if (wrap) wrap.classList.toggle("hidden", !show);
     };
     const applyAccFieldVis = () => {
+      const mMode = formEl.dataset.modalMode || (isAdvMode ? "advanced" : "basic");
+      const showAll = devAll || mMode === "all";
+      const advOn = mMode === "advanced" || showAll;
       const ty = typeSel.value;
       const isDebt = ["credit_card", "pay_in_4", "student_loan", "car_loan", "loan"].includes(ty);
       const isInv = ["roth_ira", "traditional_ira", "brokerage", "401k", "crypto"].includes(ty);
@@ -1830,18 +1843,19 @@
       document.getElementById("acc-mod-inst-lbl").textContent = isP4 ? "Provider (Klarna, Afterpay, Affirm…)" : (isLoan ? "Lender / Institution" : (isInv ? "Broker / Platform" : "Institution / Bank"));
       document.getElementById("acc-mod-orig-lbl").textContent = isP4 ? "Total Purchase Amount ($)" : "Original Loan Amount ($)";
       document.getElementById("acc-mod-pmt-lbl").textContent = isP4 ? "Installment Payment ($)" : (isCC ? "Minimum / Monthly Payment ($)" : "Monthly Payment ($)");
-      setAccVis("institution", devAll || !isCash);
-      setAccVis("credit_limit", devAll || isCC);
-      setAccVis("original_amount", devAll || isP4 || (isLoan && isAdvMode));
-      setAccVis("apr", devAll || ((isCC || isLoan) && isAdvMode));
-      setAccVis("monthly_payment", devAll || isP4 || isLoan || (isCC && isAdvMode));
-      setAccVis("due_day", devAll || isCC || isLoan);
-      setAccVis("next_due_date", devAll || isP4);
-      setAccVis("installments", devAll || isP4);
-      setAccVis("target_amount", devAll || isSav);
-      setAccVis("notes", devAll || isAdvMode || isCash || Boolean(existing && a.notes));
+      setAccVis("institution", showAll || !isCash);
+      setAccVis("credit_limit", showAll || isCC);
+      setAccVis("original_amount", showAll || isP4 || (isLoan && advOn));
+      setAccVis("apr", showAll || ((isCC || isLoan) && advOn));
+      setAccVis("monthly_payment", showAll || isP4 || isLoan || (isCC && advOn));
+      setAccVis("due_day", showAll || isCC || isLoan);
+      setAccVis("next_due_date", showAll || isP4);
+      setAccVis("installments", showAll || isP4);
+      setAccVis("target_amount", showAll || isSav);
+      setAccVis("notes", advOn || isCash || Boolean(existing && a.notes));
     };
     typeSel.addEventListener("change", applyAccFieldVis);
+    formEl.addEventListener("ll-modal-mode", applyAccFieldVis);
     applyAccFieldVis();
     const balInp = formEl.querySelector('input[name="balance"]');
     const lockChk = document.getElementById("acc-mod-bal-lock");
@@ -2483,6 +2497,25 @@
         } catch (err) {
           toast(err.message, true);
         }
+      };
+    }
+    const fsBtn = document.getElementById("btn-note-fullscreen");
+    if (fsBtn) {
+      fsBtn.onclick = () => {
+        state.noteFullScreen = !state.noteFullScreen;
+        const card = document.getElementById("note-editor-card");
+        if (card) card.classList.toggle("is-fullscreen", state.noteFullScreen);
+        fsBtn.textContent = state.noteFullScreen ? "✕ Exit Full Screen" : "⛶ Full Screen";
+        const ta = document.getElementById("note-content-ta");
+        if (ta && state.noteFullScreen) setTimeout(() => ta.focus(), 40);
+      };
+    }
+    const noteTa = document.getElementById("note-content-ta");
+    const wcEl = document.getElementById("note-word-count");
+    if (noteTa && wcEl) {
+      noteTa.oninput = () => {
+        const cnt = (noteTa.value.trim().match(/\S+/g) || []).length;
+        wcEl.textContent = `${cnt} word${cnt === 1 ? "" : "s"}`;
       };
     }
     const af = document.getElementById("notes-account-filter");
@@ -10281,12 +10314,8 @@
     const html = `
       <form id="vault-item-form" class="form-grid">
         <div class="form-field">
-          <label>Title / Item Name *</label>
-          <input name="title" value="${esc(d.title || "")}" placeholder="e.g. MacBook Pro Warranty, Passport Scan" required />
-        </div>
-        <div class="form-field">
-          <label>Category</label>
-          <select name="item_kind">
+          <label>Type / Category *</label>
+          <select name="item_kind" id="vault-kind-sel">
             <option value="warranty" ${curKind === "warranty" ? "selected" : ""}>🧾 Warranty / Receipt</option>
             <option value="document" ${curKind === "document" ? "selected" : ""}>📄 Document / PDF</option>
             <option value="id_policy" ${curKind === "id_policy" ? "selected" : ""}>🪪 ID / Insurance Policy</option>
@@ -10295,14 +10324,18 @@
           </select>
         </div>
         <div class="form-field">
+          <label>Title / Item Name *</label>
+          <input name="title" value="${esc(d.title || "")}" placeholder="e.g. MacBook Pro Warranty, Passport Scan" required />
+        </div>
+        <div class="form-field" data-vault-field="purchase_date">
+          <label id="vault-pdate-lbl">Purchase / Issue Date</label>
+          <input type="date" name="purchase_date" value="${esc(d.purchase_date || "")}" />
+        </div>
+        <div class="form-field" data-vault-field="expiry_date">
           <label>Expiration / Renewal Date</label>
           <input type="date" name="expiry_date" value="${esc(d.expiry_date || "")}" />
         </div>
-        <div class="form-field">
-          <label>Purchase / Issue Date</label>
-          <input type="date" name="purchase_date" value="${esc(d.purchase_date || "")}" />
-        </div>
-        <div class="form-field full">
+        <div class="form-field full" data-vault-field="attachment">
           <label>Encrypted Attachment (PDF, PNG, JPG, TXT — max 15 MB)</label>
           <div id="vault-file-drop" style="border:2px dashed var(--border);border-radius:10px;padding:14px;text-align:center;cursor:pointer;background:var(--surface-2)">
             <div id="vault-file-label" style="font-size:12.5px;font-weight:600">
@@ -10313,34 +10346,30 @@
           ${existing && existing.has_file ? `<label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11.5px;font-weight:600"><input type="checkbox" id="vault-remove-file" /> Remove existing attachment</label>` : ""}
         </div>
 
-        <div class="form-field full adv-only">
-          <div class="grid g-3">
-            <div class="form-field">
-              <label>Merchant / Provider</label>
-              <input name="merchant" value="${esc(d.merchant || "")}" placeholder="Best Buy, State Farm..." />
-            </div>
-            <div class="form-field">
-              <label>Purchase Value ($)</label>
-              <input type="number" step="0.01" name="price" value="${esc(d.price || "")}" placeholder="0.00" />
-            </div>
-            <div class="form-field">
-              <label>Serial # / Model</label>
-              <input name="serial" value="${esc(d.serial || "")}" placeholder="Optional" />
-            </div>
-          </div>
+        <div class="form-field" data-vault-field="merchant">
+          <label id="vault-merch-lbl">Merchant / Provider</label>
+          <input name="merchant" value="${esc(d.merchant || "")}" placeholder="Best Buy, State Farm..." />
         </div>
-        <div class="form-field adv-only">
+        <div class="form-field" data-vault-field="price">
+          <label>Purchase Value ($)</label>
+          <input type="number" step="0.01" name="price" value="${esc(d.price || "")}" placeholder="0.00" />
+        </div>
+        <div class="form-field" data-vault-field="serial">
+          <label>Serial # / Model</label>
+          <input name="serial" value="${esc(d.serial || "")}" placeholder="Optional" />
+        </div>
+        <div class="form-field" data-vault-field="policy_num">
           <label>Policy / Order #</label>
           <input name="policy_num" value="${esc(d.policy_num || "")}" placeholder="Optional" />
         </div>
-        <div class="form-field adv-only">
+        <div class="form-field adv-only" data-vault-field="tags">
           <label>Tags (comma-separated)</label>
           <input name="tags" value="${esc(d.tags || "")}" placeholder="home, auto, electronics" />
         </div>
 
         <div class="form-field full">
-          <label>Encrypted Notes / Recovery Codes</label>
-          <textarea name="notes" rows="4" class="pw-mono" style="font-size:12px" placeholder="Stored completely encrypted in SQLite...">${esc(d.notes || "")}</textarea>
+          <label id="vault-notes-lbl">Encrypted Notes / Recovery Codes</label>
+          <textarea name="notes" rows="5" class="pw-mono" style="font-size:12.5px" placeholder="Stored completely encrypted in SQLite...">${esc(d.notes || "")}</textarea>
         </div>
 
         <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
@@ -10352,6 +10381,32 @@
 
     openModal(existing ? "Edit Encrypted Safe Item" : "Add to Safe & Vault", html, true, { modes: true, defaultMode: "basic" });
     document.getElementById("vault-modal-cancel").onclick = closeModal;
+    const vForm = document.getElementById("vault-item-form");
+    const vKindSel = document.getElementById("vault-kind-sel");
+    const setVVis = (k, show) => { const el = vForm.querySelector(`[data-vault-field="${k}"]`); if (el) el.classList.toggle("hidden", !show); };
+    const applyVaultFieldVis = () => {
+      const mMode = vForm.dataset.modalMode || "basic";
+      const allOpen = mMode === "all";
+      const advOn = mMode === "advanced" || allOpen;
+      const kd = vKindSel.value;
+      const mLbl = document.getElementById("vault-merch-lbl");
+      const nLbl = document.getElementById("vault-notes-lbl");
+      const pLbl = document.getElementById("vault-pdate-lbl");
+      if (mLbl) mLbl.textContent = kd === "recovery" ? "Service / Account" : kd === "id_policy" ? "Issuer / Insurer" : "Merchant / Provider";
+      if (nLbl) nLbl.textContent = kd === "recovery" ? "Recovery Codes / Backup Keys" : kd === "secure_note" ? "Encrypted Note" : "Encrypted Notes";
+      if (pLbl) pLbl.textContent = kd === "warranty" ? "Purchase Date" : "Issue Date";
+      setVVis("purchase_date", allOpen || ["warranty", "document", "id_policy"].includes(kd));
+      setVVis("expiry_date", allOpen || ["warranty", "document", "id_policy"].includes(kd));
+      setVVis("attachment", allOpen || ["warranty", "document", "id_policy", "recovery"].includes(kd));
+      setVVis("merchant", allOpen || (advOn ? kd !== "secure_note" : ["warranty", "id_policy", "recovery"].includes(kd)));
+      setVVis("price", allOpen || (kd === "warranty" && advOn));
+      setVVis("serial", allOpen || (kd === "warranty" && advOn));
+      setVVis("policy_num", allOpen || kd === "id_policy" || (kd === "warranty" && advOn));
+      setVVis("tags", allOpen || advOn);
+    };
+    vKindSel.addEventListener("change", applyVaultFieldVis);
+    vForm.addEventListener("ll-modal-mode", applyVaultFieldVis);
+    applyVaultFieldVis();
 
     const dz = document.getElementById("vault-file-drop");
     const fi = document.getElementById("vault-file-input");

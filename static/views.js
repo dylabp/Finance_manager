@@ -6684,8 +6684,8 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "6.16.0",
-                  serverVersion: "4.16.0",
+                  appVersion: diag.app_version || "6.17.0",
+                  serverVersion: "4.17.0",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
                   search: (state && state.aboutSearch) || "",
@@ -6778,7 +6778,7 @@ window.PulseViews = (function () {
         </div>
 
         <!-- Note Editor Column -->
-        <div class="card">
+        <div class="card note-editor-card ${state.noteFullScreen ? "is-fullscreen" : ""}" id="note-editor-card">
           ${
             activeNote
               ? `<form id="note-editor-form">
@@ -6786,6 +6786,7 @@ window.PulseViews = (function () {
                   <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px">
                     <input name="title" value="${esc(activeNote.title)}" style="flex:1;font-size:17px;font-weight:700;padding:8px 12px" placeholder="Note title" required />
                     <label class="checkbox-row" style="white-space:nowrap"><input type="checkbox" name="is_pinned" ${activeNote.is_pinned ? "checked" : ""} /> Pin</label>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-note-fullscreen" title="Toggle full-screen writing mode">${state.noteFullScreen ? "✕ Exit Full Screen" : "⛶ Full Screen"}</button>
                   </div>
                   <div class="grid g-3 mb-12">
                     <div class="form-field">
@@ -6807,11 +6808,11 @@ window.PulseViews = (function () {
                       <input name="tags" value="${esc(activeNote.tags || "")}" placeholder="taxes, spark, reminder" />
                     </div>
                   </div>
-                  <div class="form-field">
-                    <textarea name="content" rows="13" style="width:100%;resize:vertical;line-height:1.55;font-size:13.5px;padding:12px" placeholder="Write anything... checklists, reminders, passwords-free notes, account call logs...">${esc(activeNote.content || "")}</textarea>
+                  <div class="form-field note-content-wrap">
+                    <textarea name="content" id="note-content-ta" rows="13" style="width:100%;resize:vertical;line-height:1.55;font-size:13.5px;padding:12px" placeholder="Write anything... checklists, reminders, passwords-free notes, account call logs...">${esc(activeNote.content || "")}</textarea>
                   </div>
                   <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle)">
-                    <span class="muted" style="font-size:11.5px">Updated ${esc((activeNote.updated_at || "").slice(0, 16))}</span>
+                    <span class="muted" style="font-size:11.5px">Updated ${esc((activeNote.updated_at || "").slice(0, 16))} • <span id="note-word-count">${(String(activeNote.content || "").trim().match(/\S+/g) || []).length} words</span></span>
                     <div style="display:flex;gap:8px">
                       <button type="button" class="btn btn-danger btn-sm" data-del-note="${activeNote.id}">Delete</button>
                       <button type="submit" class="btn btn-primary btn-sm">Save Note</button>

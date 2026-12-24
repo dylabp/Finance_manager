@@ -5784,3 +5784,55 @@ html[data-polarity="dark"] { color-scheme: dark; }
 .fw-hub-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
 .fw-hub-card { background: var(--surface-2); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .fw-hub-dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; flex-shrink: 0; border: 1px solid var(--border); }
+
+/* =========================================================================
+ * LifeLedger v6.17.0 — Universal "+" All-Fields Modal Tab & Full-Screen Notes
+ * ========================================================================= */
+form.modal-mode-all .adv-only,
+form.modal-mode-all [data-tx-field],
+form.modal-mode-all [data-acc-field],
+form.modal-mode-all [data-vault-field] {
+  display: flex !important;
+}
+.subtab-btn[data-modal-mode="all"] {
+  font-weight: 800;
+  min-width: 30px;
+  padding-left: 9px;
+  padding-right: 9px;
+}
+.note-editor-card.is-fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 950 !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+  padding: 22px 28px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  background: var(--surface, #161b22) !important;
+  max-width: none !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  overflow: hidden !important;
+}
+.note-editor-card.is-fullscreen #note-editor-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.note-editor-card.is-fullscreen .note-content-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.note-editor-card.is-fullscreen textarea[name="content"] {
+  flex: 1 !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  resize: none !important;
+  font-size: 15.5px !important;
+  line-height: 1.65 !important;
+  padding: 16px 18px !important;
+}
