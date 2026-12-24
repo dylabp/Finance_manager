@@ -3333,19 +3333,22 @@ class PulseHandler(BaseHTTPRequestHandler):
                     salt = (body.get("kdf_salt") or "").strip()
                     v_iv = (body.get("verifier_iv") or "").strip()
                     v_ct = (body.get("verifier_ct") or "").strip()
-                    iters = int(body.get("kdf_iterations") or 210000)
+                    iters = int(body.get("kdf_iterations") if body.get("kdf_iterations") is not None else 210000)
                     kind = (body.get("secret_kind") or "passphrase").strip().lower()
-                    if kind not in ("pin", "passphrase"):
+                    if kind not in ("pin", "passphrase", "account_dek"):
                         kind = "passphrase"
+                    kdf_alg = "ACCOUNT-DEK-AES-GCM" if kind == "account_dek" else "PBKDF2-SHA256"
+                    if kind == "account_dek":
+                        iters = 0
                     lock_mins = max(0, min(240, _to_int(body.get("auto_lock_mins"), 15) or 0))
                     hint = (body.get("hint") or "").strip()[:160]
-                    if not salt or not v_iv or not v_ct or iters < 50000:
+                    if not salt or not v_iv or not v_ct or (kind != "account_dek" and iters < 50000):
                         self._send_error("Invalid encryption parameters.", 400)
                         return
                     conn.execute(
                         """INSERT INTO vault_config (id, kdf_alg, kdf_iterations, kdf_salt, verifier_iv, verifier_ct, secret_kind, auto_lock_mins, hint)
-                           VALUES (1, 'PBKDF2-SHA256', ?, ?, ?, ?, ?, ?, ?)""",
-                        (iters, salt, v_iv, v_ct, kind, lock_mins, hint),
+                           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (kdf_alg, iters, salt, v_iv, v_ct, kind, lock_mins, hint),
                     )
                     conn.commit()
                     cfg = dict(conn.execute("SELECT * FROM vault_config WHERE id=1").fetchone())
@@ -3391,20 +3394,23 @@ class PulseHandler(BaseHTTPRequestHandler):
                     salt = (cfg_in.get("kdf_salt") or "").strip()
                     v_iv = (cfg_in.get("verifier_iv") or "").strip()
                     v_ct = (cfg_in.get("verifier_ct") or "").strip()
-                    iters = int(cfg_in.get("kdf_iterations") or 210000)
+                    iters = int(cfg_in.get("kdf_iterations") if cfg_in.get("kdf_iterations") is not None else 210000)
                     kind = (cfg_in.get("secret_kind") or "passphrase").strip().lower()
-                    if kind not in ("pin", "passphrase"):
+                    if kind not in ("pin", "passphrase", "account_dek"):
                         kind = "passphrase"
+                    kdf_alg = "ACCOUNT-DEK-AES-GCM" if kind == "account_dek" else "PBKDF2-SHA256"
+                    if kind == "account_dek":
+                        iters = 0
                     hint = (cfg_in.get("hint") or "").strip()[:160]
-                    if not salt or not v_iv or not v_ct or iters < 50000:
+                    if not salt or not v_iv or not v_ct or (kind != "account_dek" and iters < 50000):
                         self._send_error("Invalid new vault config.", 400)
                         return
                     items_in = body.get("items") or []
                     files_in = body.get("files") or []
                     conn.execute(
-                        """UPDATE vault_config SET kdf_iterations=?, kdf_salt=?, verifier_iv=?, verifier_ct=?,
+                        """UPDATE vault_config SET kdf_alg=?, kdf_iterations=?, kdf_salt=?, verifier_iv=?, verifier_ct=?,
                            secret_kind=?, hint=?, updated_at=datetime('now') WHERE id=1""",
-                        (iters, salt, v_iv, v_ct, kind, hint),
+                        (kdf_alg, iters, salt, v_iv, v_ct, kind, hint),
                     )
                     for it in items_in:
                         conn.execute(

@@ -4044,12 +4044,12 @@ window.PulseViews = (function () {
               ` : `
                 <form id="sync-setup-key-form" class="form-grid">
                   <div class="form-field full">
-                    <label>Create Sync Encryption Passphrase (min 10 chars)</label>
-                    <input type="password" name="passphrase" required minlength="10" autocomplete="new-password" placeholder="Strong passphrase (never sent to server)" />
+                    <label>Create Sync Encryption Passphrase (10+ recommended, or 4+ char PIN)</label>
+                    <input type="password" name="passphrase" required minlength="4" autocomplete="new-password" placeholder="10+ char passphrase recommended (4+ PIN allowed w/ warning)" />
                   </div>
                   <div class="form-field full">
-                    <label>Confirm Passphrase</label>
-                    <input type="password" name="confirm" required minlength="10" autocomplete="new-password" placeholder="Repeat passphrase" />
+                    <label>Confirm Passphrase / PIN</label>
+                    <input type="password" name="confirm" required minlength="4" autocomplete="new-password" placeholder="Repeat passphrase / PIN" />
                   </div>
                   <div class="form-field full">
                     <button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">🔐 Create Encryption Key &amp; 32-Char Recovery Key</button>
@@ -10728,24 +10728,31 @@ window.PulseViews = (function () {
     }
 
     if (!initialized) {
+      const hasAcctKey = typeof window !== "undefined" && window.PulseSyncCrypto && window.PulseSyncCrypto.getRuntimeKey && Boolean(window.PulseSyncCrypto.getRuntimeKey());
       return `
         <div class="vault-lock-card">
           <div class="vault-lock-icon">🔐</div>
           <h2 style="font-size:21px;font-weight:800;margin-bottom:6px">Set Up Your Encrypted Vault</h2>
-          <p class="muted" style="font-size:12.5px;margin-bottom:18px;line-height:1.5">
-            One master lock protects both <strong>Safe &amp; Vault</strong> (PDFs, warranties, IDs, secure notes) and <strong>Passwords</strong>.
+          <p class="muted" style="font-size:12.5px;margin-bottom:14px;line-height:1.5">
+            One lock protects both <strong>Safe &amp; Vault</strong> (PDFs, warranties, IDs, secure notes) and <strong>Passwords</strong>.
             Encrypted locally with AES-256-GCM before saving — we <strong>never</strong> store your passphrase.
           </p>
           <form id="vault-setup-form" style="text-align:left;display:flex;flex-direction:column;gap:11px">
-            <div class="form-field">
-              <label>Master Passphrase (recommended) or PIN (min 4 chars)</label>
-              <input type="password" name="secret" id="vault-setup-secret" placeholder="e.g. River-Lantern-Copper-42" autocomplete="new-password" required minlength="4" />
+            ${hasAcctKey ? `
+              <div class="form-field" style="background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.35);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px">
+                <label class="checkbox-row"><input type="radio" name="key_source" value="account_dek" checked /> <span><strong>🔗 Link to Online Account Key</strong> (no separate Vault password — unlocks automatically when signed in!)</span></label>
+                <label class="checkbox-row"><input type="radio" name="key_source" value="passphrase" /> <span><strong>🔑 Separate Master Passphrase or 4+ digit PIN</strong></span></label>
+              </div>
+            ` : `<input type="hidden" name="key_source" value="passphrase" />`}
+            <div class="form-field ${hasAcctKey ? "hidden" : ""}" id="vault-setup-secret-wrap">
+              <label>Master Passphrase (10+ recommended) or Short PIN (4+ chars)</label>
+              <input type="password" name="secret" id="vault-setup-secret" placeholder="e.g. River-Lantern-Copper-42 (or 4+ digit PIN)" autocomplete="new-password" ${hasAcctKey ? "" : "required"} minlength="4" />
               <div class="vault-strength-bar"><div class="vault-strength-fill weak" id="vault-setup-meter" style="width:0%"></div></div>
-              <div id="vault-setup-feedback" class="muted" style="font-size:11px;margin-top:4px">Enter a passphrase or PIN to see its strength.</div>
+              <div id="vault-setup-feedback" class="muted" style="font-size:11px;margin-top:4px">Enter a passphrase or PIN to see its strength. Short PINs work with a fair warning.</div>
             </div>
-            <div class="form-field">
+            <div class="form-field ${hasAcctKey ? "hidden" : ""}" id="vault-setup-confirm-wrap">
               <label>Confirm Passphrase / PIN</label>
-              <input type="password" name="confirm" placeholder="Re-enter to confirm" autocomplete="new-password" required minlength="4" />
+              <input type="password" name="confirm" id="vault-setup-confirm" placeholder="Re-enter to confirm" autocomplete="new-password" ${hasAcctKey ? "" : "required"} minlength="4" />
             </div>
             <div class="grid g-2">
               <div class="form-field">
@@ -10777,15 +10784,23 @@ window.PulseViews = (function () {
         <p class="muted" style="font-size:12.5px;margin-bottom:14px">
           ${safeCnt} safe item${safeCnt === 1 ? "" : "s"} (${fileCnt} encrypted file${fileCnt === 1 ? "" : "s"}) • ${pwCnt} password${pwCnt === 1 ? "" : "s"}
         </p>
-        <form id="vault-unlock-form" style="text-align:left;display:flex;flex-direction:column;gap:10px">
-          <div class="form-field">
-            <label>Enter ${cfg.secret_kind === "pin" ? "Vault PIN" : "Master Passphrase"}</label>
-            <input type="password" name="secret" id="vault-unlock-secret" placeholder="${cfg.secret_kind === "pin" ? "Enter your PIN" : "Enter your master passphrase"}" autocomplete="current-password" required />
-            ${cfg.hint ? `<div class="muted" style="font-size:11px;margin-top:4px">Hint: ${esc(cfg.hint)}</div>` : ""}
+        ${cfg.secret_kind === "account_dek" ? `
+          <div class="vault-security-banner secure" style="text-align:left;margin-bottom:12px">
+            <span>🔗</span>
+            <div><strong>Linked to Online Account Key.</strong> Unlock your Online Account (<strong>Settings → Online Account</strong>) to automatically open this Vault with zero extra password.</div>
           </div>
-          <div id="vault-unlock-err" class="neg" style="font-size:12px;display:none"></div>
-          <button type="submit" class="btn btn-primary" id="btn-vault-unlock" style="width:100%;justify-content:center">🔓 Unlock Vault</button>
-        </form>
+          <button type="button" class="btn btn-primary" id="btn-vault-open-acct" style="width:100%;justify-content:center">Unlock Online Account →</button>
+        ` : `
+          <form id="vault-unlock-form" style="text-align:left;display:flex;flex-direction:column;gap:10px">
+            <div class="form-field">
+              <label>Enter ${cfg.secret_kind === "pin" ? "Vault PIN" : "Master Passphrase"}</label>
+              <input type="password" name="secret" id="vault-unlock-secret" placeholder="${cfg.secret_kind === "pin" ? "Enter your PIN" : "Enter your master passphrase"}" autocomplete="current-password" required />
+              ${cfg.hint ? `<div class="muted" style="font-size:11px;margin-top:4px">Hint: ${esc(cfg.hint)}</div>` : ""}
+            </div>
+            <div id="vault-unlock-err" class="neg" style="font-size:12px;display:none"></div>
+            <button type="submit" class="btn btn-primary" id="btn-vault-unlock" style="width:100%;justify-content:center">🔓 Unlock Vault</button>
+          </form>
+        `}
         <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;font-size:11.5px">
           <span class="muted">Zero-knowledge encrypted</span>
           <button type="button" class="link-btn danger" data-action="vault-reset">Forgot secret / Reset Vault</button>

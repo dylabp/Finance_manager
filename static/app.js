@@ -6980,6 +6980,7 @@
         const f = formToObj(ldEngageForm);
         const useAcct = f.key_source === "account_dek";
         if (!useAcct && f.secret !== f.confirm) { toast("Passphrase / PIN entries do not match.", true); return; }
+        if (!useAcct && !confirmShortPinWarning(f.secret, "Lockdown Ledger")) return;
         const picked = Array.from(document.querySelectorAll(".ld-scope-cb")).filter((cb) => cb.checked).map((cb) => cb.value);
         if (!picked.length) { toast("Select at least one data group to lock down.", true); return; }
         const confirmMsg = useAcct
@@ -9215,10 +9216,31 @@
     bindDirectContentButtons();
   }
 
+  function confirmShortPinWarning(secret, label = "this lock") {
+    const s = String(secret || "");
+    const digitsOnly = /^\d+$/.test(s);
+    if (s.length < 8 || (digitsOnly && s.length < 10)) {
+      return window.confirm(
+        `⚠ Short PIN / Weak Secret Warning (${s.length} chars)\n\n` +
+        `You're setting a short ${digitsOnly ? "numeric PIN" : "passphrase"} for ${label}. ` +
+        `Your data is still encrypted with AES-256-GCM, BUT anyone who copies your database or backup file could brute-force a short PIN offline.\n\n` +
+        `Use a 10+ character passphrase (or link to your Online Account key) for strong protection. Continue with this short PIN anyway?`
+      );
+    }
+    return true;
+  }
+
   async function loadVaultView(viewName, content) {
     const status = await api("/api/vault/status");
     state.vaultStatus = status;
     const VC = window.PulseVaultCrypto;
+    const SC = window.PulseSyncCrypto;
+    if (VC && VC.isSupported() && status.initialized && !VC.isUnlocked() && status.config && status.config.secret_kind === "account_dek") {
+      const handle = SC && SC.getRuntimeKey ? SC.getRuntimeKey() : null;
+      if (handle && handle.dek && VC.unlockWithAccountKey) {
+        try { await VC.unlockWithAccountKey(handle.dek, status.config); } catch {}
+      }
+    }
     if (VC && VC.isSupported() && status.initialized && VC.isUnlocked()) {
       vaultTouchTimer();
       const scope = viewName === "passwords" ? "password" : "safe";
@@ -9261,22 +9283,50 @@
 
     const setupForm = document.getElementById("vault-setup-form");
     if (setupForm) {
+      setupForm.querySelectorAll('input[name="key_source"]').forEach((r) => {
+        r.onchange = () => {
+          const useAcct = setupForm.querySelector('input[name="key_source"]:checked')?.value === "account_dek";
+          const sw = document.getElementById("vault-setup-secret-wrap");
+          const cw = document.getElementById("vault-setup-confirm-wrap");
+          const si = document.getElementById("vault-setup-secret");
+          const ci = document.getElementById("vault-setup-confirm");
+          if (sw) sw.classList.toggle("hidden", useAcct);
+          if (cw) cw.classList.toggle("hidden", useAcct);
+          if (si) si.required = !useAcct;
+          if (ci) ci.required = !useAcct;
+        };
+      });
       setupForm.onsubmit = async (e) => {
         e.preventDefault();
         const f = formToObj(setupForm);
-        if (f.secret !== f.confirm) {
-          toast("Passphrase / PIN entries do not match.", true);
-          return;
+        const useAcct = f.key_source === "account_dek";
+        if (!useAcct) {
+          if (f.secret !== f.confirm) {
+            toast("Passphrase / PIN entries do not match.", true);
+            return;
+          }
+          if (!confirmShortPinWarning(f.secret, "Safe & Password Vault")) return;
         }
         const btn = setupForm.querySelector('button[type="submit"]');
-        if (btn) { btn.disabled = true; btn.textContent = "Deriving key (AES-256)..."; }
+        if (btn) { btn.disabled = true; btn.textContent = useAcct ? "Linking Online Account key..." : "Deriving key (AES-256)..."; }
         try {
-          const cfg = await window.PulseVaultCrypto.setup(f.secret, {
-            auto_lock_mins: Number(f.auto_lock_mins ?? 15),
-            hint: f.hint || "",
-          });
+          let cfg;
+          if (useAcct) {
+            const handle = window.PulseSyncCrypto && window.PulseSyncCrypto.getRuntimeKey ? window.PulseSyncCrypto.getRuntimeKey() : null;
+            if (!handle || !handle.dek) throw new Error("Unlock your Online Account first before linking.");
+            cfg = await window.PulseVaultCrypto.setupWithAccountKey(handle.dek, {
+              auto_lock_mins: Number(f.auto_lock_mins ?? 15),
+              hint: f.hint || "",
+              user_id: handle.user_id,
+            });
+          } else {
+            cfg = await window.PulseVaultCrypto.setup(f.secret, {
+              auto_lock_mins: Number(f.auto_lock_mins ?? 15),
+              hint: f.hint || "",
+            });
+          }
           await api("/api/vault/setup", { method: "POST", body: JSON.stringify(cfg) });
-          toast("Encrypted vault created & unlocked!");
+          toast(useAcct ? "Vault linked to your Online Account key & unlocked! 🔗" : "Encrypted vault created & unlocked!");
           renderCurrentView();
         } catch (err) {
           toast(err.message, true);
@@ -9284,6 +9334,8 @@
         }
       };
     }
+    const openAcctBtn = document.getElementById("btn-vault-open-acct");
+    if (openAcctBtn) openAcctBtn.onclick = () => { state.view = "settings"; state.settingsTab = "online_account"; renderCurrentView(); };
 
     const unlockForm = document.getElementById("vault-unlock-form");
     if (unlockForm) {
@@ -9814,17 +9866,23 @@
         </form>
 
         <div style="border-top:1px solid var(--border-subtle);padding-top:12px">
-          <h3 style="font-size:14px;font-weight:700;margin-bottom:8px">Change Master Passphrase / PIN (Zero-Knowledge Re-Key)</h3>
+          <h3 style="font-size:14px;font-weight:700;margin-bottom:8px">Change Lock Mode / Passphrase / PIN (Zero-Knowledge Re-Key)</h3>
           <form id="vs-rekey-form" class="form-grid">
-            <div class="form-field">
-              <label>New Passphrase / PIN</label>
-              <input type="password" name="secret" id="vs-new-secret" minlength="4" required autocomplete="new-password" />
+            ${(window.PulseSyncCrypto && window.PulseSyncCrypto.getRuntimeKey && window.PulseSyncCrypto.getRuntimeKey()) ? `
+              <div class="form-field full" style="background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.35);border-radius:10px;padding:9px 10px;display:flex;flex-direction:column;gap:5px">
+                <label class="checkbox-row"><input type="radio" name="key_source" value="account_dek" ${cfg.secret_kind === "account_dek" ? "checked" : ""} /> <strong>🔗 Link to Online Account Key</strong> (no separate Vault password)</label>
+                <label class="checkbox-row"><input type="radio" name="key_source" value="passphrase" ${cfg.secret_kind !== "account_dek" ? "checked" : ""} /> <strong>🔑 Separate Master Passphrase or 4+ digit PIN</strong></label>
+              </div>
+            ` : `<input type="hidden" name="key_source" value="passphrase" />`}
+            <div class="form-field ${cfg.secret_kind === "account_dek" && window.PulseSyncCrypto && window.PulseSyncCrypto.getRuntimeKey && window.PulseSyncCrypto.getRuntimeKey() ? "hidden" : ""}" id="vs-rk-s-wrap">
+              <label>New Passphrase / PIN (4+ chars)</label>
+              <input type="password" name="secret" id="vs-new-secret" minlength="4" ${cfg.secret_kind === "account_dek" ? "" : "required"} autocomplete="new-password" />
               <div class="vault-strength-bar"><div class="vault-strength-fill weak" id="vs-rekey-meter" style="width:0%"></div></div>
-              <div id="vs-rekey-fb" class="muted" style="font-size:11px;margin-top:3px"></div>
+              <div id="vs-rekey-fb" class="muted" style="font-size:11px;margin-top:3px">Short PINs allowed with a fair warning.</div>
             </div>
-            <div class="form-field">
+            <div class="form-field ${cfg.secret_kind === "account_dek" && window.PulseSyncCrypto && window.PulseSyncCrypto.getRuntimeKey && window.PulseSyncCrypto.getRuntimeKey() ? "hidden" : ""}" id="vs-rk-c-wrap">
               <label>Confirm New Secret</label>
-              <input type="password" name="confirm" minlength="4" required autocomplete="new-password" />
+              <input type="password" name="confirm" id="vs-new-confirm" minlength="4" ${cfg.secret_kind === "account_dek" ? "" : "required"} autocomplete="new-password" />
             </div>
             <div class="form-field full" style="display:flex;justify-content:flex-end">
               <button type="submit" class="btn btn-ghost btn-sm" id="vs-rekey-btn">🔄 Re-Encrypt Entire Vault</button>
@@ -9858,10 +9916,28 @@
       }
     };
 
-    document.getElementById("vs-rekey-form").onsubmit = async (e) => {
+    const rkForm = document.getElementById("vs-rekey-form");
+    rkForm.querySelectorAll('input[name="key_source"]').forEach((r) => {
+      r.onchange = () => {
+        const useAcct = rkForm.querySelector('input[name="key_source"]:checked')?.value === "account_dek";
+        const sw = document.getElementById("vs-rk-s-wrap");
+        const cw = document.getElementById("vs-rk-c-wrap");
+        const si = document.getElementById("vs-new-secret");
+        const ci = document.getElementById("vs-new-confirm");
+        if (sw) sw.classList.toggle("hidden", useAcct);
+        if (cw) cw.classList.toggle("hidden", useAcct);
+        if (si) si.required = !useAcct;
+        if (ci) ci.required = !useAcct;
+      };
+    });
+    rkForm.onsubmit = async (e) => {
       e.preventDefault();
       const f = formToObj(e.target);
-      if (f.secret !== f.confirm) { toast("New entries do not match.", true); return; }
+      const useAcct = f.key_source === "account_dek";
+      if (!useAcct) {
+        if (f.secret !== f.confirm) { toast("New entries do not match.", true); return; }
+        if (!confirmShortPinWarning(f.secret, "Safe & Password Vault")) return;
+      }
       const btn = document.getElementById("vs-rekey-btn");
       btn.disabled = true;
       btn.textContent = "Re-encrypting all items...";
@@ -9879,12 +9955,19 @@
           }
         }
         const hintVal = document.querySelector('#vs-prefs-form [name="hint"]').value || "";
-        const rk = await VC.prepareRekey(f.secret, hintVal, decItems, decFiles);
+        let rk;
+        if (useAcct) {
+          const handle = window.PulseSyncCrypto && window.PulseSyncCrypto.getRuntimeKey ? window.PulseSyncCrypto.getRuntimeKey() : null;
+          if (!handle || !handle.dek) throw new Error("Unlock your Online Account first.");
+          rk = await VC.prepareRekeyWithAccountKey(handle.dek, hintVal, decItems, decFiles, { user_id: handle.user_id });
+        } else {
+          rk = await VC.prepareRekey(f.secret, hintVal, decItems, decFiles);
+        }
         const res = await api("/api/vault/rekey", { method: "POST", body: JSON.stringify(rk.payload) });
         VC.applyRekeyedKey(rk.newKey, rk.newKind);
         state.vaultStatus.config = res.config;
         closeModal();
-        toast(`Re-encrypted ${res.rekeyed_items} item(s) & ${res.rekeyed_files} file(s)!`);
+        toast(useAcct ? `Linked Vault to Online Account (${res.rekeyed_items} item(s)) 🔗` : `Re-encrypted ${res.rekeyed_items} item(s) & ${res.rekeyed_files} file(s)!`);
         renderCurrentView();
       } catch (err) {
         toast(err.message, true);
@@ -13633,7 +13716,7 @@
           <div class="form-field full"><label>Confirm New Password</label><input type="password" name="new_password_confirm" required minlength="8" autocomplete="new-password" /></div>
         ` : `
           <div class="form-field"><label>New Account Login Password (min 8 chars)</label><input type="password" name="new_password" required minlength="8" autocomplete="new-password" /></div>
-          <div class="form-field"><label>New Master Passphrase (min 10 chars)</label><input type="password" name="new_passkey" required minlength="10" autocomplete="new-password" /></div>
+          <div class="form-field"><label>New Master Passphrase / PIN (10+ rec, 4+ min)</label><input type="password" name="new_passkey" required minlength="4" autocomplete="new-password" /></div>
         `}
         <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
           <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('modal-close').click()">Cancel</button>
@@ -13710,8 +13793,8 @@
           <input type="password" name="cur_passphrase" required autocomplete="current-password" />
         </div>
         <div class="form-field full">
-          <label>New Sync Passphrase (min 10 chars)</label>
-          <input type="password" name="new_passphrase" required minlength="10" autocomplete="new-password" />
+          <label>New Sync Passphrase / PIN (10+ rec, 4+ min)</label>
+          <input type="password" name="new_passphrase" required minlength="4" autocomplete="new-password" />
         </div>
         <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
           <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('modal-close').click()">Cancel</button>

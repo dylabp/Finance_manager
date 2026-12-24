@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "6.6.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v6.6.0 — Short PINs (4+ Chars w/ Fair Warning) & Link Vault to Online Account Key",
+        "highlights": [
+            "Linked Safe & Password Vault directly to your Online Account key (secret_kind: 'account_dek', matching Lockdown Ledger) across Desktop and Mobile PWA — no separate Vault password needed! Auto-unlocks whenever your Online Account is unlocked, with 1-click mode switching in Vault Settings (re-encrypts all items & files).",
+            "Lowered strict 10-char passkey minimums in sync_crypto.js and UI forms to 4+ chars across Safe/Vault, Password Bank, Lockdown Ledger, and Sync Vault Passkey — always showing an explicit fair offline brute-force warning before accepting a short PIN.",
+            "Paired with Life_Ledger_Server v4.6.0 (bundles Mobile PWA v6.6.0).",
+        ],
+    },
+    {
         "version": "6.5.0",
         "date": "2026-12-23",
         "channel": "release",
