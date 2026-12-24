@@ -221,6 +221,212 @@ def match_transfers(
     }
 
 
+LOAN_PAYMENT_KEYWORDS = (
+    "LOAN",
+    "AUTO",
+    "CAR ",
+    "VEHICLE",
+    "FINANCE",
+    "FINANCIAL",
+    "PAYMENT",
+    "AUTOPAY",
+    "ONLINE PMT",
+    "PMT",
+    "MORTGAGE",
+    "STUDENT",
+    "NAVIENT",
+    "NELNET",
+    "MOHELA",
+    "SOFI",
+    "AFFIRM",
+    "KLARNA",
+    "AFTERPAY",
+    "SEZZLE",
+    "DEBT",
+)
+
+
+def _loan_match_score(tx: dict[str, Any], loan: dict[str, Any]) -> int:
+    hay = f"{tx.get('description') or ''} {tx.get('merchant') or ''} {tx.get('category') or ''}".upper()
+    score = 0
+    for kw in LOAN_PAYMENT_KEYWORDS:
+        if kw in hay:
+            score += 1
+    # Boost strongly when loan's own name or institution words appear in the transaction
+    for src in (loan.get("name") or "", loan.get("institution") or ""):
+        for w in str(src).upper().replace("-", " ").replace("_", " ").split():
+            if len(w) >= 3 and w not in ("THE", "AND", "FOR", "MY", "LOAN", "BANK", "CARD", "AUTO"):
+                if w in hay:
+                    score += 3
+    return score
+
+
+def _near_due_day(tx_date: dt.date, loan: dict[str, Any], window: int = 7) -> bool:
+    nd = _parse_iso_date(loan.get("next_due_date"))
+    if nd is not None:
+        return abs((tx_date - nd).days) <= window
+    raw_dd = loan.get("due_day")
+    try:
+        dd = int(raw_dd) if raw_dd is not None and str(raw_dd).strip() != "" else 0
+    except (TypeError, ValueError):
+        dd = 0
+    if 1 <= dd <= 31:
+        # Check distance to due_day in current, previous, and next month (handles month-end wrap)
+        for delta_m in (-1, 0, 1):
+            y = tx_date.year + (tx_date.month - 1 + delta_m) // 12
+            m = (tx_date.month - 1 + delta_m) % 12 + 1
+            # Clamp day (e.g. due_day 31 in Feb -> 28/29)
+            if m == 2:
+                max_d = 29 if (y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)) else 28
+            elif m in (4, 6, 9, 11):
+                max_d = 30
+            else:
+                max_d = 31
+            cand = dt.date(y, m, min(dd, max_d))
+            if abs((tx_date - cand).days) <= window:
+                return True
+        return False
+    return False
+
+
+def match_loan_payments(
+    conn: sqlite3.Connection,
+    focus_ids: Iterable[int] | None = None,
+    day_window: int = 7,
+    require_enabled: bool = False,
+) -> dict[str, Any]:
+    """Experimental: auto-recognize unlinked bank outflows matching a loan/debt monthly_payment.
+
+    Strictly opt-in via setting `exp_auto_loan_payment_enabled = 'true'` when
+    `require_enabled=True`. Tags the matching deduction transaction with
+    `type = 'payment'` and `to_account_id = loan.id` without modifying the
+    loan's balance (safe when the loan itself is also synced via Plaid).
+    """
+    if require_enabled:
+        srow = conn.execute("SELECT value FROM settings WHERE key = 'exp_auto_loan_payment_enabled'").fetchone()
+        if not srow or str(srow["value"] or "").strip().lower() != "true":
+            return {"enabled": False, "matched_payments": 0, "matches": []}
+
+    loans = [
+        dict(r)
+        for r in conn.execute(
+            """SELECT id, name, institution, type, monthly_payment, due_day, next_due_date
+               FROM accounts
+               WHERE COALESCE(is_active, 1) = 1
+                 AND monthly_payment IS NOT NULL
+                 AND monthly_payment > 0"""
+        ).fetchall()
+        if str(r["type"] or "").strip().lower() in LIABILITY_ACCOUNT_TYPES
+    ]
+    if not loans:
+        return {"enabled": True, "matched_payments": 0, "matches": []}
+
+    acc_types = _load_account_types(conn)
+    tx_rows = [
+        dict(r)
+        for r in conn.execute(
+            """SELECT id, date, account_id, to_account_id, description, merchant, category,
+                      type, amount, notes, COALESCE(manual_override, 0) AS manual_override
+               FROM transactions
+               WHERE COALESCE(is_transfer, 0) = 0
+                 AND linked_transaction_id IS NULL
+                 AND to_account_id IS NULL
+                 AND account_id IS NOT NULL
+                 AND COALESCE(manual_override, 0) = 0
+                 AND LOWER(type) IN ('expense', 'payment')
+               ORDER BY date DESC, id DESC"""
+        ).fetchall()
+    ]
+    focus_set = {int(i) for i in focus_ids} if focus_ids else None
+    locked_ids: set[int] = set()
+    try:
+        for lr in conn.execute("SELECT record_id FROM record_locks WHERE table_name = 'transactions'").fetchall():
+            locked_ids.add(int(lr[0]))
+    except Exception:
+        pass
+
+    generic_cats = {"", "other", "uncategorized", "transfer", "general"}
+    matches: list[dict[str, Any]] = []
+
+    for tx in tx_rows:
+        tid = int(tx["id"])
+        if focus_set is not None and tid not in focus_set:
+            continue
+        if tid in locked_ids:
+            continue
+        aid = int(tx["account_id"])
+        # Only match outflows leaving a funding/non-liability account (or different account than loan)
+        tx_date = _parse_iso_date(tx.get("date"))
+        if tx_date is None:
+            continue
+        amt = abs(float(tx.get("amount") or 0.0))
+        if amt < 0.01:
+            continue
+
+        cands: list[tuple[int, int, dict[str, Any]]] = []
+        for loan in loans:
+            if int(loan["id"]) == aid:
+                continue
+            mp = float(loan["monthly_payment"] or 0.0)
+            tol = max(0.05, mp * 0.005)
+            if abs(amt - mp) > tol:
+                continue
+            kw_score = _loan_match_score(tx, loan)
+            near_due = 1 if _near_due_day(tx_date, loan, window=day_window) else 0
+            cands.append((kw_score, near_due, loan))
+
+        if not cands:
+            continue
+
+        chosen_loan: dict[str, Any] | None = None
+        if len(cands) == 1:
+            kw_s, near_d, loan_only = cands[0]
+            l_type = str(loan_only.get("type") or "").strip().lower()
+            # Never auto-match a random utility/store bill to a loan without either
+            # a payment/institution keyword OR proximity to the loan's due date.
+            # Credit cards require keyword confirmation (cross-account transfers handle exact pairs).
+            if l_type == "credit_card":
+                if kw_s > 0:
+                    chosen_loan = loan_only
+            elif kw_s > 0 or near_d > 0:
+                chosen_loan = loan_only
+        else:
+            cands.sort(key=lambda x: (x[0], x[1]), reverse=True)
+            top_key = (cands[0][0], cands[0][1])
+            best = [c for c in cands if (c[0], c[1]) == top_key]
+            # Only break multi-loan ties when keyword/due-day gives a unique winner
+            if len(best) == 1 and (top_key[0] > 0 or top_key[1] > 0):
+                chosen_loan = best[0][2]
+
+        if chosen_loan is None:
+            continue
+
+        loan_id = int(chosen_loan["id"])
+        loan_name = str(chosen_loan["name"] or "Loan")
+        tag = f"[Auto-matched payment → {loan_name}]"
+        cur_notes = str(tx.get("notes") or "").strip()
+        new_notes = cur_notes if tag in cur_notes else (f"{cur_notes} {tag}".strip() if cur_notes else tag)
+        cur_cat = str(tx.get("category") or "").strip()
+        new_cat = "Debt & Loan Payment" if cur_cat.lower() in generic_cats else cur_cat
+        conn.execute(
+            "UPDATE transactions SET type = 'payment', to_account_id = ?, category = ?, notes = ? WHERE id = ?",
+            (loan_id, new_cat, new_notes, tid),
+        )
+        matches.append({
+            "tx_id": tid,
+            "date": str(tx.get("date") or ""),
+            "merchant": str(tx.get("merchant") or tx.get("description") or ""),
+            "amount": round(amt, 2),
+            "loan_id": loan_id,
+            "loan_name": loan_name,
+        })
+
+    if matches:
+        conn.commit()
+
+    return {"enabled": True, "matched_payments": len(matches), "matches": matches}
+
+
 def link_transactions(conn: sqlite3.Connection, id_a: int, id_b: int) -> dict[str, Any]:
     """Manually pair two distinct transactions as a transfer."""
     a, b = int(id_a), int(id_b)

@@ -6567,6 +6567,14 @@ window.PulseViews = (function () {
               </div>
             </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🧪 Auto-Recognize Loan &amp; Debt Payments <span class="badge badge-amber" style="font-size:9.5px">Experimental • Off by Default</span></div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">When a synced bank deduction matches an active loan's <strong>Monthly Payment</strong> (e.g. <code>-$260.00</code> leaving checking when your Car Loan monthly payment is <code>$260.00</code>), automatically tag it as a <strong>Loan Payment</strong> linked to that loan (<code>to_account_id</code>) — without double-counting or altering synced loan balances. Skips ambiguous ties and manually locked/edited transactions.</div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <button type="button" class="btn ${settings.exp_auto_loan_payment_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-auto-loan-pay" data-next-val="${settings.exp_auto_loan_payment_enabled === "true" ? "false" : "true"}">${settings.exp_auto_loan_payment_enabled === "true" ? "🧪 Auto Loan Payments: ON" : "🧪 Auto Loan Payments: OFF"}</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-exp-auto-loan-scan">⚡ Scan Existing Transactions Now</button>
+              </div>
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
               <div style="font-weight:700;font-size:13px;margin-bottom:4px">∞ Everything Archive Tab &amp; 10-Min Auto-Update</div>
               <div class="muted" style="font-size:11.5px;margin-bottom:10px">The scrollable <strong>Everything</strong> archive tab is hidden from the main sidebar by default to keep navigation clean. Toggle it on here when needed, or control the 10-minute background update checker.</div>
               <div style="display:flex;flex-wrap:wrap;gap:8px">

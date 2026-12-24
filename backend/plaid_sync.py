@@ -35,7 +35,7 @@ from .db import DATA_DIR, get_conn
 from .importer import apply_rules, load_rules, parse_date_flex
 from .locks import get_lock_info
 from .sync_local import _read_raw_config as get_local_sync_config
-from .transfer_matcher import LIABILITY_ACCOUNT_TYPES, match_transfers
+from .transfer_matcher import LIABILITY_ACCOUNT_TYPES, match_loan_payments, match_transfers
 
 PLAID_HOSTS: dict[str, str] = {
     "sandbox": "sandbox.plaid.com",
@@ -660,9 +660,12 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
                 c.execute("UPDATE plaid_enrollments SET status = ?, last_error = ? WHERE id = ?", (new_st, str(pe), eid))
                 c.commit()
                 errors.append({"enrollment_id": eid, "error": str(pe), "needs_relink": pe.needs_relink})
+        matched_loan_payments = 0
         if imported or updated:
             mres = match_transfers(c)
             matched = int(mres.get("matched_pairs") or 0)
+            lres = match_loan_payments(c, require_enabled=True)
+            matched_loan_payments = int(lres.get("matched_payments") or 0)
             c.commit()
         balance_locked_skipped = len(bal_locked_seen)
         summary = {
@@ -673,6 +676,7 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
             "skipped_protected": skipped_protected,
             "balance_locked_skipped": balance_locked_skipped,
             "matched_transfers": matched,
+            "matched_loan_payments": matched_loan_payments,
             "errors": len(errors),
         }
         changed = bool(imported or updated or removed_cnt or balances_updated)

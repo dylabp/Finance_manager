@@ -178,6 +178,7 @@ from .teller_sync import (
 from .transfer_matcher import (
     find_link_candidates,
     link_transactions,
+    match_loan_payments,
     match_transfers,
     unlink_transaction,
 )
@@ -3206,6 +3207,11 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/transactions/match-transfers":
                     self._send_json(match_transfers(conn))
+                    return
+
+                if path == "/api/transactions/auto-match-loan-payments":
+                    force_run = bool((body or {}).get("force", True))
+                    self._send_json(match_loan_payments(conn, require_enabled=not force_run))
                     return
 
                 if path == "/api/transactions/link-transfer":

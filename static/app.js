@@ -10205,6 +10205,28 @@
     }
     const devCreditOpen = document.getElementById("btn-dev-credit-open");
     if (devCreditOpen) devCreditOpen.onclick = openCreditSyncHelperModal;
+    const expLoanBtn = document.getElementById("btn-exp-auto-loan-pay");
+    if (expLoanBtn) {
+      expLoanBtn.onclick = async () => {
+        const nv = expLoanBtn.dataset.nextVal || "false";
+        try {
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ exp_auto_loan_payment_enabled: nv }) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          rerenderSettingsCached();
+          toast(nv === "true" ? "Experimental Auto Loan Payment detection enabled!" : "Auto Loan Payment detection turned off.");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const expLoanScan = document.getElementById("btn-exp-auto-loan-scan");
+    if (expLoanScan) {
+      expLoanScan.onclick = async () => {
+        try {
+          const res = await api("/api/transactions/auto-match-loan-payments", { method: "POST", body: JSON.stringify({ force: true }) });
+          const n = Number((res && res.matched_payments) || 0);
+          toast(n > 0 ? `Matched ${n} loan payment(s)!` : "No unambiguous loan payment matches found.");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
     const devEvBtn = document.getElementById("btn-dev-everything-tab");
     if (devEvBtn) {
       devEvBtn.onclick = async () => {
