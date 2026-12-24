@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "4.10.2",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v4.10.2 — Fix Global Click Hijack From <html data-app-layout>",
+        "highlights": [
+            "FIXED root cause of unclickable checkboxes, inputs blurring immediately on mouseup/release (on Login, Unlock, Settings, and everywhere on iPhone & Desktop browsers), and dead Settings/Notifications buttons: delegated click handler target.closest('[data-app-layout]') matched <html data-app-layout='...'>, calling render() on every single click in the entire app and short-circuiting all handlers below line 7314.",
+            "Scoped all delegated appearance/layout selectors to button[data-*] and added an explicit guard rejecting document.documentElement and document.body matches.",
+            "Paired with Life_Ledger_Server v2.10.2 (bundles Mobile PWA v4.10.2).",
+        ],
+    },
+    {
         "version": "4.10.1",
         "date": "2026-12-23",
         "channel": "release",
