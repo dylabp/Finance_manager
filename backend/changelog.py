@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "6.14.1",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Patch v6.14.1 — Expanded Mobile Updates & Version Status Page",
+        "highlights": [
+            "Added a dedicated 'Updates & Version Status' page on Mobile (accessible to all users under More -> Updates & Version and Settings -> Advanced & More, plus via the Details button on update pop-ups).",
+            "Compares your installed PWA version side-by-side against your connected Sync Server and the latest GitHub commit on your chosen branch (main/Beta/ALPHA) with clear Up to Date / Behind / Ahead badges.",
+            "Added safe 'Refresh App Shell' (clears only lifeledger-mobile-* UI caches without touching encrypted IndexedDB data), recent server changelog loader, auto-check/mute/notification toggles, and an honest note explaining why local rollbacks aren't supported on PWAs (revert the server instead).",
+            "Paired with Life_Ledger_Server v4.14.1 (bundles Mobile PWA v6.14.1).",
+        ],
+    },
+    {
         "version": "6.14.0",
         "date": "2026-12-24",
         "channel": "release",
