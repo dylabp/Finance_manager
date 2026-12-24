@@ -14165,25 +14165,65 @@
     };
   }
 
+  function _fmtDeskSyncVal(field, val) {
+    if (field === "ciphertext" || field === "password") return "(encrypted)";
+    const s = String(val);
+    return s.length > 48 ? s.slice(0, 48) + "…" : s;
+  }
+
+  function openDesktopSyncLogModal() {
+    let log = [];
+    try { const arr = JSON.parse(localStorage.getItem("ll_desk_sync_log") || "[]"); if (Array.isArray(arr)) log = arr; } catch {}
+    const html = `
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="muted" style="font-size:12px">Smart sync auto-merges non-conflicting changes, saves a local <code>pre-sync</code> backup in <code>data/backups/</code> before overwriting, and records every important override below.</div>
+        ${log.length ? `<div style="display:flex;flex-direction:column;gap:8px;max-height:55vh;overflow-y:auto">
+          ${log.slice(0, 25).map((e) => {
+            const badge = e.action === "auto_merged" ? "Auto-merged" : e.action === "user_auto_merged" ? "Merged" : "Prompted";
+            const ov = Array.isArray(e.overrides) ? e.overrides : [];
+            return `<div class="card" style="padding:10px 12px;margin:0;background:var(--surface-2);font-size:12px">
+              <div class="list-row" style="padding:0 0 4px"><strong>${esc(badge)} (rev ${esc(e.localRev)} ↔ rev ${esc(e.remoteRev)})</strong><span class="muted">${esc(String(e.at || "").slice(0, 16).replace("T", " "))}</span></div>
+              <div class="muted">${esc(e.summary || "—")}${e.backup_file ? ` • backup: <code>${esc(e.backup_file)}</code>` : ""}</div>
+              ${ov.slice(0, 6).map((o) => `<div style="margin-top:4px;padding-top:4px;border-top:1px solid var(--border)"><strong>${esc(o.table)}: ${esc(o.label)}</strong> <span class="muted">(kept ${esc(o.winner)})</span>${(o.diffs || []).map((d) => `<div class="muted">${esc(d.field)}: local <code>${esc(_fmtDeskSyncVal(d.field, d.local))}</code> vs srv <code>${esc(_fmtDeskSyncVal(d.field, d.remote))}</code></div>`).join("")}</div>`).join("")}
+            </div>`;
+          }).join("")}
+        </div>` : `<div class="empty-state" style="padding:18px">No auto-merges or overrides logged yet on this computer.</div>`}
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          ${log.length ? `<button type="button" class="btn btn-danger btn-sm" id="btn-desk-sync-log-clear">Clear Log</button>` : ""}
+          <button type="button" class="btn btn-primary btn-sm" id="btn-desk-sync-log-close">Close</button>
+        </div>
+      </div>
+    `;
+    openModal("Sync Change Log", html, false, { skipAutoMode: true });
+    document.getElementById("btn-desk-sync-log-close").onclick = closeModal;
+    const clr = document.getElementById("btn-desk-sync-log-clear");
+    if (clr) clr.onclick = () => { try { localStorage.removeItem("ll_desk_sync_log"); } catch {} closeModal(); toast("Sync change log cleared ✓"); };
+  }
+
   function openSyncConflictModal(remoteRev) {
     const localRev = Number((state.sync.config && state.sync.config.last_rev) || 0);
     const lastSync = (state.sync.config && state.sync.config.last_sync_at) || "—";
     const devName = (state.sync.config && state.sync.config.device_name) || "This Computer";
+    const mp = state.sync && state.sync.lastMergePreview;
+    const ambList = (mp && Array.isArray(mp.importantOverrides)) ? mp.importantOverrides.filter((o) => o.ambiguous) : [];
     const html = `
       <div style="display:flex;flex-direction:column;gap:12px">
         <div class="vault-security-banner warn" style="margin:0">
           <span>⚠️</span>
-          <div><strong>Sync Revision Conflict Detected</strong><br/>Nothing has been overwritten yet. Another device uploaded a newer snapshot while this device had changes.</div>
+          <div><strong>${ambList.length ? `${ambList.length} Important Override(s) Need Review` : "Sync Revision Conflict Detected"}</strong><br/>Non-conflicting edits are auto-merged safely. Automatic backup saves in <code>data/backups/</code> before applying any change.</div>
         </div>
-        <div class="card" style="padding:10px 12px;margin:0;background:var(--surface-2)">
+        ${ambList.length ? `<div class="card" style="padding:10px 12px;margin:0;background:var(--surface-2);max-height:180px;overflow-y:auto;font-size:12px">
+          ${ambList.slice(0, 8).map((o) => `<div style="margin-bottom:6px"><strong>${esc(o.table)}: ${esc(o.label)}</strong>${o.diffs.map((d) => `<div class="muted">${esc(d.field)}: local <code>${esc(_fmtDeskSyncVal(d.field, d.local))}</code> vs server <code>${esc(_fmtDeskSyncVal(d.field, d.remote))}</code></div>`).join("")}</div>`).join("")}
+        </div>` : `<div class="card" style="padding:10px 12px;margin:0;background:var(--surface-2)">
           <div class="list-row"><span class="secondary">This Device (${esc(devName)})</span><strong class="num">rev ${esc(localRev)}</strong></div>
           <div class="list-row"><span class="secondary">Server Latest Snapshot</span><strong class="num">rev ${esc(remoteRev)}</strong></div>
           <div class="list-row"><span class="secondary">Last Synced</span><span class="mono" style="font-size:11.5px">${esc(String(lastSync).slice(0, 19).replace("T", " "))}</span></div>
-        </div>
-        <div class="muted" style="font-size:12px;line-height:1.45">No sensitive balances, notes, or vault data are displayed until you enter your encryption passphrase below. Pulling remote always saves a local <code>pre-sync</code> backup first.</div>
+        </div>`}
+        <div class="muted" style="font-size:12px;line-height:1.45">Field diffs appear only while unlocked (encrypted fields remain redacted). Pulling or auto-merging always saves a local <code>pre-sync</code> backup first and logs every override.</div>
         <div id="sync-conflict-diff" class="hidden"></div>
         <div style="display:flex;flex-direction:column;gap:8px">
-          <button type="button" class="btn btn-primary btn-sm" id="btn-conflict-use-remote">⇩ Keep Server (rev ${esc(remoteRev)}) — backup local first</button>
+          ${mp ? `<button type="button" class="btn btn-primary btn-sm" id="btn-conflict-auto-merge">✨ Keep Newer &amp; Auto-Merge (backup overridden)</button>` : ""}
+          <button type="button" class="btn ${mp ? "btn-ghost" : "btn-primary"} btn-sm" id="btn-conflict-use-remote">⇩ Keep Server (rev ${esc(remoteRev)}) — backup local first</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-conflict-keep-local">⇧ Keep This Device &amp; Overwrite Server (creates rev ${esc(remoteRev + 1)})</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-conflict-inspect">🔍 Unlock &amp; Compare Record Counts</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-conflict-save-both">💾 Save Both (download local JSON + pull rev ${esc(remoteRev)})</button>
@@ -14191,6 +14231,20 @@
       </div>
     `;
     openModal("Resolve Sync Conflict", html, false, { skipAutoMode: true });
+    const autoBtn = document.getElementById("btn-conflict-auto-merge");
+    if (autoBtn && mp) {
+      autoBtn.onclick = async () => {
+        closeModal();
+        try {
+          const applied = await api("/api/sync/apply-snapshot", { method: "POST", body: JSON.stringify({ snapshot: mp.merged }) });
+          pushDesktopSyncLog({ remoteRev, localRev, action: "user_auto_merged", backup_file: applied && applied.backup_file, summary: mp.summary, overrides: mp.importantOverrides });
+          state.sync.lastMergePreview = null;
+          await loadMeta();
+          await pushEncryptedSnapshot({ baseRevOverride: remoteRev, silent: true });
+          toast(`Auto-merged (${mp.summary}) — backup saved in data/backups/! ✓`);
+        } catch (err) { toast(err.message, true); }
+      };
+    }
     document.getElementById("btn-conflict-inspect").onclick = () => {
       const box = document.getElementById("sync-conflict-diff");
       box.classList.remove("hidden");
@@ -14269,6 +14323,10 @@
       if (res.status === 409) {
         state.sync.busy = false;
         updateSidebarSyncBtn();
+        if (baseRevOverride === null) {
+          await runSmartSync();
+          return;
+        }
         openSyncConflictModal(Number((res.data && res.data.latest_rev) || 0));
         return;
       }
@@ -14339,6 +14397,92 @@
     }
   }
 
+  const DESK_IMP_SYNC_TABLES = new Set([
+    "accounts", "transactions", "subscriptions", "goals", "holdings", "paystubs",
+    "spark_entries", "disc_golf_rounds", "runs", "safe_items", "password_items",
+  ]);
+  const DESK_IMP_SYNC_FIELDS = new Set([
+    "balance", "amount", "credit_limit", "target_amount", "current_amount", "shares",
+    "avg_cost", "gross_pay", "net_pay", "total_score", "distance_mi", "ciphertext", "password",
+  ]);
+  function pushDesktopSyncLog(entry) {
+    try {
+      const arr = JSON.parse(localStorage.getItem("ll_desk_sync_log") || "[]");
+      arr.unshift({ at: new Date().toISOString(), ...entry });
+      localStorage.setItem("ll_desk_sync_log", JSON.stringify(arr.slice(0, 40)));
+    } catch {}
+  }
+  function _deskNormRow(r) {
+    if (!r || typeof r !== "object") return JSON.stringify(r);
+    const copy = {};
+    Object.keys(r).sort().forEach((k) => { if (k !== "updated_at" && k !== "last_synced_at") copy[k] = r[k]; });
+    return JSON.stringify(copy);
+  }
+  function _deskSyncTs(r) {
+    const raw = r && (r.updated_at || r.last_synced_at || r.completed_at || r.created_at || r.date);
+    const ms = raw ? Date.parse(String(raw)) : 0;
+    return Number.isFinite(ms) ? ms : 0;
+  }
+  function smartMergeDesktopSnapshots(localSnap, remoteSnap) {
+    const lt = (localSnap && localSnap.tables) || {};
+    const rt = (remoteSnap && remoteSnap.tables) || {};
+    const allNames = new Set([...Object.keys(lt), ...Object.keys(rt)]);
+    const mergedTables = {};
+    let addedFromRemote = 0, addedFromLocal = 0, autoResolved = 0, localWon = 0;
+    const importantOverrides = [];
+    let hasAmbiguous = false;
+    allNames.forEach((tn) => {
+      const lArr = Array.isArray(lt[tn]) ? lt[tn] : [];
+      const rArr = Array.isArray(rt[tn]) ? rt[tn] : [];
+      const isSet = tn === "settings";
+      const keyOf = (row) => isSet ? `k:${row && row.key}` : (row && row.id != null ? `id:${row.id}` : `j:${_deskNormRow(row)}`);
+      const lMap = new Map(), rMap = new Map();
+      lArr.forEach((r) => lMap.set(keyOf(r), r));
+      rArr.forEach((r) => rMap.set(keyOf(r), r));
+      const out = [], seen = new Set();
+      rMap.forEach((rRow, k) => {
+        seen.add(k);
+        if (!lMap.has(k)) { out.push(rRow); addedFromRemote++; return; }
+        const lRow = lMap.get(k);
+        if (_deskNormRow(lRow) === _deskNormRow(rRow)) { out.push(rRow); return; }
+        const lTs = _deskSyncTs(lRow), rTs = _deskSyncTs(rRow);
+        const winner = (lTs && rTs && lTs !== rTs) ? (lTs > rTs ? "local" : "remote") : "local";
+        const diffs = [];
+        new Set([...Object.keys(lRow || {}), ...Object.keys(rRow || {})]).forEach((fk) => {
+          if (fk === "updated_at" || fk === "last_synced_at") return;
+          if (JSON.stringify(lRow[fk]) !== JSON.stringify(rRow[fk])) diffs.push({ field: fk, local: lRow[fk], remote: rRow[fk] });
+        });
+        const isImp = DESK_IMP_SYNC_TABLES.has(tn) && diffs.some((d) => DESK_IMP_SYNC_FIELDS.has(d.field));
+        const tsAmbiguous = !(lTs && rTs && Math.abs(lTs - rTs) > 1000);
+        if (winner === "local") localWon++;
+        if (isImp) {
+          importantOverrides.push({
+            table: tn, id: isSet ? rRow.key : rRow.id,
+            label: String(lRow.name || rRow.name || lRow.merchant || rRow.merchant || lRow.title || rRow.title || `${tn} #${rRow.id || ""}`),
+            winner, ambiguous: tsAmbiguous, diffs: diffs.slice(0, 4),
+            overridden_backup: winner === "local" ? rRow : lRow,
+          });
+          if (tsAmbiguous) hasAmbiguous = true;
+        } else {
+          autoResolved++;
+        }
+        out.push(winner === "local" ? lRow : rRow);
+      });
+      lMap.forEach((lRow, k) => { if (!seen.has(k)) { out.push(lRow); addedFromLocal++; } });
+      mergedTables[tn] = out;
+    });
+    const parts = [];
+    if (addedFromRemote) parts.push(`+${addedFromRemote} from server`);
+    if (addedFromLocal) parts.push(`+${addedFromLocal} kept local`);
+    if (autoResolved) parts.push(`${autoResolved} minor updated`);
+    if (importantOverrides.length) parts.push(`${importantOverrides.length} important backed up`);
+    return {
+      merged: { ...(remoteSnap || {}), schema_version: Math.max(Number(localSnap && localSnap.schema_version || 0), Number(remoteSnap && remoteSnap.schema_version || 0)) || 27, tables: mergedTables },
+      addedFromRemote, addedFromLocal, autoResolved, localWon, importantOverrides, hasAmbiguous,
+      summary: parts.length ? parts.join(" • ") : "Already in sync",
+    };
+  }
+
   async function runSmartSync() {
     if (!state.sync.config || !state.sync.config.has_token) {
       state.view = "settings";
@@ -14355,8 +14499,31 @@
       if (!latestRes.ok) throw new Error((latestRes.data && latestRes.data.error) || "Could not check remote revision.");
       const remoteRev = Number(latestRes.data.latest_rev || 0);
       const localRev = Number((state.sync.config && state.sync.config.last_rev) || 0);
-      if (remoteRev > localRev) {
-        openSyncConflictModal(remoteRev);
+      if (remoteRev > localRev && latestRes.data.blob) {
+        const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
+        const [localSnap, remoteSnap] = await Promise.all([
+          api("/api/sync/export-snapshot"),
+          window.PulseSyncCrypto.decryptBlob(latestRes.data.blob, { user_id: uid, blob_type: "snapshot", key_epoch: latestRes.data.blob.key_epoch }),
+        ]);
+        const m = smartMergeDesktopSnapshots(localSnap, remoteSnap);
+        // Save automatic pre-merge backup via existing apply-snapshot endpoint when applying!
+        if (m.hasAmbiguous) {
+          pushDesktopSyncLog({ remoteRev, localRev, action: "prompted", summary: m.summary, overrides: m.importantOverrides });
+          state.sync.lastMergePreview = m;
+          openSyncConflictModal(remoteRev);
+          return;
+        }
+        const applied = await api("/api/sync/apply-snapshot", { method: "POST", body: JSON.stringify({ snapshot: m.merged }) });
+        pushDesktopSyncLog({ remoteRev, localRev, action: "auto_merged", backup_file: applied && applied.backup_file, summary: m.summary, overrides: m.importantOverrides });
+        await loadMeta();
+        if (m.addedFromLocal > 0 || m.localWon > 0) {
+          await pushEncryptedSnapshot({ baseRevOverride: remoteRev, silent: true });
+        } else {
+          state.sync.config = await api("/api/sync/config", { method: "POST", body: JSON.stringify({ last_rev: remoteRev, last_sync_at: new Date().toISOString().slice(0, 19), last_sync_status: `Auto-merged rev ${remoteRev} (${m.summary})` }) });
+        }
+        toast(`Auto-merged (${m.summary})${m.importantOverrides.length ? " — backup saved in data/backups/" : " ✓"}`);
+        await loadSyncState({ includeRemote: true, rerender: state.view === "settings" && state.settingsTab === "sync" });
+        if (state.view !== "settings") renderCurrentView();
       } else {
         await pushEncryptedSnapshot({ baseRevOverride: remoteRev });
       }
@@ -14989,6 +15156,8 @@
     if (pullBtn) pullBtn.onclick = () => {
       if (confirm("Pull latest encrypted snapshot from server?\n\nAn automatic pre-sync backup of your local database will be saved first.")) pullEncryptedSnapshot();
     };
+    const logBtn = document.getElementById("btn-sync-view-log");
+    if (logBtn) logBtn.onclick = openDesktopSyncLogModal;
 
     document.querySelectorAll("[data-sync-restore-rev]").forEach((btn) => {
       btn.onclick = () => {

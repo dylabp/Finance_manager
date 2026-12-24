@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "6.12.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v6.12.0 — Smart Row-Level Auto-Merge, Encrypted Pre-Merge Backups & Sync Change Log",
+        "highlights": [
+            "Replaced naive revision-mismatch conflict modals on both Desktop and Mobile with smart row-level auto-merge: non-conflicting additions on both devices combine silently, and low-stakes edits (settings, notes, shopping items, etc.) resolve automatically using the newer timestamp.",
+            "Important financial/security overrides (balances, amounts, limits, goals, holdings, paystubs, spark entries, rounds, runs, vault items) with clear newer timestamps auto-merge while saving a backup of the overridden row and logging the exact diff.",
+            "Only prompts the user when an ambiguous important field override occurs (both devices modified a critical field without a clear newer timestamp), showing field-level diffs with secrets redacted ('(encrypted)') and a 1-tap 'Keep Newer & Back Up Overridden' option.",
+            "Added encrypted local pre-merge backup storage on Mobile (IndexedDB pre_merge_backup via pwa_store.js — zero plaintext stored) plus automatic pre-sync backups in data/backups/ on Desktop.",
+            "Added Sync Change Log viewers in Mobile (My Data & Storage -> Sync Log) and Desktop (Settings -> Sync & Cloud -> Sync Change Log), with pre-merge backup export on Mobile and clear-log controls on both.",
+            "Paired with Life_Ledger_Server v4.12.0 (bundles Mobile PWA v6.12.0).",
+        ],
+    },
+    {
         "version": "6.11.0",
         "date": "2026-12-23",
         "channel": "release",

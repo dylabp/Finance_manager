@@ -4183,6 +4183,7 @@ window.PulseViews = (function () {
               <button type="button" class="btn btn-primary btn-sm" id="btn-sync-smart" ${(!signedIn || !unlocked) ? "disabled" : ""}>⇄ Smart Sync Now</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-push" ${(!signedIn || !unlocked) ? "disabled" : ""}>⇧ Push Local Snapshot</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-pull" ${(!signedIn || !unlocked) ? "disabled" : ""}>⇩ Pull Latest Remote</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-view-log">📋 Sync Change Log</button>
             </div>
             <div class="muted mt-8" style="font-size:11px">Every remote pull automatically creates a local <code>pre-sync</code> backup in <strong>Security &amp; Data → Backups</strong> before applying changes.</div>
           </div>
