@@ -2,17 +2,20 @@
 
 CHANGELOG = [
     {
-        "version": "6.18.0-beta.1",
+        "version": "6.18.0",
         "date": "2026-12-24",
-        "channel": "beta",
-        "title": "Beta v6.18.0-beta.1 — Closed-App iOS Web Push (pywebpush/VAPID) & Auto-Installing Setup Scripts",
+        "channel": "release",
+        "title": "Release v6.18.0 — Closed-App iOS Push, Medication Plans, Full Sidebar Customizer, Plaid Sync & Bug Fixes",
         "highlights": [
-            "Added full W3C Web Push (VAPID via Apple APNs / Google FCM) client flow in Mobile PWA (/m/) — iOS 16.4+ Home Screen PWAs can now receive real Lock Screen notifications even when completely closed (powered by optional pywebpush on the sync server).",
-            "Upgraded mobile/sw.js push handler to safely parse title, body, tab, url, tag, and renotify for zero-knowledge wake-up & server/admin alerts.",
-            "Added Enable Closed-App Push, Send Real Test Push, Disable, and Check Server controls inside Mobile Settings -> Check-In & Notifications (while keeping offline .ics iPhone Alarms as a zero-server backup).",
-            "Added auto-installing setup scripts: install-app.sh (Linux/macOS: apt/pacman/dnf/yum/zypper/apk/brew) and install-app.bat (Windows: winget) to auto-install Python 3 and Git CLI if missing.",
-            "Updated run.sh, run.bat, and installers/LifeLedger.nsi to offer/invoke auto-installation cleanly when Python 3 or Git CLI is missing.",
-            "Kept on Beta branch for real iPhone testing before promoting to main/master. Paired with Life_Ledger_Server v4.18.0-beta.1.",
+            "Added W3C Web Push (VAPID via APNs/FCM) client in Mobile PWA (/m/) with Enable, Send Real Test Push, Disable, and Check Server controls + upgraded sw.js push handler.",
+            "Added opt-in 'Broadcast scheduled reminders when locked/closed' toggle (OFF by default, with clear unencrypted ping-data warning & generic-only vs titles privacy selector) on both Desktop & Mobile.",
+            "Added custom multi-step Medication Plans & Tapers (Schema v28, medication_plans table, 4 starter templates, repeating cycles, active step banner, E2EE sync & Lockdown/Backup coverage) on Desktop & Mobile.",
+            "Added Check-In tie-ins for gig/job earnings (e.g. Sunday Spark logging) on both Desktop & Mobile.",
+            "Upgraded local mail caching: Mobile migrated from localStorage to IndexedDB (120 bodies / 750 KB each) and Desktop now serves cached messages instantaneously with folder filtering.",
+            "Full Desktop Sidebar Customizer: Left/Right position, 6 instant presets, custom headers (add/rename/reorder/delete), unbound top items, per-item name/icon/color, Advanced URL/local-file shortcuts, Mail moved to top, and big clickable top-left Account icons.",
+            "Added Dependency Check & Install panel in Settings (+ fallback .sh/.bat/.txt downloads), Mobile Admin server dep controls, Plaid Sync buttons on Transactions/Accounts/Money, smart calibrated-balance deltas for new transactions only.",
+            "Fixed ReferenceError: rerenderSettingsCached on Plaid/Teller saves and fixed negative balance showing a full/completed goal progress bar on Desktop & Mobile.",
+            "Paired with Life_Ledger_Server v4.18.0 (bundles Mobile PWA v6.18.0).",
         ],
     },
     {
