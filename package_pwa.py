@@ -43,7 +43,7 @@ def bundle(target: Path) -> None:
             shutil.copy2(src, target / src.name)
             copied.append(src.name)
 
-    for shared in ("sync_crypto.js", "vault_crypto.js", "mail_crypto.js", "apple-touch-icon.png"):
+    for shared in ("sync_crypto.js", "vault_crypto.js", "mail_crypto.js", "feature_wizards.js", "about_catalog.js", "apple-touch-icon.png"):
         sp = STATIC_DIR / shared
         if not sp.is_file():
             raise SystemExit(f"Missing shared asset: {sp}")
@@ -58,6 +58,10 @@ def bundle(target: Path) -> None:
         "files": sorted(copied),
     }
     (target / "pwa_version.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    # Also keep Server Admin Console's About Hub in sync from the single source of truth
+    web_dir = target.parent / "web"
+    if web_dir.is_dir():
+        shutil.copy2(STATIC_DIR / "about_catalog.js", web_dir / "about_catalog.js")
     print(f"Bundled LifeLedger Mobile PWA v{ver} ({len(copied)} assets) -> {target}")
 
 

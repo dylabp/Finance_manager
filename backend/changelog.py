@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "6.14.0",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Release v6.14.0 — Guided Setup Wizards for Every Feature & Full About Hub",
+        "highlights": [
+            "Added shared static/feature_wizards.js defining guided first-time setup wizards for ALL 15 major features: Mail (auto-load images, local cache, poll interval, password protection), Finances & Budget, Bank Sync, Daily Check-In & Notifications, Medications, Gig Work & Shifts, Workouts & Running, Disc Golf, Shopping List, Safe & Password Vault, Lockdown Ledger, Household & Joint Accounts, School, Cloud Sync & Backups, and Appearance.",
+            "Automatically offers the Guided Setup banner whenever a feature is still blank/unconfigured (applies to BOTH new accounts and existing accounts that haven't configured that feature yet), with a 1-click 'Skip / Use Defaults' option and re-run buttons inside About.",
+            "Added shared static/about_catalog.js powering a full-fledged, searchable 'About & Features' tab at the very bottom of Settings on Desktop, Mobile, and Sync Server — listing 60+ documented features across all 8 domains, architecture, E2EE security model, live version/schema metadata, links, and honest disclaimers.",
+            "Updated package_pwa.py to bundle feature_wizards.js and about_catalog.js to Mobile PWA and mirror about_catalog.js to Server Admin Console (zero inline styles, strict CSP).",
+            "Paired with Life_Ledger_Server v4.14.0 (bundles Mobile PWA v6.14.0).",
+        ],
+    },
+    {
         "version": "6.13.0",
         "date": "2026-12-24",
         "channel": "release",

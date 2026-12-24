@@ -2105,6 +2105,7 @@ window.PulseViews = (function () {
           ["updates", "🔄", "Updates"],
           ["advanced", "🛠", "Advanced & Server"],
           ["developer", "🧪", "Developer Mode"],
+          ["about", "ℹ", "About & Features"],
         ],
       },
     ];
@@ -2173,6 +2174,7 @@ window.PulseViews = (function () {
       updates: ["version", "changelog", "release notes", "branch", "main", "beta", "alpha", "git update", "cloud update", "zip package", "check on startup", "update popup", "don't show again", "installer", "appimage", "exe"],
       advanced: ["server port", "host", "data directory", "paths", "shutdown", "stop server", "quit backend", "reset settings", "wipe local", "cache", "service worker", "cors", "logs", "diagnostics"],
       developer: ["sql", "sqlite", "database inspector", "query runner", "sample data", "sample packs", "github packs", "test notification", "anger management", "hunter", "debug", "experimental", "raw tables", "complete shutdown"],
+      about: ["about", "features", "feature list", "version", "architecture", "security", "disclaimers", "zero knowledge", "e2ee", "setup wizard", "guided setup", "help", "everything", "documentation", "readme"],
     };
 
     const ADV_SETTINGS_TABS = new Set(["customize", "sidebar_style", "graphs", "lockdown", "rules", "advanced", "developer"]);
@@ -6579,6 +6581,18 @@ window.PulseViews = (function () {
         </div>
         `;
           })()
+          : tab === "about"
+          ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
+              ? window.LifeLedgerAboutCatalog.renderAboutHtml({
+                  variant: "desktop",
+                  appVersion: diag.app_version || "6.14.0",
+                  serverVersion: "4.14.0",
+                  schemaVersion: String(diag.schema_version || 27),
+                  tableCount: String(diag.table_count || 73),
+                  search: (state && state.aboutSearch) || "",
+                  getWizardDone: (id) => settings[`setup_done_${id}`] === "1" || settings[`setup_done_${id}`] === "true",
+                })
+              : `<div class="card"><div class="muted">About catalog module missing — reload the app.</div></div>`)
           : ""
       }
         </div>

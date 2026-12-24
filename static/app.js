@@ -1303,6 +1303,7 @@
     } catch (err) {
       content.innerHTML = `<div class="card"><div class="neg"><strong>Error loading view:</strong> ${V.esc(err.message)}</div></div>`;
     } finally {
+      injectDesktopWizardBanner(content);
       bindDirectContentButtons();
     }
   }
@@ -6461,6 +6462,110 @@
     };
   }
 
+  const DESKTOP_VIEW_TO_WIZARD = {
+    email: "mail",
+    accounts: "finance",
+    transactions: "finance",
+    budget: "finance",
+    overview: "finance",
+    bank_sync: "bank_sync",
+    checkin: "checkin",
+    medications: "medications",
+    spark: "gig",
+    gig: "gig",
+    workouts: "workouts",
+    running: "workouts",
+    disc_golf: "disc_golf",
+    shopping: "shopping",
+    vault: "vault",
+    passwords: "vault",
+    school: "school",
+    assignments: "school",
+    household: "household",
+  };
+  const DESKTOP_SETTINGS_TO_WIZARD = {
+    mail: "mail",
+    bank_sync: "bank_sync",
+    gig_work: "gig",
+    notifications: "checkin",
+    lockdown: "lockdown",
+    joint: "household",
+    sync: "sync",
+    themes: "appearance",
+  };
+
+  function getActiveDesktopWizardId() {
+    if (state.view === "settings") return DESKTOP_SETTINGS_TO_WIZARD[state.settingsTab] || null;
+    return DESKTOP_VIEW_TO_WIZARD[state.view] || null;
+  }
+
+  function injectDesktopWizardBanner(contentEl) {
+    const FW = window.LifeLedgerFeatureWizards;
+    if (!FW || !contentEl) return;
+    if (contentEl.querySelector("[data-fw-banner-host]")) return;
+    const wid = getActiveDesktopWizardId();
+    if (!wid) return;
+    const s = (state.meta && state.meta.settings) || {};
+    if (FW.isDone(wid, (k) => s[k])) return;
+    const wrap = document.createElement("div");
+    wrap.setAttribute("data-fw-banner-host", wid);
+    wrap.innerHTML = FW.renderBannerHtml(wid, { isMobile: false });
+    if (state.view === "settings") {
+      const target = contentEl.querySelector(".settings-main") || contentEl;
+      target.prepend(wrap);
+    } else {
+      contentEl.prepend(wrap);
+    }
+  }
+
+  async function skipFeatureWizard(featureId) {
+    const FW = window.LifeLedgerFeatureWizards;
+    const w = FW && FW.getWizard(featureId);
+    if (!w) return;
+    const patch = { [w.flag]: "1" };
+    try {
+      await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+      state.meta.settings = { ...(state.meta.settings || {}), ...patch };
+      document.querySelectorAll(`[data-fw-banner-host="${featureId}"]`).forEach((n) => n.remove());
+      toast(`${w.title} skipped — defaults kept. Re-run anytime in Settings → About.`);
+    } catch (err) { toast(err.message, true); }
+  }
+
+  function openFeatureWizardModal(featureId) {
+    const FW = window.LifeLedgerFeatureWizards;
+    const w = FW && FW.getWizard(featureId);
+    if (!w) return;
+    const s = (state.meta && state.meta.settings) || {};
+    const html = `
+      <form id="fw-modal-form" class="form-grid">
+        <div class="form-field full muted" style="font-size:12.5px">${V.esc(w.subtitle)}</div>
+        ${FW.renderFormFieldsHtml(featureId, { isMobile: false, getVal: (k, def) => (s[k] != null && s[k] !== "" ? s[k] : def) })}
+        <div class="modal-actions full" style="justify-content:space-between">
+          <button type="button" class="btn btn-ghost btn-sm" id="fw-btn-skip">Skip / Use Defaults</button>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="btn btn-ghost" id="fw-btn-cancel">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save &amp; Finish Setup</button>
+          </div>
+        </div>
+      </form>
+    `;
+    openModal(`${w.icon} ${w.title}`, html, false, { skipAutoMode: true });
+    document.getElementById("fw-btn-cancel").onclick = closeModal;
+    document.getElementById("fw-btn-skip").onclick = async () => { closeModal(); await skipFeatureWizard(featureId); };
+    document.getElementById("fw-modal-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const patch = FW.extractFormValues(featureId, e.target, { isMobile: false });
+        await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+        state.meta.settings = { ...(state.meta.settings || {}), ...patch };
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = { ...(state.lastData.settingsBundle.settings || {}), ...patch };
+        closeModal();
+        toast(`${w.title} saved! ✓`);
+        renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+
   function bindSettingsEvents() {
     const toggleAdvBtn = document.getElementById("btn-toggle-adv-settings");
     if (toggleAdvBtn) {
@@ -6563,6 +6668,21 @@
       };
     };
 
+    const aboutSearch = document.getElementById("desk-about-search");
+    if (aboutSearch) {
+      aboutSearch.oninput = () => {
+        const pos = aboutSearch.selectionStart || aboutSearch.value.length;
+        state.aboutSearch = aboutSearch.value;
+        const c = state.lastData.settingsBundle;
+        if (c) {
+          document.getElementById("content").innerHTML = V.renderSettings(c.settings, c.rules, c.budgets, state.meta.categories, c.logs, c.diag, state, c.categoryObjs || []);
+          bindSettingsEvents();
+          const next = document.getElementById("desk-about-search");
+          if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch {} }
+        }
+      };
+    }
+
     document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
       btn.onclick = (e) => {
         e.preventDefault();
@@ -6575,6 +6695,7 @@
           const cached = state.lastData.settingsBundle;
           if (cached) {
             renderSettingsPreserveScroll(V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []));
+            injectDesktopWizardBanner(document.getElementById("content"));
             bindSettingsEvents();
             bindDirectContentButtons();
           } else {
@@ -12444,6 +12565,11 @@
       renderCurrentView();
       return;
     }
+
+    const fwOpenBtn = e.target && e.target.closest ? e.target.closest("[data-fw-open]") : null;
+    if (fwOpenBtn) { e.preventDefault(); openFeatureWizardModal(fwOpenBtn.dataset.fwOpen); return; }
+    const fwSkipBtn = e.target && e.target.closest ? e.target.closest("[data-fw-skip]") : null;
+    if (fwSkipBtn) { e.preventDefault(); skipFeatureWizard(fwSkipBtn.dataset.fwSkip); return; }
 
     const setTabBtn = e.target && e.target.closest ? e.target.closest("[data-settings-tab]") : null;
     if (setTabBtn) {
