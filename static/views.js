@@ -6575,12 +6575,15 @@ window.PulseViews = (function () {
               </div>
             </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
-              <div style="font-weight:700;font-size:13px;margin-bottom:4px">∞ Everything Archive Tab &amp; 10-Min Auto-Update</div>
-              <div class="muted" style="font-size:11.5px;margin-bottom:10px">The scrollable <strong>Everything</strong> archive tab is hidden from the main sidebar by default to keep navigation clean. Toggle it on here when needed, or control the 10-minute background update checker.</div>
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">∞ Everything Archive Tab &amp; Automatic Updates</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">Stable <strong><code>main</code></strong> auto-updates can be enabled safely; <strong><code>Beta</code></strong> and <strong><code>ALPHA</code></strong> auto-updates are strictly gated here in Developer Mode (creates a safety backup before applying; <code>data/</code> stays untouched).</div>
               <div style="display:flex;flex-wrap:wrap;gap:8px">
                 <button type="button" class="btn ${settings.dev_everything_tab_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-everything-tab" data-next-val="${settings.dev_everything_tab_enabled === "true" ? "false" : "true"}">${settings.dev_everything_tab_enabled === "true" ? "∞ Everything Tab: ON" : "∞ Everything Tab: OFF"}</button>
                 ${settings.dev_everything_tab_enabled === "true" ? `<button type="button" class="btn btn-ghost btn-sm" data-goto-view="everything">∞ Open Everything →</button>` : ""}
                 <button type="button" class="btn ${settings.auto_update_check_10m !== "false" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-auto-upd-10m" data-next-val="${settings.auto_update_check_10m !== "false" ? "false" : "true"}">${settings.auto_update_check_10m !== "false" ? "🔄 10m Auto-Check: ON" : "🔄 10m Auto-Check: OFF"}</button>
+                <button type="button" class="btn ${settings.auto_update_main_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-auto-upd-main" data-next-val="${settings.auto_update_main_enabled === "true" ? "false" : "true"}">${settings.auto_update_main_enabled === "true" ? "✓ Auto-Update (main): ON" : "Auto-Update (main): OFF"}</button>
+                <button type="button" class="btn ${settings.dev_auto_update_beta_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-auto-upd-beta" data-next-val="${settings.dev_auto_update_beta_enabled === "true" ? "false" : "true"}">${settings.dev_auto_update_beta_enabled === "true" ? "⚠ Auto-Update Beta: ON" : "Auto-Update Beta: OFF"}</button>
+                <button type="button" class="btn ${settings.dev_auto_update_alpha_enabled === "true" ? "btn-danger" : "btn-ghost"} btn-sm" id="btn-dev-auto-upd-alpha" data-next-val="${settings.dev_auto_update_alpha_enabled === "true" ? "false" : "true"}">${settings.dev_auto_update_alpha_enabled === "true" ? "🔥 Auto-Update ALPHA: ON" : "Auto-Update ALPHA: OFF"}</button>
               </div>
             </div>
             ${settings.feature_hub_viewer_enabled !== "false" ? `<div style="background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.38);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;flex-direction:column;gap:8px">` : `<div class="hidden" style="display:none">`}

@@ -228,6 +228,9 @@ window.ServerAdminPanel = (function () {
         const fqs = opts.fetchRemote ? "&fetch=1" : "";
         jobs.push(syncRelay("GET", `/sync/v1/admin/updates/status?branch=${encodeURIComponent(reqBr)}${fqs}`).then((r) => { if (r && r.ok) state.sync.adminUpdater = r.data; else if (r && r.error) sa.err = r.error; }).catch((e) => { sa.err = e.message || ""; }));
         jobs.push(syncRelay("GET", "/sync/v1/admin/dependencies").then((r) => { if (r && r.ok) sa.deps = r.data; }).catch(() => {}));
+        if (hasPerm(state, ["manage_limits", "manage_updates"])) {
+          jobs.push(syncRelay("GET", "/sync/v1/admin/settings").then((r) => { if (r && r.ok && r.data.settings) state.sync.adminSettings = r.data.settings; }).catch(() => {}));
+        }
       }
       await Promise.all(jobs);
     } catch (err) {
@@ -780,6 +783,21 @@ window.ServerAdminPanel = (function () {
           <button type="button" class="btn btn-ghost btn-sm" id="btn-sa-upd-zip">📦 Upload Server .zip</button>
           <input type="file" id="sa-upd-zip-input" accept=".zip,application/zip" style="display:none" />
         </div>
+        ${(() => {
+          const scfg = state.sync.adminSettings || {};
+          const au = (upd && upd.auto_updater) || {};
+          return `
+            <div style="border-top:1px solid var(--border-subtle);padding-top:10px;margin-bottom:12px">
+              <div style="font-size:12px;font-weight:700;margin-bottom:6px">🤖 Automatic Server Updates (checks every 15 min)</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <button type="button" class="btn ${scfg.auto_update_main_enabled ? "btn-primary" : "btn-ghost"} btn-sm" data-sa-autoupd="auto_update_main_enabled" data-sa-next="${scfg.auto_update_main_enabled ? "0" : "1"}">${scfg.auto_update_main_enabled ? "✓ Auto-Update (master): ON" : "Auto-Update (master): OFF"}</button>
+                <button type="button" class="btn ${scfg.dev_auto_update_beta_enabled ? "btn-primary" : "btn-ghost"} btn-sm" data-sa-autoupd="dev_auto_update_beta_enabled" data-sa-next="${scfg.dev_auto_update_beta_enabled ? "0" : "1"}">${scfg.dev_auto_update_beta_enabled ? "⚠ Dev Auto Beta: ON" : "Dev Auto Beta: OFF"}</button>
+                <button type="button" class="btn ${scfg.dev_auto_update_alpha_enabled ? "btn-danger" : "btn-ghost"} btn-sm" data-sa-autoupd="dev_auto_update_alpha_enabled" data-sa-next="${scfg.dev_auto_update_alpha_enabled ? "0" : "1"}">${scfg.dev_auto_update_alpha_enabled ? "🔥 Dev Auto ALPHA: ON" : "Dev Auto ALPHA: OFF"}</button>
+              </div>
+              ${au.last_action || au.last_error ? `<div class="muted" style="font-size:11px;margin-top:4px">${esc(au.last_action || "")}${au.last_error ? ` • Error: ${esc(au.last_error)}` : ""}</div>` : ""}
+            </div>
+          `;
+        })()}
         ${upd && Array.isArray(upd.commits) && upd.commits.length ? `
           <div style="font-weight:700;font-size:12px;margin-bottom:6px">Recent Commits on ${esc(upd.branch || br)}</div>
           <div class="table-wrap" style="max-height:220px;overflow:auto"><table>
@@ -1157,6 +1175,17 @@ window.ServerAdminPanel = (function () {
         const endpoint = upd && upd.is_git_repo ? "git-checkout" : "cloud-sync";
         const body = endpoint === "git-checkout" ? { sha } : { branch: state.sync.adminUpdaterBranch || "master", sha };
         if (await _call("POST", `/sync/v1/admin/updates/${endpoint}`, body, `Switched server to ${sha.slice(0, 7)}.`)) reload("updates");
+      };
+    });
+    document.querySelectorAll("[data-sa-autoupd]").forEach((b) => {
+      b.onclick = async () => {
+        const k = b.dataset.saAutoupd;
+        const on = b.dataset.saNext === "1";
+        if (on && k !== "auto_update_main_enabled") {
+          const ch = k.includes("alpha") ? "ALPHA" : "Beta";
+          if (!confirm(`Enable automatic ${ch} updates on the server? It will pull & restart automatically when new ${ch} commits land.`)) return;
+        }
+        if (await _call("PUT", "/sync/v1/admin/settings", { [k]: on }, `Server ${k} ${on ? "enabled" : "disabled"}.`)) reload("updates");
       };
     });
     const dRef = document.getElementById("btn-sa-deps-refresh");

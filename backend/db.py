@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "6.21.0"
+APP_VERSION = "6.22.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -228,6 +228,9 @@ DEFAULT_SETTINGS = {
     "dev_everything_tab_enabled": "false",
     "dev_dg_gps_enabled": "false",
     "exp_auto_loan_payment_enabled": "false",
+    "auto_update_main_enabled": "false",
+    "dev_auto_update_beta_enabled": "false",
+    "dev_auto_update_alpha_enabled": "false",
     "auto_update_check_10m": "true",
     "joint_enabled_modules": "jobs,accounts,transactions,subscriptions,goals,shopping_lists,reminders,routines,vehicles,notes",
     "anger_mgmt_enabled": "false",

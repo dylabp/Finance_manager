@@ -10227,6 +10227,28 @@
         } catch (err) { toast(err.message, true); }
       };
     }
+    for (const [btnId, key, label] of [
+      ["btn-auto-upd-main", "auto_update_main_enabled", "Auto-Update (main)"],
+      ["btn-dev-auto-upd-beta", "dev_auto_update_beta_enabled", "Dev Auto-Update (Beta)"],
+      ["btn-dev-auto-upd-alpha", "dev_auto_update_alpha_enabled", "Dev Auto-Update (ALPHA)"],
+    ]) {
+      const bEl = document.getElementById(btnId);
+      if (bEl) {
+        bEl.onclick = async () => {
+          const nv = bEl.dataset.nextVal || "false";
+          if (nv === "true" && key !== "auto_update_main_enabled") {
+            const ch = key.includes("alpha") ? "ALPHA" : "Beta";
+            if (!confirm(`Enable AUTOMATIC ${ch} updates?\n\nUnstable ${ch} builds will be downloaded & applied automatically (a DB backup runs first; data/ stays safe).`)) return;
+          }
+          try {
+            state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ [key]: nv }) });
+            if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+            rerenderSettingsCached();
+            toast(`${label}: ${nv === "true" ? "ON" : "OFF"}`);
+          } catch (err) { toast(err.message, true); }
+        };
+      }
+    }
     const devEvBtn = document.getElementById("btn-dev-everything-tab");
     if (devEvBtn) {
       devEvBtn.onclick = async () => {
@@ -12230,6 +12252,9 @@
         if (inp) inp.value = btn.dataset.medTimePreset;
       };
     });
+    if (window.LifeLedgerMedCatalog && window.LifeLedgerMedCatalog.attachAutocomplete) {
+      window.LifeLedgerMedCatalog.attachAutocomplete(document.getElementById("med-modal-form"));
+    }
     document.getElementById("med-modal-form").onsubmit = async (e) => {
       e.preventDefault();
       try {
@@ -17061,6 +17086,34 @@
       if (opts.periodic && s.auto_update_check_10m === "false") return;
       const info = await api("/api/updates/check-startup");
       if (!info || !info.has_update) return;
+      // Optional automatic update: main allowed normally; Beta & ALPHA strictly gated by Dev toggles
+      const allowAuto = info.is_alpha
+        ? s.dev_auto_update_alpha_enabled === "true"
+        : info.is_beta
+          ? s.dev_auto_update_beta_enabled === "true"
+          : s.auto_update_main_enabled === "true";
+      if (allowAuto && !window.__llAutoApplying) {
+        window.__llAutoApplying = true;
+        try {
+          toast(`Auto-updating LifeLedger (${info.branch}: ${info.current_short} → ${info.tip_short})…`);
+          const gSt = await api("/api/updates/git-status").catch(() => ({}));
+          if (gSt && gSt.is_git_repo && !gSt.dirty) {
+            await api("/api/updates/git-pull", { method: "POST", body: JSON.stringify({ branch: info.branch }) });
+          } else if (!gSt || !gSt.is_git_repo) {
+            await api("/api/updates/github-zip-sync", { method: "POST", body: JSON.stringify({ branch: info.branch }) });
+          } else {
+            toast("Auto-update skipped: local uncommitted code edits detected.", true);
+            window.__llAutoApplying = false;
+            return;
+          }
+          toast(`Updated to ${info.tip_short} on ${info.branch}! Restart LifeLedger or refresh to load new backend.`);
+          return;
+        } catch (err) {
+          toast(`Auto-update failed: ${(err && err.message) || "error"}`, true);
+        } finally {
+          window.__llAutoApplying = false;
+        }
+      }
       if (opts.periodic && info.tip_short && info.tip_short === _lastNotifiedUpdSha) return;
       if (info.tip_short) _lastNotifiedUpdSha = info.tip_short;
       if (opts.periodic) {
