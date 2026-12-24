@@ -5867,3 +5867,40 @@ html[data-sidebar-side="right"] .sidebar {
   font-size: 15px;
   padding: 4px !important;
 }
+/* Arbitrary Button-Under-Button Nesting */
+.nav-nested-wrap {
+  display: flex;
+  flex-direction: column;
+}
+.nav-nested-kids {
+  display: none;
+  flex-direction: column;
+  margin-left: 16px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border-subtle);
+  gap: 2px;
+}
+.nav-nested-wrap.is-open > .nav-nested-kids {
+  display: flex;
+}
+.nav-nest-caret {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.nav-nest-caret:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+}
+.nav-nested-wrap.is-open > .nav-item > .nav-nest-caret,
+.nav-nested-wrap.is-open > div > .nav-tree-toggle > .nav-nest-caret {
+  transform: rotate(90deg);
+}

@@ -784,9 +784,20 @@
     try { raw = JSON.parse((s && s.sidebar_layout_json) || "{}") || {}; } catch { raw = {}; }
     const headers = Array.isArray(raw.headers) && raw.headers.length ? raw.headers.filter((h) => h && h.id) : DEFAULT_SB_HEADERS.map((h) => ({ ...h }));
     const assignments = { ...DEFAULT_SB_ASSIGNMENTS, ...(raw.assignments && typeof raw.assignments === "object" ? raw.assignments : {}) };
+    const parents = (raw.parents && typeof raw.parents === "object") ? { ...raw.parents } : {};
     const order = Array.isArray(raw.order) ? raw.order : [];
     const custom_items = Array.isArray(raw.custom_items) ? raw.custom_items.filter((x) => x && x.id && x.label) : [];
-    return { headers, assignments, order, custom_items };
+    return { headers, assignments, parents, order, custom_items };
+  }
+
+  function _readNestOpenSet() {
+    try {
+      const a = JSON.parse(localStorage.getItem("ll_sb_nested_open") || "[]");
+      return new Set(Array.isArray(a) ? a : []);
+    } catch { return new Set(); }
+  }
+  function _saveNestOpenSet(set) {
+    try { localStorage.setItem("ll_sb_nested_open", JSON.stringify(Array.from(set))); } catch {}
   }
 
   function applySidebarCustomStyling(s) {
@@ -841,7 +852,14 @@
     try { const lo = JSON.parse((s && s.sidebar_order_json) || "{}") || {}; legacyOrder = Array.isArray(lo.items) ? lo.items : []; } catch {}
     const orderArr = layout.order.length ? layout.order : legacyOrder;
 
-    // Remove previously injected custom nav buttons & dynamic headers before rebuilding
+    // Remove previously injected custom nav buttons, dynamic headers & unwrap old nested wrappers cleanly
+    navList.querySelectorAll(".nav-nested-wrap").forEach((wrap) => {
+      const kids = wrap.querySelector(":scope > .nav-nested-kids");
+      if (kids) Array.from(kids.children).forEach((ch) => navList.appendChild(ch));
+      Array.from(wrap.children).forEach((ch) => { if (ch !== kids) navList.appendChild(ch); });
+      wrap.remove();
+    });
+    navList.querySelectorAll(".nav-nest-caret").forEach((el) => el.remove());
     navList.querySelectorAll(".nav-custom-link, .nav-dyn-section").forEach((el) => el.remove());
 
     if (!hasCustomLayout && !orderArr.length) return;
@@ -938,32 +956,88 @@
       return ia - ib;
     });
 
+    // Cycle-safe parent lookup for arbitrary button-under-button nesting
+    const entryByKey = new Map(allEntries.map((e) => [e.key, e]));
+    const safeParent = (childKey) => {
+      const p = layout.parents && layout.parents[childKey];
+      if (!p || p === childKey || !entryByKey.has(p)) return "";
+      const seen = new Set([childKey]);
+      let cur = p;
+      while (cur) {
+        if (seen.has(cur)) return "";
+        seen.add(cur);
+        cur = layout.parents && layout.parents[cur];
+      }
+      return p;
+    };
+    const childrenOf = new Map();
+    allEntries.forEach((e) => {
+      const p = safeParent(e.key);
+      if (p) {
+        if (!childrenOf.has(p)) childrenOf.set(p, []);
+        childrenOf.get(p).push(e);
+      }
+    });
+    const openSet = _readNestOpenSet();
+    const buildNode = (entry) => {
+      const kids = sortEntries(childrenOf.get(entry.key) || []);
+      if (!kids.length) return entry.el;
+      const wrap = document.createElement("div");
+      wrap.className = "nav-nested-wrap" + (openSet.has(entry.key) ? " is-open" : "");
+      wrap.dataset.nestKey = entry.key;
+      const caretTarget = entry.el.classList && entry.el.classList.contains("nav-item")
+        ? entry.el
+        : entry.el.querySelector(".nav-tree-toggle");
+      if (caretTarget) {
+        const caret = document.createElement("span");
+        caret.className = "nav-nest-caret";
+        caret.title = "Show / hide nested items";
+        caret.textContent = "▸";
+        caret.onclick = (ev) => {
+          ev.stopPropagation();
+          ev.preventDefault();
+          const nowOpen = wrap.classList.toggle("is-open");
+          const os = _readNestOpenSet();
+          if (nowOpen) os.add(entry.key); else os.delete(entry.key);
+          _saveNestOpenSet(os);
+        };
+        caretTarget.appendChild(caret);
+      }
+      const kidsEl = document.createElement("div");
+      kidsEl.className = "nav-nested-kids";
+      kids.forEach((k) => kidsEl.appendChild(buildNode(k)));
+      wrap.appendChild(entry.el);
+      wrap.appendChild(kidsEl);
+      return wrap;
+    };
+    const topLevelEntries = allEntries.filter((e) => !safeParent(e.key));
+
     const frag = document.createDocumentFragment();
     // 1. Unbound / Top (No Header) items first!
-    const unbound = sortEntries(allEntries.filter((e) => e.group === "__none__"));
-    unbound.forEach((e) => frag.appendChild(e.el));
+    const unbound = sortEntries(topLevelEntries.filter((e) => e.group === "__none__"));
+    unbound.forEach((e) => frag.appendChild(buildNode(e)));
 
     // 2. Each custom header in user-defined order
     const knownHids = new Set(layout.headers.map((h) => h.id));
     layout.headers.forEach((h) => {
-      const items = sortEntries(allEntries.filter((e) => e.group === h.id));
+      const items = sortEntries(topLevelEntries.filter((e) => e.group === h.id));
       if (!items.length) return;
       const hdr = document.createElement("div");
       hdr.className = "nav-section nav-dyn-section";
       hdr.dataset.dynGroup = h.id;
       hdr.textContent = String(h.label || "Group");
       frag.appendChild(hdr);
-      items.forEach((e) => frag.appendChild(e.el));
+      items.forEach((e) => frag.appendChild(buildNode(e)));
     });
 
     // 3. Safety net: any orphaned items still render cleanly at the bottom
-    const orphans = allEntries.filter((e) => e.group !== "__none__" && !knownHids.has(e.group));
+    const orphans = topLevelEntries.filter((e) => e.group !== "__none__" && !knownHids.has(e.group));
     if (orphans.length) {
       const hdr = document.createElement("div");
       hdr.className = "nav-section nav-dyn-section";
       hdr.textContent = "Other";
       frag.appendChild(hdr);
-      sortEntries(orphans).forEach((e) => frag.appendChild(e.el));
+      sortEntries(orphans).forEach((e) => frag.appendChild(buildNode(e)));
     }
 
     // Preserve any hidden extra nodes (e.g. nav-anger-btn, nav-hunter-btn, nav-personal-hub)
@@ -8086,8 +8160,37 @@
       btn.onclick = async () => {
         const pid = btn.dataset.sbPreset;
         const cur = _getSidebarLayout(state.meta.settings);
-        let next = { headers: DEFAULT_SB_HEADERS.map((h) => ({ ...h })), assignments: { ...DEFAULT_SB_ASSIGNMENTS }, order: [], custom_items: cur.custom_items || [] };
-        if (pid === "daily") {
+        let next = { headers: DEFAULT_SB_HEADERS.map((h) => ({ ...h })), assignments: { ...DEFAULT_SB_ASSIGNMENTS }, parents: {}, order: [], custom_items: cur.custom_items || [] };
+        if (pid === "default") {
+          // Clean & Nested: Mail near top, related items cleanly tucked under parent buttons (zero features removed!)
+          next.headers = [
+            { id: "daily", label: "Today & Inbox" },
+            { id: "money", label: "Money" },
+            { id: "work", label: "Work & School" },
+            { id: "health", label: "Health & Life" },
+            { id: "system", label: "System" },
+          ];
+          next.assignments = {
+            ...DEFAULT_SB_ASSIGNMENTS,
+            my_day: "daily", email: "daily", daily_checkin: "daily", calendar: "daily", reminders: "daily",
+            notes: "daily", complete_overview: "daily",
+            overview: "money", transactions: "money", accounts: "money", subscriptions: "money", goals: "money",
+            investments: "money",
+            paystubs: "work", school: "work",
+            wellness: "health", medications: "health", "tree:disc_golf": "health",
+            safe_vault: "system", settings: "system",
+          };
+          next.parents = {
+            planner: "calendar", routines: "daily_checkin", shopping: "reminders",
+            metrics: "overview", k401: "investments", credit: "investments",
+            work_schedule: "paystubs", spark: "paystubs", "tree:taxes": "paystubs",
+            assignments: "school", vehicles: "school", schedule: "school",
+            "tree:running": "wellness",
+            passwords: "safe_vault",
+            household: "settings", my_data: "settings", help: "settings", changelog: "settings",
+          };
+          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "complete_overview", "overview", "transactions", "accounts", "subscriptions", "goals", "investments", "paystubs", "school", "wellness", "medications", "tree:disc_golf", "safe_vault", "settings"];
+        } else if (pid === "daily") {
           next.headers = [
             { id: "daily", label: "Daily Essentials" },
             { id: "money", label: "Money & Bills" },
@@ -8096,6 +8199,7 @@
             { id: "system", label: "System" },
           ];
           next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, my_day: "__none__", email: "__none__", daily_checkin: "__none__", school: "work", assignments: "work", safe_vault: "system", passwords: "system" };
+          next.parents = { routines: "daily_checkin", planner: "calendar", shopping: "reminders", k401: "investments", credit: "investments", passwords: "safe_vault", help: "settings", changelog: "settings" };
           next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "planner"];
         } else if (pid === "finance") {
           next.headers = [
@@ -8106,6 +8210,7 @@
             { id: "system", label: "System" },
           ];
           next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, overview: "money", transactions: "money", accounts: "money", subscriptions: "money", investments: "money", k401: "money", credit: "money", goals: "money", metrics: "money", school: "health", assignments: "health", vehicles: "health", schedule: "health", safe_vault: "system", passwords: "system" };
+          next.parents = { help: "settings", changelog: "settings" };
         } else if (pid === "student_work") {
           next.headers = [
             { id: "daily", label: "Inbox & Today" },
@@ -8115,6 +8220,7 @@
             { id: "system", label: "System" },
           ];
           next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, paystubs: "school", work_schedule: "school", spark: "school", "tree:taxes": "money", safe_vault: "system", passwords: "system" };
+          next.parents = { k401: "investments", help: "settings", changelog: "settings" };
         } else if (pid === "health") {
           next.headers = [
             { id: "health", label: "Health, Meds & Fitness" },
@@ -8123,11 +8229,19 @@
             { id: "system", label: "System" },
           ];
           next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, daily_checkin: "health", routines: "health", paystubs: "money", work_schedule: "money", spark: "money", "tree:taxes": "money", school: "daily", assignments: "daily", vehicles: "daily", schedule: "daily", safe_vault: "system", passwords: "system" };
+          next.parents = { help: "settings", changelog: "settings" };
+        } else if (pid === "advanced_full") {
+          // Advanced: every single feature visible & unnested under clean headers!
+          next.headers = DEFAULT_SB_HEADERS.map((h) => ({ ...h }));
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS };
+          next.parents = {};
+          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "planner", "notes", "routines", "shopping", "complete_overview"];
         } else if (pid === "flat") {
           next.headers = [];
           const flatAssign = {};
           Object.keys(DEFAULT_SB_ASSIGNMENTS).forEach((k) => { flatAssign[k] = "__none__"; });
           next.assignments = flatAssign;
+          next.parents = {};
           next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "overview", "transactions", "accounts", "subscriptions", "medications", "wellness", "settings"];
         }
         await saveSbLayout(next, `Applied "${pid}" sidebar preset!`);
@@ -8799,6 +8913,25 @@
       };
     });
 
+    document.querySelectorAll("[data-cloud-rollback]").forEach((btn) => {
+      btn.onclick = async () => {
+        const sha = btn.dataset.cloudRollback;
+        const sh = btn.dataset.cloudShort;
+        const br = btn.dataset.cloudBr || "main";
+        if (!confirm(`Roll back via Direct Cloud ZIP to ${br} @ ${sh}?\n\nA safety backup runs first and your data/ folder stays untouched.`)) return;
+        btn.disabled = true;
+        btn.textContent = "Rolling back…";
+        try {
+          const res = await api("/api/updates/github-zip-sync", {
+            method: "POST",
+            body: JSON.stringify({ branch: br, sha, allow_beta: true, allow_alpha: true }),
+          });
+          toast(res.message || `Rolled back to ${sh}!`);
+          state.lastData.gitStatus = await api("/api/updates/git-status?fetch=1");
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); btn.disabled = false; btn.textContent = "↩ Rollback"; }
+      };
+    });
     const gitInstallBtn = document.getElementById("btn-git-install");
     if (gitInstallBtn) {
       gitInstallBtn.onclick = async () => {
@@ -9681,6 +9814,12 @@
           const k = sel.dataset.sbGroup;
           if (sel.value) cur.assignments[k] = sel.value;
           else if (DEFAULT_SB_ASSIGNMENTS[k]) cur.assignments[k] = DEFAULT_SB_ASSIGNMENTS[k];
+        });
+        cur.parents = {};
+        sbGrid.querySelectorAll("[data-sb-parent]").forEach((sel) => {
+          const k = sel.dataset.sbParent;
+          const p = sel.value;
+          if (p && p !== k) cur.parents[k] = p;
         });
         return cur;
       };

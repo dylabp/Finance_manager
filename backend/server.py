@@ -2251,7 +2251,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                         br = (body.get("branch") or "main").strip()
                         allow_b = bool(body.get("allow_beta", False))
                         allow_a = bool(body.get("allow_alpha", False))
-                        self._send_json(sync_from_github_zip(branch=br, allow_beta=allow_b, allow_alpha=allow_a))
+                        sha = str(body.get("sha") or "").strip()
+                        self._send_json(sync_from_github_zip(branch=br, allow_beta=allow_b, allow_alpha=allow_a, sha=sha))
                     except Exception as exc:
                         self._send_error(str(exc), 400)
                     return

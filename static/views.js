@@ -2714,6 +2714,7 @@ window.PulseViews = (function () {
             ];
             const headers = Array.isArray(sbLayout.headers) && sbLayout.headers.length ? sbLayout.headers : DEFAULT_HDRS;
             const assignments = sbLayout.assignments || {};
+            const parents = sbLayout.parents || {};
             const customItems = Array.isArray(sbLayout.custom_items) ? sbLayout.custom_items : [];
             const side = settings.sidebar_side === "right" ? "right" : "left";
             const DEFAULT_SG = ["Appearance", "Workspace", "Finance & Tools", "Security & Data", "System"];
@@ -2733,12 +2734,13 @@ window.PulseViews = (function () {
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <span class="muted" style="font-size:11.5px">Presets:</span>
-            <button type="button" class="sb-preset-chip" data-sb-preset="default">📬 Default (Mail on Top)</button>
+            <button type="button" class="sb-preset-chip" data-sb-preset="default">📬 Default (Clean &amp; Nested)</button>
             <button type="button" class="sb-preset-chip" data-sb-preset="daily">☀ Daily Focus</button>
             <button type="button" class="sb-preset-chip" data-sb-preset="finance">💵 Finance First</button>
             <button type="button" class="sb-preset-chip" data-sb-preset="student_work">🎓 Student &amp; Work</button>
             <button type="button" class="sb-preset-chip" data-sb-preset="health">♥ Health &amp; Hobbies</button>
-            <button type="button" class="sb-preset-chip" data-sb-preset="flat">☰ Flat (No Headers)</button>
+            <button type="button" class="sb-preset-chip" data-sb-preset="advanced_full">⚡ Advanced (All Unnested)</button>
+            <button type="button" class="sb-preset-chip" data-sb-preset="flat">☰ Everything Flat (No Headers)</button>
             <button type="button" class="btn btn-ghost btn-sm" style="margin-left:auto" id="btn-order-reset">↺ Reset Everything</button>
           </div>
         </div>
@@ -2783,14 +2785,22 @@ window.PulseViews = (function () {
               const curIcon = cur.icon || "";
               const curColor = /^#[0-9a-fA-F]{6}$/.test(cur.color || "") ? cur.color : "";
               const curGrp = assignments[item.key] || "";
+              const curPar = parents[item.key] || "";
               return `<div class="sb-cust-row" data-sb-row="${esc(item.key)}" ${curColor ? `style="border-left:3px solid ${esc(curColor)}"` : ""}>
                 <div class="sb-cust-top">
                   <span style="font-size:16px;width:22px;text-align:center">${esc(curIcon || item.icon)}</span>
                   <strong style="font-size:13px">${esc(item.defaultLabel)}</strong>
-                  <select data-sb-group="${esc(item.key)}" style="margin-left:auto;max-width:150px;font-size:11px;padding:3px 6px">
+                  <select data-sb-group="${esc(item.key)}" style="margin-left:auto;max-width:150px;font-size:11px;padding:3px 6px" title="Header group">
                     <option value="">Default (${esc(item.group)})</option>
                     <option value="__none__" ${curGrp === "__none__" ? "selected" : ""}>— No Header (Top) —</option>
                     ${headers.map((h) => `<option value="${esc(h.id)}" ${curGrp === h.id ? "selected" : ""}>${esc(h.label)}</option>`).join("")}
+                  </select>
+                </div>
+                <div style="display:flex;gap:6px;align-items:center;font-size:11px">
+                  <span class="muted">Nest under:</span>
+                  <select data-sb-parent="${esc(item.key)}" style="flex:1;font-size:11px;padding:3px 6px" title="Nest this button inside another button (like Disc Golf / Wellness)">
+                    <option value="">— Top Level (not nested) —</option>
+                    ${SIDEBAR_ITEMS_META.filter((p) => p.key !== item.key).map((p) => `<option value="${esc(p.key)}" ${curPar === p.key ? "selected" : ""}>↳ ${esc(p.defaultLabel)}</option>`).join("")}
                   </select>
                 </div>
                 <div class="sb-cust-controls">
@@ -4675,15 +4685,31 @@ window.PulseViews = (function () {
                   `}
 
                   <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px">
-                    <div style="font-weight:700;font-size:13.5px;margin-bottom:4px">☁ Direct Cloud Update <span class="badge badge-blue" style="font-size:9.5px">No Git Needed</span></div>
-                    <div class="muted" style="font-size:11.5px;margin-bottom:10px;line-height:1.45">Downloads the latest archive straight from GitHub and applies it safely while keeping <code>data/</code>, databases, and logs untouched — works on any PC even without Git installed.</div>
+                    <div style="font-weight:700;font-size:13.5px;margin-bottom:4px">☁ Direct Cloud Update <span class="badge badge-blue" style="font-size:9.5px">Full Parity • No Git Needed</span></div>
+                    <div class="muted" style="font-size:11.5px;margin-bottom:10px;line-height:1.45">Checks <code>main</code>, <code>Beta</code> &amp; <code>ALPHA</code> directly via GitHub API, tracks installed commit SHA, supports commit rollback, and keeps <code>data/</code> &amp; backups safe.</div>
+                    ${g.branch ? `<div class="muted" style="font-size:11px;margin-bottom:8px">Active Cloud Branch: <strong><code>${esc(g.branch)}</code></strong>${g.head_short ? ` @ <code>${esc(g.head_short)}</code>` : ""}${g.update_available ? ` • <strong style="color:#f5b942">${g.behind || 1} update(s) available!</strong>` : g.fetched ? ` • <strong class="pos">Up to date</strong>` : ""}</div>` : ""}
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
-                      <button type="button" class="btn btn-primary btn-sm" data-gh-zip="main">⬇ Update main</button>
-                      <button type="button" class="btn btn-ghost btn-sm" style="border-color:rgba(245,185,66,0.5);color:#f5b942" data-gh-zip="Beta">⚠ Update Beta</button>
-                      <button type="button" class="btn btn-ghost btn-sm btn-alpha" data-gh-zip="ALPHA">☢ Update ALPHA</button>
+                      <button type="button" class="btn btn-primary btn-sm" data-gh-zip="main">⬇ Update main${mainB.remote_short ? ` (${esc(mainB.remote_short)})` : ""}</button>
+                      <button type="button" class="btn btn-ghost btn-sm" style="border-color:rgba(245,185,66,0.5);color:#f5b942" data-gh-zip="Beta">⚠ Update Beta${betaB.remote_short ? ` (${esc(betaB.remote_short)})` : ""}</button>
+                      <button type="button" class="btn btn-ghost btn-sm btn-alpha" data-gh-zip="ALPHA">☢ Update ALPHA${alphaB.remote_short ? ` (${esc(alphaB.remote_short)})` : ""}</button>
                     </div>
                   </div>
                 </div>
+                ${g.cloud_mode && commits.length ? `
+                  <div class="table-wrap mt-16" style="max-height:260px;overflow:auto">
+                    <table>
+                      <thead><tr><th>Commit</th><th>Message (${esc(g.branch || "main")})</th><th>Date</th><th class="right">Cloud Action</th></tr></thead>
+                      <tbody>
+                        ${commits.map((cm) => `<tr>
+                          <td><code>${esc(cm.short)}</code>${cm.is_head ? ` <span class="badge badge-green" style="font-size:9px">Installed</span>` : ""}</td>
+                          <td><strong>${esc(cm.subject)}</strong></td>
+                          <td class="muted" style="font-size:11px">${esc(cm.date)}</td>
+                          <td class="right">${cm.is_head ? `<span class="muted" style="font-size:11px">Current</span>` : `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-cloud-rollback="${esc(cm.sha)}" data-cloud-short="${esc(cm.short)}" data-cloud-br="${esc(g.branch || "main")}">↩ Rollback</button>`}</td>
+                        </tr>`).join("")}
+                      </tbody>
+                    </table>
+                  </div>
+                ` : ""}
               `
               : `
                 ${g.is_alpha ? `<div class="vault-security-banner danger" style="margin-top:0;margin-bottom:12px"><span>☢️</span><div><strong>EXTREMELY UNSTABLE: You are on the <code>${esc(g.branch || "ALPHA")}</code> branch (v2.6.0-alpha).</strong> Experimental Live Mail, cross-platform &amp; E2EE sync code lives here and may break unexpectedly. Keep regular backups and switch back to <strong><code>main</code></strong> anytime for the stable release.</div></div>` : ""}

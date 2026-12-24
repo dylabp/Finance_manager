@@ -171,6 +171,128 @@ def _safe_backup(reason: str) -> str:
         return ""
 
 
+CLOUD_STATE_FILE = DATA_DIR / "cloud_update_state.json"
+REPO_API_COMMITS_URL = "https://api.github.com/repos/dylabp/Finance_Manager/commits"
+REPO_SHA_ZIP_URL = "https://codeload.github.com/dylabp/Finance_Manager/zip/{sha}"
+
+
+def _load_cloud_state() -> dict[str, Any]:
+    try:
+        if CLOUD_STATE_FILE.is_file():
+            data = json.loads(CLOUD_STATE_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+    except Exception:
+        pass
+    return {}
+
+
+def _save_cloud_state(branch: str, sha: str, short: str = "", message: str = "") -> None:
+    try:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "branch": branch,
+            "sha": sha,
+            "short": short or sha[:7],
+            "message": message[:120],
+            "updated_at": _now_iso() if "_now_iso" in globals() else __import__("datetime").datetime.now().isoformat(timespec="seconds"),
+        }
+        CLOUD_STATE_FILE.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _fetch_cloud_branch_commits(branch: str, limit: int = 20) -> list[dict[str, Any]]:
+    import urllib.parse as _up
+    url = f"{REPO_API_COMMITS_URL}?sha={_up.quote(branch)}&per_page={max(1, min(40, int(limit)))}"
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "LifeLedger-Cloud-Updater/6.18", "Accept": "application/vnd.github+json"},
+    )
+    with urllib.request.urlopen(req, timeout=12) as resp:
+        raw = json.loads(resp.read(1024 * 1024).decode("utf-8", errors="ignore"))
+    if not isinstance(raw, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        sha = str(item.get("sha") or "")
+        if not sha:
+            continue
+        cobj = item.get("commit") or {}
+        msg = str(cobj.get("message") or "").splitlines()[0].strip()[:120]
+        dt_s = str(((cobj.get("committer") or {}).get("date")) or ((cobj.get("author") or {}).get("date")) or "")[:16].replace("T", " ")
+        out.append({"sha": sha, "short": sha[:7], "subject": msg, "date": dt_s})
+    return out
+
+
+def _build_cloud_status(base: dict[str, Any], fetch: bool = False, limit: int = 25) -> dict[str, Any]:
+    st = _load_cloud_state()
+    cur_branch = str(st.get("branch") or "main")
+    if cur_branch == "ALPHA-CROSSPLAT":
+        cur_branch = "ALPHA"
+    cur_sha = str(st.get("sha") or "")
+    cur_short = str(st.get("short") or (cur_sha[:7] if cur_sha else ""))
+    branches: dict[str, Any] = {}
+    commits: list[dict[str, Any]] = []
+    fetch_err = ""
+    if fetch:
+        for br in ("main", "Beta", "ALPHA"):
+            try:
+                c_list = _fetch_cloud_branch_commits(br, limit=limit if br == cur_branch else 3)
+                if c_list:
+                    tip = c_list[0]
+                    branches[br] = {
+                        "exists": True,
+                        "remote_sha": tip["sha"],
+                        "remote_short": tip["short"],
+                        "remote_subject": tip["subject"],
+                        "remote_date": tip["date"],
+                        "behind": 0 if (br == cur_branch and cur_sha and cur_sha == tip["sha"]) else (1 if (br == cur_branch and cur_sha) else 0),
+                    }
+                    if br == cur_branch:
+                        for cm in c_list:
+                            commits.append({**cm, "is_head": bool(cur_sha and cm["sha"] == cur_sha)})
+                else:
+                    branches[br] = {"exists": False}
+            except Exception as exc:
+                branches[br] = {"exists": False, "error": str(exc)[:140]}
+                if not fetch_err:
+                    fetch_err = str(exc)[:180]
+    active_b = branches.get(cur_branch) or {}
+    tip_sha = str(active_b.get("remote_sha") or "")
+    upd_avail = bool(fetch and tip_sha and cur_sha and tip_sha != cur_sha)
+    # Count exact commits behind if current SHA appears in fetched list
+    behind = 0
+    if upd_avail and commits:
+        for i, cm in enumerate(commits):
+            if cm["sha"] == cur_sha:
+                behind = i
+                break
+        if behind == 0:
+            behind = 1
+        if cur_branch in branches:
+            branches[cur_branch]["behind"] = behind
+    base.update({
+        "cloud_mode": True,
+        "branch": cur_branch,
+        "head_short": cur_short,
+        "head_sha": cur_sha,
+        "tip_short": str(active_b.get("remote_short") or ""),
+        "tip_subject": str(active_b.get("remote_subject") or ""),
+        "tip_date": str(active_b.get("remote_date") or ""),
+        "behind": behind,
+        "update_available": upd_avail,
+        "branches": branches,
+        "commits": commits,
+        "fetch_error": fetch_err,
+        "fetched": bool(fetch and not fetch_err),
+        "cloud_updated_at": str(st.get("updated_at") or ""),
+    })
+    return base
+
+
 def get_git_status(fetch: bool = False, limit: int = 35) -> dict[str, Any]:
     if os.environ.get("LIFELEDGER_APPIMAGE") == "1":
         return {
@@ -184,7 +306,7 @@ def get_git_status(fetch: bool = False, limit: int = 35) -> dict[str, Any]:
         }
     git_bin = _find_git_bin()
     if not git_bin:
-        return {
+        return _build_cloud_status({
             "git_available": False,
             "is_git_repo": False,
             "can_connect_git": False,
@@ -192,10 +314,10 @@ def get_git_status(fetch: bool = False, limit: int = 35) -> dict[str, Any]:
             "is_windows": os.name == "nt",
             "winget_available": bool(shutil.which("winget")) if os.name == "nt" else False,
             "repo_display": REPO_DISPLAY,
-            "message": "Git CLI was not detected on this system — click Auto-Install Git below (Windows), follow the step-by-step guide, or use Direct Cloud Update.",
-        }
+            "message": "Git CLI not detected — Direct Cloud Updater is active with full main / Beta / ALPHA checking & commit rollback! (Or install Git CLI below.)",
+        }, fetch=fetch, limit=limit)
     if not _is_git_repo():
-        return {
+        return _build_cloud_status({
             "git_available": True,
             "git_path": git_bin,
             "is_git_repo": False,
@@ -203,8 +325,8 @@ def get_git_status(fetch: bool = False, limit: int = 35) -> dict[str, Any]:
             "can_direct_zip": True,
             "is_windows": os.name == "nt",
             "repo_display": REPO_DISPLAY,
-            "message": "Git CLI found! This folder was unzipped from an archive (no .git folder yet). Click Connect to GitHub below to enable branch switching & commit rollback — your data/ folder stays 100% safe!",
-        }
+            "message": "Direct Cloud Updater is active with full main / Beta / ALPHA checking & commit rollback! Click Connect to GitHub below anytime to switch to Git.",
+        }, fetch=fetch, limit=limit)
 
     fetch_error = ""
     fetched = False
@@ -480,8 +602,8 @@ def init_git_repo(branch: str = "main", allow_beta: bool = False, allow_alpha: b
     }
 
 
-def sync_from_github_zip(branch: str = "main", allow_beta: bool = False, allow_alpha: bool = False) -> dict[str, Any]:
-    """Download the latest GitHub branch archive directly and apply it safely (no git CLI required)."""
+def sync_from_github_zip(branch: str = "main", allow_beta: bool = False, allow_alpha: bool = False, sha: str = "") -> dict[str, Any]:
+    """Download a GitHub branch (or specific commit SHA) archive directly and apply it safely (no git CLI required)."""
     br = (branch or "main").strip()
     if br not in ALLOWED_BRANCHES and br not in LEGACY_BRANCH_ALIASES:
         raise ValueError(f"Unsupported branch '{br}'. Choose 'main', 'Beta', or 'ALPHA'.")
@@ -490,20 +612,38 @@ def sync_from_github_zip(branch: str = "main", allow_beta: bool = False, allow_a
     if br in ("ALPHA", "ALPHA-CROSSPLAT") and not allow_alpha:
         raise ValueError("Confirmation required to update from the EXTREMELY UNSTABLE ALPHA branch.")
 
-    url = REPO_ZIP_URL.format(branch=br)
-    backup_file = _safe_backup(f"pre-ghzip-{br.lower()}")
-    req = urllib.request.Request(url, headers={"User-Agent": "LifeLedger-Updater/2.1"})
+    target_sha = str(sha or "").strip()
+    if target_sha and not re.fullmatch(r"[0-9a-fA-F]{7,40}", target_sha):
+        raise ValueError("Invalid commit SHA for Cloud rollback.")
+    url = REPO_SHA_ZIP_URL.format(sha=target_sha) if target_sha else REPO_ZIP_URL.format(branch=br)
+    backup_file = _safe_backup(f"pre-ghzip-{(target_sha[:7] if target_sha else br).lower()}")
+    req = urllib.request.Request(url, headers={"User-Agent": "LifeLedger-Updater/6.18"})
     try:
         with urllib.request.urlopen(req, timeout=35) as resp:
             zip_bytes = resp.read()
     except Exception as exc:
-        raise RuntimeError(f"Could not download {br} from GitHub: {exc}")
+        raise RuntimeError(f"Could not download {target_sha[:7] if target_sha else br} from GitHub: {exc}")
 
     res = apply_update_zip_bytes(zip_bytes)
+    # Record exact installed commit SHA for update-available detection & rollback tracking
+    recorded_sha = target_sha
+    recorded_msg = ""
+    if not recorded_sha:
+        try:
+            latest = _fetch_cloud_branch_commits(br, limit=1)
+            if latest:
+                recorded_sha = latest[0]["sha"]
+                recorded_msg = latest[0]["subject"]
+        except Exception:
+            pass
+    if recorded_sha:
+        _save_cloud_state(br, recorded_sha, recorded_sha[:7], recorded_msg)
     res["branch"] = br
+    res["head_short"] = recorded_sha[:7] if recorded_sha else ""
     res["backup_file"] = backup_file
+    label = f"{br} @ {recorded_sha[:7]}" if recorded_sha else br
     res["message"] = (
-        f"Updated from GitHub '{br}' ({res['updated_count']} app files refreshed; "
+        f"Updated from GitHub '{label}' ({res['updated_count']} app files refreshed; "
         f"data/ & backups kept safe). Restart the server to load backend changes!"
     )
     return res
