@@ -33,6 +33,7 @@ from typing import Any
 
 from .db import DATA_DIR, get_conn
 from .importer import apply_rules, load_rules, parse_date_flex
+from .locks import get_lock_info
 from .sync_local import _read_raw_config as get_local_sync_config
 from .transfer_matcher import LIABILITY_ACCOUNT_TYPES, match_transfers
 
@@ -43,7 +44,7 @@ PLAID_HOSTS: dict[str, str] = {
 }
 VALID_REFRESH_HOURS = (0, 1, 4, 6, 12, 24)
 _CFG_LOCK = threading.Lock()
-_UA = "LifeLedger-Desktop/6.1.1"
+_UA = "LifeLedger-Desktop/6.2.0"
 
 
 class PlaidError(RuntimeError):
@@ -505,16 +506,27 @@ def normalize_plaid_transaction(raw_tx: dict[str, Any], account_type: str, rules
     }
 
 
-def _apply_delta(conn: sqlite3.Connection, local_id: int, tx_type: str, amount: float, sign: int = 1) -> None:
-    acc = conn.execute("SELECT type FROM accounts WHERE id = ?", (local_id,)).fetchone()
+def _dev_allow_overwrite_manual(conn: sqlite3.Connection) -> bool:
+    try:
+        r = conn.execute("SELECT value FROM settings WHERE key = 'dev_sync_allow_overwrite_manual'").fetchone()
+        return bool(r and str(r[0] or "").strip().lower() in ("true", "1", "yes", "on"))
+    except Exception:
+        return False
+
+
+def _apply_delta(conn: sqlite3.Connection, local_id: int, tx_type: str, amount: float, sign: int = 1, *, allow_overwrite: bool = False) -> bool:
+    acc = conn.execute("SELECT type, COALESCE(balance_locked, 0) AS balance_locked FROM accounts WHERE id = ?", (local_id,)).fetchone()
     if not acc:
-        return
+        return False
+    if not allow_overwrite and (int(acc["balance_locked"] or 0) == 1 or get_lock_info(conn, "accounts", local_id)):
+        return False
     is_liab = str(acc["type"] or "").lower() in LIABILITY_ACCOUNT_TYPES
     if is_liab:
         delta = amount if tx_type == "expense" else -amount
     else:
         delta = amount if tx_type in ("income", "deposit", "refund") else -amount
     conn.execute("UPDATE accounts SET balance = ROUND(balance + ?, 2) WHERE id = ?", (sign * delta, local_id))
+    return True
 
 
 def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int | None = None) -> dict[str, Any]:
@@ -522,9 +534,12 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
     c = get_conn().__enter__() if own else conn
     cfg = get_plaid_config()
     client = PlaidClient(cfg)
-    imported = updated = removed_cnt = matched = 0
+    imported = updated = removed_cnt = skipped_protected = matched = 0
+    balance_locked_skipped = 0
+    bal_locked_seen: set[int] = set()
     errors: list[dict[str, Any]] = []
     try:
+        allow_overwrite = _dev_allow_overwrite_manual(c)
         rules = load_rules(c)
         q = "SELECT * FROM plaid_enrollments" + (" WHERE id = ?" if enrollment_id else "")
         enrs = c.execute(q, (enrollment_id,) if enrollment_id else ()).fetchall()
@@ -559,28 +574,39 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
                         if not norm:
                             continue
                         local_id = int(ma["local_account_id"])
-                        ex = c.execute("SELECT id, type, amount, status FROM transactions WHERE account_id = ? AND external_id = ?", (local_id, norm["external_id"])).fetchone()
+                        ex = c.execute(
+                            "SELECT id, date, type, amount, status, COALESCE(manual_override, 0) AS manual_override FROM transactions WHERE account_id = ? AND external_id = ?",
+                            (local_id, norm["external_id"]),
+                        ).fetchone()
                         if ex:
-                            _apply_delta(c, local_id, ex["type"], float(ex["amount"]), -1)
+                            if not allow_overwrite and (int(ex["manual_override"] or 0) == 1 or get_lock_info(c, "transactions", int(ex["id"]), lock_date=str(ex["date"] or ""))):
+                                skipped_protected += 1
+                                continue
+                            _apply_delta(c, local_id, ex["type"], float(ex["amount"]), -1, allow_overwrite=allow_overwrite)
                             c.execute(
                                 "UPDATE transactions SET date=?, description=?, merchant=?, type=?, amount=?, status=? WHERE id=?",
                                 (norm["date"], norm["description"], norm["merchant"], norm["type"], norm["amount"], norm["status"], ex["id"]),
                             )
-                            _apply_delta(c, local_id, norm["type"], norm["amount"], +1)
+                            if not _apply_delta(c, local_id, norm["type"], norm["amount"], +1, allow_overwrite=allow_overwrite):
+                                bal_locked_seen.add(local_id)
                             updated += 1
                         else:
                             c.execute(
-                                """INSERT INTO transactions (date, account_id, description, merchant, category, type, amount, source, external_id, status, is_demo)
-                                   VALUES (?, ?, ?, ?, ?, ?, ?, 'plaid', ?, ?, 0)""",
+                                """INSERT INTO transactions (date, account_id, description, merchant, category, type, amount, source, external_id, status, manual_override, is_demo)
+                                   VALUES (?, ?, ?, ?, ?, ?, ?, 'plaid', ?, ?, 0, 0)""",
                                 (norm["date"], local_id, norm["description"], norm["merchant"], norm["category"], norm["type"], norm["amount"], norm["external_id"], norm["status"]),
                             )
-                            _apply_delta(c, local_id, norm["type"], norm["amount"], +1)
+                            if not _apply_delta(c, local_id, norm["type"], norm["amount"], +1, allow_overwrite=allow_overwrite):
+                                bal_locked_seen.add(local_id)
                             imported += 1
                     for rem in res.get("removed") or []:
                         rid = f"plaid:{rem.get('transaction_id') or ''}"
-                        ex = c.execute("SELECT id, account_id, type, amount FROM transactions WHERE external_id = ?", (rid,)).fetchone()
+                        ex = c.execute("SELECT id, date, account_id, type, amount, COALESCE(manual_override, 0) AS manual_override FROM transactions WHERE external_id = ?", (rid,)).fetchone()
                         if ex:
-                            _apply_delta(c, int(ex["account_id"]), ex["type"], float(ex["amount"]), -1)
+                            if not allow_overwrite and (int(ex["manual_override"] or 0) == 1 or get_lock_info(c, "transactions", int(ex["id"]), lock_date=str(ex["date"] or ""))):
+                                skipped_protected += 1
+                                continue
+                            _apply_delta(c, int(ex["account_id"]), ex["type"], float(ex["amount"]), -1, allow_overwrite=allow_overwrite)
                             c.execute("DELETE FROM transactions WHERE id = ?", (ex["id"],))
                             removed_cnt += 1
                     cursor = str(res.get("next_cursor") or cursor)
@@ -597,7 +623,16 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
             mres = match_transfers(c)
             matched = int(mres.get("matched_pairs") or 0)
             c.commit()
-        summary = {"imported": imported, "updated": updated, "removed": removed_cnt, "matched_transfers": matched, "errors": len(errors)}
+        balance_locked_skipped = len(bal_locked_seen)
+        summary = {
+            "imported": imported,
+            "updated": updated,
+            "removed": removed_cnt,
+            "skipped_protected": skipped_protected,
+            "balance_locked_skipped": balance_locked_skipped,
+            "matched_transfers": matched,
+            "errors": len(errors),
+        }
         _record_sync_meta("error" if errors and not (imported or updated) else "ok", errors[0]["error"] if errors else "", summary, dirty_push=bool(imported or updated or removed_cnt))
         return {"ok": True, **summary, "sync_needed": bool(imported or updated or removed_cnt), "errors": errors}
     finally:

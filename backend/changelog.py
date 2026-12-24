@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "6.2.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v6.2.0 — Smart Type-Aware Forms & Sync-Overwrite Protection (Schema v27)",
+        "highlights": [
+            "Account & Transaction forms on BOTH Desktop and Mobile PWA now place Type FIRST and dynamically show only relevant fields in Basic & Advanced (e.g., installments & next due date only on Pay in 4, credit limit only on Credit Card, savings target only on Savings, To Account only on Transfer, Tax Deductible only on Expense/Refund).",
+            "Added full Mobile Edit Account sheet (all 14 canonical account types, replaces balance-only prompt) and Desktop Transfer To Account selector in the Transaction modal.",
+            "Added safe Schema v27 additive columns accounts.balance_locked and transactions.manual_override: editing a synced account's balance or a synced/imported transaction automatically locks it so Plaid/Teller re-syncs never overwrite your correction (with clear 🔒 badges & one-click Unlock checkboxes).",
+            "Added two Developer Mode override toggles on Desktop & Mobile: Show All Form Fields (restores every field on every form) and Allow Bank Sync to Overwrite Manual Edits.",
+            "Paired with Life_Ledger_Server v4.2.0 (bundles Mobile PWA v6.2.0).",
+        ],
+    },
+    {
         "version": "6.1.1",
         "date": "2026-12-23",
         "channel": "release",

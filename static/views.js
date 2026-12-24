@@ -466,6 +466,7 @@ window.PulseViews = (function () {
                             <strong>${esc(t.description)}</strong>
                             ${t.status === "pending" ? `<span class="badge badge-amber" style="margin-left:5px;font-size:9.5px">Pending</span>` : ""}
                             ${t.is_transfer ? `<span class="badge badge-purple" style="margin-left:5px;font-size:9.5px" title="${esc(t.linked_account_name ? `Linked to ${t.linked_account_name} (${t.linked_date || ""})` : "Matched internal transfer / CC payment — excluded from income & spending totals")}">⇄ Transfer</span>` : ""}
+                            ${t.manual_override ? `<span class="badge badge-amber" style="margin-left:5px;font-size:9.5px" title="Manually edited — protected from automatic bank sync overwrites">🔒 Protected</span>` : ""}
                             ${t.is_tax_deductible ? `<span class="badge badge-amber" style="margin-left:5px">Tax Ded.</span>` : ""}
                             ${t.notes ? `<div class="list-sub">${esc(t.notes)}</div>` : ""}
                           </td>
@@ -947,7 +948,7 @@ window.PulseViews = (function () {
           <div style="display:flex;gap:11px;align-items:center">
             <div class="avatar">${ACC_ICON[a.type] || "▤"}</div>
             <div>
-              <div style="font-weight:700;font-size:14px">${esc(a.name)} ${a.mask ? `<span class="muted" style="font-weight:400">••${esc(a.mask)}</span>` : ""} ${a.teller_synced ? `<span class="badge ${a.teller_synced.status === "needs_relink" ? "badge-amber" : a.teller_synced.sync_enabled ? "badge-green" : "badge-neutral"}" style="font-size:9.5px;vertical-align:middle" title="${esc(`${a.teller_synced.bank_name}${a.teller_synced.last_synced_at ? " • Last synced " + a.teller_synced.last_synced_at.replace("T", " ").slice(0, 16) : ""}`)}">${a.teller_synced.status === "needs_relink" ? "⚠ Relink" : a.teller_synced.sync_enabled ? "🏦 Bank Sync" : "Sync Paused"}</span>` : ""}</div>
+              <div style="font-weight:700;font-size:14px">${esc(a.name)} ${a.mask ? `<span class="muted" style="font-weight:400">••${esc(a.mask)}</span>` : ""} ${a.teller_synced ? `<span class="badge ${a.teller_synced.status === "needs_relink" ? "badge-amber" : a.teller_synced.sync_enabled ? "badge-green" : "badge-neutral"}" style="font-size:9.5px;vertical-align:middle" title="${esc(`${a.teller_synced.bank_name}${a.teller_synced.last_synced_at ? " • Last synced " + a.teller_synced.last_synced_at.replace("T", " ").slice(0, 16) : ""}`)}">${a.teller_synced.status === "needs_relink" ? "⚠ Relink" : a.teller_synced.sync_enabled ? "🏦 Bank Sync" : "Sync Paused"}</span>` : ""} ${a.balance_locked ? `<span class="badge badge-amber" style="font-size:9.5px;vertical-align:middle" title="Balance manually edited — protected from automatic bank sync overwrites">🔒 Balance Locked</span>` : ""}</div>
               <div class="list-sub">${esc(a.institution || a.type_label)} • ${esc(a.type_label)}</div>
             </div>
           </div>
@@ -6267,6 +6268,14 @@ window.PulseViews = (function () {
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-backup-now">💾 Backup Now</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-copy-diag">📋 Copy Diagnostics</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-hard-reload">↻ Hard Reload UI</button>
+              </div>
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🧩 Smart Forms &amp; Sync Overwrite Protection</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">By default, Account &amp; Transaction modals hide irrelevant fields (e.g. installments only show on Pay in 4) and manual edits to synced balances/transactions are protected from being overwritten on re-sync. Toggle below to override either safeguard.</div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <button type="button" class="btn ${settings.dev_show_all_form_fields === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-all-fields" data-next-val="${settings.dev_show_all_form_fields === "true" ? "false" : "true"}">${settings.dev_show_all_form_fields === "true" ? "🧩 Show All Form Fields: ON" : "🧩 Show All Form Fields: OFF (Smart)"}</button>
+                <button type="button" class="btn ${settings.dev_sync_allow_overwrite_manual === "true" ? "btn-danger" : "btn-ghost"} btn-sm" id="btn-dev-sync-overwrite" data-next-val="${settings.dev_sync_allow_overwrite_manual === "true" ? "false" : "true"}">${settings.dev_sync_allow_overwrite_manual === "true" ? "⚠ Sync Overwrite Manual Edits: ON" : "🔒 Protect Manual Edits From Sync: ON"}</button>
               </div>
             </div>
             ${settings.feature_hub_viewer_enabled !== "false" ? `<div style="background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.38);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;flex-direction:column;gap:8px">` : `<div class="hidden" style="display:none">`}

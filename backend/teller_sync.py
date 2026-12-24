@@ -37,6 +37,7 @@ from typing import Any
 
 from .db import DATA_DIR, get_conn
 from .importer import apply_rules, parse_date_flex
+from .locks import get_lock_info
 from .sync_local import _read_raw_config as get_local_sync_config
 from .transfer_matcher import LIABILITY_ACCOUNT_TYPES, match_transfers
 
@@ -732,10 +733,20 @@ def normalize_teller_transaction(raw_tx: dict[str, Any], teller_acc_type: str, r
     }
 
 
-def _apply_local_tx_delta(conn: sqlite3.Connection, local_account_id: int, tx_type: str, amount: float, sign: int = 1) -> None:
-    acc = conn.execute("SELECT type, balance FROM accounts WHERE id = ?", (local_account_id,)).fetchone()
+def _dev_allow_overwrite_manual_teller(conn: sqlite3.Connection) -> bool:
+    try:
+        r = conn.execute("SELECT value FROM settings WHERE key = 'dev_sync_allow_overwrite_manual'").fetchone()
+        return bool(r and str(r[0] or "").strip().lower() in ("true", "1", "yes", "on"))
+    except Exception:
+        return False
+
+
+def _apply_local_tx_delta(conn: sqlite3.Connection, local_account_id: int, tx_type: str, amount: float, sign: int = 1, *, allow_overwrite: bool = False) -> bool:
+    acc = conn.execute("SELECT type, balance, COALESCE(balance_locked, 0) AS balance_locked FROM accounts WHERE id = ?", (local_account_id,)).fetchone()
     if not acc:
-        return
+        return False
+    if not allow_overwrite and (int(acc["balance_locked"] or 0) == 1 or get_lock_info(conn, "accounts", local_account_id)):
+        return False
     is_debt = str(acc["type"] or "").lower() in LIABILITY_ACCOUNT_TYPES
     bal = float(acc["balance"] or 0.0)
     if tx_type in ("income", "deposit", "refund"):
@@ -745,6 +756,7 @@ def _apply_local_tx_delta(conn: sqlite3.Connection, local_account_id: int, tx_ty
     else:  # expense
         delta = amount if is_debt else -amount
     conn.execute("UPDATE accounts SET balance = ? WHERE id = ?", (round(bal + sign * delta, 2), local_account_id))
+    return True
 
 
 def _desc_tokens(text: str) -> set[str]:
@@ -828,6 +840,9 @@ def sync_all_enabled(
     total_updated = 0
     total_skipped = 0
     total_csv_overlaps = 0
+    total_protected_skipped = 0
+    total_bal_locked_skipped = 0
+    allow_overwrite = _dev_allow_overwrite_manual_teller(conn)
     touched_ids: list[int] = []
     account_results: list[dict[str, Any]] = []
     errors: list[dict[str, Any]] = []
@@ -852,12 +867,16 @@ def sync_all_enabled(
                 if not norm:
                     continue
                 existing = conn.execute(
-                    """SELECT id, date, amount, status, description, merchant, type
+                    """SELECT id, date, amount, status, description, merchant, type, COALESCE(manual_override, 0) AS manual_override
                        FROM transactions
                        WHERE account_id = ? AND external_id = ?""",
                     (local_id, norm["external_id"]),
                 ).fetchone()
                 if existing:
+                    if not allow_overwrite and (int(existing["manual_override"] or 0) == 1 or get_lock_info(conn, "transactions", int(existing["id"]), lock_date=str(existing["date"] or ""))):
+                        total_protected_skipped += 1
+                        acc_skipped += 1
+                        continue
                     ex_status = str(existing["status"] or "").lower()
                     changed = (
                         (ex_status == "pending" and norm["status"] == "posted")
@@ -867,7 +886,7 @@ def sync_all_enabled(
                     )
                     if changed and ex_status == "pending":
                         # Update pending -> posted (or pending amount/date refresh) in place
-                        _apply_local_tx_delta(conn, local_id, existing["type"], float(existing["amount"] or 0), sign=-1)
+                        _apply_local_tx_delta(conn, local_id, existing["type"], float(existing["amount"] or 0), sign=-1, allow_overwrite=allow_overwrite)
                         conn.execute(
                             """UPDATE transactions
                                SET date = ?, description = ?, merchant = ?, category = ?,
@@ -884,7 +903,7 @@ def sync_all_enabled(
                                 int(existing["id"]),
                             ),
                         )
-                        _apply_local_tx_delta(conn, local_id, norm["type"], norm["amount"], sign=+1)
+                        _apply_local_tx_delta(conn, local_id, norm["type"], norm["amount"], sign=+1, allow_overwrite=allow_overwrite)
                         touched_ids.append(int(existing["id"]))
                         acc_updated += 1
                     else:
@@ -914,7 +933,7 @@ def sync_all_enabled(
                     )
                     if cur.lastrowid:
                         touched_ids.append(int(cur.lastrowid))
-                    _apply_local_tx_delta(conn, local_id, norm["type"], norm["amount"], sign=+1)
+                    _apply_local_tx_delta(conn, local_id, norm["type"], norm["amount"], sign=+1, allow_overwrite=allow_overwrite)
                     acc_imported += 1
 
             conn.execute("UPDATE teller_accounts SET last_synced_at = ? WHERE id = ?", (now_iso, ta_id))
@@ -923,15 +942,20 @@ def sync_all_enabled(
             bal_updated = False
             if do_bal:
                 try:
-                    bdata = cl.fetch_balances(tok, t_acc_id)
-                    raw_bal = bdata.get("ledger") if bdata.get("ledger") is not None else bdata.get("available")
-                    if raw_bal is not None and str(raw_bal).strip() != "":
-                        bval = round(float(raw_bal), 2)
-                        # Credit cards store debt as positive balance in LifeLedger
-                        if str(t["type"] or "").lower() == "credit":
-                            bval = abs(bval)
-                        conn.execute("UPDATE accounts SET balance = ? WHERE id = ?", (bval, local_id))
-                        bal_updated = True
+                    acc_lock_row = conn.execute("SELECT COALESCE(balance_locked, 0) AS balance_locked FROM accounts WHERE id = ?", (local_id,)).fetchone()
+                    is_bal_locked = bool(acc_lock_row and (int(acc_lock_row["balance_locked"] or 0) == 1 or get_lock_info(conn, "accounts", local_id)))
+                    if is_bal_locked and not allow_overwrite:
+                        total_bal_locked_skipped += 1
+                    else:
+                        bdata = cl.fetch_balances(tok, t_acc_id)
+                        raw_bal = bdata.get("ledger") if bdata.get("ledger") is not None else bdata.get("available")
+                        if raw_bal is not None and str(raw_bal).strip() != "":
+                            bval = round(float(raw_bal), 2)
+                            # Credit cards store debt as positive balance in LifeLedger
+                            if str(t["type"] or "").lower() == "credit":
+                                bval = abs(bval)
+                            conn.execute("UPDATE accounts SET balance = ? WHERE id = ?", (bval, local_id))
+                            bal_updated = True
                 except Exception:
                     pass
             conn.commit()
@@ -981,6 +1005,8 @@ def sync_all_enabled(
         "updated": total_updated,
         "skipped": total_skipped,
         "skipped_csv_overlaps": total_csv_overlaps,
+        "skipped_protected": total_protected_skipped,
+        "balance_locked_skipped": total_bal_locked_skipped,
         "matched_transfers": matched_pairs,
         "errors": len(errors),
     }
@@ -996,6 +1022,8 @@ def sync_all_enabled(
         "updated": total_updated,
         "skipped": total_skipped,
         "skipped_csv_overlaps": total_csv_overlaps,
+        "skipped_protected": total_protected_skipped,
+        "balance_locked_skipped": total_bal_locked_skipped,
         "matched_transfers": matched_pairs,
         "sync_needed": sync_needed,
         "last_sync_at": now_iso,

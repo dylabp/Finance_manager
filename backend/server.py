@@ -2402,12 +2402,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                         return
                     acc_type = body.get("type") or "checking"
                     bal = round(_to_float(body.get("balance")), 2)
+                    bal_locked = 1 if body.get("balance_locked") in (True, 1, "1", "true", "on") else 0
                     cur = conn.execute(
                         """INSERT INTO accounts (
                             name, institution, type, balance, credit_limit, apr, monthly_payment,
                             due_day, original_amount, installments_total, installments_paid,
-                            next_due_date, target_amount, mask, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            next_due_date, target_amount, mask, notes, balance_locked, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             name,
                             (body.get("institution") or "").strip(),
@@ -2424,6 +2425,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             _to_float(body.get("target_amount")) if body.get("target_amount") not in (None, "") else None,
                             (body.get("mask") or "").strip(),
                             (body.get("notes") or "").strip(),
+                            bal_locked,
                         ),
                     )
                     snapshot_account_balance(conn, cur.lastrowid, bal)
@@ -5332,35 +5334,72 @@ class PulseHandler(BaseHTTPRequestHandler):
                 m = re.fullmatch(r"/api/accounts/(\d+)", path)
                 if m:
                     aid = int(m.group(1))
-                    bal = round(_to_float(body.get("balance")), 2)
+                    old = conn.execute("SELECT * FROM accounts WHERE id = ?", (aid,)).fetchone()
+                    if not old:
+                        self._send_error("Account not found", 404)
+                        return
+                    old_d = dict(old)
+                    bal = round(_to_float(body.get("balance"), old_d.get("balance", 0)), 2)
+                    is_sync_linked = False
+                    try:
+                        p_ln = conn.execute("SELECT 1 FROM plaid_accounts WHERE local_account_id = ? LIMIT 1", (aid,)).fetchone()
+                        t_ln = conn.execute("SELECT 1 FROM teller_accounts WHERE local_account_id = ? LIMIT 1", (aid,)).fetchone()
+                        is_sync_linked = bool(p_ln or t_ln)
+                    except Exception:
+                        is_sync_linked = False
+                    bal_changed = abs(bal - float(old_d.get("balance") or 0.0)) >= 0.005
+                    if "balance_locked" in body:
+                        bal_locked = 1 if body.get("balance_locked") in (True, 1, "1", "true", "on") else 0
+                    elif bal_changed and is_sync_linked:
+                        bal_locked = 1
+                    else:
+                        bal_locked = int(old_d.get("balance_locked") or 0)
+
+                    def _keep_flt(key: str):
+                        if key not in body:
+                            return old_d.get(key)
+                        return _to_float(body.get(key)) if body.get(key) not in (None, "") else None
+
+                    def _keep_int(key: str):
+                        if key not in body:
+                            return old_d.get(key)
+                        return _to_int(body.get(key)) if body.get(key) not in (None, "") else None
+
+                    def _keep_txt(key: str):
+                        if key not in body:
+                            return old_d.get(key)
+                        return (body.get(key) or "").strip()
+
                     conn.execute(
                         """UPDATE accounts SET
                             name=?, institution=?, type=?, balance=?, credit_limit=?, apr=?,
                             monthly_payment=?, due_day=?, original_amount=?, installments_total=?,
-                            installments_paid=?, next_due_date=?, target_amount=?, mask=?, notes=?
+                            installments_paid=?, next_due_date=?, target_amount=?, mask=?, notes=?,
+                            balance_locked=?
                         WHERE id=?""",
                         (
-                            (body.get("name") or "").strip(),
-                            (body.get("institution") or "").strip(),
-                            body.get("type") or "checking",
+                            (body.get("name") if "name" in body else old_d.get("name") or "").strip(),
+                            _keep_txt("institution"),
+                            (body.get("type") if "type" in body else old_d.get("type")) or "checking",
                             bal,
-                            _to_float(body.get("credit_limit")) if body.get("credit_limit") not in (None, "") else None,
-                            _to_float(body.get("apr")) if body.get("apr") not in (None, "") else None,
-                            _to_float(body.get("monthly_payment")) if body.get("monthly_payment") not in (None, "") else None,
-                            _to_int(body.get("due_day")),
-                            _to_float(body.get("original_amount")) if body.get("original_amount") not in (None, "") else None,
-                            _to_int(body.get("installments_total")),
-                            _to_int(body.get("installments_paid")),
-                            body.get("next_due_date") or None,
-                            _to_float(body.get("target_amount")) if body.get("target_amount") not in (None, "") else None,
-                            (body.get("mask") or "").strip(),
-                            (body.get("notes") or "").strip(),
+                            _keep_flt("credit_limit"),
+                            _keep_flt("apr"),
+                            _keep_flt("monthly_payment"),
+                            _keep_int("due_day"),
+                            _keep_flt("original_amount"),
+                            _keep_int("installments_total"),
+                            _keep_int("installments_paid"),
+                            (body.get("next_due_date") or None) if "next_due_date" in body else old_d.get("next_due_date"),
+                            _keep_flt("target_amount"),
+                            _keep_txt("mask"),
+                            _keep_txt("notes"),
+                            bal_locked,
                             aid,
                         ),
                     )
                     snapshot_account_balance(conn, aid, bal)
                     conn.commit()
-                    self._send_json({"ok": True})
+                    self._send_json({"ok": True, "balance_locked": bool(bal_locked), "auto_locked": bool(bal_changed and is_sync_linked and "balance_locked" not in body)})
                     return
 
                 m = re.fullmatch(r"/api/accounts/(\d+)/make-payment", path)
@@ -6447,28 +6486,40 @@ class PulseHandler(BaseHTTPRequestHandler):
                     except RecordLockedError as rle:
                         self._send_json({"error": str(rle), "locked": True, "lock": rle.lock_info}, 409)
                         return
+                    old_d = dict(old)
+                    is_synced_src = str(old_d.get("source") or "").lower() in ("plaid", "teller", "csv", "ofx", "qfx") or bool(old_d.get("external_id"))
+                    if "manual_override" in body:
+                        man_ov = 1 if body.get("manual_override") in (True, 1, "1", "true", "on") else 0
+                    elif is_synced_src:
+                        man_ov = 1
+                    else:
+                        man_ov = int(old_d.get("manual_override") or 0)
+                    to_acc_val = _to_int(body.get("to_account_id")) if "to_account_id" in body else old_d.get("to_account_id")
                     conn.execute(
                         """UPDATE transactions SET
-                            date=?, account_id=?, description=?, merchant=?, category=?,
-                            type=?, amount=?, status=?, tags=?, notes=?, is_tax_deductible=?
+                            date=?, account_id=?, to_account_id=?, description=?, merchant=?, category=?,
+                            type=?, amount=?, status=?, tags=?, notes=?, is_tax_deductible=?,
+                            manual_override=?
                         WHERE id=?""",
                         (
-                            body.get("date") or old["date"],
-                            _to_int(body.get("account_id")),
-                            (body.get("description") or old["description"]).strip(),
-                            (body.get("merchant") or body.get("description") or old["merchant"]).strip(),
-                            body.get("category") or old["category"],
-                            body.get("type") or old["type"],
-                            round(abs(_to_float(body.get("amount"), old["amount"])), 2),
-                            body.get("status") or old["status"],
-                            (body.get("tags") or "").strip(),
-                            (body.get("notes") or "").strip(),
-                            1 if body.get("is_tax_deductible") else 0,
+                            body.get("date") or old_d["date"],
+                            _to_int(body.get("account_id")) if "account_id" in body else old_d.get("account_id"),
+                            to_acc_val,
+                            (body.get("description") or old_d["description"]).strip(),
+                            (body.get("merchant") or body.get("description") or old_d["merchant"]).strip(),
+                            body.get("category") or old_d["category"],
+                            body.get("type") or old_d["type"],
+                            round(abs(_to_float(body.get("amount"), old_d["amount"])), 2),
+                            body.get("status") or old_d["status"],
+                            (body.get("tags") or "").strip() if "tags" in body else (old_d.get("tags") or ""),
+                            (body.get("notes") or "").strip() if "notes" in body else (old_d.get("notes") or ""),
+                            (1 if body.get("is_tax_deductible") else 0) if "is_tax_deductible" in body else int(old_d.get("is_tax_deductible") or 0),
+                            man_ov,
                             tid,
                         ),
                     )
                     conn.commit()
-                    self._send_json({"ok": True})
+                    self._send_json({"ok": True, "manual_override": bool(man_ov)})
                     return
 
                 m_ea = re.fullmatch(r"/api/email/accounts/(\d+)", path)

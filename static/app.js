@@ -1337,11 +1337,15 @@
 
   /* ---------- Modals for Adding / Editing ---------- */
   function openTransactionModal(existing = null) {
+    const settings = (state.meta && state.meta.settings) || {};
+    const devAll = settings.dev_show_all_form_fields === "true";
+    const isAdvMode = ["advanced", "analyst"].includes(String(settings.mode || "basic").toLowerCase());
     const tx = existing || { date: todayISO(), type: "expense", category: "Groceries", status: "cleared", account_id: state.accounts[0]?.id || "" };
+    const isSyncedTx = Boolean(existing && (["plaid", "teller", "csv", "ofx", "qfx"].includes(String(existing.source || "").toLowerCase()) || existing.external_id || Number(existing.manual_override) === 1));
     const html = `<form id="tx-modal-form" class="form-grid">
       <div class="form-field">
         <label>Type</label>
-        <select name="type">
+        <select name="type" id="tx-mod-type">
           ${["expense", "income", "payment", "transfer", "investment", "deposit", "refund"].map((t) => `<option value="${t}" ${tx.type === t ? "selected" : ""}>${t}</option>`).join("")}
         </select>
       </div>
@@ -1353,38 +1357,47 @@
         <label>Date</label>
         <input type="date" name="date" value="${V.esc(tx.date)}" required />
       </div>
-      <div class="form-field">
-        <label>Account</label>
+      <div class="form-field" data-tx-field="account_id">
+        <label id="tx-mod-acc-lbl">Account</label>
         <select name="account_id">
           <option value="">— No account —</option>
           ${state.accounts.map((a) => `<option value="${a.id}" ${String(tx.account_id) === String(a.id) ? "selected" : ""}>${V.esc(a.name)}</option>`).join("")}
         </select>
       </div>
+      <div class="form-field hidden" data-tx-field="to_account_id">
+        <label>To Account</label>
+        <select name="to_account_id">
+          <option value="">— Select destination —</option>
+          ${state.accounts.map((a) => `<option value="${a.id}" ${String(tx.to_account_id) === String(a.id) ? "selected" : ""}>${V.esc(a.name)}</option>`).join("")}
+        </select>
+      </div>
       <div class="form-field full">
         <label>Description</label>
-        <input name="description" value="${V.esc(tx.description || "")}" placeholder="e.g. Walmart groceries, Maverik gas, Rent..." required />
+        <input name="description" value="${V.esc(tx.description || "")}" placeholder="e.g. Walmart groceries, Maverik gas, Paycheck..." required />
       </div>
-      <div class="form-field">
+      <div class="form-field" data-tx-field="category">
         <label>Category</label>
         <select name="category">
           ${state.meta.categories.map((c) => `<option ${tx.category === c ? "selected" : ""}>${V.esc(c)}</option>`).join("")}
         </select>
       </div>
-      <div class="form-field">
+      <div class="form-field" data-tx-field="status">
         <label>Status</label>
         <select name="status">
           <option value="cleared" ${tx.status === "cleared" ? "selected" : ""}>Cleared</option>
           <option value="pending" ${tx.status === "pending" ? "selected" : ""}>Pending</option>
+          <option value="posted" ${tx.status === "posted" ? "selected" : ""}>Posted</option>
         </select>
       </div>
-      <div class="form-field full">
+      <div class="form-field full" data-tx-field="notes">
         <label>Notes (optional)</label>
         <input name="notes" value="${V.esc(tx.notes || "")}" />
       </div>
-      <div class="form-field">
+      <div class="form-field" data-tx-field="is_tax_deductible">
         <label class="checkbox-row"><input type="checkbox" name="is_tax_deductible" ${tx.is_tax_deductible ? "checked" : ""} /> Tax deductible (1099 / business)</label>
       </div>
       ${!existing ? `<div class="form-field"><label class="checkbox-row"><input type="checkbox" name="update_balance" checked /> Update account balance</label></div>` : ""}
+      ${isSyncedTx ? `<div class="form-field full"><label class="checkbox-row"><input type="checkbox" name="manual_override" checked /> 🔒 Protect from auto-sync overwrite (keeps your edits if bank re-syncs)</label></div>` : ""}
       ${buildJointAssignField("transactions", existing ? existing.id : null)}
       <div class="modal-actions full">
         <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
@@ -1392,10 +1405,41 @@
       </div>
     </form>`;
     openModal(existing ? "Edit Transaction" : "Add Transaction", html);
-    document.getElementById("tx-modal-form").onsubmit = async (e) => {
+    const formEl = document.getElementById("tx-modal-form");
+    const typeSel = document.getElementById("tx-mod-type");
+    const accLbl = document.getElementById("tx-mod-acc-lbl");
+    const setTxVis = (key, show) => {
+      const wrap = formEl.querySelector(`[data-tx-field="${key}"]`);
+      if (wrap) wrap.classList.toggle("hidden", !show);
+    };
+    const applyTxFieldVis = () => {
+      const ty = typeSel.value;
+      const isTr = ty === "transfer";
+      if (accLbl) {
+        accLbl.textContent = isTr ? "From Account" : (ty === "income" || ty === "deposit" ? "Deposit To" : (ty === "payment" ? "Payment Account" : (ty === "investment" ? "Investment / Source Account" : "Account")));
+      }
+      setTxVis("to_account_id", isTr || devAll);
+      setTxVis("category", !isTr || devAll);
+      setTxVis("status", devAll || isAdvMode || Boolean(existing && tx.status && tx.status !== "cleared"));
+      setTxVis("notes", devAll || isAdvMode || Boolean(existing && tx.notes));
+      setTxVis("is_tax_deductible", devAll || ((isAdvMode || Boolean(existing && tx.is_tax_deductible)) && ["expense", "refund"].includes(ty)));
+    };
+    typeSel.addEventListener("change", applyTxFieldVis);
+    applyTxFieldVis();
+    formEl.onsubmit = async (e) => {
       e.preventDefault();
       const payload = formToObj(e.target);
       delete payload.joint_assign;
+      if (!devAll) {
+        formEl.querySelectorAll("[data-tx-field].hidden input, [data-tx-field].hidden select").forEach((inp) => {
+          if (inp.name) delete payload[inp.name];
+        });
+      }
+      if (payload.type === "transfer" && !payload.category) payload.category = "Transfer";
+      if (payload.type === "transfer" && !existing && (!payload.account_id || !payload.to_account_id || String(payload.account_id) === String(payload.to_account_id))) {
+        toast("Pick two different accounts for a transfer.", true);
+        return;
+      }
       try {
         let savedId = existing ? existing.id : null;
         if (existing) await api(`/api/transactions/${existing.id}`, { method: "PUT", body: JSON.stringify(payload) });
@@ -1405,7 +1449,7 @@
         }
         if (savedId) await applyJointAssignFromForm(e.target, "transactions", savedId);
         closeModal();
-        toast(existing ? "Transaction updated" : "Transaction added");
+        toast(existing ? (isSyncedTx && payload.manual_override !== false ? "Transaction updated & protected from sync 🔒" : "Transaction updated") : "Transaction added");
         await renderCurrentView();
       } catch (err) {
         toast(err.message, true);
@@ -1414,66 +1458,70 @@
   }
 
   function openAccountModal(existing = null) {
-    const a = existing || { type: "checking", balance: 0, installments_total: 4, installments_paid: 0 };
+    const settings = (state.meta && state.meta.settings) || {};
+    const devAll = settings.dev_show_all_form_fields === "true";
+    const isAdvMode = ["advanced", "analyst"].includes(String(settings.mode || "basic").toLowerCase());
+    const a = existing || { type: "checking", balance: 0, installments_total: null, installments_paid: null };
     const types = Object.entries(state.meta.account_types);
     const html = `<form id="acc-modal-form" class="form-grid">
       <div class="form-field">
-        <label>Account Name</label>
-        <input name="name" value="${V.esc(a.name || "")}" placeholder="e.g. Main Checking, Klarna Laptop" required />
-      </div>
-      <div class="form-field">
         <label>Account Type</label>
-        <select name="type">
+        <select name="type" id="acc-mod-type">
           ${types.map(([k, v]) => `<option value="${k}" ${a.type === k ? "selected" : ""}>${V.esc(v.label)}</option>`).join("")}
         </select>
       </div>
       <div class="form-field">
-        <label>Institution / Provider</label>
+        <label>Account Name</label>
+        <input name="name" value="${V.esc(a.name || "")}" placeholder="e.g. Main Checking, Klarna Laptop" required />
+      </div>
+      <div class="form-field" data-acc-field="institution">
+        <label id="acc-mod-inst-lbl">Institution / Provider</label>
         <input name="institution" value="${V.esc(a.institution || "")}" placeholder="SoFi, Discover, Nelnet, Fidelity..." />
       </div>
       <div class="form-field">
-        <label>Current Balance ($ — amount owed for debts)</label>
+        <label id="acc-mod-bal-lbl">Current Balance ($)</label>
         <input type="number" step="0.01" name="balance" value="${V.esc(a.balance ?? 0)}" required />
       </div>
-      <div class="form-field">
-        <label>Credit Limit / Original Loan ($ optional)</label>
-        <input type="number" step="0.01" name="credit_limit" value="${V.esc(a.credit_limit ?? "")}" placeholder="Credit cards" />
+      <div class="form-field" data-acc-field="credit_limit">
+        <label>Credit Limit ($)</label>
+        <input type="number" step="0.01" name="credit_limit" value="${V.esc(a.credit_limit ?? "")}" placeholder="e.g. 5000" />
       </div>
-      <div class="form-field">
-        <label>Original Loan / Pay-in-4 Total ($ optional)</label>
+      <div class="form-field" data-acc-field="original_amount">
+        <label id="acc-mod-orig-lbl">Original Loan ($ optional)</label>
         <input type="number" step="0.01" name="original_amount" value="${V.esc(a.original_amount ?? "")}" />
       </div>
-      <div class="form-field">
+      <div class="form-field" data-acc-field="apr">
         <label>APR % (optional)</label>
         <input type="number" step="0.01" name="apr" value="${V.esc(a.apr ?? "")}" />
       </div>
-      <div class="form-field">
-        <label>Monthly / Installment Payment ($)</label>
+      <div class="form-field" data-acc-field="monthly_payment">
+        <label id="acc-mod-pmt-lbl">Monthly Payment ($)</label>
         <input type="number" step="0.01" name="monthly_payment" value="${V.esc(a.monthly_payment ?? "")}" />
       </div>
-      <div class="form-field">
-        <label>Due Day (1–31, for cards/loans)</label>
+      <div class="form-field" data-acc-field="due_day">
+        <label>Due Day (1–31)</label>
         <input type="number" min="1" max="31" name="due_day" value="${V.esc(a.due_day ?? "")}" />
       </div>
-      <div class="form-field">
-        <label>Next Due Date (for Pay in 4)</label>
+      <div class="form-field" data-acc-field="next_due_date">
+        <label>Next Due Date (Pay in 4)</label>
         <input type="date" name="next_due_date" value="${V.esc(a.next_due_date || "")}" />
       </div>
-      <div class="form-field">
+      <div class="form-field" data-acc-field="installments">
         <label>Installments Paid / Total (Pay in 4)</label>
         <div style="display:flex;gap:8px">
-          <input type="number" name="installments_paid" value="${V.esc(a.installments_paid ?? "")}" placeholder="Paid" style="width:50%" />
-          <input type="number" name="installments_total" value="${V.esc(a.installments_total ?? "")}" placeholder="Total" style="width:50%" />
+          <input type="number" name="installments_paid" value="${V.esc(a.installments_paid ?? "")}" placeholder="Paid (0)" style="width:50%" />
+          <input type="number" name="installments_total" value="${V.esc(a.installments_total ?? (a.type === "pay_in_4" ? 4 : ""))}" placeholder="Total (4)" style="width:50%" />
         </div>
       </div>
-      <div class="form-field">
+      <div class="form-field" data-acc-field="target_amount">
         <label>Savings Goal Target ($ optional)</label>
         <input type="number" step="0.01" name="target_amount" value="${V.esc(a.target_amount ?? "")}" />
       </div>
-      <div class="form-field full">
+      <div class="form-field full" data-acc-field="notes">
         <label>Notes / Last 4 digits</label>
         <input name="notes" value="${V.esc(a.notes || "")}" />
       </div>
+      ${existing ? `<div class="form-field full"><label class="checkbox-row"><input type="checkbox" name="balance_locked" id="acc-mod-bal-lock" ${a.balance_locked ? "checked" : ""} /> 🔒 Lock balance from auto-sync overwrites ${a.teller_synced ? "(auto-locks if you edit this synced balance)" : ""}</label></div>` : ""}
       ${buildJointAssignField("accounts", existing ? existing.id : null)}
       <div class="modal-actions full">
         <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
@@ -1481,20 +1529,65 @@
       </div>
     </form>`;
     openModal(existing ? "Edit Account / Debt" : "Add Account / Debt", html);
-    document.getElementById("acc-modal-form").onsubmit = async (e) => {
+    const formEl = document.getElementById("acc-modal-form");
+    const typeSel = document.getElementById("acc-mod-type");
+    const setAccVis = (key, show) => {
+      const wrap = formEl.querySelector(`[data-acc-field="${key}"]`);
+      if (wrap) wrap.classList.toggle("hidden", !show);
+    };
+    const applyAccFieldVis = () => {
+      const ty = typeSel.value;
+      const isDebt = ["credit_card", "pay_in_4", "student_loan", "car_loan", "loan"].includes(ty);
+      const isInv = ["roth_ira", "traditional_ira", "brokerage", "401k", "crypto"].includes(ty);
+      const isLoan = ["student_loan", "car_loan", "loan"].includes(ty);
+      const isP4 = ty === "pay_in_4";
+      const isCC = ty === "credit_card";
+      const isSav = ty === "savings";
+      const isCash = ty === "cash";
+      document.getElementById("acc-mod-bal-lbl").textContent = isDebt ? "Amount Owed ($)" : (isInv ? "Current Value ($)" : "Current Balance ($)");
+      document.getElementById("acc-mod-inst-lbl").textContent = isP4 ? "Provider (Klarna, Afterpay, Affirm…)" : (isLoan ? "Lender / Institution" : (isInv ? "Broker / Platform" : "Institution / Bank"));
+      document.getElementById("acc-mod-orig-lbl").textContent = isP4 ? "Total Purchase Amount ($)" : "Original Loan Amount ($)";
+      document.getElementById("acc-mod-pmt-lbl").textContent = isP4 ? "Installment Payment ($)" : (isCC ? "Minimum / Monthly Payment ($)" : "Monthly Payment ($)");
+      setAccVis("institution", devAll || !isCash);
+      setAccVis("credit_limit", devAll || isCC);
+      setAccVis("original_amount", devAll || isP4 || (isLoan && isAdvMode));
+      setAccVis("apr", devAll || ((isCC || isLoan) && isAdvMode));
+      setAccVis("monthly_payment", devAll || isP4 || isLoan || (isCC && isAdvMode));
+      setAccVis("due_day", devAll || isCC || isLoan);
+      setAccVis("next_due_date", devAll || isP4);
+      setAccVis("installments", devAll || isP4);
+      setAccVis("target_amount", devAll || isSav);
+      setAccVis("notes", devAll || isAdvMode || isCash || Boolean(existing && a.notes));
+    };
+    typeSel.addEventListener("change", applyAccFieldVis);
+    applyAccFieldVis();
+    const balInp = formEl.querySelector('input[name="balance"]');
+    const lockChk = document.getElementById("acc-mod-bal-lock");
+    if (existing && a.teller_synced && balInp && lockChk) {
+      balInp.addEventListener("input", () => {
+        if (Math.abs(Number(balInp.value || 0) - Number(a.balance || 0)) >= 0.005) lockChk.checked = true;
+      });
+    }
+    formEl.onsubmit = async (e) => {
       e.preventDefault();
       const payload = formToObj(e.target);
       delete payload.joint_assign;
+      if (!devAll) {
+        formEl.querySelectorAll("[data-acc-field].hidden input, [data-acc-field].hidden select").forEach((inp) => {
+          if (inp.name) delete payload[inp.name];
+        });
+      }
       try {
         let savedId = existing ? existing.id : null;
-        if (existing) await api(`/api/accounts/${existing.id}`, { method: "PUT", body: JSON.stringify(payload) });
+        let res = null;
+        if (existing) res = await api(`/api/accounts/${existing.id}`, { method: "PUT", body: JSON.stringify(payload) });
         else {
-          const created = await api("/api/accounts", { method: "POST", body: JSON.stringify(payload) });
-          savedId = created && created.id;
+          res = await api("/api/accounts", { method: "POST", body: JSON.stringify(payload) });
+          savedId = res && res.id;
         }
         if (savedId) await applyJointAssignFromForm(e.target, "accounts", savedId);
         closeModal();
-        toast(existing ? "Account updated" : "Account added");
+        toast(existing ? (res && res.auto_locked ? "Account saved & balance locked from bank sync 🔒" : "Account updated") : "Account added");
         await renderCurrentView();
       } catch (err) {
         toast(err.message, true);
@@ -8376,6 +8469,30 @@
           toast(res.message || (nextEnabled ? "Autostart enabled!" : "Autostart disabled."));
         } catch (err) { toast(err.message, true); }
         finally { devAutoBtn.disabled = false; }
+      };
+    }
+    const devAllFields = document.getElementById("btn-dev-all-fields");
+    if (devAllFields) {
+      devAllFields.onclick = async () => {
+        const nv = devAllFields.dataset.nextVal || "true";
+        try {
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ dev_show_all_form_fields: nv }) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          rerenderSettingsCached();
+          toast(nv === "true" ? "Showing all form fields on every account & transaction type." : "Smart context-aware form fields restored.");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const devSyncOverwrite = document.getElementById("btn-dev-sync-overwrite");
+    if (devSyncOverwrite) {
+      devSyncOverwrite.onclick = async () => {
+        const nv = devSyncOverwrite.dataset.nextVal || "true";
+        try {
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ dev_sync_allow_overwrite_manual: nv }) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          rerenderSettingsCached();
+          toast(nv === "true" ? "Warning: Bank sync can now overwrite manual balance/transaction edits." : "Manual balance/transaction edits protected from bank sync 🔒.");
+        } catch (err) { toast(err.message, true); }
       };
     }
     const devTaxFlash = document.getElementById("btn-dev-tax-flash");
@@ -17207,7 +17324,12 @@
       try {
         const res = await api("/api/plaid/sync", { method: "POST", body: JSON.stringify(extra) });
         if ((res.errors || []).length && !res.sync_needed) toast(res.errors[0].error || "Plaid sync error.", true);
-        else toast(`Plaid synced: +${res.imported || 0} new, ${res.updated || 0} updated, ${res.removed || 0} removed, ${res.matched_transfers || 0} transfer(s).`);
+        else {
+          const prot = Number(res.skipped_protected || 0);
+          const bl = Number(res.balance_locked_skipped || 0);
+          const extra = [prot ? `${prot} protected skipped` : "", bl ? `${bl} locked balance(s) preserved` : ""].filter(Boolean).join(", ");
+          toast(`Plaid synced: +${res.imported || 0} new, ${res.updated || 0} updated, ${res.removed || 0} removed, ${res.matched_transfers || 0} transfer(s)${extra ? ` • ${extra}` : ""}.`);
+        }
         await loadTellerState({ rerender: true });
         if (res.sync_needed) await maybePushTellerSyncChanges();
       } catch (err) { toast(err.message, true); }

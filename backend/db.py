@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "6.1.1"
+APP_VERSION = "6.2.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -218,6 +218,8 @@ DEFAULT_SETTINGS = {
     "feature_hub_viewer_enabled": "true",
     "feature_notifications_enabled": "true",
     "feature_dev_mode_enabled": "true",
+    "dev_show_all_form_fields": "false",
+    "dev_sync_allow_overwrite_manual": "false",
     "joint_enabled_modules": "jobs,accounts,transactions,subscriptions,goals,shopping_lists,reminders,routines,vehicles,notes",
     "anger_mgmt_enabled": "false",
     "hunter_tracker_enabled": "false",
@@ -341,6 +343,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 target_amount REAL,
                 mask TEXT DEFAULT '',
                 notes TEXT DEFAULT '',
+                balance_locked INTEGER NOT NULL DEFAULT 0,
                 is_active INTEGER NOT NULL DEFAULT 1,
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -363,6 +366,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 is_tax_deductible INTEGER NOT NULL DEFAULT 0,
                 tax_category TEXT DEFAULT '',
                 import_hash TEXT UNIQUE,
+                manual_override INTEGER NOT NULL DEFAULT 0,
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
                 FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE SET NULL,
@@ -1620,6 +1624,11 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             conn.execute("ALTER TABLE transactions ADD COLUMN is_transfer INTEGER NOT NULL DEFAULT 0")
         if "linked_transaction_id" not in tx_cols:
             conn.execute("ALTER TABLE transactions ADD COLUMN linked_transaction_id INTEGER")
+        if "manual_override" not in tx_cols:
+            conn.execute("ALTER TABLE transactions ADD COLUMN manual_override INTEGER NOT NULL DEFAULT 0")
+        acc_cols = {r["name"] for r in conn.execute("PRAGMA table_info(accounts)").fetchall()}
+        if "balance_locked" not in acc_cols:
+            conn.execute("ALTER TABLE accounts ADD COLUMN balance_locked INTEGER NOT NULL DEFAULT 0")
         conn.execute(
             """CREATE UNIQUE INDEX IF NOT EXISTS idx_tx_acct_ext
                ON transactions(account_id, external_id)
@@ -1919,7 +1928,7 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
 
     return {
         "app_version": APP_VERSION,
-        "schema_version": 26,
+        "schema_version": 27,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
         "project_root": str(PROJECT_ROOT),
@@ -1945,7 +1954,7 @@ def export_full_backup() -> dict[str, Any]:
             tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "LifeLedger",
-            "schema_version": 26,
+            "schema_version": 27,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }
