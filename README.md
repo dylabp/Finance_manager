@@ -1,9 +1,9 @@
-# LifeLedger (`v6.10.0`)
+# LifeLedger (`v6.10.1`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v6.10.0` (`73` SQLite tables, Schema `v27`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v4.10.0`, bundles Mobile PWA `v6.10.0` at `/m/`)
+**Current Version:** `v6.10.1` (`73` SQLite tables, Schema `v27`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v4.10.1`, bundles Mobile PWA `v6.10.1` at `/m/`)
 
 ---
 
@@ -161,7 +161,7 @@ Open the **Changelog** tab inside the app for the complete history.
                                 | Optional HTTPS Relay (ciphertext only)
                                 v
 +--------------------------------------------------------------------+
-|  Companion Repo: Life_Ledger_Server (v4.10.0)                      |
+|  Companion Repo: Life_Ledger_Server (v4.10.1)                      |
 |  - Opaque AES-256-GCM blobs, wrapped DEKs, metadata-only Admin     |
 |  - Stateless optional Plaid (per-user/shared), Mail & legacy relays|
 +--------------------------------------------------------------------+
@@ -172,7 +172,7 @@ Open the **Changelog** tab inside the app for the complete history.
 - `app.py` — Entry point (`--no-browser`, port binding, Windows `CREATE_NO_WINDOW`, auto-backup, Plaid/legacy bank sync & notification schedulers).
 - `run.bat`, `LifeLedger.vbs`, `run.sh`, `Create Shortcut (Windows).bat`, `install-shortcut.sh` — Cross-platform silent launchers & taskbar shortcut creators (`System.AppUserModel.ID = "com.lifeledger.app"`).
 - `backend/` — Pure Python stdlib modules (zero pip dependencies):
-  - `db.py` — `APP_VERSION = "6.10.0"`, `73` SQLite tables (WAL mode, Schema `v27` with `accounts.balance_locked` & `transactions.manual_override`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, etc.), safe additive migrations.
+  - `db.py` — `APP_VERSION = "6.10.1"`, `73` SQLite tables (WAL mode, Schema `v27` with `accounts.balance_locked` & `transactions.manual_override`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, etc.), safe additive migrations.
   - `server.py` — HTTP routing, JSON API, static serving, strict input validation.
   - `joint.py` — Household members (`add_member`, `update_member`, `delete_member`), `list_records_for_table`, ownership/split scopes, and `compute_joint_summary` (with enriched `record_label`).
   - `git_updater.py` & `updater.py` — Smart Windows Git path discovery, `install_git_cli()` (`winget`), multi-branch switching/rollback, Direct Cloud ZIP & drop-in ZIP updates.

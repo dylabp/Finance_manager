@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "6.10.1",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Hotfix v6.10.1 — Fix 6/8-Tab Mobile Mail Bounce-Back, Scope sFlag() Globally & Full Mobile Test Sweep",
+        "highlights": [
+            "Fixed Mobile 6-tab and 8-tab bottom-bar Mail bug: added 'mail' to ensureValidTab() so tapping Mail no longer bounces back to Today.",
+            "Promoted sFlag(key, fallback) to top-level module scope in mobile/app.js — fixed a ReferenceError/TDZ crash caught by our automated test suite in Mobile Settings (sub='settings'), openInterfaceSetupWizard(), and openJointSheet(), and ensured household_mode defaults to 'local' instead of 'true'.",
+            "Added 'more_settings' ('Advanced & More') header title to headerTitleForState().",
+            "Passed full Node VM verification sweep: 0 issues across 28 tabs, 18 sub-pages, all 5 nav presets (1/3/5/6/8 tabs), 56 theme variants, 4 depth modes, 7 sheets, and Mail tab (Dev Mode ON).",
+            "Paired with Life_Ledger_Server v4.10.1 (bundles Mobile PWA v6.10.1).",
+        ],
+    },
+    {
         "version": "6.10.0",
         "date": "2026-12-23",
         "channel": "release",
