@@ -2,6 +2,21 @@
 
 CHANGELOG = [
     {
+        "version": "5.3.0",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v5.3.0 — Two-Mode E2EE Login, 32-Char Recovery Key, 2FA, Email Reset & Mobile Display Layout",
+        "highlights": [
+            "Two-Mode E2EE Login (Desktop & Mobile PWA): choose Mode B (Two-Password Mode, default separate login + local Master Passkey) or Mode A (Single-Password Mode via client-side PBKDF2-SHA256 310k + HKDF-SHA256 domain separation into auth_hash and RAM-only vault_key — plaintext password never leaves your device). Switch modes anytime atomically.",
+            "32-Character Recovery Key (160-bit unambiguous alphabet XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX) with full backward compatibility for legacy 16–24 word phrases.",
+            "Two-Factor Authentication (2FA): Authenticator App (TOTP with offline QR code & Base32 key), Email OTP (6-digit, 10m expiry, 5-attempt cap, 60s resend cooldown — gracefully disabled if server SMTP isn't configured), and 8 single-use backup codes. Mode A holds vault_key strictly in RAM until 2FA succeeds.",
+            "Forgot Password? Email Reset (single-use 15m token, revokes all active sessions without modifying encrypted vault blobs) + clear E2EE warning + confirmed Wipe & Reset Vault archive flow.",
+            "Independent Mobile Display Layout setting (Clean Phone, Roomy / Simple, Dense / Data, Follow App Layout) plus proper CSS precedence with Spacing, App Layout, Developer Layouts & Layout Studio sliders.",
+            "Polished Mobile Settings & Account/Security (fixed .m-focus-grid 5-col collision, removed duplicate #btn-more-export, grouped cards & collapsible Danger Zone/Risks/Privacy Notice) and fixed Desktop saved-key clearing on logout, vault reset, and account deletion (LifeLedgerDeviceKeys.clearSyncKey()).",
+            "Paired with Life_Ledger_Server v3.2.0 (bundles Mobile PWA v5.3.0).",
+        ],
+    },
+    {
         "version": "5.3.0-beta.1",
         "date": "2026-12-23",
         "channel": "beta",

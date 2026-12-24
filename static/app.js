@@ -13548,6 +13548,7 @@
         try { await syncRelay("POST", "/sync/v1/auth/logout", {}); } catch {}
         await api("/api/sync/logout-local", { method: "POST", body: "{}" }).catch(() => {});
         if (window.PulseSyncCrypto) window.PulseSyncCrypto.lock();
+        if (window.LifeLedgerDeviceKeys) await window.LifeLedgerDeviceKeys.clearSyncKey().catch(() => {});
         await loadSyncState({ includeRemote: false, rerender: true });
         toast("Signed out this device (local data untouched).");
       };
@@ -13858,7 +13859,7 @@
             const res = await syncRelay("POST", "/sync/v1/keystore/reset-archive", { confirm_text: "RESET KEY", reason: "desktop_forgotten_passphrase" });
             if (!res.ok) throw new Error((res.data && res.data.error) || "Reset failed.");
             window.PulseSyncCrypto.lock();
-            if (window.PulseDeviceKeyStore && window.PulseDeviceKeyStore.clear) await window.PulseDeviceKeyStore.clear().catch(() => {});
+            if (window.LifeLedgerDeviceKeys) await window.LifeLedgerDeviceKeys.clearSyncKey().catch(() => {});
             state.sync.keystore = null;
             state.sync.keystoreExists = false;
             closeModal();
@@ -13904,6 +13905,7 @@
             const res = await syncRelay("POST", "/sync/v1/me/delete", delBody);
             if (!res.ok) throw new Error((res.data && res.data.error) || "Account deletion rejected.");
             window.PulseSyncCrypto.lock();
+            if (window.LifeLedgerDeviceKeys) await window.LifeLedgerDeviceKeys.clearSyncKey().catch(() => {});
             await api("/api/sync/logout-local", { method: "POST", body: JSON.stringify({ clear_server_url: false }) }).catch(() => {});
             state.sync.me = null;
             state.sync.keystore = null;
