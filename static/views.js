@@ -2942,182 +2942,259 @@ window.PulseViews = (function () {
             const enrs = (state && state.lastData && Array.isArray(state.lastData.tellerEnrollments)) ? state.lastData.tellerEnrollments : [];
             const localAccs = (state && Array.isArray(state.accounts)) ? state.accounts : [];
             const mode = tc.mode === "proxy" ? "proxy" : "direct";
+            const uiMode = tc.ui_mode === "advanced" ? "advanced" : "basic";
+            const isAdvUI = uiMode === "advanced";
             const rh = String(tc.refresh_hours ?? 6);
+            const rhLabel = { "0": "Manual Only", "1": "Every hour", "4": "Every 4 hours", "6": "Every 6 hours", "12": "Every 12 hours", "24": "Every day" }[rh] || "Every 6 hours";
             const sum = tc.last_sync_summary || {};
             const canConnect = mode === "proxy" ? Boolean(tc.proxy_ready) : Boolean(tc.direct_ready);
+            const showGuideOpen = !canConnect || enrs.length === 0;
             return `
               <div class="card mb-16" style="border-left:4px solid var(--green)">
                 <div class="card-header">
                   <div>
-                    <div class="card-title">🏦 Bank Sync (Teller.io) <span class="badge ${mode === "direct" ? "badge-green" : "badge-blue"}">${mode === "direct" ? "Mode A • Direct mTLS" : "Mode B • Stateless Proxy"}</span></div>
-                    <div class="card-subtitle">Automatic bank transaction syncing, multi-account management, customizable refresh intervals, and cross-account transfer / credit card payment matching.</div>
+                    <div class="card-title">🏦 Bank Sync <span class="badge ${mode === "direct" ? "badge-green" : "badge-blue"}">${mode === "direct" ? "Direct (Private)" : "Easy Proxy"}</span></div>
+                    <div class="card-subtitle">${isAdvUI ? "Full Teller.io configuration, mTLS credentials, refresh schedule, live balances, and inline account mapping." : "Link your bank once — new transactions appear automatically and transfers/CC payments match themselves."}</div>
                   </div>
-                  <div style="display:flex;gap:6px;flex-wrap:wrap">
-                    <button type="button" class="btn btn-ghost btn-sm" id="btn-teller-match-transfers">⇄ Match Transfers</button>
-                    <button type="button" class="btn btn-primary btn-sm" id="btn-teller-sync-now" ${enrs.length ? "" : "disabled"}>↻ Sync Now</button>
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                    <div class="subtab-bar" style="margin:0">
+                      <button type="button" class="subtab-btn ${!isAdvUI ? "active" : ""}" data-teller-ui-mode="basic">Basic</button>
+                      <button type="button" class="subtab-btn ${isAdvUI ? "active" : ""}" data-teller-ui-mode="advanced">Advanced Setup</button>
+                    </div>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-teller-sync-now" ${enrs.length ? "" : "disabled"}>↻ Sync Now</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="btn-teller-connect">＋ Add a Bank</button>
                   </div>
                 </div>
-                ${tc.last_sync_error ? `<div class="vault-security-banner warn" style="margin:0 0 12px"><span>⚠</span><div><strong>Last Sync Warning:</strong> ${esc(tc.last_sync_error)}</div></div>` : ""}
-                <div class="grid g-3 mb-12" style="gap:10px">
+                ${tc.last_sync_error ? `<div class="vault-security-banner warn" style="margin:0 0 12px"><span>⚠</span><div><strong>Heads up:</strong> ${esc(tc.last_sync_error)}</div></div>` : ""}
+                <div class="grid g-3" style="gap:10px">
                   <div class="kpi-card" style="padding:10px 12px">
-                    <div class="kpi-label">Connected Institutions</div>
+                    <div class="kpi-label">Banks Connected</div>
                     <div class="kpi-value num" style="font-size:20px">${enrs.length}</div>
                   </div>
                   <div class="kpi-card" style="padding:10px 12px">
-                    <div class="kpi-label">Enabled Mapped Accounts</div>
+                    <div class="kpi-label">Accounts Syncing</div>
                     <div class="kpi-value num" style="font-size:20px">${Number(tc.enabled_account_count || 0)}</div>
                   </div>
                   <div class="kpi-card" style="padding:10px 12px">
-                    <div class="kpi-label">Last Synced</div>
-                    <div style="font-size:12.5px;font-weight:700;margin-top:4px">${tc.last_sync_at ? esc(tc.last_sync_at.replace("T", " ")) : "Never"}</div>
-                    ${sum && (sum.imported || sum.updated || sum.matched_transfers) ? `<div class="muted" style="font-size:10.5px">+${sum.imported || 0} new • ${sum.updated || 0} posted • ${sum.matched_transfers || 0} transfer pair(s)</div>` : ""}
+                    <div class="kpi-label">Refresh • Last Synced</div>
+                    <div style="font-size:12.5px;font-weight:700;margin-top:4px">${esc(rhLabel)} • ${tc.last_sync_at ? esc(tc.last_sync_at.replace("T", " ").slice(0, 16)) : "Never"}</div>
+                    ${sum && (sum.imported || sum.updated || sum.matched_transfers) ? `<div class="muted" style="font-size:10.5px">+${sum.imported || 0} new • ${sum.updated || 0} posted • ${sum.matched_transfers || 0} transfer(s)</div>` : ""}
                   </div>
-                </div>
-                <div class="muted" style="font-size:11.5px;line-height:1.45">
-                  • Teller tokens and certificates stay strictly local on this desktop (<code>data/teller_local.json</code> + local-only SQLite tables) and are <strong>never</strong> included in cloud sync or JSON backups.<br/>
-                  • Imported transactions are encrypted on-device and pushed to your sync server automatically so the mobile PWA receives updates with zero bank setup.
                 </div>
               </div>
 
-              <div class="card mb-16">
-                <div class="card-header">
-                  <div>
-                    <div class="card-title">Connection Mode &amp; Schedule</div>
-                    <div class="card-subtitle">Stored strictly locally — never synced to your server</div>
+              ${!isAdvUI ? `
+                <details class="card mb-16" ${showGuideOpen ? "open" : ""}>
+                  <summary style="cursor:pointer;font-weight:700;font-size:13.5px;list-style:none;display:flex;justify-content:space-between;align-items:center">
+                    <span>📖 Easy 3-Step Setup Guide (no coding needed)</span>
+                    <span class="badge ${canConnect ? "badge-green" : "badge-amber"}">${canConnect ? "Ready to Add a Bank ✓" : "Step 1 Needed"}</span>
+                  </summary>
+                  <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;font-size:12.5px;line-height:1.5">
+                    <div>
+                      <strong>1. Choose how to connect:</strong>
+                      <div class="muted" style="margin-top:3px">
+                        • <strong>Using a friend's/home sync server (easiest):</strong> Open <strong>Advanced Setup</strong> above → pick <em>Mode B — Easy Setup / Stateless Proxy</em> → click <strong>Save</strong>. You don't need any developer files!<br/>
+                        • <strong>Setting it up completely on your own (most private):</strong> Sign up for a free account at <code>teller.io</code>, create an application, copy your <strong>Application ID</strong> (<code>app_...</code>), and download <code>certificate.pem</code> + <code>private_key.pem</code>. Paste those file paths in <strong>Advanced Setup → Mode A</strong> and click <strong>Save</strong>.
+                      </div>
+                    </div>
+                    <div>
+                      <strong>2. Click "＋ Add a Bank":</strong>
+                      <div class="muted" style="margin-top:3px">A secure Teller window opens where you pick your bank and sign in directly. LifeLedger <strong>never sees or stores your bank password</strong>.</div>
+                    </div>
+                    <div>
+                      <strong>3. Turn on your accounts:</strong>
+                      <div class="muted" style="margin-top:3px">Your bank shows up in the list below! Click <strong>+ Add Missing Accounts</strong> (or <strong>Edit</strong>) to create matching checking, savings, or credit card accounts in one click. Internal transfers and credit card payments are matched automatically so nothing double-counts.</div>
+                    </div>
+                    ${!canConnect ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:2px">
+                      <button type="button" class="btn btn-primary btn-sm" data-teller-ui-mode="advanced">Open Setup Options →</button>
+                      <button type="button" class="btn btn-ghost btn-sm" id="btn-teller-use-proxy-quick">Use My Sync Server (Easy Mode)</button>
+                    </div>` : ""}
                   </div>
+                </details>
+
+                <div class="card mb-16">
+                  <div class="card-header">
+                    <div>
+                      <div class="card-title">Your Connected Banks</div>
+                      <div class="card-subtitle">Click <strong>Edit</strong> on any bank to rename it, choose which accounts sync, refresh balances, or reconnect.</div>
+                    </div>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-teller-match-transfers">⇄ Match Transfers</button>
+                  </div>
+                  ${enrs.length ? `<div style="display:flex;flex-direction:column;gap:10px">
+                    ${enrs.map((e) => {
+                      const accs = e.accounts || [];
+                      const unmappedCnt = accs.filter((a) => !a.local_account_id).length;
+                      const activeCnt = accs.filter((a) => a.sync_enabled && a.local_account_id).length;
+                      return `
+                      <div class="card" style="padding:13px 15px;background:var(--surface-2);border:1px solid ${e.status === "needs_relink" ? "rgba(245,158,11,0.55)" : "var(--border-subtle)"}">
+                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+                          <div style="min-width:0">
+                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                              <strong style="font-size:14.5px">🏛 ${esc(e.institution_name)}</strong>
+                              <span class="badge ${e.status === "active" ? "badge-green" : e.status === "needs_relink" ? "badge-amber" : "badge-red"}">${e.status === "active" ? "Connected ✓" : e.status === "needs_relink" ? "Needs Reconnect" : "Error"}</span>
+                              <span class="muted" style="font-size:11.5px">${activeCnt}/${accs.length} account${accs.length === 1 ? "" : "s"} syncing</span>
+                            </div>
+                            ${e.last_error ? `<div style="font-size:11.5px;color:#fbbf24;margin-top:4px">${esc(e.last_error)}</div>` : ""}
+                            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+                              ${accs.map((a) => `<span class="badge ${a.local_account_id && a.sync_enabled ? "badge-neutral" : "badge-amber"}" style="font-size:11px">${a.sync_enabled && a.local_account_id ? "●" : "○"} ${esc(a.name)}${a.last_four ? ` ••••${esc(a.last_four)}` : ""}</span>`).join("") || `<span class="muted" style="font-size:11.5px">No accounts found yet.</span>`}
+                            </div>
+                          </div>
+                          <div style="display:flex;gap:6px;flex-wrap:wrap;flex-shrink:0">
+                            ${unmappedCnt ? `<button type="button" class="btn btn-primary btn-sm" data-teller-create-missing="${e.id}">+ Add ${unmappedCnt} Missing</button>` : ""}
+                            <button type="button" class="btn btn-ghost btn-sm" data-teller-sync-enr="${e.id}">↻ Sync</button>
+                            <button type="button" class="btn btn-ghost btn-sm" data-teller-edit-enr="${e.id}">✎ Edit</button>
+                          </div>
+                        </div>
+                      </div>`;
+                    }).join("")}
+                  </div>` : `<div class="empty-state" style="padding:22px 10px">No banks added yet. Follow the 3 steps above and click <strong>＋ Add a Bank</strong>!</div>`}
                 </div>
-                <form id="teller-config-form" class="form-grid">
-                  <div class="form-field full">
-                    <label>Connection Mode</label>
-                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px">
-                      <label class="card" style="padding:12px;cursor:pointer;border:1.5px solid ${mode === "direct" ? "var(--green)" : "var(--border-subtle)"};margin:0">
-                        <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px">
-                          <input type="radio" name="teller_mode" value="direct" ${mode === "direct" ? "checked" : ""} />
-                          <span>Mode A — Strict E2EE / Direct (Default)</span>
-                        </div>
-                        <div class="muted" style="font-size:11.5px;margin-top:5px;line-height:1.4">Zero-knowledge: desktop connects directly to <code>api.teller.io</code> with your own free Teller developer credentials and local mTLS certs. Sync server never sees tokens or transactions.</div>
-                      </label>
-                      <label class="card" style="padding:12px;cursor:pointer;border:1.5px solid ${mode === "proxy" ? "var(--blue)" : "var(--border-subtle)"};margin:0">
-                        <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px">
-                          <input type="radio" name="teller_mode" value="proxy" ${mode === "proxy" ? "checked" : ""} />
-                          <span>Mode B — Easy Setup / Stateless Proxy</span>
-                        </div>
-                        <div class="muted" style="font-size:11.5px;margin-top:5px;line-height:1.4">Easier setup (uses host's Teller cert via stateless proxy; no bank passwords or tokens are stored on the server, though transaction JSON passes through server RAM during sync).</div>
-                      </label>
+              ` : `
+                <div class="card mb-16">
+                  <div class="card-header">
+                    <div>
+                      <div class="card-title">Connection Mode &amp; Schedule (Advanced)</div>
+                      <div class="card-subtitle">Stored strictly locally in <code>data/teller_local.json</code> (0600) — never synced to your server</div>
                     </div>
                   </div>
-
-                  <div class="form-field full" id="teller-direct-fields" style="${mode === "direct" ? "" : "display:none"}">
-                    <div class="form-grid">
-                      <div class="form-field">
-                        <label>TELLER_APP_ID</label>
-                        <input type="text" name="direct_app_id" value="${esc(tc.direct_app_id || "")}" placeholder="app_xxxxxxxxxxxxx" autocomplete="off" />
-                      </div>
-                      <div class="form-field">
-                        <label>TELLER_ENV</label>
-                        <select name="direct_env">
-                          <option value="development" ${tc.direct_env === "development" ? "selected" : ""}>development (real banks, free dev tier)</option>
-                          <option value="production" ${tc.direct_env === "production" ? "selected" : ""}>production</option>
-                          <option value="sandbox" ${tc.direct_env === "sandbox" ? "selected" : ""}>sandbox (test data)</option>
-                        </select>
-                      </div>
-                      <div class="form-field">
-                        <label>cert.pem Local Path ${tc.direct_cert_exists ? `<span class="badge badge-green" style="font-size:9px">Found ✓</span>` : tc.direct_cert_path ? `<span class="badge badge-red" style="font-size:9px">Missing</span>` : ""}</label>
-                        <input type="text" name="direct_cert_path" value="${esc(tc.direct_cert_path || "")}" placeholder="/path/to/certificate.pem" autocomplete="off" />
-                      </div>
-                      <div class="form-field">
-                        <label>key.pem Local Path ${tc.direct_key_exists ? `<span class="badge badge-green" style="font-size:9px">Found ✓</span>` : tc.direct_key_path ? `<span class="badge badge-red" style="font-size:9px">Missing</span>` : ""}</label>
-                        <input type="text" name="direct_key_path" value="${esc(tc.direct_key_path || "")}" placeholder="/path/to/private_key.pem" autocomplete="off" />
+                  <form id="teller-config-form" class="form-grid">
+                    <div class="form-field full">
+                      <label>Connection Mode</label>
+                      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px">
+                        <label class="card" style="padding:12px;cursor:pointer;border:1.5px solid ${mode === "direct" ? "var(--green)" : "var(--border-subtle)"};margin:0">
+                          <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px">
+                            <input type="radio" name="teller_mode" value="direct" ${mode === "direct" ? "checked" : ""} />
+                            <span>Mode A — Strict E2EE / Direct (Default)</span>
+                          </div>
+                          <div class="muted" style="font-size:11.5px;margin-top:5px;line-height:1.4">Zero-knowledge: desktop connects directly to <code>api.teller.io</code> with your own free Teller developer credentials and local mTLS certs. Sync server never sees tokens or transactions.</div>
+                        </label>
+                        <label class="card" style="padding:12px;cursor:pointer;border:1.5px solid ${mode === "proxy" ? "var(--blue)" : "var(--border-subtle)"};margin:0">
+                          <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px">
+                            <input type="radio" name="teller_mode" value="proxy" ${mode === "proxy" ? "checked" : ""} />
+                            <span>Mode B — Easy Setup / Stateless Proxy</span>
+                          </div>
+                          <div class="muted" style="font-size:11.5px;margin-top:5px;line-height:1.4">Easier setup (uses host's Teller cert via stateless proxy; no bank passwords or tokens are stored on the server, though transaction JSON passes through server RAM during sync).</div>
+                        </label>
                       </div>
                     </div>
-                  </div>
 
-                  <div class="form-field full" id="teller-proxy-fields" style="${mode === "proxy" ? "" : "display:none"}">
+                    <div class="form-field full" id="teller-direct-fields" style="${mode === "direct" ? "" : "display:none"}">
+                      <div class="form-grid">
+                        <div class="form-field">
+                          <label>TELLER_APP_ID</label>
+                          <input type="text" name="direct_app_id" value="${esc(tc.direct_app_id || "")}" placeholder="app_xxxxxxxxxxxxx" autocomplete="off" />
+                        </div>
+                        <div class="form-field">
+                          <label>TELLER_ENV</label>
+                          <select name="direct_env">
+                            <option value="development" ${tc.direct_env === "development" ? "selected" : ""}>development (real banks, free dev tier)</option>
+                            <option value="production" ${tc.direct_env === "production" ? "selected" : ""}>production</option>
+                            <option value="sandbox" ${tc.direct_env === "sandbox" ? "selected" : ""}>sandbox (test data)</option>
+                          </select>
+                        </div>
+                        <div class="form-field">
+                          <label>cert.pem Local Path ${tc.direct_cert_exists ? `<span class="badge badge-green" style="font-size:9px">Found ✓</span>` : tc.direct_cert_path ? `<span class="badge badge-red" style="font-size:9px">Missing</span>` : ""}</label>
+                          <input type="text" name="direct_cert_path" value="${esc(tc.direct_cert_path || "")}" placeholder="/path/to/certificate.pem" autocomplete="off" />
+                        </div>
+                        <div class="form-field">
+                          <label>key.pem Local Path ${tc.direct_key_exists ? `<span class="badge badge-green" style="font-size:9px">Found ✓</span>` : tc.direct_key_path ? `<span class="badge badge-red" style="font-size:9px">Missing</span>` : ""}</label>
+                          <input type="text" name="direct_key_path" value="${esc(tc.direct_key_path || "")}" placeholder="/path/to/private_key.pem" autocomplete="off" />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="form-field full" id="teller-proxy-fields" style="${mode === "proxy" ? "" : "display:none"}">
+                      <div class="form-field">
+                        <label>Stateless Proxy Server URL (blank = reuse Sync Server URL)</label>
+                        <input type="url" name="proxy_server_url" value="${esc(tc.proxy_server_url || "")}" placeholder="${esc(tc.resolved_proxy_url || "https://sync.example.com")}" autocomplete="off" />
+                        <div class="muted" style="font-size:11px;margin-top:3px">Active proxy target: <code>${esc(tc.resolved_proxy_url || "Not set — configure Sync Server or enter URL above")}</code></div>
+                      </div>
+                    </div>
+
                     <div class="form-field">
-                      <label>Stateless Proxy Server URL (blank = reuse Sync Server URL)</label>
-                      <input type="url" name="proxy_server_url" value="${esc(tc.proxy_server_url || "")}" placeholder="${esc(tc.resolved_proxy_url || "https://sync.example.com")}" autocomplete="off" />
-                      <div class="muted" style="font-size:11px;margin-top:3px">Active proxy target: <code>${esc(tc.resolved_proxy_url || "Not set — configure Sync Server or enter URL above")}</code></div>
+                      <label>Auto-Refresh Rate</label>
+                      <select name="refresh_hours">
+                        ${[["0", "Manual Only"], ["1", "Every 1 hour"], ["4", "Every 4 hours"], ["6", "Every 6 hours (Default)"], ["12", "Every 12 hours"], ["24", "Every 24 hours"]].map(([v, l]) => `<option value="${v}" ${rh === v ? "selected" : ""}>${l}</option>`).join("")}
+                      </select>
                     </div>
-                  </div>
+                    <div class="form-field" style="justify-content:flex-end;gap:6px">
+                      <label class="checkbox-row"><input type="checkbox" name="sync_on_launch" ${tc.sync_on_launch !== false ? "checked" : ""} /> Sync on App Launch</label>
+                      <label class="checkbox-row"><input type="checkbox" name="sync_balances" ${tc.sync_balances ? "checked" : ""} /> Also refresh live account balances from Teller</label>
+                    </div>
 
-                  <div class="form-field">
-                    <label>Auto-Refresh Rate</label>
-                    <select name="refresh_hours">
-                      ${[["0", "Manual Only"], ["1", "Every 1 hour"], ["4", "Every 4 hours"], ["6", "Every 6 hours (Default)"], ["12", "Every 12 hours"], ["24", "Every 24 hours"]].map(([v, l]) => `<option value="${v}" ${rh === v ? "selected" : ""}>${l}</option>`).join("")}
-                    </select>
-                  </div>
-                  <div class="form-field" style="justify-content:flex-end">
-                    <label class="checkbox-row" style="margin-top:18px"><input type="checkbox" name="sync_on_launch" ${tc.sync_on_launch !== false ? "checked" : ""} /> Sync on App Launch</label>
-                  </div>
-
-                  <div class="form-field full" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px">
-                    <button type="button" class="btn btn-ghost btn-sm" id="btn-teller-test">Test Connection</button>
-                    <button type="submit" class="btn btn-primary btn-sm">Save Bank Sync Settings</button>
-                  </div>
-                </form>
-              </div>
-
-              <div class="card mb-16">
-                <div class="card-header">
-                  <div>
-                    <div class="card-title">Connected Institutions &amp; Accounts</div>
-                    <div class="card-subtitle">Link multiple banks or credit cards, toggle sync per account, and map each feed to a local LifeLedger account.</div>
-                  </div>
-                  <div style="display:flex;gap:6px;flex-wrap:wrap">
-                    <button type="button" class="btn btn-ghost btn-sm" id="btn-teller-manual-token" title="Paste a Teller access_token manually if Teller Connect CDN is blocked">Paste Token</button>
-                    <button type="button" class="btn btn-primary btn-sm" id="btn-teller-connect">＋ Connect Bank (Teller)</button>
-                  </div>
+                    <div class="form-field full" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px">
+                      <button type="button" class="btn btn-ghost btn-sm" id="btn-teller-test">Test Connection</button>
+                      <button type="submit" class="btn btn-primary btn-sm">Save Bank Sync Settings</button>
+                    </div>
+                  </form>
                 </div>
-                ${!canConnect ? `<div class="muted" style="font-size:12px;margin-bottom:10px">Configure and save ${mode === "direct" ? "TELLER_APP_ID + cert.pem + key.pem paths" : "your Stateless Proxy URL"} above before connecting a bank.</div>` : ""}
-                ${enrs.length ? enrs.map((e) => `
-                  <div class="card" style="padding:12px 14px;margin-bottom:10px;background:var(--surface-2);border:1px solid ${e.status === "needs_relink" ? "rgba(245,158,11,0.55)" : "var(--border-subtle)"}">
-                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
-                      <div>
-                        <strong style="font-size:14px">🏛 ${esc(e.institution_name)}</strong>
-                        <span class="badge ${e.status === "active" ? "badge-green" : e.status === "needs_relink" ? "badge-amber" : "badge-red"}" style="margin-left:6px">${esc(e.status === "needs_relink" ? "Needs Relink / 2FA" : e.status)}</span>
-                        <span class="muted" style="font-size:11px;margin-left:6px">Added ${esc(String(e.created_at || "").slice(0, 10))}</span>
-                      </div>
-                      <div style="display:flex;gap:6px">
-                        <button type="button" class="btn btn-ghost btn-sm" data-teller-sync-enr="${e.id}">↻ Sync</button>
-                        <button type="button" class="btn btn-danger btn-sm" data-teller-del-enr="${e.id}" data-teller-inst="${esc(e.institution_name)}">Disconnect</button>
-                      </div>
+
+                <div class="card mb-16">
+                  <div class="card-header">
+                    <div>
+                      <div class="card-title">Connected Institutions &amp; Account Mapping</div>
+                      <div class="card-subtitle">Link multiple banks/cards, toggle sync per account, map to existing accounts, or auto-create missing ones.</div>
                     </div>
-                    ${e.last_error ? `<div class="muted" style="font-size:11.5px;color:#fbbf24;margin-bottom:8px">${esc(e.last_error)}</div>` : ""}
-                    <div class="table-wrap">
-                      <table style="font-size:12px">
-                        <thead>
-                          <tr>
-                            <th>Sync</th>
-                            <th>Bank Account</th>
-                            <th>Type</th>
-                            <th>Local LifeLedger Account</th>
-                            <th>Last Synced</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          ${(e.accounts || []).map((a) => `
-                            <tr>
-                              <td><input type="checkbox" data-teller-acc-tog="${a.id}" ${a.sync_enabled ? "checked" : ""} style="accent-color:var(--green)" /></td>
-                              <td><strong>${esc(a.name)}</strong> ${a.last_four ? `<span class="muted">••••${esc(a.last_four)}</span>` : ""}</td>
-                              <td class="muted">${esc(a.type)}${a.subtype ? ` / ${esc(a.subtype)}` : ""}</td>
-                              <td>
-                                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-                                  <select data-teller-acc-map="${a.id}" style="min-width:170px;font-size:11.5px;padding:3px 6px">
-                                    <option value="">— Unmapped —</option>
-                                    ${localAccs.map((la) => `<option value="${la.id}" ${String(a.local_account_id) === String(la.id) ? "selected" : ""}>${esc(la.name)} (${esc(la.type)})</option>`).join("")}
-                                  </select>
-                                  ${!a.local_account_id ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-teller-acc-create="${a.id}">+ Create Local</button>` : ""}
-                                </div>
-                              </td>
-                              <td class="muted num">${a.last_synced_at ? esc(a.last_synced_at.replace("T", " ")) : "—"}</td>
-                            </tr>
-                          `).join("") || `<tr><td colspan="5" class="muted">No accounts returned for this enrollment.</td></tr>`}
-                        </tbody>
-                      </table>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap">
+                      <button type="button" class="btn btn-ghost btn-sm" id="btn-teller-match-transfers">⇄ Match Transfers</button>
+                      <button type="button" class="btn btn-ghost btn-sm" id="btn-teller-manual-token" title="Paste a Teller access_token manually if Teller Connect CDN is blocked">Paste Token</button>
                     </div>
                   </div>
-                `).join("") : `<div class="empty-state" style="padding:20px 10px">No bank institutions connected yet. Click <strong>＋ Connect Bank (Teller)</strong> above to link your first bank or credit card.</div>`}
-              </div>
+                  ${enrs.length ? enrs.map((e) => {
+                    const accs = e.accounts || [];
+                    const unmappedCnt = accs.filter((a) => !a.local_account_id).length;
+                    return `
+                    <div class="card" style="padding:12px 14px;margin-bottom:10px;background:var(--surface-2);border:1px solid ${e.status === "needs_relink" ? "rgba(245,158,11,0.55)" : "var(--border-subtle)"}">
+                      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+                        <div>
+                          <strong style="font-size:14px">🏛 ${esc(e.institution_name)}</strong>
+                          <span class="badge ${e.status === "active" ? "badge-green" : e.status === "needs_relink" ? "badge-amber" : "badge-red"}" style="margin-left:6px">${esc(e.status === "needs_relink" ? "Needs Relink / 2FA" : e.status)}</span>
+                          <span class="muted" style="font-size:11px;margin-left:6px">Added ${esc(String(e.created_at || "").slice(0, 10))}</span>
+                        </div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap">
+                          ${unmappedCnt ? `<button type="button" class="btn btn-primary btn-sm" data-teller-create-missing="${e.id}">+ Create ${unmappedCnt} Missing</button>` : ""}
+                          <button type="button" class="btn btn-ghost btn-sm" data-teller-edit-enr="${e.id}">✎ Edit / Relink</button>
+                          <button type="button" class="btn btn-ghost btn-sm" data-teller-sync-enr="${e.id}">↻ Sync</button>
+                          <button type="button" class="btn btn-danger btn-sm" data-teller-del-enr="${e.id}" data-teller-inst="${esc(e.institution_name)}">Disconnect</button>
+                        </div>
+                      </div>
+                      ${e.last_error ? `<div class="muted" style="font-size:11.5px;color:#fbbf24;margin-bottom:8px">${esc(e.last_error)}</div>` : ""}
+                      <div class="table-wrap">
+                        <table style="font-size:12px">
+                          <thead>
+                            <tr>
+                              <th>Sync</th>
+                              <th>Bank Account</th>
+                              <th>Type</th>
+                              <th>Local LifeLedger Account</th>
+                              <th>Last Synced</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            ${accs.map((a) => `
+                              <tr>
+                                <td><input type="checkbox" data-teller-acc-tog="${a.id}" ${a.sync_enabled ? "checked" : ""} style="accent-color:var(--green)" /></td>
+                                <td><strong>${esc(a.name)}</strong> ${a.last_four ? `<span class="muted">••••${esc(a.last_four)}</span>` : ""}</td>
+                                <td class="muted">${esc(a.type)}${a.subtype ? ` / ${esc(a.subtype)}` : ""}</td>
+                                <td>
+                                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                                    <select data-teller-acc-map="${a.id}" style="min-width:170px;font-size:11.5px;padding:3px 6px">
+                                      <option value="">— Unmapped —</option>
+                                      ${localAccs.map((la) => `<option value="${la.id}" ${String(a.local_account_id) === String(la.id) ? "selected" : ""}>${esc(la.name)} (${esc(la.type)})</option>`).join("")}
+                                    </select>
+                                    ${!a.local_account_id ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-teller-acc-create="${a.id}">+ Create Local</button>` : ""}
+                                  </div>
+                                </td>
+                                <td class="muted num">${a.last_synced_at ? esc(a.last_synced_at.replace("T", " ")) : "—"}</td>
+                              </tr>
+                            `).join("") || `<tr><td colspan="5" class="muted">No accounts returned for this enrollment.</td></tr>`}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>`;
+                  }).join("") : `<div class="empty-state" style="padding:20px 10px">No bank institutions connected yet. Click <strong>＋ Add a Bank</strong> above to link your first bank or credit card.</div>`}
+                </div>
+              `}
             `;
           })()
           : tab === "joint"

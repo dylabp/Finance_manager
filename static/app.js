@@ -16026,6 +16026,104 @@
     } catch {}
   }
 
+  function openEditTellerBankModal(enrId) {
+    const enrs = state.lastData.tellerEnrollments || [];
+    const enr = enrs.find((x) => Number(x.id) === Number(enrId));
+    if (!enr) return;
+    const localAccs = state.accounts || [];
+    const accs = enr.accounts || [];
+    const unmapped = accs.filter((a) => !a.local_account_id).length;
+    const html = `
+      <form id="teller-edit-enr-form" class="form-grid">
+        <div class="form-field full">
+          <label>Bank Display Name</label>
+          <input type="text" name="institution_name" value="${esc(enr.institution_name || "")}" required />
+        </div>
+        <div class="form-field full">
+          <label>Linked Accounts (${accs.length})</label>
+          <div style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow:auto;padding-right:4px">
+            ${accs.map((a) => `
+              <div class="card" style="padding:9px 11px;background:var(--surface-2);display:flex;flex-direction:column;gap:6px">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                  <label class="checkbox-row" style="margin:0"><input type="checkbox" data-mod-ta-tog="${a.id}" ${a.sync_enabled ? "checked" : ""} /> <strong>${esc(a.name)}</strong> ${a.last_four ? `<span class="muted">••••${esc(a.last_four)}</span>` : ""}</label>
+                  <span class="muted" style="font-size:11px">${esc(a.type || "")}</span>
+                </div>
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                  <select data-mod-ta-map="${a.id}" style="flex:1;min-width:160px;font-size:12px;padding:4px 6px">
+                    <option value="">— Not linked to a local account —</option>
+                    ${localAccs.map((la) => `<option value="${la.id}" ${String(a.local_account_id) === String(la.id) ? "selected" : ""}>${esc(la.name)} (${esc(la.type)})</option>`).join("")}
+                  </select>
+                  ${!a.local_account_id ? `<button type="button" class="btn btn-ghost btn-sm" data-mod-ta-create="${a.id}">+ Auto-Create</button>` : ""}
+                </div>
+              </div>`).join("") || `<div class="muted" style="font-size:12px">No accounts found.</div>`}
+          </div>
+          ${unmapped ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-mod-ta-create-all" style="margin-top:6px">+ Add All ${unmapped} Missing Local Account(s)</button>` : ""}
+        </div>
+        <div class="form-field full">
+          <details>
+            <summary style="cursor:pointer;font-size:12px;color:var(--text-secondary)">Reconnect / Replace Token (if bank asked for 2FA)</summary>
+            <div style="margin-top:8px">
+              <input type="password" name="access_token" placeholder="Paste new token_… (leave blank to keep existing)" autocomplete="off" style="width:100%" />
+            </div>
+          </details>
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px">
+          <div style="display:flex;gap:6px">
+            <button type="button" class="btn btn-danger btn-sm" id="btn-mod-ta-del">Disconnect Bank</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-mod-ta-sync-bal">↻ Sync w/ Balances</button>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Save Bank</button>
+        </div>
+      </form>
+    `;
+    openModal(`Edit ${enr.institution_name}`, html, true);
+    const refreshModal = async () => {
+      const accRes = await api("/api/accounts").catch(() => null);
+      if (accRes && Array.isArray(accRes.accounts)) state.accounts = accRes.accounts;
+      await loadTellerState({ rerender: true });
+      openEditTellerBankModal(enrId);
+    };
+    document.querySelectorAll("[data-mod-ta-tog]").forEach((cb) => {
+      cb.onchange = async () => { await api(`/api/teller/accounts/${cb.dataset.modTaTog}`, { method: "PUT", body: JSON.stringify({ sync_enabled: cb.checked }) }); await loadTellerState({ rerender: true }); };
+    });
+    document.querySelectorAll("[data-mod-ta-map]").forEach((sel) => {
+      sel.onchange = async () => { await api(`/api/teller/accounts/${sel.dataset.modTaMap}`, { method: "PUT", body: JSON.stringify({ local_account_id: sel.value ? Number(sel.value) : null }) }); await loadTellerState({ rerender: true }); toast("Account linked!"); };
+    });
+    document.querySelectorAll("[data-mod-ta-create]").forEach((btn) => {
+      btn.onclick = async () => { await api(`/api/teller/accounts/${btn.dataset.modTaCreate}`, { method: "PUT", body: JSON.stringify({ create_local: true }) }); toast("Local account created & linked!"); await refreshModal(); };
+    });
+    const allBtn = document.getElementById("btn-mod-ta-create-all");
+    if (allBtn) allBtn.onclick = async () => { await api(`/api/teller/enrollments/${enrId}/create-missing-locals`, { method: "POST", body: "{}" }); toast("Created all missing accounts!"); await refreshModal(); };
+    const balBtn = document.getElementById("btn-mod-ta-sync-bal");
+    if (balBtn) balBtn.onclick = async () => {
+      balBtn.disabled = true;
+      try {
+        const res = await api("/api/teller/sync", { method: "POST", body: JSON.stringify({ enrollment_id: enrId, refresh_balances: true }) });
+        toast(`Synced +${res.imported || 0} new, ${res.updated || 0} posted (balances refreshed).`);
+        closeModal();
+        await loadTellerState({ rerender: true });
+        if (res.sync_needed) await maybePushTellerSyncChanges();
+      } catch (err) { toast(err.message, true); }
+      finally { balBtn.disabled = false; }
+    };
+    const delBtn = document.getElementById("btn-mod-ta-del");
+    if (delBtn) delBtn.onclick = async () => {
+      if (!confirm(`Disconnect "${enr.institution_name}"? Previously imported transactions stay safe.`)) return;
+      await api(`/api/teller/enrollments/${enrId}`, { method: "DELETE" });
+      closeModal(); toast(`Disconnected ${enr.institution_name}.`); await loadTellerState({ rerender: true });
+    };
+    const frm = document.getElementById("teller-edit-enr-form");
+    if (frm) frm.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const body = { institution_name: frm.institution_name.value.trim() };
+        if (frm.access_token && frm.access_token.value.trim()) body.access_token = frm.access_token.value.trim();
+        await api(`/api/teller/enrollments/${enrId}`, { method: "PUT", body: JSON.stringify(body) });
+        closeModal(); toast("Bank updated!"); await loadTellerState({ rerender: true });
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+
   function bindTellerSettingsEvents() {
     const cfgForm = document.getElementById("teller-config-form");
     if (cfgForm) {
@@ -16050,6 +16148,7 @@
           proxy_server_url: els.proxy_server_url?.value || "",
           refresh_hours: Number(els.refresh_hours?.value ?? 6),
           sync_on_launch: Boolean(els.sync_on_launch?.checked),
+          sync_balances: Boolean(els.sync_balances?.checked),
         };
         try {
           state.lastData.tellerConfig = await api("/api/teller/config", { method: "PUT", body: JSON.stringify(payload) });
@@ -16156,6 +16255,42 @@
         finally { matchBtn2.disabled = false; }
       };
     }
+
+    // Basic / Advanced toggle + quick Easy Proxy button + Edit Bank modal + 1-click Add Missing
+    document.querySelectorAll("[data-teller-ui-mode]").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          state.lastData.tellerConfig = await api("/api/teller/config", { method: "PUT", body: JSON.stringify({ ui_mode: btn.dataset.tellerUiMode }) });
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    const quickProxyBtn = document.getElementById("btn-teller-use-proxy-quick");
+    if (quickProxyBtn) {
+      quickProxyBtn.onclick = async () => {
+        try {
+          state.lastData.tellerConfig = await api("/api/teller/config", { method: "PUT", body: JSON.stringify({ mode: "proxy" }) });
+          toast("Switched to Easy Proxy mode! You can now click Add a Bank.");
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    document.querySelectorAll("[data-teller-create-missing]").forEach((btn) => {
+      btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+          const res = await api(`/api/teller/enrollments/${btn.dataset.tellerCreateMissing}/create-missing-locals`, { method: "POST", body: "{}" });
+          const accRes = await api("/api/accounts").catch(() => null);
+          if (accRes && Array.isArray(accRes.accounts)) state.accounts = accRes.accounts;
+          toast(`Created ${res.created_count || 0} local account(s) & mapped automatically!`);
+          await loadTellerState({ rerender: true });
+        } catch (err) { toast(err.message, true); }
+        finally { btn.disabled = false; }
+      };
+    });
+    document.querySelectorAll("[data-teller-edit-enr]").forEach((btn) => {
+      btn.onclick = () => openEditTellerBankModal(Number(btn.dataset.tellerEditEnr));
+    });
 
     document.querySelectorAll("[data-teller-acc-tog]").forEach((cb) => {
       cb.onchange = async () => {

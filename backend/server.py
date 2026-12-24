@@ -146,11 +146,13 @@ from .shortcuts import create_desktop_shortcut
 from .teller_sync import (
     TellerError,
     create_enrollment as teller_create_enrollment,
+    create_missing_local_accounts as teller_create_missing_locals,
     delete_enrollment as teller_delete_enrollment,
     get_public_teller_status,
     list_enrollments as teller_list_enrollments,
     sync_all_enabled as teller_sync_all,
     test_connection as teller_test_connection,
+    update_enrollment as teller_update_enrollment,
     update_teller_account,
     update_teller_config,
 )
@@ -1536,6 +1538,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(get_public_teller_status(conn))
                     return
 
+                m_tenr_put = re.fullmatch(r"/api/teller/enrollments/(\d+)", path)
+                if m_tenr_put:
+                    try:
+                        res = teller_update_enrollment(conn, int(m_tenr_put.group(1)), body)
+                        self._send_json(res, 200 if res.get("ok") else 404)
+                    except TellerError as te:
+                        self._send_json({"ok": False, "error": str(te), "needs_relink": te.needs_relink}, te.status or 400)
+                    return
+
                 m_ta = re.fullmatch(r"/api/teller/accounts/(\d+)", path)
                 if m_ta:
                     res = update_teller_account(conn, int(m_ta.group(1)), body)
@@ -2763,13 +2774,21 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/teller/sync":
+                    rb_raw = body.get("refresh_balances") if "refresh_balances" in body else None
                     res = teller_sync_all(
                         conn,
                         force=True,
                         enrollment_id=_to_int(body.get("enrollment_id")),
                         teller_account_row_id=_to_int(body.get("teller_account_id")),
+                        refresh_balances=None if rb_raw is None else bool(rb_raw),
                     )
                     self._send_json(res)
+                    return
+
+                m_tcm = re.fullmatch(r"/api/teller/enrollments/(\d+)/create-missing-locals", path)
+                if m_tcm:
+                    res = teller_create_missing_locals(conn, int(m_tcm.group(1)))
+                    self._send_json(res, 200 if res.get("ok") else 404)
                     return
 
                 if path == "/api/teller/ack-push":
@@ -4995,6 +5014,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/teller/config":
                     update_teller_config(body)
                     self._send_json(get_public_teller_status(conn))
+                    return
+
+                m_tenr_put = re.fullmatch(r"/api/teller/enrollments/(\d+)", path)
+                if m_tenr_put:
+                    try:
+                        res = teller_update_enrollment(conn, int(m_tenr_put.group(1)), body)
+                        self._send_json(res, 200 if res.get("ok") else 404)
+                    except TellerError as te:
+                        self._send_json({"ok": False, "error": str(te), "needs_relink": te.needs_relink}, te.status or 400)
                     return
 
                 m_ta = re.fullmatch(r"/api/teller/accounts/(\d+)", path)

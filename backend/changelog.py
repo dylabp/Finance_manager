@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "5.0.0-beta.2",
+        "date": "2026-12-23",
+        "channel": "beta",
+        "title": "Beta v5.0.0-beta.2 — Simple Basic Bank Sync UI, Edit/Relink Modal & 1-Click Account Setup (Phase 3)",
+        "highlights": [
+            "Redesigned Settings → Bank Sync (Teller.io) on BOTH Desktop and Mobile with a clean Basic (default) vs Advanced Setup toggle: beginners see a calm 3-step guide, simple connected-bank list with status chips, 1-click + Add Missing Accounts, and a clean Edit Bank modal/sheet (rename bank, toggle accounts, auto-create/remap local accounts, refresh live balances, reconnect/replace 2FA token, or disconnect).",
+            "Added opt-in Refresh Live Account Balances from Teller (/balances), PUT /api/teller/enrollments/<id> (rename / relink token while preserving mappings & history), and POST /api/teller/enrollments/<id>/create-missing-locals.",
+            "Kept all technical controls (Mode A vs Mode B radio cards, TELLER_APP_ID/ENV/cert/key paths, Proxy URL, Test Connection, Paste Token, refresh rate, Sync on Launch, inline account mapping tables, and Match Transfers) cleanly inside Advanced Setup.",
+            "Updated READMEs for both repos with beginner-friendly 3-step Teller.io setup instructions and Mode B disclosure.",
+            "Paired with Life_Ledger_Server v3.0.0-beta.2 (bundles Mobile PWA v5.0.0-beta.2).",
+        ],
+    },
+    {
         "version": "5.0.0-beta.1",
         "date": "2026-12-23",
         "channel": "beta",

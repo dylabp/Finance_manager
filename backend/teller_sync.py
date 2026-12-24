@@ -61,6 +61,8 @@ def _default_config() -> dict[str, Any]:
         "proxy_server_url": "",
         "refresh_hours": 6,  # 0 = Manual Only
         "sync_on_launch": True,
+        "sync_balances": False,  # Opt-in live balance overwrite from Teller /balances
+        "ui_mode": "basic",  # "basic" (simple guided list) | "advanced" (technical setup)
         "last_sync_at": "",
         "last_sync_status": "",
         "last_sync_error": "",
@@ -108,6 +110,9 @@ def get_teller_config() -> dict[str, Any]:
         except (TypeError, ValueError):
             base["refresh_hours"] = 6
         base["sync_on_launch"] = bool(base.get("sync_on_launch", True))
+        base["sync_balances"] = bool(base.get("sync_balances", False))
+        if base.get("ui_mode") not in ("basic", "advanced"):
+            base["ui_mode"] = "basic"
         return base
 
 
@@ -138,6 +143,10 @@ def update_teller_config(patch: dict[str, Any]) -> dict[str, Any]:
                 pass
         if "sync_on_launch" in patch:
             cur["sync_on_launch"] = bool(patch["sync_on_launch"])
+        if "sync_balances" in patch:
+            cur["sync_balances"] = bool(patch["sync_balances"])
+        if "ui_mode" in patch and patch["ui_mode"] in ("basic", "advanced"):
+            cur["ui_mode"] = str(patch["ui_mode"])
         if "pending_e2ee_push" in patch:
             cur["pending_e2ee_push"] = bool(patch["pending_e2ee_push"])
         _write_raw_config(cur)
@@ -521,6 +530,91 @@ def update_teller_account(conn: sqlite3.Connection, ta_id: int, patch: dict[str,
     return {"ok": True, "account": dict(updated) if updated else None}
 
 
+def update_enrollment(
+    conn: sqlite3.Connection,
+    enrollment_id: int,
+    patch: dict[str, Any],
+    *,
+    client: TellerClient | None = None,
+) -> dict[str, Any]:
+    """Edit bank display name and/or replace access_token (relink) while preserving mappings & history."""
+    eid = int(enrollment_id)
+    row = conn.execute("SELECT * FROM teller_enrollments WHERE id = ?", (eid,)).fetchone()
+    if not row:
+        return {"ok": False, "error": "Enrollment not found."}
+
+    new_name = str(patch.get("institution_name") if "institution_name" in patch else row["institution_name"]).strip() or row["institution_name"]
+    new_tok = str(patch.get("access_token") or "").strip()
+    refreshed_accounts = 0
+
+    if new_tok:
+        cl = client or TellerClient()
+        accounts = cl.list_accounts(new_tok)
+        conn.execute(
+            "UPDATE teller_enrollments SET institution_name = ?, access_token = ?, status = 'active', last_error = '' WHERE id = ?",
+            (new_name, new_tok, eid),
+        )
+        for acc in accounts:
+            tid = str(acc.get("id") or "").strip()
+            if not tid:
+                continue
+            name = str(acc.get("name") or "Account").strip()
+            atype = str(acc.get("type") or "").strip().lower()
+            subtype = str(acc.get("subtype") or "").strip().lower()
+            last_four = str(acc.get("last_four") or "").strip()[-4:]
+            conn.execute(
+                """INSERT INTO teller_accounts (enrollment_id, teller_account_id, name, type, subtype, last_four, sync_enabled)
+                   VALUES (?, ?, ?, ?, ?, ?, 1)
+                   ON CONFLICT(teller_account_id) DO UPDATE SET
+                     enrollment_id = excluded.enrollment_id,
+                     name = excluded.name,
+                     type = excluded.type,
+                     subtype = excluded.subtype,
+                     last_four = excluded.last_four""",
+                (eid, tid, name, atype, subtype, last_four),
+            )
+            refreshed_accounts += 1
+    else:
+        conn.execute("UPDATE teller_enrollments SET institution_name = ? WHERE id = ?", (new_name, eid))
+
+    conn.commit()
+    return {
+        "ok": True,
+        "enrollment_id": eid,
+        "institution_name": new_name,
+        "relinked": bool(new_tok),
+        "refreshed_accounts": refreshed_accounts,
+    }
+
+
+def create_missing_local_accounts(conn: sqlite3.Connection, enrollment_id: int) -> dict[str, Any]:
+    """One-click helper: auto-create matching local LifeLedger accounts for all unmapped Teller accounts."""
+    eid = int(enrollment_id)
+    enr = conn.execute("SELECT id, institution_name FROM teller_enrollments WHERE id = ?", (eid,)).fetchone()
+    if not enr:
+        return {"ok": False, "error": "Enrollment not found."}
+    unmapped = conn.execute(
+        "SELECT * FROM teller_accounts WHERE enrollment_id = ? AND local_account_id IS NULL ORDER BY id ASC",
+        (eid,),
+    ).fetchall()
+    created: list[dict[str, Any]] = []
+    for row in unmapped:
+        ltype = _map_teller_local_type(row["type"], row["subtype"])
+        display_name = row["name"]
+        if row["last_four"]:
+            display_name = f"{row['name']} ({row['last_four']})"
+        cur = conn.execute(
+            """INSERT INTO accounts (name, institution, type, balance, mask, notes, is_active, is_demo)
+               VALUES (?, ?, ?, 0, ?, 'Auto-created for Teller bank sync', 1, 0)""",
+            (display_name, enr["institution_name"], ltype, row["last_four"]),
+        )
+        lid = int(cur.lastrowid)
+        conn.execute("UPDATE teller_accounts SET local_account_id = ?, sync_enabled = 1 WHERE id = ?", (lid, int(row["id"])))
+        created.append({"teller_account_id": int(row["id"]), "local_account_id": lid, "name": display_name, "type": ltype})
+    conn.commit()
+    return {"ok": True, "created_count": len(created), "created": created}
+
+
 def delete_enrollment(conn: sqlite3.Connection, enrollment_id: int) -> dict[str, Any]:
     """Remove enrollment & linked account mappings (historical transactions remain intact)."""
     row = conn.execute("SELECT id, institution_name FROM teller_enrollments WHERE id = ?", (int(enrollment_id),)).fetchone()
@@ -605,6 +699,7 @@ def sync_all_enabled(
     force: bool = False,
     enrollment_id: int | None = None,
     teller_account_row_id: int | None = None,
+    refresh_balances: bool | None = None,
     client: TellerClient | None = None,
     count: int = 250,
 ) -> dict[str, Any]:
@@ -728,6 +823,21 @@ def sync_all_enabled(
 
             conn.execute("UPDATE teller_accounts SET last_synced_at = ? WHERE id = ?", (now_iso, ta_id))
             conn.execute("UPDATE teller_enrollments SET status = 'active', last_error = '' WHERE id = ?", (enr_id,))
+            do_bal = bool(cfg.get("sync_balances", False)) if refresh_balances is None else bool(refresh_balances)
+            bal_updated = False
+            if do_bal:
+                try:
+                    bdata = cl.fetch_balances(tok, t_acc_id)
+                    raw_bal = bdata.get("ledger") if bdata.get("ledger") is not None else bdata.get("available")
+                    if raw_bal is not None and str(raw_bal).strip() != "":
+                        bval = round(float(raw_bal), 2)
+                        # Credit cards store debt as positive balance in LifeLedger
+                        if str(t["type"] or "").lower() == "credit":
+                            bval = abs(bval)
+                        conn.execute("UPDATE accounts SET balance = ? WHERE id = ?", (bval, local_id))
+                        bal_updated = True
+                except Exception:
+                    pass
             conn.commit()
             total_imported += acc_imported
             total_updated += acc_updated
@@ -739,6 +849,7 @@ def sync_all_enabled(
                 "imported": acc_imported,
                 "updated": acc_updated,
                 "skipped": acc_skipped,
+                "balance_updated": bal_updated,
                 "ok": True,
             })
         except TellerError as err:
