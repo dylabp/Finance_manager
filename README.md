@@ -1,9 +1,9 @@
-# LifeLedger (`v6.18.0`)
+# LifeLedger (`v6.19.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v6.18.0` (`74` SQLite tables, Schema `v28`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v4.18.0`, bundles Mobile PWA `v6.18.0` at `/m/`)
+**Current Version:** `v6.19.0` (`74` SQLite tables, Schema `v28`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v4.19.0`, bundles Mobile PWA `v6.19.0` at `/m/`)
 
 ---
 
@@ -80,11 +80,41 @@ Teller.io discontinued its developer API / public signups, so LifeLedger uses **
 
 ---
 
-## Updating Safely (Including Windows Git Auto-Install)
+## Updating Safely & Built-In Repair (If the App Won't Launch)
 
+### Normal In-App Updates
 - **Desktop App:** Open **Settings → Updates** to update from GitHub (`main` / `Beta` / `ALPHA`), roll back commits, run **Direct Cloud Update** (no Git needed), or drop in a new `lifeledger-portable.zip`. Your `data/` folder, SQLite DB, and backups are **never overwritten**.
   - **On Windows without Git:** LifeLedger detects standard Windows Git install locations automatically (even before `PATH` refreshes), provides a **1-click `⬇ Auto-Install Git (Windows)` button** (`winget`), and includes a step-by-step install & GitHub-linking guide right inside **Settings → Updates**.
-- **Sync Server (Admins Only):** Update the companion server from the **Server Admin Console (`/`)**, **Desktop Settings → Sync & Cloud → Admin Panel**, or **Mobile PWA → Settings → Advanced & More Settings → Server Updates & Admin**.
+- **Sync Server (Admins Only):** Update the companion server from the **Server Admin tab** inside **Desktop**, **Mobile PWA (`More → Server Admin`)**, or the **Server Admin Console (`/`)**.
+
+### Won't Launch? Repair & Recovery (Keeps Your `data/` Safe!)
+If a broken update ever prevents LifeLedger from opening (so you can't reach **Settings → Updates**), your local database (`data/pulse_finance.db`) is completely safe. Pick any option below:
+
+1. **Option A — Built-In Installer Repair *(Recommended)***
+   - **Linux / macOS:** Open a terminal in your LifeLedger folder and run:
+     ```bash
+     chmod +x install-app.sh && ./install-app.sh --repair
+     ```
+     *(Or pass a branch: `./install-app.sh --repair Beta`)*
+   - **Windows:** Open Command Prompt in your LifeLedger folder (or double-click `install-app.bat` — it auto-detects startup errors and asks to repair):
+     ```bat
+     install-app.bat --repair
+     ```
+   - **What Repair does:** Creates a timestamped backup of `data/pulse_finance.db` in `data/backups/`, clears stale `__pycache__` files, restores the latest code from GitHub (via Git if connected, or clean ZIP fallback — **never touches `data/` or `.env`**), and runs a startup import check before telling you it's ready.
+
+2. **Option B — Manual 2-Line Git Fix *(If You Have a `.git` Folder)***
+   ```bash
+   cd ~/Finances/pulse-finance   # (or your LifeLedger folder)
+   git fetch origin main && git reset --hard origin/main
+   ```
+   *(Your gitignored `data/` folder is untouched. Restart with `./run.sh` or `run.bat`.)*
+
+3. **Option C — Fresh Portable ZIP Overlay *(No Git Required)***
+   - Download the latest **`lifeledger-portable.zip`** from GitHub.
+   - **Copy your existing `data/` folder somewhere safe first** (just in case).
+   - Extract the new ZIP over your LifeLedger folder (or unzip to a new folder and copy your `data/` folder into it), then launch `./run.sh` or `run.bat`.
+
+> **Tip:** To check why LifeLedger failed to launch, open `data/pulse-finance.log` (the last ~30 lines show the exact Python error). *Note: If you hit `NameError: name 'DATA_DIR' is not defined` in `backend/git_updater.py` on `v6.18.2`, updating to `v6.19.0+` using any option above fixes it immediately.*
 
 ---
 
