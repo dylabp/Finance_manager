@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v5.8.0` (Database Schema `v26`, `69+` SQLite tables)  
+**Current Version:** `v5.8.0` (`71` SQLite tables, Schema `v26`)  
 **Optional Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v3.7.0`, bundles Mobile PWA `v5.8.0`)
 
 ---
@@ -11,34 +11,34 @@
 
 LifeLedger is an **all-in-one, local-first personal finance & life hub** that runs completely on your PC or Linux computer with **no subscriptions, no cloud tracking, and no accounts required**.
 
-- **Start easy, grow when ready:** Opens in **Basic** mode (clean and approachable). Switch anytime to **Simple** (big kid-friendly tiles), **Advanced** (full fields & controls), or **Analyst** (every chart, ratio & projection).
-- **Turn off anything you don't use:** Open **Settings → General & Hub** (**Master Control Center**) to pick a preset (**Everything On**, **Finance Only**, **Everyday Life**, **Student + Finance**, **Private Local Only**) or toggle any of the **36 modules & platform features** ON/OFF instantly — **zero data is ever deleted**.
-- **Make it look like yours:** 20+ built-in themes (**Clean Dark**, **Clean Light**, **Robinhood OLED**, **Apple Frosted**, **Vista Aero**, **Catppuccin**, **Nord**, **Tokyo Night**, and more) plus layout presets and a custom theme editor.
+- **Start easy, grow when ready:** Opens in **Basic** mode. Switch anytime to **Simple** (big tiles), **Advanced** (full fields & controls), or **Analyst** (every chart, ratio & projection).
+- **Turn off anything you don't use:** Open **Settings → General & Hub** (**Master Control Center**) to pick a preset (**Everything On**, **Finance Only**, **Everyday Life**, **Student + Finance**, **Private Local Only**) or toggle any of the **36+ modules** ON/OFF instantly — **zero data is ever deleted**.
+- **Make it yours:** 20+ built-in themes (**Clean Dark**, **Clean Light**, **Robinhood OLED**, **Apple Frosted**, **Vista Aero**, **Catppuccin**, **Nord**, **Tokyo Night**, **Slate Indigo**, **Warm Sand**, and more), custom colors/CSS, layout presets, and an independent **Mobile Display Layout** setting on phones.
 
 ---
 
 ## Quick Start — Portable ZIP *(Recommended)*
 
-The **Portable ZIP** (`lifeledger-portable.zip`) is the easiest, cleanest, and most reliable way to run LifeLedger — no fragile installer needed, and your personal `data/` folder stays safely inside the app folder so backing up or moving computers is just copying one folder.
+The **Portable ZIP** (`lifeledger-portable.zip`) is the easiest and most reliable way to run LifeLedger. Your personal `data/` folder lives right inside the app folder, so backing up or moving computers is just copying one folder.
 
 ### Requirements
 - **Python 3.10+** (standard library only — **zero `pip install` needed!**)
-  - Windows: install from [python.org](https://www.python.org/downloads/) (check **"Add Python to PATH"**).
-  - Linux (CachyOS / Arch / Ubuntu / Fedora): Python 3 is almost always pre-installed.
+  - **Windows:** Install from [python.org](https://www.python.org/downloads/) (check **"Add Python to PATH"**).
+  - **Linux (CachyOS / Arch / Ubuntu / Fedora):** Python 3 is almost always pre-installed.
 
 ### 3-Step Install
-1. **Download** `lifeledger-portable.zip` from the [GitHub Releases page](https://github.com/dylabp/Finance_manager/releases) *(or directly from the repo root)*.
+1. **Download** `lifeledger-portable.zip` from **[Releases](https://github.com/dylabp/Finance_manager/releases)** *(or directly from the repo root)*.
 2. **Unzip** it anywhere permanent (e.g., `C:\LifeLedger` on Windows or `~/LifeLedger` on Linux).
 3. **Launch it:**
-   - **Windows:** Double-click `run-windows.bat` *(or run `python app.py` in the folder)*.
-   - **Linux (Ubuntu / Debian / CachyOS / Arch):** Run `./run-linux.sh` *(or `python3 app.py`)*.
+   - **Windows:** Double-click `run.bat` *(or run `python app.py` in the folder)*.
+   - **Linux:** Run `./run.sh` *(or `python3 app.py`)*.
    - Your browser opens automatically at `http://127.0.0.1:8742`!
 
-> **Optional Desktop Window / Installers:** Native Linux (`.AppImage` / `.deb` / `.pkg.tar.zst`) and Windows (`.exe`) builds are still generated as **optional** release artifacts when GitHub Actions runners succeed, and `electron/` lets developers launch a native window. The **Portable ZIP** above is always the primary, guaranteed-working method.
+> **Optional Desktop Window / Installers:** Native Linux (`.AppImage` / `.deb` / `.pkg.tar.zst`) and Windows (`.exe`) artifacts are built opportunistically in GitHub Actions, and `electron/` can launch a standalone window. The **Portable ZIP** is always the primary, guaranteed-working method.
 
 ### First Launch & Starting Fresh
-- Sample data lets you explore safely first. Click **Start fresh** at the bottom-left anytime to permanently remove sample data, pick starter categories (**Clean Slate**, **Basic**, **Advanced**, **Max Power**), and import existing CSV/JSON backups.
-- To back up your entire life database, click **Export Backup (.json)** in the sidebar (or configure **Settings → Backups** for automatic local backups).
+- Sample data lets you explore safely first. Click **Start fresh** at the bottom-left anytime to remove sample data, pick starter categories (**Clean Slate**, **Basic**, **Advanced**, **Max Power**), and import existing CSV/JSON backups.
+- Back up everything via **Export Backup (.json)** in the sidebar, or turn on automatic local snapshots in **Settings → Backups**.
 
 ---
 
@@ -46,158 +46,143 @@ The **Portable ZIP** (`lifeledger-portable.zip`) is the easiest, cleanest, and m
 
 | Area | Highlights |
 |---|---|
-| **Daily Hub** | Life Hub Overview, My Day, Daily Check-In (Morning / Midday / Evening / Split schedules + smart *Sleep — last night* label), Planner, Master Calendar, Reminders, Routines, Shopping List, Notes |
-| **Finance & Wealth** | Accounts & Debts (checking, savings, credit cards, Pay-in-4, loans), Transactions + Transfers, Subscriptions & Bills, Savings Goals, Credit Monitoring, IRAs & Stocks, **401(k) & Retirement** |
-| **Work & Taxes** | Multiple Jobs & Paystubs, Work Schedule + PTO/Time Off, **Walmart Spark / Gig Tracker**, **Tax Center & Estimator** (with Tax Season indicator) |
-| **School & Life** | School Semesters, Assignments, Vehicles & Odometer/Maintenance, Home Upkeep & Appointments |
-| **Health & Hobbies** | Medications (Apple Health-style daily/PRN/one-time + refills), Wellness & Workouts, **Running Log** (offline GPX/TCX/Garmin, splits, PBs, shoes), **Disc Golf** (courses, bag, UDisc import, scorecards) |
-| **Household & Joint** | Multiple local household members with customizable per-module owner/split assignment (**Jobs**, **Accounts**, **Transactions**, **Subscriptions**, etc.) + optional E2EE Linked Accounts |
-| **Security & Sync** | **Safe & Vault**, **Passwords**, **Lockdown Ledger**, **Protected Data**, **Two-Mode E2EE Cloud Sync** (Single-Password or Two-Password mode, 32-char Recovery Key, TOTP/Email OTP 2FA, 8 backup codes, Email Reset & Wipe/Reset Vault) + **iPhone PWA** (with dedicated Mobile Display Layout setting) |
-| **Imports & Integrations** | **Automatic Bank Sync (Teller.io — Basic & Advanced)**, Bank CSV/OFX/QFX/JSON, **Stride Mileage / Spark CSV**, **401(k) CSV/JSON**, **UDisc CSV**, **GPX / TCX**, **iCal `.ics` feeds**, optional **Garmin**, optional **Desktop & Mobile Mail (IMAP/SMTP read & send; stateless TLS-only relay for Mobile)** |
+| **Daily Hub** | Life Hub Overview, My Day, Daily Check-In (Morning / Midday / Evening / Split schedules + auto med-time check-ins), 7-Day Planner, Master Calendar, Reminders, Routines, Shopping List, Notes |
+| **Finance & Wealth** | Accounts & Debts (checking, savings, credit cards, Pay-in-4, loans), Transactions + automatic Transfers, Subscriptions & Bills, Savings Goals, Credit Monitoring, IRAs & Stocks, **401(k) & Retirement** |
+| **Work, Gig & Taxes** | Multiple Jobs & Paystubs, Work Schedule + PTO/Time Off, **Multi-Platform Gig Work Presets** (**Walmart Spark** default, **DoorDash**, **Instacart**, **Uber Eats**, **Uber**, **Lyft**, **Grubhub**, **Amazon Flex**, **Shipt**, **Stride**, + custom platforms with per-platform Daily / Weekly / Custom Days schedules), **Tax Center & Estimator** |
+| **School & Life** | School Semesters, Courses & Assignments, Vehicles (odometer & maintenance), Home Upkeep & Appointments |
+| **Health & Hobbies** | Medications (Apple Health-style daily/PRN/one-time + refills), Wellness & Vitals, **Workouts & Running** (Combined / Separate / Workouts Only / Running Only, offline GPX/TCX/Garmin, splits, PBs, shoes), **Disc Golf** (courses, bag, UDisc import, scorecards) |
+| **Local Users & Household** | **Settings → Local Users & Household** — local profiles with per-module owner/split assignment (**Jobs**, **Accounts**, **Transactions**, **Subscriptions**, etc.) + optional E2EE Linked Accounts |
+| **Online Account & Security** | Dedicated **Settings → Online Account** tab (separate from Local Users), **Safe & Vault**, **Passwords**, **Protected Data**, **Mode-Aware Lockdown Ledger** (auto-unlocks with Mode A Single-Password key, or requires separate Master Passphrase in Mode B), **Two-Mode E2EE Cloud Sync**, 32-char Recovery Key, TOTP/Email OTP 2FA, 8 backup codes, Email Reset & Wipe/Reset Vault |
+| **Desktop & Mobile Mail** | Multi-account IMAP/SMTP read & send, opt-in local mail cache (**OFF by default**, never synced to cloud), opt-in **Auto-load remote images** toggle + per-message Load Images button; Mobile Mail uses the server's stateless TLS-only relay (toggleable live by server admin) with `mailto:` fallback |
+| **Mobile PWA (`/m/`)** | **1–8 customizable bottom bar tabs** (size presets + scrollable/icon-only styles), Desktop-parity categorized **More** hub with search & List/Grid toggle, **Mobile Notification Center Inbox** (unread badge, snooze, digest mode, haptic patterns, gig/routine/workout/school/bill channels, `.ics` iPhone Alarms), **Admin Server Updater & Live Switches** for server admins |
+| **Imports & Integrations** | **Automatic Bank Sync (Teller.io)**, Bank CSV/OFX/QFX/JSON, **Stride / Gig CSV**, **401(k) CSV/JSON**, **UDisc CSV**, **GPX / TCX**, **iCal `.ics` feeds**, optional **Garmin** |
 
 ---
 
 ## Automatic Bank Sync (Teller.io) — Easy 3-Step Setup
 
-Open **Settings → Bank Sync (Teller.io)** (starts in **Basic** mode for zero-experience setup; flip **Advanced Setup** for full controls):
+Open **Settings → Bank Sync (Teller.io)** (starts in **Basic** mode; flip **Advanced Setup** for full controls):
 
 1. **Choose how to connect (one-time):**
-   - **Mode B — Easy Setup / Stateless Proxy (easiest for friends):** Pick your home/friend's **[LifeLedger Sync Server](https://github.com/dylabp/Life_Ledger_Server)** that has Teller configured. Zero developer files needed on your computer.
-   - **Mode A — Strict E2EE / Direct (default, most private):** Create a free account at `teller.io`, add an application, copy your **Application ID** (`app_...`), and download `certificate.pem` + `private_key.pem`. Paste those file paths under **Advanced Setup → Mode A** and click **Save**.
-2. **Click `＋ Add a Bank`:** Sign in directly inside Teller's secure window (LifeLedger **never** sees or stores your bank password).
-3. **Click `+ Add Missing` (or `Edit`):** Automatically creates checking/savings/credit-card accounts in LifeLedger and maps them cleanly. Click **Edit** on any bank later to rename it, toggle accounts, refresh live balances, reconnect after 2FA, or disconnect.
+   - **Mode B — Easy Setup / Stateless Proxy:** Point to a **[LifeLedger Sync Server](https://github.com/dylabp/Life_Ledger_Server)** with Teller configured. Zero developer cert files needed on your PC.
+   - **Mode A — Strict E2EE / Direct (default, most private):** Create a free app at `teller.io`, paste your **Application ID** (`app_...`) and local paths to `certificate.pem` + `private_key.pem`, and click **Save**.
+2. **Click `＋ Add a Bank`:** Sign in inside Teller's secure window — LifeLedger **never** sees or stores your bank password.
+3. **Click `+ Add Missing` (or `Edit`):** Auto-creates and maps accounts cleanly. Click **Edit** anytime to rename, pause accounts, refresh balances, relink after 2FA, or disconnect.
 
-- **Deduplication & Pending:** Overlapping pulls never duplicate rows (`(account_id, external_id)`), and `pending` charges update to `posted` in place.
-- **Automatic Transfer & CC Payment Matching:** Checking outflows and credit-card payments (±4 days, opposite sign) automatically link as **`⇄ Transfer`** and are excluded from spending/income/budget totals while staying visible in your ledger and account balances.
-- **Privacy:** Teller `access_token` values and cert paths stay strictly local (`data/teller_local.json` with `0600` + local-only SQLite tables) and are **never** included in cloud sync or JSON backups.
+- Overlapping pulls deduplicate by `(account_id, external_id)` and transition `pending` → `posted` in place.
+- Opposite-sign checking/credit-card entries within ±4 days auto-link as **`⇄ Transfer`** and stay out of spending/income/budget totals while remaining visible in balances and ledgers.
+- Teller tokens and cert paths stay strictly local (`data/teller_local.json` `0600`) and are **never** synced or included in JSON backups.
 
 ---
 
 ## Updating Safely
 
-1. Open **Settings → Updates** inside LifeLedger.
-2. You can update directly from GitHub (`main` stable or beta branches), switch versions, or drop a new `lifeledger-portable.zip` into the Legacy Drop-In Updater.
-3. **Your `data/` folder, SQLite database, and backups are never overwritten.**
+- **Desktop App:** Open **Settings → Updates** to update from GitHub (`main` / `Beta` / `ALPHA`), roll back commits, or drop a new `lifeledger-portable.zip`. Your `data/` folder, SQLite DB, and backups are **never overwritten**.
+- **Sync Server (Admins Only):** Update the companion server from the **Server Admin Console (`/`)**, **Desktop Settings → Sync & Cloud → Admin Panel**, or **Mobile PWA → Settings → Server Updates & Admin**.
 
 ---
 
 ## Frequently Asked Questions
 
-- **Does my data leave my computer?** No. Everything lives in local SQLite (`data/pulse_finance.db`). Cloud Sync, Mail, Stock Prices, Garmin, and Calendar Feeds are all 100% opt-in.
-- **What if I forget my Sync or Vault passphrase?** LifeLedger uses zero-knowledge encryption — there is no backdoor or reset. Save your **32-character Recovery Key** (legacy 24-word phrases still work) offline when setting up E2EE Sync. Email password resets restore server login only and cannot decrypt your vault without your Recovery Key (or you can choose **Wipe & Reset Vault** to archive old data and start fresh).
-- **Can I use it just on my iPhone?** Yes! Deploy **[LifeLedger Sync Server v3.2.0](https://github.com/dylabp/Life_Ledger_Server)** and open `/m/` in Safari → **Share → Add to Home Screen**. Export **iPhone Alarms (`.ics`)** in **More → Settings → Check-In & Notifications** for reliable Lock Screen & Apple Watch reminders.
+- **Does my data leave my computer?** No. Everything lives in local SQLite (`data/pulse_finance.db`). Cloud Sync, Mail, Teller, Stock Prices, Garmin, and Calendar Feeds are all 100% opt-in.
+- **Online Account vs. Local Users?** **Settings → Local Users & Household** manages people sharing your local ledger (owner/split tags). **Settings → Online Account** manages your self-hosted cloud login, Password Mode (Mode A vs. Mode B), 2FA, Recovery Key, and active devices.
+- **Auto-unlock vs. separate master passphrase?** In **Mode A (Single-Password)**, signing in derives `auth_hash` + RAM-only `vault_key` client-side and auto-unlocks your E2EE vault **and** account-linked **Lockdown Ledger**. In **Mode B (Two-Password)**, signing in only authenticates with the server; you still unlock E2EE & Lockdown Ledger with your separate Master Passphrase (unless you opt in to saving a non-extractable device key handle).
+- **What if I forget my password/passphrase?** Use your **32-character Recovery Key** (legacy 16–24 word phrases still work). Email password resets restore server login only and cannot decrypt your vault without your Recovery Key. If you lost both, choose **Wipe & Reset Vault** to archive old blobs and start fresh.
+- **Can I use it just on my iPhone?** Yes! Deploy **[LifeLedger Sync Server v3.7.0](https://github.com/dylabp/Life_Ledger_Server)** and open `/m/` in Safari → **Share → Add to Home Screen**. Export **iPhone Alarms (`.ics`)** in **More → Settings → Check-In & Notifications** for reliable Lock Screen & Apple Watch reminders (including recurring alarms for each Gig Platform's exact schedule!).
 
 ---
 
 ## Security & Privacy Risks *(Please Read)*
-- **Local-Only Desktop Mode:** Lowest risk — zero external server connections. Keep regular backups of your `data/` folder.
-- **Cloud E2EE Sync / Mobile PWA:** Your data is **ALWAYS encrypted on-device (AES-256-GCM)** before upload, whether you know the server admin or not. However, the server can still see **metadata** (username, IP address, timestamps, device names, blob size), and whoever controls the server serves the Mobile web app files.
-- **Bank Sync Mode B (Stateless Proxy):** Easier setup using the host's Teller certificate; no bank passwords or access tokens are stored or logged on the server, though transaction JSON passes through server RAM during sync. Use **Mode A (Direct mTLS)** if you want strictly zero-knowledge bank sync.
-- **Keep Me Signed In (90 days):** Convenient, but anyone holding your unlocked phone or computer stays signed in until you sign out or revoke the session.
+
+- **Local-Only Desktop Mode:** Lowest risk — zero external server connections. Back up your `data/` folder regularly.
+- **Cloud E2EE Sync / Mobile PWA:** Data is **ALWAYS encrypted on-device (AES-256-GCM)** before upload. The server still sees **metadata** (username, IP, timestamps, device names, blob size), and whoever controls the server serves the `/m/` web app files.
+- **Bank Sync Mode B / Mobile Mail Relay:** Zero tokens, passwords, or payloads are stored or logged on the server, though JSON / mail streams pass through server RAM during active requests. Use **Mode A (Direct mTLS)** for strictly zero-knowledge bank sync.
+- **Mode A (Single-Password):** Convenient one-step login & auto-unlock for E2EE + Lockdown Ledger, **but** if your login password is compromised, your vault is too (**enable 2FA!**).
+- **Keep Me Signed In (90 days):** Anyone holding your unlocked phone or PC stays signed in until you sign out or revoke the device.
+- **Auto-Load Remote Email Images (OFF by default):** Enabling lets external senders log IP/open time via tracking pixels.
 - **Lost Passphrase + Recovery Key:** Zero-knowledge encryption means nobody (including the server admin) can recover your data without one of them.
-- **Developer Mode / Custom CSS / Muted Updates:** Experimental tools can corrupt data, custom CSS can hide buttons, and muting update pop-ups can delay security fixes.
-- **Biometric Lock Off:** Without Face ID / Touch ID enabled on Mobile, anyone using your unlocked phone can view your data.
 
 ---
 
 ## Release History (Recent)
 
-Open the **Changelog** tab inside the app for the complete history (filterable by **All / Releases / Betas**).
+Open the **Changelog** tab inside the app for the complete history.
 
-- **`v4.9.0` (Current)** — **On-demand GitHub Sample Data Packs** (6 niches in Dev Mode — never auto-downloaded) & **Complete Mobile Parity** (**7-Day Planner, Work & Spark, School, Vehicles, Investments/401k/Credit**) (`Life_Ledger_Server v2.9.0`).
-- **`v4.8.0`** — **Mobile Calendar tab**, permanent **delegated touch-safe Settings clicks** (zero dead taps during background re-renders), paired with `Life_Ledger_Server v2.8.0` (Public Sign-Up toggle + Max Users cap).
-- **`v4.7.1`** — Red Active Risks summary card & inline risk warnings.
-- **`v4.6.0`** — **Slate Indigo & Warm Sand themes**, Coffee & Pets starter categories/rules, **password-verified Recovery Key rotation**, **password-gated Sync Conflict diff**, and **Mobile Settings/Notifications touch fix** (`Life_Ledger_Server v2.6.0`).
-- **`v4.5.0`** — Unified Daily Check-In w/ auto med-time alerts, Mobile launch update pop-up & Settings de-duplication.
-- **`v4.4.0`** — **Mobile Help & Import Guides**, expanded **Advanced Preferences** (default tab, currency, compact numbers, privacy mask, sync toggles), honest **External Server & E2EE Privacy Notices** across Mobile & Desktop, and `sw.js` Web Push handler + closed-app push guide (`Life_Ledger_Server v2.4.0`).
-- **`v4.3.0`** — **Ultra-Customizable Mobile Notifications** (Delivery Style, Quiet Hours w/ security bypass, priority filter, 8 category toggles, haptic toggle, Server Alert polling & Reset Defaults), paired with `Life_Ledger_Server v2.3.0`.
-- **`v4.2.0`** — **Apple Health–Style Wellness Summary** (Sleep, Hydration, Steps, Body, Mood & **only Medications Due Today**), Mobile med-log sync fix, and full **6-group sidebar reorganization** across Desktop & Mobile.
-- **`v4.1.0`** — **First-Class Workouts & Running Hub**: unburied **Workouts** from Wellness and added `fitness_nav_mode` (**Combined** default, **Separate**, **Workouts Only**, **Running Only**) on both Desktop & Mobile.
-- **`v4.0.0`** — **Final Milestone Release**: Expanded **Master Control Center** (all 36 features + 5 one-click presets), hardened CSV/OFX/401(k)/GPX/TCX importers, neutral **Clean Dark** default (with **Robinhood OLED** right alongside), guaranteed Portable ZIP release workflow, complete User + Developer README, paired with `Life_Ledger_Server v2.0.0`.
-- **`v3.20.0`** — Custom Check-In schedules (Morning/Midday/Evening/Split), smart *Sleep — last night* label, and Mobile/iOS notifications + `.ics` alarm export.
-- **`v3.19.0`** — Mobile navigation rescue (sticky `‹ Back` on every off-bar page, sticky `× Close` on every sheet), safe Transaction Edit/Delete sheet, `getPref` fix, 12 clean focus presets, clean theme switching.
-- **`v3.18.0`** — Master feature switches, Jobs/Accounts/Transactions household owner dropdowns, Linked Accounts moved out of Developer Mode, non-blocking version/schema mismatch warnings.
-- **`v3.17.0`** — Prominent Mobile Daily Check-In hero card, configurable Spark reminder, opt-in local email cache (`mail_cache`, Schema `v25`).
-- **`v3.16.0`** — Universal Household & Joint Accounts (23 modules + split math) & Linked Sync Accounts.
+- **`v5.8.0` (Current)** — **Multi-Platform Gig Work Presets** (**Walmart Spark** default preset + DoorDash, Instacart, Uber, Lyft, Grubhub, Amazon Flex, Shipt, Stride & custom platforms with Daily / Weekly / Custom Days schedules) & **Expanded Mobile Notifications** (Notification Center Inbox, unread badge, snooze, digest mode, haptic patterns, med quiet-hours bypass, bills lead notice, upgraded `.ics` alarm export) (`Life_Ledger_Server v3.7.0`).
+- **`v5.7.0`** — Separate **Online Account** tab (distinct from **Local Users & Household**) & **Mode-Aware Lockdown Ledger** auto-unlock (`account_dek` in Mode A vs. separate passphrase in Mode B) (`Life_Ledger_Server v3.6.0`).
+- **`v5.6.0`** — **Admin Server Updater & Live Switches** on both Mobile PWA and Desktop App (`Life_Ledger_Server v3.5.0`).
+- **`v5.5.0`** — Opt-in **Mobile Local Mail Cache** (OFF by default, never synced) & **Auto-load remote images** toggle + per-message Load Images button (`Life_Ledger_Server v3.4.0`).
+- **`v5.4.0`** — **1–8 Tab Mobile Bottom Bar** (presets + new nav layouts), Desktop-parity categorized **More** hub, and **Mobile Mail** read/compose/send (`Life_Ledger_Server v3.3.0`).
+- **`v5.3.0`** — **Two-Mode E2EE Login** (Mode A Single-Password HKDF + Mode B Two-Password), **32-char Recovery Key**, **2FA** (TOTP + Email OTP + 8 backup codes), **Email Reset**, and independent **Mobile Display Layout** (`Life_Ledger_Server v3.2.0`).
+- **`v5.0.0`** — Automatic **Bank Sync (Teller.io)** Modes A & B, deduplication, pending→posted, and automatic **Transfer / CC Payment matching** (`Life_Ledger_Server v3.0.0`).
+- **`v4.9.0`** — On-demand GitHub Sample Data Packs & full Mobile parity (Planner, Work, School, Vehicles, Investments/401k/Credit).
+- **`v4.0.0`** — Expanded Master Control Center (36+ features + 5 presets), hardened importers, Portable ZIP release workflow (`Life_Ledger_Server v2.0.0`).
 
 ---
 ---
 
 # Deep Developer Guide
 
-> Everything below is for developers, self-hosters, and contributors inspecting or extending LifeLedger.
+> Technical reference for developers, self-hosters, and contributors.
 
 ## Architecture Overview
 
 ```text
-+-------------------------------------------------------------------+
-|  Browser UI (Zero-framework ES6 + CSS Vars)                       |
-|  - Desktop: static/index.html, views.js, app.js, charts.js        |
-|  - Mobile PWA source: mobile/ (bundled to Sync Server pwa/)       |
-|  - Client Crypto: Web Crypto API (AES-256-GCM, PBKDF2-SHA256)     |
-+------------------------------+------------------------------------+
-                               | HTTP JSON (127.0.0.1:8742)
-                               v
-+-------------------------------------------------------------------+
-|  Python Backend (Stdlib ThreadingHTTPServer)                      |
-|  - backend/server.py  (84 GET / 133 POST / 5 PUT routes)          |
-|  - backend/db.py      (SQLite WAL, Schema v25, 69 tables)         |
-|  - Modular services:  analytics, importer, stride_import,         |
-|    k401_import, udisc, gps, ical, garmin, prices, email_client,   |
-|    joint, locks, lockdown, sync_local, shopping, subscriptions,   |
-|    auto_backup, autostart, notifier, storage, git_updater         |
-+------------------------------+------------------------------------+
-                               | Optional HTTPS Relay (ciphertext only)
-                               v
-+-------------------------------------------------------------------+
-|  Companion Repo: Life_Ledger_Server (v2.0.0)                      |
-|  - Opaque AES-256-GCM blobs, wrapped DEKs, metadata-only Admin    |
-|  - Hosts bundled Mobile PWA (/m/)                                 |
-+-------------------------------------------------------------------+
++--------------------------------------------------------------------+
+|  Browser UI (Zero-framework ES6 + CSS Vars)                        |
+|  - Desktop: static/index.html, views.js, app.js, charts.js         |
+|  - Mobile PWA source: mobile/ (bundled to Sync Server pwa/)        |
+|  - Client Crypto: Web Crypto API (AES-256-GCM, PBKDF2, HKDF)       |
++-------------------------------+------------------------------------+
+                                | HTTP JSON (127.0.0.1:8742)
+                                v
++--------------------------------------------------------------------+
+|  Python Backend (Stdlib ThreadingHTTPServer)                       |
+|  - backend/server.py  (237+ /api/* endpoints)                      |
+|  - backend/db.py      (SQLite WAL, 71 tables, Schema v26)          |
+|  - Modular services:  analytics, gig_platforms, teller_sync,       |
+|    transfer_matcher, importer, stride_import, k401_import, udisc,  |
+|    gps, ical, garmin, prices, email_client, joint, locks,          |
+|    lockdown, sync_local, shopping, subscriptions, auto_backup,     |
+|    autostart, notifier, storage, git_updater, updater              |
++-------------------------------+------------------------------------+
+                                | Optional HTTPS Relay (ciphertext only)
+                                v
++--------------------------------------------------------------------+
+|  Companion Repo: Life_Ledger_Server (v3.7.0)                       |
+|  - Opaque AES-256-GCM blobs, wrapped DEKs, metadata-only Admin     |
+|  - Stateless optional Teller & Mail relays + bundled PWA (/m/)     |
++--------------------------------------------------------------------+
 ```
 
 ## Directory Layout
 
-- `app.py` — Entry point (`--no-browser`, port binding, graceful startup/shutdown, auto-backup & notification threads).
-- `backend/` — Pure Python stdlib modules (zero third-party pip packages):
-  - `db.py` — Schema `v25` (`69` SQLite tables), `DEFAULT_SETTINGS` (`176` keys), `BACKUP_TABLES` (1:1 match with all `69` tables), export/restore.
-  - `server.py` — HTTP routing, JSON API, static serving, strict input parsing.
-  - `analytics.py` — Overview, My Day, Daily Check-In, Taxes, 401(k), Credit, Running, Disc Golf, Analyst telemetry.
-  - `importer.py` — Smart CSV/TSV/OFX/QFX/JSON importer (header auto-detection, bank preamble skipping, `strict_parse_date` invalid footer skipping, merchant cleanup, rule engine, SHA-256 dedupe hashes).
-  - `stride_import.py` — Stride Mileage Tracker & Spark earnings CSV aggregator (Mon–Sun buckets).
-  - `k401_import.py` — Fidelity/Vanguard/Schwab/Empower/generic CSV & JSON parser.
-  - `udisc.py`, `gps.py`, `ical.py`, `garmin.py`, `prices.py` — Hobby & external integrations (with clean `ValueError` guards for corrupt XML/JSON).
-  - `joint.py` — `household_members` & `joint_scopes` across `24` modules (including `jobs`).
-  - `locks.py` — `record_locks` overwrite protection (record, date, and table locks).
-  - `lockdown.py` — Selective at-rest encryption for chosen scopes.
-  - `sync_local.py` — Local sync config (`token` never returned to browser), `/api/sync/relay`, non-blocking `schema_version` mismatch warnings in `apply_remote_snapshot()`.
-  - `email_client.py` — Live IMAP/SMTP client with optional `mail_cache` (strictly OFF by default, excluded from cloud sync snapshots).
-  - `auto_backup.py`, `autostart.py`, `notifier.py`, `git_updater.py`, `updater.py`, `shortcuts.py`, `storage.py`, `category_packs.py`, `changelog.py`.
+- `app.py` — Entry point (`--no-browser`, port binding, graceful shutdown, auto-backup, Teller & notification schedulers).
+- `backend/` — Pure Python stdlib modules (zero pip dependencies):
+  - `db.py` — `APP_VERSION = "5.8.0"`, `71` SQLite tables (WAL mode), `DEFAULT_SETTINGS`, safe additive column migrations, `BACKUP_TABLES` export/restore.
+  - `server.py` — HTTP routing, JSON API, static serving, strict input validation.
+  - `gig_platforms.py` — Multi-platform gig presets (`spark`, `doordash`, `instacart`, `uber_eats`, `uber`, `lyft`, `grubhub`, `amazon_flex`, `shipt`, `stride`), preset packs, and `daily` / `weekly` / `custom_days` scheduling.
+  - `teller_sync.py` & `transfer_matcher.py` — Teller.io Direct mTLS (Mode A) & Stateless Proxy (Mode B) client, upsert deduplication, and cross-account ±4d transfer/CC-payment matching.
+  - `analytics.py` — Overview, My Day (`gig_reminders` + `spark_reminder`), Daily Check-In, Taxes, 401(k), Credit, Running, Disc Golf.
+  - `importer.py`, `stride_import.py`, `k401_import.py`, `udisc.py`, `gps.py`, `ical.py`, `garmin.py`, `prices.py` — Importers & hobby integrations.
+  - `joint.py`, `locks.py`, `lockdown.py` (`key_source: "account_dek" | "passphrase"`), `sync_local.py`, `email_client.py` (opt-in `mail_cache`, excluded from sync).
+  - `auto_backup.py`, `autostart.py`, `notifier.py` (focus levels + multi-platform gig/routine alerts), `git_updater.py`, `updater.py`, `shortcuts.py`, `storage.py`, `category_packs.py`, `changelog.py`.
 - `static/` — Desktop web shell (`index.html`, `styles.css`, `views.js`, `app.js`, `charts.js`, `sync_crypto.js`, `vault_crypto.js`, `mail_crypto.js`, `device_key_store.js`, `service-worker.js`).
-- `mobile/` — Source of truth for the zero-knowledge Mobile PWA (`app.js`, `styles.css`, `index.html`, `starter.js`, `importers.js`, `analytics.js`, `pwa_store.js`, `sw.js`).
-- `electron/` — Optional desktop wrapper with taskbar icon/WM_CLASS support.
-- `installers/` — Optional AppImage, `.deb`, Arch `.pkg.tar.zst`, and NSIS scripts.
-- `package_pwa.py` — Bundles `mobile/` → `../lifeledger-sync-server/pwa/` and generates `pwa_version.json`.
-- `package_clean.py` — Builds `lifeledger-portable.zip` strictly excluding `data/`, `*.db`, `.env`, `dist/`, and `__pycache__`.
+- `mobile/` — Source of truth for the Mobile PWA (`app.js`, `styles.css`, `index.html`, `starter.js`, `importers.js`, `analytics.js`, `pwa_store.js`, `sw.js`).
+- `electron/`, `installers/`, `sample_packs/` — Optional desktop wrapper, native installer scripts, and downloadable niche sample data packs.
+- `package_pwa.py` — Bundles `mobile/` + `static/mail_crypto.js` + crypto assets → `../lifeledger-sync-server/pwa/` (`pwa_version.json`).
+- `package_clean.py` — Builds `lifeledger-portable.zip` strictly excluding `data/`, `*.db`, `.env`, `dist/`, and stray caches.
 
-## Security & Privacy Design
+## Security & Crypto Design
 
-- **Zero-Knowledge Sync (`sync_crypto.js`):** Passphrase never leaves client. `PBKDF2-SHA256` wraps a random 256-bit DEK; snapshots encrypt client-side via `AES-256-GCM` with authenticated AAD (`user_id`, `blob_type`, `key_epoch`, `rev`). Recovery uses a 24-word key wrapping the same DEK.
-- **Remember Key Handles (`device_key_store.js`):** Stores non-extractable (`extractable: false`) Web Crypto `CryptoKey` handles in IndexedDB when opted in.
-- **Safe Vault & Passwords (`vault_crypto.js`):** Uses a separate Vault passphrase independent of Sync.
-- **Local-Only Tokens:** `sync_local.py` stores the sync bearer token strictly on disk in `data/` and proxies authenticated requests via `POST /api/sync/relay` so JS never reads raw bearer tokens.
-- **Graceful Version/Schema Skew:** `restore_full_backup()` intersects incoming columns with `PRAGMA table_info(tbl)` and silently skips unknown future tables. `apply_remote_snapshot()` emits non-blocking `warnings` whenever `schema_version != 25`.
-
-## Key API Conventions
-
-- Base URL: `http://127.0.0.1:8742`
-- `/api/meta` — Bootstrap payload (`app_version`, `schema_version`, `settings`, `categories`, `joint_members`, `joint_scopes_map`, check-in/tax/lockdown/mail telemetry).
-- `/api/settings` (`GET`, `PUT`) — Key-value settings (`DEFAULT_SETTINGS`).
-- `/api/accounts`, `/api/transactions`, `/api/transfers`, `/api/jobs`, `/api/subscriptions`, `/api/goals`, `/api/reminders`, `/api/routines`, `/api/shopping/*`, `/api/medications/*`, `/api/joint/*`, `/api/locks/*`.
-- `/api/import/preview` & `/api/import/commit` (bank/CSV/OFX/JSON), `/api/spark/stride/*`, `/api/401k/import/*`, `/api/disc-golf/import-udisc`, `/api/running/import-gps`, `/api/calendar/feeds/*`.
-- `/api/sync/config`, `/api/sync/relay`, `/api/sync/export-snapshot`, `/api/sync/apply-snapshot`.
-- `/api/export/backup.json`, `/api/export/transactions.csv`, `/api/export/401k.csv`.
-- `/api/email/cache` & `POST /api/email/local-cache/clear` (SQLite cache) vs `POST /api/email/cache/clear` (RAM cache).
+- **Zero-Knowledge Sync (`sync_crypto.js`):** Plaintext passwords never leave the client.
+  - **Mode B (Two-Password):** Separate server password + local Master Passphrase (`PBKDF2-SHA256`, 310k iters) wrapping a random 256-bit DEK.
+  - **Mode A (Single-Password):** Client derives `master_key` (`PBKDF2-SHA256`), then uses `HKDF-SHA256` domain separation to split `auth_hash` (sent to server and re-hashed at rest) from RAM-only `vault_key` (unwraps `encrypted_dek_by_passkey`).
+  - **Recovery:** Client-generated 32-character Recovery Key (160-bit unambiguous alphabet; legacy 16–24 word phrases supported) wraps `encrypted_dek_by_recovery`.
+- **Mode-Aware Lockdown Ledger (`lockdown.py` + `vault_crypto.js`):**
+  - Supports `"key_source": "account_dek"` (encrypts directly with RAM-only Mode A DEK, `kdf_iterations: 0`, auto-unlocks after `tryRestoreDesktopSyncKey()` / sign-in / 2FA) and `"passphrase"` (PBKDF2-SHA256 210k iters for Mode B / local-only).
+- **Non-Extractable Key Handles (`device_key_store.js`):** Opt-in *"Keep me signed in"* stores only `extractable: false` Web Crypto `CryptoKey` handles in IndexedDB.
+- **Local-Only Secrets:** Sync bearer tokens (`data/sync_local.json`) and Teller tokens/cert paths (`data/teller_local.json`, `0600`) never enter SQLite, cloud sync snapshots, or browser JS.
 
 ## Local Development, Testing & Packaging
 
@@ -209,7 +194,7 @@ LIFELEDGER_DATA_DIR=/tmp/ll_dev python3 app.py --no-browser
 
 # Syntax check backend + frontend
 python3 -m py_compile backend/*.py app.py
-node --check static/app.js && node --check static/views.js && node --check mobile/app.js && node --check mobile/starter.js && node --check mobile/importers.js
+node --check static/app.js && node --check static/views.js && node --check mobile/app.js && node --check static/vault_crypto.js && node --check static/sync_crypto.js
 
 # Re-bundle Mobile PWA into companion server repo
 python3 package_pwa.py
@@ -222,5 +207,5 @@ python3 package_clean.py
 
 `.github/workflows/build-release.yml` runs on any `v*` tag push or manual dispatch:
 1. **`build-portable-zip`** *(required)* — runs `python3 package_clean.py` and uploads `lifeledger-portable.zip`.
-2. **`build-linux-installers` & `build-windows-installer`** *(optional, `continue-on-error: true`)* — builds AppImage, `.deb`, Arch `.pkg.tar.zst`, and NSIS `.exe` when runners succeed without ever blocking release publishing.
-3. **`publish-release`** — runs whenever `build-portable-zip` succeeds and attaches all available assets to the GitHub Release.
+2. **`build-linux-installers` & `build-windows-installer`** *(optional, `continue-on-error: true`)* — builds AppImage, `.deb`, Arch `.pkg.tar.zst`, and NSIS `.exe` when runners succeed without blocking releases.
+3. **`publish-release`** — publishes all available assets to the GitHub Release.
