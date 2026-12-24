@@ -14210,7 +14210,7 @@
       <div style="display:flex;flex-direction:column;gap:12px">
         <div class="vault-security-banner warn" style="margin:0">
           <span>⚠️</span>
-          <div><strong>${ambList.length ? `${ambList.length} Important Override(s) Need Review` : "Sync Revision Conflict Detected"}</strong><br/>Non-conflicting edits are auto-merged safely. Automatic backup saves in <code>data/backups/</code> before applying any change.</div>
+          <div><strong>${ambList.length ? `${ambList.length} Encrypted Vault Clash(es) Need Review` : "Sync Revision Conflict Detected"}</strong><br/>Normal edits and financial changes auto-merge silently to the Sync Log with an automatic backup in <code>data/backups/</code>.</div>
         </div>
         ${ambList.length ? `<div class="card" style="padding:10px 12px;margin:0;background:var(--surface-2);max-height:180px;overflow-y:auto;font-size:12px">
           ${ambList.slice(0, 8).map((o) => `<div style="margin-bottom:6px"><strong>${esc(o.table)}: ${esc(o.label)}</strong>${o.diffs.map((d) => `<div class="muted">${esc(d.field)}: local <code>${esc(_fmtDeskSyncVal(d.field, d.local))}</code> vs server <code>${esc(_fmtDeskSyncVal(d.field, d.remote))}</code></div>`).join("")}</div>`).join("")}
@@ -14230,7 +14230,7 @@
         </div>
       </div>
     `;
-    openModal("Resolve Sync Conflict", html, false, { skipAutoMode: true });
+    openModal("Resolve Encrypted Vault Conflict", html, false, { skipAutoMode: true });
     const autoBtn = document.getElementById("btn-conflict-auto-merge");
     if (autoBtn && mp) {
       autoBtn.onclick = async () => {
@@ -14324,10 +14324,10 @@
         state.sync.busy = false;
         updateSidebarSyncBtn();
         if (baseRevOverride === null) {
-          await runSmartSync();
+          await runSmartSync({ silent });
           return;
         }
-        openSyncConflictModal(Number((res.data && res.data.latest_rev) || 0));
+        if (!silent) openSyncConflictModal(Number((res.data && res.data.latest_rev) || 0));
         return;
       }
       if (!res.ok) throw new Error((res.data && res.data.error) || `Sync push failed (HTTP ${res.status})`);
@@ -14405,6 +14405,10 @@
     "balance", "amount", "credit_limit", "target_amount", "current_amount", "shares",
     "avg_cost", "gross_pay", "net_pay", "total_score", "distance_mi", "ciphertext", "password",
   ]);
+  // Only prompt when an encrypted password or vault secret clashes with no clear newer timestamp.
+  // Everything else auto-merges silently with a pre-sync backup + Sync Change Log entry.
+  const DESK_CRITICAL_TABLES = new Set(["safe_items", "password_items"]);
+  const DESK_CRITICAL_FIELDS = new Set(["ciphertext", "password"]);
   function pushDesktopSyncLog(entry) {
     try {
       const arr = JSON.parse(localStorage.getItem("ll_desk_sync_log") || "[]");
@@ -14453,16 +14457,17 @@
           if (JSON.stringify(lRow[fk]) !== JSON.stringify(rRow[fk])) diffs.push({ field: fk, local: lRow[fk], remote: rRow[fk] });
         });
         const isImp = DESK_IMP_SYNC_TABLES.has(tn) && diffs.some((d) => DESK_IMP_SYNC_FIELDS.has(d.field));
+        const isCritical = DESK_CRITICAL_TABLES.has(tn) && diffs.some((d) => DESK_CRITICAL_FIELDS.has(d.field));
         const tsAmbiguous = !(lTs && rTs && Math.abs(lTs - rTs) > 1000);
         if (winner === "local") localWon++;
         if (isImp) {
           importantOverrides.push({
             table: tn, id: isSet ? rRow.key : rRow.id,
             label: String(lRow.name || rRow.name || lRow.merchant || rRow.merchant || lRow.title || rRow.title || `${tn} #${rRow.id || ""}`),
-            winner, ambiguous: tsAmbiguous, diffs: diffs.slice(0, 4),
+            winner, ambiguous: isCritical && tsAmbiguous, diffs: diffs.slice(0, 4),
             overridden_backup: winner === "local" ? rRow : lRow,
           });
-          if (tsAmbiguous) hasAmbiguous = true;
+          if (isCritical && tsAmbiguous) hasAmbiguous = true;
         } else {
           autoResolved++;
         }
@@ -14483,15 +14488,16 @@
     };
   }
 
-  async function runSmartSync() {
+  async function runSmartSync({ silent = false } = {}) {
     if (!state.sync.config || !state.sync.config.has_token) {
+      if (silent) return;
       state.view = "settings";
       state.settingsTab = "sync";
       await renderCurrentView();
       return;
     }
     if (!window.PulseSyncCrypto || !window.PulseSyncCrypto.isUnlocked()) {
-      openQuickUnlockSyncModal();
+      if (!silent) openQuickUnlockSyncModal();
       return;
     }
     try {
@@ -14510,7 +14516,9 @@
         if (m.hasAmbiguous) {
           pushDesktopSyncLog({ remoteRev, localRev, action: "prompted", summary: m.summary, overrides: m.importantOverrides });
           state.sync.lastMergePreview = m;
-          openSyncConflictModal(remoteRev);
+          state.sync.lastError = `Vault/password clash needs review (rev ${remoteRev}) — see Sync Change Log.`;
+          updateSidebarSyncBtn();
+          if (!silent) openSyncConflictModal(remoteRev);
           return;
         }
         const applied = await api("/api/sync/apply-snapshot", { method: "POST", body: JSON.stringify({ snapshot: m.merged }) });
@@ -14521,16 +14529,16 @@
         } else {
           state.sync.config = await api("/api/sync/config", { method: "POST", body: JSON.stringify({ last_rev: remoteRev, last_sync_at: new Date().toISOString().slice(0, 19), last_sync_status: `Auto-merged rev ${remoteRev} (${m.summary})` }) });
         }
-        toast(`Auto-merged (${m.summary})${m.importantOverrides.length ? " — backup saved in data/backups/" : " ✓"}`);
+        if (!silent) toast(`Auto-merged (${m.summary})${m.importantOverrides.length ? " — logged & backed up" : " ✓"}`);
         await loadSyncState({ includeRemote: true, rerender: state.view === "settings" && state.settingsTab === "sync" });
         if (state.view !== "settings") renderCurrentView();
       } else {
-        await pushEncryptedSnapshot({ baseRevOverride: remoteRev });
+        await pushEncryptedSnapshot({ baseRevOverride: remoteRev, silent });
       }
     } catch (err) {
       state.sync.lastError = err.message || String(err);
       updateSidebarSyncBtn();
-      toast(err.message, true);
+      if (!silent) toast(err.message, true);
     }
   }
 
@@ -18058,7 +18066,7 @@
     if (!state.sync || !state.sync.config || !state.sync.config.has_token) return;
     if (!window.PulseSyncCrypto || !window.PulseSyncCrypto.isUnlocked()) return;
     try {
-      await runSmartSync();
+      await runSmartSync({ silent: true });
       await api("/api/teller/ack-push", { method: "POST", body: "{}" }).catch(() => {});
     } catch {}
   }

@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "6.12.1",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Patch v6.12.1 — Quiet-by-Default Sync (Prompt Only on Ambiguous Password/Vault Secret Clashes)",
+        "highlights": [
+            "Eliminated unnecessary sync popups and background toasts on both Desktop and Mobile: all normal edits, settings, and financial overrides (even without timestamps) now auto-merge silently, back up first, and record full diffs in the Sync Change Log.",
+            "Sync only prompts when an encrypted password or vault secret (password_items.password, password_items.ciphertext, safe_items.ciphertext) clashes without a clear newer timestamp — and background syncs never interrupt you with modals or toasts (flagged gently on the sync banner/button instead).",
+            "Paired with Life_Ledger_Server v4.12.1 (bundles Mobile PWA v6.12.1).",
+        ],
+    },
+    {
         "version": "6.12.0",
         "date": "2026-12-23",
         "channel": "release",
