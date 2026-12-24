@@ -1,4 +1,4 @@
-"""Shopping List backend helpers for LifeLedger (v3.0.0).
+"""Shopping List backend helpers for LifeLedger.
 
 Supports multiple store lists, smart quick-add parsing ('2 gal Milk'),
 aisle auto-detection, analytics summaries, and integrations with

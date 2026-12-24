@@ -1,4 +1,4 @@
-"""Offline Stride Mileage Tracker & Spark/Gig Earnings CSV importer for LifeLedger (BETA).
+"""Offline Stride Mileage Tracker & Spark/Gig Earnings CSV importer for LifeLedger.
 
 Supports:
 - Stride Mileage Tracker CSV exports (Date, Start Time, End Time, Purpose, Miles, Deduction, Notes, ...)

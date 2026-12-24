@@ -1,4 +1,4 @@
-"""Cross-platform Desktop Notification Engine for LifeLedger (BETA).
+"""Cross-platform Desktop Notification Engine for LifeLedger.
 
 Zero external dependencies:
 - Linux (KDE Plasma / CachyOS / GNOME): uses notify-send (fallback: kdialog --passivepopup)

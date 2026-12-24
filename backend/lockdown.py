@@ -1,4 +1,4 @@
-"""Lockdown Ledger — Encrypted at-rest container for LifeLedger personal data (BETA).
+"""Lockdown Ledger — Encrypted at-rest container for LifeLedger personal data.
 
 Zero external dependencies. The user's passphrase & AES-256-GCM key stay strictly in browser RAM.
 This module ONLY handles reading/scrubbing the chosen table groups and persisting/loading

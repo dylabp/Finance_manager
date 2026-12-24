@@ -1,4 +1,4 @@
-"""Zero-Storage Live IMAP/SMTP Email Client for LifeLedger (ALPHA v2.6.0).
+"""Local-first Live IMAP/SMTP Email Client for LifeLedger (optional SQLite cache).
 
 Pure Python stdlib (imaplib, smtplib, email, ssl). ZERO external dependencies.
 

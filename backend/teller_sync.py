@@ -1,4 +1,4 @@
-"""Teller.io Automatic Bank Sync Engine for LifeLedger (Phase 1 — Desktop).
+"""[Deprecated] Legacy Teller.io Bank Sync Engine for LifeLedger (use backend/plaid_sync.py).
 
 Supports TWO user-configurable connection modes stored strictly locally in
 DATA_DIR/teller_local.json (chmod 0600 on POSIX, NEVER synced or backed up):

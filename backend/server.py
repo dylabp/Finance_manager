@@ -547,7 +547,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     data = buf.getvalue().encode("utf-8")
                     self.send_response(200)
                     self.send_header("Content-Type", "text/csv; charset=utf-8")
-                    self.send_header("Content-Disposition", 'attachment; filename="pulse-finance-transactions.csv"')
+                    self.send_header("Content-Disposition", 'attachment; filename="lifeledger-transactions.csv"')
                     self.send_header("Content-Length", str(len(data)))
                     self.end_headers()
                     self.wfile.write(data)
@@ -556,7 +556,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/export/backup.json":
                     backup = export_full_backup()
                     data = json.dumps(backup, indent=2).encode("utf-8")
-                    fname = f"pulse-finance-backup-{dt.date.today().isoformat()}.json"
+                    fname = f"lifeledger-backup-{dt.date.today().isoformat()}.json"
                     self.send_response(200)
                     self.send_header("Content-Type", "application/json; charset=utf-8")
                     self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
