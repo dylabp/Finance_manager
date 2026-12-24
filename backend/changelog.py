@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "6.2.1",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v6.2.1 — Mobile Mail Client Toggle in Developer Mode & Offline Cache Fix",
+        "highlights": [
+            "Surfaced the full Mobile Mail client (IMAP/SMTP read, compose, reply, HTML sandbox, encrypted App Passwords, opt-in phone cache) directly inside Mobile Developer Mode with a live Server Mail Relay status check, ON/OFF toggle (dev_mobile_mail_enabled, default OFF), and Open Mail → shortcut.",
+            "Gated More → Daily Hub Mail row and Mail tab behind Developer Mode cleanly (with a 1-tap Enable button so 6/8-tab presets never dead-end).",
+            "Fixed cached mobile email reading so locally cached messages open offline even before unlocking Mail (actions lazily request Mail unlock).",
+            "Paired with Life_Ledger_Server v4.2.1 (bundles Mobile PWA v6.2.1).",
+        ],
+    },
+    {
         "version": "6.2.0",
         "date": "2026-12-23",
         "channel": "release",
