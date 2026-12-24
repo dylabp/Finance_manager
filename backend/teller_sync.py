@@ -203,10 +203,15 @@ def get_reschedule_event() -> threading.Event:
 
 def _resolve_proxy_base_url(cfg: dict[str, Any]) -> str:
     explicit = (cfg.get("proxy_server_url") or "").strip().rstrip("/")
-    if explicit:
-        return explicit
-    sc = get_local_sync_config()
-    return (sc.get("server_url") or "").strip().rstrip("/")
+    raw = explicit
+    if not raw:
+        sc = get_local_sync_config()
+        raw = (sc.get("server_url") or "").strip().rstrip("/")
+    # Guard against accidentally pasting the mobile PWA URL (e.g. https://sync.example.com/m/)
+    low = raw.lower()
+    if low.endswith("/m"):
+        raw = raw[:-2].rstrip("/")
+    return raw
 
 
 def get_public_teller_status(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -323,7 +328,7 @@ class TellerClient:
         headers = {
             "Accept": "application/json",
             "X-Teller-Access-Token": access_token,
-            "User-Agent": "LifeLedger-Desktop/5.0",
+            "User-Agent": "LifeLedger-Desktop/5.8.1",
         }
         sc = get_local_sync_config()
         if sc.get("token"):
@@ -334,6 +339,8 @@ class TellerClient:
                 return self._parse_response(resp.status, resp.read())
         except urllib.error.HTTPError as err:
             raw = err.read() if hasattr(err, "read") else b""
+            if err.code == 401 and not sc.get("token"):
+                raise TellerError("Sign in to your Online Account (Settings → Online Account) before using Easy Proxy Bank Sync.", 401, "auth_required") from err
             return self._parse_response(err.code, raw)
         except OSError as exc:
             raise TellerError(f"Could not reach Stateless Proxy at {base_url}: {exc}", 504, "proxy_unreachable") from exc
@@ -364,14 +371,39 @@ class TellerClient:
     def fetch_proxy_config(self) -> dict[str, Any]:
         base_url = _resolve_proxy_base_url(self.cfg)
         if not base_url:
-            return {"enabled": False, "error": "No proxy server URL configured."}
+            return {"enabled": False, "error": "No Sync Server URL configured yet. Save your server URL in Settings → Online Account (or Advanced Setup → Mode B)."}
         url = f"{base_url}/api/teller-proxy/config"
-        req = urllib.request.Request(url, method="GET", headers={"Accept": "application/json"})
+        headers = {
+            "Accept": "application/json",
+            "User-Agent": "LifeLedger-Desktop/5.8.1",
+        }
+        sc = get_local_sync_config()
+        if sc.get("token"):
+            headers["Authorization"] = f"Bearer {sc['token']}"
+        req = urllib.request.Request(url, method="GET", headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=15) as resp:
                 return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as err:
+            raw = ""
+            try:
+                raw = err.read().decode("utf-8", errors="replace")
+            except Exception:
+                pass
+            detail = ""
+            if raw:
+                try:
+                    j = json.loads(raw)
+                    detail = str(j.get("error") or "")
+                except Exception:
+                    detail = raw.strip()[:140]
+            if err.code == 404:
+                return {"enabled": False, "status": 404, "error": f"Server at {base_url} returned HTTP 404 (update LifeLedger Sync Server to v3.0+ to enable Teller proxy)."}
+            if err.code == 403:
+                return {"enabled": False, "status": 403, "error": f"HTTP 403 blocked reaching {url}{f' — {detail}' if detail else ' (check Cloudflare Bot Fight Mode / WAF or server access)'}."}
+            return {"enabled": False, "status": err.code, "error": f"HTTP {err.code} from {base_url}/api/teller-proxy/config{f': {detail}' if detail else ''}"}
         except Exception as exc:
-            return {"enabled": False, "error": f"Could not reach proxy config: {exc}"}
+            return {"enabled": False, "error": f"Could not reach proxy config at {base_url}: {exc}"}
 
     def list_accounts(self, access_token: str) -> list[dict[str, Any]]:
         res = self._request("GET", "/accounts", access_token)
@@ -392,7 +424,7 @@ def test_connection() -> dict[str, Any]:
     if cfg["mode"] == "proxy":
         info = client.fetch_proxy_config()
         if not info.get("enabled"):
-            return {"ok": False, "mode": "proxy", "error": info.get("error") or "Stateless Teller proxy is not enabled on this server (missing .env cert/app_id).", "info": info}
+            return {"ok": False, "mode": "proxy", "error": info.get("error") or info.get("reason") or "Stateless Teller proxy is not enabled on this server (missing TELLER_APP_ID / TELLER_CERT_PATH / TELLER_KEY_PATH in server .env).", "info": info}
         return {"ok": True, "mode": "proxy", "app_id": info.get("app_id"), "env": info.get("env"), "require_auth": info.get("require_auth"), "message": "Stateless proxy is reachable and ready!"}
 
     app_id = cfg.get("direct_app_id") or ""

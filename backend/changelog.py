@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "5.8.1",
+        "date": "2026-12-23",
+        "channel": "release",
+        "title": "Release v5.8.1 — Fix Teller.io Easy Proxy HTTP 403 / Cloudflare Block & Diagnostics",
+        "highlights": [
+            "Added User-Agent header to TellerClient.fetch_proxy_config() so Cloudflare Tunnel no longer rejects /api/teller-proxy/config requests from Python urllib with HTTP 403.",
+            "Normalized accidental trailing /m/ pasted on proxy/sync URLs and surfaced exact HTTP 401/403/404/server reason errors when clicking Use My Sync Server or ＋ Add a Bank.",
+            "Use My Sync Server button now immediately tests proxy reachability and reports whether TELLER_APP_ID / cert / key are active on the host.",
+            "Paired with Life_Ledger_Server v3.7.1 (auto-loads .env on Windows/Linux & reports missing Teller .env keys safely).",
+        ],
+    },
+    {
         "version": "5.8.0",
         "date": "2026-12-23",
         "channel": "release",

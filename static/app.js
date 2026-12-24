@@ -17237,11 +17237,18 @@
     const quickProxyBtn = document.getElementById("btn-teller-use-proxy-quick");
     if (quickProxyBtn) {
       quickProxyBtn.onclick = async () => {
+        quickProxyBtn.disabled = true;
         try {
           state.lastData.tellerConfig = await api("/api/teller/config", { method: "PUT", body: JSON.stringify({ mode: "proxy" }) });
-          toast("Switched to Easy Proxy mode! You can now click Add a Bank.");
+          const pRes = await api("/api/teller/test-connection", { method: "POST", body: "{}" }).catch((e) => ({ ok: false, error: e.message }));
+          if (pRes && pRes.ok) {
+            toast("Connected to Easy Proxy! Click ＋ Add a Bank to link your account.");
+          } else {
+            toast((pRes && pRes.error) || "Switched to Easy Proxy, but your sync server does not have Teller enabled yet.", true);
+          }
           rerenderSettingsCached();
         } catch (err) { toast(err.message, true); }
+        finally { quickProxyBtn.disabled = false; }
       };
     }
     document.querySelectorAll("[data-teller-create-missing]").forEach((btn) => {
