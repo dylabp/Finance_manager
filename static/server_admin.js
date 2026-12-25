@@ -221,7 +221,12 @@ window.ServerAdminPanel = (function () {
           jobs.push(syncRelay("GET", `/sync/v1/admin/security${qs}`).then((r) => { if (r && r.ok) sa.security = r.data; }).catch(() => {}));
         }
         if (hasPerm(state, "view_audit")) {
-          jobs.push(syncRelay("GET", "/sync/v1/admin/audit").then((r) => { if (r && r.ok) state.sync.adminAudit = r.data.events || []; }).catch(() => {}));
+          jobs.push(syncRelay("GET", "/sync/v1/admin/audit").then((r) => {
+            if (r && r.ok) {
+              state.sync.adminAudit = r.data.events || [];
+              state.sync.adminAuditEnabled = r.data.enabled !== false;
+            }
+          }).catch(() => {}));
         }
       } else if (active === "updates") {
         const reqBr = state.sync.adminUpdaterBranch || "master";
@@ -734,7 +739,13 @@ window.ServerAdminPanel = (function () {
 
       ${canAud ? `
         <div class="card mb-16">
-          <div class="card-header"><div class="card-title">📜 Admin Audit Log (${audit.length})</div></div>
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div class="card-title">📜 Admin Audit Log (${audit.length}) <span class="badge ${state.sync.adminAuditEnabled === false ? "badge-amber" : "badge-green"}">${state.sync.adminAuditEnabled === false ? "Paused" : "Recording"}</span></div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <label class="checkbox-row" style="font-size:12px"><input type="checkbox" id="chk-sa-audit-enabled" ${state.sync.adminAuditEnabled === false ? "" : "checked"} /> Record Audit Log (on by default)</label>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-sa-audit-clear">🗑 Clear</button>
+            </div>
+          </div>
           <div class="table-wrap" style="max-height:280px;overflow:auto"><table>
             <thead><tr><th>Time</th><th>Event</th><th>Detail</th></tr></thead>
             <tbody>
@@ -742,7 +753,7 @@ window.ServerAdminPanel = (function () {
                 <td class="muted num" style="font-size:11px;white-space:nowrap">${esc(fmtTs(e.created_at))}</td>
                 <td><code style="font-size:11px">${esc(e.event)}</code></td>
                 <td class="muted" style="font-size:11.5px">${esc(e.detail || "")}</td>
-              </tr>`).join("") : `<tr><td colspan="3" class="muted">No audit events recorded yet.</td></tr>`}
+              </tr>`).join("") : `<tr><td colspan="3" class="muted">${state.sync.adminAuditEnabled === false ? "Audit logging is currently paused." : "No audit events recorded yet."}</td></tr>`}
             </tbody>
           </table></div>
         </div>
@@ -1108,6 +1119,19 @@ window.ServerAdminPanel = (function () {
     const sClrBlk = document.getElementById("btn-sa-sec-clear-blocks");
     if (sClrBlk) sClrBlk.onclick = async () => {
       const d = await _call("POST", "/sync/v1/admin/security/clear-blocks", {}, "Cleared rate-limit auto-blocks.");
+      if (d) reload("security");
+    };
+    const audChk = document.getElementById("chk-sa-audit-enabled");
+    if (audChk) audChk.onchange = async () => {
+      const en = Boolean(audChk.checked);
+      const d = await _call("POST", "/sync/v1/admin/audit/toggle", { enabled: en }, en ? "Audit logging resumed." : "Audit logging paused.");
+      if (d) { state.sync.adminAuditEnabled = Boolean(d.enabled); reload("security"); }
+      else audChk.checked = !en;
+    };
+    const audClr = document.getElementById("btn-sa-audit-clear");
+    if (audClr) audClr.onclick = async () => {
+      if (!confirm("Clear all recorded audit log entries on the server?")) return;
+      const d = await _call("POST", "/sync/v1/admin/audit/clear", {}, "Audit log cleared.");
       if (d) reload("security");
     };
     const sClrLog = document.getElementById("btn-sa-sec-clear-logs");

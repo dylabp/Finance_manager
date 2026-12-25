@@ -10382,6 +10382,28 @@
     };
     const privCommBtn = document.getElementById("btn-priv-open-community");
     if (privCommBtn) privCommBtn.onclick = () => openCommunityModal();
+    const privAuditBtn = document.getElementById("btn-priv-open-audit");
+    if (privAuditBtn) privAuditBtn.onclick = () => {
+      if (state.sync && state.sync.isAdmin) { state.view = "server_admin"; state.adminTab = "security"; render(); }
+      else { state.settingsTab = "sync"; rerenderSettingsCached(); }
+    };
+    const syncAdmTogAudit = document.getElementById("btn-sync-adm-toggle-audit");
+    if (syncAdmTogAudit) {
+      syncAdmTogAudit.onclick = async () => {
+        const nextEn = state.sync.adminAuditEnabled === false;
+        syncAdmTogAudit.disabled = true;
+        try {
+          const res = await syncRelay("POST", "/sync/v1/admin/audit/toggle", { enabled: nextEn });
+          if (res && res.ok) {
+            state.sync.adminAuditEnabled = Boolean(res.data.enabled);
+            toast(nextEn ? "Audit logging resumed." : "Audit logging paused.");
+            rerenderSettingsCached();
+          } else {
+            toast((res && res.data && res.data.error) || "Could not toggle audit log.", true);
+          }
+        } catch (err) { toast(err.message, true); } finally { syncAdmTogAudit.disabled = false; }
+      };
+    }
     const privBcastEn = document.getElementById("chk-priv-bcast-en");
     if (privBcastEn) privBcastEn.onchange = () => savePrivPref({ push_locked_broadcast_enabled: privBcastEn.checked ? "true" : "false" }, privBcastEn.checked ? "Locked-screen broadcast enabled (remember to sync schedule)." : "Locked-screen broadcast disabled.");
     const privBcastTitles = document.getElementById("sel-priv-bcast-titles");
@@ -16724,7 +16746,10 @@
             ]);
             if (ovRes && ovRes.ok) state.sync.adminOverview = ovRes.data;
             if (uRes && uRes.ok) state.sync.adminUsers = uRes.data.users || [];
-            if (aRes && aRes.ok) state.sync.adminAudit = aRes.data.events || [];
+            if (aRes && aRes.ok) {
+              state.sync.adminAudit = aRes.data.events || [];
+              state.sync.adminAuditEnabled = aRes.data.enabled !== false;
+            }
             if (sRes && sRes.ok && sRes.data.settings) state.sync.adminSettings = sRes.data.settings;
             if (upRes && upRes.ok) state.sync.adminUpdater = upRes.data;
             if (mpRes && mpRes.ok) state.sync.adminMailProxy = mpRes.data;
@@ -18617,7 +18642,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.7";
+      s.src = "/ai_assistant.js?v=7.10.8";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

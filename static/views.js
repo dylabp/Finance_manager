@@ -4671,8 +4671,11 @@ window.PulseViews = (function () {
             </div>
           </div>
 
+          <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">
+            <span>Recent Audit Log (Metadata Only) <span class="badge ${state.sync && state.sync.adminAuditEnabled === false ? "badge-amber" : "badge-green"}">${state.sync && state.sync.adminAuditEnabled === false ? "Paused" : "Recording"}</span></span>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-adm-toggle-audit">${state.sync && state.sync.adminAuditEnabled === false ? "Resume Audit Log" : "Pause Audit Log"}</button>
+          </div>
           ${admAudit.length ? `
-          <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px">Recent Audit Log (Metadata Only)</div>
           <div class="table-wrap" style="max-height:170px;overflow:auto"><table>
             <thead><tr><th>Time</th><th>Event</th><th>Target Detail</th></tr></thead>
             <tbody>
@@ -4682,7 +4685,7 @@ window.PulseViews = (function () {
                 <td class="muted" style="font-size:11.5px">${esc(ev.detail || "")}</td>
               </tr>`).join("")}
             </tbody>
-          </table></div>` : ""}
+          </table></div>` : `<div class="muted" style="font-size:11.5px">${state.sync && state.sync.adminAuditEnabled === false ? "Audit logging is currently paused." : "No audit events recorded yet."}</div>`}
         </div>` : ""}
         `;
           })()
@@ -7362,6 +7365,7 @@ window.PulseViews = (function () {
             const mailLocal = settings.mail_local_store === "true";
             const brEn = settings.bug_reporter_enabled === "true";
             const brTel = settings.bug_reporter_telemetry || "minimal";
+            const audOn = state.sync && state.sync.adminAuditEnabled !== false;
             const footerPriv = settings.ui_show_footer_privacy !== "false";
             const aiSens = settings.dev_ai_allow_sensitive_access === "true";
             const devOn = settings.feature_dev_mode_enabled !== "false";
@@ -7457,6 +7461,16 @@ window.PulseViews = (function () {
                 <option value="detailed" ${brTel === "detailed" ? "selected" : ""}>Detailed — + recent JS errors</option>
               </select>
             </div>
+          </div>
+        </div>
+
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">📜 Server Audit Log <span class="badge ${audOn ? "badge-green" : "badge-amber"}">${audOn ? "Recording (On by Default)" : "Paused"}</span></div>
+              <div class="card-subtitle">Tracks metadata-only security &amp; lifecycle events (never balances, notes, mail, or keys). Toggleable anytime by server admins.</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-priv-open-audit">Open Server Audit Log →</button>
           </div>
         </div>
 
