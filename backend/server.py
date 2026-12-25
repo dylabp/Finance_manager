@@ -705,6 +705,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(run_all_detectors(conn, include_dismissed=inc_dis))
                     return
 
+                if path == "/api/financial-plans":
+                    from .financial_plans import list_plans_bundle
+                    self._send_json(list_plans_bundle(conn))
+                    return
+
                 if path == "/api/dev/github-issues":
                     from .dev_plans import fetch_github_issues
                     st_m = get_settings(conn)
@@ -2872,6 +2877,77 @@ class PulseHandler(BaseHTTPRequestHandler):
                     )
                     conn.commit()
                     self._send_json({"ok": True, "id": int(cur.lastrowid)}, 201)
+                    return
+
+                if path == "/api/financial-plans":
+                    from .financial_plans import list_plans_bundle, upsert_plan
+                    try:
+                        saved = upsert_plan(conn, body or {})
+                    except (ValueError, TypeError) as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, "plan": saved, **list_plans_bundle(conn)}, 201)
+                    return
+
+                m_fp_del = re.fullmatch(r"/api/financial-plans/(\d+)/delete", path)
+                if m_fp_del:
+                    from .financial_plans import delete_plan, list_plans_bundle
+                    delete_plan(conn, int(m_fp_del.group(1)))
+                    self._send_json({"ok": True, **list_plans_bundle(conn)})
+                    return
+
+                m_fp_dup = re.fullmatch(r"/api/financial-plans/(\d+)/duplicate", path)
+                if m_fp_dup:
+                    from .financial_plans import duplicate_plan, list_plans_bundle
+                    try:
+                        copied = duplicate_plan(conn, int(m_fp_dup.group(1)))
+                    except ValueError as exc:
+                        self._send_error(str(exc), 404)
+                        return
+                    self._send_json({"ok": True, "plan": copied, **list_plans_bundle(conn)}, 201)
+                    return
+
+                m_fp_item = re.fullmatch(r"/api/financial-plans/(\d+)/items", path)
+                if m_fp_item:
+                    from .financial_plans import list_plans_bundle, upsert_plan_item
+                    try:
+                        it = upsert_plan_item(conn, int(m_fp_item.group(1)), body or {})
+                    except (ValueError, TypeError) as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, "item": it, **list_plans_bundle(conn)}, 201)
+                    return
+
+                m_fpi_del = re.fullmatch(r"/api/financial-plans/items/(\d+)/delete", path)
+                if m_fpi_del:
+                    from .financial_plans import delete_plan_item, list_plans_bundle
+                    delete_plan_item(conn, int(m_fpi_del.group(1)))
+                    self._send_json({"ok": True, **list_plans_bundle(conn)})
+                    return
+
+                m_fp_impd = re.fullmatch(r"/api/financial-plans/(\d+)/import-debts", path)
+                if m_fp_impd:
+                    from .financial_plans import import_debts_from_accounts, list_plans_bundle
+                    cnt = import_debts_from_accounts(conn, int(m_fp_impd.group(1)))
+                    self._send_json({"ok": True, "added": cnt, **list_plans_bundle(conn)})
+                    return
+
+                m_fp_imps = re.fullmatch(r"/api/financial-plans/(\d+)/import-school", path)
+                if m_fp_imps:
+                    from .financial_plans import import_school_totals, list_plans_bundle
+                    cnt = import_school_totals(conn, int(m_fp_imps.group(1)))
+                    self._send_json({"ok": True, "added": cnt, **list_plans_bundle(conn)})
+                    return
+
+                m_fp_goal = re.fullmatch(r"/api/financial-plans/(\d+)/create-goal", path)
+                if m_fp_goal:
+                    from .financial_plans import create_goal_from_plan, list_plans_bundle
+                    try:
+                        g = create_goal_from_plan(conn, int(m_fp_goal.group(1)))
+                    except ValueError as exc:
+                        self._send_error(str(exc), 404)
+                        return
+                    self._send_json({"ok": True, "goal": g, **list_plans_bundle(conn)}, 201)
                     return
 
                 if path == "/api/cycle/log":

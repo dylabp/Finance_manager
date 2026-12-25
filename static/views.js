@@ -12379,6 +12379,7 @@ window.PulseViews = (function () {
     { view: "smart_detectors", label: "Smart Detectors", icon: "🛰️", grad: "linear-gradient(135deg,#f59e0b,#b45309)" },
     { view: "accounts", label: "Accounts", icon: "▤", grad: "linear-gradient(135deg,#06b6d4,#0e7490)" },
     { view: "goals", label: "Goals", icon: "◎", grad: "linear-gradient(135deg,#ec4899,#be185d)", sec: "goals" },
+    { view: "financial_plans", label: "Financial Plans", icon: "🗺️", grad: "linear-gradient(135deg,#10b981,#0f766e)" },
     { view: "credit", label: "Credit", icon: "★", grad: "linear-gradient(135deg,#38bdf8,#0369a1)", sec: "credit" },
     { view: "investments", label: "Investments", icon: "↗", grad: "linear-gradient(135deg,#10b981,#047857)", sec: "investments" },
     { view: "k401", label: "401(k)", icon: "🏛", grad: "linear-gradient(135deg,#6366f1,#3730a3)", sec: "k401" },
@@ -12407,7 +12408,7 @@ window.PulseViews = (function () {
 
   const SIMPLE_DIVISIONS = [
     { label: "Daily Hub & Inbox", views: ["complete_overview", "my_day", "daily_checkin", "email", "calendar", "planner", "reminders", "routines", "shopping", "wrapped"] },
-    { label: "Finance & Wealth", views: ["overview", "transactions", "accounts", "subscriptions", "smart_detectors", "goals", "credit", "investments", "k401"] },
+    { label: "Finance & Wealth", views: ["overview", "transactions", "accounts", "subscriptions", "smart_detectors", "goals", "financial_plans", "credit", "investments", "k401"] },
     { label: "Work, Gig & School", views: ["spark", "paystubs", "tax_center", "school", "assignments"] },
     { label: "Health & Sports", views: ["wellness", "medications", "cycle_tracker", "running", "disc_golf"] },
     { label: "Life, Cars & Security", views: ["vehicles", "notes", "safe_vault", "passwords"] },

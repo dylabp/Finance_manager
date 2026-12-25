@@ -179,6 +179,7 @@
     cycle_tracker: ["Cycle & Period Tracker", () => "Private local-first period, symptom, intimacy, IUD & contraception tracker linked to meds & reminders"],
     wrapped: ["Year in Review — Wrapped", () => "Your personal Spotify Wrapped / Apple Music Replay style summary of the year"],
     dev_plans: ["Plans & GitHub Roadmap", () => "Multi-phase feature roadmap synced with Finance_manager & Life_Ledger_Server GitHub Issues"],
+    financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Experimental pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
     changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v3.8.0"],
@@ -794,7 +795,7 @@
     complete_overview: "daily", my_day: "daily", email: "daily", daily_checkin: "daily", calendar: "daily",
     reminders: "daily", planner: "daily", notes: "daily", routines: "daily", shopping: "daily", wrapped: "daily",
     overview: "money", transactions: "money", accounts: "money", subscriptions: "money", smart_detectors: "money",
-    goals: "money", credit: "money", investments: "money", k401: "money", metrics: "money",
+    goals: "money", financial_plans: "money", credit: "money", investments: "money", k401: "money", metrics: "money",
     paystubs: "work", work_schedule: "work", spark: "work", "tree:taxes": "work",
     wellness: "health", cycle_tracker: "health", medications: "health", "tree:wellness": "health", "tree:running": "health", "tree:disc_golf": "health",
     school: "school", assignments: "school", vehicles: "school", schedule: "school",
@@ -1542,6 +1543,11 @@
           window.DevPlansView.bind({ state, api, toast, reload: (rf) => paintDp(rf) });
         };
         if (window.DevPlansView) paintDp(false);
+      } else if (state.view === "financial_plans") {
+        const c = document.getElementById("content");
+        if (c && window.FinancialPlansView) {
+          window.FinancialPlansView.render(c, { api, toast, openModal, closeModal });
+        }
       } else if (state.view === "smart_detectors") {
         const c = document.getElementById("content");
         if (c && window.SmartDetectorsView) {

@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.1.1"
+APP_VERSION = "7.2.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1824,6 +1824,55 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
         conn.execute(
+            """CREATE TABLE IF NOT EXISTS financial_plans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                plan_type TEXT NOT NULL DEFAULT 'savings',
+                depth_mode TEXT NOT NULL DEFAULT 'basic',
+                status TEXT NOT NULL DEFAULT 'active',
+                horizon_months INTEGER NOT NULL DEFAULT 36,
+                start_date TEXT DEFAULT '',
+                target_date TEXT DEFAULT '',
+                target_amount REAL NOT NULL DEFAULT 0,
+                starting_amount REAL NOT NULL DEFAULT 0,
+                monthly_contribution REAL NOT NULL DEFAULT 0,
+                apr_pct REAL NOT NULL DEFAULT 0,
+                inflation_pct REAL NOT NULL DEFAULT 0,
+                tax_fees_pct REAL NOT NULL DEFAULT 0,
+                payoff_strategy TEXT NOT NULL DEFAULT 'avalanche',
+                down_payment REAL NOT NULL DEFAULT 0,
+                trade_in_value REAL NOT NULL DEFAULT 0,
+                loan_term_months INTEGER NOT NULL DEFAULT 60,
+                linked_account_ids TEXT NOT NULL DEFAULT '[]',
+                linked_goal_id INTEGER,
+                auto_sync_balances INTEGER NOT NULL DEFAULT 1,
+                notes TEXT DEFAULT '',
+                color_hex TEXT DEFAULT '#10b981',
+                icon TEXT DEFAULT '🗺️',
+                is_demo INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS financial_plan_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                plan_id INTEGER NOT NULL,
+                kind TEXT NOT NULL DEFAULT 'milestone',
+                title TEXT NOT NULL,
+                amount REAL NOT NULL DEFAULT 0,
+                monthly_amount REAL NOT NULL DEFAULT 0,
+                apr_pct REAL NOT NULL DEFAULT 0,
+                target_date TEXT DEFAULT '',
+                linked_account_id INTEGER,
+                is_completed INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                notes TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (plan_id) REFERENCES financial_plans(id) ON DELETE CASCADE
+            )"""
+        )
+        conn.execute(
             """CREATE UNIQUE INDEX IF NOT EXISTS idx_tx_acct_ext
                ON transactions(account_id, external_id)
                WHERE external_id IS NOT NULL AND external_id != ''"""
@@ -2087,6 +2136,8 @@ BACKUP_TABLES = [
     "cycle_contraception",
     "dev_plans",
     "detector_dismissals",
+    "financial_plans",
+    "financial_plan_items",
     "anger_logs",
     "hunter_logs",
 ]
