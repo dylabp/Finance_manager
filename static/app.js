@@ -4395,20 +4395,23 @@
           const nowHHMM = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
           const slotHHMM = `${String(slotM[1]).padStart(2, "0")}:${slotM[2]}`;
           const lateLabel = lateMins >= 60 ? `${Math.floor(lateMins / 60)}h ${lateMins % 60}m` : `${lateMins}m`;
-          openModal("💊 Taken Later Than Scheduled?", `
+          openModal("💊 When Did You Take It?", `
             <div style="display:flex;flex-direction:column;gap:12px">
-              <div class="muted" style="font-size:13px"><strong>${esc(medName || "This medication")}</strong> was scheduled for <strong>${esc(ciFmt12(slotHHMM))}</strong> (${lateLabel} ago). Log the actual time taken?</div>
+              <div class="muted" style="font-size:13px;line-height:1.45"><strong>${esc(medName || "This medication")}</strong> was scheduled for <strong>${esc(ciFmt12(slotHHMM))}</strong> (${lateLabel} ago). Choose the time to log:</div>
               <div style="display:flex;flex-direction:column;gap:8px">
-                <button type="button" class="btn btn-primary" id="ci-med-late-yes">Yes — Enter Actual Time</button>
-                <button type="button" class="btn btn-ghost" id="ci-med-late-now">No — Log Current Time (${esc(ciFmt12(nowHHMM))})</button>
-                <button type="button" class="btn btn-ghost" id="ci-med-late-on">Log On Time (${esc(ciFmt12(slotHHMM))})</button>
+                <button type="button" class="btn btn-primary" id="ci-med-late-now">Log Now (${esc(ciFmt12(nowHHMM))})</button>
+                <button type="button" class="btn btn-ghost" id="ci-med-late-on">Log Scheduled Time (${esc(ciFmt12(slotHHMM))})</button>
+                <button type="button" class="btn btn-ghost" id="ci-med-late-yes">Pick a Different Time…</button>
               </div>
               <div id="ci-med-late-pkr" class="hidden" style="border-top:1px solid var(--border-subtle);padding-top:10px;display:flex;flex-direction:column;gap:8px">
+                <label style="font-size:12.5px;font-weight:600">Actual time taken</label>
                 <input type="time" id="ci-med-late-inp" value="${nowHHMM}" />
                 <div style="display:flex;justify-content:flex-end;gap:8px">
-                  <button type="button" class="btn btn-ghost btn-sm" id="ci-med-late-cancel">Cancel</button>
-                  <button type="button" class="btn btn-primary btn-sm" id="ci-med-late-save">Save Time</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="ci-med-late-save">Log Selected Time</button>
                 </div>
+              </div>
+              <div style="border-top:1px solid var(--border-subtle);padding-top:8px;display:flex;justify-content:flex-end">
+                <button type="button" class="btn btn-ghost btn-sm" id="ci-med-late-cancel">Cancel — Don't Log Yet</button>
               </div>
             </div>`, false, { skipAutoMode: true, skipDraft: true });
           document.getElementById("ci-med-late-yes").onclick = () => { document.getElementById("ci-med-late-pkr")?.classList.remove("hidden"); document.getElementById("ci-med-late-inp")?.focus(); };
@@ -13307,24 +13310,26 @@
           const medsArr = (state.lastData.medications && state.lastData.medications.medications) || [];
           const medHit = medsArr.find((x) => String(x.id) === String(mid));
           const medName = (medHit && medHit.name) || "this medication";
-          openModal("💊 Taken Later Than Scheduled?", `
+          openModal("💊 When Did You Take It?", `
             <div style="display:flex;flex-direction:column;gap:12px">
               <div class="muted" style="font-size:13px;line-height:1.45">
                 <strong>${esc(medName)}</strong> was scheduled for <strong>${esc(_fmtMedTime12(slotHHMM))}</strong> (${lateLabel} ago).
-                Did you actually take it at a later (or different) time?
+                Choose the time to log:
               </div>
               <div style="display:flex;flex-direction:column;gap:8px">
-                <button type="button" class="btn btn-primary" id="med-late-yes">Yes — Enter Actual Time</button>
-                <button type="button" class="btn btn-ghost" id="med-late-now">No — Log Current Time (${esc(_fmtMedTime12(nowHHMM))})</button>
-                <button type="button" class="btn btn-ghost" id="med-late-ontime">Log On Time (${esc(_fmtMedTime12(slotHHMM))})</button>
+                <button type="button" class="btn btn-primary" id="med-late-now">Log Now (${esc(_fmtMedTime12(nowHHMM))})</button>
+                <button type="button" class="btn btn-ghost" id="med-late-ontime">Log Scheduled Time (${esc(_fmtMedTime12(slotHHMM))})</button>
+                <button type="button" class="btn btn-ghost" id="med-late-yes">Pick a Different Time…</button>
               </div>
               <div id="med-late-picker" class="hidden" style="border-top:1px solid var(--border-subtle);padding-top:12px;display:flex;flex-direction:column;gap:8px">
                 <label style="font-size:12.5px;font-weight:600">Actual time taken</label>
                 <input type="time" id="med-late-time-inp" value="${nowHHMM}" />
                 <div style="display:flex;justify-content:flex-end;gap:8px">
-                  <button type="button" class="btn btn-ghost btn-sm" id="med-late-cancel">Cancel</button>
-                  <button type="button" class="btn btn-primary btn-sm" id="med-late-save">Save Time</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="med-late-save">Log Selected Time</button>
                 </div>
+              </div>
+              <div style="border-top:1px solid var(--border-subtle);padding-top:8px;display:flex;justify-content:flex-end">
+                <button type="button" class="btn btn-ghost btn-sm" id="med-late-cancel">Cancel — Don't Log Yet</button>
               </div>
             </div>
           `, false, { skipAutoMode: true, skipDraft: true });
@@ -18095,7 +18100,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.9.0";
+      s.src = "/ai_assistant.js?v=7.9.1";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
