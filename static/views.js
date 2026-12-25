@@ -4676,7 +4676,126 @@ window.PulseViews = (function () {
             const betaB = brs.Beta || {};
             const alphaB = brs.ALPHA || brs["ALPHA-CROSSPLAT"] || {};
             const commits = (g && g.commits) || [];
+            let updAdv = false;
+            try { updAdv = localStorage.getItem("ll_upd_mode") === "advanced"; } catch {}
+            const activeBr = (g && g.branch) || "main";
+            const activeBehind = Number((brs[activeBr] && brs[activeBr].behind) || (g && g.behind) || 0);
+            const isUpdAvail = Boolean(g && (g.update_available || activeBehind > 0));
+            const hasErr = Boolean(g && g.fetch_error);
+            const curVer = (state.meta && state.meta.app_version) || "7.9.3";
+            const heroStateCls = hasErr ? "is-error" : (isUpdAvail ? "is-behind" : "");
+            const heroBadge = !g
+              ? `<span class="badge badge-neutral">Checking…</span>`
+              : g.is_appimage
+                ? `<span class="badge badge-blue">AppImage</span>`
+                : hasErr
+                  ? `<span class="badge badge-red">Check Error</span>`
+                  : isUpdAvail
+                    ? `<span class="badge badge-amber">${activeBehind > 0 ? `${activeBehind} Update${activeBehind === 1 ? "" : "s"} Ready` : "Update Available"}</span>`
+                    : (g.fetched || g.is_git_repo || g.cloud_mode)
+                      ? `<span class="badge badge-green">Up to Date ✓</span>`
+                      : `<span class="badge badge-neutral">Ready</span>`;
+            const primaryUpdateBtn = isUpdAvail && g && !g.is_appimage
+              ? (g.is_git_repo
+                ? `<button type="button" class="btn btn-primary btn-sm" data-git-pull="${esc(activeBr)}">⬇ Update Now</button>`
+                : `<button type="button" class="btn btn-primary btn-sm" data-gh-zip="${esc(activeBr)}">⬇ Update Now</button>`)
+              : "";
+            const brBadgeCls = activeBr === "ALPHA" || activeBr === "ALPHA-CROSSPLAT" ? "badge-red" : activeBr === "Beta" ? "badge-amber" : "badge-green";
             return `
+        <div class="card mb-16 upd-hero ${heroStateCls}">
+          <div class="upd-hero-top">
+            <div class="upd-hero-left">
+              <div class="upd-hero-ico">${hasErr ? "⚠️" : isUpdAvail ? "🚀" : "✓"}</div>
+              <div>
+                <div class="upd-hero-title">
+                  <span>LifeLedger Updates</span>
+                  ${heroBadge}
+                </div>
+                <div class="upd-hero-meta">
+                  <span>Installed <strong>v${esc(curVer)}</strong></span>
+                  <span>•</span>
+                  <span class="badge ${brBadgeCls}" style="font-size:10px">${esc(activeBr)}</span>
+                  ${g && g.head_short ? `<span>•</span><code>${esc(g.head_short)}</code>` : ""}
+                  ${g && g.cloud_mode ? `<span>•</span><span>Cloud Updater</span>` : (g && g.is_git_repo ? `<span>•</span><span>Git Sync</span>` : "")}
+                </div>
+              </div>
+            </div>
+            <div class="upd-hero-actions">
+              <div class="upd-mode-seg" role="tablist" aria-label="Updater detail mode">
+                <button type="button" class="${!updAdv ? "active" : ""}" data-upd-mode="simple">Simple</button>
+                <button type="button" class="${updAdv ? "active" : ""}" data-upd-mode="advanced">Advanced</button>
+              </div>
+              ${primaryUpdateBtn}
+              <button type="button" class="btn ${primaryUpdateBtn ? "btn-ghost" : "btn-primary"} btn-sm" id="btn-git-check">↻ Check for Updates</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-restart-server">↻ Restart</button>
+            </div>
+          </div>
+          <div class="upd-pref-strip">
+            <label class="checkbox-row" title="Show a pop-up on launch when a newer commit exists on your active branch"><input type="checkbox" id="chk-update-popup" ${settings.update_popup_enabled !== "false" ? "checked" : ""} /> Notify on startup</label>
+            <label class="checkbox-row" title="Automatically check GitHub for updates every 10 minutes while the app is open"><input type="checkbox" id="chk-auto-update-10m" ${settings.auto_update_check_10m !== "false" ? "checked" : ""} /> Auto-check every 10m</label>
+            <label class="checkbox-row" title="Automatically download and apply new updates from main (stable) when detected"><input type="checkbox" id="chk-auto-update-main" ${settings.auto_update_main_enabled === "true" ? "checked" : ""} /> <strong>Auto-update (main)</strong></label>
+            ${updAdv ? `<button type="button" class="btn btn-ghost btn-sm" style="margin-left:auto" data-goto-settings-tab="dev">Beta/ALPHA Auto-Updates →</button>` : ""}
+          </div>
+        </div>
+
+        ${!updAdv ? `
+        ${!g ? `<div class="card mb-16"><div class="muted" style="padding:8px 0">Loading update status…</div></div>`
+          : g.is_appimage
+            ? `<div class="vault-security-banner secure mb-16" style="margin-top:0"><span>📦</span><div>${esc(g.message || "Running as Linux AppImage.")}</div></div>`
+          : hasErr
+            ? `<div class="vault-security-banner danger mb-16" style="margin-top:0"><span>⚠️</span><div>Could not check GitHub: ${esc(g.fetch_error)}</div></div>`
+          : isUpdAvail
+            ? `<div class="card mb-16" style="background:rgba(245,185,66,0.08);border:1px solid rgba(245,185,66,0.45)">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+                  <div>
+                    <div style="font-weight:700;font-size:13.5px;margin-bottom:3px">New update available on <code>${esc(activeBr)}</code></div>
+                    <div class="muted" style="font-size:12px">Your <code>data/</code> folder and backups are always preserved during updates.</div>
+                  </div>
+                  ${primaryUpdateBtn}
+                </div>
+              </div>`
+          : (g.is_git_repo && g.dirty)
+            ? `<div class="vault-security-banner warn mb-16" style="margin-top:0;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+                <div><strong>Local code edits detected.</strong> Switch to <strong>Advanced</strong> to inspect or reset cleanly. Your <code>data/</code> stays safe.</div>
+                <button type="button" class="btn btn-ghost btn-sm" data-upd-mode="advanced">Inspect in Advanced →</button>
+              </div>`
+          : (!g.git_available || !g.is_git_repo)
+            ? `<div class="card mb-16">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+                  <div>
+                    <div style="font-weight:700;font-size:13.5px;margin-bottom:3px">☁ Direct Cloud Update Ready</div>
+                    <div class="muted" style="font-size:12px">No Git needed — pull the latest <strong>${esc(activeBr)}</strong> release directly from GitHub while keeping all your data safe.</div>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button type="button" class="btn btn-primary btn-sm" data-gh-zip="${esc(activeBr)}">⬇ Update via Cloud</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-upd-mode="advanced">Git Setup &amp; Branches →</button>
+                  </div>
+                </div>
+              </div>`
+          : `<div class="card mb-16">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+                <div>
+                  <div style="font-weight:700;font-size:13.5px;margin-bottom:2px">You're up to date on <code>${esc(activeBr)}</code></div>
+                  <div class="muted" style="font-size:12px">All backups and local SQLite data are safe. Switch to <strong>Advanced</strong> for branch channels, commit rollback, ZIP updates &amp; dependencies.</div>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" data-upd-mode="advanced">Open Advanced →</button>
+              </div>
+            </div>`}
+
+        <div class="upd-env-row">
+          <div class="upd-env-pills">
+            <span class="muted" style="font-size:12px;font-weight:600;margin-right:4px">Environment:</span>
+            ${depItems.length
+              ? depItems.map((it) => `<span class="badge ${it.installed ? "badge-green" : (it.required ? "badge-red" : "badge-amber")}">${it.installed ? "✓" : "!"} ${esc(it.label)}</span>`).join("")
+              : `<span class="badge badge-neutral">Not scanned yet</span>`}
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${depMissing.length ? `<button type="button" class="btn btn-primary btn-sm" id="btn-deps-install-all">⬇ Install Missing (${depMissing.length})</button>` : ""}
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-deps-recheck">↻ Recheck</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-upd-mode="advanced">Details →</button>
+          </div>
+        </div>
+        ` : `
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
@@ -4710,26 +4829,9 @@ window.PulseViews = (function () {
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
-              <div class="card-title">🔄 GitHub Sync &amp; Updater <span class="badge badge-neutral" style="font-size:10px">github.com/dylabp/Finance_Manager</span></div>
-              <div class="card-subtitle">Update from GitHub, switch between <strong>main</strong> (stable), <strong>Beta</strong> (unstable) &amp; <strong>ALPHA</strong> (extremely unstable), or backtrack to any commit</div>
+              <div class="card-title">🔄 GitHub Channels, Cloud Sync &amp; Commit Rollback <span class="badge badge-neutral" style="font-size:10px">github.com/dylabp/Finance_Manager</span></div>
+              <div class="card-subtitle">Switch between <strong>main</strong> (stable), <strong>Beta</strong> (testing) &amp; <strong>ALPHA</strong> (bleeding edge), or backtrack to any commit</div>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-              <label class="checkbox-row" style="font-size:12px;margin-right:4px" title="Show a pop-up on launch when a newer commit exists on your active branch"><input type="checkbox" id="chk-update-popup" ${settings.update_popup_enabled !== "false" ? "checked" : ""} /> Notify on startup</label>
-              <label class="checkbox-row" style="font-size:12px;margin-right:4px" title="Automatically check GitHub for updates every 10 minutes while the app is open"><input type="checkbox" id="chk-auto-update-10m" ${settings.auto_update_check_10m !== "false" ? "checked" : ""} /> Auto-check every 10m</label>
-              <label class="checkbox-row" style="font-size:12px;margin-right:4px" title="Automatically download and apply new updates from main (stable) when detected"><input type="checkbox" id="chk-auto-update-main" ${settings.auto_update_main_enabled === "true" ? "checked" : ""} /> <strong>Auto-update (main)</strong></label>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-git-check">↻ Check for Updates</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-restart-server">↻ Restart Server</button>
-            </div>
-          </div>
-          <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-            <div style="font-size:12px">
-              <strong>Automatic Updates:</strong>
-              ${settings.auto_update_main_enabled === "true"
-                ? `<span class="badge badge-green">ON (main / stable)</span> Automatically pulls &amp; installs new <code>main</code> updates (via Git or ZIP fallback).`
-                : `<span class="badge badge-neutral">OFF</span> Check <strong>Auto-update (main)</strong> above to install stable updates automatically.`}
-              <span class="muted">Beta &amp; ALPHA auto-updates stay strictly in <strong>Settings → Developer</strong>.</span>
-            </div>
-            <button type="button" class="btn btn-ghost btn-sm" data-goto-settings-tab="dev">Developer Auto-Updates →</button>
           </div>
 
           ${!g ? `<div class="muted" style="padding:14px">Loading repository status…</div>`
@@ -4899,6 +5001,7 @@ window.PulseViews = (function () {
             Your <code>data/</code> folder is always excluded. You can also update manually by copying everything <em>except</em> <code>data/</code> over your existing folder.
           </div>
         </div>
+        `}
         `;
           })()
           : tab === "vault"
@@ -5354,6 +5457,52 @@ window.PulseViews = (function () {
               </div>
             `).join("")}
           </form>
+        </div>
+
+        <div class="card mb-16" style="border-left:4px solid var(--blue)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🧩 Optional Modules &amp; Smart Automations</div>
+              <div class="card-subtitle">Graduated from Developer Settings — enable any optional tracker or automation cleanly without cluttering your sidebar or risking your data.</div>
+            </div>
+          </div>
+          <div class="opt-mod-grid">
+            <div class="opt-mod-tile">
+              <div>
+                <label class="checkbox-row" style="font-size:13px;font-weight:700"><input type="checkbox" id="chk-feature-cycle-enabled" ${settings.feature_cycle_tracker_enabled === "true" ? "checked" : ""} /> 🌸 Cycle &amp; Period Tracker</label>
+                <div class="muted" style="font-size:11.5px;margin-top:5px;line-height:1.4">Private local-first period, fertility, symptom, intimacy, IUD &amp; contraception tracker tied into <strong>Reminders</strong>, <strong>Calendar</strong>, and <strong>Medications</strong>.</div>
+              </div>
+              ${settings.feature_cycle_tracker_enabled === "true" ? `<div><button type="button" class="btn btn-primary btn-sm" data-goto-view="cycle_tracker">🌸 Open Cycle Tracker →</button></div>` : `<div class="muted" style="font-size:11px">Off by default • Data stays private &amp; E2EE synced</div>`}
+            </div>
+            <div class="opt-mod-tile">
+              <div>
+                <label class="checkbox-row" style="font-size:13px;font-weight:700"><input type="checkbox" id="chk-feature-diet-enabled" ${settings.feature_diet_tracker_enabled === "true" ? "checked" : ""} /> 🥗 Diet &amp; Nutrition Tracker</label>
+                <div class="muted" style="font-size:11.5px;margin-top:5px;line-height:1.4">Calories, macros (P/C/F/Fiber/Sugar/Sodium), water sync, 60+ offline staple foods, Copy Yesterday, fasting timer, 14-day trends &amp; TDEE calculator.</div>
+              </div>
+              ${settings.feature_diet_tracker_enabled === "true" ? `<div><button type="button" class="btn btn-primary btn-sm" data-goto-view="diet_tracker">🥗 Open Diet Tracker →</button></div>` : `<div class="muted" style="font-size:11px">Off by default • E2EE synced</div>`}
+            </div>
+            <div class="opt-mod-tile">
+              <div>
+                <div style="font-weight:700;font-size:13px;margin-bottom:4px">🏦 Auto-Recognize Loan &amp; Debt Payments <span class="badge badge-green" style="font-size:9.5px">Opt-In</span></div>
+                <div class="muted" style="font-size:11.5px;line-height:1.4">Matches synced bank outflows to an active loan's Monthly Payment and tags them as a <strong>Loan Payment</strong> without double-counting or overwriting loan balances.</div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <button type="button" class="btn ${settings.exp_auto_loan_payment_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-auto-loan-pay" data-next-val="${settings.exp_auto_loan_payment_enabled === "true" ? "false" : "true"}">${settings.exp_auto_loan_payment_enabled === "true" ? "Auto Loan Payments: ON" : "Auto Loan Payments: OFF"}</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-exp-auto-loan-scan">⚡ Scan Now</button>
+              </div>
+            </div>
+            <div class="opt-mod-tile">
+              <div>
+                <div style="font-weight:700;font-size:13px;margin-bottom:4px">🛰️ Smart Detectors &amp; Automations <span class="badge badge-green" style="font-size:9.5px">Opt-In</span></div>
+                <div class="muted" style="font-size:11.5px;line-height:1.4">Scans transactions for recurring bills, duplicates, fees, price hikes &amp; spikes — plus read-only watchers for credit, budgets, goals, vehicles, meds &amp; shoes.</div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <button type="button" class="btn ${settings.exp_smart_detectors_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-smart-detectors" data-next-val="${settings.exp_smart_detectors_enabled === "true" ? "false" : "true"}">${settings.exp_smart_detectors_enabled === "true" ? "Smart Detectors: ON" : "Smart Detectors: OFF"}</button>
+                <button type="button" class="btn ${settings.exp_auto_categorize_on_sync === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-auto-cat-sync" data-next-val="${settings.exp_auto_categorize_on_sync === "true" ? "false" : "true"}">${settings.exp_auto_categorize_on_sync === "true" ? "🏷️ Auto-Categorize: ON" : "🏷️ Auto-Categorize: OFF"}</button>
+                ${settings.exp_smart_detectors_enabled === "true" ? `<button type="button" class="btn btn-ghost btn-sm" data-goto-view="smart_detectors">Open →</button>` : ""}
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="grid g-2">
@@ -6642,14 +6791,9 @@ window.PulseViews = (function () {
               <div class="muted" style="font-size:11.5px;margin-bottom:8px">Adds <strong>↗ Open / Pay</strong> and <strong>🔗</strong> buttons to Accounts &amp; Bills so you can jump straight to a web payment portal (<code>https://...</code>) or mobile/desktop bank app (<code>chase://</code>, <code>venmo://</code>, <code>capitalone://</code>, etc.).</div>
               <button type="button" class="btn ${settings.exp_quick_links_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-quick-links" data-next-val="${settings.exp_quick_links_enabled === "true" ? "false" : "true"}">${settings.exp_quick_links_enabled === "true" ? "🔗 Quick-Pay Links: ON" : "🔗 Quick-Pay Links: OFF"}</button>
             </div>
-            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
-              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🛰️ Smart Detectors &amp; Automations <span class="badge badge-green" style="font-size:9.5px">v7.0 Release</span></div>
-              <div class="muted" style="font-size:11.5px;margin-bottom:8px">Scans synced &amp; imported transactions for recurring bills/subscriptions, possible duplicates, bank fees, price hikes, spending spikes, paycheck cadence, cashflow shortfalls, and uncategorized items — plus read-only watchers for credit utilization, budgets, goals, vehicles, medications, running shoes &amp; bank links. Nothing is ever deleted or overwritten silently.</div>
-              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-                <button type="button" class="btn ${settings.exp_smart_detectors_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-smart-detectors" data-next-val="${settings.exp_smart_detectors_enabled === "true" ? "false" : "true"}">${settings.exp_smart_detectors_enabled === "true" ? "🛰️ Smart Detectors: ON" : "🛰️ Smart Detectors: OFF"}</button>
-                <button type="button" class="btn ${settings.exp_auto_categorize_on_sync === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-auto-cat-sync" data-next-val="${settings.exp_auto_categorize_on_sync === "true" ? "false" : "true"}">${settings.exp_auto_categorize_on_sync === "true" ? "🏷️ Auto-Categorize on Sync: ON" : "🏷️ Auto-Categorize on Sync: OFF"}</button>
-                ${settings.exp_smart_detectors_enabled === "true" ? `<button type="button" class="btn btn-ghost btn-sm" data-goto-view="smart_detectors">🛰️ Open Smart Detectors →</button>` : ""}
-              </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+              <div class="muted" style="font-size:12px">🌸 <strong>Cycle Tracker</strong>, 🥗 <strong>Diet Tracker</strong>, 🏦 <strong>Auto-Recognize Loan Payments</strong> &amp; 🛰️ <strong>Smart Detectors</strong> have graduated to normal <strong>Settings → General</strong>.</div>
+              <button type="button" class="btn btn-ghost btn-sm" data-goto-settings-tab="general">Open General Settings →</button>
             </div>
             <div style="background:rgba(245,158,11,0.09);border:1.5px solid rgba(245,158,11,0.45);border-radius:11px;padding:12px;grid-column:1 / -1">
               <div style="font-weight:700;font-size:13px;margin-bottom:4px">🧪 Fresh Experience Simulator <span class="badge badge-amber" style="font-size:9.5px">Safe Sandbox DB</span></div>
@@ -6683,24 +6827,6 @@ window.PulseViews = (function () {
                 <button type="button" class="btn ${settings.dev_wrapped_force_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-wrapped-force" data-next-val="${settings.dev_wrapped_force_enabled === "true" ? "false" : "true"}">${settings.dev_wrapped_force_enabled === "true" ? "✨ Force Show Wrapped: ON" : "✨ Force Show Wrapped: OFF"}</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-goto-view="wrapped">✨ Open Wrapped Now →</button>
                 ${settings.wrapped_dismissed_year ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-dev-wrapped-restore">↺ Restore (${esc(settings.wrapped_dismissed_year)})</button>` : ""}
-              </div>
-            </div>
-            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
-              <label class="checkbox-row" style="font-size:12.5px;font-weight:700"><input type="checkbox" id="chk-feature-cycle-enabled" ${settings.feature_cycle_tracker_enabled === "true" ? "checked" : ""} /> 🌸 Enable Cycle &amp; Period Tracker (off by default)</label>
-              <div class="muted" style="font-size:11.5px;margin-top:4px">Private local-first period, fertility, symptom, intimacy, IUD &amp; contraception tracker that ties directly into <strong>Reminders</strong>, <strong>Calendar</strong>, and <strong>Medications</strong> (with optional discreet Lock Screen reminder titles). Zero data ever leaves your device / E2EE vault.</div>
-              ${settings.feature_cycle_tracker_enabled === "true" ? `<div style="margin-top:8px"><button type="button" class="btn btn-primary btn-sm" data-goto-view="cycle_tracker">🌸 Open Cycle Tracker →</button></div>` : ""}
-            </div>
-            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
-              <label class="checkbox-row" style="font-size:12.5px;font-weight:700"><input type="checkbox" id="chk-feature-diet-enabled" ${settings.feature_diet_tracker_enabled === "true" ? "checked" : ""} /> 🥗 Enable Diet &amp; Nutrition Tracker (off by default)</label>
-              <div class="muted" style="font-size:11.5px;margin-top:4px">Full-fledged calories, macros (P/C/F/Fiber/Sugar/Sodium), water hydration (+ Wellness sync), 60+ offline staple foods + personal library, Copy Yesterday, intermittent fasting timer, 14-day trends, and Mifflin-St Jeor TDEE calculator — E2EE synced.</div>
-              ${settings.feature_diet_tracker_enabled === "true" ? `<div style="margin-top:8px"><button type="button" class="btn btn-primary btn-sm" data-goto-view="diet_tracker">🥗 Open Diet Tracker →</button></div>` : ""}
-            </div>
-            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
-              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🏦 Auto-Recognize Loan &amp; Debt Payments <span class="badge badge-green" style="font-size:9.5px">v7.0 Release • Opt-In</span></div>
-              <div class="muted" style="font-size:11.5px;margin-bottom:10px">When a synced bank deduction matches an active loan's <strong>Monthly Payment</strong> (e.g. <code>-$260.00</code> leaving checking when your Car Loan monthly payment is <code>$260.00</code>), automatically tag it as a <strong>Loan Payment</strong> linked to that loan (<code>to_account_id</code>) — without double-counting or altering synced loan balances. Skips ambiguous ties and manually locked/edited transactions.</div>
-              <div style="display:flex;flex-wrap:wrap;gap:8px">
-                <button type="button" class="btn ${settings.exp_auto_loan_payment_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-auto-loan-pay" data-next-val="${settings.exp_auto_loan_payment_enabled === "true" ? "false" : "true"}">${settings.exp_auto_loan_payment_enabled === "true" ? "🧪 Auto Loan Payments: ON" : "🧪 Auto Loan Payments: OFF"}</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-exp-auto-loan-scan">⚡ Scan Existing Transactions Now</button>
               </div>
             </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">

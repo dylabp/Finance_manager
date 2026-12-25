@@ -183,7 +183,7 @@
     dev_plans: ["Plans & GitHub Roadmap", () => "Multi-phase feature roadmap synced with Finance_manager & Life_Ledger_Server GitHub Issues"],
     ai_assistant: ["AI Assistant (Experimental)", () => "Opt-in Desktop AI • Hardware calculator, Ollama/API setup, non-sensitive context, pre-AI backups & review queue"],
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
-    smart_detectors: ["Smart Detectors & Automations", () => "Experimental pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
+    smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
     changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v3.8.0"],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
@@ -9109,6 +9109,12 @@
       };
     });
 
+    document.querySelectorAll("[data-upd-mode]").forEach((btn) => {
+      btn.onclick = () => {
+        try { localStorage.setItem("ll_upd_mode", btn.dataset.updMode === "advanced" ? "advanced" : "simple"); } catch {}
+        rerenderSettingsCached();
+      };
+    });
     const gitCheckBtn = document.getElementById("btn-git-check");
     const updPopupChk = document.getElementById("chk-update-popup");
     if (updPopupChk) {
@@ -10992,7 +10998,7 @@
         if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
         updateChrome();
         rerenderSettingsCached();
-        toast(nv === "true" ? "🛰️ Experimental Smart Detectors enabled!" : "Smart Detectors hidden (saved dismissals preserved).");
+        toast(nv === "true" ? "🛰️ Smart Detectors enabled!" : "Smart Detectors hidden (saved dismissals preserved).");
       };
     }
     const expAcBtn = document.getElementById("btn-exp-auto-cat-sync");
@@ -11117,7 +11123,7 @@
           state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ exp_auto_loan_payment_enabled: nv }) });
           if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
           rerenderSettingsCached();
-          toast(nv === "true" ? "Experimental Auto Loan Payment detection enabled!" : "Auto Loan Payment detection turned off.");
+          toast(nv === "true" ? "Auto Loan Payment detection enabled!" : "Auto Loan Payment detection turned off.");
         } catch (err) { toast(err.message, true); }
       };
     }
@@ -18162,7 +18168,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.9.2";
+      s.src = "/ai_assistant.js?v=7.9.3";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
