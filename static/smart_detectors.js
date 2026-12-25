@@ -273,7 +273,7 @@
         <div class="card" style="margin-bottom:14px">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
             <div>
-              <div class="card-title">🛰️ Smart Detectors &amp; Automations <span class="badge badge-amber">Experimental</span></div>
+              <div class="card-title">🛰️ Smart Detectors &amp; Automations <span class="badge badge-green">v7.0 Release</span></div>
               <div class="muted" style="font-size:12px">Scanned <strong>${r.transactions_scanned}</strong> transactions at ${esc(String(r.scanned_at || "").replace("T", " "))}. All scanning is read-only — nothing changes unless you approve it or opt in to safe post-sync auto-categorize.</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">

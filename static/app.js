@@ -675,6 +675,24 @@
     } else {
       root.style.removeProperty("--app-bg-image");
     }
+    root.setAttribute("data-card-style", s.ui_card_style || "solid");
+    root.setAttribute("data-border-style", s.ui_border_style || "default");
+    root.setAttribute("data-bg-pattern", s.ui_bg_pattern || "none");
+    const fontMap = {
+      system: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+      inter: '"Inter", system-ui, -apple-system, sans-serif',
+      rounded: '"SF Pro Rounded", "Nunito", ui-rounded, system-ui, sans-serif',
+      serif: 'Georgia, "Iowan Old Style", "Times New Roman", serif',
+      mono: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+    };
+    const ffKey = s.ui_font_family || "system";
+    if (ffKey !== "system" && fontMap[ffKey]) {
+      root.style.setProperty("--font", fontMap[ffKey]);
+      document.body.style.fontFamily = fontMap[ffKey];
+    } else {
+      root.style.removeProperty("--font");
+      document.body.style.fontFamily = "";
+    }
     let userCssEl = document.getElementById("ll-user-custom-css");
     const rawUserCss = String(s.ui_custom_css || "");
     if (rawUserCss.trim()) {
@@ -773,15 +791,15 @@
   ];
 
   const DEFAULT_SB_ASSIGNMENTS = {
-    my_day: "daily", email: "daily", daily_checkin: "daily", calendar: "daily", reminders: "daily",
-    planner: "daily", notes: "daily", routines: "daily", shopping: "daily", complete_overview: "daily",
-    overview: "money", transactions: "money", accounts: "money", subscriptions: "money", goals: "money",
-    credit: "money", investments: "money", k401: "money", metrics: "money",
+    complete_overview: "daily", my_day: "daily", email: "daily", daily_checkin: "daily", calendar: "daily",
+    reminders: "daily", planner: "daily", notes: "daily", routines: "daily", shopping: "daily", wrapped: "daily",
+    overview: "money", transactions: "money", accounts: "money", subscriptions: "money", smart_detectors: "money",
+    goals: "money", credit: "money", investments: "money", k401: "money", metrics: "money",
     paystubs: "work", work_schedule: "work", spark: "work", "tree:taxes": "work",
-    wellness: "health", medications: "health", "tree:wellness": "health", "tree:running": "health", "tree:disc_golf": "health",
+    wellness: "health", cycle_tracker: "health", medications: "health", "tree:wellness": "health", "tree:running": "health", "tree:disc_golf": "health",
     school: "school", assignments: "school", vehicles: "school", schedule: "school",
     safe_vault: "tools", passwords: "tools",
-    household: "system", my_data: "system", settings: "system", help: "system", changelog: "system",
+    household: "system", server_admin: "system", my_data: "system", settings: "system", help: "system", dev_plans: "system", changelog: "system",
   };
 
   function _getSidebarLayout(s) {
@@ -6772,19 +6790,22 @@
     const curHh = s.feature_joint_enabled === "false" ? "off" : (s.household_mode || "local");
     const themeList = (window.PulseViews && window.PulseViews.THEME_PRESETS) || [];
     const layoutOpts = [
-      ["sidebar", "Classic Sidebar (Default)"],
-      ["topbar", "Top Ribbon Bar"],
+      ["sidebar", "Classic Sidebar (Left/Right)"],
+      ["simple", "Simplified / App Tiles (No Sidebar)"],
+      ["topbar", "Top Navigation Ribbon"],
       ["dock", "Floating Bottom Dock"],
-      ["focus", "Focus Minimal"],
+      ["compact_rail", "Compact Icon Rail"],
+      ["focus", "Zen Focus Mode (☰ Slide Menu)"],
       ["airy", "Airy Spacious"],
-      ["editorial", "Editorial Single-Column"],
+      ["editorial", "Wide Editorial"],
     ];
-    openModal("🧭 Redo Interface Setup", `
+    openModal("🧙 Full LifeLedger v7.0 Setup Wizard", `
       <div class="muted mb-12" style="font-size:12.5px;line-height:1.45">
-        Quickly re-pick your layout, depth, theme &amp; household setup anytime. <strong>All of your accounts, transactions, bills, and history stay 100% untouched.</strong>
+        Configure your entire LifeLedger experience in one place — region, layout, theme, card styles, v7.0 smart features, privacy &amp; updates. <strong>All existing accounts, transactions, bills &amp; history stay 100% untouched.</strong>
       </div>
-      <form id="desk-iface-wiz-form" class="form-grid">
-        <div class="form-field full"><label>1. Experience Depth</label>
+      <form id="desk-iface-wiz-form" class="form-grid" style="max-height:70vh;overflow-y:auto;padding-right:4px">
+        <div class="form-field full" style="border-bottom:1px solid var(--border-subtle);padding-bottom:4px"><strong>1. Experience Depth &amp; Home</strong></div>
+        <div class="form-field"><label>Experience Depth</label>
           <select name="mode">
             <option value="simple" ${state.mode === "simple" ? "selected" : ""}>Simple — Big tiles, calm essentials</option>
             <option value="basic" ${state.mode === "basic" ? "selected" : ""}>Basic — Clean everyday view (Recommended)</option>
@@ -6792,7 +6813,19 @@
             <option value="analyst" ${state.mode === "analyst" ? "selected" : ""}>Analyst — Maximum charts &amp; metrics</option>
           </select>
         </div>
-        <div class="form-field full"><label>2. Hub Modules Preset</label>
+        <div class="form-field"><label>Default Starting Page</label>
+          <select name="default_start_view">
+            ${[
+              ["complete_overview", "Life Hub Overview (Default)"],
+              ["my_day", "My Day"],
+              ["overview", "Finance Dashboard"],
+              ["transactions", "Transactions"],
+              ["daily_checkin", "Daily Check-In"],
+              ["calendar", "Calendar"],
+            ].map(([k, lbl]) => `<option value="${k}" ${(s.default_start_view || "complete_overview") === k ? "selected" : ""}>${lbl}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field"><label>Hub Modules Preset</label>
           <select name="hub_preset">
             <option value="keep">Keep my current modules ON/OFF</option>
             <option value="all">✦ Everything On</option>
@@ -6802,7 +6835,28 @@
             <option value="private_local">🛡 Private Local Only (Sync Off)</option>
           </select>
         </div>
-        <div class="form-field"><label>3. Theme</label>
+        <div class="form-field"><label>Sidebar Side</label>
+          <select name="sidebar_side">
+            <option value="left" ${(s.sidebar_side || "left") === "left" ? "selected" : ""}>◀ Left Sidebar</option>
+            <option value="right" ${s.sidebar_side === "right" ? "selected" : ""}>Right Sidebar ▶</option>
+          </select>
+        </div>
+
+        <div class="form-field full" style="border-bottom:1px solid var(--border-subtle);padding:6px 0 4px"><strong>2. Region, Currency &amp; Units</strong></div>
+        <div class="form-field"><label>Currency</label>
+          <select name="currency">
+            ${[["USD", "$ USD"], ["EUR", "€ EUR"], ["GBP", "£ GBP"], ["CAD", "$ CAD"], ["AUD", "$ AUD"], ["JPY", "¥ JPY"]].map(([k, lbl]) => `<option value="${k}" ${(s.currency || "USD") === k ? "selected" : ""}>${lbl}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field"><label>Week Starts On</label>
+          <select name="week_start">
+            <option value="monday" ${(s.week_start || "monday") === "monday" ? "selected" : ""}>Monday</option>
+            <option value="sunday" ${s.week_start === "sunday" ? "selected" : ""}>Sunday</option>
+          </select>
+        </div>
+
+        <div class="form-field full" style="border-bottom:1px solid var(--border-subtle);padding:6px 0 4px"><strong>3. Theme, Layout &amp; Visual Style</strong></div>
+        <div class="form-field"><label>Theme Preset (${themeList.length} dual-mode)</label>
           <select name="theme">
             ${themeList.map((t) => `<option value="${esc(t.id)}" ${curTM.theme === t.id ? "selected" : ""}>${esc(t.name)}${t.group === "windows" ? " (Windows)" : ""}</option>`).join("")}
           </select>
@@ -6813,12 +6867,39 @@
             <option value="light" ${curTM.mode === "light" ? "selected" : ""}>☀ Light</option>
           </select>
         </div>
-        <div class="form-field"><label>4. Navigation Layout</label>
+        <div class="form-field"><label>Navigation Layout</label>
           <select name="layout_mode">
             ${layoutOpts.map(([k, lbl]) => `<option value="${k}" ${(s.layout_mode || "sidebar") === k ? "selected" : ""}>${esc(lbl)}</option>`).join("")}
           </select>
         </div>
-        <div class="form-field"><label>5. Household Mode</label>
+        <div class="form-field"><label>Card Surface Style</label>
+          <select name="ui_card_style">
+            ${[["solid", "Solid"], ["elevated", "Elevated Shadow"], ["tinted", "Accent Tinted"], ["glass", "Frosted Glass"], ["outline", "Minimal Outline"]].map(([k, lbl]) => `<option value="${k}" ${(s.ui_card_style || "solid") === k ? "selected" : ""}>${lbl}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field"><label>Border Style</label>
+          <select name="ui_border_style">
+            ${[["default", "Default"], ["subtle", "Subtle Hairline"], ["bold", "Bold Crisp"], ["neon_accent", "Accent Glow Rim"]].map(([k, lbl]) => `<option value="${k}" ${(s.ui_border_style || "default") === k ? "selected" : ""}>${lbl}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field"><label>Background Pattern</label>
+          <select name="ui_bg_pattern">
+            ${[["none", "Clean Solid"], ["subtle_grid", "Subtle Grid"], ["dots", "Dot Matrix"], ["radial_glow", "Top Accent Glow"], ["aurora_mesh", "Aurora Color Mesh"]].map(([k, lbl]) => `<option value="${k}" ${(s.ui_bg_pattern || "none") === k ? "selected" : ""}>${lbl}</option>`).join("")}
+          </select>
+        </div>
+
+        <div class="form-field full" style="border-bottom:1px solid var(--border-subtle);padding:6px 0 4px"><strong>4. v7.0 Smart Features &amp; Modules</strong></div>
+        <div class="form-field full" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px">
+          <label class="checkbox-row"><input type="checkbox" name="exp_smart_detectors_enabled" ${s.exp_smart_detectors_enabled === "true" ? "checked" : ""} /> 🛰️ Smart Detectors (bills, dupes, fees)</label>
+          <label class="checkbox-row"><input type="checkbox" name="exp_auto_categorize_on_sync" ${s.exp_auto_categorize_on_sync === "true" ? "checked" : ""} /> 🏷️ Auto-categorize on bank sync</label>
+          <label class="checkbox-row"><input type="checkbox" name="exp_quick_links_enabled" ${s.exp_quick_links_enabled === "true" ? "checked" : ""} /> 🔗 Quick-Pay / bank app links</label>
+          <label class="checkbox-row"><input type="checkbox" name="exp_auto_loan_payment_enabled" ${s.exp_auto_loan_payment_enabled === "true" ? "checked" : ""} /> 🏦 Auto-recognize loan payments</label>
+          <label class="checkbox-row"><input type="checkbox" name="feature_cycle_tracker_enabled" ${s.feature_cycle_tracker_enabled === "true" ? "checked" : ""} /> 🌸 Cycle &amp; Period Tracker (private)</label>
+          <label class="checkbox-row"><input type="checkbox" name="feature_mail_enabled" ${s.feature_mail_enabled !== "false" ? "checked" : ""} /> ✉ Local-cache Mail Client</label>
+        </div>
+
+        <div class="form-field full" style="border-bottom:1px solid var(--border-subtle);padding:6px 0 4px"><strong>5. Household, Sync &amp; Updates</strong></div>
+        <div class="form-field"><label>Household Mode</label>
           <select name="household_mode">
             <option value="off" ${curHh === "off" ? "selected" : ""}>Solo (Household Off)</option>
             <option value="local" ${curHh === "local" ? "selected" : ""}>Local Members (Same Account)</option>
@@ -6826,22 +6907,43 @@
             <option value="both" ${curHh === "both" ? "selected" : ""}>Both Local + Online Linked</option>
           </select>
         </div>
+        <div class="form-field"><label>10-Minute Update Checks</label>
+          <select name="auto_update_check_10m">
+            <option value="true" ${s.auto_update_check_10m !== "false" ? "selected" : ""}>Enabled (Recommended)</option>
+            <option value="false" ${s.auto_update_check_10m === "false" ? "selected" : ""}>Manual Only</option>
+          </select>
+        </div>
         <div class="modal-actions full">
           <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
-          <button type="submit" class="btn btn-primary">Apply Interface Setup</button>
+          <button type="submit" class="btn btn-primary">Apply Full Setup ✓</button>
         </div>
       </form>
     `);
     document.getElementById("desk-iface-wiz-form").onsubmit = async (ev) => {
       ev.preventDefault();
-      const f = formToObj(ev.target);
+      const formEl = ev.target;
+      const f = formToObj(formEl);
       const patch = {
         mode: f.mode || "basic",
+        default_start_view: f.default_start_view || "complete_overview",
+        sidebar_side: f.sidebar_side === "right" ? "right" : "left",
+        currency: f.currency || "USD",
+        week_start: f.week_start === "sunday" ? "sunday" : "monday",
         theme: f.theme || "dark",
         theme_mode: f.theme_mode === "light" ? "light" : "dark",
         layout_mode: f.layout_mode || "sidebar",
+        ui_card_style: f.ui_card_style || "solid",
+        ui_border_style: f.ui_border_style || "default",
+        ui_bg_pattern: f.ui_bg_pattern || "none",
+        exp_smart_detectors_enabled: formEl.exp_smart_detectors_enabled.checked ? "true" : "false",
+        exp_auto_categorize_on_sync: formEl.exp_auto_categorize_on_sync.checked ? "true" : "false",
+        exp_quick_links_enabled: formEl.exp_quick_links_enabled.checked ? "true" : "false",
+        exp_auto_loan_payment_enabled: formEl.exp_auto_loan_payment_enabled.checked ? "true" : "false",
+        feature_cycle_tracker_enabled: formEl.feature_cycle_tracker_enabled.checked ? "true" : "false",
+        feature_mail_enabled: formEl.feature_mail_enabled.checked ? "true" : "false",
         household_mode: f.household_mode || "local",
         feature_joint_enabled: f.household_mode === "off" ? "false" : "true",
+        auto_update_check_10m: f.auto_update_check_10m === "false" ? "false" : "true",
       };
       if (f.hub_preset === "private_local") patch.feature_sync_enabled = "false";
       if (f.hub_preset === "all") {
@@ -6864,7 +6966,7 @@
         } else {
           rerenderSettingsCached();
         }
-        toast(`Interface setup applied (${patch.mode} • ${getThemeDisplayName(patch.theme)} ${patch.theme_mode}) ✓`);
+        toast(`Full setup applied (${patch.mode} • ${getThemeDisplayName(patch.theme)} ${patch.theme_mode}) ✓`);
       } catch (err) { toast(err.message, true); }
     };
   }
@@ -10070,6 +10172,10 @@
         ui_shadow_style: document.getElementById("sel-shadow-style")?.value || "none",
         ui_card_opacity: opRng?.value || "100",
         ui_bg_image: document.getElementById("inp-bg-image")?.value || "",
+        ui_card_style: document.getElementById("sel-card-style")?.value || "solid",
+        ui_border_style: document.getElementById("sel-border-style")?.value || "default",
+        ui_font_family: document.getElementById("sel-font-family")?.value || "system",
+        ui_bg_pattern: document.getElementById("sel-bg-pattern")?.value || "none",
         ui_custom_css: document.getElementById("txt-custom-css")?.value || "",
       };
       await saveThemePrefs(payload);
@@ -10079,7 +10185,8 @@
     if (limReset) limReset.onclick = async () => {
       await saveThemePrefs({
         ui_content_max_w: "1420px", ui_sidebar_w: "244", ui_shadow_style: "none",
-        ui_card_opacity: "100", ui_bg_image: "", ui_custom_css: "",
+        ui_card_opacity: "100", ui_bg_image: "", ui_card_style: "solid",
+        ui_border_style: "default", ui_font_family: "system", ui_bg_pattern: "none", ui_custom_css: "",
       });
       toast("Limitless styles reset to defaults.");
       rerenderSettingsCached();

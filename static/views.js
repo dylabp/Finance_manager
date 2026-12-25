@@ -2462,6 +2462,55 @@ window.PulseViews = (function () {
               <input class="input" id="inp-bg-image" value="${esc(settings.ui_bg_image || "")}" placeholder="e.g. radial-gradient(circle at top, #132a1e, #000)" />
             </div>
           </div>
+          <div class="grid g-4 mb-12">
+            <div class="form-field">
+              <label>Card Surface Style</label>
+              <select id="sel-card-style">
+                ${[
+                  ["solid", "Solid (Default)"],
+                  ["elevated", "Elevated Shadow"],
+                  ["tinted", "Accent Tinted"],
+                  ["glass", "Frosted Glass"],
+                  ["outline", "Minimal Outline"],
+                ].map(([v, l]) => `<option value="${v}" ${(settings.ui_card_style || "solid") === v ? "selected" : ""}>${l}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Border Style</label>
+              <select id="sel-border-style">
+                ${[
+                  ["default", "Default"],
+                  ["subtle", "Subtle Hairline"],
+                  ["bold", "Bold Crisp (2px)"],
+                  ["neon_accent", "Accent Glow Rim"],
+                ].map(([v, l]) => `<option value="${v}" ${(settings.ui_border_style || "default") === v ? "selected" : ""}>${l}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Font Family</label>
+              <select id="sel-font-family">
+                ${[
+                  ["system", "System Sans (Default)"],
+                  ["inter", "Inter / Clean UI"],
+                  ["rounded", "Rounded Friendly"],
+                  ["serif", "Editorial Serif"],
+                  ["mono", "Developer Mono"],
+                ].map(([v, l]) => `<option value="${v}" ${(settings.ui_font_family || "system") === v ? "selected" : ""}>${l}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Background Pattern</label>
+              <select id="sel-bg-pattern">
+                ${[
+                  ["none", "Clean Solid (None)"],
+                  ["subtle_grid", "Subtle Grid"],
+                  ["dots", "Dot Matrix"],
+                  ["radial_glow", "Top Accent Glow"],
+                  ["aurora_mesh", "Aurora Color Mesh"],
+                ].map(([v, l]) => `<option value="${v}" ${(settings.ui_bg_pattern || "none") === v ? "selected" : ""}>${l}</option>`).join("")}
+              </select>
+            </div>
+          </div>
           <div class="form-field mb-12">
             <label>Custom CSS Override <span class="muted" style="font-size:11px">(applied live on every screen — cleared safely with Reset)</span></label>
             <textarea class="input" id="txt-custom-css" rows="4" style="font-family:var(--mono);font-size:12px" placeholder="/* Example: .card { border-width: 1px; } */">${esc(settings.ui_custom_css || "")}</textarea>
@@ -6568,12 +6617,12 @@ window.PulseViews = (function () {
               </div>
             </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
-              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🔗 Quick-Pay / Open Bank &amp; Bill Links <span class="badge badge-amber" style="font-size:9.5px">Experimental • Phase 1</span></div>
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🔗 Quick-Pay / Open Bank &amp; Bill Links <span class="badge badge-green" style="font-size:9.5px">v7.0 Release</span></div>
               <div class="muted" style="font-size:11.5px;margin-bottom:8px">Adds <strong>↗ Open / Pay</strong> and <strong>🔗</strong> buttons to Accounts &amp; Bills so you can jump straight to a web payment portal (<code>https://...</code>) or mobile/desktop bank app (<code>chase://</code>, <code>venmo://</code>, <code>capitalone://</code>, etc.).</div>
               <button type="button" class="btn ${settings.exp_quick_links_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-quick-links" data-next-val="${settings.exp_quick_links_enabled === "true" ? "false" : "true"}">${settings.exp_quick_links_enabled === "true" ? "🔗 Quick-Pay Links: ON" : "🔗 Quick-Pay Links: OFF"}</button>
             </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
-              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🛰️ Smart Detectors &amp; Automations <span class="badge badge-amber" style="font-size:9.5px">Experimental</span></div>
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🛰️ Smart Detectors &amp; Automations <span class="badge badge-green" style="font-size:9.5px">v7.0 Release</span></div>
               <div class="muted" style="font-size:11.5px;margin-bottom:8px">Scans synced &amp; imported transactions for recurring bills/subscriptions, possible duplicates, bank fees, price hikes, spending spikes, paycheck cadence, cashflow shortfalls, and uncategorized items — plus read-only watchers for credit utilization, budgets, goals, vehicles, medications, running shoes &amp; bank links. Nothing is ever deleted or overwritten silently.</div>
               <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
                 <button type="button" class="btn ${settings.exp_smart_detectors_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-smart-detectors" data-next-val="${settings.exp_smart_detectors_enabled === "true" ? "false" : "true"}">${settings.exp_smart_detectors_enabled === "true" ? "🛰️ Smart Detectors: ON" : "🛰️ Smart Detectors: OFF"}</button>
@@ -6604,7 +6653,7 @@ window.PulseViews = (function () {
               ${settings.feature_cycle_tracker_enabled === "true" ? `<div style="margin-top:8px"><button type="button" class="btn btn-primary btn-sm" data-goto-view="cycle_tracker">🌸 Open Cycle Tracker →</button></div>` : ""}
             </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
-              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🧪 Auto-Recognize Loan &amp; Debt Payments <span class="badge badge-amber" style="font-size:9.5px">Experimental • Off by Default</span></div>
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🏦 Auto-Recognize Loan &amp; Debt Payments <span class="badge badge-green" style="font-size:9.5px">v7.0 Release • Opt-In</span></div>
               <div class="muted" style="font-size:11.5px;margin-bottom:10px">When a synced bank deduction matches an active loan's <strong>Monthly Payment</strong> (e.g. <code>-$260.00</code> leaving checking when your Car Loan monthly payment is <code>$260.00</code>), automatically tag it as a <strong>Loan Payment</strong> linked to that loan (<code>to_account_id</code>) — without double-counting or altering synced loan balances. Skips ambiguous ties and manually locked/edited transactions.</div>
               <div style="display:flex;flex-wrap:wrap;gap:8px">
                 <button type="button" class="btn ${settings.exp_auto_loan_payment_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-auto-loan-pay" data-next-val="${settings.exp_auto_loan_payment_enabled === "true" ? "false" : "true"}">${settings.exp_auto_loan_payment_enabled === "true" ? "🧪 Auto Loan Payments: ON" : "🧪 Auto Loan Payments: OFF"}</button>
@@ -12228,6 +12277,34 @@ window.PulseViews = (function () {
       lightPreview: { previewBg: "#008080", previewSide: "#c0c0c0", previewCard: "#c0c0c0", previewText: "#000000", swatchBg: "#c0c0c0", accent: "#000080", danger: "#aa0000" },
     },
     {
+      id: "emerald_ledger", name: "Emerald Ledger", badge: "v7.0", defaultMode: "dark",
+      desc: "Deep forest-emerald finance aesthetic with crisp mint accents in both Dark & Light.",
+      previewBg: "#07120e", previewSide: "#091712", previewCard: "#0e1f18", previewText: "#ebf9f2",
+      swatchBg: "#07120e", accent: "#10b981", danger: "#f87171",
+      lightPreview: { previewBg: "#f1f8f5", previewSide: "#e7f5ee", previewCard: "#ffffff", previewText: "#0c261c", swatchBg: "#f1f8f5", accent: "#047857", danger: "#dc2626" },
+    },
+    {
+      id: "tokyo_storm", name: "Tokyo Storm", badge: "v7.0", defaultMode: "dark",
+      desc: "Indigo-slate twilight tones with luminous cyan highlights and calm Daylight counterpart.",
+      previewBg: "#161822", previewSide: "#13151e", previewCard: "#1e2230", previewText: "#dce3ff",
+      swatchBg: "#161822", accent: "#7dcfff", danger: "#f7768e",
+      lightPreview: { previewBg: "#eef1fa", previewSide: "#e6eaf7", previewCard: "#ffffff", previewText: "#1c2238", swatchBg: "#eef1fa", accent: "#2563eb", danger: "#dc2626" },
+    },
+    {
+      id: "sunset_amber", name: "Sunset Amber", badge: "v7.0", defaultMode: "dark",
+      desc: "Warm espresso-charcoal paired with golden amber highlights and soft parchment Light mode.",
+      previewBg: "#140f0c", previewSide: "#17100c", previewCard: "#201712", previewText: "#fff3e8",
+      swatchBg: "#140f0c", accent: "#f59e0b", danger: "#f87171",
+      lightPreview: { previewBg: "#fbf5ef", previewSide: "#f6ede3", previewCard: "#ffffff", previewText: "#2a180c", swatchBg: "#fbf5ef", accent: "#d97706", danger: "#dc2626" },
+    },
+    {
+      id: "mono_pro", name: "Monochrome Pro", badge: "v7.0", defaultMode: "dark",
+      desc: "Ultra-clean distraction-free black, white & graphite — maximum number readability.",
+      previewBg: "#080808", previewSide: "#0c0c0c", previewCard: "#121212", previewText: "#fafafa",
+      swatchBg: "#080808", accent: "#f4f4f5", danger: "#ef4444",
+      lightPreview: { previewBg: "#f7f7f7", previewSide: "#f0f0f0", previewCard: "#ffffff", previewText: "#0a0a0a", swatchBg: "#f7f7f7", accent: "#18181b", danger: "#dc2626" },
+    },
+    {
       id: "custom", name: "Custom Palette", badge: "Builder", defaultMode: "dark",
       desc: "Your personalized hex colors from the Advanced Theme Builder below.",
       previewBg: "linear-gradient(135deg,#0b0f14,#1a222d)", previewSide: "rgba(255,255,255,0.08)", previewCard: "var(--surface)", previewText: "var(--text)",
@@ -12291,8 +12368,13 @@ window.PulseViews = (function () {
     { view: "overview", label: "Money", icon: "◈", grad: "linear-gradient(135deg,#22c55e,#15803d)" },
     { view: "transactions", label: "Spending", icon: "⇄", grad: "linear-gradient(135deg,#3b82f6,#1d4ed8)" },
     { view: "subscriptions", label: "Bills", icon: "↻", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)", sec: "subscriptions" },
+    { view: "smart_detectors", label: "Smart Detectors", icon: "🛰️", grad: "linear-gradient(135deg,#f59e0b,#b45309)" },
     { view: "accounts", label: "Accounts", icon: "▤", grad: "linear-gradient(135deg,#06b6d4,#0e7490)" },
     { view: "goals", label: "Goals", icon: "◎", grad: "linear-gradient(135deg,#ec4899,#be185d)", sec: "goals" },
+    { view: "credit", label: "Credit", icon: "★", grad: "linear-gradient(135deg,#38bdf8,#0369a1)", sec: "credit" },
+    { view: "investments", label: "Investments", icon: "↗", grad: "linear-gradient(135deg,#10b981,#047857)", sec: "investments" },
+    { view: "k401", label: "401(k)", icon: "🏛", grad: "linear-gradient(135deg,#6366f1,#3730a3)", sec: "k401" },
+    { view: "wrapped", label: "Year Wrapped", icon: "✨", grad: "linear-gradient(135deg,#ec4899,#8b5cf6)" },
     { view: "spark", label: "Spark", icon: "⚡", grad: "linear-gradient(135deg,#f59e0b,#d97706)", sec: "spark" },
     { view: "paystubs", label: "Work Pay", icon: "◫", grad: "linear-gradient(135deg,#14b8a6,#0f766e)", sec: "paystubs" },
     { view: "tax_center", label: "Taxes", icon: "§", grad: "linear-gradient(135deg,#64748b,#334155)", sec: "taxes" },
@@ -12305,20 +12387,23 @@ window.PulseViews = (function () {
     { view: "disc_golf", label: "Disc Golf", icon: "🥏", grad: "linear-gradient(135deg,#84cc16,#4d7c0f)", sec: "disc_golf" },
     { view: "wellness", label: "Health", icon: "♥", grad: "linear-gradient(135deg,#f43f5e,#be123c)", sec: "wellness" },
     { view: "medications", label: "Meds", icon: "💊", grad: "linear-gradient(135deg,#0a84ff,#5e5ce6)", sec: "medications" },
+    { view: "cycle_tracker", label: "Cycle Tracker", icon: "🌸", grad: "linear-gradient(135deg,#f472b6,#db2777)" },
     { view: "running", label: "Running", icon: "🏃", grad: "linear-gradient(135deg,#fc4c02,#c23b00)", sec: "running" },
+    { view: "household", label: "Household", icon: "👥", grad: "linear-gradient(135deg,#0ea5e9,#0284c7)" },
+    { view: "my_data", label: "My Data", icon: "💽", grad: "linear-gradient(135deg,#64748b,#334155)" },
+    { view: "dev_plans", label: "Roadmap", icon: "📋", grad: "linear-gradient(135deg,#8b5cf6,#4c1d95)" },
     { view: "settings", label: "Themes", icon: "🎨", grad: "linear-gradient(135deg,#a855f7,#7e22ce)", settingsTab: "themes" },
     { view: "settings", label: "Settings", icon: "⚙", grad: "linear-gradient(135deg,#6b7280,#374151)", settingsTab: "general" },
     { view: "help", label: "Help", icon: "❓", grad: "linear-gradient(135deg,#0ea5e9,#0369a1)" },
   ];
 
   const SIMPLE_DIVISIONS = [
-    { label: "Daily Hub & Tasks", views: ["complete_overview", "my_day", "daily_checkin", "calendar", "planner", "reminders", "routines", "shopping", "email"] },
-    { label: "Finance & Wealth", views: ["overview", "transactions", "subscriptions", "accounts", "goals"] },
-    { label: "Disc Golf & Running", views: ["disc_golf", "running"] },
-    { label: "Health & Wellness", views: ["wellness", "medications"] },
-    { label: "Work & School", views: ["spark", "paystubs", "tax_center", "school", "assignments"] },
-    { label: "Life, Cars & Vault", views: ["vehicles", "notes", "safe_vault", "passwords"] },
-    { label: "Settings & Full Archive", views: ["settings", "everything", "help"] },
+    { label: "Daily Hub & Inbox", views: ["complete_overview", "my_day", "daily_checkin", "email", "calendar", "planner", "reminders", "routines", "shopping", "wrapped"] },
+    { label: "Finance & Wealth", views: ["overview", "transactions", "accounts", "subscriptions", "smart_detectors", "goals", "credit", "investments", "k401"] },
+    { label: "Work, Gig & School", views: ["spark", "paystubs", "tax_center", "school", "assignments"] },
+    { label: "Health & Sports", views: ["wellness", "medications", "cycle_tracker", "running", "disc_golf"] },
+    { label: "Life, Cars & Security", views: ["vehicles", "notes", "safe_vault", "passwords"] },
+    { label: "System, Data & Help", views: ["household", "my_data", "settings", "dev_plans", "everything", "help"] },
   ];
 
   function renderSimpleLauncher(state, disabledSet) {

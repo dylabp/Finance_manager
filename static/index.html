@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LifeLedger v6.27.0</title>
+  <title>LifeLedger v7.0.0</title>
   <meta name="theme-color" content="#0d1115" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=6.27.0" />
+  <link rel="stylesheet" href="/styles.css?v=7.0.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -23,53 +23,57 @@
           </svg>
         </div>
         <div>
-          <div class="brand-name">LifeLedger <span class="badge badge-green" style="font-size:9.5px;padding:1px 6px;vertical-align:middle">v6.27.0</span></div>
+          <div class="brand-name">LifeLedger <span class="badge badge-green" style="font-size:9.5px;padding:1px 6px;vertical-align:middle">v7.0.0</span></div>
           <div class="brand-sub">Personal Life Hub</div>
         </div>
       </div>
 
       <nav class="nav-list" id="nav-list">
         <div class="nav-section" data-nav-group="daily">Today &amp; Inbox</div>
-        <button class="nav-item" data-view="my_day" data-section-key="my_day">
+        <button class="nav-item active" data-view="complete_overview" title="Life Hub Overview">
+          <span class="nav-icon">✦</span>
+          <span>Life Hub Overview</span>
+        </button>
+        <button class="nav-item" data-view="my_day" data-section-key="my_day" title="My Day">
           <span class="nav-icon">☀</span>
           <span>My Day</span>
         </button>
-        <button class="nav-item" data-view="email" data-section-key="email">
+        <button class="nav-item" data-view="email" data-section-key="email" title="Mail">
           <span class="nav-icon">✉</span>
           <span>Mail</span>
           <span id="sidebar-mail-badge" class="badge badge-blue hidden" style="margin-left:auto;font-size:9.5px;padding:1px 6px">0</span>
         </button>
-        <button class="nav-item" data-view="daily_checkin" data-section-key="daily_checkin">
+        <button class="nav-item" data-view="daily_checkin" data-section-key="daily_checkin" title="Daily Check-In">
           <span class="nav-icon">✓</span>
           <span>Daily Check-In</span>
         </button>
-        <button class="nav-item" data-view="calendar" data-section-key="calendar">
+        <button class="nav-item" data-view="calendar" data-section-key="calendar" title="Calendar">
           <span class="nav-icon">📅</span>
           <span>Calendar</span>
         </button>
-        <button class="nav-item" data-view="reminders" data-section-key="reminders">
+        <button class="nav-item" data-view="reminders" data-section-key="reminders" title="Reminders">
           <span class="nav-icon">☑</span>
           <span>Reminders</span>
         </button>
-        <button class="nav-item" data-view="planner" data-section-key="planner">
+        <button class="nav-item" data-view="planner" data-section-key="planner" title="Planner">
           <span class="nav-icon">🗓</span>
           <span>Planner</span>
         </button>
-        <button class="nav-item" data-view="notes" data-section-key="notes">
+        <button class="nav-item" data-view="notes" data-section-key="notes" title="Notes">
           <span class="nav-icon">✎</span>
           <span>Notes</span>
         </button>
-        <button class="nav-item" data-view="routines" data-section-key="routines">
+        <button class="nav-item" data-view="routines" data-section-key="routines" title="Routines">
           <span class="nav-icon">🔁</span>
           <span>Routines</span>
         </button>
-        <button class="nav-item" data-view="shopping" data-section-key="shopping">
+        <button class="nav-item" data-view="shopping" data-section-key="shopping" title="Shopping List">
           <span class="nav-icon">🛒</span>
           <span>Shopping List</span>
         </button>
-        <button class="nav-item active" data-view="complete_overview">
-          <span class="nav-icon">✦</span>
-          <span>Life Hub Overview</span>
+        <button class="nav-item hidden" data-view="wrapped" id="nav-wrapped-btn" title="Year Wrapped">
+          <span class="nav-icon">✨</span>
+          <span id="nav-wrapped-label">Year Wrapped</span>
         </button>
 
         <div class="nav-zone-label nav-zone-finance">Money &amp; Wealth</div>
@@ -86,9 +90,13 @@
           <span class="nav-icon">▤</span>
           <span>Accounts &amp; Debts</span>
         </button>
-        <button class="nav-item" data-view="subscriptions" data-section-key="subscriptions">
+        <button class="nav-item" data-view="subscriptions" data-section-key="subscriptions" title="Subscriptions & Bills">
           <span class="nav-icon">↻</span>
           <span>Subscriptions &amp; Bills</span>
+        </button>
+        <button class="nav-item hidden" data-view="smart_detectors" id="nav-smart-detectors-btn" title="Smart Detectors & Automations">
+          <span class="nav-icon">🛰️</span>
+          <span>Smart Detectors</span>
         </button>
         <button class="nav-item" data-view="goals" data-section-key="goals">
           <span class="nav-icon">◎</span>
@@ -139,9 +147,13 @@
         <div class="nav-zone-divider"></div>
         <div class="nav-zone-label nav-zone-life">Health, Life &amp; School</div>
         <div class="nav-section" data-nav-group="hobbies">Health &amp; Fitness</div>
-        <button class="nav-item" data-view="wellness" data-subtab="metrics" data-section-key="wellness" id="nav-wellness-vitals">
+        <button class="nav-item" data-view="wellness" data-subtab="metrics" data-section-key="wellness" id="nav-wellness-vitals" title="Health & Wellness">
           <span class="nav-icon">♥</span>
           <span>Health &amp; Wellness</span>
+        </button>
+        <button class="nav-item hidden" data-view="cycle_tracker" id="nav-cycle-tracker-btn" title="Cycle & Period Tracker">
+          <span class="nav-icon">🌸</span>
+          <span>Cycle Tracker</span>
         </button>
         <div id="nav-fitness-combined" data-section-key="wellness">
           <button class="nav-tree-toggle" data-tree-toggle="fitness">
@@ -190,22 +202,6 @@
         <button class="nav-item" data-view="anger" id="nav-anger-btn" style="display:none">
           <span class="nav-icon">🧘</span>
           <span>Anger Management</span>
-        </button>
-        <button class="nav-item hidden" data-view="wrapped" id="nav-wrapped-btn">
-          <span class="nav-icon">✨</span>
-          <span id="nav-wrapped-label">Year Wrapped</span>
-        </button>
-        <button class="nav-item hidden" data-view="dev_plans" id="nav-dev-plans-btn">
-          <span class="nav-icon">📋</span>
-          <span>Plans &amp; Roadmap</span>
-        </button>
-        <button class="nav-item hidden" data-view="smart_detectors" id="nav-smart-detectors-btn">
-          <span class="nav-icon">🛰️</span>
-          <span>Smart Detectors</span>
-        </button>
-        <button class="nav-item hidden" data-view="cycle_tracker" id="nav-cycle-tracker-btn">
-          <span class="nav-icon">🌸</span>
-          <span>Cycle Tracker</span>
         </button>
         <button class="nav-item" data-view="hunter" id="nav-hunter-btn" style="display:none">
           <span class="nav-icon">🕵️</span>
@@ -261,11 +257,15 @@
           <span class="nav-icon">⚙</span>
           <span>Settings &amp; Rules</span>
         </button>
-        <button class="nav-item" data-view="help">
+        <button class="nav-item" data-view="help" title="Help & Guide">
           <span class="nav-icon">?</span>
           <span>Help &amp; Guide</span>
         </button>
-        <button class="nav-item" data-view="changelog">
+        <button class="nav-item hidden" data-view="dev_plans" id="nav-dev-plans-btn" title="Plans & Roadmap">
+          <span class="nav-icon">📋</span>
+          <span>Plans &amp; Roadmap</span>
+        </button>
+        <button class="nav-item" data-view="changelog" title="Changelog">
           <span class="nav-icon">≡</span>
           <span>Changelog</span>
         </button>
@@ -286,7 +286,7 @@
           <span>● Sample data active</span>
           <button class="link-btn danger" id="btn-clear-demo">Start fresh</button>
         </div>
-        <div class="privacy-note">LifeLedger <strong>v6.27.0</strong> • Schema v28 • Local-first SQLite</div>
+        <div class="privacy-note">LifeLedger <strong>v7.0.0</strong> • Schema v28 • Local-first SQLite</div>
       </div>
     </aside>
 
@@ -365,21 +365,21 @@
   <!-- Toasts -->
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="/device_key_store.js?v=6.27.0"></script>
-  <script src="/vault_crypto.js?v=6.27.0"></script>
-  <script src="/sync_crypto.js?v=6.27.0"></script>
-  <script src="/mail_crypto.js?v=6.27.0"></script>
-  <script src="/feature_wizards.js?v=6.27.0"></script>
-  <script src="/about_catalog.js?v=6.27.0"></script>
-  <script src="/med_catalog.js?v=6.27.0"></script>
-  <script src="/charts.js?v=6.27.0"></script>
-  <script src="/views.js?v=6.27.0"></script>
-  <script src="/server_admin.js?v=6.27.0"></script>
-  <script src="/cycle_tracker.js?v=6.27.0"></script>
-  <script src="/wrapped.js?v=6.27.0"></script>
-  <script src="/dev_plans.js?v=6.27.0"></script>
-  <script src="/smart_detectors.js?v=6.27.0"></script>
-  <script src="/app.js?v=6.27.0"></script>
+  <script src="/device_key_store.js?v=7.0.0"></script>
+  <script src="/vault_crypto.js?v=7.0.0"></script>
+  <script src="/sync_crypto.js?v=7.0.0"></script>
+  <script src="/mail_crypto.js?v=7.0.0"></script>
+  <script src="/feature_wizards.js?v=7.0.0"></script>
+  <script src="/about_catalog.js?v=7.0.0"></script>
+  <script src="/med_catalog.js?v=7.0.0"></script>
+  <script src="/charts.js?v=7.0.0"></script>
+  <script src="/views.js?v=7.0.0"></script>
+  <script src="/server_admin.js?v=7.0.0"></script>
+  <script src="/cycle_tracker.js?v=7.0.0"></script>
+  <script src="/wrapped.js?v=7.0.0"></script>
+  <script src="/dev_plans.js?v=7.0.0"></script>
+  <script src="/smart_detectors.js?v=7.0.0"></script>
+  <script src="/app.js?v=7.0.0"></script>
   <script>
     const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent)
       || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
