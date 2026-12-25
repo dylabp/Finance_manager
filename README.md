@@ -56,8 +56,9 @@ The **Portable ZIP** (`lifeledger-portable.zip`) is the easiest and most reliabl
 | **Health & Hobbies** | Medications (Apple Health-style daily / twice-daily / PRN / one-time + refills), Wellness & Vitals, **Workouts & Running** (Combined / Separate / Workouts Only / Running Only, offline GPX/TCX/Garmin, splits, PBs, shoes), **Disc Golf** (courses, bag, UDisc import, scorecards, **Mobile Live Round Mode** w/ multi-player virtual scorecard + optional Dev GPS distance/pin mapper) |
 | **Household & Shared** | Top-level **👥 Household** sidebar tab (auto-hidden when disabled) + Mobile hub with 4 modes: **Solo (Off)**, **Local Members** (add/edit/remove profiles, named item dropdowns across all modules, offline), **Online Linked** (separate logins on the same sync server), or **Both** |
 | **My Data & Storage** | Dedicated page on **Desktop & Mobile for ALL users (including non-admins)**: exact storage locations (SQLite / `data/` / IndexedDB / Cache Storage / `localStorage` / Sync Server), backup counts & export history, category stacked bar, searchable per-table breakdown, safe draft/cache cleanup & DB compact |
-| **Online Account & Security** | Dedicated **Settings → Online Account** tab, **Safe & Vault** + **Passwords** (optional **4+ char PINs w/ fair offline brute-force warning** or link directly to your **Online Account key** to auto-unlock), **Protected Data** (prevents sync/import overwrites of manual edits), **Mode-Aware Lockdown Ledger**, **Two-Mode E2EE Sync**, 32-char Recovery Key, TOTP / Email OTP 2FA, 8 backup codes, Email Reset & Wipe/Reset Vault |
-| **Desktop & Mobile Mail** | Multi-account IMAP/SMTP read & send, opt-in local mail cache (**OFF by default**, never synced to cloud), opt-in **Auto-load remote images** toggle + per-message Load Images button; Mobile Mail is toggleable under Developer Mode & uses the server's stateless TLS-only relay |
+| **Privacy & Security** | Dedicated **Privacy** section (**Privacy Center**) consolidating profile visibility, locked-screen push pings, remote email images, local mail cache, bug telemetry, AI sensitive-data guardrails & Audit Log status, **Safe & Vault** + **Passwords**, **Protected Data**, **Mode-Aware Lockdown Ledger**, **Two-Mode E2EE Sync**, 32-char Recovery Key, TOTP/Email OTP 2FA, and toggleable metadata-only **Server Audit Log (ON by default)** |
+| **Desktop Extras** | **3-Mode Autostart** (`Off / Background / Full App`), **Widgets Tab** with **4 KDE Plasma 6 widgets** (incl. Bottom Bar Strip for second monitor) + **Windows Rainmeter skins**, toggleable **Global Search Bar / `Ctrl+K`**, **Dynamic Theme-Synced Icons** (12 presets + custom upload), **Opt-In Theme Sync**, **Personal Bug Reporter** (off by default), and Dev-only **Local AI Integration (Ollama/API)** |
+| **Desktop & Mobile Mail** | Full main-feature multi-account IMAP/SMTP read & send, opt-in local mail cache (**OFF by default**, never synced to cloud), opt-in **Auto-load remote images** toggle + per-message Load Images button; Mobile Mail uses the server's stateless TLS-only relay |
 | **Mobile PWA (`/m/`)** | Overhauled intuitive **Settings** with always-visible **⚙ Advanced & More Settings** hub, **🧭 Redo Interface Setup** wizard, **1–8 customizable bottom bar tabs**, Desktop-parity categorized **More** hub, **Notification Center Inbox** (focus levels, snooze, digest, haptics, `.ics` iPhone Alarms), **Universal Form Draft Auto-Save** (24h), **10-min auto-update checks**, and **Admin Server Updater** |
 | **Imports & Integrations** | **Automatic Bank Sync (Plaid Free Trial — $0/mo)**, Bank CSV/OFX/QFX/JSON, **Stride / Gig CSV**, **401(k) CSV/JSON**, **UDisc CSV**, **GPX / TCX**, **iCal `.ics` feeds**, optional **Garmin**, Credit Alert text/CSV parser |
 
@@ -126,7 +127,7 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 - **Can I use a 4-digit PIN for my Safe & Password Vault?** Yes (`4+` chars) — or link the Vault directly to your **Online Account key** so it auto-unlocks when signed in. You will see a clear brute-force warning before accepting a short PIN.
 - **Auto-unlock vs. separate master passphrase?** In **Mode A (Single-Password)**, signing in derives `auth_hash` + RAM-only `vault_key` client-side and auto-unlocks your E2EE vault and account-linked **Lockdown Ledger**. In **Mode B (Two-Password)**, you still unlock E2EE & Lockdown Ledger with your separate Master Passphrase (unless you opt in to saving a non-extractable device key handle).
 - **What if I forget my password/passphrase?** Use your **32-character Recovery Key** (legacy 16–24 word phrases still work). Email password resets restore server login only and cannot decrypt your vault without your Recovery Key. If you lost both, choose **Wipe & Reset Vault** to archive old blobs and start fresh.
-- **Can I use LifeLedger just on my iPhone?** Yes! Deploy **[LifeLedger Sync Server v4.10.0](https://github.com/dylabp/Life_Ledger_Server)** and open `/m/` in Safari → **Share → Add to Home Screen**. Export **iPhone Alarms (`.ics`)** for reliable Lock Screen & Apple Watch reminders. *(Note: Apple does not allow PWAs to register as native iOS AutoFill password providers — that requires a native Swift/Xcode app + paid Apple Developer account. Also, UDisc and the three credit bureaus do not offer free personal live APIs, so Disc Golf GPS uses offline on-device pin capture and Credit Monitoring uses an alert-text/CSV helper.)*
+- **Can I use LifeLedger just on my iPhone?** Yes! Deploy **[LifeLedger Sync Server v5.7.16](https://github.com/dylabp/Life_Ledger_Server)** and open `/m/` in Safari → **Share → Add to Home Screen**. Export **iPhone Alarms (`.ics`)** for reliable Lock Screen & Apple Watch reminders. *(Note: Apple does not allow PWAs to register as native iOS AutoFill password providers — that requires a native Swift/Xcode app + paid Apple Developer account. Also, UDisc and the three credit bureaus do not offer free personal live APIs, so Disc Golf GPS uses offline on-device pin capture and Credit Monitoring uses an alert-text/CSV helper.)*
 
 ---
 
@@ -147,7 +148,16 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v6.10.0` (Current)** — Overhauled **Mobile Settings** with always-visible **⚙ Advanced & More Settings** hub, plus non-destructive **🧭 Redo Interface Setup** wizard on **Desktop & Mobile** (`Life_Ledger_Server v4.10.0`).
+- **`v7.10.8` (Current)** — Toggleable metadata-only **Server Audit Log (ON by default)** across Desktop, Mobile & Privacy Center (`Life_Ledger_Server v5.7.16`).
+- **`v7.10.7`** — Dedicated **Privacy** section & consolidated **Privacy Center** across Desktop & Mobile (`Life_Ledger_Server v5.7.15`).
+- **`v7.10.6`** — **Dynamic Theme-Synced App Icons**, 12-icon library, custom upload, Mobile PWA icons & opt-in **Theme Sync** (`Life_Ledger_Server v5.7.14`).
+- **`v7.10.4`–`v7.10.5`** — Built-in **Personal Bug Reporter** (disabled by default; optional corner FAB, telemetry levels, Basic/Advanced, admin push alert) (`Life_Ledger_Server v5.7.12`–`v5.7.13`).
+- **`v7.10.3`** — Fixed **Mobile & Closed-App Push Notifications** across all enabled categories + 5-point live diagnostics (`Life_Ledger_Server v5.7.11`).
+- **`v7.10.2`** — Toggleable **Global Search Bar & `Ctrl+K` Palette** across 22 SQLite tables (`Life_Ledger_Server v5.7.10`).
+- **`v7.10.0`–`v7.10.1`** — **3-Mode Autostart** (`Off / Background / Full App`), **Settings → Widgets** tab, **4 KDE Plasma 6 widgets** (incl. Bottom Bar Strip) & **Windows Rainmeter skins** (`Life_Ledger_Server v5.7.8`–`v5.7.9`).
+- **`v7.9.4`–`v7.9.10`** — Opt-in **Server Members & Compare**, **Syllabus Importer & Semester Wizard**, Disc Golf & Running **Social tabs**, **Mobile Mail** promoted to main feature, **OFX/BHFCU parser overhaul** & import batch delete, Dev-only Hunter/Anger cleanup.
+- **`v7.7.0`–`v7.9.0`** — Finance-grade **Analyst Mode** across all 20 tabs, **Diet Tracker**, **Daily Check-In meds fix**, and opt-in Desktop **AI Integration**.
+- **`v6.10.0`** — Overhauled **Mobile Settings** with always-visible **⚙ Advanced & More Settings** hub & **🧭 Redo Interface Setup** wizard (`Life_Ledger_Server v4.10.0`).
 - **`v6.9.1`** — Hotfix for Mobile PWA `applyTheme()` Temporal Dead Zone startup hang (`Life_Ledger_Server v4.9.1`).
 - **`v6.9.0`** — Reworked **Household & Shared** hub (top-level sidebar tab, `Solo / Local / Online / Both`, member edit/delete, named item dropdowns), fixed broken Online Account → Household link, plain-English split-bill wording, and Desktop `data-polarity` CSS fix (`Life_Ledger_Server v4.9.0`).
 - **`v6.8.0`** — **My Data & Storage** page for ALL users (Desktop + Mobile), Windows silent launcher (`LifeLedger.vbs` / `pythonw`), multi-size `icon.ico`, `AppUserModelID` taskbar pinning, and Windows Git auto-install (`winget`) + guide (`Life_Ledger_Server v4.8.0`).
@@ -182,17 +192,18 @@ Open the **Changelog** tab inside the app for the complete history.
 +--------------------------------------------------------------------+
 |  Python Backend (Stdlib ThreadingHTTPServer)                       |
 |  - backend/server.py  (/api/* endpoints, zero pip deps)            |
-|  - backend/db.py      (SQLite WAL, 73 tables, Schema v27)          |
+|  - backend/db.py      (SQLite WAL, 90 core tables, Schema v28)     |
 |  - Modular services:  analytics, gig_platforms, plaid_sync,        |
 |    teller_sync (legacy), transfer_matcher, importer, stride_import,|
 |    k401_import, udisc, gps, ical, garmin, prices, email_client,    |
 |    joint, locks, lockdown, sync_local, shopping, subscriptions,    |
-|    auto_backup, autostart, notifier, storage, git_updater, updater |
+|    auto_backup, autostart, notifier, storage, git_updater, updater,|
+|    search, bug_reports, app_icons, kde_widget, smart_detectors     |
 +-------------------------------+------------------------------------+
                                 | Optional HTTPS Relay (ciphertext only)
                                 v
 +--------------------------------------------------------------------+
-|  Companion Repo: Life_Ledger_Server (v4.17.0)                      |
+|  Companion Repo: Life_Ledger_Server (v5.7.16)                      |
 |  - Opaque AES-256-GCM blobs, wrapped DEKs, metadata-only Admin     |
 |  - Stateless optional Plaid (per-user/shared), Mail & legacy relays|
 +--------------------------------------------------------------------+
@@ -203,7 +214,7 @@ Open the **Changelog** tab inside the app for the complete history.
 - `app.py` — Entry point (`--no-browser`, port binding, Windows `CREATE_NO_WINDOW`, auto-backup, Plaid/legacy bank sync & notification schedulers).
 - `run.bat`, `LifeLedger.vbs`, `run.sh`, `Create Shortcut (Windows).bat`, `install-shortcut.sh` — Cross-platform silent launchers & taskbar shortcut creators (`System.AppUserModel.ID = "com.lifeledger.app"`).
 - `backend/` — Pure Python stdlib modules (zero pip dependencies):
-  - `db.py` — `APP_VERSION = "6.18.0"`, `74` SQLite tables (WAL mode, Schema `v28` with `medication_plans`, `accounts.balance_locked` & `transactions.manual_override`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, etc.), safe additive migrations.
+  - `db.py` — `APP_VERSION = "7.10.8"`, `90` core SQLite tables + `4` lazy opt-in AI tables (WAL mode, Schema `v28` with `medication_plans`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
   - `server.py` — HTTP routing, JSON API, static serving, strict input validation.
   - `joint.py` — Household members (`add_member`, `update_member`, `delete_member`), `list_records_for_table`, ownership/split scopes, and `compute_joint_summary` (with enriched `record_label`).
   - `git_updater.py` & `updater.py` — Smart Windows Git path discovery, `install_git_cli()` (`winget`), multi-branch switching/rollback, Direct Cloud ZIP & drop-in ZIP updates.

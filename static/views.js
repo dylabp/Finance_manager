@@ -7577,8 +7577,8 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "6.17.0",
-                  serverVersion: "4.17.0",
+                  appVersion: diag.app_version || "7.10.8",
+                  serverVersion: "5.7.16",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
                   search: (state && state.aboutSearch) || "",

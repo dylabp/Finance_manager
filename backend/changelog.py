@@ -2,6 +2,174 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.8",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.8 — Toggleable Server Audit Log (ON by Default)",
+        "highlights": [
+            "Added live Record / Pause toggle and Clear button for the metadata-only Server Audit Log across Desktop Server Admin, Sync & Cloud Admin controls, and Mobile Server Admin (ON by default).",
+            "Surfaced Audit Log recording status and direct jump link inside the new Privacy Center on both Desktop & Mobile.",
+            "Paired with Life_Ledger_Server v5.7.16 (adds `audit_log_enabled` setting, `POST /sync/v1/admin/audit/toggle`, and `POST /sync/v1/admin/audit/clear`).",
+        ],
+    },
+    {
+        "version": "7.10.7",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.7 — Dedicated Privacy Section & Privacy Center",
+        "highlights": [
+            "Promoted Privacy to its own dedicated top-level section in both Desktop Settings (`Privacy` group) and Mobile Settings (`More → Settings → Privacy`).",
+            "Consolidated visibility, tracking, cache, telemetry, masking, AI sensitive-data access, and unencrypted locked-screen push controls into one unified **Privacy Center** without changing underlying keys.",
+            "Indexed Privacy Center in Settings Search and Global Search (`Ctrl+K`), with cross-links from Notifications & Mail settings. Paired with Life_Ledger_Server v5.7.15.",
+        ],
+    },
+    {
+        "version": "7.10.6",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.6 — Dynamic Theme-Synced App Icons, Icon Library & Theme Sync",
+        "highlights": [
+            "Added dynamic desktop/taskbar icon system (`backend/app_icons.py`) with theme-matched coloring, 12 curated vector presets, custom image upload, Linux hicolor updates, and live Electron icon watcher.",
+            "Added Mobile PWA icon preset picker, custom upload, and iOS/Android Home Screen instructions in Appearance settings.",
+            "Added opt-in **Theme Sync** (`theme_sync_enabled`, OFF by default) to sync theme & light/dark mode between Desktop & Mobile. Paired with Life_Ledger_Server v5.7.14.",
+        ],
+    },
+    {
+        "version": "7.10.5",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.5 — Bug Reporter Disabled by Default & Admin Push Alert",
+        "highlights": [
+            "Disabled Personal Bug Reporter and floating corner circle button by default across Desktop, Mobile, and Server (returning `403` when disabled).",
+            "Added automatic admin push alert on new bug report submissions on paired Sync Server (`v5.7.13`).",
+        ],
+    },
+    {
+        "version": "7.10.4",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.4 — Built-In Personal Bug Reporter (Desktop + Mobile)",
+        "highlights": [
+            "Added personal Bug Reporter (`backend/bug_reports.py`, `static/bug_reporter.js`) with Basic (title only) and Advanced forms, 4 telemetry levels (`none`/`minimal`/`standard`/`detailed`), and optional corner FAB.",
+            "Reports sync strictly to your own paired LifeLedger Sync Server (`v5.7.12`).",
+        ],
+    },
+    {
+        "version": "7.10.3",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.3 — Mobile & Closed-App Push Notification Fixes",
+        "highlights": [
+            "Expanded Mobile push schedules to cover all enabled categories (meds, check-in, bills, reminders, school, shifts, gig, routines, workouts, shopping).",
+            "Fixed foreground medication reminders reading `getMedSlots(m)`, enabled reminders/shifts at default Focus Level 3, auto-synced schedules on boot/pull/toggle, added 45s foreground notification polling, fixed test push subscription, and added 5-point live diagnostic checklist.",
+            "Paired with Life_Ledger_Server v5.7.11 (5-min grace window, tab deep-link routing, retry on transient errors).",
+        ],
+    },
+    {
+        "version": "7.10.2",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.2 — Toggleable Global Search Bar & Ctrl+K Palette",
+        "highlights": [
+            "Added `backend/search.py` (`GET /api/search?q=...` across 22 SQLite tables) and `static/global_search.js` (sidebar input, topbar pill for non-sidebar layouts, and `Ctrl+K` palette) with toggle `ui_show_global_search`.",
+        ],
+    },
+    {
+        "version": "7.10.1",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.1 — Widgets Settings Tab, 4 KDE Plasma 6 Widgets & Rainmeter Skins",
+        "highlights": [
+            "Moved desktop widget controls into dedicated **Settings → 🧩 Widgets** tab.",
+            "Added 3 new KDE Plasma 6 widgets (`com.lifeledger.strip` Bottom Bar Strip for second-monitor taskbars, `com.lifeledger.bills`, `com.lifeledger.tasks`) alongside the main widget.",
+            "Added Windows **Rainmeter** skin suite (`rainmeter-widget/`, `install-rainmeter-widget.bat`, ZIP download endpoint).",
+        ],
+    },
+    {
+        "version": "7.10.0",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.0 — 3-Mode Autostart & KDE Plasma 6 Widget",
+        "highlights": [
+            "Added 3-mode Autostart (`Off | Background Only | Full App Window`) in `backend/autostart.py` for Linux, Windows (`pythonw`), and macOS with duplicate-entry prevention.",
+            "Added initial KDE Plasma 6 dashboard widget (`com.lifeledger.widget`) & `backend/kde_widget.py` summary endpoint.",
+        ],
+    },
+    {
+        "version": "7.9.10",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Release v7.9.10 — Mobile Dev-Only Gating Cleanup",
+        "highlights": [
+            "Removed Hunter Tracker from the standard Mobile menu (Dev Settings only) and gated Anger Management cleanly on `isDevAngerEnabled()`.",
+        ],
+    },
+    {
+        "version": "7.9.9",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Release v7.9.9 — OFX/BHFCU CSV Merchant Parser Overhaul & Import Batch Delete",
+        "highlights": [
+            "Overhauled OFX/BHFCU CSV merchant cleaning (`backend/importer.py`), Smart Detectors normalization & duplicate suppression, retroactive `clean_existing_merchants()` cleaner, and `DELETE /api/import/logs/<id>` batch deletion with optional balance revert.",
+        ],
+    },
+    {
+        "version": "7.9.8",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Release v7.9.8 — Mobile Mail Promoted to Main Feature",
+        "highlights": [
+            "Promoted Mobile Mail out of Beta/Developer Mode into a full main feature across Mobile navigation and Settings.",
+        ],
+    },
+    {
+        "version": "7.9.7",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Release v7.9.7 — Experimental Toggles Graduated to Normal Settings",
+        "highlights": [
+            "Graduated working Smart Detectors, Auto-Recognize Loan Payments, Cycle Tracker, and Diet Tracker toggles from Dev Mode into normal Settings menus with full search indexing.",
+        ],
+    },
+    {
+        "version": "7.9.6",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Release v7.9.6 — Disc Golf & Running Social Tabs + Mini Markers/Gear",
+        "highlights": [
+            "Added opt-in Social comparison tabs to both Disc Golf and Running, plus Mini Markers & bag gear support.",
+        ],
+    },
+    {
+        "version": "7.9.5",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Release v7.9.5 — Full Syllabus Importer & Semester Prep Setup Wizard",
+        "highlights": [
+            "Added PDF/ICS/CSV/TXT Syllabus Importer and stylized Semester Prep Setup Wizard with customizable start-of-semester alerts.",
+        ],
+    },
+    {
+        "version": "7.9.4",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Release v7.9.4 — Opt-In Server Members & Compare",
+        "highlights": [
+            "Added opt-in server-gated Member Profiles & Compare with privacy settings and player links; removed outdated Rollback Caution banner.",
+        ],
+    },
+    {
+        "version": "7.9.1–7.9.3",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Releases v7.9.1–v7.9.3 — Late-Dose Clarity, Saved Suggestions & Updater Polish",
+        "highlights": [
+            "v7.9.3: Graduated Cycle, Diet, Auto Loan & Smart Detectors to normal Settings and polished Updater with Simple/Advanced mode.",
+            "v7.9.2: Remember & suggest saved brands, plastics, categories, and fields across modules (toggleable in Settings).",
+            "v7.9.1: Clarified late medication dose prompt wording (removed ambiguous Yes/No labels).",
+        ],
+    },
+    {
         "version": "7.9.0",
         "date": "2026-12-24",
         "channel": "release",
