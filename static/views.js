@@ -2127,12 +2127,18 @@ window.PulseViews = (function () {
         ],
       },
       {
+        label: "Privacy",
+        items: [
+          ["privacy", "🕵️", "Privacy Center"],
+          ["protected", "🔒", "Protected Data"],
+          ["lockdown", "🛡️", "Lockdown Ledger"],
+        ],
+      },
+      {
         label: "Security & Data",
         items: [
           ["vault", "🔐", "Safe & Vault"],
           ["joint", "👥", "Household & Shared"],
-          ["protected", "🔒", "Protected Data"],
-          ["lockdown", "🛡️", "Lockdown Ledger"],
           ["online_account", "👤", "Online Account"],
           ["sync", "🔄", "Sync & Cloud (E2EE)"],
           ["storage", "💽", "My Data & Storage"],
@@ -2208,6 +2214,7 @@ window.PulseViews = (function () {
       imports: ["csv", "ofx", "qfx", "json", "401k import", "bank statement", "chase", "apple card", "amex", "fidelity", "vanguard", "schwab", "udisc csv", "stride csv", "garmin csv", "duplicate", "column mapping"],
       vault: ["password manager", "passwords", "safe", "vault", "passphrase", "encryption", "aes-256", "auto lock", "clipboard", "secrets", "credentials", "totp", "2fa", "notes"],
       joint: ["local users", "household", "joint account", "members", "partner", "spouse", "family", "assign person", "split", "linked accounts", "same server", "shared"],
+      privacy: ["privacy", "private", "visibility", "public", "profile", "community", "social", "telemetry", "tracking", "pixels", "remote images", "local cache", "unencrypted", "broadcast", "locked screen", "lock screen", "ai access", "sensitive", "mask", "hide balances", "footer privacy", "zero knowledge", "e2ee", "data controls"],
       protected: ["immutable", "locked data", "freeze", "prevent overwrite", "import protection", "shift lock", "read-only records", "protect dates"],
       lockdown: ["lockdown ledger", "hide finances", "privacy lock", "mask", "passphrase", "pin", "scopes", "panic lock", "blur balances", "auto unlock", "single password", "account key"],
       online_account: ["online account", "login", "sign in", "username", "password", "register", "request account", "email", "2fa", "totp", "authenticator", "email otp", "backup codes", "mode a", "mode b", "single password", "two password", "auto login", "recovery key", "forgot password", "email reset", "delete account", "devices", "sessions"],
@@ -3138,6 +3145,7 @@ window.PulseViews = (function () {
                     <option value="true" ${settings.push_locked_broadcast_titles === "true" ? "selected" : ""}>Include reminder titles (leaves encryption!)</option>
                   </select>
                   <button type="button" class="btn btn-ghost btn-sm" id="btn-desk-push-sched-sync">↻ Sync to Server</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="privacy">🕵️ Privacy Center →</button>
                 </div>
               </div>
               <div class="form-field full" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px">
@@ -6008,6 +6016,7 @@ window.PulseViews = (function () {
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-ms-clear-local-mail">🗑 Clear Local Mail DB</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-ms-lock-all">🔒 Lock All Accounts</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-ms-export-mail">⬇ Export Mail Offline (.mbox / .zip)</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="privacy">🕵️ Privacy Center →</button>
               </div>
               <button type="submit" class="btn btn-primary">💾 Save Mail Settings</button>
             </div>
@@ -7342,6 +7351,147 @@ window.PulseViews = (function () {
                 </div>
               </div>
             `;
+          })()
+          : tab === "privacy"
+          ? (() => {
+            const comm = state.lastData.community || null;
+            const myProf = (comm && comm.my_profile) || {};
+            const bcastOn = settings.push_locked_broadcast_enabled === "true";
+            const bcastTitles = settings.push_locked_broadcast_titles === "true";
+            const mailAutoImgs = settings.email_default_block_images === "false";
+            const mailLocal = settings.mail_local_store === "true";
+            const brEn = settings.bug_reporter_enabled === "true";
+            const brTel = settings.bug_reporter_telemetry || "minimal";
+            const footerPriv = settings.ui_show_footer_privacy !== "false";
+            const aiSens = settings.dev_ai_allow_sensitive_access === "true";
+            const devOn = settings.feature_dev_mode_enabled !== "false";
+            const commBadge = !comm
+              ? `<span class="badge badge-neutral">Not Loaded</span>`
+              : comm.error
+              ? `<span class="badge badge-neutral">Offline / Sign In</span>`
+              : !comm.enabled
+              ? `<span class="badge badge-neutral">Off on Server</span>`
+              : myProf.is_public
+              ? `<span class="badge badge-amber">Public Profile</span>`
+              : `<span class="badge badge-green">Private</span>`;
+            return `
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">🕵️ Privacy Center <span class="badge badge-green">Zero-Knowledge &amp; Local-First</span></div>
+              <div class="card-subtitle">Every visibility, tracking, telemetry, cache, and unencrypted-ping control in one place. All changes save immediately and reuse the exact same settings across the app.</div>
+            </div>
+          </div>
+          <div class="grid g-4" style="gap:8px;font-size:12px">
+            <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Member Profile</div><div style="margin-top:4px">${commBadge}</div></div>
+            <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Locked-Screen Push</div><div style="margin-top:4px"><span class="badge ${bcastOn ? (bcastTitles ? "badge-red" : "badge-amber") : "badge-green"}">${bcastOn ? (bcastTitles ? "Titles Unencrypted" : "Generic Pings") : "Off (Private)"}</span></div></div>
+            <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Bug Telemetry</div><div style="margin-top:4px"><span class="badge ${!brEn || brTel === "none" ? "badge-green" : "badge-neutral"}">${!brEn ? "Reporter Off" : esc(brTel)}</span></div></div>
+            <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Mail Disk Cache</div><div style="margin-top:4px"><span class="badge ${mailLocal ? "badge-amber" : "badge-green"}">${mailLocal ? "On Disk (Plain)" : "RAM Only"}</span></div></div>
+          </div>
+        </div>
+
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">👥 Community &amp; Member Profile Visibility</div>
+              <div class="card-subtitle">You stay <strong>100% private by default</strong>. Only optional Disc Golf, Running &amp; Workout summaries are ever shared if you opt in. Financial, vault, note, mail, medication &amp; cycle data are never shared.</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-priv-open-community">Manage Profile Privacy →</button>
+          </div>
+        </div>
+
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">🌙 Lock-Screen &amp; Closed-App Push Broadcast</div>
+              <div class="card-subtitle">Controls whether scheduled reminders leave encryption so your Sync Server can wake a locked/closed iPhone PWA.</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="notifications">Full Notification Settings →</button>
+          </div>
+          <label class="checkbox-row mb-8" style="font-weight:700"><input type="checkbox" id="chk-priv-bcast-en" ${bcastOn ? "checked" : ""} /> Allow Sync Server to broadcast scheduled reminders when phone is locked/closed</label>
+          <div class="muted mb-8" style="font-size:11.5px;line-height:1.45;color:var(--amber)">
+            <strong>⚠ Unencrypted Ping Warning:</strong> Only clock times, days, and short labels leave E2EE — never balances, transactions, notes, or keys.
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <select id="sel-priv-bcast-titles" style="max-width:340px">
+              <option value="false" ${!bcastTitles ? "selected" : ""}>Generic labels only (Recommended)</option>
+              <option value="true" ${bcastTitles ? "selected" : ""}>Include reminder titles (leaves encryption!)</option>
+            </select>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-priv-push-sync">↻ Sync Schedule to Server</button>
+          </div>
+        </div>
+
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">✉ Email Tracking &amp; Local Storage</div>
+              <div class="card-subtitle">Prevent sender read-tracking pixels and decide whether emails are cached on disk.</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="mail">Full Mail Settings →</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;font-size:12.5px">
+            <label class="checkbox-row"><input type="checkbox" id="chk-priv-mail-imgs" ${mailAutoImgs ? "checked" : ""} /> <span>Auto-load remote images in emails <span class="muted">(off = blocks tracking pixels)</span></span></label>
+            <label class="checkbox-row"><input type="checkbox" id="chk-priv-mail-cache" ${mailLocal ? "checked" : ""} /> <span>Locally store synced emails in SQLite <span class="muted">(off = RAM only; unencrypted on disk if on)</span></span></label>
+          </div>
+          <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-priv-clear-mail">🗑 Clear Local Mail DB</button>
+          </div>
+        </div>
+
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">🐛 Bug Reporter &amp; Telemetry</div>
+              <div class="card-subtitle">Personal issue log synced only to your own Sync Server. Disabled by default.</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="bug_reporter">Open Bug Reporter Tab →</button>
+          </div>
+          <div class="grid g-2" style="gap:12px;align-items:center">
+            <label class="checkbox-row"><input type="checkbox" id="chk-priv-br-en" ${brEn ? "checked" : ""} /> Enable Personal Bug Reporter</label>
+            <div class="form-field">
+              <label>Telemetry Sent With Reports</label>
+              <select id="sel-priv-br-tel">
+                <option value="none" ${brTel === "none" ? "selected" : ""}>None — zero diagnostics</option>
+                <option value="minimal" ${brTel === "minimal" ? "selected" : ""}>Minimal — version, source, view</option>
+                <option value="standard" ${brTel === "standard" ? "selected" : ""}>Standard — + screen, OS, theme/layout</option>
+                <option value="detailed" ${brTel === "detailed" ? "selected" : ""}>Detailed — + recent JS errors</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">🖥 Screen, UI &amp; AI Data Privacy</div>
+              <div class="card-subtitle">On-screen indicators and local AI sensitive-data guardrails.</div>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;font-size:12.5px">
+            <label class="checkbox-row"><input type="checkbox" id="chk-priv-footer" ${footerPriv ? "checked" : ""} /> Show local-only SQLite privacy note in footer</label>
+            <div class="list-row" style="padding:8px 0;border-top:1px solid var(--border-subtle)">
+              <span><strong>Local AI Sensitive-Data Access</strong> <span class="muted">(vault, passwords, mail, cycle)</span></span>
+              <span style="display:flex;gap:8px;align-items:center">
+                <span class="badge ${aiSens ? "badge-red" : "badge-green"}">${aiSens ? "OVERRIDDEN ON" : "BLOCKED"}</span>
+                ${devOn ? `<button type="button" class="btn btn-ghost btn-sm" data-settings-tab="developer">Developer Mode →</button>` : ""}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">🔐 Related Security &amp; Data Controls</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="lockdown">🛡️ Lockdown Ledger</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="protected">🔒 Protected Data</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="vault">🔐 Safe &amp; Vault</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="joint">👥 Household &amp; Shared</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="sync">🔄 Sync &amp; Cloud (E2EE)</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="storage">💽 My Data &amp; Storage</button>
+          </div>
+        </div>`;
           })()
           : tab === "bug_reporter"
           ? (() => {

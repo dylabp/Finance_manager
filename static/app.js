@@ -10370,6 +10370,74 @@
         toast("Bug Reporter setting saved.");
       } catch (err) { toast(err.message, true); }
     };
+    const savePrivPref = async (patch, msg = "Privacy setting saved.") => {
+      try {
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        if (typeof applyThemeAndLayout === "function") applyThemeAndLayout(state.meta.settings);
+        if (window.LifeLedgerBugReporter) window.LifeLedgerBugReporter.applyFab();
+        toast(msg);
+        rerenderSettingsCached();
+      } catch (err) { toast(err.message, true); }
+    };
+    const privCommBtn = document.getElementById("btn-priv-open-community");
+    if (privCommBtn) privCommBtn.onclick = () => openCommunityModal();
+    const privBcastEn = document.getElementById("chk-priv-bcast-en");
+    if (privBcastEn) privBcastEn.onchange = () => savePrivPref({ push_locked_broadcast_enabled: privBcastEn.checked ? "true" : "false" }, privBcastEn.checked ? "Locked-screen broadcast enabled (remember to sync schedule)." : "Locked-screen broadcast disabled.");
+    const privBcastTitles = document.getElementById("sel-priv-bcast-titles");
+    if (privBcastTitles) privBcastTitles.onchange = () => savePrivPref({ push_locked_broadcast_titles: privBcastTitles.value });
+    const privPushSync = document.getElementById("btn-priv-push-sync");
+    if (privPushSync) {
+      privPushSync.onclick = async () => {
+        privPushSync.disabled = true;
+        try {
+          const cfg = await api("/api/sync/config").catch(() => ({}));
+          if (!cfg || !cfg.has_token || !cfg.server_url) { toast("Connect & sign in to your Sync Server first.", true); return; }
+          const s = state.meta.settings || {};
+          if (s.push_locked_broadcast_enabled !== "true") {
+            await syncRelay("DELETE", "/sync/v1/push/schedules");
+            toast("Cleared unencrypted push schedule from server ✓");
+            return;
+          }
+          const incTitles = s.push_locked_broadcast_titles === "true";
+          const tzOff = new Date().getTimezoneOffset();
+          const schedules = [];
+          const add = (label, body, category, hhmm, days) => {
+            const t = String(hhmm || "").trim().slice(0, 5);
+            if (t.length === 5 && t[2] === ":") schedules.push({ label, body, category, hhmm: t, days, tz_offset_min: tzOff, enabled: true });
+          };
+          if (s.notif_checkin !== "false") add(incTitles ? "Daily Check-In Reminder" : "LifeLedger Check-In", incTitles ? "Review meds, bills, shifts & daily check-in." : "Open LifeLedger for your scheduled check-in.", "checkin", s.checkin_reminder_time || "20:00", [0, 1, 2, 3, 4, 5, 6]);
+          if (s.notif_gig !== "false") add(incTitles ? "Gig / Spark Earnings Log" : "Earnings Log Reminder", incTitles ? "Record weekly gig miles & earnings." : "Time to log your gig/job earnings.", "gig", s.gig_reminder_time || "19:00", [0]);
+          await syncRelay("PUT", "/sync/v1/push/schedules", { schedules });
+          toast(`Synced ${schedules.length} reminder ping(s) to server ✓`);
+        } catch (err) { toast(err.message, true); } finally { privPushSync.disabled = false; }
+      };
+    }
+    const privMailImgs = document.getElementById("chk-priv-mail-imgs");
+    if (privMailImgs) {
+      privMailImgs.onchange = async () => {
+        const block = !privMailImgs.checked;
+        if (state.email) state.email.allowRemoteImages = !block;
+        await savePrivPref({ email_default_block_images: block ? "true" : "false" }, block ? "Remote mail images blocked." : "Remote mail images allowed.");
+      };
+    }
+    const privMailCache = document.getElementById("chk-priv-mail-cache");
+    if (privMailCache) privMailCache.onchange = () => savePrivPref({ mail_local_store: privMailCache.checked ? "true" : "false" }, privMailCache.checked ? "Local SQLite mail cache enabled." : "Local SQLite mail cache disabled (RAM only).");
+    const privClearMail = document.getElementById("btn-priv-clear-mail");
+    if (privClearMail) {
+      privClearMail.onclick = async () => {
+        try {
+          const r = await api("/api/email/cache/clear", { method: "POST", body: "{}" });
+          toast(`Cleared local mail cache (${(r && r.deleted) || 0} row(s)) ✓`);
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const privBrEn = document.getElementById("chk-priv-br-en");
+    if (privBrEn) privBrEn.onchange = () => savePrivPref({ bug_reporter_enabled: privBrEn.checked ? "true" : "false" });
+    const privBrTel = document.getElementById("sel-priv-br-tel");
+    if (privBrTel) privBrTel.onchange = () => savePrivPref({ bug_reporter_telemetry: privBrTel.value });
+    const privFooter = document.getElementById("chk-priv-footer");
+    if (privFooter) privFooter.onchange = () => savePrivPref({ ui_show_footer_privacy: privFooter.checked ? "true" : "false" });
     const brEnChk = document.getElementById("chk-br-enabled");
     if (brEnChk) brEnChk.onchange = async () => { await saveBrPref({ bug_reporter_enabled: brEnChk.checked ? "true" : "false" }); rerenderSettingsCached(); };
     const brOpenBtn = document.getElementById("btn-open-bug-reporter");
@@ -18549,7 +18617,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.6";
+      s.src = "/ai_assistant.js?v=7.10.7";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
