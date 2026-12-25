@@ -1,0 +1,2125 @@
+"""Experimental Desktop-Only AI Integration for LifeLedger (zero external deps).
+
+CRITICAL ISOLATION INVARIANT:
+- This module is ONLY imported when the user explicitly opts in via
+  `dev_ai_integration_enabled == "true"` in Settings -> Developer Mode.
+- Local API keys live strictly in DATA_DIR/ai_local.json (chmod 0600 on POSIX),
+  NEVER in SQLite, backups, sync payloads, or AI prompt context.
+- Sensitive user domains (Passwords, Legacy Vault, File Cabinet, Mail Cache,
+  Cycle/Intimacy logs, Anger logs) are BLOCKED by default unless the user
+  enables the separate Developer override (`dev_ai_allow_sensitive_access`).
+- Auth secrets, crypto keys, Plaid/Teller/Mail tokens, and AI API keys are
+  ALWAYS hard-blocked even when the sensitive override is enabled.
+- Every database mutation proposed by the AI enters `ai_pending_actions` for
+  explicit user review (unless a Dev auto-commit exception override is active),
+  and triggers a full pre-AI JSON backup before committing.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import datetime as dt
+import json
+import os
+import platform
+import re
+import shutil
+import sqlite3
+import stat
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from .auto_backup import list_backups, read_backup_payload, run_auto_backup
+from .db import (
+    DATA_DIR,
+    get_settings,
+    is_liability_type,
+    restore_full_backup,
+    snapshot_account_balance,
+    update_settings,
+)
+from .locks import RecordLockedError, assert_unlocked
+
+# ---------------------------------------------------------------------------
+# Constants & Local-Only Secret Store (DATA_DIR/ai_local.json, 0600)
+# ---------------------------------------------------------------------------
+
+_KEYS_LOCK = threading.Lock()
+_JOB_LOCK = threading.Lock()
+_OLLAMA_MODEL_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,95}$")
+_ACTION_BLOCK_RE = re.compile(
+    r"```(?:lifeledger_actions|ll_actions)\s*\n(.*?)```",
+    re.DOTALL | re.IGNORECASE,
+)
+
+SUPPORTED_PROVIDERS = ("ollama", "openai_compat", "anthropic", "gemini")
+
+AUTO_COMMIT_MODES = {
+    "review_all": "Review All (Recommended Default)",
+    "auto_low_risk": "Dev Override: Auto-Commit Low-Risk Additions",
+    "auto_all_non_sensitive": "Dev Override: Auto-Commit All Non-Sensitive Writes",
+}
+
+_INSTALL_JOB: dict[str, Any] = {
+    "running": False,
+    "status": "idle",
+    "command": "",
+    "output": "",
+    "error": "",
+    "started_at": "",
+    "finished_at": "",
+}
+
+_PULL_JOB: dict[str, Any] = {
+    "running": False,
+    "status": "idle",
+    "model": "",
+    "progress_pct": 0.0,
+    "completed_bytes": 0,
+    "total_bytes": 0,
+    "message": "",
+    "error": "",
+    "started_at": "",
+    "finished_at": "",
+}
+
+AI_CONFIG_SETTING_KEYS = (
+    "ai_disclaimer_accepted",
+    "ai_sensitive_disclaimer_accepted",
+    "ai_context_domains_json",
+    "ai_context_budget_chars",
+    "ai_active_provider",
+    "ai_ollama_url",
+    "ai_ollama_model",
+    "ai_openai_base_url",
+    "ai_openai_model",
+    "ai_anthropic_model",
+    "ai_gemini_model",
+    "dev_ai_allow_sensitive_access",
+    "dev_ai_auto_commit_mode",
+)
+
+# Settings keys that the AI itself is allowed to propose changing via update_setting.
+SAFE_AI_MUTABLE_SETTINGS = {
+    "currency",
+    "date_format",
+    "ui_mode",
+    "theme",
+    "my_day_remind_spark",
+    "my_day_spark_schedule",
+    "auto_update_check_10m",
+    "auto_backup_enabled",
+    "auto_backup_interval_hours",
+    "auto_backup_keep_count",
+}
+
+# Settings key substrings ALWAYS redacted from context sent to any LLM.
+_SECRET_SETTING_SUBSTRINGS = (
+    "key",
+    "token",
+    "secret",
+    "pass",
+    "pin",
+    "auth",
+    "github",
+    "smtp",
+    "imap",
+    "vapid",
+    "plaid",
+    "teller",
+    "lockdown",
+    "hash",
+    "salt",
+    "verify_",
+    "openai",
+    "anthropic",
+    "gemini",
+)
+
+# Data tables ALWAYS excluded even under sensitive dev override.
+HARD_BLOCKED_TABLES = [
+    "ai_local.json (AI API keys)",
+    "sync_local.json (Sync Bearer token)",
+    "plaid_enrollments / plaid_accounts (Bank access tokens)",
+    "teller_enrollments / teller_accounts (Bank certs & tokens)",
+    "email_accounts (IMAP/SMTP credentials)",
+    "vault_config (Master vault salt/verifier)",
+    "vault_files (Encrypted binary blobs)",
+    "file_cabinet_blobs (Raw file contents)",
+    "file_cabinet_security (Double-encryption salt/verifier)",
+    "record_locks (Lock hashes/PINs)",
+    "settings secrets (API keys, tokens, passwords)",
+]
+
+
+def _keys_path() -> Path:
+    return DATA_DIR / "ai_local.json"
+
+
+def _default_keys() -> dict[str, str]:
+    return {
+        "openai_api_key": "",
+        "anthropic_api_key": "",
+        "gemini_api_key": "",
+        "ollama_api_key": "",
+    }
+
+
+def _read_raw_keys() -> dict[str, str]:
+    p = _keys_path()
+    out = _default_keys()
+    if not p.is_file():
+        return out
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            for k in out:
+                if isinstance(raw.get(k), str):
+                    out[k] = raw[k].strip()
+    except Exception:
+        pass
+    return out
+
+
+def _write_raw_keys(data: dict[str, str]) -> None:
+    p = _keys_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    try:
+        os.chmod(tmp, stat.S_IRUSR | stat.S_IWUSR)
+    except OSError:
+        pass
+    tmp.replace(p)
+    try:
+        os.chmod(p, stat.S_IRUSR | stat.S_IWUSR)
+    except OSError:
+        pass
+
+
+def _mask_secret(val: str) -> str:
+    s = (val or "").strip()
+    if not s:
+        return ""
+    if len(s) <= 8:
+        return "*" * len(s)
+    return f"{s[:4]}…{s[-4:]}"
+
+
+def get_ai_keys_masked() -> dict[str, Any]:
+    with _KEYS_LOCK:
+        raw = _read_raw_keys()
+    return {
+        k: {"configured": bool(v), "preview": _mask_secret(v)}
+        for k, v in raw.items()
+    }
+
+
+def update_ai_keys(updates: dict[str, Any]) -> dict[str, Any]:
+    with _KEYS_LOCK:
+        cur = _read_raw_keys()
+        for k in list(cur.keys()):
+            if updates.get(f"clear_{k}"):
+                cur[k] = ""
+                continue
+            if k in updates and updates[k] is not None:
+                val = str(updates[k]).strip()
+                # Ignore empty strings unless clear_* was set, and ignore masked echoes
+                if val and "…" not in val:
+                    cur[k] = val
+        _write_raw_keys(cur)
+    return get_ai_keys_masked()
+
+
+def _get_raw_key(key_name: str) -> str:
+    with _KEYS_LOCK:
+        return _read_raw_keys().get(key_name, "")
+
+
+# ---------------------------------------------------------------------------
+# Lazy Local-Only SQLite Tables (created ONLY after user opts in)
+# ---------------------------------------------------------------------------
+
+
+def ensure_ai_tables(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS ai_conversations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL DEFAULT 'New Chat',
+            provider TEXT NOT NULL DEFAULT 'ollama',
+            model TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )"""
+    )
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS ai_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            conversation_id INTEGER NOT NULL,
+            role TEXT NOT NULL,
+            content TEXT NOT NULL,
+            provider TEXT DEFAULT '',
+            model TEXT DEFAULT '',
+            context_manifest_json TEXT DEFAULT '{}',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (conversation_id) REFERENCES ai_conversations(id) ON DELETE CASCADE
+        )"""
+    )
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS ai_pending_actions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            conversation_id INTEGER,
+            message_id INTEGER,
+            action_type TEXT NOT NULL,
+            domain_key TEXT NOT NULL DEFAULT '',
+            target_table TEXT NOT NULL DEFAULT '',
+            target_id INTEGER,
+            summary TEXT NOT NULL DEFAULT '',
+            reason TEXT NOT NULL DEFAULT '',
+            risk_level TEXT NOT NULL DEFAULT 'medium',
+            is_sensitive INTEGER NOT NULL DEFAULT 0,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            before_json TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'pending',
+            reject_reason TEXT DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            resolved_at TEXT DEFAULT '',
+            FOREIGN KEY (conversation_id) REFERENCES ai_conversations(id) ON DELETE SET NULL
+        )"""
+    )
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS ai_action_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            pending_action_id INTEGER,
+            action_type TEXT NOT NULL,
+            target_table TEXT NOT NULL DEFAULT '',
+            target_id INTEGER,
+            created_record_id INTEGER,
+            summary TEXT NOT NULL DEFAULT '',
+            risk_level TEXT NOT NULL DEFAULT 'medium',
+            committed_by TEXT NOT NULL DEFAULT 'user_approved',
+            backup_filename TEXT NOT NULL DEFAULT '',
+            before_json TEXT NOT NULL DEFAULT '',
+            after_json TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'committed',
+            error_msg TEXT DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )"""
+    )
+    conn.commit()
+
+
+# ---------------------------------------------------------------------------
+# Lightweight Hardware Detection + Interactive LLM Calculator
+# ---------------------------------------------------------------------------
+
+LLM_CATALOG: list[dict[str, Any]] = [
+    {
+        "tag": "qwen2.5:1.5b",
+        "name": "Qwen 2.5 1.5B",
+        "params_b": 1.5,
+        "download_gb": 1.0,
+        "ram_req_gb": 3.0,
+        "vram_req_gb": 2.0,
+        "best_for": ["fast", "balanced"],
+        "notes": "Ultra-lightweight; great for quick summaries on older laptops.",
+    },
+    {
+        "tag": "llama3.2:1b",
+        "name": "Llama 3.2 1B",
+        "params_b": 1.0,
+        "download_gb": 1.3,
+        "ram_req_gb": 3.0,
+        "vram_req_gb": 2.0,
+        "best_for": ["fast"],
+        "notes": "Very fast CPU fallback; weaker on complex multi-step actions.",
+    },
+    {
+        "tag": "qwen2.5:3b",
+        "name": "Qwen 2.5 3B",
+        "params_b": 3.0,
+        "download_gb": 1.9,
+        "ram_req_gb": 5.0,
+        "vram_req_gb": 3.5,
+        "best_for": ["fast", "balanced", "actions"],
+        "notes": "Best tiny model for structured JSON actions on 8 GB machines.",
+    },
+    {
+        "tag": "llama3.2:3b",
+        "name": "Llama 3.2 3B",
+        "params_b": 3.0,
+        "download_gb": 2.0,
+        "ram_req_gb": 5.5,
+        "vram_req_gb": 3.5,
+        "best_for": ["fast", "balanced"],
+        "notes": "Snappy general chat on modest RAM or entry-level GPUs.",
+    },
+    {
+        "tag": "gemma3:4b",
+        "name": "Gemma 3 4B",
+        "params_b": 4.0,
+        "download_gb": 3.3,
+        "ram_req_gb": 7.0,
+        "vram_req_gb": 5.0,
+        "best_for": ["balanced"],
+        "notes": "Strong everyday quality with compact footprint.",
+    },
+    {
+        "tag": "qwen2.5:7b",
+        "name": "Qwen 2.5 7B",
+        "params_b": 7.0,
+        "download_gb": 4.7,
+        "ram_req_gb": 10.0,
+        "vram_req_gb": 6.5,
+        "best_for": ["balanced", "analysis", "actions"],
+        "notes": "Top pick for LifeLedger analysis & reliable JSON action drafts.",
+    },
+    {
+        "tag": "llama3.1:8b",
+        "name": "Llama 3.1 8B",
+        "params_b": 8.0,
+        "download_gb": 4.9,
+        "ram_req_gb": 10.5,
+        "vram_req_gb": 7.0,
+        "best_for": ["balanced", "analysis"],
+        "notes": "Well-rounded assistant for 8 GB+ VRAM or 16 GB RAM PCs.",
+    },
+    {
+        "tag": "mistral:7b",
+        "name": "Mistral 7B",
+        "params_b": 7.0,
+        "download_gb": 4.1,
+        "ram_req_gb": 9.5,
+        "vram_req_gb": 6.0,
+        "best_for": ["balanced", "fast"],
+        "notes": "Classic fast 7B model with low download size.",
+    },
+    {
+        "tag": "qwen2.5:14b",
+        "name": "Qwen 2.5 14B",
+        "params_b": 14.0,
+        "download_gb": 9.0,
+        "ram_req_gb": 18.0,
+        "vram_req_gb": 11.5,
+        "best_for": ["analysis", "actions"],
+        "notes": "High accuracy financial/planning reasoning (12 GB+ VRAM or 24–32 GB RAM).",
+    },
+    {
+        "tag": "deepseek-r1:14b",
+        "name": "DeepSeek-R1 14B",
+        "params_b": 14.0,
+        "download_gb": 9.0,
+        "ram_req_gb": 18.5,
+        "vram_req_gb": 12.0,
+        "best_for": ["analysis"],
+        "notes": "Strong step-by-step reasoning; slower output due to thinking.",
+    },
+    {
+        "tag": "gemma2:27b",
+        "name": "Gemma 2 27B",
+        "params_b": 27.0,
+        "download_gb": 16.0,
+        "ram_req_gb": 28.0,
+        "vram_req_gb": 20.0,
+        "best_for": ["analysis", "actions"],
+        "notes": "Near-cloud local quality on 24 GB GPUs or 32–48 GB unified RAM.",
+    },
+    {
+        "tag": "qwen2.5:32b",
+        "name": "Qwen 2.5 32B",
+        "params_b": 32.0,
+        "download_gb": 19.8,
+        "ram_req_gb": 34.0,
+        "vram_req_gb": 23.0,
+        "best_for": ["analysis", "actions"],
+        "notes": "Powerhouse local model for 24 GB VRAM / 48–64 GB RAM rigs.",
+    },
+    {
+        "tag": "llama3.3:70b",
+        "name": "Llama 3.3 70B",
+        "params_b": 70.0,
+        "download_gb": 42.0,
+        "ram_req_gb": 64.0,
+        "vram_req_gb": 48.0,
+        "best_for": ["analysis", "actions"],
+        "notes": "Workstation-class local model (dual 24 GB GPUs or 96 GB+ unified).",
+    },
+]
+
+
+def _run_quick(cmd: list[str], timeout: float = 3.0) -> str:
+    try:
+        res = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        return (res.stdout or "").strip() if res.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
+def _detect_ram_gb() -> tuple[float | None, float | None]:
+    sys_name = platform.system().lower()
+    if sys_name == "linux":
+        try:
+            mem_total = None
+            mem_avail = None
+            for line in Path("/proc/meminfo").read_text(encoding="utf-8", errors="ignore").splitlines():
+                if line.startswith("MemTotal:"):
+                    mem_total = int(line.split()[1]) / (1024 * 1024)
+                elif line.startswith("MemAvailable:"):
+                    mem_avail = int(line.split()[1]) / (1024 * 1024)
+            return (
+                round(mem_total, 1) if mem_total else None,
+                round(mem_avail, 1) if mem_avail else None,
+            )
+        except Exception:
+            return (None, None)
+    if sys_name == "windows":
+        try:
+            class MEMORYSTATUSEX(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            stat_mem = MEMORYSTATUSEX()
+            stat_mem.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat_mem)):
+                gb = 1024.0 ** 3
+                return (round(stat_mem.ullTotalPhys / gb, 1), round(stat_mem.ullAvailPhys / gb, 1))
+        except Exception:
+            return (None, None)
+    if sys_name == "darwin":
+        out = _run_quick(["sysctl", "-n", "hw.memsize"])
+        if out.isdigit():
+            return (round(int(out) / (1024.0 ** 3), 1), None)
+    return (None, None)
+
+
+def _detect_cpu_name() -> str:
+    sys_name = platform.system().lower()
+    if sys_name == "linux":
+        try:
+            for line in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore").splitlines():
+                if line.lower().startswith("model name"):
+                    return line.split(":", 1)[1].strip()[:80]
+        except Exception:
+            pass
+    elif sys_name == "darwin":
+        out = _run_quick(["sysctl", "-n", "machdep.cpu.brand_string"])
+        if out:
+            return out[:80]
+    return (platform.processor() or platform.machine() or "Unknown CPU")[:80]
+
+
+def _detect_gpus() -> tuple[list[dict[str, Any]], bool]:
+    gpus: list[dict[str, Any]] = []
+    sys_name = platform.system().lower()
+    is_apple_silicon = sys_name == "darwin" and platform.machine().lower() in ("arm64", "aarch64")
+
+    if shutil.which("nvidia-smi"):
+        out = _run_quick(
+            ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+            timeout=3.0,
+        )
+        for line in out.splitlines():
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) >= 2:
+                try:
+                    vram_gb = round(float(parts[1]) / 1024.0, 1)
+                except ValueError:
+                    vram_gb = 0.0
+                gpus.append({"name": parts[0][:80], "vram_gb": vram_gb, "vendor": "NVIDIA"})
+
+    if not gpus and shutil.which("rocm-smi"):
+        out = _run_quick(["rocm-smi", "--showmeminfo", "vram", "--json"], timeout=3.0)
+        if out:
+            try:
+                parsed = json.loads(out)
+                for k, v in parsed.items():
+                    if isinstance(v, dict):
+                        tot_b = v.get("VRAM Total Memory (B)")
+                        vram_gb = round(float(tot_b) / (1024.0 ** 3), 1) if tot_b else 0.0
+                        gpus.append({"name": f"AMD GPU ({k})", "vram_gb": vram_gb, "vendor": "AMD"})
+            except Exception:
+                pass
+
+    if not gpus and sys_name == "linux" and shutil.which("lspci"):
+        out = _run_quick(["lspci"], timeout=2.5)
+        for line in out.splitlines():
+            if "VGA compatible controller" in line or "3D controller" in line:
+                desc = line.split(":", 2)[-1].strip()[:80]
+                if desc:
+                    gpus.append({"name": desc, "vram_gb": 0.0, "vendor": "Detected (VRAM unknown)"})
+                    break
+
+    return (gpus, is_apple_silicon)
+
+
+def calculate_llm_fit(
+    ram_gb: float = 16.0,
+    vram_gb: float = 0.0,
+    cpu_cores: int = 8,
+    has_gpu: bool = False,
+    is_apple_silicon: bool = False,
+    use_case: str = "balanced",
+) -> dict[str, Any]:
+    ram = max(1.0, min(1024.0, float(ram_gb or 16.0)))
+    vram = max(0.0, min(512.0, float(vram_gb or 0.0)))
+    cores = max(1, min(256, int(cpu_cores or 4)))
+    uc = str(use_case or "balanced").strip().lower()
+    if uc not in ("fast", "balanced", "analysis", "actions"):
+        uc = "balanced"
+
+    os_reserve = 3.5 if platform.system().lower() == "windows" else 2.5
+    usable_ram = max(1.0, ram - os_reserve)
+    if is_apple_silicon:
+        effective_gpu_mem = round(ram * 0.72, 1)
+    else:
+        effective_gpu_mem = vram if has_gpu else 0.0
+
+    results: list[dict[str, Any]] = []
+    top_pick = None
+    for m in LLM_CATALOG:
+        need_vram = float(m["vram_req_gb"])
+        need_ram = float(m["ram_req_gb"])
+        if effective_gpu_mem >= need_vram:
+            fit = "fast_gpu"
+            fit_label = "Runs on GPU (Fast)"
+            est_speed = "35–80+ tok/s" if effective_gpu_mem >= need_vram * 1.25 else "20–45 tok/s"
+            score = 100
+        elif has_gpu and vram >= 4.0 and (vram + usable_ram * 0.65) >= need_ram:
+            fit = "fits_hybrid"
+            fit_label = "Hybrid GPU+CPU"
+            est_speed = "8–20 tok/s"
+            score = 78
+        elif usable_ram >= need_ram:
+            fit = "cpu_usable"
+            fit_label = "CPU Only (Usable)"
+            est_speed = "6–14 tok/s" if cores >= 8 else "3–8 tok/s"
+            score = 62
+        elif usable_ram >= need_ram * 0.80:
+            fit = "tight"
+            fit_label = "Tight Fit (Slow)"
+            est_speed = "1–4 tok/s"
+            score = 32
+        else:
+            fit = "too_large"
+            fit_label = "Too Large"
+            est_speed = "Will swap / OOM"
+            score = 0
+
+        if uc in m["best_for"] and score > 0:
+            score += 12
+        # Prefer largest comfortably fitting model for analysis/actions, nimble for fast
+        if score >= 62:
+            if uc == "fast":
+                score += max(0, int(12 - m["params_b"]))
+            else:
+                score += min(25, int(m["params_b"] * 1.1))
+
+        entry = {
+            **m,
+            "fit": fit,
+            "fit_label": fit_label,
+            "est_speed": est_speed,
+            "score": score,
+            "pull_command": f"ollama pull {m['tag']}",
+        }
+        results.append(entry)
+        if score > 0 and (top_pick is None or entry["score"] > top_pick["score"]):
+            top_pick = entry
+
+    tier = "Cloud API Recommended"
+    if effective_gpu_mem >= 22 or (is_apple_silicon and ram >= 48):
+        tier = "Enthusiast Local (14B–32B)"
+    elif effective_gpu_mem >= 10 or (is_apple_silicon and ram >= 24):
+        tier = "Strong Local (7B–14B)"
+    elif effective_gpu_mem >= 6 or ram >= 16:
+        tier = "Balanced Local (3B–8B)"
+    elif ram >= 8:
+        tier = "Compact Local (1B–3B)"
+
+    return {
+        "inputs": {
+            "ram_gb": ram,
+            "vram_gb": vram,
+            "cpu_cores": cores,
+            "has_gpu": bool(has_gpu or is_apple_silicon),
+            "is_apple_silicon": bool(is_apple_silicon),
+            "use_case": uc,
+        },
+        "usable_ram_gb": round(usable_ram, 1),
+        "effective_gpu_mem_gb": round(effective_gpu_mem, 1),
+        "tier": tier,
+        "recommended_model": top_pick["tag"] if top_pick else "",
+        "recommended_reason": (
+            f"{top_pick['name']} — {top_pick['fit_label']} ({top_pick['est_speed']})"
+            if top_pick
+            else "Consider a lightweight cloud API (Gemini Flash / GPT-4o-mini / Claude)."
+        ),
+        "models": results,
+    }
+
+
+def detect_hardware() -> dict[str, Any]:
+    warnings: list[str] = []
+    ram_total, ram_avail = _detect_ram_gb()
+    if ram_total is None:
+        warnings.append("Could not auto-detect total RAM; adjust the Hardware Calculator manually.")
+    cpu_cores = int(os.cpu_count() or 4)
+    cpu_name = _detect_cpu_name()
+    gpus, is_apple_silicon = _detect_gpus()
+    total_vram = max((float(g.get("vram_gb") or 0.0) for g in gpus), default=0.0)
+    has_gpu = bool(is_apple_silicon or total_vram >= 2.0)
+
+    disk_free_gb = None
+    try:
+        usage = shutil.disk_usage(str(DATA_DIR if DATA_DIR.exists() else Path.home()))
+        disk_free_gb = round(usage.free / (1024.0 ** 3), 1)
+    except Exception:
+        pass
+
+    calc = calculate_llm_fit(
+        ram_gb=ram_total or 16.0,
+        vram_gb=total_vram,
+        cpu_cores=cpu_cores,
+        has_gpu=has_gpu,
+        is_apple_silicon=is_apple_silicon,
+        use_case="balanced",
+    )
+    return {
+        "detected_ok": ram_total is not None,
+        "os": f"{platform.system()} {platform.release()}".strip(),
+        "os_family": platform.system().lower(),
+        "arch": platform.machine(),
+        "python_version": platform.python_version(),
+        "cpu_name": cpu_name,
+        "cpu_cores": cpu_cores,
+        "ram_total_gb": ram_total,
+        "ram_avail_gb": ram_avail,
+        "disk_free_gb": disk_free_gb,
+        "gpus": gpus,
+        "max_vram_gb": total_vram,
+        "is_apple_silicon": is_apple_silicon,
+        "warnings": warnings,
+        "calculator": calc,
+    }
+
+
+# ---------------------------------------------------------------------------
+# URL Validation & HTTP Helper
+# ---------------------------------------------------------------------------
+
+
+def _normalize_http_url(raw: str, default_url: str = "") -> str:
+    val = (raw or default_url or "").strip().rstrip("/")
+    if not val:
+        return ""
+    p = urlparse(val)
+    if p.scheme not in ("http", "https") or not p.netloc:
+        raise ValueError("URL must start with http:// or https:// and include a hostname.")
+    if p.username or p.password:
+        raise ValueError("Do not embed credentials directly in the URL.")
+    return f"{p.scheme}://{p.netloc}{p.path}".rstrip("/")
+
+
+def _is_local_url(url: str) -> bool:
+    try:
+        host = (urlparse(url).hostname or "").lower()
+        return host in ("127.0.0.1", "localhost", "::1") or host.startswith("192.168.") or host.startswith("10.")
+    except Exception:
+        return False
+
+
+def _http_json(
+    method: str,
+    url: str,
+    payload: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
+    timeout: float = 45.0,
+) -> tuple[int, Any]:
+    hdrs = {"Accept": "application/json", "User-Agent": "LifeLedger-AI/1.0"}
+    if headers:
+        hdrs.update(headers)
+    data = None
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        hdrs.setdefault("Content-Type", "application/json; charset=utf-8")
+    req = urllib.request.Request(url, data=data, headers=hdrs, method=method.upper())
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read(8 * 1024 * 1024)
+            return int(resp.status), (json.loads(raw.decode("utf-8", errors="replace")) if raw else {})
+    except urllib.error.HTTPError as exc:
+        raw = exc.read(1024 * 1024)
+        txt = raw.decode("utf-8", errors="replace")
+        try:
+            return int(exc.code), json.loads(txt)
+        except Exception:
+            return int(exc.code), {"error": txt[:400]}
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"Network error contacting {urlparse(url).netloc}: {exc.reason}")
+
+
+# ---------------------------------------------------------------------------
+# Ollama Status, Install Helper, Start & Streaming Model Pull
+# ---------------------------------------------------------------------------
+
+
+def _install_plan() -> dict[str, Any]:
+    sys_name = platform.system().lower()
+    if sys_name == "windows":
+        has_winget = bool(shutil.which("winget"))
+        return {
+            "os": "windows",
+            "can_auto_install": has_winget,
+            "method": "winget" if has_winget else "manual_download",
+            "command": "winget install --id Ollama.Ollama -e --accept-source-agreements --accept-package-agreements"
+            if has_winget
+            else "Download & run https://ollama.com/download/OllamaSetup.exe",
+            "download_url": "https://ollama.com/download/windows",
+            "note": (
+                "Uses Windows Package Manager (winget) to install the official Ollama desktop app."
+                if has_winget
+                else "winget was not found; download OllamaSetup.exe directly from ollama.com."
+            ),
+        }
+    if sys_name == "darwin":
+        has_brew = bool(shutil.which("brew"))
+        return {
+            "os": "macos",
+            "can_auto_install": has_brew,
+            "method": "homebrew" if has_brew else "manual_download",
+            "command": "brew install ollama" if has_brew else "Download https://ollama.com/download/mac",
+            "download_url": "https://ollama.com/download/mac",
+            "note": (
+                "Installs Ollama via Homebrew."
+                if has_brew
+                else "Homebrew not detected; download Ollama.dmg directly from ollama.com."
+            ),
+        }
+    has_curl = bool(shutil.which("curl"))
+    return {
+        "os": "linux",
+        "can_auto_install": has_curl,
+        "method": "official_script" if has_curl else "manual_download",
+        "command": "curl -fsSL https://ollama.com/install.sh | sh",
+        "download_url": "https://ollama.com/download/linux",
+        "note": (
+            "Runs Ollama's official install script (https://ollama.com/install.sh). May prompt for sudo outside sandbox."
+            if has_curl
+            else "curl not found; install curl first or follow https://ollama.com/download/linux."
+        ),
+    }
+
+
+def get_ollama_status(ollama_url: str = "http://127.0.0.1:11434") -> dict[str, Any]:
+    url = _normalize_http_url(ollama_url, "http://127.0.0.1:11434")
+    cli_path = shutil.which("ollama") or ""
+    cli_version = _run_quick([cli_path, "--version"], timeout=2.5) if cli_path else ""
+    running = False
+    models: list[dict[str, Any]] = []
+    err = ""
+    hdrs = {}
+    okey = _get_raw_key("ollama_api_key")
+    if okey:
+        hdrs["Authorization"] = f"Bearer {okey}"
+    try:
+        st, data = _http_json("GET", f"{url}/api/tags", headers=hdrs, timeout=2.5)
+        if st == 200 and isinstance(data, dict):
+            running = True
+            for m in data.get("models") or []:
+                if not isinstance(m, dict):
+                    continue
+                size_b = float(m.get("size") or 0)
+                models.append({
+                    "name": str(m.get("name") or ""),
+                    "size_gb": round(size_b / (1024.0 ** 3), 2) if size_b else 0.0,
+                    "modified_at": str(m.get("modified_at") or "")[:19],
+                    "family": str((m.get("details") or {}).get("family") or ""),
+                    "params": str((m.get("details") or {}).get("parameter_size") or ""),
+                })
+        else:
+            err = f"HTTP {st}: {(data or {}).get('error') or 'Unexpected response'}"
+    except Exception as exc:
+        err = str(exc)
+
+    with _JOB_LOCK:
+        install_copy = dict(_INSTALL_JOB)
+        pull_copy = dict(_PULL_JOB)
+
+    return {
+        "url": url,
+        "is_local": _is_local_url(url),
+        "cli_installed": bool(cli_path),
+        "cli_path": cli_path,
+        "cli_version": cli_version,
+        "server_running": running,
+        "models": models,
+        "error": "" if running else err,
+        "install_plan": _install_plan(),
+        "install_job": install_copy,
+        "pull_job": pull_copy,
+    }
+
+
+def start_ollama_server() -> dict[str, Any]:
+    cli_path = shutil.which("ollama")
+    if not cli_path:
+        return {"ok": False, "error": "Ollama CLI is not installed yet. Complete Step 2 first."}
+    kwargs: dict[str, Any] = {
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "stdin": subprocess.DEVNULL,
+    }
+    if os.name == "nt":
+        kwargs["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+    else:
+        kwargs["start_new_session"] = True
+    try:
+        subprocess.Popen([cli_path, "serve"], **kwargs)
+        time.sleep(0.9)
+        return {"ok": True, "message": "Started `ollama serve` in the background. Click Refresh Status in a moment."}
+    except Exception as exc:
+        return {"ok": False, "error": f"Could not start Ollama: {exc}"}
+
+
+def start_ollama_install(confirmed: bool = False) -> dict[str, Any]:
+    plan = _install_plan()
+    if not confirmed:
+        return {"ok": True, "needs_confirmation": True, "plan": plan}
+    if not plan["can_auto_install"]:
+        return {"ok": False, "error": plan["note"], "plan": plan}
+
+    with _JOB_LOCK:
+        if _INSTALL_JOB["running"]:
+            return {"ok": False, "error": "An Ollama install is already running.", "install_job": dict(_INSTALL_JOB)}
+        _INSTALL_JOB.update({
+            "running": True,
+            "status": "running",
+            "command": plan["command"],
+            "output": "Starting installation...\n",
+            "error": "",
+            "started_at": dt.datetime.now().isoformat(timespec="seconds"),
+            "finished_at": "",
+        })
+
+    def _worker() -> None:
+        try:
+            if plan["method"] == "winget":
+                cmd = [
+                    "winget", "install", "--id", "Ollama.Ollama", "-e",
+                    "--accept-source-agreements", "--accept-package-agreements",
+                ]
+            elif plan["method"] == "homebrew":
+                cmd = ["brew", "install", "ollama"]
+            else:
+                cmd = ["sh", "-c", "curl -fsSL https://ollama.com/install.sh | sh"]
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=600, check=False)
+            out = ((res.stdout or "") + "\n" + (res.stderr or "")).strip()[-4000:]
+            with _JOB_LOCK:
+                _INSTALL_JOB["output"] = out or "(no output)"
+                _INSTALL_JOB["running"] = False
+                _INSTALL_JOB["finished_at"] = dt.datetime.now().isoformat(timespec="seconds")
+                if res.returncode == 0:
+                    _INSTALL_JOB["status"] = "completed"
+                    _INSTALL_JOB["error"] = ""
+                else:
+                    _INSTALL_JOB["status"] = "failed"
+                    _INSTALL_JOB["error"] = f"Exit code {res.returncode}. Run the command manually in a terminal if sudo/UAC is needed."
+        except Exception as exc:
+            with _JOB_LOCK:
+                _INSTALL_JOB["running"] = False
+                _INSTALL_JOB["status"] = "failed"
+                _INSTALL_JOB["error"] = str(exc)[:300]
+                _INSTALL_JOB["finished_at"] = dt.datetime.now().isoformat(timespec="seconds")
+
+    threading.Thread(target=_worker, daemon=True).start()
+    with _JOB_LOCK:
+        return {"ok": True, "started": True, "install_job": dict(_INSTALL_JOB), "plan": plan}
+
+
+def start_model_pull(model_name: str, ollama_url: str = "http://127.0.0.1:11434") -> dict[str, Any]:
+    tag = (model_name or "").strip()
+    if not _OLLAMA_MODEL_RE.match(tag):
+        return {"ok": False, "error": "Invalid model name. Example: qwen2.5:7b or llama3.2:3b"}
+    url = _normalize_http_url(ollama_url, "http://127.0.0.1:11434")
+    with _JOB_LOCK:
+        if _PULL_JOB["running"]:
+            return {"ok": False, "error": f"Already pulling {_PULL_JOB['model']}. Wait for it to finish."}
+        _PULL_JOB.update({
+            "running": True,
+            "status": "pulling",
+            "model": tag,
+            "progress_pct": 0.0,
+            "completed_bytes": 0,
+            "total_bytes": 0,
+            "message": f"Requesting {tag} from Ollama...",
+            "error": "",
+            "started_at": dt.datetime.now().isoformat(timespec="seconds"),
+            "finished_at": "",
+        })
+
+    def _worker() -> None:
+        try:
+            hdrs = {"Content-Type": "application/json", "Accept": "application/json"}
+            okey = _get_raw_key("ollama_api_key")
+            if okey:
+                hdrs["Authorization"] = f"Bearer {okey}"
+            body = json.dumps({"name": tag, "stream": True}).encode("utf-8")
+            req = urllib.request.Request(f"{url}/api/pull", data=body, headers=hdrs, method="POST")
+            with urllib.request.urlopen(req, timeout=1800) as resp:
+                for raw_line in resp:
+                    line = raw_line.decode("utf-8", errors="replace").strip()
+                    if not line:
+                        continue
+                    try:
+                        chunk = json.loads(line)
+                    except Exception:
+                        continue
+                    if chunk.get("error"):
+                        raise RuntimeError(str(chunk["error"]))
+                    tot = int(chunk.get("total") or 0)
+                    done = int(chunk.get("completed") or 0)
+                    pct = round((done / tot) * 100.0, 1) if tot > 0 else _PULL_JOB["progress_pct"]
+                    with _JOB_LOCK:
+                        _PULL_JOB["message"] = str(chunk.get("status") or "downloading...")[:140]
+                        if tot > 0:
+                            _PULL_JOB["total_bytes"] = tot
+                            _PULL_JOB["completed_bytes"] = done
+                            _PULL_JOB["progress_pct"] = pct
+            with _JOB_LOCK:
+                _PULL_JOB["running"] = False
+                _PULL_JOB["status"] = "completed"
+                _PULL_JOB["progress_pct"] = 100.0
+                _PULL_JOB["message"] = f"Pulled {tag} successfully!"
+                _PULL_JOB["finished_at"] = dt.datetime.now().isoformat(timespec="seconds")
+        except Exception as exc:
+            with _JOB_LOCK:
+                _PULL_JOB["running"] = False
+                _PULL_JOB["status"] = "failed"
+                _PULL_JOB["error"] = str(exc)[:300]
+                _PULL_JOB["message"] = "Pull failed — make sure Ollama is running."
+                _PULL_JOB["finished_at"] = dt.datetime.now().isoformat(timespec="seconds")
+
+    threading.Thread(target=_worker, daemon=True).start()
+    with _JOB_LOCK:
+        return {"ok": True, "started": True, "pull_job": dict(_PULL_JOB)}
+
+
+# ---------------------------------------------------------------------------
+# Multi-Provider LLM Client (Ollama, OpenAI-Compatible, Anthropic, Gemini)
+# ---------------------------------------------------------------------------
+
+
+def call_llm(
+    settings: dict[str, str],
+    messages: list[dict[str, str]],
+    system_prompt: str,
+    provider_override: str | None = None,
+    timeout: float = 90.0,
+) -> dict[str, Any]:
+    provider = (provider_override or settings.get("ai_active_provider") or "ollama").strip().lower()
+    if provider not in SUPPORTED_PROVIDERS:
+        raise ValueError(f"Unsupported AI provider: {provider}")
+
+    t0 = time.monotonic()
+    if provider == "ollama":
+        base = _normalize_http_url(settings.get("ai_ollama_url") or "", "http://127.0.0.1:11434")
+        model = (settings.get("ai_ollama_model") or "").strip()
+        if not model:
+            raise ValueError("No Ollama model selected yet. Pick or pull a model in Setup & Providers.")
+        hdrs = {}
+        okey = _get_raw_key("ollama_api_key")
+        if okey:
+            hdrs["Authorization"] = f"Bearer {okey}"
+        chat_msgs = [{"role": "system", "content": system_prompt}] + [
+            {"role": m["role"], "content": m["content"]} for m in messages if m.get("role") in ("user", "assistant")
+        ]
+        st, data = _http_json(
+            "POST",
+            f"{base}/api/chat",
+            {"model": model, "messages": chat_msgs, "stream": False, "options": {"temperature": 0.2}},
+            headers=hdrs,
+            timeout=timeout,
+        )
+        if st != 200:
+            err = (data or {}).get("error") if isinstance(data, dict) else str(data)
+            raise RuntimeError(f"Ollama HTTP {st}: {err}")
+        text = str(((data or {}).get("message") or {}).get("content") or "").strip()
+        return {"provider": "ollama", "model": model, "text": text, "latency_ms": int((time.monotonic() - t0) * 1000)}
+
+    if provider == "openai_compat":
+        base = _normalize_http_url(settings.get("ai_openai_base_url") or "", "https://api.openai.com/v1")
+        model = (settings.get("ai_openai_model") or "gpt-4o-mini").strip()
+        api_key = _get_raw_key("openai_api_key")
+        hdrs = {}
+        if api_key:
+            hdrs["Authorization"] = f"Bearer {api_key}"
+        elif not _is_local_url(base):
+            raise ValueError("OpenAI-Compatible API key not configured (save it locally in Setup & Providers).")
+        chat_msgs = [{"role": "system", "content": system_prompt}] + [
+            {"role": m["role"], "content": m["content"]} for m in messages if m.get("role") in ("user", "assistant")
+        ]
+        st, data = _http_json(
+            "POST",
+            f"{base}/chat/completions",
+            {"model": model, "messages": chat_msgs, "temperature": 0.2},
+            headers=hdrs,
+            timeout=min(timeout, 60.0),
+        )
+        if st != 200:
+            err = ""
+            if isinstance(data, dict):
+                eobj = data.get("error")
+                err = eobj.get("message") if isinstance(eobj, dict) else str(eobj)
+            raise RuntimeError(f"OpenAI-Compatible HTTP {st}: {(err or 'Request failed')[:280]}")
+        choices = (data or {}).get("choices") or []
+        text = str(((choices[0] or {}).get("message") or {}).get("content") or "").strip() if choices else ""
+        return {"provider": "openai_compat", "model": model, "text": text, "latency_ms": int((time.monotonic() - t0) * 1000)}
+
+    if provider == "anthropic":
+        model = (settings.get("ai_anthropic_model") or "claude-sonnet-4-20250514").strip()
+        api_key = _get_raw_key("anthropic_api_key")
+        if not api_key:
+            raise ValueError("Anthropic API key not configured (save it locally in Setup & Providers).")
+        chat_msgs = [
+            {"role": m["role"], "content": m["content"]} for m in messages if m.get("role") in ("user", "assistant")
+        ]
+        st, data = _http_json(
+            "POST",
+            "https://api.anthropic.com/v1/messages",
+            {"model": model, "system": system_prompt, "max_tokens": 2048, "temperature": 0.2, "messages": chat_msgs},
+            headers={"x-api-key": api_key, "anthropic-version": "2023-06-01"},
+            timeout=min(timeout, 60.0),
+        )
+        if st != 200:
+            eobj = (data or {}).get("error") if isinstance(data, dict) else None
+            err = eobj.get("message") if isinstance(eobj, dict) else str(eobj or data)
+            raise RuntimeError(f"Anthropic HTTP {st}: {str(err)[:280]}")
+        blocks = (data or {}).get("content") or []
+        text = "\n".join(str(b.get("text") or "") for b in blocks if isinstance(b, dict) and b.get("type") == "text").strip()
+        return {"provider": "anthropic", "model": model, "text": text, "latency_ms": int((time.monotonic() - t0) * 1000)}
+
+    # gemini
+    model = (settings.get("ai_gemini_model") or "gemini-2.0-flash").strip()
+    api_key = _get_raw_key("gemini_api_key")
+    if not api_key:
+        raise ValueError("Gemini API key not configured (save it locally in Setup & Providers).")
+    if not re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", model):
+        raise ValueError("Invalid Gemini model identifier.")
+    contents = []
+    for m in messages:
+        if m.get("role") not in ("user", "assistant"):
+            continue
+        contents.append({
+            "role": "model" if m["role"] == "assistant" else "user",
+            "parts": [{"text": m["content"]}],
+        })
+    st, data = _http_json(
+        "POST",
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        {
+            "system_instruction": {"parts": [{"text": system_prompt}]},
+            "contents": contents,
+            "generationConfig": {"temperature": 0.2},
+        },
+        headers={"x-goog-api-key": api_key},
+        timeout=min(timeout, 60.0),
+    )
+    if st != 200:
+        eobj = (data or {}).get("error") if isinstance(data, dict) else None
+        err = eobj.get("message") if isinstance(eobj, dict) else str(eobj or data)
+        raise RuntimeError(f"Gemini HTTP {st}: {str(err)[:280]}")
+    cands = (data or {}).get("candidates") or []
+    parts = (((cands[0] or {}).get("content") or {}).get("parts") or []) if cands else []
+    text = "\n".join(str(p.get("text") or "") for p in parts if isinstance(p, dict)).strip()
+    return {"provider": "gemini", "model": model, "text": text, "latency_ms": int((time.monotonic() - t0) * 1000)}
+
+
+def test_provider_connection(settings: dict[str, str], provider_override: str | None = None) -> dict[str, Any]:
+    try:
+        res = call_llm(
+            settings,
+            messages=[{"role": "user", "content": "Reply with exactly: OK"}],
+            system_prompt="You are a connectivity test. Reply briefly.",
+            provider_override=provider_override,
+            timeout=25.0,
+        )
+        return {
+            "ok": True,
+            "provider": res["provider"],
+            "model": res["model"],
+            "latency_ms": res["latency_ms"],
+            "reply": res["text"][:160],
+        }
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)[:320]}
+
+
+# ---------------------------------------------------------------------------
+# All-Data Domain Registry & Context Builder (Strict Sensitive Isolation)
+# ---------------------------------------------------------------------------
+
+DATA_DOMAINS: list[dict[str, Any]] = [
+    # Non-sensitive domains (ON by default once user opts in)
+    {"key": "accounts", "label": "Accounts & Balances", "sensitive": False, "tables": ["accounts", "balance_snapshots"], "order": "id ASC"},
+    {"key": "transactions", "label": "Transactions & Categories", "sensitive": False, "tables": ["transactions", "categories", "category_rules"], "order": "date DESC, id DESC"},
+    {"key": "budgets_goals", "label": "Budgets & Goals", "sensitive": False, "tables": ["budgets", "goals"], "order": "id DESC"},
+    {"key": "subscriptions", "label": "Subscriptions & Bills", "sensitive": False, "tables": ["subscriptions", "subscription_charges"], "order": "id DESC"},
+    {"key": "financial_plans", "label": "Long-Term Financial Plans", "sensitive": False, "tables": ["financial_plans", "financial_plan_items"], "order": "id DESC"},
+    {"key": "investments", "label": "IRAs, Stocks & 401(k)", "sensitive": False, "tables": ["holdings", "ira_contributions", "four01k_contributions", "four01k_holdings"], "order": "id DESC"},
+    {"key": "credit", "label": "Credit Monitoring", "sensitive": False, "tables": ["credit_scores"], "order": "date DESC, id DESC"},
+    {"key": "jobs_income", "label": "Jobs, Shifts, Paystubs & Gig", "sensitive": False, "tables": ["jobs", "work_shifts", "work_time_off", "paystubs", "spark_entries"], "order": "id DESC"},
+    {"key": "school", "label": "School, Courses & Assignments", "sensitive": False, "tables": ["school_semesters", "school_courses", "school_items", "school_aid", "assignments"], "order": "id DESC"},
+    {"key": "calendar_planner", "label": "Calendar, Planner & Upkeep", "sensitive": False, "tables": ["appointments", "external_events", "planner_blocks", "planner_daily", "upkeep_items"], "order": "id DESC"},
+    {"key": "reminders_routines", "label": "Reminders, Routines & Shopping", "sensitive": False, "tables": ["reminder_lists", "reminders", "routines", "routine_steps", "routine_logs", "shopping_lists", "shopping_items"], "order": "id DESC"},
+    {"key": "notes", "label": "Notes & Folders", "sensitive": False, "tables": ["note_folders", "notes"], "order": "updated_at DESC, id DESC"},
+    {"key": "vehicles", "label": "Vehicles & Maintenance", "sensitive": False, "tables": ["vehicles", "vehicle_odometer_logs", "vehicle_maintenance", "vehicle_records"], "order": "id DESC"},
+    {"key": "wellness", "label": "Workouts, Sleep, Check-Ins & Plans", "sensitive": False, "tables": ["wellness_workouts", "wellness_daily", "daily_checkins", "workout_plans", "workout_plan_items"], "order": "id DESC"},
+    {"key": "medications", "label": "Medications & Plans", "sensitive": False, "tables": ["medications", "medication_plans", "medication_logs"], "order": "id DESC"},
+    {"key": "running_disc_golf", "label": "Running & Disc Golf", "sensitive": False, "tables": ["runs", "running_shoes", "disc_golf_discs", "disc_golf_courses", "disc_golf_rounds", "disc_golf_scores", "personal_best_overrides"], "order": "id DESC"},
+    {"key": "household_misc", "label": "Household, People & Roadmap", "sensitive": False, "tables": ["saved_people", "household_members", "joint_scopes", "dev_plans", "detector_dismissals", "hunter_logs"], "order": "id DESC"},
+    {"key": "settings_safe", "label": "App Preferences (Non-Secret)", "sensitive": False, "tables": ["settings"], "order": "key ASC"},
+    # Sensitive domains (STRICTLY BLOCKED unless dev override + disclaimer accepted)
+    {"key": "sensitive_passwords", "label": "Password Manager (Encrypted Index Only)", "sensitive": True, "tables": ["vault_items"], "order": "id DESC"},
+    {"key": "sensitive_legacy_vault", "label": "Legacy Vault (Encrypted Index Only)", "sensitive": True, "tables": ["vault_items", "vault_files"], "order": "id DESC"},
+    {"key": "sensitive_file_cabinet", "label": "Virtual File Cabinet (Metadata Only)", "sensitive": True, "tables": ["file_cabinet_drawers", "file_cabinet_items"], "order": "id DESC"},
+    {"key": "sensitive_mail", "label": "Mail Cache (Subjects/Snippets Only)", "sensitive": True, "tables": ["mail_cache"], "order": "id DESC"},
+    {"key": "sensitive_cycle", "label": "Cycle / Period & Intimacy Logs", "sensitive": True, "tables": ["cycle_logs", "cycle_contraception"], "order": "id DESC"},
+    {"key": "sensitive_anger", "label": "Private Anger / Emotional Logs", "sensitive": True, "tables": ["anger_logs"], "order": "id DESC"},
+]
+
+_DOMAIN_BY_KEY = {d["key"]: d for d in DATA_DOMAINS}
+_DROP_COLS_GENERIC = {
+    "photo_data", "data_base64", "track_json", "source_pdf_base64",
+    "encrypted_payload", "ct", "ciphertext", "data_ct", "iv", "salt",
+    "enc_iv", "enc_salt", "enc_iters", "enc_alg", "blob_sha256",
+    "pass_salt", "verify_ct", "verify_iv", "blob", "password", "secret",
+    "body_text", "body_html",
+}
+
+
+def _sensitive_override_active(settings: dict[str, str]) -> bool:
+    return (
+        settings.get("dev_ai_allow_sensitive_access") == "true"
+        and settings.get("ai_sensitive_disclaimer_accepted") == "true"
+    )
+
+
+def get_enabled_domains(settings: dict[str, str]) -> set[str]:
+    raw = (settings.get("ai_context_domains_json") or "").strip()
+    allow_sens = _sensitive_override_active(settings)
+    if not raw:
+        # Default: ALL non-sensitive domains ON, ZERO sensitive domains ON
+        return {d["key"] for d in DATA_DOMAINS if not d["sensitive"]}
+    try:
+        parsed = json.loads(raw)
+        if not isinstance(parsed, list):
+            return {d["key"] for d in DATA_DOMAINS if not d["sensitive"]}
+        chosen = set(str(x) for x in parsed if str(x) in _DOMAIN_BY_KEY)
+        if not allow_sens:
+            chosen = {k for k in chosen if not _DOMAIN_BY_KEY[k]["sensitive"]}
+        return chosen
+    except Exception:
+        return {d["key"] for d in DATA_DOMAINS if not d["sensitive"]}
+
+
+def list_domains_with_counts(conn: sqlite3.Connection, settings: dict[str, str]) -> list[dict[str, Any]]:
+    enabled = get_enabled_domains(settings)
+    allow_sens = _sensitive_override_active(settings)
+    out: list[dict[str, Any]] = []
+    for d in DATA_DOMAINS:
+        total = 0
+        for tbl in d["tables"]:
+            try:
+                if tbl == "vault_items":
+                    scope_sql = "vault_scope = 'password'" if d["key"] == "sensitive_passwords" else "vault_scope = 'safe'"
+                    total += int(conn.execute(f"SELECT COUNT(*) FROM vault_items WHERE {scope_sql}").fetchone()[0])
+                else:
+                    total += int(conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0])
+            except Exception:
+                pass
+        out.append({
+            "key": d["key"],
+            "label": d["label"],
+            "sensitive": d["sensitive"],
+            "tables": d["tables"],
+            "row_count": total,
+            "enabled": d["key"] in enabled,
+            "locked": bool(d["sensitive"] and not allow_sens),
+        })
+    return out
+
+
+def _sanitize_row(tbl: str, row: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for k, v in row.items():
+        kl = k.lower()
+        if kl in _DROP_COLS_GENERIC:
+            continue
+        if tbl == "vault_items" and kl in ("encrypted_json", "enc_data", "password_enc", "secret_enc", "payload", "body_enc"):
+            continue
+        if tbl == "file_cabinet_items" and kl in ("enc_meta", "blob_enc"):
+            continue
+        if tbl == "settings":
+            key_str = str(row.get("key") or "").lower()
+            if any(sub in key_str for sub in _SECRET_SETTING_SUBSTRINGS):
+                return {}
+        if isinstance(v, str) and len(v) > 220:
+            v = v[:220] + "…"
+        if v is None or v == "":
+            continue
+        out[k] = v
+    return out
+
+
+def _extract_keywords(prompt: str) -> list[str]:
+    stop = {
+        "the", "and", "for", "with", "that", "this", "what", "how", "can", "you",
+        "my", "me", "are", "from", "all", "have", "has", "add", "new", "show",
+        "list", "give", "about", "into", "your", "when", "where", "who", "why",
+        "much", "many", "last", "next", "this", "week", "month", "year", "today",
+    }
+    words = [w.lower() for w in re.findall(r"[a-zA-Z0-9]{3,}", prompt or "")]
+    seen = []
+    for w in words:
+        if w not in stop and w not in seen:
+            seen.append(w)
+    return seen[:8]
+
+
+def _score_domain_relevance(domain: dict[str, Any], prompt_lower: str) -> int:
+    hints = {
+        "accounts": ("account", "balance", "bank", "cash", "checking", "saving", "card", "loan", "debt", "net worth"),
+        "transactions": ("spend", "spent", "transaction", "expense", "income", "buy", "bought", "grocer", "gas", "cost", "pay"),
+        "budgets_goals": ("budget", "goal", "save", "saving", "target"),
+        "subscriptions": ("bill", "sub", "subscription", "netflix", "spotify", "rent", "utility", "due", "recurring"),
+        "financial_plans": ("plan", "payoff", "avalanche", "snowball", "retire", "car", "debt"),
+        "investments": ("stock", "ira", "roth", "401k", "invest", "portfolio", "ticker"),
+        "credit": ("credit", "score", "fico", "utilization", "bureau"),
+        "jobs_income": ("job", "work", "shift", "paystub", "paycheck", "spark", "tip", "mileage", "hour", "salary"),
+        "school": ("school", "class", "course", "homework", "assignment", "exam", "semester", "gpa", "tuition"),
+        "calendar_planner": ("calendar", "event", "appointment", "planner", "schedule", "upkeep", "today", "tomorrow", "week"),
+        "reminders_routines": ("remind", "todo", "task", "routine", "habit", "shop", "grocery", "list", "buy"),
+        "notes": ("note", "folder", "write", "wrote", "idea"),
+        "vehicles": ("car", "vehicle", "truck", "oil", "tire", "odometer", "mile", "maintenance", "registration"),
+        "wellness": ("workout", "gym", "sleep", "weight", "water", "step", "mood", "check-in", "checkin", "health"),
+        "medications": ("med", "pill", "dose", "prescription", "supplement", "refill", "vitamin"),
+        "running_disc_golf": ("run", "pace", "shoe", "disc", "golf", "hole", "par", "round", "garmin"),
+        "household_misc": ("household", "roadmap", "people", "split", "joint"),
+        "settings_safe": ("setting", "theme", "currency", "backup", "update"),
+        "sensitive_passwords": ("password", "login", "credential"),
+        "sensitive_legacy_vault": ("vault", "safe"),
+        "sensitive_file_cabinet": ("cabinet", "file", "pdf", "scan", "receipt", "document"),
+        "sensitive_mail": ("mail", "email", "inbox", "message"),
+        "sensitive_cycle": ("period", "cycle", "ovulation", "symptom", "contraception", "iud"),
+        "sensitive_anger": ("anger", "trigger", "frustrat", "mood"),
+    }
+    score = 1
+    for kw in hints.get(domain["key"], ()):
+        if kw in prompt_lower:
+            score += 4
+    return score
+
+
+def build_context(conn: sqlite3.Connection, settings: dict[str, str], user_prompt: str = "") -> tuple[str, dict[str, Any]]:
+    budget = max(4000, min(64000, int(float(settings.get("ai_context_budget_chars") or 14000))))
+    enabled = get_enabled_domains(settings)
+    allow_sens = _sensitive_override_active(settings)
+    keywords = _extract_keywords(user_prompt)
+    prompt_lower = (user_prompt or "").lower()
+
+    lines: list[str] = [
+        f"Current Date/Time: {dt.datetime.now().isoformat(timespec='minutes')}",
+        f"App: LifeLedger Desktop (local SQLite, sensitive override={'ON' if allow_sens else 'OFF'})",
+    ]
+    used_chars = sum(len(x) + 1 for x in lines)
+
+    # High-level cross-domain KPI summary when enabled
+    summary_parts: list[str] = []
+    if "accounts" in enabled:
+        try:
+            accs = conn.execute("SELECT name, type, balance, monthly_payment, apr, due_day FROM accounts WHERE is_active = 1").fetchall()
+            cash = sum(float(r["balance"] or 0) for r in accs if not is_liability_type(r["type"]))
+            debt = sum(float(r["balance"] or 0) for r in accs if is_liability_type(r["type"]))
+            summary_parts.append(f"Accounts: {len(accs)} active | Cash/Assets=${cash:,.2f} | Debt=${debt:,.2f} | Net=${cash - debt:,.2f}")
+        except Exception:
+            pass
+    if "subscriptions" in enabled:
+        try:
+            sc = conn.execute("SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM subscriptions WHERE status = 'active'").fetchone()
+            summary_parts.append(f"Active Subscriptions/Bills: {sc[0]} (sum=${float(sc[1] or 0):,.2f})")
+        except Exception:
+            pass
+    if "reminders_routines" in enabled:
+        try:
+            rc = conn.execute("SELECT COUNT(*) FROM reminders WHERE is_completed = 0").fetchone()[0]
+            summary_parts.append(f"Open Reminders: {rc}")
+        except Exception:
+            pass
+    if "school" in enabled:
+        try:
+            ac = conn.execute("SELECT COUNT(*) FROM assignments WHERE status != 'completed'").fetchone()[0]
+            summary_parts.append(f"Open Assignments: {ac}")
+        except Exception:
+            pass
+    if summary_parts:
+        hdr = "SNAPSHOT: " + " • ".join(summary_parts)
+        lines.append(hdr)
+        used_chars += len(hdr) + 1
+
+    included_domains: list[dict[str, Any]] = []
+    blocked_sensitive: list[str] = []
+
+    ordered = sorted(
+        DATA_DOMAINS,
+        key=lambda d: (-_score_domain_relevance(d, prompt_lower), d["sensitive"], d["key"]),
+    )
+    active_domains = [d for d in ordered if d["key"] in enabled]
+    for d in DATA_DOMAINS:
+        if d["sensitive"] and d["key"] not in enabled:
+            blocked_sensitive.append(d["key"])
+
+    if active_domains:
+        # Allocate budget proportionally by relevance
+        total_w = sum(_score_domain_relevance(d, prompt_lower) for d in active_domains) or 1
+        remaining = max(0, budget - used_chars)
+        for d in active_domains:
+            if used_chars >= budget - 80:
+                break
+            rel = _score_domain_relevance(d, prompt_lower)
+            dom_budget = max(450, min(int(remaining * (rel / total_w) * 1.45), budget - used_chars))
+            dom_lines = [f"\n## [{d['key']}] {d['label']}{' (SENSITIVE)' if d['sensitive'] else ''}"]
+            dom_chars = len(dom_lines[0]) + 1
+            dom_rows = 0
+
+            for tbl in d["tables"]:
+                if dom_chars >= dom_budget - 60:
+                    break
+                try:
+                    cols = [r["name"] for r in conn.execute(f"PRAGMA table_info({tbl})").fetchall()]
+                except Exception:
+                    continue
+                if not cols:
+                    continue
+                where_sql = ""
+                params: list[Any] = []
+                if tbl == "vault_items":
+                    where_sql = "WHERE vault_scope = 'password'" if d["key"] == "sensitive_passwords" else "WHERE vault_scope = 'safe'"
+                row_limit = 25 if rel >= 5 else 10
+                if tbl in ("accounts", "goals", "subscriptions", "medications", "vehicles", "financial_plans", "jobs"):
+                    row_limit = 30
+                order_expr = d["order"] if "id" in d["order"] and "id" in cols else ""
+                if tbl == "transactions":
+                    order_expr = "date DESC, id DESC"
+                elif tbl == "settings":
+                    order_expr = "key ASC"
+                elif "id" in cols:
+                    order_expr = "id DESC"
+                order_sql = f"ORDER BY {order_expr}" if order_expr else ""
+
+                # Keyword matches first if prompt has meaningful words
+                rows_raw = []
+                seen_ids = set()
+                if keywords and tbl not in ("settings", "vault_items", "vault_files"):
+                    text_cols = [c for c in cols if c not in _DROP_COLS_GENERIC][:6]
+                    if text_cols:
+                        likes = " OR ".join(f"CAST({c} AS TEXT) LIKE ?" for c in text_cols)
+                        kw_where = f"({where_sql[6:]}) AND ({likes})" if where_sql else f"({likes})"
+                        kw_params = [f"%{keywords[0]}%" for _ in text_cols]
+                        try:
+                            for r in conn.execute(f"SELECT * FROM {tbl} WHERE {kw_where} {order_sql} LIMIT 8", kw_params).fetchall():
+                                rd = dict(r)
+                                rid = rd.get("id")
+                                if rid is not None:
+                                    seen_ids.add(rid)
+                                rows_raw.append(rd)
+                        except Exception:
+                            pass
+                try:
+                    for r in conn.execute(f"SELECT * FROM {tbl} {where_sql} {order_sql} LIMIT {row_limit}", params).fetchall():
+                        rd = dict(r)
+                        rid = rd.get("id")
+                        if rid is not None and rid in seen_ids:
+                            continue
+                        rows_raw.append(rd)
+                except Exception:
+                    continue
+
+                tbl_lines: list[str] = []
+                for rd in rows_raw:
+                    san = _sanitize_row(tbl, rd)
+                    if not san:
+                        continue
+                    row_s = json.dumps(san, separators=(",", ":"), ensure_ascii=False)
+                    if dom_chars + len(row_s) + 1 > dom_budget:
+                        break
+                    tbl_lines.append(row_s)
+                    dom_chars += len(row_s) + 1
+                    dom_rows += 1
+                if tbl_lines:
+                    hdr = f"Table {tbl} ({len(tbl_lines)} shown):"
+                    dom_lines.append(hdr)
+                    dom_lines.extend(tbl_lines)
+                    dom_chars += len(hdr) + 1
+
+            if dom_rows > 0:
+                chunk = "\n".join(dom_lines)
+                lines.append(chunk)
+                used_chars += len(chunk) + 1
+                included_domains.append({"key": d["key"], "label": d["label"], "rows": dom_rows, "sensitive": d["sensitive"]})
+
+    text = "\n".join(lines)
+    manifest = {
+        "char_count": len(text),
+        "budget_chars": budget,
+        "est_tokens": max(1, len(text) // 4),
+        "included_domains": included_domains,
+        "blocked_sensitive_domains": blocked_sensitive,
+        "hard_blocked_count": len(HARD_BLOCKED_TABLES),
+        "sensitive_override_active": allow_sens,
+        "keywords_matched": keywords,
+    }
+    return text, manifest
+
+
+# ---------------------------------------------------------------------------
+# Agent Action Specs, Parsing, Review Queue, Backup & Execution
+# ---------------------------------------------------------------------------
+
+ACTION_SPECS: dict[str, dict[str, Any]] = {
+    "add_transaction": {"table": "transactions", "domain": "transactions", "risk": "low", "op": "insert"},
+    "update_transaction": {"table": "transactions", "domain": "transactions", "risk": "medium", "op": "update"},
+    "delete_transaction": {"table": "transactions", "domain": "transactions", "risk": "high", "op": "delete"},
+    "add_account": {"table": "accounts", "domain": "accounts", "risk": "medium", "op": "insert"},
+    "update_account": {"table": "accounts", "domain": "accounts", "risk": "medium", "op": "update"},
+    "add_subscription": {"table": "subscriptions", "domain": "subscriptions", "risk": "medium", "op": "insert"},
+    "update_subscription": {"table": "subscriptions", "domain": "subscriptions", "risk": "medium", "op": "update"},
+    "add_goal": {"table": "goals", "domain": "budgets_goals", "risk": "low", "op": "insert"},
+    "update_goal": {"table": "goals", "domain": "budgets_goals", "risk": "medium", "op": "update"},
+    "add_note": {"table": "notes", "domain": "notes", "risk": "low", "op": "insert"},
+    "update_note": {"table": "notes", "domain": "notes", "risk": "medium", "op": "update"},
+    "add_reminder": {"table": "reminders", "domain": "reminders_routines", "risk": "low", "op": "insert"},
+    "complete_reminder": {"table": "reminders", "domain": "reminders_routines", "risk": "low", "op": "update"},
+    "add_shopping_item": {"table": "shopping_items", "domain": "reminders_routines", "risk": "low", "op": "insert"},
+    "add_assignment": {"table": "assignments", "domain": "school", "risk": "low", "op": "insert"},
+    "update_assignment": {"table": "assignments", "domain": "school", "risk": "medium", "op": "update"},
+    "add_workout": {"table": "wellness_workouts", "domain": "wellness", "risk": "low", "op": "insert"},
+    "add_daily_wellness": {"table": "wellness_daily", "domain": "wellness", "risk": "low", "op": "insert"},
+    "add_medication": {"table": "medications", "domain": "medications", "risk": "medium", "op": "insert"},
+    "add_appointment": {"table": "appointments", "domain": "calendar_planner", "risk": "low", "op": "insert"},
+    "add_planner_block": {"table": "planner_blocks", "domain": "calendar_planner", "risk": "low", "op": "insert"},
+    "add_financial_plan": {"table": "financial_plans", "domain": "financial_plans", "risk": "low", "op": "insert"},
+    "update_setting": {"table": "settings", "domain": "settings_safe", "risk": "medium", "op": "setting"},
+}
+
+
+def build_system_prompt(context_text: str) -> str:
+    action_names = ", ".join(sorted(ACTION_SPECS.keys()))
+    return (
+        "You are LifeLedger AI, a helpful personal life & finance assistant running inside the desktop LifeLedger app.\n"
+        "You answer accurately ONLY using the provided LifeLedger data context below. Never invent numbers or transactions.\n"
+        "If data is missing or blocked as sensitive, clearly state that you don't have access to it.\n"
+        "Remember: You are NOT a licensed financial advisor, tax professional, or doctor.\n\n"
+        "PROPOSING CHANGES (AGENT REVIEW MODE):\n"
+        "When the user asks you to add, update, complete, or remove data, explain your plan clearly AND include a single fenced JSON block labeled `lifeledger_actions` containing a JSON array of action objects. Every action is reviewed by the user (and backed up) before committing.\n"
+        f"Allowed action_type values: {action_names}\n"
+        "Format:\n"
+        "```lifeledger_actions\n"
+        '[{"action_type":"add_reminder","summary":"Add reminder to pay electric bill","reason":"Requested by user","payload":{"title":"Pay electric bill","due_date":"2026-12-28","priority":2}}]\n'
+        "```\n"
+        "For updates/deletes include `\"target_id\": <integer id>` from the context.\n"
+        "Do NOT include a `lifeledger_actions` block for read-only questions.\n\n"
+        "=== LIFELEDGER DATA CONTEXT ===\n"
+        f"{context_text}\n"
+        "=== END CONTEXT ==="
+    )
+
+
+def _apply_tx_delta(conn: sqlite3.Connection, account_id: int | None, tx_type: str, amount: float, sign: int = 1) -> None:
+    if not account_id or amount <= 0:
+        return
+    row = conn.execute("SELECT type, balance FROM accounts WHERE id = ?", (account_id,)).fetchone()
+    if not row:
+        return
+    acc_type = str(row["type"] or "")
+    bal = float(row["balance"] or 0.0)
+    is_liab = is_liability_type(acc_type)
+    delta = 0.0
+    if is_liab:
+        if tx_type == "expense":
+            delta = amount
+        elif tx_type in ("payment", "refund", "income", "deposit"):
+            delta = -amount
+    else:
+        if tx_type in ("income", "deposit", "refund"):
+            delta = amount
+        elif tx_type in ("expense", "payment"):
+            delta = -amount
+        elif tx_type == "investment":
+            delta = amount if acc_type in ("roth_ira", "traditional_ira", "brokerage", "401k", "crypto") else -amount
+    new_bal = round(max(0.0, bal + sign * delta) if is_liab else bal + sign * delta, 2)
+    conn.execute("UPDATE accounts SET balance = ? WHERE id = ?", (new_bal, account_id))
+    snapshot_account_balance(conn, account_id, new_bal)
+
+
+def _fetch_row_dict(conn: sqlite3.Connection, table: str, row_id: int | None) -> dict[str, Any] | None:
+    if not row_id:
+        return None
+    try:
+        r = conn.execute(f"SELECT * FROM {table} WHERE id = ?", (int(row_id),)).fetchone()
+        return dict(r) if r else None
+    except Exception:
+        return None
+
+
+def parse_and_queue_actions(
+    conn: sqlite3.Connection,
+    settings: dict[str, str],
+    ai_text: str,
+    conversation_id: int | None,
+    message_id: int | None,
+) -> list[dict[str, Any]]:
+    matches = _ACTION_BLOCK_RE.findall(ai_text or "")
+    if not matches:
+        return []
+    queued: list[dict[str, Any]] = []
+    enabled_domains = get_enabled_domains(settings)
+    raw_items: list[Any] = []
+    for block in matches:
+        try:
+            parsed = json.loads(block.strip())
+            if isinstance(parsed, dict):
+                raw_items.append(parsed)
+            elif isinstance(parsed, list):
+                raw_items.extend(parsed)
+        except Exception:
+            continue
+
+    auto_mode = str(settings.get("dev_ai_auto_commit_mode") or "review_all").strip()
+    if auto_mode not in AUTO_COMMIT_MODES:
+        auto_mode = "review_all"
+
+    to_auto_commit: list[int] = []
+
+    for item in raw_items[:20]:
+        if not isinstance(item, dict):
+            continue
+        atype = str(item.get("action_type") or "").strip()
+        spec = ACTION_SPECS.get(atype)
+        if not spec:
+            continue
+        payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
+        if atype == "update_setting":
+            skey = str(payload.get("key") or "").strip()
+            if skey not in SAFE_AI_MUTABLE_SETTINGS:
+                continue
+        target_id = item.get("target_id")
+        if target_id is not None:
+            try:
+                target_id = int(target_id)
+            except (TypeError, ValueError):
+                target_id = None
+        if spec["op"] in ("update", "delete") and not target_id:
+            continue
+
+        before = _fetch_row_dict(conn, spec["table"], target_id) if target_id else None
+        if atype == "update_setting":
+            skey = str(payload.get("key") or "")
+            before = {"key": skey, "value": settings.get(skey, "")}
+
+        is_sens = 1 if spec["domain"] not in enabled_domains and spec["domain"].startswith("sensitive_") else 0
+        summary = str(item.get("summary") or f"{atype} on {spec['table']}").strip()[:180]
+        reason = str(item.get("reason") or "").strip()[:300]
+        risk = str(spec["risk"])
+        cur = conn.execute(
+            """INSERT INTO ai_pending_actions
+               (conversation_id, message_id, action_type, domain_key, target_table, target_id,
+                summary, reason, risk_level, is_sensitive, payload_json, before_json, status)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')""",
+            (
+                conversation_id,
+                message_id,
+                atype,
+                spec["domain"],
+                spec["table"],
+                target_id,
+                summary,
+                reason,
+                risk,
+                is_sens,
+                json.dumps(payload),
+                json.dumps(before or {}),
+            ),
+        )
+        aid = int(cur.lastrowid)
+        row_obj = dict(conn.execute("SELECT * FROM ai_pending_actions WHERE id = ?", (aid,)).fetchone())
+        queued.append(row_obj)
+
+        if (
+            not is_sens
+            and settings.get("ai_disclaimer_accepted") == "true"
+            and (
+                (auto_mode == "auto_low_risk" and risk == "low" and spec["op"] == "insert")
+                or (auto_mode == "auto_all_non_sensitive" and risk in ("low", "medium"))
+            )
+        ):
+            to_auto_commit.append(aid)
+
+    conn.commit()
+
+    if to_auto_commit:
+        commit_actions_batch(conn, to_auto_commit, committed_by="dev_auto_override")
+        refreshed = []
+        for q in queued:
+            r = conn.execute("SELECT * FROM ai_pending_actions WHERE id = ?", (q["id"],)).fetchone()
+            refreshed.append(dict(r) if r else q)
+        return refreshed
+
+    return queued
+
+
+def _execute_single_action(conn: sqlite3.Connection, action: dict[str, Any]) -> tuple[int | None, dict[str, Any]]:
+    atype = action["action_type"]
+    spec = ACTION_SPECS.get(atype)
+    if not spec:
+        raise ValueError(f"Unsupported action_type: {atype}")
+    tbl = spec["table"]
+    payload = json.loads(action.get("payload_json") or "{}")
+    if not isinstance(payload, dict):
+        raise ValueError("Invalid action payload JSON.")
+    target_id = action.get("target_id")
+
+    if atype == "update_setting":
+        skey = str(payload.get("key") or "").strip()
+        if skey not in SAFE_AI_MUTABLE_SETTINGS:
+            raise ValueError(f"Setting '{skey}' is not AI-mutable.")
+        sval = str(payload.get("value") if payload.get("value") is not None else "")
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (skey, sval),
+        )
+        return None, {"key": skey, "value": sval}
+
+    if target_id and spec["op"] in ("update", "delete"):
+        assert_unlocked(conn, tbl, int(target_id), "AI edit")
+
+    if atype == "delete_transaction":
+        old = _fetch_row_dict(conn, "transactions", int(target_id))
+        if not old:
+            raise ValueError(f"Transaction #{target_id} not found.")
+        _apply_tx_delta(conn, old.get("account_id"), str(old.get("type") or ""), float(old.get("amount") or 0), sign=-1)
+        conn.execute("DELETE FROM transactions WHERE id = ?", (int(target_id),))
+        return None, {"deleted": True, "id": int(target_id)}
+
+    if atype == "complete_reminder":
+        old = _fetch_row_dict(conn, "reminders", int(target_id))
+        if not old:
+            raise ValueError(f"Reminder #{target_id} not found.")
+        now_iso = dt.datetime.now().isoformat(timespec="seconds")
+        conn.execute("UPDATE reminders SET is_completed = 1, completed_at = ?, updated_at = datetime('now') WHERE id = ?", (now_iso, int(target_id)))
+        return None, _fetch_row_dict(conn, "reminders", int(target_id)) or {}
+
+    valid_cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({tbl})").fetchall()}
+    blocked_write_cols = {"id", "created_at", "updated_at", "is_demo"}
+    clean_vals = {
+        k: v for k, v in payload.items()
+        if k in valid_cols and k not in blocked_write_cols
+    }
+
+    if spec["op"] == "insert":
+        # Sensible defaults for common tables so minimal AI payloads succeed cleanly
+        today = dt.date.today().isoformat()
+        if tbl == "transactions":
+            clean_vals.setdefault("date", today)
+            clean_vals.setdefault("description", str(action.get("summary") or "AI Transaction")[:120])
+            clean_vals.setdefault("type", "expense")
+            clean_vals.setdefault("amount", 0.0)
+            clean_vals.setdefault("category", "Other")
+            clean_vals.setdefault("source", "ai_assistant")
+            clean_vals["amount"] = abs(float(clean_vals["amount"] or 0.0))
+        elif tbl == "accounts":
+            clean_vals.setdefault("name", "New Account")
+            clean_vals.setdefault("type", "checking")
+            clean_vals.setdefault("balance", 0.0)
+        elif tbl == "subscriptions":
+            clean_vals.setdefault("name", "New Bill")
+            clean_vals.setdefault("amount", 0.0)
+            clean_vals.setdefault("frequency", "monthly")
+        elif tbl == "goals":
+            clean_vals.setdefault("name", "New Goal")
+            clean_vals.setdefault("target_amount", 1000.0)
+        elif tbl == "notes":
+            clean_vals.setdefault("title", "AI Note")
+            clean_vals.setdefault("content", "")
+        elif tbl == "reminders":
+            clean_vals.setdefault("title", str(action.get("summary") or "Reminder"))
+        elif tbl == "shopping_items":
+            clean_vals.setdefault("name", str(action.get("summary") or "Item"))
+        elif tbl == "assignments":
+            clean_vals.setdefault("title", str(action.get("summary") or "Assignment"))
+            clean_vals.setdefault("status", "todo")
+        elif tbl == "wellness_workouts":
+            clean_vals.setdefault("date", today)
+            clean_vals.setdefault("title", str(action.get("summary") or "Workout"))
+            clean_vals.setdefault("workout_type", "strength")
+        elif tbl == "wellness_daily":
+            clean_vals.setdefault("date", today)
+        elif tbl == "medications":
+            clean_vals.setdefault("name", "Medication")
+        elif tbl == "appointments":
+            clean_vals.setdefault("title", str(action.get("summary") or "Appointment"))
+            clean_vals.setdefault("date", today)
+        elif tbl == "planner_blocks":
+            clean_vals.setdefault("block_date", today)
+            clean_vals.setdefault("title", str(action.get("summary") or "Block"))
+        elif tbl == "financial_plans":
+            clean_vals.setdefault("name", "Financial Plan")
+            clean_vals.setdefault("plan_type", "savings")
+
+        if not clean_vals:
+            raise ValueError(f"No valid fields for insert into {tbl}.")
+        cols_list = list(clean_vals.keys())
+        ph = ", ".join(["?"] * len(cols_list))
+        cur = conn.execute(
+            f"INSERT INTO {tbl} ({', '.join(cols_list)}) VALUES ({ph})",
+            [clean_vals[c] for c in cols_list],
+        )
+        new_id = int(cur.lastrowid)
+        if tbl == "transactions":
+            _apply_tx_delta(
+                conn,
+                clean_vals.get("account_id"),
+                str(clean_vals.get("type") or "expense"),
+                float(clean_vals.get("amount") or 0.0),
+                sign=1,
+            )
+        return new_id, _fetch_row_dict(conn, tbl, new_id) or clean_vals
+
+    # update
+    old = _fetch_row_dict(conn, tbl, int(target_id))
+    if not old:
+        raise ValueError(f"Record #{target_id} not found in {tbl}.")
+    if not clean_vals:
+        raise ValueError(f"No valid fields to update in {tbl}.")
+    if tbl == "transactions":
+        _apply_tx_delta(conn, old.get("account_id"), str(old.get("type") or ""), float(old.get("amount") or 0.0), sign=-1)
+    set_sql = ", ".join(f"{c} = ?" for c in clean_vals.keys())
+    if "updated_at" in valid_cols:
+        set_sql += ", updated_at = datetime('now')"
+    conn.execute(f"UPDATE {tbl} SET {set_sql} WHERE id = ?", [*clean_vals.values(), int(target_id)])
+    after = _fetch_row_dict(conn, tbl, int(target_id)) or {}
+    if tbl == "transactions":
+        _apply_tx_delta(conn, after.get("account_id"), str(after.get("type") or ""), float(after.get("amount") or 0.0), sign=1)
+    return None, after
+
+
+def commit_actions_batch(
+    conn: sqlite3.Connection,
+    action_ids: list[int],
+    committed_by: str = "user_approved",
+) -> dict[str, Any]:
+    if not action_ids:
+        return {"ok": True, "committed": [], "failed": [], "backup_filename": ""}
+    # ALWAYS create a full pre-AI JSON backup before applying any batch!
+    bkp = run_auto_backup(reason="pre-ai", force=True)
+    bkp_name = str(bkp.get("filename") or "")
+    committed: list[dict[str, Any]] = []
+    failed: list[dict[str, Any]] = []
+    now_iso = dt.datetime.now().isoformat(timespec="seconds")
+
+    for aid in action_ids:
+        row = conn.execute("SELECT * FROM ai_pending_actions WHERE id = ?", (int(aid),)).fetchone()
+        if not row:
+            failed.append({"id": aid, "error": "Pending action not found."})
+            continue
+        act = dict(row)
+        if act["status"] != "pending":
+            failed.append({"id": aid, "error": f"Action already {act['status']}."})
+            continue
+        try:
+            created_id, after = _execute_single_action(conn, act)
+            conn.execute(
+                "UPDATE ai_pending_actions SET status = 'committed', resolved_at = ? WHERE id = ?",
+                (now_iso, int(aid)),
+            )
+            conn.execute(
+                """INSERT INTO ai_action_log
+                   (pending_action_id, action_type, target_table, target_id, created_record_id,
+                    summary, risk_level, committed_by, backup_filename, before_json, after_json, status)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'committed')""",
+                (
+                    int(aid),
+                    act["action_type"],
+                    act["target_table"],
+                    act.get("target_id"),
+                    created_id,
+                    act["summary"],
+                    act["risk_level"],
+                    committed_by,
+                    bkp_name,
+                    act.get("before_json") or "",
+                    json.dumps(after),
+                ),
+            )
+            conn.commit()
+            committed.append({"id": int(aid), "created_record_id": created_id, "summary": act["summary"]})
+        except (RecordLockedError, Exception) as exc:
+            conn.rollback()
+            err_msg = str(exc)[:260]
+            conn.execute(
+                """INSERT INTO ai_action_log
+                   (pending_action_id, action_type, target_table, target_id,
+                    summary, risk_level, committed_by, backup_filename, before_json, after_json, status, error_msg)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'failed', ?)""",
+                (
+                    int(aid),
+                    act["action_type"],
+                    act["target_table"],
+                    act.get("target_id"),
+                    act["summary"],
+                    act["risk_level"],
+                    committed_by,
+                    bkp_name,
+                    act.get("before_json") or "",
+                    err_msg,
+                ),
+            )
+            conn.commit()
+            failed.append({"id": int(aid), "error": err_msg})
+
+    return {"ok": len(failed) == 0, "committed": committed, "failed": failed, "backup_filename": bkp_name}
+
+
+def undo_logged_action(conn: sqlite3.Connection, log_id: int) -> dict[str, Any]:
+    row = conn.execute("SELECT * FROM ai_action_log WHERE id = ?", (int(log_id),)).fetchone()
+    if not row:
+        raise ValueError("Action log entry not found.")
+    log = dict(row)
+    if log["status"] != "committed":
+        raise ValueError(f"Cannot undo entry with status '{log['status']}'.")
+    tbl = log["target_table"]
+    atype = log["action_type"]
+    spec = ACTION_SPECS.get(atype)
+    if not spec:
+        raise ValueError("Unknown action type.")
+
+    run_auto_backup(reason="pre-ai-undo", force=True)
+
+    before = json.loads(log.get("before_json") or "{}")
+    if spec["op"] == "insert" and log.get("created_record_id"):
+        rid = int(log["created_record_id"])
+        if tbl == "transactions":
+            cur_tx = _fetch_row_dict(conn, "transactions", rid)
+            if cur_tx:
+                _apply_tx_delta(conn, cur_tx.get("account_id"), str(cur_tx.get("type") or ""), float(cur_tx.get("amount") or 0.0), sign=-1)
+        conn.execute(f"DELETE FROM {tbl} WHERE id = ?", (rid,))
+    elif spec["op"] == "setting" and before.get("key"):
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (str(before["key"]), str(before.get("value") or "")),
+        )
+    elif spec["op"] in ("update", "delete") and isinstance(before, dict) and before.get("id"):
+        valid_cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({tbl})").fetchall()}
+        cols = [c for c in before.keys() if c in valid_cols]
+        if tbl == "transactions" and spec["op"] == "update":
+            cur_tx = _fetch_row_dict(conn, "transactions", int(before["id"]))
+            if cur_tx:
+                _apply_tx_delta(conn, cur_tx.get("account_id"), str(cur_tx.get("type") or ""), float(cur_tx.get("amount") or 0.0), sign=-1)
+        ph = ", ".join(["?"] * len(cols))
+        conn.execute(f"INSERT OR REPLACE INTO {tbl} ({', '.join(cols)}) VALUES ({ph})", [before[c] for c in cols])
+        if tbl == "transactions":
+            _apply_tx_delta(conn, before.get("account_id"), str(before.get("type") or ""), float(before.get("amount") or 0.0), sign=1)
+    else:
+        raise ValueError("This entry cannot be undone individually; use Restore Pre-AI Backup instead.")
+
+    conn.execute("UPDATE ai_action_log SET status = 'reverted' WHERE id = ?", (int(log_id),))
+    conn.commit()
+    return {"ok": True, "reverted_log_id": int(log_id)}
+
+
+def restore_ai_backup_file(filename: str) -> dict[str, Any]:
+    name = (filename or "").strip()
+    if not name.startswith("lifeledger-backup-pre-ai"):
+        raise ValueError("Only pre-AI backup files can be restored from this panel (use Settings → Backups for others).")
+    safety = run_auto_backup(reason="pre-ai-restore", force=True)
+    payload = read_backup_payload(name)
+    res = restore_full_backup(payload)
+    return {"ok": True, "restored_from": name, "safety_backup": safety.get("filename"), **res}
+
+
+# ---------------------------------------------------------------------------
+# Bootstrap / Config / Chat Orchestration Helpers
+# ---------------------------------------------------------------------------
+
+
+def get_ai_settings_public(settings: dict[str, str]) -> dict[str, Any]:
+    return {k: settings.get(k, "") for k in AI_CONFIG_SETTING_KEYS}
+
+
+def save_ai_config(body: dict[str, Any]) -> dict[str, Any]:
+    updates: dict[str, str] = {}
+    for k in AI_CONFIG_SETTING_KEYS:
+        if k not in body:
+            continue
+        v = body[k]
+        if k in ("ai_disclaimer_accepted", "ai_sensitive_disclaimer_accepted", "dev_ai_allow_sensitive_access"):
+            updates[k] = "true" if v in (True, 1, "1", "true", "on") else "false"
+        elif k == "dev_ai_auto_commit_mode":
+            m = str(v or "review_all").strip()
+            updates[k] = m if m in AUTO_COMMIT_MODES else "review_all"
+        elif k == "ai_active_provider":
+            p = str(v or "ollama").strip().lower()
+            updates[k] = p if p in SUPPORTED_PROVIDERS else "ollama"
+        elif k == "ai_context_budget_chars":
+            try:
+                updates[k] = str(max(4000, min(64000, int(v))))
+            except (TypeError, ValueError):
+                pass
+        elif k in ("ai_ollama_url", "ai_openai_base_url"):
+            sval = str(v or "").strip()
+            if sval:
+                updates[k] = _normalize_http_url(sval)
+        elif k == "ai_context_domains_json":
+            if isinstance(v, list):
+                cleaned = [str(x) for x in v if str(x) in _DOMAIN_BY_KEY]
+                updates[k] = json.dumps(cleaned)
+            else:
+                updates[k] = str(v or "")
+        else:
+            updates[k] = str(v or "").strip()[:160]
+
+    # Disallow enabling sensitive access without accepting the sensitive disclaimer
+    if updates.get("dev_ai_allow_sensitive_access") == "true":
+        cur_s = get_settings()
+        if updates.get("ai_sensitive_disclaimer_accepted", cur_s.get("ai_sensitive_disclaimer_accepted")) != "true":
+            raise ValueError("You must accept the Sensitive Data Override disclaimer first.")
+
+    if updates:
+        update_settings(updates)
+    if isinstance(body.get("keys"), dict):
+        update_ai_keys(body["keys"])
+
+    cur = get_settings()
+    return {
+        "ok": True,
+        "settings": get_ai_settings_public(cur),
+        "keys": get_ai_keys_masked(),
+    }
+
+
+def get_bootstrap_bundle(conn: sqlite3.Connection) -> dict[str, Any]:
+    ensure_ai_tables(conn)
+    settings = get_settings(conn)
+    convs = [dict(r) for r in conn.execute("SELECT * FROM ai_conversations ORDER BY updated_at DESC, id DESC LIMIT 40").fetchall()]
+    pending = [dict(r) for r in conn.execute("SELECT * FROM ai_pending_actions WHERE status = 'pending' ORDER BY id DESC LIMIT 100").fetchall()]
+    logs = [dict(r) for r in conn.execute("SELECT * FROM ai_action_log ORDER BY id DESC LIMIT 80").fetchall()]
+    all_bkps = list_backups().get("backups") or []
+    ai_bkps = [b for b in all_bkps if str(b.get("filename") or "").startswith("lifeledger-backup-pre-ai")]
+    return {
+        "ok": True,
+        "settings": get_ai_settings_public(settings),
+        "keys": get_ai_keys_masked(),
+        "domains": list_domains_with_counts(conn, settings),
+        "hard_blocked": HARD_BLOCKED_TABLES,
+        "auto_commit_modes": AUTO_COMMIT_MODES,
+        "safe_mutable_settings": sorted(SAFE_AI_MUTABLE_SETTINGS),
+        "action_types": sorted(ACTION_SPECS.keys()),
+        "conversations": convs,
+        "pending_actions": pending,
+        "action_log": logs,
+        "ai_backups": ai_bkps[:25],
+    }
+
+
+def run_chat_turn(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[str, Any]:
+    ensure_ai_tables(conn)
+    settings = get_settings(conn)
+    if settings.get("ai_disclaimer_accepted") != "true":
+        raise ValueError("Please read and accept the AI Disclaimer before sending a message.")
+    prompt = str(body.get("prompt") or "").strip()
+    if not prompt:
+        raise ValueError("Prompt cannot be empty.")
+
+    conv_id = body.get("conversation_id")
+    if conv_id:
+        row = conn.execute("SELECT * FROM ai_conversations WHERE id = ?", (int(conv_id),)).fetchone()
+        if not row:
+            conv_id = None
+    if not conv_id:
+        title = prompt[:56] + ("…" if len(prompt) > 56 else "")
+        prov = settings.get("ai_active_provider") or "ollama"
+        mdl = settings.get(f"ai_{prov if prov != 'openai_compat' else 'openai'}_model") or ""
+        cur = conn.execute(
+            "INSERT INTO ai_conversations (title, provider, model) VALUES (?, ?, ?)",
+            (title, prov, mdl),
+        )
+        conv_id = int(cur.lastrowid)
+    else:
+        conv_id = int(conv_id)
+
+    conn.execute(
+        "INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, 'user', ?)",
+        (conv_id, prompt),
+    )
+    conn.commit()
+
+    context_text, manifest = build_context(conn, settings, user_prompt=prompt)
+    sys_prompt = build_system_prompt(context_text)
+
+    hist_rows = conn.execute(
+        "SELECT role, content FROM ai_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 12",
+        (conv_id,),
+    ).fetchall()
+    history = [{"role": r["role"], "content": r["content"]} for r in reversed(hist_rows)]
+
+    resp = call_llm(settings, history, sys_prompt)
+    cur_m = conn.execute(
+        """INSERT INTO ai_messages (conversation_id, role, content, provider, model, context_manifest_json)
+           VALUES (?, 'assistant', ?, ?, ?, ?)""",
+        (conv_id, resp["text"], resp["provider"], resp["model"], json.dumps(manifest)),
+    )
+    msg_id = int(cur_m.lastrowid)
+    conn.execute(
+        "UPDATE ai_conversations SET provider = ?, model = ?, updated_at = datetime('now') WHERE id = ?",
+        (resp["provider"], resp["model"], conv_id),
+    )
+    conn.commit()
+
+    actions = parse_and_queue_actions(conn, settings, resp["text"], conv_id, msg_id)
+    pending_count = int(conn.execute("SELECT COUNT(*) FROM ai_pending_actions WHERE status = 'pending'").fetchone()[0])
+
+    return {
+        "ok": True,
+        "conversation_id": conv_id,
+        "message": {
+            "id": msg_id,
+            "role": "assistant",
+            "content": resp["text"],
+            "provider": resp["provider"],
+            "model": resp["model"],
+            "latency_ms": resp["latency_ms"],
+            "context_manifest": manifest,
+        },
+        "proposed_actions": actions,
+        "pending_count": pending_count,
+    }

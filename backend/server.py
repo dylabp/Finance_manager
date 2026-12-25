@@ -288,6 +288,15 @@ class PulseHandler(BaseHTTPRequestHandler):
         if ".." in rel or rel.startswith("/"):
             self._send_error("Forbidden", 403)
             return
+        if rel == "ai_assistant.js":
+            try:
+                with get_conn() as _ai_conn:
+                    _ai_on = get_settings(_ai_conn).get("dev_ai_integration_enabled") == "true"
+            except Exception:
+                _ai_on = False
+            if not _ai_on:
+                self._send_error("AI module is disabled. Opt in under Settings -> Developer Mode.", 403)
+                return
         file_path = (STATIC_DIR / rel).resolve()
         if not str(file_path).startswith(str(STATIC_DIR.resolve())) or not file_path.is_file():
             # SPA fallback
@@ -753,6 +762,59 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/medication-plans":
                     data = compute_medications(conn, target_date_str=qs.get("date") or None)
                     self._send_json({"plans": data.get("plans", []), "today": data.get("today")})
+                    return
+
+                if path.startswith("/api/ai/"):
+                    st_ai = get_settings(conn)
+                    if st_ai.get("dev_ai_integration_enabled") != "true":
+                        self._send_json(
+                            {"ok": False, "disabled": True, "error": "Experimental AI Integration is disabled. Opt in under Settings -> Developer Mode."},
+                            status=403,
+                        )
+                        return
+                    from . import ai_integration as ai_mod
+                    ai_mod.ensure_ai_tables(conn)
+                    if path == "/api/ai/bootstrap":
+                        self._send_json(ai_mod.get_bootstrap_bundle(conn))
+                        return
+                    if path == "/api/ai/hardware":
+                        self._send_json({"ok": True, **ai_mod.detect_hardware()})
+                        return
+                    if path == "/api/ai/ollama/status":
+                        u_ovr = str(qs.get("url") or st_ai.get("ai_ollama_url") or "http://127.0.0.1:11434").strip()
+                        try:
+                            self._send_json({"ok": True, **ai_mod.get_ollama_status(u_ovr)})
+                        except ValueError as exc:
+                            self._send_error(str(exc), 400)
+                        return
+                    if path == "/api/ai/conversations":
+                        rows = [dict(r) for r in conn.execute("SELECT * FROM ai_conversations ORDER BY updated_at DESC, id DESC LIMIT 40").fetchall()]
+                        self._send_json({"ok": True, "conversations": rows})
+                        return
+                    m_ai_conv = re.fullmatch(r"/api/ai/conversations/(\d+)", path)
+                    if m_ai_conv:
+                        cid = int(m_ai_conv.group(1))
+                        c_row = conn.execute("SELECT * FROM ai_conversations WHERE id = ?", (cid,)).fetchone()
+                        if not c_row:
+                            self._send_error("Conversation not found.", 404)
+                            return
+                        msgs = []
+                        for r in conn.execute("SELECT * FROM ai_messages WHERE conversation_id = ? ORDER BY id ASC", (cid,)).fetchall():
+                            md = dict(r)
+                            try:
+                                md["context_manifest"] = json.loads(md.pop("context_manifest_json", "{}") or "{}")
+                            except Exception:
+                                md["context_manifest"] = {}
+                            msgs.append(md)
+                        acts = [dict(r) for r in conn.execute("SELECT * FROM ai_pending_actions WHERE conversation_id = ? ORDER BY id ASC", (cid,)).fetchall()]
+                        self._send_json({"ok": True, "conversation": dict(c_row), "messages": msgs, "actions": acts})
+                        return
+                    if path == "/api/ai/actions":
+                        pend = [dict(r) for r in conn.execute("SELECT * FROM ai_pending_actions WHERE status = 'pending' ORDER BY id DESC LIMIT 100").fetchall()]
+                        logs = [dict(r) for r in conn.execute("SELECT * FROM ai_action_log ORDER BY id DESC LIMIT 80").fetchall()]
+                        self._send_json({"ok": True, "pending_actions": pend, "action_log": logs})
+                        return
+                    self._send_error("Unknown AI endpoint.", 404)
                     return
 
                 if path == "/api/backups":
@@ -2108,6 +2170,129 @@ class PulseHandler(BaseHTTPRequestHandler):
                     conn.commit()
                     self._send_json({"ok": True, "deleted": cur.rowcount})
                     return
+
+                if path.startswith("/api/ai/"):
+                    st_ai = get_settings(conn)
+                    if st_ai.get("dev_ai_integration_enabled") != "true":
+                        self._send_json(
+                            {"ok": False, "disabled": True, "error": "Experimental AI Integration is disabled. Opt in under Settings -> Developer Mode."},
+                            status=403,
+                        )
+                        return
+                    from . import ai_integration as ai_mod
+                    ai_mod.ensure_ai_tables(conn)
+                    try:
+                        if path == "/api/ai/config":
+                            self._send_json(ai_mod.save_ai_config(body or {}))
+                            return
+                        if path == "/api/ai/hardware/calc":
+                            b = body or {}
+                            res_c = ai_mod.calculate_llm_fit(
+                                ram_gb=float(b.get("ram_gb") or 16),
+                                vram_gb=float(b.get("vram_gb") or 0),
+                                cpu_cores=int(b.get("cpu_cores") or 8),
+                                has_gpu=bool(b.get("has_gpu")),
+                                is_apple_silicon=bool(b.get("is_apple_silicon")),
+                                use_case=str(b.get("use_case") or "balanced"),
+                            )
+                            self._send_json({"ok": True, **res_c})
+                            return
+                        if path == "/api/ai/ollama/install":
+                            self._send_json(ai_mod.start_ollama_install(confirmed=bool((body or {}).get("confirmed"))))
+                            return
+                        if path == "/api/ai/ollama/start":
+                            self._send_json(ai_mod.start_ollama_server())
+                            return
+                        if path == "/api/ai/ollama/pull":
+                            b = body or {}
+                            url_p = str(b.get("url") or st_ai.get("ai_ollama_url") or "http://127.0.0.1:11434").strip()
+                            self._send_json(ai_mod.start_model_pull(str(b.get("model") or ""), url_p))
+                            return
+                        if path == "/api/ai/test":
+                            prov_o = str((body or {}).get("provider") or "").strip() or None
+                            self._send_json(ai_mod.test_provider_connection(st_ai, provider_override=prov_o))
+                            return
+                        if path == "/api/ai/context-preview":
+                            p_txt = str((body or {}).get("prompt") or "")
+                            ctx_txt, manifest = ai_mod.build_context(conn, st_ai, user_prompt=p_txt)
+                            self._send_json({"ok": True, "manifest": manifest, "preview": ctx_txt[:4500]})
+                            return
+                        if path == "/api/ai/conversations":
+                            title = str((body or {}).get("title") or "New Chat").strip()[:80]
+                            prov = st_ai.get("ai_active_provider") or "ollama"
+                            mdl = st_ai.get(f"ai_{prov if prov != 'openai_compat' else 'openai'}_model") or ""
+                            cur = conn.execute("INSERT INTO ai_conversations (title, provider, model) VALUES (?, ?, ?)", (title, prov, mdl))
+                            conn.commit()
+                            cid = int(cur.lastrowid)
+                            self._send_json({"ok": True, "conversation": dict(conn.execute("SELECT * FROM ai_conversations WHERE id = ?", (cid,)).fetchone())}, 201)
+                            return
+                        m_ai_cdel = re.fullmatch(r"/api/ai/conversations/(\d+)/delete", path)
+                        if m_ai_cdel:
+                            conn.execute("DELETE FROM ai_conversations WHERE id = ?", (int(m_ai_cdel.group(1)),))
+                            conn.commit()
+                            self._send_json({"ok": True})
+                            return
+                        if path == "/api/ai/chat":
+                            self._send_json(ai_mod.run_chat_turn(conn, body or {}))
+                            return
+                        m_ai_edit = re.fullmatch(r"/api/ai/actions/(\d+)/edit", path)
+                        if m_ai_edit:
+                            aid = int(m_ai_edit.group(1))
+                            p_obj = (body or {}).get("payload")
+                            if not isinstance(p_obj, dict):
+                                self._send_error("payload must be a JSON object.", 400)
+                                return
+                            conn.execute(
+                                "UPDATE ai_pending_actions SET payload_json = ? WHERE id = ? AND status = 'pending'",
+                                (json.dumps(p_obj), aid),
+                            )
+                            conn.commit()
+                            r_a = conn.execute("SELECT * FROM ai_pending_actions WHERE id = ?", (aid,)).fetchone()
+                            self._send_json({"ok": bool(r_a), "action": dict(r_a) if r_a else None})
+                            return
+                        m_ai_app = re.fullmatch(r"/api/ai/actions/(\d+)/approve", path)
+                        if m_ai_app:
+                            res_b = ai_mod.commit_actions_batch(conn, [int(m_ai_app.group(1))], committed_by="user_approved")
+                            self._send_json(res_b, 200 if res_b.get("ok") else 400)
+                            return
+                        m_ai_rej = re.fullmatch(r"/api/ai/actions/(\d+)/reject", path)
+                        if m_ai_rej:
+                            reason = str((body or {}).get("reason") or "").strip()[:240]
+                            now_iso = dt.datetime.now().isoformat(timespec="seconds")
+                            conn.execute(
+                                "UPDATE ai_pending_actions SET status = 'rejected', reject_reason = ?, resolved_at = ? WHERE id = ? AND status = 'pending'",
+                                (reason, now_iso, int(m_ai_rej.group(1))),
+                            )
+                            conn.commit()
+                            self._send_json({"ok": True})
+                            return
+                        if path == "/api/ai/actions/approve-batch":
+                            raw_ids = (body or {}).get("action_ids") or []
+                            ids = [int(x) for x in raw_ids if str(x).isdigit()]
+                            res_b = ai_mod.commit_actions_batch(conn, ids, committed_by="user_approved")
+                            self._send_json(res_b, 200 if res_b.get("ok") else 400)
+                            return
+                        if path == "/api/ai/actions/reject-all":
+                            now_iso = dt.datetime.now().isoformat(timespec="seconds")
+                            conn.execute("UPDATE ai_pending_actions SET status = 'rejected', reject_reason = 'Bulk rejected', resolved_at = ? WHERE status = 'pending'", (now_iso,))
+                            conn.commit()
+                            self._send_json({"ok": True})
+                            return
+                        m_ai_undo = re.fullmatch(r"/api/ai/actions/(\d+)/undo", path)
+                        if m_ai_undo:
+                            self._send_json(ai_mod.undo_logged_action(conn, int(m_ai_undo.group(1))))
+                            return
+                        if path == "/api/ai/backup/now":
+                            self._send_json(ai_mod.run_auto_backup(reason="pre-ai-manual", force=True))
+                            return
+                        if path == "/api/ai/backup/restore":
+                            self._send_json(ai_mod.restore_ai_backup_file(str((body or {}).get("filename") or "")))
+                            return
+                        self._send_error("Unknown AI endpoint.", 404)
+                        return
+                    except (ValueError, RuntimeError, FileNotFoundError) as exc:
+                        self._send_error(str(exc), 400)
+                        return
 
                 if path == "/api/backups/run":
                     try:

@@ -180,6 +180,7 @@
     cycle_tracker: ["Cycle & Period Tracker", () => "Private local-first period, symptom, intimacy, IUD & contraception tracker linked to meds & reminders"],
     wrapped: ["Year in Review — Wrapped", () => "Your personal Spotify Wrapped / Apple Music Replay style summary of the year"],
     dev_plans: ["Plans & GitHub Roadmap", () => "Multi-phase feature roadmap synced with Finance_manager & Life_Ledger_Server GitHub Issues"],
+    ai_assistant: ["AI Assistant (Experimental)", () => "Opt-in Desktop AI • Hardware calculator, Ollama/API setup, non-sensitive context, pre-AI backups & review queue"],
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Experimental pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
@@ -804,7 +805,7 @@
     wellness: "health", cycle_tracker: "health", medications: "health", "tree:wellness": "health", "tree:running": "health", "tree:disc_golf": "health",
     school: "school", assignments: "school", vehicles: "school", schedule: "school",
     file_cabinet: "tools", passwords: "tools", safe_vault: "system",
-    household: "system", server_admin: "system", my_data: "system", settings: "system", help: "system", dev_plans: "system", changelog: "system",
+    household: "system", server_admin: "system", my_data: "system", settings: "system", help: "system", dev_plans: "system", ai_assistant: "system", changelog: "system",
   };
 
   const DEFAULT_SB_PARENTS = {
@@ -1184,6 +1185,12 @@
     const dpNavBtn = document.getElementById("nav-dev-plans-btn");
     const dpOn = stAll.dev_plans_tab_enabled === "true";
     if (dpNavBtn) dpNavBtn.classList.toggle("hidden", !dpOn);
+    const aiNavBtn = document.getElementById("nav-ai-assistant-btn");
+    const aiOn = stAll.dev_ai_integration_enabled === "true";
+    if (aiNavBtn) aiNavBtn.classList.toggle("hidden", !aiOn);
+    if (!aiOn && state.view === "ai_assistant") {
+      state.view = "complete_overview";
+    }
     const sdNavBtn = document.getElementById("nav-smart-detectors-btn");
     const sdOn = stAll.exp_smart_detectors_enabled === "true";
     if (sdNavBtn) sdNavBtn.classList.toggle("hidden", !sdOn);
@@ -1621,6 +1628,27 @@
           window.DevPlansView.bind({ state, api, toast, reload: (rf) => paintDp(rf) });
         };
         if (window.DevPlansView) paintDp(false);
+      } else if (state.view === "ai_assistant") {
+        const c = document.getElementById("content");
+        if (state.meta.settings.dev_ai_integration_enabled !== "true") {
+          if (c) c.innerHTML = `<div class="card"><h3>🤖 AI Integration Disabled</h3><p class="muted">The AI module is not loaded. Opt in under <strong>Settings → Developer Mode</strong>.</p></div>`;
+        } else {
+          if (c) c.innerHTML = `<div class="card muted">Pulling AI Assistant module on demand…</div>`;
+          try {
+            await ensureAiModuleLoaded();
+            if (c && window.LifeLedgerAI) {
+              await window.LifeLedgerAI.render(c, {
+                api, toast, state, openModal, closeModal,
+                refreshSettings: () => {
+                  if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+                  updateChrome();
+                },
+              });
+            }
+          } catch (err) {
+            if (c) c.innerHTML = `<div class="card"><h3 class="neg">Failed to load AI module</h3><p class="muted">${V.esc(err.message || String(err))}</p></div>`;
+          }
+        }
       } else if (state.view === "financial_plans") {
         const c = document.getElementById("content");
         if (c && window.FinancialPlansView) {
@@ -10734,6 +10762,29 @@
     };
     if (simBlankBtn) simBlankBtn.onclick = () => startDeskSim("blank");
     if (simDemoBtn) simDemoBtn.onclick = () => startDeskSim("demo");
+    const devAiBtn = document.getElementById("btn-dev-ai-integration");
+    if (devAiBtn) {
+      devAiBtn.onclick = async () => {
+        const nv = devAiBtn.dataset.nextVal || "false";
+        if (nv === "true") {
+          const ok = confirm(
+            "Opt in to EXPERIMENTAL Desktop AI Integration?\n\n" +
+            "• Only now will the AI backend module and /ai_assistant.js be loaded.\n" +
+            "• Local Ollama keeps data on your computer. Cloud APIs send selected context to that provider.\n" +
+            "• Sensitive domains (Passwords, Legacy Vault, File Cabinet, Mail, Cycle/Intimacy, Anger) stay BLOCKED by default.\n" +
+            "• AI changes require your review (unless overridden) and trigger a full backup before committing."
+          );
+          if (!ok) return;
+        }
+        try {
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ dev_ai_integration_enabled: nv }) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          updateChrome();
+          rerenderSettingsCached();
+          toast(nv === "true" ? "🤖 AI Integration enabled! Open it from the sidebar." : "AI Integration disabled (module will not load on next start).");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
     const devPlansBtn = document.getElementById("btn-dev-plans-tab");
     if (devPlansBtn) {
       devPlansBtn.onclick = async () => {
@@ -17822,6 +17873,24 @@
   const sidebarSyncBtn = document.getElementById("btn-sidebar-sync");
   if (sidebarSyncBtn) {
     sidebarSyncBtn.onclick = () => runSmartSync();
+  }
+
+  let _aiModulePromise = null;
+  function ensureAiModuleLoaded() {
+    if (window.LifeLedgerAI) return Promise.resolve(window.LifeLedgerAI);
+    if (_aiModulePromise) return _aiModulePromise;
+    _aiModulePromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "/ai_assistant.js?v=7.7.0";
+      s.async = true;
+      s.onload = () => {
+        if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
+        else { _aiModulePromise = null; reject(new Error("AI module loaded without registering LifeLedgerAI.")); }
+      };
+      s.onerror = () => { _aiModulePromise = null; reject(new Error("Could not load /ai_assistant.js (check Developer Mode opt-in).")); };
+      document.head.appendChild(s);
+    });
+    return _aiModulePromise;
   }
 
   let _updRestartSnoozeTimer = null;

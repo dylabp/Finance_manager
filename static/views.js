@@ -2030,6 +2030,7 @@ window.PulseViews = (function () {
     ["vehicles", "Vehicles & Maintenance", "Life & Assets", "Multi-car garage, odometer, repeating maintenance & records"],
     ["schedule", "Schedule & Upkeep", "Life & Assets", "Long-term chores/renewals & one-time appointments"],
     ["notes", "Notes", "Life & Assets", "Folders, tags, account-linked notes & reminders"],
+    ["ai_assistant", "AI Assistant (Dev)", "System", "Experimental opt-in AI module (hardware calculator, Ollama/API setup, all non-sensitive data context, agent review before commits)"],
     ["file_cabinet", "File Cabinet", "Tools & Security", "Virtual filing cabinet for files, scans, PDFs & receipts (local-first, opt-in E2EE sync & double encryption)"],
     ["safe_vault", "Legacy Vault", "Developer", "Legacy encrypted safe (disabled by default — data stays preserved; replaced by File Cabinet)"],
     ["passwords", "Passwords", "Life & Assets", "Zero-knowledge local password manager & generator sharing your vault lock"],
@@ -6648,6 +6649,15 @@ window.PulseViews = (function () {
               <div style="display:flex;flex-wrap:wrap;gap:8px">
                 <button type="button" class="btn btn-primary btn-sm" id="btn-dev-sim-blank">🧪 Start Blank New-User Sim</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-sim-demo">🧪 Start Sample-Data Sim</button>
+              </div>
+            </div>
+            <div style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.36);border-radius:11px;padding:12px;grid-column:1 / -1">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🤖 Experimental AI Integration (Desktop Only • Lazy-Loaded Opt-In) <span class="badge badge-yellow" style="font-size:9.5px">EXP • OFF BY DEFAULT</span></div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">The AI backend module (<code>backend/ai_integration.py</code>) and UI script (<code>/ai_assistant.js</code>) are <strong>never loaded or downloaded</strong> unless you opt in here. Includes lightweight hardware detection &amp; LLM calculator, step-by-step Ollama setup + model pull, OpenAI-compatible / Anthropic / Gemini API integration (keys saved locally only in <code>ai_local.json</code>, never synced), full non-sensitive data context (sensitive domains blocked unless overridden), automatic pre-AI backups, and agent-style user review before commits.</div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+                <button type="button" class="btn ${settings.dev_ai_integration_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-ai-integration" data-next-val="${settings.dev_ai_integration_enabled === "true" ? "false" : "true"}">${settings.dev_ai_integration_enabled === "true" ? "🤖 AI Integration: ON (Loaded)" : "🤖 Opt In & Enable AI Integration"}</button>
+                ${settings.dev_ai_integration_enabled === "true" ? `<button type="button" class="btn btn-primary btn-sm" data-goto-view="ai_assistant">🤖 Open AI Assistant →</button>` : ""}
+                <span class="muted" style="font-size:11px">Sensitive access: <strong>${settings.dev_ai_allow_sensitive_access === "true" ? "OVERRIDDEN ON" : "BLOCKED"}</strong> • Commit mode: <strong>${esc(settings.dev_ai_auto_commit_mode || "review_all")}</strong></span>
               </div>
             </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
@@ -12911,6 +12921,8 @@ window.PulseViews = (function () {
     { key: "medications", icon: "💊", defaultLabel: "Medications", group: "Hobbies & Health" },
     { key: "tree:wellness", icon: "💪", defaultLabel: "Workouts & Running", group: "Hobbies & Health" },
     { key: "tree:running", icon: "🏃", defaultLabel: "Running Log", group: "Hobbies & Health" },
+    { key: "dev_plans", icon: "📋", defaultLabel: "Plans & Roadmap", group: "System" },
+    { key: "ai_assistant", icon: "🤖", defaultLabel: "AI Assistant", group: "System" },
     { key: "settings", icon: "⚙", defaultLabel: "Settings & Rules", group: "System" },
     { key: "help", icon: "?", defaultLabel: "Help & Guide", group: "System" },
     { key: "changelog", icon: "≡", defaultLabel: "Changelog", group: "System" },

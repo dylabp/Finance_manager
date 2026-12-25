@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "7.7.0",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Release v7.7.0 — Experimental Opt-In Desktop AI Integration (Lazy-Loaded)",
+        "highlights": [
+            "Desktop-only experimental AI module (`backend/ai_integration.py` + `/ai_assistant.js`) strictly lazy-loaded ONLY when opted in under Settings → Developer Mode (403-gated when disabled; zero startup overhead).",
+            "Lightweight host hardware detector (OS, CPU, cores, RAM, disk, optional NVIDIA/AMD/Apple Silicon GPU) + interactive LLM Hardware Calculator recommending concrete Ollama models by RAM/VRAM/use-case.",
+            "Interactive 5-step Ollama setup guide with explicit-confirm install helper, background `ollama serve` launcher, streaming model pull with live progress bar, and local installed model picker.",
+            "Multi-provider API integration via Python stdlib (Ollama, OpenAI-Compatible, Anthropic, Gemini) with keys stored strictly locally in `data/ai_local.json` (0600, never in SQLite, backups, sync, or prompt context).",
+            "All-data domain context registry (18 non-sensitive domains on by default w/ smart keyword + budget trimming & live context manifest inspector). 6 sensitive domains strictly BLOCKED unless separate Dev override + disclaimer are accepted; auth/crypto/API secrets always hard-blocked.",
+            "Agent-style user review queue (`ai_pending_actions`) with Before/After diff cards, JSON editor, Approve/Reject/Batch controls, automatic full pre-AI JSON backup before every commit, 1-click Undo & Restore, and optional Dev auto-commit exception override.",
+        ],
+    },
+    {
         "version": "6.18.0",
         "date": "2026-12-24",
         "channel": "release",

@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.6.1"
+APP_VERSION = "7.7.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -293,6 +293,20 @@ DEFAULT_SETTINGS = {
     "dev_legacy_vault_enabled": "false",
     "dev_auto_restart_after_update": "false",
     "update_restart_prompt_dismissed": "false",
+    "dev_ai_integration_enabled": "false",
+    "dev_ai_allow_sensitive_access": "false",
+    "dev_ai_auto_commit_mode": "review_all",
+    "ai_disclaimer_accepted": "false",
+    "ai_sensitive_disclaimer_accepted": "false",
+    "ai_context_domains_json": "",
+    "ai_context_budget_chars": "14000",
+    "ai_active_provider": "ollama",
+    "ai_ollama_url": "http://127.0.0.1:11434",
+    "ai_ollama_model": "",
+    "ai_openai_base_url": "https://api.openai.com/v1",
+    "ai_openai_model": "gpt-4o-mini",
+    "ai_anthropic_model": "claude-sonnet-4-20250514",
+    "ai_gemini_model": "gemini-2.0-flash",
     "cabinet_sync_enabled": "false",
     "cabinet_blob_sync_enabled": "false",
     "cabinet_theme": "classic_steel",
