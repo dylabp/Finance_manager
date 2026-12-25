@@ -12372,6 +12372,121 @@ window.PulseViews = (function () {
       desc: "Single-column centered reading layout — super easy to scan top to bottom.",
       wire: `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px"><div style="width:66%;flex:1;background:var(--surface-2);border-radius:8px"></div><div style="width:66%;flex:1;background:var(--green-soft);border:1px solid var(--green);border-radius:8px"></div></div>`,
     },
+    {
+      id: "sidebar_right", name: "Right Sidebar", badge: "v7.3",
+      desc: "Full persistent navigation sidebar moved cleanly to the right side of the screen.",
+      wire: `<div style="flex:1;display:flex;flex-direction:column;gap:5px"><div style="height:16%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;background:var(--green-soft);border:1px solid var(--green);border-radius:6px"></div></div><div style="width:24%;background:var(--surface-2);border-radius:6px"></div>`,
+    },
+    {
+      id: "rail_right", name: "Compact Rail (Right)", badge: "v7.3",
+      desc: "Slim icon-only rail pinned to the right edge for maximum chart width.",
+      wire: `<div style="flex:1;display:flex;flex-direction:column;gap:5px"><div style="height:16%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;background:var(--surface-2);border-radius:6px"></div></div><div style="width:11%;background:var(--green-soft);border:1px solid var(--green);border-radius:6px"></div>`,
+    },
+    {
+      id: "floating_sidebar", name: "Floating Sidebar", badge: "v7.3",
+      desc: "Detached rounded sidebar card hovering with soft drop shadow & margin.",
+      wire: `<div style="width:22%;margin:4px;background:var(--surface-2);border:1px solid var(--green);border-radius:8px"></div><div style="flex:1;margin:4px;background:var(--green-soft);border-radius:8px"></div>`,
+    },
+    {
+      id: "topbar_centered", name: "Top Bar Centered", badge: "v7.3",
+      desc: "Horizontal ribbon navigation with a calm centered reading column.",
+      wire: `<div style="flex:1;display:flex;flex-direction:column;gap:5px;align-items:center"><div style="width:100%;height:16%;background:var(--green-soft);border-radius:5px"></div><div style="width:70%;flex:1;background:var(--surface-2);border-radius:6px"></div></div>`,
+    },
+    {
+      id: "topbar_wide", name: "Top Bar Ultra-Wide", badge: "v7.3",
+      desc: "Horizontal top nav with full edge-to-edge ultra-wide multi-column canvas.",
+      wire: `<div style="flex:1;display:flex;flex-direction:column;gap:5px"><div style="height:15%;background:var(--green-soft);border-radius:4px"></div><div style="flex:1;background:var(--surface-2);border-radius:4px"></div></div>`,
+    },
+    {
+      id: "topbar_compact", name: "Top Bar Compact", badge: "v7.3",
+      desc: "Slim low-height ribbon bar paired with dense tables & tight card padding.",
+      wire: `<div style="flex:1;display:flex;flex-direction:column;gap:3px"><div style="height:11%;background:var(--green-soft);border-radius:3px"></div><div style="flex:1;background:var(--surface-2);border-radius:3px"></div></div>`,
+    },
+    {
+      id: "dock_left", name: "Left Icon Dock", badge: "v7.3",
+      desc: "Translucent floating vertical capsule dock hovering on the left edge.",
+      wire: `<div style="width:10%;margin:8px 3px;background:var(--green-soft);border:1px solid var(--green);border-radius:999px"></div><div style="flex:1;background:var(--surface-2);border-radius:8px"></div>`,
+    },
+    {
+      id: "dock_right", name: "Right Icon Dock", badge: "v7.3",
+      desc: "Translucent floating vertical capsule dock hovering on the right edge.",
+      wire: `<div style="flex:1;background:var(--surface-2);border-radius:8px"></div><div style="width:10%;margin:8px 3px;background:var(--green-soft);border:1px solid var(--green);border-radius:999px"></div>`,
+    },
+    {
+      id: "dock_top", name: "Top Floating Dock", badge: "v7.3",
+      desc: "Sleek centered pill dock hovering near the top edge over wide content.",
+      wire: `<div style="flex:1;display:flex;flex-direction:column;gap:5px;align-items:center"><div style="width:68%;height:18%;background:var(--green-soft);border:1px solid var(--green);border-radius:999px"></div><div style="width:100%;flex:1;background:var(--surface-2);border-radius:8px"></div></div>`,
+    },
+    {
+      id: "dock_minimal", name: "Minimal Dock", badge: "v7.3",
+      desc: "Calm centered single-column workspace with a compact bottom hovering dock.",
+      wire: `<div style="flex:1;display:flex;flex-direction:column;gap:5px;align-items:center"><div style="width:72%;flex:1;background:var(--surface-2);border-radius:8px"></div><div style="width:52%;height:16%;background:var(--green-soft);border:1px solid var(--green);border-radius:999px"></div></div>`,
+    },
+    {
+      id: "bento_grid", name: "Bento Dashboard", badge: "v7.3",
+      desc: "Modular rounded Bento-box cards with crisp spacing & dashboard balance.",
+      wire: `<div style="flex:1;display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px"><div style="grid-column:1/3;background:var(--green-soft);border-radius:7px"></div><div style="background:var(--surface-2);border-radius:7px"></div><div style="background:var(--surface-2);border-radius:7px"></div><div style="grid-column:2/4;background:var(--surface-2);border-radius:7px"></div></div>`,
+    },
+    {
+      id: "command_center", name: "Command Center", badge: "Pro",
+      desc: "Ultra-dense analyst / trading-desk layout packing maximum KPIs & charts.",
+      wire: `<div style="width:16%;background:var(--surface-2);border-radius:3px"></div><div style="flex:1;display:grid;grid-template-columns:1fr 1fr;gap:3px"><div style="background:var(--surface-2);border-radius:3px"></div><div style="background:var(--green-soft);border-radius:3px"></div><div style="background:var(--surface-2);border-radius:3px"></div><div style="background:var(--surface-2);border-radius:3px"></div></div>`,
+    },
+    {
+      id: "magazine", name: "Magazine Spread", badge: "v7.3",
+      desc: "Generous 2-column print-inspired editorial spread with airy card typography.",
+      wire: `<div style="flex:1;display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:4px"><div style="background:var(--surface-2);border-radius:8px"></div><div style="background:var(--green-soft);border-radius:8px"></div></div>`,
+    },
+    {
+      id: "newspaper", name: "Newspaper Sheet", badge: "v7.3",
+      desc: "Crisp hairline-ruled broadsheet layout with sharp edges & tight vertical flow.",
+      wire: `<div style="flex:1;display:flex;flex-direction:column;gap:3px;padding:3px"><div style="height:18%;border-bottom:2px solid var(--text)"></div><div style="flex:1;display:grid;grid-template-columns:1fr 1fr;gap:4px"><div style="border-right:1px solid var(--border)"></div><div></div></div></div>`,
+    },
+    {
+      id: "zen_narrow", name: "Zen Narrow Column", badge: "v7.3",
+      desc: "Distraction-free 760px centered journal column with hidden sidebar drawer.",
+      wire: `<div style="flex:1;display:flex;justify-content:center;padding:4px"><div style="width:52%;background:var(--surface-2);border:1px solid var(--green);border-radius:8px"></div></div>`,
+    },
+    {
+      id: "glass_shell", name: "Frosted Glass Shell", badge: "v7.3",
+      desc: "Floating translucent glass sidebar & frosted elevated rounded cards.",
+      wire: `<div style="width:22%;background:rgba(255,255,255,0.1);border-radius:9px"></div><div style="flex:1;background:rgba(0,200,5,0.16);border-radius:9px"></div>`,
+    },
+    {
+      id: "sharp_brutalist", name: "Sharp Brutalist", badge: "v7.3",
+      desc: "Zero-radius crisp geometric boxes with bold 2px high-contrast borders.",
+      wire: `<div style="width:20%;border:2px solid var(--text)"></div><div style="flex:1;border:2px solid var(--green);background:var(--green-soft)"></div>`,
+    },
+    {
+      id: "pill_soft", name: "Soft Pill Cards", badge: "v7.3",
+      desc: "Ultra-rounded 24px friendly capsule cards with soft padding throughout.",
+      wire: `<div style="width:22%;background:var(--surface-2);border-radius:16px"></div><div style="flex:1;background:var(--green-soft);border-radius:16px"></div>`,
+    },
+    {
+      id: "terminal_desk", name: "Terminal Desk", badge: "Dev",
+      desc: "Monospace developer layout with dashed borders & compact hacker aesthetics.",
+      wire: `<div style="width:22%;border:1px dashed var(--green);border-radius:3px"></div><div style="flex:1;border:1px dashed var(--text);border-radius:3px"></div>`,
+    },
+    {
+      id: "split_wide", name: "Split Dual Wide", badge: "v7.3",
+      desc: "Balanced dual-column ultra-wide workspace built for large desktop monitors.",
+      wire: `<div style="flex:1;display:grid;grid-template-columns:1fr 1fr;gap:6px"><div style="background:var(--surface-2);border-radius:6px"></div><div style="background:var(--surface-2);border-radius:6px"></div></div>`,
+    },
+    {
+      id: "theater", name: "Theater Canvas", badge: "v7.3",
+      desc: "Minimal-chrome cinema canvas focusing purely on full-width charts & tables.",
+      wire: `<div style="flex:1;background:var(--surface-2);border-radius:4px;margin:2px"></div>`,
+    },
+    {
+      id: "kiosk_cards", name: "Kiosk Big Cards", badge: "v7.3",
+      desc: "Oversized touch-friendly cards with bold readable padding & generous gaps.",
+      wire: `<div style="flex:1;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:6px"><div style="background:var(--green-soft);border-radius:10px"></div><div style="background:var(--surface-2);border-radius:10px"></div></div>`,
+    },
+    {
+      id: "paper_ledger", name: "Paper Ledger", badge: "v7.3",
+      desc: "Classic accounting-book layout with clean ruled lines & tight row spacing.",
+      wire: `<div style="width:20%;background:var(--surface-2);border-right:1px solid var(--border)"></div><div style="flex:1;display:flex;flex-direction:column;gap:4px;padding:6px"><div style="height:16%;border-bottom:1px solid var(--border)"></div><div style="height:16%;border-bottom:1px solid var(--border)"></div><div style="height:16%;border-bottom:1px solid var(--border)"></div></div>`,
+    },
   ];
 
   const SIMPLE_APPS = [

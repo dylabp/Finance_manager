@@ -6036,3 +6036,142 @@ html[data-bg-pattern="aurora_mesh"] body {
   cursor: pointer;
 }
 .ll-sim-exit-btn:hover { background: #3b2400 !important; }
+
+/* ---- v7.3.0: 23 New Distinct Desktop Preset Layouts (31 Total = Theme Parity) ---- */
+html[data-layout="sidebar_right"] .app-shell { flex-direction: row-reverse; }
+html[data-layout="sidebar_right"] .sidebar { border-right: none; border-left: 1px solid var(--border-subtle); }
+
+html[data-layout="rail_right"] .app-shell { flex-direction: row-reverse; }
+html[data-layout="rail_right"] .sidebar { width: 72px !important; min-width: 72px !important; padding: 14px 8px; border-right: none; border-left: 1px solid var(--border-subtle); }
+html[data-layout="rail_right"] .brand > div:not(.brand-mark),
+html[data-layout="rail_right"] .nav-section,
+html[data-layout="rail_right"] .nav-zone-label,
+html[data-layout="rail_right"] .nav-item > span:not(.nav-icon),
+html[data-layout="rail_right"] .nav-tree-toggle > span:not(.nav-icon),
+html[data-layout="rail_right"] .nav-tree-children,
+html[data-layout="rail_right"] .sidebar-footer .privacy-note { display: none !important; }
+html[data-layout="rail_right"] .nav-item,
+html[data-layout="rail_right"] .nav-tree-toggle { justify-content: center; padding: 10px 0; }
+
+html[data-layout="floating_sidebar"] .sidebar {
+  margin: 12px 0 12px 12px; border-radius: 18px; border: 1px solid var(--border);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.34); height: calc(100vh - 24px);
+}
+html[data-layout="floating_sidebar"] .content { padding: 22px 26px; }
+
+html[data-layout="topbar_centered"] .sidebar { display: none; }
+html[data-layout="topbar_centered"] .topbar-nav { display: flex !important; }
+html[data-layout="topbar_centered"] .content { max-width: 980px; margin: 0 auto; }
+
+html[data-layout="topbar_wide"] .sidebar { display: none; }
+html[data-layout="topbar_wide"] .topbar-nav { display: flex !important; }
+html[data-layout="topbar_wide"] .content { max-width: none; padding: 18px 24px; }
+
+html[data-layout="topbar_compact"] .sidebar { display: none; }
+html[data-layout="topbar_compact"] .topbar-nav { display: flex !important; padding: 4px 12px; }
+html[data-layout="topbar_compact"] .card { padding: 11px 13px; border-radius: 9px; }
+html[data-layout="topbar_compact"] .content { max-width: none; padding: 12px 16px; }
+
+html[data-layout="dock_left"] .sidebar {
+  width: 64px !important; min-width: 64px !important; margin: 18px 0 18px 10px;
+  height: calc(100vh - 36px); border-radius: 999px; border: 1px solid var(--border);
+  padding: 16px 6px; box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38);
+}
+html[data-layout="dock_left"] .brand > div:not(.brand-mark),
+html[data-layout="dock_left"] .nav-section,
+html[data-layout="dock_left"] .nav-zone-label,
+html[data-layout="dock_left"] .nav-item > span:not(.nav-icon),
+html[data-layout="dock_left"] .nav-tree-toggle > span:not(.nav-icon),
+html[data-layout="dock_left"] .nav-tree-children,
+html[data-layout="dock_left"] .sidebar-footer .privacy-note { display: none !important; }
+html[data-layout="dock_left"] .nav-item,
+html[data-layout="dock_left"] .nav-tree-toggle { justify-content: center; border-radius: 999px; padding: 9px 0; }
+
+html[data-layout="dock_right"] .app-shell { flex-direction: row-reverse; }
+html[data-layout="dock_right"] .sidebar {
+  width: 64px !important; min-width: 64px !important; margin: 18px 10px 18px 0;
+  height: calc(100vh - 36px); border-radius: 999px; border: 1px solid var(--border);
+  padding: 16px 6px; box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38);
+}
+html[data-layout="dock_right"] .brand > div:not(.brand-mark),
+html[data-layout="dock_right"] .nav-section,
+html[data-layout="dock_right"] .nav-zone-label,
+html[data-layout="dock_right"] .nav-item > span:not(.nav-icon),
+html[data-layout="dock_right"] .nav-tree-toggle > span:not(.nav-icon),
+html[data-layout="dock_right"] .nav-tree-children,
+html[data-layout="dock_right"] .sidebar-footer .privacy-note { display: none !important; }
+html[data-layout="dock_right"] .nav-item,
+html[data-layout="dock_right"] .nav-tree-toggle { justify-content: center; border-radius: 999px; padding: 9px 0; }
+
+html[data-layout="dock_top"] .sidebar { display: none; }
+html[data-layout="dock_top"] .topbar-nav {
+  display: flex !important; width: fit-content; max-width: 94vw; margin: 8px auto 0;
+  border-radius: 999px; border: 1px solid var(--border); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  padding: 5px 12px;
+}
+
+html[data-layout="dock_minimal"] .sidebar { display: none; }
+html[data-layout="dock_minimal"] .dock-bar { display: flex !important; padding: 6px 10px; }
+html[data-layout="dock_minimal"] .content { max-width: 980px; margin: 0 auto; padding-bottom: 96px; }
+
+html[data-layout="bento_grid"] .card { border-radius: 20px; padding: 20px; }
+html[data-layout="bento_grid"] .grid { gap: 18px; }
+html[data-layout="bento_grid"] .content { max-width: 1520px; }
+
+html[data-layout="command_center"] .sidebar { width: 200px !important; min-width: 200px !important; }
+html[data-layout="command_center"] .content { max-width: none; padding: 12px 14px; }
+html[data-layout="command_center"] .card { padding: 10px 12px; border-radius: 6px; }
+html[data-layout="command_center"] .grid { gap: 8px; }
+
+html[data-layout="magazine"] .content { max-width: 1260px; margin: 0 auto; padding: 28px 32px; }
+html[data-layout="magazine"] .card { padding: 24px 26px; border-radius: 16px; }
+html[data-layout="magazine"] .grid { gap: 22px; }
+
+html[data-layout="newspaper"] .card { border-radius: 0; border: none; border-bottom: 1px solid var(--border); background: transparent; padding: 14px 4px; }
+html[data-layout="newspaper"] .content { max-width: 1120px; margin: 0 auto; }
+
+html[data-layout="zen_narrow"] .sidebar { display: none; }
+html[data-layout="zen_narrow"] .mobile-menu-btn { display: grid !important; }
+html[data-layout="zen_narrow"] .content { max-width: 760px; margin: 0 auto; padding: 28px 20px; }
+
+html[data-layout="glass_shell"] .sidebar {
+  margin: 10px 0 10px 10px; border-radius: 20px; height: calc(100vh - 20px);
+  background: color-mix(in srgb, var(--surface) 70%, transparent) !important;
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+}
+html[data-layout="glass_shell"] .card {
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--surface) 74%, transparent);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border-color: color-mix(in srgb, var(--text) 16%, transparent);
+}
+
+html[data-layout="sharp_brutalist"] .card,
+html[data-layout="sharp_brutalist"] .btn,
+html[data-layout="sharp_brutalist"] input,
+html[data-layout="sharp_brutalist"] select { border-radius: 0 !important; border-width: 2px !important; }
+html[data-layout="sharp_brutalist"] .sidebar { border-right-width: 2px; }
+
+html[data-layout="pill_soft"] .card { border-radius: 24px; padding: 20px 22px; }
+html[data-layout="pill_soft"] .sidebar { border-radius: 0 24px 24px 0; }
+html[data-layout="pill_soft"] .btn { border-radius: 999px; }
+
+html[data-layout="terminal_desk"] { --font: ui-monospace, SFMono-Regular, Menlo, monospace; }
+html[data-layout="terminal_desk"] body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+html[data-layout="terminal_desk"] .card { border-style: dashed; border-radius: 4px; }
+
+html[data-layout="split_wide"] .content { max-width: none; padding: 18px 22px; }
+html[data-layout="split_wide"] .grid.g-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+html[data-layout="theater"] .sidebar { display: none; }
+html[data-layout="theater"] .mobile-menu-btn { display: grid !important; }
+html[data-layout="theater"] .content { max-width: none; padding: 18px 24px; }
+
+html[data-layout="kiosk_cards"] .card { padding: 26px 28px; border-radius: 22px; }
+html[data-layout="kiosk_cards"] .grid { gap: 22px; }
+html[data-layout="kiosk_cards"] .kpi-value { font-size: 30px; }
+
+html[data-layout="paper_ledger"] .card { border-radius: 4px; padding: 12px 16px; border-left: none; border-right: none; }
+html[data-layout="paper_ledger"] .table td,
+html[data-layout="paper_ledger"] .table th { padding: 6px 8px; }
