@@ -759,6 +759,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_cycle_summary(conn))
                     return
 
+                if path == "/api/diet":
+                    from .diet_tracker import compute_diet_summary
+                    self._send_json(compute_diet_summary(conn, target_date=qs.get("date") or None))
+                    return
+
                 if path == "/api/medication-plans":
                     data = compute_medications(conn, target_date_str=qs.get("date") or None)
                     self._send_json({"plans": data.get("plans", []), "today": data.get("today")})
@@ -3283,6 +3288,104 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_error(str(exc), 400)
                         return
                     self._send_json({"ok": True, "security": sec, **get_cabinet_bundle(conn)})
+                    return
+
+                if path == "/api/diet/entries":
+                    from .diet_tracker import compute_diet_summary, upsert_diet_entry
+                    try:
+                        en = upsert_diet_entry(conn, body or {})
+                    except (ValueError, TypeError) as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, "entry": en, **compute_diet_summary(conn, target_date=en.get("date"))}, 201)
+                    return
+
+                m_diet_edel = re.fullmatch(r"/api/diet/entries/(\d+)/delete", path)
+                if m_diet_edel:
+                    from .diet_tracker import compute_diet_summary
+                    eid = int(m_diet_edel.group(1))
+                    row_d = conn.execute("SELECT date FROM diet_entries WHERE id = ?", (eid,)).fetchone()
+                    dt_s = row_d["date"] if row_d else (body or {}).get("date")
+                    conn.execute("DELETE FROM diet_entries WHERE id = ?", (eid,))
+                    conn.commit()
+                    self._send_json({"ok": True, **compute_diet_summary(conn, target_date=dt_s)})
+                    return
+
+                if path == "/api/diet/copy-yesterday":
+                    from .diet_tracker import compute_diet_summary, copy_yesterday_meals
+                    dt_s = str((body or {}).get("date") or dt.date.today().isoformat()).strip()[:10]
+                    added = copy_yesterday_meals(conn, dt_s)
+                    self._send_json({"ok": True, "added": added, **compute_diet_summary(conn, target_date=dt_s)})
+                    return
+
+                if path == "/api/diet/foods":
+                    from .diet_tracker import compute_diet_summary, upsert_diet_food
+                    try:
+                        fd = upsert_diet_food(conn, body or {})
+                    except (ValueError, TypeError) as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, "food": fd, **compute_diet_summary(conn, target_date=(body or {}).get("date"))}, 201)
+                    return
+
+                m_diet_fdel = re.fullmatch(r"/api/diet/foods/(\d+)/delete", path)
+                if m_diet_fdel:
+                    from .diet_tracker import compute_diet_summary
+                    conn.execute("DELETE FROM diet_foods WHERE id = ?", (int(m_diet_fdel.group(1)),))
+                    conn.commit()
+                    self._send_json({"ok": True, **compute_diet_summary(conn, target_date=(body or {}).get("date"))})
+                    return
+
+                if path == "/api/diet/goals":
+                    from .diet_tracker import compute_diet_summary, save_diet_goals
+                    g = save_diet_goals(conn, body or {})
+                    self._send_json({"ok": True, "goals": g, **compute_diet_summary(conn, target_date=(body or {}).get("date"))})
+                    return
+
+                if path == "/api/diet/calculate":
+                    from .diet_tracker import calculate_diet_targets
+                    b = body or {}
+                    calc = calculate_diet_targets(
+                        weight_lbs=float(b.get("weight_lbs") or 170),
+                        height_in=float(b.get("height_in") or 69),
+                        age=int(b.get("age") or 26),
+                        sex=str(b.get("sex") or "male"),
+                        activity_level=str(b.get("activity_level") or "moderate"),
+                        goal_mode=str(b.get("goal_mode") or "maintain"),
+                        diet_style=str(b.get("diet_style") or "balanced"),
+                    )
+                    self._send_json({"ok": True, **calc})
+                    return
+
+                if path == "/api/diet/fast/start":
+                    from .diet_tracker import compute_diet_summary, start_fast
+                    f = start_fast(conn, body or {})
+                    self._send_json({"ok": True, "fast": f, **compute_diet_summary(conn, target_date=(body or {}).get("date"))})
+                    return
+
+                m_diet_fstop = re.fullmatch(r"/api/diet/fast/(\d+)/stop", path)
+                if m_diet_fstop:
+                    from .diet_tracker import compute_diet_summary, stop_fast
+                    try:
+                        f = stop_fast(conn, int(m_diet_fstop.group(1)), status=str((body or {}).get("status") or "completed"))
+                    except ValueError as exc:
+                        self._send_error(str(exc), 404)
+                        return
+                    self._send_json({"ok": True, "fast": f, **compute_diet_summary(conn, target_date=(body or {}).get("date"))})
+                    return
+
+                m_diet_fhist_del = re.fullmatch(r"/api/diet/fast/(\d+)/delete", path)
+                if m_diet_fhist_del:
+                    from .diet_tracker import compute_diet_summary
+                    conn.execute("DELETE FROM diet_fasts WHERE id = ?", (int(m_diet_fhist_del.group(1)),))
+                    conn.commit()
+                    self._send_json({"ok": True, **compute_diet_summary(conn, target_date=(body or {}).get("date"))})
+                    return
+
+                if path == "/api/diet/sync-water":
+                    from .diet_tracker import sync_water_to_wellness
+                    dt_s = str((body or {}).get("date") or dt.date.today().isoformat()).strip()[:10]
+                    self._send_json(sync_water_to_wellness(conn, dt_s))
                     return
 
                 if path == "/api/cycle/log":

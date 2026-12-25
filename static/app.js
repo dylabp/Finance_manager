@@ -178,6 +178,7 @@
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     cycle_tracker: ["Cycle & Period Tracker", () => "Private local-first period, symptom, intimacy, IUD & contraception tracker linked to meds & reminders"],
+    diet_tracker: ["Diet & Nutrition Tracker", () => "Calories, macros, hydration, 60+ offline foods, fasting timer, trends & TDEE calculator"],
     wrapped: ["Year in Review — Wrapped", () => "Your personal Spotify Wrapped / Apple Music Replay style summary of the year"],
     dev_plans: ["Plans & GitHub Roadmap", () => "Multi-phase feature roadmap synced with Finance_manager & Life_Ledger_Server GitHub Issues"],
     ai_assistant: ["AI Assistant (Experimental)", () => "Opt-in Desktop AI • Hardware calculator, Ollama/API setup, non-sensitive context, pre-AI backups & review queue"],
@@ -802,7 +803,7 @@
     overview: "money", transactions: "money", accounts: "money", subscriptions: "money", smart_detectors: "money",
     goals: "money", financial_plans: "money", credit: "money", investments: "money", k401: "money", metrics: "money",
     paystubs: "work", work_schedule: "work", spark: "work", "tree:taxes": "work",
-    wellness: "health", cycle_tracker: "health", medications: "health", "tree:wellness": "health", "tree:running": "health", "tree:disc_golf": "health",
+    wellness: "health", cycle_tracker: "health", diet_tracker: "health", medications: "health", "tree:wellness": "health", "tree:running": "health", "tree:disc_golf": "health",
     school: "school", assignments: "school", vehicles: "school", schedule: "school",
     file_cabinet: "tools", passwords: "tools", safe_vault: "system",
     household: "system", server_admin: "system", my_data: "system", settings: "system", help: "system", dev_plans: "system", ai_assistant: "system", changelog: "system",
@@ -1173,6 +1174,12 @@
     const cyOn = stAll.feature_cycle_tracker_enabled === "true";
     if (cyNavBtn) cyNavBtn.classList.toggle("hidden", !cyOn);
     if (!cyOn && state.view === "cycle_tracker") {
+      state.view = "complete_overview";
+    }
+    const dtNavBtn = document.getElementById("nav-diet-tracker-btn");
+    const dtOn = stAll.feature_diet_tracker_enabled === "true";
+    if (dtNavBtn) dtNavBtn.classList.toggle("hidden", !dtOn);
+    if (!dtOn && state.view === "diet_tracker") {
       state.view = "complete_overview";
     }
     const wrNavBtn = document.getElementById("nav-wrapped-btn");
@@ -1721,6 +1728,16 @@
           });
         };
         if (window.LifeLedgerWrapped) await paintWr(true);
+      } else if (state.view === "diet_tracker") {
+        const dd = state.dietDate || "";
+        const dData = await api(`/api/diet${dd ? "?date=" + encodeURIComponent(dd) : ""}`);
+        state.dietDate = dData.date;
+        state.lastData.diet = dData;
+        const c = document.getElementById("content");
+        if (c && window.DietTrackerView) {
+          c.innerHTML = window.DietTrackerView.renderView(dData, state);
+          window.DietTrackerView.wireEvents({ data: dData, state, api, toast, openModal, closeModal, renderCurrentView });
+        }
       } else if (state.view === "cycle_tracker") {
         const [cyData, medData] = await Promise.all([
           api("/api/cycle"),
@@ -7289,6 +7306,7 @@
           <label class="checkbox-row"><input type="checkbox" name="exp_quick_links_enabled" ${s.exp_quick_links_enabled === "true" ? "checked" : ""} /> 🔗 Quick-Pay / bank app links</label>
           <label class="checkbox-row"><input type="checkbox" name="exp_auto_loan_payment_enabled" ${s.exp_auto_loan_payment_enabled === "true" ? "checked" : ""} /> 🏦 Auto-recognize loan payments</label>
           <label class="checkbox-row"><input type="checkbox" name="feature_cycle_tracker_enabled" ${s.feature_cycle_tracker_enabled === "true" ? "checked" : ""} /> 🌸 Cycle &amp; Period Tracker (private)</label>
+          <label class="checkbox-row"><input type="checkbox" name="feature_diet_tracker_enabled" ${s.feature_diet_tracker_enabled === "true" ? "checked" : ""} /> 🥗 Diet &amp; Nutrition Tracker (off by default)</label>
           <label class="checkbox-row"><input type="checkbox" name="feature_mail_enabled" ${s.feature_mail_enabled !== "false" ? "checked" : ""} /> ✉ Local-cache Mail Client</label>
         </div>
 
@@ -7334,6 +7352,7 @@
         exp_quick_links_enabled: formEl.exp_quick_links_enabled.checked ? "true" : "false",
         exp_auto_loan_payment_enabled: formEl.exp_auto_loan_payment_enabled.checked ? "true" : "false",
         feature_cycle_tracker_enabled: formEl.feature_cycle_tracker_enabled.checked ? "true" : "false",
+        feature_diet_tracker_enabled: formEl.feature_diet_tracker_enabled.checked ? "true" : "false",
         feature_mail_enabled: formEl.feature_mail_enabled.checked ? "true" : "false",
         household_mode: f.household_mode || "local",
         feature_joint_enabled: f.household_mode === "off" ? "false" : "true",
@@ -10965,6 +10984,19 @@
           updateChrome();
           rerenderSettingsCached();
           toast(nv === "true" ? "🌸 Cycle & Period Tracker enabled in sidebar!" : "Cycle Tracker hidden (data preserved).");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const dtChk = document.getElementById("chk-feature-diet-enabled");
+    if (dtChk) {
+      dtChk.onchange = async () => {
+        const nv = dtChk.checked ? "true" : "false";
+        try {
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ feature_diet_tracker_enabled: nv }) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          updateChrome();
+          rerenderSettingsCached();
+          toast(nv === "true" ? "🥗 Diet & Nutrition Tracker enabled in sidebar!" : "Diet Tracker hidden (all data preserved).");
         } catch (err) { toast(err.message, true); }
       };
     }
@@ -18019,7 +18051,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.7.1";
+      s.src = "/ai_assistant.js?v=7.8.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

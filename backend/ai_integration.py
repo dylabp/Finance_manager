@@ -1196,6 +1196,7 @@ DATA_DOMAINS: list[dict[str, Any]] = [
     {"key": "vehicles", "label": "Vehicles & Maintenance", "sensitive": False, "tables": ["vehicles", "vehicle_odometer_logs", "vehicle_maintenance", "vehicle_records"], "order": "id DESC"},
     {"key": "wellness", "label": "Workouts, Sleep, Check-Ins & Plans", "sensitive": False, "tables": ["wellness_workouts", "wellness_daily", "daily_checkins", "workout_plans", "workout_plan_items"], "order": "id DESC"},
     {"key": "medications", "label": "Medications & Plans", "sensitive": False, "tables": ["medications", "medication_plans", "medication_logs"], "order": "id DESC"},
+    {"key": "diet", "label": "Diet, Macros, Water & Fasting", "sensitive": False, "tables": ["diet_entries", "diet_foods", "diet_goals", "diet_fasts"], "order": "id DESC"},
     {"key": "running_disc_golf", "label": "Running & Disc Golf", "sensitive": False, "tables": ["runs", "running_shoes", "disc_golf_discs", "disc_golf_courses", "disc_golf_rounds", "disc_golf_scores", "personal_best_overrides"], "order": "id DESC"},
     {"key": "household_misc", "label": "Household, People & Roadmap", "sensitive": False, "tables": ["saved_people", "household_members", "joint_scopes", "dev_plans", "detector_dismissals", "hunter_logs"], "order": "id DESC"},
     {"key": "settings_safe", "label": "App Preferences (Non-Secret)", "sensitive": False, "tables": ["settings"], "order": "key ASC"},
@@ -1324,6 +1325,7 @@ def _score_domain_relevance(domain: dict[str, Any], prompt_lower: str) -> int:
         "vehicles": ("car", "vehicle", "truck", "oil", "tire", "odometer", "mile", "maintenance", "registration"),
         "wellness": ("workout", "gym", "sleep", "weight", "water", "step", "mood", "check-in", "checkin", "health"),
         "medications": ("med", "pill", "dose", "prescription", "supplement", "refill", "vitamin"),
+        "diet": ("diet", "meal", "food", "calorie", "kcal", "protein", "carb", "fat", "macro", "fasting", "eat", "ate", "breakfast", "lunch", "dinner", "snack"),
         "running_disc_golf": ("run", "pace", "shoe", "disc", "golf", "hole", "par", "round", "garmin"),
         "household_misc": ("household", "roadmap", "people", "split", "joint"),
         "settings_safe": ("setting", "theme", "currency", "backup", "update"),
@@ -1526,6 +1528,7 @@ ACTION_SPECS: dict[str, dict[str, Any]] = {
     "add_workout": {"table": "wellness_workouts", "domain": "wellness", "risk": "low", "op": "insert"},
     "add_daily_wellness": {"table": "wellness_daily", "domain": "wellness", "risk": "low", "op": "insert"},
     "add_medication": {"table": "medications", "domain": "medications", "risk": "medium", "op": "insert"},
+    "add_diet_entry": {"table": "diet_entries", "domain": "diet", "risk": "low", "op": "insert"},
     "add_appointment": {"table": "appointments", "domain": "calendar_planner", "risk": "low", "op": "insert"},
     "add_planner_block": {"table": "planner_blocks", "domain": "calendar_planner", "risk": "low", "op": "insert"},
     "add_financial_plan": {"table": "financial_plans", "domain": "financial_plans", "risk": "low", "op": "insert"},
@@ -1786,6 +1789,10 @@ def _execute_single_action(conn: sqlite3.Connection, action: dict[str, Any]) -> 
             clean_vals.setdefault("date", today)
         elif tbl == "medications":
             clean_vals.setdefault("name", "Medication")
+        elif tbl == "diet_entries":
+            clean_vals.setdefault("date", today)
+            clean_vals.setdefault("name", str(action.get("summary") or "Meal"))
+            clean_vals.setdefault("meal_type", "snack")
         elif tbl == "appointments":
             clean_vals.setdefault("title", str(action.get("summary") or "Appointment"))
             clean_vals.setdefault("date", today)

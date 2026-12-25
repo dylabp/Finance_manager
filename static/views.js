@@ -2036,6 +2036,7 @@ window.PulseViews = (function () {
     ["passwords", "Passwords", "Life & Assets", "Zero-knowledge local password manager & generator sharing your vault lock"],
     ["disc_golf", "Disc Golf", "Hobbies", "My Bag, flight numbers, multi-player rounds & metrics"],
     ["wellness", "Wellness", "Health", "Workouts, streaks, weight, sleep, water, steps & mood trends"],
+    ["diet_tracker", "Diet Tracker", "Health", "Full-fledged calorie, macro, food library, hydration, intermittent fasting & TDEE tracker (off by default)"],
     ["medications", "Medications", "Health", "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     ["running", "Running Log", "Hobbies", "Offline Strava-style runs, GPS import (GPX/TCX), splits, PRs & shoes"],
     ["everything", "Everything (Full Archive)", "System", "Scrollable top-to-bottom full database archive tab"],
@@ -6686,6 +6687,11 @@ window.PulseViews = (function () {
               ${settings.feature_cycle_tracker_enabled === "true" ? `<div style="margin-top:8px"><button type="button" class="btn btn-primary btn-sm" data-goto-view="cycle_tracker">🌸 Open Cycle Tracker →</button></div>` : ""}
             </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
+              <label class="checkbox-row" style="font-size:12.5px;font-weight:700"><input type="checkbox" id="chk-feature-diet-enabled" ${settings.feature_diet_tracker_enabled === "true" ? "checked" : ""} /> 🥗 Enable Diet &amp; Nutrition Tracker (off by default)</label>
+              <div class="muted" style="font-size:11.5px;margin-top:4px">Full-fledged calories, macros (P/C/F/Fiber/Sugar/Sodium), water hydration (+ Wellness sync), 60+ offline staple foods + personal library, Copy Yesterday, intermittent fasting timer, 14-day trends, and Mifflin-St Jeor TDEE calculator — E2EE synced.</div>
+              ${settings.feature_diet_tracker_enabled === "true" ? `<div style="margin-top:8px"><button type="button" class="btn btn-primary btn-sm" data-goto-view="diet_tracker">🥗 Open Diet Tracker →</button></div>` : ""}
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
               <div style="font-weight:700;font-size:13px;margin-bottom:4px">🏦 Auto-Recognize Loan &amp; Debt Payments <span class="badge badge-green" style="font-size:9.5px">v7.0 Release • Opt-In</span></div>
               <div class="muted" style="font-size:11.5px;margin-bottom:10px">When a synced bank deduction matches an active loan's <strong>Monthly Payment</strong> (e.g. <code>-$260.00</code> leaving checking when your Car Loan monthly payment is <code>$260.00</code>), automatically tag it as a <strong>Loan Payment</strong> linked to that loan (<code>to_account_id</code>) — without double-counting or altering synced loan balances. Skips ambiguous ties and manually locked/edited transactions.</div>
               <div style="display:flex;flex-wrap:wrap;gap:8px">
@@ -10658,6 +10664,7 @@ window.PulseViews = (function () {
           ${!showTxAdder && md.transactions_today.length ? `<div style="margin-bottom:10px"><div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">SYNCED / LOGGED TODAY (${md.transactions_today.length})</div>${md.transactions_today.slice(0, 4).map((t) => `<div class="list-row"><div><div class="list-title">${esc(t.merchant || t.description)}</div><div class="list-sub">${esc(t.category)} • ${esc(t.account_name || "—")}</div></div><strong class="num ${t.type === "income" || t.type === "deposit" ? "pos" : "neg"}">${t.type === "income" || t.type === "deposit" ? "+" : "-"}${money(t.amount)}</strong></div>`).join("")}</div>` : (!showTxAdder ? `<div class="muted" style="font-size:12px;margin-bottom:10px">⇄ Bank auto-sync handles transactions. Need manual entry here? Click <strong>⚙ Customize</strong> above.</div>` : "")}
           ${md.bills_due.length ? `<div style="margin-bottom:10px"><div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">DUE BILLS / SUBS</div>${md.bills_due.map((b) => `<div class="list-row"><span>${esc(b.title)} <strong class="num neg">${money(b.amount)}</strong></span>${b.kind === "subscription" ? `<button class="btn btn-ghost btn-sm" data-quick-pay-sub="${b.id}">Pay</button>` : `<button class="btn btn-ghost btn-sm" data-nav="accounts">Pay</button>`}</div>`).join("")}</div>` : `<div class="muted" style="font-size:12.5px;margin-bottom:10px">✓ No bills or subscriptions due today.</div>`}
           ${md.assignments_due.length ? `<div><div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">DUE ASSIGNMENTS</div>${md.assignments_due.map((a) => `<div class="list-row"><div class="list-left"><input type="checkbox" data-toggle-assign="${a.id}" style="width:16px;height:16px;accent-color:var(--green);cursor:pointer" /><span>${esc(a.title)}</span></div><span class="badge badge-red">${a.is_overdue ? "Late" : "Today"}</span></div>`).join("")}</div>` : `<div class="muted" style="font-size:12.5px">✓ No assignments due today.</div>`}
+          ${data.diet_enabled && data.diet_summary ? `<div style="margin-top:10px;padding:8px 11px;border-radius:9px;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.3);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px"><span>🥗 <strong>Diet Today:</strong> ${Math.round(data.diet_summary.calories)} / ${Math.round(data.diet_summary.target_calories)} kcal • P ${Math.round(data.diet_summary.protein_g)}g / C ${Math.round(data.diet_summary.carbs_g)}g / F ${Math.round(data.diet_summary.fat_g)}g</span><button type="button" class="btn btn-ghost btn-xs" data-nav="diet_tracker">Open →</button></div>` : ""}
         </div>
       </div>
 
@@ -12624,6 +12631,7 @@ window.PulseViews = (function () {
     { view: "wellness", label: "Health", icon: "♥", grad: "linear-gradient(135deg,#f43f5e,#be123c)", sec: "wellness" },
     { view: "medications", label: "Meds", icon: "💊", grad: "linear-gradient(135deg,#0a84ff,#5e5ce6)", sec: "medications" },
     { view: "cycle_tracker", label: "Cycle Tracker", icon: "🌸", grad: "linear-gradient(135deg,#f472b6,#db2777)" },
+    { view: "diet_tracker", label: "Diet Tracker", icon: "🥗", grad: "linear-gradient(135deg,#10b981,#047857)" },
     { view: "running", label: "Running", icon: "🏃", grad: "linear-gradient(135deg,#fc4c02,#c23b00)", sec: "running" },
     { view: "household", label: "Household", icon: "👥", grad: "linear-gradient(135deg,#0ea5e9,#0284c7)" },
     { view: "my_data", label: "My Data", icon: "💽", grad: "linear-gradient(135deg,#64748b,#334155)" },
@@ -12637,7 +12645,7 @@ window.PulseViews = (function () {
     { label: "Daily Hub & Inbox", views: ["complete_overview", "my_day", "daily_checkin", "email", "calendar", "planner", "reminders", "routines", "shopping", "wrapped"] },
     { label: "Finance & Wealth", views: ["overview", "transactions", "accounts", "subscriptions", "smart_detectors", "goals", "financial_plans", "credit", "investments", "k401"] },
     { label: "Work, Gig & School", views: ["spark", "paystubs", "tax_center", "school", "assignments"] },
-    { label: "Health & Sports", views: ["wellness", "medications", "cycle_tracker", "running", "disc_golf"] },
+    { label: "Health & Sports", views: ["wellness", "medications", "diet_tracker", "cycle_tracker", "running", "disc_golf"] },
     { label: "Life, Cars & Security", views: ["vehicles", "notes", "file_cabinet", "passwords"] },
     { label: "System, Data & Help", views: ["household", "my_data", "settings", "dev_plans", "everything", "help"] },
   ];
@@ -12981,6 +12989,7 @@ window.PulseViews = (function () {
     { key: "tree:disc_golf", icon: "◎", defaultLabel: "Disc Golf", group: "Hobbies & Health" },
     { key: "wellness", icon: "♥", defaultLabel: "Health & Wellness", group: "Hobbies & Health" },
     { key: "medications", icon: "💊", defaultLabel: "Medications", group: "Hobbies & Health" },
+    { key: "diet_tracker", icon: "🥗", defaultLabel: "Diet Tracker", group: "Hobbies & Health" },
     { key: "tree:wellness", icon: "💪", defaultLabel: "Workouts & Running", group: "Hobbies & Health" },
     { key: "tree:running", icon: "🏃", defaultLabel: "Running Log", group: "Hobbies & Health" },
     { key: "dev_plans", icon: "📋", defaultLabel: "Plans & Roadmap", group: "System" },

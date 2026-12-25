@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.7.1"
+APP_VERSION = "7.8.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -343,6 +343,8 @@ DEFAULT_SETTINGS = {
     "joint_enabled_modules": "jobs,accounts,transactions,subscriptions,goals,shopping_lists,reminders,routines,vehicles,notes",
     "anger_mgmt_enabled": "false",
     "feature_cycle_tracker_enabled": "false",
+    "feature_diet_tracker_enabled": "false",
+    "diet_wizard_done": "false",
     "cycle_avg_length": "28",
     "cycle_avg_period_days": "5",
     "cycle_luteal_days": "14",
@@ -2018,6 +2020,83 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
         conn.execute(
+            """CREATE TABLE IF NOT EXISTS diet_entries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                time TEXT DEFAULT '',
+                meal_type TEXT NOT NULL DEFAULT 'breakfast',
+                name TEXT NOT NULL,
+                brand TEXT DEFAULT '',
+                servings REAL NOT NULL DEFAULT 1,
+                serving_unit TEXT DEFAULT 'serving',
+                calories REAL NOT NULL DEFAULT 0,
+                protein_g REAL NOT NULL DEFAULT 0,
+                carbs_g REAL NOT NULL DEFAULT 0,
+                fat_g REAL NOT NULL DEFAULT 0,
+                fiber_g REAL NOT NULL DEFAULT 0,
+                sugar_g REAL NOT NULL DEFAULT 0,
+                sodium_mg REAL NOT NULL DEFAULT 0,
+                water_oz REAL NOT NULL DEFAULT 0,
+                mood_after TEXT DEFAULT '',
+                notes TEXT DEFAULT '',
+                is_favorite INTEGER NOT NULL DEFAULT 0,
+                is_demo INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS diet_foods (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                brand TEXT DEFAULT '',
+                serving_size TEXT DEFAULT '1 serving',
+                calories REAL NOT NULL DEFAULT 0,
+                protein_g REAL NOT NULL DEFAULT 0,
+                carbs_g REAL NOT NULL DEFAULT 0,
+                fat_g REAL NOT NULL DEFAULT 0,
+                fiber_g REAL NOT NULL DEFAULT 0,
+                sugar_g REAL NOT NULL DEFAULT 0,
+                sodium_mg REAL NOT NULL DEFAULT 0,
+                category TEXT DEFAULT 'other',
+                barcode TEXT DEFAULT '',
+                notes TEXT DEFAULT '',
+                is_favorite INTEGER NOT NULL DEFAULT 0,
+                use_count INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS diet_goals (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                daily_calories REAL NOT NULL DEFAULT 2000,
+                protein_g REAL NOT NULL DEFAULT 150,
+                carbs_g REAL NOT NULL DEFAULT 200,
+                fat_g REAL NOT NULL DEFAULT 65,
+                fiber_g REAL NOT NULL DEFAULT 30,
+                sugar_limit_g REAL NOT NULL DEFAULT 50,
+                sodium_limit_mg REAL NOT NULL DEFAULT 2300,
+                water_goal_oz REAL NOT NULL DEFAULT 80,
+                goal_mode TEXT NOT NULL DEFAULT 'maintain',
+                diet_style TEXT NOT NULL DEFAULT 'balanced',
+                fasting_enabled INTEGER NOT NULL DEFAULT 0,
+                fasting_window_hrs REAL NOT NULL DEFAULT 16,
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS diet_fasts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                start_at TEXT NOT NULL,
+                end_at TEXT DEFAULT '',
+                target_hours REAL NOT NULL DEFAULT 16,
+                fast_type TEXT DEFAULT '16:8',
+                status TEXT NOT NULL DEFAULT 'active',
+                notes TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_diet_entries_date ON diet_entries(date)")
+        conn.execute(
             """CREATE UNIQUE INDEX IF NOT EXISTS idx_tx_acct_ext
                ON transactions(account_id, external_id)
                WHERE external_id IS NOT NULL AND external_id != ''"""
@@ -2279,6 +2358,10 @@ BACKUP_TABLES = [
     "medication_logs",
     "cycle_logs",
     "cycle_contraception",
+    "diet_entries",
+    "diet_foods",
+    "diet_goals",
+    "diet_fasts",
     "dev_plans",
     "detector_dismissals",
     "financial_plans",

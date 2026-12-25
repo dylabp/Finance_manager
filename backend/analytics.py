@@ -4693,6 +4693,25 @@ def compute_daily_checkin(conn: sqlite3.Connection, target_date: str | None = No
     is_completed_today = bool(checkin and checkin.get("completed_at"))
     needs_attention = (not is_completed_today) and (not blink_overridden)
 
+    diet_enabled = settings.get("feature_diet_tracker_enabled") == "true"
+    diet_summary = None
+    if diet_enabled:
+        try:
+            from .diet_tracker import compute_diet_summary
+            d_full = compute_diet_summary(conn, ds)
+            diet_summary = {
+                "calories": d_full["totals"]["calories"],
+                "target_calories": d_full["goals"]["daily_calories"],
+                "remaining_calories": d_full["remaining_calories"],
+                "protein_g": d_full["totals"]["protein_g"],
+                "carbs_g": d_full["totals"]["carbs_g"],
+                "fat_g": d_full["totals"]["fat_g"],
+                "entries_count": len(d_full["entries"]),
+                "water_oz": d_full["effective_water_oz"],
+            }
+        except Exception:
+            diet_summary = None
+
     return {
         "date": ds,
         "day_label": d_obj.strftime("%A, %B %d, %Y"),
@@ -4720,6 +4739,8 @@ def compute_daily_checkin(conn: sqlite3.Connection, target_date: str | None = No
         "meds_stats": meds_stats,
         "meds_total_active": meds_total_active,
         "show_tx_adder": show_tx_adder,
+        "diet_enabled": diet_enabled,
+        "diet_summary": diet_summary,
     }
 
 

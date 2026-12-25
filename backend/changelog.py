@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "7.8.0",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Release v7.8.0 — Full-Fledged Diet & Nutrition Tracker (Disabled by Default)",
+        "highlights": [
+            "Added opt-in Diet & Nutrition Tracker (`feature_diet_tracker_enabled`, OFF by default) across Desktop and Mobile PWA with 4 E2EE-synced tables (`diet_entries`, `diet_foods`, `diet_goals`, `diet_fasts` — 90 core SQLite tables total).",
+            "Desktop module (`static/diet_tracker.js` + `backend/diet_tracker.py`): Today's Log (calories remaining, net vs workouts, P/C/F/Fiber/Sugar/Sodium/Water meters, quick water buttons + Wellness sync, Copy Yesterday, meal groups), Food Library (personal CRUD + 60 built-in offline staples with live serving multiplier), live Intermittent Fasting Timer & history, 14-day Calorie vs Goal SVG chart + streak/top foods, Goals & Mifflin-St Jeor TDEE/Macro Calculator, and first-visit Quick Setup wizard.",
+            "Mobile PWA module (`mobile/diet_tracker_mobile.js`): local-first Today, Foods (28 offline staples + custom library), Fasting Timer, and Goals tabs synced 1:1 through the same tables, plus Settings → Features & Modules toggle, Home Hub tile, and Navigation Drawer link.",
+            "Wired compact Diet Today summary inside Desktop & Mobile Daily Check-In when enabled, and added non-sensitive `diet` context domain + `add_diet_entry` action to the optional Desktop AI module.",
+        ],
+    },
+    {
         "version": "7.7.1",
         "date": "2026-12-24",
         "channel": "release",
