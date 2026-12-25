@@ -5604,6 +5604,23 @@ window.PulseViews = (function () {
           </div>
         </div>
 
+        <div class="card mb-16" style="border-left:4px solid #22c55e">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px;margin-bottom:8px">
+            <div>
+              <div class="card-title">🥏 Disc Golf Live Round Rules &amp; GPS</div>
+              <div class="card-subtitle">Optional throw actions are <strong>disabled by default</strong> to keep scorecards clean. Enable only what your group uses.</div>
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:14px">
+            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_gps_enabled" ${settings.dg_gps_enabled !== "false" ? "checked" : ""} /> 📍 Live GPS Pin &amp; Shot Distance</label>
+            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_opt_shot_tracking" ${settings.dg_opt_shot_tracking === "true" ? "checked" : ""} /> 🎯 Default to Shot-by-Shot Mode</label>
+            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_opt_water_hazard" ${settings.dg_opt_water_hazard === "true" ? "checked" : ""} /> 🌊 Water Hazard (+1 stroke)</label>
+            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_opt_add_stroke" ${settings.dg_opt_add_stroke === "true" ? "checked" : ""} /> ➕ Add Penalty Stroke</label>
+            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_opt_mulligan" ${settings.dg_opt_mulligan === "true" ? "checked" : ""} /> 🔁 Mulligan (Free Re-Throw)</label>
+            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_opt_provisional" ${settings.dg_opt_provisional === "true" ? "checked" : ""} /> ❓ Provisional Throw</label>
+          </div>
+        </div>
+
         <div class="card mb-16" style="border-left:4px solid var(--green)">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
@@ -7599,8 +7616,8 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.20",
-                  serverVersion: "5.7.28",
+                  appVersion: diag.app_version || "7.10.21",
+                  serverVersion: "5.7.29",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
                   search: (state && state.aboutSearch) || "",

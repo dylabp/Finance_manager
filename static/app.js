@@ -18983,7 +18983,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.20";
+      s.src = "/ai_assistant.js?v=7.10.21";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -22261,6 +22261,33 @@
     let notesMap = {};
     try { notesMap = typeof init.hole_notes_json === "string" ? JSON.parse(init.hole_notes_json || "{}") : (init.hole_notes_json || {}); } catch {}
     if (!notesMap || typeof notesMap !== "object") notesMap = {};
+    let pinsMap = {};
+    try { pinsMap = typeof init.hole_pins_json === "string" ? JSON.parse(init.hole_pins_json || "{}") : (init.hole_pins_json || {}); } catch {}
+    if (!pinsMap || typeof pinsMap !== "object") pinsMap = {};
+
+    const ensureHolePinEntry = (idx) => {
+      const k = String(idx + 1);
+      if (!pinsMap[k] || !pinsMap[k].positions) {
+        pinsMap[k] = {
+          active: "A",
+          positions: {
+            A: { par: Number(pars[idx] || 3), dist: Number(dists[idx] || 0), note: notesMap[k] || "", lat: null, lng: null },
+          },
+        };
+      }
+      return pinsMap[k];
+    };
+    const syncHoleFromActivePin = (idx) => {
+      const k = String(idx + 1);
+      const entry = ensureHolePinEntry(idx);
+      const pos = entry.positions[entry.active] || Object.values(entry.positions)[0];
+      if (!pos) return;
+      pars[idx] = Number(pos.par || 3);
+      dists[idx] = Number(pos.dist || 0);
+      if (pos.note) notesMap[k] = pos.note;
+      else delete notesMap[k];
+    };
+    for (let i = 0; i < holesCount; i++) ensureHolePinEntry(i);
 
     const resizeHoles = (nextLen) => {
       const n = Math.max(1, Math.min(36, Number(nextLen || 18)));
@@ -22271,6 +22298,7 @@
       dists = dists.slice(0, n);
       labels = labels.slice(0, n);
       holesCount = n;
+      for (let i = 0; i < n; i++) ensureHolePinEntry(i);
     };
 
     const renderModal = () => {
@@ -22280,7 +22308,7 @@
       const holeEditorHtml = mode === "adv" ? `
         <div style="border:1px solid var(--border-subtle);border-radius:10px;padding:10px;background:var(--surface-2);grid-column:1 / -1">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px">
-            <div style="font-size:12.5px;font-weight:700">Hole-by-Hole Editor <span class="badge badge-green">${holesCount} holes • Par ${totalPar}${hasAnyDist ? ` • ${totalDist.toLocaleString()} ${distUnit}` : ""}</span></div>
+            <div style="font-size:12.5px;font-weight:700">Hole-by-Hole &amp; Rotating Pin Editor <span class="badge badge-green">${holesCount} holes • Par ${totalPar}${hasAnyDist ? ` • ${totalDist.toLocaleString()} ${distUnit}` : ""}</span></div>
             <div style="display:flex;gap:5px;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="dcrs-all3">All Par 3</button>
               <button type="button" class="btn btn-ghost btn-sm" id="dcrs-all4">All Par 4</button>
@@ -22290,17 +22318,32 @@
               <button type="button" class="btn btn-ghost btn-sm" id="dcrs-paste-csv">Paste CSV</button>
             </div>
           </div>
-          <div style="max-height:290px;overflow-y:auto;display:flex;flex-direction:column;gap:5px">
+          <div class="muted" style="font-size:11px;margin-bottom:6px">Tap <strong>+ Pin</strong> on any hole to add rotating pin locations (A, B, C, D, E…) with separate Par, Distance, Note &amp; GPS! Switch active pin per hole anytime.</div>
+          <div style="max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:6px">
             ${Array.from({ length: holesCount }, (_, i) => {
+              const pEntry = ensureHolePinEntry(i);
+              const pinKeys = Object.keys(pEntry.positions);
+              const activeKey = pEntry.active;
               const pVal = Number(pars[i] || 3);
               const dVal = Number(dists[i] || 0);
-              return `<div style="display:grid;grid-template-columns:64px auto 86px 1fr;gap:6px;align-items:center;padding:5px 6px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:8px">
-                <input value="${V.esc(labels[i] || String(i + 1))}" data-dcrs-lbl="${i}" aria-label="Hole ${i + 1} label" style="padding:4px 6px;font-size:12px;font-weight:700;text-align:center" />
-                <div style="display:flex;gap:3px">
-                  ${[2, 3, 4, 5, 6].map((pv) => `<button type="button" class="btn ${pVal === pv ? "btn-primary" : "btn-ghost"} btn-sm" style="padding:2px 7px;min-width:26px;font-size:11.5px" data-dcrs-par="${i}:${pv}">${pv}</button>`).join("")}
+              const activePos = pEntry.positions[activeKey] || {};
+              const hasGps = activePos.lat != null && activePos.lng != null;
+              return `<div style="display:flex;flex-direction:column;gap:4px;padding:6px 8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:8px">
+                <div style="display:grid;grid-template-columns:56px auto 78px 1fr;gap:6px;align-items:center">
+                  <input value="${V.esc(labels[i] || String(i + 1))}" data-dcrs-lbl="${i}" aria-label="Hole ${i + 1} label" style="padding:4px 5px;font-size:12px;font-weight:700;text-align:center" />
+                  <div style="display:flex;gap:3px">
+                    ${[2, 3, 4, 5, 6].map((pv) => `<button type="button" class="btn ${pVal === pv ? "btn-primary" : "btn-ghost"} btn-sm" style="padding:2px 7px;min-width:26px;font-size:11.5px" data-dcrs-par="${i}:${pv}">${pv}</button>`).join("")}
+                  </div>
+                  <input type="number" min="0" max="2000" value="${dVal > 0 ? dVal : ""}" placeholder="${distUnit}" data-dcrs-dist="${i}" style="padding:4px 6px;font-size:12px" />
+                  <input value="${V.esc(notesMap[String(i + 1)] || "")}" placeholder="OB / mando / pin ${V.esc(activeKey)} note…" data-dcrs-note="${i}" style="padding:4px 6px;font-size:11.5px" />
                 </div>
-                <input type="number" min="0" max="2000" value="${dVal > 0 ? dVal : ""}" placeholder="${distUnit}" data-dcrs-dist="${i}" style="padding:4px 6px;font-size:12px" />
-                <input value="${V.esc(notesMap[String(i + 1)] || "")}" placeholder="OB / mando / pin note…" data-dcrs-note="${i}" style="padding:4px 6px;font-size:11.5px" />
+                <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">
+                  <span class="muted" style="font-size:10.5px;margin-right:2px">Pin:</span>
+                  ${pinKeys.map((pk) => `<button type="button" class="btn ${pk === activeKey ? "btn-primary" : "btn-ghost"} btn-sm" style="padding:1px 7px;font-size:10.5px;min-height:22px" data-dcrs-setpin="${i}:${V.esc(pk)}">${V.esc(pk)}${pEntry.positions[pk].lat != null ? "📍" : ""}</button>`).join("")}
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:1px 7px;font-size:10.5px;min-height:22px" data-dcrs-addpin="${i}">+ Pin</button>
+                  ${pinKeys.length > 1 ? `<button type="button" class="link-btn danger" style="font-size:10.5px;margin-left:2px" data-dcrs-delpin="${i}:${V.esc(activeKey)}">×${V.esc(activeKey)}</button>` : ""}
+                  ${hasGps ? `<span class="badge badge-green" style="font-size:9px;margin-left:auto">GPS mapped ✓</span>` : `<span class="muted" style="font-size:10px;margin-left:auto">Map GPS on Mobile</span>`}
+                </div>
               </div>`;
             }).join("")}
           </div>
@@ -22394,20 +22437,75 @@
           syncFormMeta();
           const [idx, val] = btn.dataset.dcrsPar.split(":").map(Number);
           pars[idx] = val;
+          const pe = ensureHolePinEntry(idx);
+          pe.positions[pe.active] = { ...(pe.positions[pe.active] || {}), par: val };
           renderModal();
         };
       });
       document.querySelectorAll("[data-dcrs-dist]").forEach((inp) => {
-        inp.oninput = () => { dists[Number(inp.dataset.dcrsDist)] = Math.max(0, Number(inp.value || 0)); };
+        inp.oninput = () => {
+          const i = Number(inp.dataset.dcrsDist);
+          const v = Math.max(0, Number(inp.value || 0));
+          dists[i] = v;
+          const pe = ensureHolePinEntry(i);
+          pe.positions[pe.active] = { ...(pe.positions[pe.active] || {}), dist: v };
+        };
       });
       document.querySelectorAll("[data-dcrs-lbl]").forEach((inp) => {
         inp.oninput = () => { labels[Number(inp.dataset.dcrsLbl)] = inp.value.trim(); };
       });
       document.querySelectorAll("[data-dcrs-note]").forEach((inp) => {
         inp.oninput = () => {
-          const k = String(Number(inp.dataset.dcrsNote) + 1);
-          if (inp.value.trim()) notesMap[k] = inp.value.trim();
+          const i = Number(inp.dataset.dcrsNote);
+          const k = String(i + 1);
+          const v = inp.value.trim();
+          if (v) notesMap[k] = v;
           else delete notesMap[k];
+          const pe = ensureHolePinEntry(i);
+          pe.positions[pe.active] = { ...(pe.positions[pe.active] || {}), note: v };
+        };
+      });
+      document.querySelectorAll("[data-dcrs-setpin]").forEach((btn) => {
+        btn.onclick = () => {
+          syncFormMeta();
+          const [idxStr, pk] = btn.dataset.dcrsSetpin.split(":");
+          const idx = Number(idxStr);
+          const pe = ensureHolePinEntry(idx);
+          pe.active = pk;
+          syncHoleFromActivePin(idx);
+          renderModal();
+        };
+      });
+      document.querySelectorAll("[data-dcrs-addpin]").forEach((btn) => {
+        btn.onclick = () => {
+          syncFormMeta();
+          const idx = Number(btn.dataset.dcrsAddpin);
+          const pe = ensureHolePinEntry(idx);
+          const existingKeys = new Set(Object.keys(pe.positions));
+          const letters = ["A", "B", "C", "D", "E", "F", "G", "H"];
+          let nextKey = letters.find((l) => !existingKeys.has(l)) || `P${existingKeys.size + 1}`;
+          const custom = window.prompt("New pin position name (e.g. B, C, D, E, Long):", nextKey);
+          if (!custom) return;
+          nextKey = custom.trim().toUpperCase().slice(0, 8);
+          if (!nextKey) return;
+          const cur = pe.positions[pe.active] || { par: pars[idx] || 3, dist: dists[idx] || 0, note: "" };
+          pe.positions[nextKey] = { par: Number(cur.par || 3), dist: Number(cur.dist || 0), note: "", lat: null, lng: null };
+          pe.active = nextKey;
+          syncHoleFromActivePin(idx);
+          renderModal();
+        };
+      });
+      document.querySelectorAll("[data-dcrs-delpin]").forEach((btn) => {
+        btn.onclick = () => {
+          syncFormMeta();
+          const [idxStr, pk] = btn.dataset.dcrsDelpin.split(":");
+          const idx = Number(idxStr);
+          const pe = ensureHolePinEntry(idx);
+          if (Object.keys(pe.positions).length <= 1) return;
+          delete pe.positions[pk];
+          pe.active = Object.keys(pe.positions)[0];
+          syncHoleFromActivePin(idx);
+          renderModal();
         };
       });
 
@@ -22448,6 +22546,7 @@
           hole_distances: dists.some((x) => x > 0) ? dists.join(",") : "",
           hole_labels: labels.some((l, i) => l && l !== String(i + 1)) ? labels.join(",") : "",
           hole_notes_json: notesMap,
+          hole_pins_json: pinsMap,
           distance_unit: distUnit,
           location: (init.location || "").trim(),
           notes: (init.notes || "").trim(),

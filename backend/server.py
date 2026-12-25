@@ -4766,12 +4766,14 @@ class PulseHandler(BaseHTTPRequestHandler):
                     cpar = sum(hp_list) if len(hp_list) == hc else (_to_int(body.get("course_par"), hc * 3) or hc * 3)
                     hn_raw = body.get("hole_notes_json")
                     hn_str = json.dumps(hn_raw) if isinstance(hn_raw, dict) else (str(hn_raw).strip() if hn_raw else "{}")
+                    hpins_raw = body.get("hole_pins_json")
+                    hpins_str = json.dumps(hpins_raw) if isinstance(hpins_raw, dict) else (str(hpins_raw).strip() if hpins_raw else "{}")
                     cur = conn.execute(
                         """INSERT INTO disc_golf_courses (
                             name, layout, pin_config, holes_count, course_par, hole_pars,
-                            hole_distances, hole_labels, hole_notes_json, distance_unit,
+                            hole_distances, hole_labels, hole_notes_json, hole_pins_json, distance_unit,
                             location, notes, is_active
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""",
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""",
                         (
                             name,
                             (body.get("layout") or "Main 18").strip(),
@@ -4782,6 +4784,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             str(body.get("hole_distances") or "").strip(),
                             str(body.get("hole_labels") or "").strip(),
                             hn_str,
+                            hpins_str,
                             "m" if str(body.get("distance_unit") or "ft").lower() == "m" else "ft",
                             (body.get("location") or "").strip(),
                             (body.get("notes") or "").strip(),
@@ -5251,10 +5254,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                         par_list = [max(1, _to_int(x, 3) or 3) for x in hole_pars_str.split(",") if x.strip()][:holes_cnt] if hole_pars_str else []
                     course_par = sum(par_list) if par_list else (_to_int(body.get("course_par"), holes_cnt * 3) or holes_cnt * 3)
 
+                    sl_raw = body.get("shot_log_json")
+                    sl_str = json.dumps(sl_raw) if isinstance(sl_raw, list) else (str(sl_raw).strip() if sl_raw else "[]")
+                    ap_raw = body.get("active_pins_json")
+                    ap_str = json.dumps(ap_raw) if isinstance(ap_raw, dict) else (str(ap_raw).strip() if ap_raw else "{}")
                     cur = conn.execute(
                         """INSERT INTO disc_golf_rounds (
-                            date, course_name, layout, holes_count, course_par, hole_pars, weather, wind, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            date, course_name, layout, holes_count, course_par, hole_pars,
+                            shot_log_json, active_pins_json, weather, wind, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             body.get("date") or dt.date.today().isoformat(),
                             course,
@@ -5262,6 +5270,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                             holes_cnt,
                             course_par,
                             hole_pars_str,
+                            sl_str,
+                            ap_str,
                             (body.get("weather") or "").strip(),
                             (body.get("wind") or "").strip(),
                             (body.get("notes") or "").strip(),
@@ -7758,10 +7768,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                     ex_d = dict(ex_r) if ex_r else {}
                     hn_raw = body.get("hole_notes_json") if "hole_notes_json" in body else ex_d.get("hole_notes_json", "{}")
                     hn_str = json.dumps(hn_raw) if isinstance(hn_raw, dict) else (str(hn_raw).strip() if hn_raw else "{}")
+                    hpins_raw = body.get("hole_pins_json") if "hole_pins_json" in body else ex_d.get("hole_pins_json", "{}")
+                    hpins_str = json.dumps(hpins_raw) if isinstance(hpins_raw, dict) else (str(hpins_raw).strip() if hpins_raw else "{}")
                     conn.execute(
                         """UPDATE disc_golf_courses SET
                             name=?, layout=?, pin_config=?, holes_count=?, course_par=?, hole_pars=?,
-                            hole_distances=?, hole_labels=?, hole_notes_json=?, distance_unit=?,
+                            hole_distances=?, hole_labels=?, hole_notes_json=?, hole_pins_json=?, distance_unit=?,
                             location=?, notes=?
                            WHERE id=?""",
                         (
@@ -7774,6 +7786,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             str(body.get("hole_distances") if "hole_distances" in body else ex_d.get("hole_distances") or "").strip(),
                             str(body.get("hole_labels") if "hole_labels" in body else ex_d.get("hole_labels") or "").strip(),
                             hn_str,
+                            hpins_str,
                             "m" if str(body.get("distance_unit") if "distance_unit" in body else ex_d.get("distance_unit") or "ft").lower() == "m" else "ft",
                             (body.get("location") if "location" in body else ex_d.get("location") or "").strip(),
                             (body.get("notes") if "notes" in body else ex_d.get("notes") or "").strip(),

@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.10.20"
+APP_VERSION = "7.10.21"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -146,6 +146,12 @@ DEFAULT_SETTINGS = {
     "checkin_reminder_time": "20:00",
     "checkin_fields": "sleep,water,steps,weight,mood,energy,shift,reflection",
     "fitness_nav_mode": "combined",
+    "dg_gps_enabled": "true",
+    "dg_opt_shot_tracking": "false",
+    "dg_opt_water_hazard": "false",
+    "dg_opt_add_stroke": "false",
+    "dg_opt_mulligan": "false",
+    "dg_opt_provisional": "false",
     "checkin_water_goal_oz": "80",
     "hydration_unit": "oz",
     "hydration_presets_json": '[{"id":"glass","name":"Glass","icon":"🥛","amount":8,"unit":"oz"},{"id":"can","name":"Can","icon":"🥤","amount":12,"unit":"oz"},{"id":"bottle_sm","name":"Water Bottle","icon":"🧴","amount":16.9,"unit":"oz"},{"id":"bottle_lg","name":"Big Bottle","icon":"💧","amount":32,"unit":"oz"}]',
@@ -572,6 +578,7 @@ def ensure_disc_golf_courses_schema(conn: sqlite3.Connection) -> None:
             hole_distances TEXT DEFAULT '',
             hole_labels TEXT DEFAULT '',
             hole_notes_json TEXT DEFAULT '{}',
+            hole_pins_json TEXT DEFAULT '{}',
             distance_unit TEXT DEFAULT 'ft',
             location TEXT DEFAULT '',
             notes TEXT DEFAULT '',
@@ -589,6 +596,7 @@ def ensure_disc_golf_courses_schema(conn: sqlite3.Connection) -> None:
         ("hole_distances", "TEXT DEFAULT ''"),
         ("hole_labels", "TEXT DEFAULT ''"),
         ("hole_notes_json", "TEXT DEFAULT '{}'"),
+        ("hole_pins_json", "TEXT DEFAULT '{}'"),
         ("distance_unit", "TEXT DEFAULT 'ft'"),
         ("location", "TEXT DEFAULT ''"),
         ("notes", "TEXT DEFAULT ''"),
@@ -1420,6 +1428,10 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         dg_cols = [r["name"] for r in conn.execute("PRAGMA table_info(disc_golf_rounds)").fetchall()]
         if "hole_pars" not in dg_cols:
             conn.execute("ALTER TABLE disc_golf_rounds ADD COLUMN hole_pars TEXT DEFAULT ''")
+        if "shot_log_json" not in dg_cols:
+            conn.execute("ALTER TABLE disc_golf_rounds ADD COLUMN shot_log_json TEXT DEFAULT '[]'")
+        if "active_pins_json" not in dg_cols:
+            conn.execute("ALTER TABLE disc_golf_rounds ADD COLUMN active_pins_json TEXT DEFAULT '{}'")
         disc_cols = [r["name"] for r in conn.execute("PRAGMA table_info(disc_golf_discs)").fetchall()]
         if "category_override" not in disc_cols:
             conn.execute("ALTER TABLE disc_golf_discs ADD COLUMN category_override TEXT DEFAULT ''")

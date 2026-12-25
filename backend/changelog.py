@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.21",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.21 — Rotating Pins (A/B/C/D/E), Full GPS & Shot-by-Shot Mode",
+        "highlights": [
+            "**Per-Hole Rotating Pin Positions (`hole_pins_json`):** Each hole now supports multiple independent pin locations (**A / B / C / D / E / custom**), each with its own **Par, Distance, OB/Mando Note & GPS coordinates**! Move Hole 3 from Pin `A` → `C` without touching Holes 1, 2, or 4 — in Desktop/Mobile Course Presets OR right mid-round.",
+            "**Full Live GPS Mapping (No Dev Mode Required):** Added **`🎯 Mark Pin X`** (saves lat/lng directly to that hole's active pin position and syncs to the saved course preset!), **`🏁 Mark Tee`**, live Haversine distance & bearing readout to the active pin, and throw distance from the tee or previous shot.",
+            "**Disc Linking + Two Play Modes (Classic UDisc vs Shot-by-Shot):** Link any disc from **My Bag** to your hole/shot while playing. Switch anytime between **Classic** (fast end-of-hole scoring like UDisc) and **Shots** (press **`Log Shot`** after each throw to record stroke #, GPS landing spot, disc thrown & throw distance, then **`⛳ In Basket`**; other players keep fast `−` / `+` scoring right underneath!). Saved per round in `shot_log_json` & `active_pins_json`.",
+            "**Optional Rule Toggles (ALL OFF by default):** Configurable in **Settings → Features & Modules** (Desktop) and **Live Round → `⚙ Rules`** (Mobile): **`🌊 Water Hazard (+1)`**, **`➕ Add Penalty Stroke`**, **`🔁 Mulligan`**, **`❓ Provisional Throw`**, and **`🎯 Default to Shot-by-Shot Mode`** (plus **`📍 Live GPS`**, ON by default).",
+        ],
+    },
+    {
         "version": "7.10.20",
         "date": "2026-12-25",
         "channel": "release",
