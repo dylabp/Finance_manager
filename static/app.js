@@ -5657,12 +5657,22 @@
     };
   }
 
+  const DISC_CAT_BASIC = ["distance_driver", "fairway_driver", "midrange", "putt_approach", "approach", "putter"];
+  const DISC_CAT_ADVANCED = ["ultra_distance_driver", "control_driver", "utility_driver", "utility_approach", "throwing_putter", "putting_putter", "roller"];
   const DISC_CAT_LABELS = {
+    ultra_distance_driver: "Ultra-Distance Driver",
     distance_driver: "Distance Driver",
+    control_driver: "Control / Hybrid Driver",
     fairway_driver: "Fairway Driver",
+    utility_driver: "Utility Driver",
     midrange: "Midrange",
     approach: "Approach",
+    utility_approach: "Utility / OS Approach",
+    putt_approach: "Putt & Approach",
+    throwing_putter: "Throwing Putter",
+    putting_putter: "Putting Putter",
     putter: "Putter",
+    roller: "Roller",
   };
   function autoDiscCategory(speed, glide = 4, turn = 0, fade = 1) {
     const sp = speed === "" || speed == null ? 5 : Number(speed);
@@ -5671,7 +5681,7 @@
     if (sp >= 9) return "distance_driver";
     if (sp >= 6) return "fairway_driver";
     if (sp >= 4) return sp < 4.5 && gl <= 3 ? "approach" : "midrange";
-    if (sp >= 3) return fd >= 2 || gl <= 2 ? "approach" : "putter";
+    if (sp >= 3) return fd >= 2 || gl <= 2 ? "putt_approach" : "putter";
     return "putter";
   }
 
@@ -5679,6 +5689,7 @@
     const d = existing || { category: "midrange", category_override: "", status: "in_bag", speed: 5, glide: 4, turn: -1, fade: 1, weight_g: 175, color_hex: "#3b82f6", aces: 0, photo_data: "" };
     const initAutoCat = autoDiscCategory(d.speed, d.glide, d.turn, d.fade);
     const curCatOv = (d.category_override || "").trim();
+    const showAdvTypes = (state.mode === "advanced" || state.mode === "analyst" || DISC_CAT_ADVANCED.includes(curCatOv));
     let photoVal = String(d.photo_data || "");
     const html = `<form id="disc-form" class="form-grid">
       <div class="form-field"><label>Disc Name / Mold</label><input name="name" value="${V.esc(d.name || "")}" placeholder="e.g. Buzzz, Destroyer, Zone" required /></div>
@@ -5687,7 +5698,8 @@
       <div class="form-field"><label>Type / Category <span class="muted" style="font-weight:400">(auto from numbers)</span></label>
         <select name="category_override" id="disc-cat-ov-sel">
           <option value="" ${!curCatOv ? "selected" : ""}>Auto (${V.esc(DISC_CAT_LABELS[initAutoCat] || initAutoCat)})</option>
-          ${["distance_driver", "fairway_driver", "midrange", "approach", "putter"].map((c) => `<option value="${c}" ${curCatOv === c ? "selected" : ""}>Override: ${DISC_CAT_LABELS[c]}</option>`).join("")}
+          ${DISC_CAT_BASIC.map((c) => `<option value="${c}" ${curCatOv === c ? "selected" : ""}>Override: ${DISC_CAT_LABELS[c]}</option>`).join("")}
+          ${showAdvTypes ? `<optgroup label="Advanced Types">${DISC_CAT_ADVANCED.map((c) => `<option value="${c}" ${curCatOv === c ? "selected" : ""}>Override: ${DISC_CAT_LABELS[c]}</option>`).join("")}</optgroup>` : ""}
         </select>
       </div>
       <div class="form-field"><label>Weight (grams)</label><input type="number" name="weight_g" value="${V.esc(d.weight_g ?? 175)}" /></div>
@@ -18083,7 +18095,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.8.2";
+      s.src = "/ai_assistant.js?v=7.8.3";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

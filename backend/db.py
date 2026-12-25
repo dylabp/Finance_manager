@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.8.2"
+APP_VERSION = "7.8.3"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -433,25 +433,43 @@ def is_liability_type(acc_type: str) -> bool:
 
 
 DISC_CATEGORY_LABELS = {
+    "ultra_distance_driver": "Ultra-Distance Driver",
     "distance_driver": "Distance Driver",
+    "control_driver": "Control / Hybrid Driver",
     "fairway_driver": "Fairway Driver",
+    "utility_driver": "Utility Driver",
     "midrange": "Midrange",
     "approach": "Approach",
+    "utility_approach": "Utility / OS Approach",
+    "putt_approach": "Putt & Approach",
+    "throwing_putter": "Throwing Putter",
+    "putting_putter": "Putting Putter",
     "putter": "Putter",
+    "roller": "Roller",
 }
 
 
 def normalize_disc_category(raw: str | None) -> str:
-    val = str(raw or "").strip().lower().replace(" ", "_")
-    if val in ("distance", "distance_driver", "driver"):
+    val = str(raw or "").strip().lower().replace("&", "and").replace(" ", "_").replace("-", "_")
+    while "__" in val:
+        val = val.replace("__", "_")
+    if val in DISC_CATEGORY_LABELS:
+        return val
+    if val in ("ultra_distance", "max_distance", "max_distance_driver"):
+        return "ultra_distance_driver"
+    if val in ("distance", "driver"):
         return "distance_driver"
-    if val in ("fairway", "fairway_driver", "control_driver"):
+    if val in ("control", "hybrid_driver"):
+        return "control_driver"
+    if val in ("fairway",):
         return "fairway_driver"
-    if val in ("mid", "midrange", "mid_range"):
+    if val in ("utility",):
+        return "utility_driver"
+    if val in ("mid", "mid_range"):
         return "midrange"
-    if val in ("approach", "putt_approach", "putt_and_approach"):
-        return "approach"
-    if val in ("putter", "putt"):
+    if val in ("putt_and_approach", "p_and_a", "pa"):
+        return "putt_approach"
+    if val in ("putt",):
         return "putter"
     return ""
 
@@ -477,7 +495,7 @@ def auto_disc_category(speed: Any, glide: Any = 4, turn: Any = 0, fade: Any = 1)
     if sp >= 4.0:
         return "approach" if (sp < 4.5 and gl <= 3.0) else "midrange"
     if sp >= 3.0:
-        return "approach" if (fd >= 2.0 or gl <= 2.0) else "putter"
+        return "putt_approach" if (fd >= 2.0 or gl <= 2.0) else "putter"
     return "putter"
 
 
