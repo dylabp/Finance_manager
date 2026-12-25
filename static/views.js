@@ -7303,6 +7303,7 @@ window.PulseViews = (function () {
           })()
           : tab === "bug_reporter"
           ? (() => {
+            const brEn = settings.bug_reporter_enabled === "true";
             const brFabOn = settings.bug_reporter_fab_enabled === "true";
             const brPos = settings.bug_reporter_fab_pos || "bottom-left";
             const brTel = settings.bug_reporter_telemetry || "minimal";
@@ -7313,13 +7314,14 @@ window.PulseViews = (function () {
         <div class="card mb-16">
           <div class="card-header">
             <div>
-              <div class="card-title">🐛 Personal Bug Reporter</div>
-              <div class="card-subtitle">Personal issue log — reports sync only to <strong>your own</strong> LifeLedger Sync Server (never sent to third parties).</div>
+              <div class="card-title">🐛 Personal Bug Reporter <span class="badge ${brEn ? "badge-green" : "badge-neutral"}">${brEn ? "Enabled" : "Disabled"}</span></div>
+              <div class="card-subtitle">Personal issue log (disabled by default) — reports sync only to <strong>your own</strong> LifeLedger Sync Server, which sends admins a push alert on new reports.</div>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-open-bug-reporter">🐛 Open Bug Reporter</button>
+            ${brEn ? `<button type="button" class="btn btn-primary btn-sm" id="btn-open-bug-reporter">🐛 Open Bug Reporter</button>` : ""}
           </div>
-          <div class="grid g-2" style="gap:12px">
-            <label class="checkbox-row"><input type="checkbox" id="chk-br-fab" ${brFabOn ? "checked" : ""} /> Always show floating corner circle button (🐛)</label>
+          <label class="checkbox-row mb-12" style="font-weight:700"><input type="checkbox" id="chk-br-enabled" ${brEn ? "checked" : ""} /> Enable Bug Reporter</label>
+          ${brEn ? `<div class="grid g-2" style="gap:12px">
+            <label class="checkbox-row"><input type="checkbox" id="chk-br-fab" ${brFabOn ? "checked" : ""} /> Always show floating corner circle button (🐛 — off by default)</label>
             <label class="checkbox-row"><input type="checkbox" id="chk-br-autosync" ${brAuto ? "checked" : ""} /> Auto-sync new reports to paired Sync Server</label>
             <div class="form-field">
               <label>Corner Button Position</label>
@@ -7344,7 +7346,7 @@ window.PulseViews = (function () {
                 <option value="advanced" ${brMode === "advanced" ? "selected" : ""}>Advanced (severity, steps, expected/actual)</option>
               </select>
             </div>
-          </div>
+          </div>` : `<div class="muted" style="font-size:12px">Bug Reporting is completely turned off. Flip the toggle above anytime to enable the personal issue log &amp; optional corner button.</div>`}
         </div>
         <div class="card">
           <div class="card-header">

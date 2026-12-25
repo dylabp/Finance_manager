@@ -2579,6 +2579,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/bug-reports":
                     try:
                         st_cfg = get_settings(conn)
+                        if str(st_cfg.get("bug_reporter_enabled") or "false").lower() != "true":
+                            self._send_error("Bug reporting is disabled. Enable it in Settings → Bug Reporter first.", 403)
+                            return
                         do_fwd = body.get("forward") if "forward" in body else (str(st_cfg.get("bug_reporter_auto_sync") or "true").lower() == "true")
                         rep = create_local_bug_report(conn, body, forward=bool(do_fwd))
                         self._send_json({"ok": True, "report": rep, "synced": rep.get("synced")}, 201)

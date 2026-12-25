@@ -10368,6 +10368,8 @@
         toast("Bug Reporter setting saved.");
       } catch (err) { toast(err.message, true); }
     };
+    const brEnChk = document.getElementById("chk-br-enabled");
+    if (brEnChk) brEnChk.onchange = async () => { await saveBrPref({ bug_reporter_enabled: brEnChk.checked ? "true" : "false" }); rerenderSettingsCached(); };
     const brOpenBtn = document.getElementById("btn-open-bug-reporter");
     if (brOpenBtn) brOpenBtn.onclick = () => { if (window.LifeLedgerBugReporter) window.LifeLedgerBugReporter.openModal(); };
     const brFabChk = document.getElementById("chk-br-fab");
@@ -16036,6 +16038,7 @@
       getPrefs: () => {
         const s = (state.meta && state.meta.settings) || {};
         return {
+          enabled: s.bug_reporter_enabled === "true",
           fabEnabled: s.bug_reporter_fab_enabled === "true",
           fabPos: s.bug_reporter_fab_pos || "bottom-left",
           telemetry: s.bug_reporter_telemetry || "minimal",
@@ -18484,7 +18487,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.4";
+      s.src = "/ai_assistant.js?v=7.10.5";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
