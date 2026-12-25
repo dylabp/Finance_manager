@@ -417,24 +417,27 @@
             }
           });
         }
-        if (advFields.length > 0 || allFields.length >= 2 || form.querySelector("[data-tx-field], [data-acc-field], [data-vault-field], [data-fp-field], [data-sub-field]")) {
+        const hasTypeFields = Boolean(form.querySelector("[data-tx-field], [data-acc-field], [data-vault-field], [data-fp-field], [data-sub-field]"));
+        if (hasTypeFields || advFields.length > 0 || allFields.length >= 2) {
           let mode = form.dataset.defaultModalMode || (state.mode === "basic" ? "basic" : "advanced");
+          if (!hasTypeFields && mode === "all") mode = "advanced";
           const bar = document.createElement("div");
           bar.className = "modal-mode-bar";
           bar.innerHTML = `
             <div class="subtabs">
               <button type="button" class="subtab-btn" data-modal-mode="basic">Basic</button>
               <button type="button" class="subtab-btn" data-modal-mode="advanced">Advanced</button>
-              <button type="button" class="subtab-btn" data-modal-mode="all" title="Keep every field open regardless of type">+</button>
+              ${hasTypeFields ? `<button type="button" class="subtab-btn" data-modal-mode="all" title="Keep every field open regardless of type">+</button>` : ""}
             </div>
             <span class="modal-mode-hint"></span>
           `;
           form.parentNode.insertBefore(bar, form);
           const applyMode = (m) => {
+            if (!hasTypeFields && m === "all") m = "advanced";
             mode = m;
             form.dataset.modalMode = m;
             form.classList.toggle("modal-mode-basic", m === "basic");
-            form.classList.toggle("modal-mode-all", m === "all");
+            form.classList.toggle("modal-mode-all", hasTypeFields && m === "all");
             bar.querySelectorAll("[data-modal-mode]").forEach((btn) => {
               btn.classList.toggle("active", btn.dataset.modalMode === m);
             });
@@ -442,8 +445,8 @@
               m === "all"
                 ? "All fields open (ignoring type)"
                 : m === "basic"
-                  ? "Type-smart basic fields"
-                  : "Type-smart advanced fields";
+                  ? (hasTypeFields ? "Type-smart basic fields" : "Essential fields")
+                  : (hasTypeFields ? "Type-smart advanced fields" : "All fields");
             form.dispatchEvent(new CustomEvent("ll-modal-mode", { detail: { mode: m } }));
           };
           bar.querySelectorAll("[data-modal-mode]").forEach((btn) => {
