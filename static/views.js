@@ -6573,6 +6573,15 @@ window.PulseViews = (function () {
               <button type="button" class="btn ${settings.exp_quick_links_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-quick-links" data-next-val="${settings.exp_quick_links_enabled === "true" ? "false" : "true"}">${settings.exp_quick_links_enabled === "true" ? "🔗 Quick-Pay Links: ON" : "🔗 Quick-Pay Links: OFF"}</button>
             </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🛰️ Smart Detectors &amp; Automations <span class="badge badge-amber" style="font-size:9.5px">Experimental</span></div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:8px">Scans synced &amp; imported transactions for recurring bills/subscriptions, possible duplicates, bank fees, price hikes, spending spikes, paycheck cadence, cashflow shortfalls, and uncategorized items — plus read-only watchers for credit utilization, budgets, goals, vehicles, medications, running shoes &amp; bank links. Nothing is ever deleted or overwritten silently.</div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+                <button type="button" class="btn ${settings.exp_smart_detectors_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-smart-detectors" data-next-val="${settings.exp_smart_detectors_enabled === "true" ? "false" : "true"}">${settings.exp_smart_detectors_enabled === "true" ? "🛰️ Smart Detectors: ON" : "🛰️ Smart Detectors: OFF"}</button>
+                <button type="button" class="btn ${settings.exp_auto_categorize_on_sync === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-auto-cat-sync" data-next-val="${settings.exp_auto_categorize_on_sync === "true" ? "false" : "true"}">${settings.exp_auto_categorize_on_sync === "true" ? "🏷️ Auto-Categorize on Sync: ON" : "🏷️ Auto-Categorize on Sync: OFF"}</button>
+                ${settings.exp_smart_detectors_enabled === "true" ? `<button type="button" class="btn btn-ghost btn-sm" data-goto-view="smart_detectors">🛰️ Open Smart Detectors →</button>` : ""}
+              </div>
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
               <div style="font-weight:700;font-size:13px;margin-bottom:4px">📋 Developer Plans, Roadmap &amp; GitHub Issues Sync</div>
               <div class="muted" style="font-size:11.5px;margin-bottom:8px">Track phased updates, future ideas, and sync live GitHub Issues from both <code>Finance_manager</code> (App) and <code>Life_Ledger_Server</code> (Server).</div>
               <div style="display:flex;flex-wrap:wrap;gap:8px">

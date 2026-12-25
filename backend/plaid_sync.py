@@ -661,11 +661,18 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
                 c.commit()
                 errors.append({"enrollment_id": eid, "error": str(pe), "needs_relink": pe.needs_relink})
         matched_loan_payments = 0
+        auto_categorized = 0
         if imported or updated:
             mres = match_transfers(c)
             matched = int(mres.get("matched_pairs") or 0)
             lres = match_loan_payments(c, require_enabled=True)
             matched_loan_payments = int(lres.get("matched_payments") or 0)
+            try:
+                from .smart_detectors import auto_categorize_after_sync
+                cres = auto_categorize_after_sync(c)
+                auto_categorized = int(cres.get("updated") or 0)
+            except Exception:
+                auto_categorized = 0
             c.commit()
         balance_locked_skipped = len(bal_locked_seen)
         summary = {
@@ -677,6 +684,7 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
             "balance_locked_skipped": balance_locked_skipped,
             "matched_transfers": matched,
             "matched_loan_payments": matched_loan_payments,
+            "auto_categorized": auto_categorized,
             "errors": len(errors),
         }
         changed = bool(imported or updated or removed_cnt or balances_updated)

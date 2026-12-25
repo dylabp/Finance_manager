@@ -699,6 +699,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"plans": list_plans(conn), "repos": GITHUB_REPOS, "presets": QUICK_LINK_PRESETS})
                     return
 
+                if path == "/api/detectors":
+                    from .smart_detectors import run_all_detectors
+                    inc_dis = str(qs.get("include_dismissed") or "").lower() in ("1", "true", "yes")
+                    self._send_json(run_all_detectors(conn, include_dismissed=inc_dis))
+                    return
+
                 if path == "/api/dev/github-issues":
                     from .dev_plans import fetch_github_issues
                     st_m = get_settings(conn)
@@ -2771,6 +2777,69 @@ class PulseHandler(BaseHTTPRequestHandler):
                     from .dev_plans import delete_plan, list_plans
                     delete_plan(conn, int(m_pdel.group(1)))
                     self._send_json({"ok": True, "plans": list_plans(conn)})
+                    return
+
+                if path == "/api/detectors/dismiss":
+                    from .smart_detectors import dismiss_finding
+                    try:
+                        dismiss_finding(
+                            conn,
+                            str((body or {}).get("kind") or ""),
+                            str((body or {}).get("fingerprint") or ""),
+                            str((body or {}).get("note") or ""),
+                        )
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True})
+                    return
+
+                if path == "/api/detectors/clear-dismissals":
+                    from .smart_detectors import clear_dismissals
+                    removed = clear_dismissals(conn, (body or {}).get("kind") or None)
+                    self._send_json({"ok": True, "cleared": removed})
+                    return
+
+                if path == "/api/detectors/accept-subscription":
+                    from .smart_detectors import accept_recurring_bill
+                    try:
+                        sub = accept_recurring_bill(conn, body or {})
+                    except (ValueError, TypeError) as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, "subscription": sub}, 201)
+                    return
+
+                if path == "/api/detectors/apply-categories":
+                    from .smart_detectors import apply_category_suggestions
+                    raw_ids = (body or {}).get("tx_ids")
+                    tx_ids = [int(x) for x in raw_ids if str(x).isdigit()] if isinstance(raw_ids, list) else None
+                    min_c = str((body or {}).get("min_confidence") or "medium").lower()
+                    if min_c not in ("medium", "high"):
+                        min_c = "medium"
+                    self._send_json(apply_category_suggestions(conn, tx_ids, min_confidence=min_c))
+                    return
+
+                if path == "/api/detectors/create-reminder":
+                    title = str((body or {}).get("title") or "").strip()[:160]
+                    if not title:
+                        self._send_error("title is required.", 400)
+                        return
+                    due = str((body or {}).get("due_date") or "").strip()[:10]
+                    notes = str((body or {}).get("notes") or "").strip()[:500]
+                    existing = conn.execute(
+                        "SELECT id FROM reminders WHERE title = ? AND COALESCE(due_date, '') = ? AND is_completed = 0",
+                        (title, due),
+                    ).fetchone()
+                    if existing:
+                        self._send_json({"ok": True, "duplicate": True, "id": int(existing["id"])})
+                        return
+                    cur = conn.execute(
+                        "INSERT INTO reminders (title, notes, due_date, priority) VALUES (?, ?, ?, 1)",
+                        (title, notes, due),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": int(cur.lastrowid)}, 201)
                     return
 
                 if path == "/api/cycle/log":

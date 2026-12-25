@@ -179,6 +179,7 @@
     cycle_tracker: ["Cycle & Period Tracker", () => "Private local-first period, symptom, intimacy, IUD & contraception tracker linked to meds & reminders"],
     wrapped: ["Year in Review — Wrapped", () => "Your personal Spotify Wrapped / Apple Music Replay style summary of the year"],
     dev_plans: ["Plans & GitHub Roadmap", () => "Multi-phase feature roadmap synced with Finance_manager & Life_Ledger_Server GitHub Issues"],
+    smart_detectors: ["Smart Detectors & Automations", () => "Experimental pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
     changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v3.8.0"],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
@@ -1108,6 +1109,9 @@
     const dpNavBtn = document.getElementById("nav-dev-plans-btn");
     const dpOn = stAll.dev_plans_tab_enabled === "true";
     if (dpNavBtn) dpNavBtn.classList.toggle("hidden", !dpOn);
+    const sdNavBtn = document.getElementById("nav-smart-detectors-btn");
+    const sdOn = stAll.exp_smart_detectors_enabled === "true";
+    if (sdNavBtn) sdNavBtn.classList.toggle("hidden", !sdOn);
     // Hide/show section-gated nav buttons & footer calendar button
     document.querySelectorAll("[data-section-key]").forEach((el) => {
       el.classList.toggle("hidden", disabled.has(el.dataset.sectionKey));
@@ -1520,6 +1524,23 @@
           window.DevPlansView.bind({ state, api, toast, reload: (rf) => paintDp(rf) });
         };
         if (window.DevPlansView) paintDp(false);
+      } else if (state.view === "smart_detectors") {
+        const c = document.getElementById("content");
+        if (c && window.SmartDetectorsView) {
+          window.SmartDetectorsView.render(c, {
+            api,
+            toast,
+            state,
+            refreshSettings: () => {
+              if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+              updateChrome();
+            },
+            onGotoView: (v) => {
+              state.view = v;
+              renderCurrentView();
+            },
+          });
+        }
       } else if (state.view === "wrapped") {
         if (!state.wrappedUi) state.wrappedUi = { idx: 0, grid: false, playing: false, year: window.LifeLedgerWrapped ? window.LifeLedgerWrapped.getActiveYear() : new Date().getFullYear() };
         const paintWr = async (reloadData = false) => {
@@ -10314,6 +10335,27 @@
         if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
         rerenderSettingsCached();
         toast(nv === "true" ? "🔗 Experimental Quick-Pay / Bank App Links enabled!" : "Quick-Pay Links hidden (saved links preserved).");
+      };
+    }
+    const expSdBtn = document.getElementById("btn-exp-smart-detectors");
+    if (expSdBtn) {
+      expSdBtn.onclick = async () => {
+        const nv = expSdBtn.dataset.nextVal || "false";
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ exp_smart_detectors_enabled: nv }) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        updateChrome();
+        rerenderSettingsCached();
+        toast(nv === "true" ? "🛰️ Experimental Smart Detectors enabled!" : "Smart Detectors hidden (saved dismissals preserved).");
+      };
+    }
+    const expAcBtn = document.getElementById("btn-exp-auto-cat-sync");
+    if (expAcBtn) {
+      expAcBtn.onclick = async () => {
+        const nv = expAcBtn.dataset.nextVal || "false";
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ exp_auto_categorize_on_sync: nv }) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        rerenderSettingsCached();
+        toast(nv === "true" ? "🏷️ Safe Auto-Categorize on Sync enabled (high-confidence only)." : "Auto-Categorize on Sync disabled.");
       };
     }
     const devPlansBtn = document.getElementById("btn-dev-plans-tab");

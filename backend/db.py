@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "6.25.0"
+APP_VERSION = "6.26.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -231,6 +231,8 @@ DEFAULT_SETTINGS = {
     "dev_dg_gps_enabled": "false",
     "exp_auto_loan_payment_enabled": "false",
     "exp_quick_links_enabled": "false",
+    "exp_smart_detectors_enabled": "false",
+    "exp_auto_categorize_on_sync": "false",
     "dev_plans_tab_enabled": "false",
     "dev_github_token": "",
     "auto_update_main_enabled": "false",
@@ -1734,6 +1736,16 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
         conn.execute(
+            """CREATE TABLE IF NOT EXISTS detector_dismissals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind TEXT NOT NULL,
+                fingerprint TEXT NOT NULL,
+                note TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE(kind, fingerprint)
+            )"""
+        )
+        conn.execute(
             """CREATE UNIQUE INDEX IF NOT EXISTS idx_tx_acct_ext
                ON transactions(account_id, external_id)
                WHERE external_id IS NOT NULL AND external_id != ''"""
@@ -1996,6 +2008,7 @@ BACKUP_TABLES = [
     "cycle_logs",
     "cycle_contraception",
     "dev_plans",
+    "detector_dismissals",
     "anger_logs",
     "hunter_logs",
 ]
