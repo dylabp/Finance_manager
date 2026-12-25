@@ -4284,15 +4284,64 @@
         }
       };
     }
+    // Separate Previous Night's Sleep quick-save & auto-save
+    const sleepQuickInp = document.getElementById("ci-sleep-quick-inp");
+    const sleepQuickBtn = document.getElementById("btn-ci-sleep-quick-save");
+    const sleepQuickStatus = document.getElementById("ci-sleep-quick-status");
+    let sleepQuickTimer = null;
+    const saveSleepQuick = async (notify = false) => {
+      if (!sleepQuickInp || sleepQuickInp.value === "") {
+        if (notify) toast("Enter hours slept first.", true);
+        return;
+      }
+      const val = Number(sleepQuickInp.value);
+      if (!Number.isFinite(val)) return;
+      if (sleepQuickStatus) { sleepQuickStatus.className = "badge badge-amber"; sleepQuickStatus.textContent = "Saving…"; }
+      try {
+        await api("/api/daily-checkin", {
+          method: "POST",
+          body: JSON.stringify({ date: data.date, sleep_hours: val, mark_complete: false }),
+        });
+        if (sleepQuickStatus) { sleepQuickStatus.className = "badge badge-green"; sleepQuickStatus.textContent = `Saved ✓ (${val}h)`; }
+        if (notify) toast(`Saved previous night's sleep (${val}h) ✓`);
+      } catch (err) {
+        if (sleepQuickStatus) { sleepQuickStatus.className = "badge badge-red"; sleepQuickStatus.textContent = "Save failed"; }
+        if (notify) toast(err.message, true);
+      }
+    };
+    if (sleepQuickInp) {
+      sleepQuickInp.oninput = () => {
+        clearTimeout(sleepQuickTimer);
+        if (sleepQuickStatus) { sleepQuickStatus.className = "badge badge-amber"; sleepQuickStatus.textContent = "Saving…"; }
+        sleepQuickTimer = setTimeout(() => saveSleepQuick(false), 550);
+      };
+      sleepQuickInp.onchange = () => { clearTimeout(sleepQuickTimer); saveSleepQuick(false); };
+    }
+    if (sleepQuickBtn) sleepQuickBtn.onclick = () => { clearTimeout(sleepQuickTimer); saveSleepQuick(true); };
+
     const ciForm = document.getElementById("checkin-save-form");
     if (ciForm) {
       let markDone = false;
       ciForm.querySelectorAll("button[type='submit']").forEach((b) => {
         b.onclick = () => { markDone = b.dataset.complete === "1"; };
       });
+      // Auto-save partial changes on blur/change so leaving early never drops entered fields
+      ciForm.addEventListener("change", async (ev) => {
+        const el = ev.target;
+        if (!el || !el.name || el.type === "submit") return;
+        const val = el.type === "checkbox" ? el.checked : el.value;
+        if (el.type !== "checkbox" && val === "") return;
+        try {
+          await api("/api/daily-checkin", {
+            method: "POST",
+            body: JSON.stringify({ date: data.date, [el.name]: val, mark_complete: false }),
+          });
+        } catch {}
+      });
       ciForm.onsubmit = async (e) => {
         e.preventDefault();
         const fd = formToObj(e.target);
+        if (sleepQuickInp && sleepQuickInp.value !== "") fd.sleep_hours = sleepQuickInp.value;
         fd.date = data.date;
         fd.mark_complete = markDone;
         try {

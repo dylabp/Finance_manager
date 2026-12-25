@@ -10610,13 +10610,28 @@ window.PulseViews = (function () {
         </div>
       </div>
 
+      <!-- Separate Previous Night's Sleep Card (auto-saves independently) -->
+      <div class="card mb-16" style="border-left:4px solid var(--purple,#a78bfa)">
+        <div class="card-header" style="margin-bottom:8px">
+          <div>
+            <div class="card-title">🌙 ${(new Date().getHours() >= 12 || (w.sleep_hours == null || w.sleep_hours === "")) ? "Previous Night's Sleep" : "Last Night's Sleep"}</div>
+            <div class="card-subtitle">Auto-saves separately as soon as you enter it — no need to finish the rest of Daily Check-In yet.</div>
+          </div>
+          <span id="ci-sleep-quick-status" class="badge ${w.sleep_hours != null && w.sleep_hours !== "" ? "badge-green" : "badge-neutral"}">${w.sleep_hours != null && w.sleep_hours !== "" ? `Saved ✓ (${w.sleep_hours}h)` : "Not logged"}</span>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <input type="number" step="0.25" min="0" max="24" id="ci-sleep-quick-inp" value="${w.sleep_hours ?? ""}" placeholder="Hours slept (goal: ${g.sleep_hrs}h)" style="max-width:220px" />
+          <button type="button" class="btn btn-primary btn-sm" id="btn-ci-sleep-quick-save">Save Sleep</button>
+          <span class="muted" style="font-size:11.5px">Tip: Sync sleep from iPhone via <strong>Mobile → Shortcuts &amp; Apple Health</strong> or Garmin sync.</span>
+        </div>
+      </div>
+
       <!-- Unified Wellness + Reflection Form -->
       <div class="card mb-16">
         <div class="card-header">
-          <div><div class="card-title">3. Wellness, Habits &amp; Evening Reflection</div><div class="card-subtitle">Goals: ${g.water_oz} oz water • ${Number(g.steps).toLocaleString()} steps • ${g.sleep_hrs}h sleep</div></div>
+          <div><div class="card-title">3. Wellness, Habits &amp; Evening Reflection</div><div class="card-subtitle">Goals: ${g.water_oz} oz water • ${Number(g.steps).toLocaleString()} steps • ${g.sleep_hrs}h sleep (any field auto-saves as draft)</div></div>
         </div>
         <form id="checkin-save-form" class="form-grid">
-          <div class="form-field"><label>${(new Date().getHours() >= 12 && (w.sleep_hours == null || w.sleep_hours === "")) ? "Sleep — last night (hrs)" : "Sleep (hrs)"}</label><input type="number" step="0.25" name="sleep_hours" value="${w.sleep_hours ?? ""}" placeholder="${g.sleep_hrs}" /></div>
           <div class="form-field"><label>Water (oz)</label><input type="number" name="water_oz" value="${w.water_oz ?? ""}" placeholder="${g.water_oz}" /></div>
           <div class="form-field"><label>Steps</label><input type="number" name="steps" value="${w.steps ?? ""}" placeholder="${g.steps}" /></div>
           <div class="form-field"><label>Weight (lbs, optional)</label><input type="number" step="0.1" name="weight_lbs" value="${w.weight_lbs ?? ""}" /></div>
