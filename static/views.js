@@ -5429,6 +5429,9 @@ window.PulseViews = (function () {
               <div class="form-field full">
                 <label class="checkbox-row"><input type="checkbox" name="checkin_auto_meds" ${settings.checkin_auto_meds !== "false" ? "checked" : ""} /> <strong>Auto-create Medication Check-Ins</strong> — show meds due today inside Daily Check-In and alert at each med's exact scheduled time (even if it's the only thing due then)</label>
               </div>
+              <div class="form-field full">
+                <label class="checkbox-row"><input type="checkbox" name="checkin_show_tx_adder" ${settings.checkin_show_tx_adder === "true" ? "checked" : ""} /> <strong>Show Quick Transaction Adder in Daily Check-In</strong> — off by default since bank sync imports transactions automatically; check to add the manual transaction form back to Daily Check-In</label>
+              </div>
               <div class="form-field">
                 <label>Workouts &amp; Running Layout</label>
                 <select name="fitness_nav_mode">
@@ -10545,20 +10548,36 @@ window.PulseViews = (function () {
     const g = data.goals || {};
     const ch = data.checks || {};
     const md = data.my_day || {};
+    const stAll = (state.meta && state.meta.settings) || {};
     const accounts = state.accounts || [];
     const cats = (state.meta && state.meta.categories) || ["Groceries", "Dining & Fast Food", "Gas & Fuel", "Shopping & Retail", "Other"];
+    const medsEnabled = data.meds_enabled !== undefined ? Boolean(data.meds_enabled) : stAll.checkin_auto_meds !== "false";
+    const medsDue = Array.isArray(data.meds_due_today) ? data.meds_due_today : [];
+    const medsStats = data.meds_stats || {};
+    const medsActiveTotal = Number(data.meds_total_active || medsStats.active_count || 0);
+    const medsDone = medsDue.filter((m) => m.status === "taken" || m.status === "skipped").length;
+    const medsPending = medsDue.filter((m) => m.status !== "taken" && m.status !== "skipped");
+    const showTxAdder = data.show_tx_adder !== undefined ? Boolean(data.show_tx_adder) : stAll.checkin_show_tx_adder === "true";
+
+    const fmtSlot12 = (hhmm) => {
+      const m = String(hhmm || "").match(/^(\d{1,2}):(\d{2})$/);
+      if (!m) return hhmm || "Anytime";
+      const h = Number(m[1]);
+      return `${h % 12 || 12}:${m[2]} ${h >= 12 ? "PM" : "AM"}`;
+    };
 
     return `
       <div class="card mb-16">
         <div class="card-header" style="margin-bottom:10px;flex-wrap:wrap;gap:10px">
           <div>
             <div class="card-title">✓ Daily Check-In — ${esc(data.day_label)}</div>
-            <div class="card-subtitle">Just got home? Wrap up spending, wellness, workouts, bills &amp; reflection in one fast stop</div>
+            <div class="card-subtitle">Wrap up medications, spending review, wellness, workouts, bills &amp; reflection in one fast stop</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             <input type="date" id="checkin-date-picker" value="${esc(data.date)}" class="input" style="width:auto" />
             <span class="badge badge-green">🔥 ${data.streak_days}d streak</span>
             <span class="badge ${data.completion_pct === 100 ? "badge-green" : "badge-blue"}">${data.completion_pct}% complete</span>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-ci-customize" title="Show/hide Transaction Adder, Medications, and Check-In options">⚙ Customize</button>
             ${data.completed_today
               ? `<span class="badge badge-green">✓ Done Today</span>`
               : data.blink_overridden
@@ -10570,6 +10589,7 @@ window.PulseViews = (function () {
         <div class="checkin-checklist">
           ${[
             ["wellness", "Wellness & Habits"],
+            ...(medsEnabled && medsDue.length ? [["medications", `Medications (${medsDone}/${medsDue.length})`]] : []),
             ["transactions", "Transactions"],
             ["activity", "Workout / Run"],
             ["bills", "Due Bills"],
@@ -10580,34 +10600,45 @@ window.PulseViews = (function () {
       </div>
 
       <div class="grid g-2 mb-16">
-        <!-- Quick Transaction Logger -->
+        ${medsEnabled ? `
+        <!-- Medications Due Today -->
+        <div class="card" style="border-left:4px solid #f43f5e">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">💊 Medications Due Today (${medsDone}/${medsDue.length})</div>
+              <div class="card-subtitle">${medsDue.length ? "Mark each scheduled dose taken or skipped (late doses prompt for actual time)." : (medsActiveTotal ? `${medsActiveTotal} active medication(s) tracked — none scheduled for this date.` : "Add daily, weekly, or twice-daily meds to track them here.")}</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${medsPending.length > 1 ? `<button type="button" class="btn btn-primary btn-sm" id="btn-ci-med-log-all">✓ Log All Taken</button>` : ""}
+              <button type="button" class="btn btn-ghost btn-sm" data-nav="medications">Medications →</button>
+            </div>
+          </div>
+          ${medsDue.length ? medsDue.map((m) => `
+            <div class="list-row" style="gap:10px;align-items:center">
+              <div style="min-width:0;flex:1">
+                <div class="list-title">${esc(m.icon || "💊")} ${esc(m.name)}${m.dosage_display ? ` <span class="muted" style="font-weight:400;font-size:12px">${esc(m.dosage_display)}</span>` : ""}</div>
+                <div class="list-sub">${esc(m.slot_label || "Dose")} • ${esc(fmtSlot12(m.scheduled_slot))}${m.take_with_food ? " • With food" : ""}${m.status === "taken" && m.logged_time ? ` • Logged ${esc(fmtSlot12(m.logged_time))}` : ""}</div>
+              </div>
+              <div style="display:flex;gap:5px;flex-shrink:0;align-items:center">
+                ${m.status === "taken"
+                  ? `<span class="badge badge-green">Taken ✓</span><button type="button" class="btn btn-ghost btn-xs" data-ci-med-undo="${m.log_id}">Undo</button>`
+                  : m.status === "skipped"
+                    ? `<span class="badge badge-amber">Skipped</span><button type="button" class="btn btn-ghost btn-xs" data-ci-med-undo="${m.log_id}">Undo</button>`
+                    : `<button type="button" class="btn btn-primary btn-sm" data-ci-med-take="${m.med_id}|${esc(m.scheduled_slot || "")}|${esc(m.name)}">Take</button><button type="button" class="btn btn-ghost btn-sm" data-ci-med-skip="${m.med_id}|${esc(m.scheduled_slot || "")}">Skip</button>`}
+              </div>
+            </div>`).join("") : `
+            <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:6px 0">
+              <span class="muted" style="font-size:12.5px">${medsStats.as_needed_count ? `✓ Nothing scheduled today (${medsStats.as_needed_count} as-needed med(s) in Medications).` : "✓ No scheduled medications due for this date."}</span>
+              <button type="button" class="btn btn-ghost btn-sm" data-action="add-medication">+ Add Medication</button>
+            </div>`}
+        </div>` : ""}
+
+        <!-- Quick Actions: Workout / Run / Bills / Assignments + Spending Summary -->
         <div class="card">
           <div class="card-header">
-            <div class="card-title">1. Quick Transaction Log (${md.transactions_today.length} today)</div>
-            <span class="muted num" style="font-size:12px">Net: ${money(md.summary.today_net, true)}</span>
+            <div class="card-title">Activity, Jobs, Bills &amp; Tasks</div>
+            <span class="muted num" style="font-size:12px">${md.transactions_today.length} tx today • Net ${money(md.summary.today_net, true)}</span>
           </div>
-          <form id="checkin-tx-form" class="form-grid" style="margin-bottom:12px">
-            <div class="form-field"><label>What / Merchant</label><input name="merchant" placeholder="e.g. Chipotle, Shell Gas" required /></div>
-            <div class="form-field"><label>Amount (\$)</label><input type="number" step="0.01" min="0.01" name="amount" placeholder="12.50" required /></div>
-            <div class="form-field"><label>Type</label>
-              <select name="type"><option value="expense">Expense</option><option value="income">Income</option><option value="payment">Payment</option><option value="deposit">Deposit</option></select>
-            </div>
-            <div class="form-field"><label>Category</label>
-              <select name="category">${cats.map((ct) => `<option value="${esc(ct)}">${esc(ct)}</option>`).join("")}</select>
-            </div>
-            <div class="form-field"><label>Account</label>
-              <select name="account_id"><option value="">— Optional —</option>${accounts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select>
-            </div>
-            <div class="form-field" style="display:flex;align-items:flex-end">
-              <button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">+ Log Transaction</button>
-            </div>
-          </form>
-          ${md.transactions_today.slice(0, 5).map((t) => `<div class="list-row"><div><div class="list-title">${esc(t.merchant || t.description)}</div><div class="list-sub">${esc(t.category)} • ${esc(t.account_name || "—")}</div></div><strong class="num ${t.type === "income" || t.type === "deposit" ? "pos" : "neg"}">${t.type === "income" || t.type === "deposit" ? "+" : "-"}${money(t.amount)}</strong></div>`).join("")}
-        </div>
-
-        <!-- Quick Actions: Workout / Run / Bills / Assignments -->
-        <div class="card">
-          <div class="card-header"><div class="card-title">2. Activity, Jobs, Bills &amp; Tasks</div></div>
           ${(() => {
             const gRems = (md.gig_reminders || []).filter((r) => r.enabled && r.due_today);
             if (!gRems.length) return "";
@@ -10616,17 +10647,48 @@ window.PulseViews = (function () {
               ${gRems.map((r) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;margin-top:3px"><span>${esc(r.emoji || "🚗")} <strong>${esc(r.name || "Gig")}</strong> — ${esc(r.message || "Log earnings & miles")}</span><button type="button" class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11px" data-action="add-spark">+ Log</button></div>`).join("")}
             </div>`;
           })()}
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
             <button class="btn btn-ghost btn-sm" data-action="add-workout">+ Log Workout</button>
             <button class="btn btn-ghost btn-sm" data-action="add-run">+ Log Run</button>
             <button class="btn btn-ghost btn-sm" data-action="add-spark">+ Gig / Spark Entry</button>
             <button class="btn btn-ghost btn-sm" data-nav="paystubs">💼 Paystubs</button>
             <button class="btn btn-ghost btn-sm" data-action="add-note">+ Quick Note</button>
+            <button class="btn btn-ghost btn-sm" data-nav="transactions">⇄ Transactions</button>
           </div>
+          ${!showTxAdder && md.transactions_today.length ? `<div style="margin-bottom:10px"><div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">SYNCED / LOGGED TODAY (${md.transactions_today.length})</div>${md.transactions_today.slice(0, 4).map((t) => `<div class="list-row"><div><div class="list-title">${esc(t.merchant || t.description)}</div><div class="list-sub">${esc(t.category)} • ${esc(t.account_name || "—")}</div></div><strong class="num ${t.type === "income" || t.type === "deposit" ? "pos" : "neg"}">${t.type === "income" || t.type === "deposit" ? "+" : "-"}${money(t.amount)}</strong></div>`).join("")}</div>` : (!showTxAdder ? `<div class="muted" style="font-size:12px;margin-bottom:10px">⇄ Bank auto-sync handles transactions. Need manual entry here? Click <strong>⚙ Customize</strong> above.</div>` : "")}
           ${md.bills_due.length ? `<div style="margin-bottom:10px"><div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">DUE BILLS / SUBS</div>${md.bills_due.map((b) => `<div class="list-row"><span>${esc(b.title)} <strong class="num neg">${money(b.amount)}</strong></span>${b.kind === "subscription" ? `<button class="btn btn-ghost btn-sm" data-quick-pay-sub="${b.id}">Pay</button>` : `<button class="btn btn-ghost btn-sm" data-nav="accounts">Pay</button>`}</div>`).join("")}</div>` : `<div class="muted" style="font-size:12.5px;margin-bottom:10px">✓ No bills or subscriptions due today.</div>`}
           ${md.assignments_due.length ? `<div><div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">DUE ASSIGNMENTS</div>${md.assignments_due.map((a) => `<div class="list-row"><div class="list-left"><input type="checkbox" data-toggle-assign="${a.id}" style="width:16px;height:16px;accent-color:var(--green);cursor:pointer" /><span>${esc(a.title)}</span></div><span class="badge badge-red">${a.is_overdue ? "Late" : "Today"}</span></div>`).join("")}</div>` : `<div class="muted" style="font-size:12.5px">✓ No assignments due today.</div>`}
         </div>
       </div>
+
+      ${showTxAdder ? `
+      <!-- Optional Quick Transaction Logger (off by default — re-enabled via Customize / Settings) -->
+      <div class="card mb-16">
+        <div class="card-header">
+          <div class="card-title">Quick Transaction Log (${md.transactions_today.length} today)</div>
+          <div style="display:flex;gap:10px;align-items:center">
+            <span class="muted num" style="font-size:12px">Net: ${money(md.summary.today_net, true)}</span>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-ci-hide-tx-adder" title="Hide this form (re-enable anytime in Customize)">Hide</button>
+          </div>
+        </div>
+        <form id="checkin-tx-form" class="form-grid" style="margin-bottom:12px">
+          <div class="form-field"><label>What / Merchant</label><input name="merchant" placeholder="e.g. Chipotle, Shell Gas" required /></div>
+          <div class="form-field"><label>Amount (\$)</label><input type="number" step="0.01" min="0.01" name="amount" placeholder="12.50" required /></div>
+          <div class="form-field"><label>Type</label>
+            <select name="type"><option value="expense">Expense</option><option value="income">Income</option><option value="payment">Payment</option><option value="deposit">Deposit</option></select>
+          </div>
+          <div class="form-field"><label>Category</label>
+            <select name="category">${cats.map((ct) => `<option value="${esc(ct)}">${esc(ct)}</option>`).join("")}</select>
+          </div>
+          <div class="form-field"><label>Account</label>
+            <select name="account_id"><option value="">— Optional —</option>${accounts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select>
+          </div>
+          <div class="form-field" style="display:flex;align-items:flex-end">
+            <button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">+ Log Transaction</button>
+          </div>
+        </form>
+        ${md.transactions_today.slice(0, 5).map((t) => `<div class="list-row"><div><div class="list-title">${esc(t.merchant || t.description)}</div><div class="list-sub">${esc(t.category)} • ${esc(t.account_name || "—")}</div></div><strong class="num ${t.type === "income" || t.type === "deposit" ? "pos" : "neg"}">${t.type === "income" || t.type === "deposit" ? "+" : "-"}${money(t.amount)}</strong></div>`).join("")}
+      </div>` : ""}
 
       <!-- Separate Previous Night's Sleep Card (auto-saves independently) -->
       <div class="card mb-16" style="border-left:4px solid var(--purple,#a78bfa)">

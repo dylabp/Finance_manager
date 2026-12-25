@@ -4304,6 +4304,144 @@
         renderCurrentView();
       };
     }
+    const custBtn = document.getElementById("btn-ci-customize");
+    if (custBtn) {
+      custBtn.onclick = () => {
+        const s = state.meta.settings || {};
+        openModal("⚙ Customize Daily Check-In", `
+          <form id="ci-customize-form" style="display:flex;flex-direction:column;gap:12px">
+            <label class="checkbox-row" style="font-size:13px">
+              <input type="checkbox" name="checkin_auto_meds" ${s.checkin_auto_meds !== "false" ? "checked" : ""} />
+              <span><strong>Show Medications Due Today</strong> inside Daily Check-In</span>
+            </label>
+            <label class="checkbox-row" style="font-size:13px">
+              <input type="checkbox" name="checkin_show_tx_adder" ${s.checkin_show_tx_adder === "true" ? "checked" : ""} />
+              <span><strong>Show Quick Transaction Adder</strong> (off by default since bank auto-sync imports transactions)</span>
+            </label>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px">
+              <button type="button" class="btn btn-ghost btn-sm" id="ci-cust-cancel">Cancel</button>
+              <button type="submit" class="btn btn-primary btn-sm">Save Check-In Layout</button>
+            </div>
+          </form>`, false, { skipAutoMode: true, skipDraft: true });
+        document.getElementById("ci-cust-cancel")?.addEventListener("click", closeModal);
+        document.getElementById("ci-customize-form")?.addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          const f = formToObj(ev.target);
+          try {
+            state.meta.settings = await api("/api/settings", {
+              method: "PUT",
+              body: JSON.stringify({
+                checkin_auto_meds: f.checkin_auto_meds ? "true" : "false",
+                checkin_show_tx_adder: f.checkin_show_tx_adder ? "true" : "false",
+              }),
+            });
+            if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+            closeModal();
+            toast("Daily Check-In layout saved ✓");
+            renderCurrentView();
+          } catch (err) { toast(err.message, true); }
+        });
+      };
+    }
+    const hideTxBtn = document.getElementById("btn-ci-hide-tx-adder");
+    if (hideTxBtn) {
+      hideTxBtn.onclick = async () => {
+        try {
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ checkin_show_tx_adder: "false" }) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          toast("Transaction adder hidden (re-enable via ⚙ Customize).");
+          renderCurrentView();
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const ciFmt12 = (hhmm) => {
+      const m = String(hhmm || "").match(/^(\d{1,2}):(\d{2})$/);
+      if (!m) return hhmm || "";
+      const h = Number(m[1]);
+      return `${h % 12 || 12}:${m[2]} ${h >= 12 ? "PM" : "AM"}`;
+    };
+    const ciCommitMedTake = async (mid, slot, logTime = "") => {
+      const payload = { status: "taken", log_date: data.date, scheduled_slot: slot || "" };
+      if (logTime) payload.log_time = logTime;
+      await api(`/api/medications/${mid}/log`, { method: "POST", body: JSON.stringify(payload) });
+      toast(logTime ? `Marked taken at ${ciFmt12(logTime)}!` : "Medication marked taken!");
+      renderCurrentView();
+    };
+    document.querySelectorAll("[data-ci-med-take]").forEach((b) => {
+      b.onclick = async () => {
+        const [mid, slot, medName] = (b.dataset.ciMedTake || "").split("|");
+        const now = new Date();
+        const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+        const slotM = String(slot || "").match(/^(\d{1,2}):(\d{2})$/);
+        const lateMins = (data.date === todayIso && slotM) ? ((now.getHours() * 60 + now.getMinutes()) - (Number(slotM[1]) * 60 + Number(slotM[2]))) : 0;
+        if (lateMins >= 45) {
+          const nowHHMM = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+          const slotHHMM = `${String(slotM[1]).padStart(2, "0")}:${slotM[2]}`;
+          const lateLabel = lateMins >= 60 ? `${Math.floor(lateMins / 60)}h ${lateMins % 60}m` : `${lateMins}m`;
+          openModal("💊 Taken Later Than Scheduled?", `
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div class="muted" style="font-size:13px"><strong>${esc(medName || "This medication")}</strong> was scheduled for <strong>${esc(ciFmt12(slotHHMM))}</strong> (${lateLabel} ago). Log the actual time taken?</div>
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <button type="button" class="btn btn-primary" id="ci-med-late-yes">Yes — Enter Actual Time</button>
+                <button type="button" class="btn btn-ghost" id="ci-med-late-now">No — Log Current Time (${esc(ciFmt12(nowHHMM))})</button>
+                <button type="button" class="btn btn-ghost" id="ci-med-late-on">Log On Time (${esc(ciFmt12(slotHHMM))})</button>
+              </div>
+              <div id="ci-med-late-pkr" class="hidden" style="border-top:1px solid var(--border-subtle);padding-top:10px;display:flex;flex-direction:column;gap:8px">
+                <input type="time" id="ci-med-late-inp" value="${nowHHMM}" />
+                <div style="display:flex;justify-content:flex-end;gap:8px">
+                  <button type="button" class="btn btn-ghost btn-sm" id="ci-med-late-cancel">Cancel</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="ci-med-late-save">Save Time</button>
+                </div>
+              </div>
+            </div>`, false, { skipAutoMode: true, skipDraft: true });
+          document.getElementById("ci-med-late-yes").onclick = () => { document.getElementById("ci-med-late-pkr")?.classList.remove("hidden"); document.getElementById("ci-med-late-inp")?.focus(); };
+          document.getElementById("ci-med-late-now").onclick = async () => { closeModal(); await ciCommitMedTake(mid, slot, nowHHMM); };
+          document.getElementById("ci-med-late-on").onclick = async () => { closeModal(); await ciCommitMedTake(mid, slot, slotHHMM); };
+          document.getElementById("ci-med-late-cancel").onclick = closeModal;
+          document.getElementById("ci-med-late-save").onclick = async () => {
+            const val = (document.getElementById("ci-med-late-inp")?.value || "").trim();
+            if (!val) return toast("Please enter the time taken.", true);
+            closeModal();
+            await ciCommitMedTake(mid, slot, val);
+          };
+          return;
+        }
+        try { await ciCommitMedTake(mid, slot); } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-ci-med-skip]").forEach((b) => {
+      b.onclick = async () => {
+        const [mid, slot] = (b.dataset.ciMedSkip || "").split("|");
+        try {
+          await api(`/api/medications/${mid}/log`, { method: "POST", body: JSON.stringify({ status: "skipped", log_date: data.date, scheduled_slot: slot || "" }) });
+          toast("Medication skipped.");
+          renderCurrentView();
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-ci-med-undo]").forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await api(`/api/medications/logs/${b.dataset.ciMedUndo}`, { method: "DELETE" });
+          toast("Dose undone (supply restored).");
+          renderCurrentView();
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    const ciLogAllBtn = document.getElementById("btn-ci-med-log-all");
+    if (ciLogAllBtn) {
+      ciLogAllBtn.onclick = async () => {
+        const pend = (data.meds_due_today || []).filter((m) => m.status !== "taken" && m.status !== "skipped");
+        try {
+          for (const it of pend) {
+            await api(`/api/medications/${it.med_id}/log`, { method: "POST", body: JSON.stringify({ status: "taken", log_date: data.date, scheduled_slot: it.scheduled_slot || "" }) });
+          }
+          toast(`Logged ${pend.length} dose(s) taken ✓`);
+          renderCurrentView();
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+
     const txForm = document.getElementById("checkin-tx-form");
     if (txForm) {
       txForm.onsubmit = async (e) => {
@@ -17881,7 +18019,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.7.0";
+      s.src = "/ai_assistant.js?v=7.7.1";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

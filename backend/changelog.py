@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "7.7.1",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Release v7.7.1 — Daily Check-In Medications Fix & Optional Transaction Adder",
+        "highlights": [
+            "Removed Quick Transaction Adder from Daily Check-In by default on Desktop & Mobile (now bank auto-sync handles transactions); kept customizable `checkin_show_tx_adder` toggle in Settings and Check-In's Customize menu to add it back anytime.",
+            "Fixed missing Medications inside Desktop Daily Check-In (`compute_daily_checkin` now returns `meds_due_today`, `meds_stats`, `meds_enabled`, and adds Medications to the checklist; renders a full Medications Due Today card with Take / Skip / Undo / Log All Taken and late-dose actual-time prompt).",
+            "Updated Mobile Daily Check-In & Check-In sheet to always display a Medications card when `checkin_auto_meds` is ON (including an informative state when 0 scheduled meds are due today) and tightened `isMedDueToday()` string/empty-schedule handling.",
+        ],
+    },
+    {
         "version": "7.7.0",
         "date": "2026-12-24",
         "channel": "release",

@@ -4617,6 +4617,22 @@ def compute_daily_checkin(conn: sqlite3.Connection, target_date: str | None = No
         cursor -= dt.timedelta(days=1)
 
     well = day_data["wellness_today"]
+    meds_enabled = settings.get("checkin_auto_meds", "true") != "false"
+    show_tx_adder = settings.get("checkin_show_tx_adder", "false") == "true"
+    meds_due_today: list[dict[str, Any]] = []
+    meds_stats: dict[str, Any] = {}
+    meds_total_active = 0
+    if meds_enabled:
+        try:
+            med_res = compute_medications(conn, ds)
+            meds_due_today = med_res.get("due_today") or []
+            meds_stats = med_res.get("stats") or {}
+            meds_total_active = int(meds_stats.get("active_count") or 0)
+        except Exception:
+            meds_due_today = []
+            meds_stats = {}
+            meds_total_active = 0
+
     checks = {
         "wellness": bool(well and any(well.get(k) for k in ("sleep_hours", "water_oz", "steps", "energy", "mood", "weight_lbs"))),
         "transactions": bool(day_data["transactions_today"] or (checkin and checkin.get("tx_reviewed"))),
@@ -4625,6 +4641,8 @@ def compute_daily_checkin(conn: sqlite3.Connection, target_date: str | None = No
         "assignments": bool((not day_data["assignments_due"]) or (checkin and checkin.get("assignments_reviewed"))),
         "reflection": bool(checkin and ((checkin.get("reflection") or "").strip() or (checkin.get("highlight") or "").strip())),
     }
+    if meds_enabled and meds_due_today:
+        checks["medications"] = all(m.get("status") in ("taken", "skipped") for m in meds_due_today)
     comp_pct = round(sum(1 for v in checks.values() if v) / len(checks) * 100.0)
     history = [dict(r) for r in conn.execute("SELECT * FROM daily_checkins ORDER BY date DESC LIMIT 14").fetchall()]
 
@@ -4697,6 +4715,11 @@ def compute_daily_checkin(conn: sqlite3.Connection, target_date: str | None = No
         "history": history,
         "my_day": day_data,
         "upcoming_subs": upcoming_subs,
+        "meds_enabled": meds_enabled,
+        "meds_due_today": meds_due_today,
+        "meds_stats": meds_stats,
+        "meds_total_active": meds_total_active,
+        "show_tx_adder": show_tx_adder,
     }
 
 
