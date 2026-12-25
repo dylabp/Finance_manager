@@ -4757,16 +4757,28 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_error("Course name is required")
                         return
                     hc = max(1, min(36, _to_int(body.get("holes_count"), 18) or 18))
-                    cpar = _to_int(body.get("course_par"), hc * 3) or hc * 3
+                    hp_str = str(body.get("hole_pars") or "").strip()
+                    hp_list = [max(1, min(10, _to_int(x, 3) or 3)) for x in hp_str.split(",") if x.strip()][:hc] if hp_str else []
+                    cpar = sum(hp_list) if len(hp_list) == hc else (_to_int(body.get("course_par"), hc * 3) or hc * 3)
+                    hn_raw = body.get("hole_notes_json")
+                    hn_str = json.dumps(hn_raw) if isinstance(hn_raw, dict) else (str(hn_raw).strip() if hn_raw else "{}")
                     cur = conn.execute(
-                        """INSERT INTO disc_golf_courses (name, layout, holes_count, course_par, hole_pars, location, notes, is_active)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, 1)""",
+                        """INSERT INTO disc_golf_courses (
+                            name, layout, pin_config, holes_count, course_par, hole_pars,
+                            hole_distances, hole_labels, hole_notes_json, distance_unit,
+                            location, notes, is_active
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""",
                         (
                             name,
                             (body.get("layout") or "Main 18").strip(),
+                            (body.get("pin_config") or "").strip(),
                             hc,
                             cpar,
-                            (body.get("hole_pars") or "").strip(),
+                            hp_str,
+                            str(body.get("hole_distances") or "").strip(),
+                            str(body.get("hole_labels") or "").strip(),
+                            hn_str,
+                            "m" if str(body.get("distance_unit") or "ft").lower() == "m" else "ft",
                             (body.get("location") or "").strip(),
                             (body.get("notes") or "").strip(),
                         ),
@@ -7733,10 +7745,34 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_error("Course name is required")
                         return
                     hc = max(1, min(36, _to_int(body.get("holes_count"), 18) or 18))
-                    cpar = _to_int(body.get("course_par"), hc * 3) or hc * 3
+                    hp_str = str(body.get("hole_pars") or "").strip()
+                    hp_list = [max(1, min(10, _to_int(x, 3) or 3)) for x in hp_str.split(",") if x.strip()][:hc] if hp_str else []
+                    cpar = sum(hp_list) if len(hp_list) == hc else (_to_int(body.get("course_par"), hc * 3) or hc * 3)
+                    ex_r = conn.execute("SELECT * FROM disc_golf_courses WHERE id=?", (cid,)).fetchone()
+                    ex_d = dict(ex_r) if ex_r else {}
+                    hn_raw = body.get("hole_notes_json") if "hole_notes_json" in body else ex_d.get("hole_notes_json", "{}")
+                    hn_str = json.dumps(hn_raw) if isinstance(hn_raw, dict) else (str(hn_raw).strip() if hn_raw else "{}")
                     conn.execute(
-                        """UPDATE disc_golf_courses SET name=?, layout=?, holes_count=?, course_par=?, hole_pars=?, location=?, notes=? WHERE id=?""",
-                        (name, (body.get("layout") or "Main 18").strip(), hc, cpar, (body.get("hole_pars") or "").strip(), (body.get("location") or "").strip(), (body.get("notes") or "").strip(), cid),
+                        """UPDATE disc_golf_courses SET
+                            name=?, layout=?, pin_config=?, holes_count=?, course_par=?, hole_pars=?,
+                            hole_distances=?, hole_labels=?, hole_notes_json=?, distance_unit=?,
+                            location=?, notes=?
+                           WHERE id=?""",
+                        (
+                            name,
+                            (body.get("layout") if "layout" in body else ex_d.get("layout") or "Main 18").strip(),
+                            (body.get("pin_config") if "pin_config" in body else ex_d.get("pin_config") or "").strip(),
+                            hc,
+                            cpar,
+                            hp_str if "hole_pars" in body else (ex_d.get("hole_pars") or ""),
+                            str(body.get("hole_distances") if "hole_distances" in body else ex_d.get("hole_distances") or "").strip(),
+                            str(body.get("hole_labels") if "hole_labels" in body else ex_d.get("hole_labels") or "").strip(),
+                            hn_str,
+                            "m" if str(body.get("distance_unit") if "distance_unit" in body else ex_d.get("distance_unit") or "ft").lower() == "m" else "ft",
+                            (body.get("location") if "location" in body else ex_d.get("location") or "").strip(),
+                            (body.get("notes") if "notes" in body else ex_d.get("notes") or "").strip(),
+                            cid,
+                        ),
                     )
                     conn.commit()
                     self._send_json({"ok": True})

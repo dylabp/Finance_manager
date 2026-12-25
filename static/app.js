@@ -18983,7 +18983,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.18";
+      s.src = "/ai_assistant.js?v=7.10.19";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -22236,64 +22236,235 @@
     };
   }
 
-  async function openCourseManagerModal() {
+  async function openCourseManagerModal(editingCourse = null, startAdv = false) {
     const res = await api("/api/disc-golf/courses").catch(() => ({ courses: [] }));
     const courses = res.courses || [];
-    const html = `
-      <div class="muted mb-12" style="font-size:12.5px">Save Disc Golf course presets once — tap a course pill while logging a round to auto-fill holes, layout, and custom pars!</div>
-      <div style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;margin-bottom:14px">
-        ${courses.length ? courses.map((c) => `
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elevated)">
-            <div>
-              <strong>${V.esc(c.name)}</strong>
-              <div class="muted" style="font-size:11.5px">${V.esc(c.layout || "Main 18")} • ${c.holes_count || 18} holes • Par ${c.course_par || 54}${c.location ? ` • ${V.esc(c.location)}` : ""}</div>
+    const parseCsvInts = (s, len, fb = 3) => {
+      const arr = String(s || "").split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => !isNaN(n) && n >= 0);
+      return Array.from({ length: len }, (_, i) => (arr[i] != null && (fb === 0 ? arr[i] >= 0 : arr[i] > 0) ? arr[i] : fb));
+    };
+    const parseCsvStrs = (s, len) => {
+      const arr = String(s || "").split(",").map((x) => x.trim());
+      return Array.from({ length: len }, (_, i) => arr[i] || String(i + 1));
+    };
+    let mode = startAdv ? "adv" : "basic";
+    let init = editingCourse ? { ...editingCourse } : {
+      name: "", layout: "Main 18", pin_config: "", holes_count: 18, course_par: 54,
+      hole_pars: "", hole_distances: "", hole_labels: "", hole_notes_json: "{}", distance_unit: "ft",
+      location: "", notes: "",
+    };
+    let holesCount = Math.max(1, Math.min(36, Number(init.holes_count || 18)));
+    let pars = parseCsvInts(init.hole_pars, holesCount, 3);
+    let dists = parseCsvInts(init.hole_distances, holesCount, 0);
+    let labels = parseCsvStrs(init.hole_labels, holesCount);
+    let distUnit = (init.distance_unit || "ft").toLowerCase() === "m" ? "m" : "ft";
+    let notesMap = {};
+    try { notesMap = typeof init.hole_notes_json === "string" ? JSON.parse(init.hole_notes_json || "{}") : (init.hole_notes_json || {}); } catch {}
+    if (!notesMap || typeof notesMap !== "object") notesMap = {};
+
+    const resizeHoles = (nextLen) => {
+      const n = Math.max(1, Math.min(36, Number(nextLen || 18)));
+      while (pars.length < n) pars.push(3);
+      while (dists.length < n) dists.push(0);
+      while (labels.length < n) labels.push(String(labels.length + 1));
+      pars = pars.slice(0, n);
+      dists = dists.slice(0, n);
+      labels = labels.slice(0, n);
+      holesCount = n;
+    };
+
+    const renderModal = () => {
+      const totalPar = pars.reduce((a, b) => a + Number(b || 3), 0);
+      const totalDist = dists.reduce((a, b) => a + (Number(b || 0) > 0 ? Number(b) : 0), 0);
+      const hasAnyDist = totalDist > 0;
+      const holeEditorHtml = mode === "adv" ? `
+        <div style="border:1px solid var(--border-subtle);border-radius:10px;padding:10px;background:var(--surface-2);grid-column:1 / -1">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+            <div style="font-size:12.5px;font-weight:700">Hole-by-Hole Editor <span class="badge badge-green">${holesCount} holes • Par ${totalPar}${hasAnyDist ? ` • ${totalDist.toLocaleString()} ${distUnit}` : ""}</span></div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost btn-sm" id="dcrs-all3">All Par 3</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="dcrs-all4">All Par 4</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="dcrs-rem-hole">− Hole</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="dcrs-add-hole">+ Hole</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="dcrs-unit-tog">${distUnit === "ft" ? "ft → m" : "m → ft"}</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="dcrs-paste-csv">Paste CSV</button>
             </div>
-            <button type="button" class="link-btn danger" data-del-crs-id="${c.id}">Delete</button>
-          </div>`).join("") : `<div class="empty-state" style="padding:14px">No course presets saved yet — add one below!</div>`}
-      </div>
-      <form id="desk-add-course-form" class="form-grid">
-        <div class="form-field"><label>Course Name</label><input name="name" required placeholder="e.g. Jackson Park" /></div>
-        <div class="form-field"><label>Layout</label><input name="layout" value="Main 18" /></div>
-        <div class="form-field"><label>Holes</label><input type="number" min="1" max="36" name="holes_count" value="18" /></div>
-        <div class="form-field"><label>Course Par</label><input type="number" name="course_par" value="54" /></div>
-        <div class="form-field"><label>Location (optional)</label><input name="location" placeholder="City / Park" /></div>
-        <div class="form-field"><label>Custom Hole Pars (comma-sep)</label><input name="hole_pars" placeholder="3,3,4,3,3,..." /></div>
-        <div class="modal-actions full">
-          <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button>
-          <button type="submit" class="btn btn-primary">+ Save Course</button>
+          </div>
+          <div style="max-height:290px;overflow-y:auto;display:flex;flex-direction:column;gap:5px">
+            ${Array.from({ length: holesCount }, (_, i) => {
+              const pVal = Number(pars[i] || 3);
+              const dVal = Number(dists[i] || 0);
+              return `<div style="display:grid;grid-template-columns:64px auto 86px 1fr;gap:6px;align-items:center;padding:5px 6px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:8px">
+                <input value="${V.esc(labels[i] || String(i + 1))}" data-dcrs-lbl="${i}" aria-label="Hole ${i + 1} label" style="padding:4px 6px;font-size:12px;font-weight:700;text-align:center" />
+                <div style="display:flex;gap:3px">
+                  ${[2, 3, 4, 5, 6].map((pv) => `<button type="button" class="btn ${pVal === pv ? "btn-primary" : "btn-ghost"} btn-sm" style="padding:2px 7px;min-width:26px;font-size:11.5px" data-dcrs-par="${i}:${pv}">${pv}</button>`).join("")}
+                </div>
+                <input type="number" min="0" max="2000" value="${dVal > 0 ? dVal : ""}" placeholder="${distUnit}" data-dcrs-dist="${i}" style="padding:4px 6px;font-size:12px" />
+                <input value="${V.esc(notesMap[String(i + 1)] || "")}" placeholder="OB / mando / pin note…" data-dcrs-note="${i}" style="padding:4px 6px;font-size:11.5px" />
+              </div>`;
+            }).join("")}
+          </div>
+        </div>` : `
+        <div class="form-field full" style="display:flex;flex-direction:row;align-items:center;justify-content:space-between;background:var(--surface-2);padding:8px 12px;border-radius:9px">
+          <div style="font-size:12.5px"><strong>${holesCount} holes • Par ${totalPar}</strong>${hasAnyDist ? ` • ${totalDist.toLocaleString()} ${distUnit}` : ""} <span class="muted">${pars.some((x) => x !== 3) ? "(custom pars saved)" : "(all Par 3)"}</span></div>
+          <button type="button" class="btn btn-primary btn-sm" id="dcrs-go-adv">⚙ Edit Individual Holes →</button>
+        </div>`;
+
+      const html = `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+          <div class="muted" style="font-size:12px">Save courses &amp; layouts once (supports varying pars, pin configs, distances &amp; notes).</div>
+          <div class="subtabs" style="gap:4px">
+            <button type="button" class="subtab-btn ${mode === "basic" ? "active" : ""}" id="dcrs-mode-basic">Basic</button>
+            <button type="button" class="subtab-btn ${mode === "adv" ? "active" : ""}" id="dcrs-mode-adv">⚙ Advanced (Holes)</button>
+          </div>
         </div>
-      </form>
-    `;
-    openModal("📍 Disc Golf Course Presets", html, true, { skipAutoMode: true });
-    document.querySelectorAll("[data-del-crs-id]").forEach((b) => {
-      b.onclick = async () => {
-        await api(`/api/disc-golf/courses/${b.dataset.delCrsId}`, { method: "DELETE" });
-        toast("Course preset deleted");
-        await openCourseManagerModal();
+        <div style="display:flex;flex-direction:column;gap:6px;max-height:170px;overflow-y:auto;margin-bottom:12px">
+          ${courses.length ? courses.map((c) => {
+            const cPars = String(c.hole_pars || "").split(",").filter((x) => x.trim());
+            const hasVar = cPars.length && new Set(cPars).size > 1;
+            return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elevated)">
+              <div>
+                <strong>${V.esc(c.name)}</strong> ${c.pin_config ? `<span class="badge badge-blue" style="font-size:9.5px">${V.esc(c.pin_config)}</span>` : ""} ${hasVar ? `<span class="badge badge-neutral" style="font-size:9.5px">Mixed Pars</span>` : ""}
+                <div class="muted" style="font-size:11.5px">${V.esc(c.layout || "Main 18")} • ${c.holes_count || 18} holes • Par ${c.course_par || 54}${c.location ? ` • ${V.esc(c.location)}` : ""}</div>
+              </div>
+              <div style="display:flex;gap:8px;white-space:nowrap">
+                <button type="button" class="link-btn" data-edit-crs-id="${c.id}">Edit</button>
+                <button type="button" class="link-btn" data-dup-crs-id="${c.id}">Duplicate</button>
+                <button type="button" class="link-btn danger" data-del-crs-id="${c.id}">Delete</button>
+              </div>
+            </div>`;
+          }).join("") : `<div class="empty-state" style="padding:12px">No course presets saved yet — add one below!</div>`}
+        </div>
+        <form id="desk-add-course-form" class="form-grid" style="border-top:1px solid var(--border-subtle);padding-top:10px">
+          <div class="form-field"><label>Course Name</label><input name="name" id="dcrs-name" required value="${V.esc(init.name || "")}" placeholder="e.g. Jackson Park" /></div>
+          <div class="form-field"><label>Layout Name</label><input name="layout" id="dcrs-layout" value="${V.esc(init.layout || "Main 18")}" placeholder="Main 18, Short, Blue, Gold…" /></div>
+          <div class="form-field"><label>Holes</label><input type="number" min="1" max="36" name="holes_count" id="dcrs-holes" value="${holesCount}" /></div>
+          <div class="form-field"><label>Pin / Tee Config (opt)</label><input name="pin_config" id="dcrs-pin" value="${V.esc(init.pin_config || "")}" placeholder="Short / Long / Rotating A" /></div>
+          <div class="form-field"><label>Location (opt)</label><input name="location" id="dcrs-loc" value="${V.esc(init.location || "")}" placeholder="City / Park" /></div>
+          <div class="form-field"><label>Course Notes (opt)</label><input name="notes" id="dcrs-notes" value="${V.esc(init.notes || "")}" placeholder="Wooded, elevation, water hazards…" /></div>
+          ${holeEditorHtml}
+          <div class="modal-actions full">
+            ${editingCourse && editingCourse.id ? `<button type="button" class="btn btn-ghost btn-sm" id="dcrs-cancel-edit" style="margin-right:auto">Cancel Edit</button>` : ""}
+            <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button>
+            <button type="submit" class="btn btn-primary">${editingCourse && editingCourse.id ? "Save Course Changes" : "+ Save Course"}</button>
+          </div>
+        </form>`;
+
+      openModal("📍 Disc Golf Course Presets", html, true, { skipAutoMode: true });
+
+      const syncFormMeta = () => {
+        const g = (id) => (document.getElementById(id) ? document.getElementById(id).value : undefined);
+        if (g("dcrs-name") !== undefined) init.name = g("dcrs-name");
+        if (g("dcrs-layout") !== undefined) init.layout = g("dcrs-layout");
+        if (g("dcrs-pin") !== undefined) init.pin_config = g("dcrs-pin");
+        if (g("dcrs-loc") !== undefined) init.location = g("dcrs-loc");
+        if (g("dcrs-notes") !== undefined) init.notes = g("dcrs-notes");
+      };
+
+      const mb = document.getElementById("dcrs-mode-basic");
+      const ma = document.getElementById("dcrs-mode-adv");
+      const ga = document.getElementById("dcrs-go-adv");
+      if (mb) mb.onclick = () => { syncFormMeta(); mode = "basic"; renderModal(); };
+      if (ma) ma.onclick = () => { syncFormMeta(); mode = "adv"; renderModal(); };
+      if (ga) ga.onclick = () => { syncFormMeta(); mode = "adv"; renderModal(); };
+
+      const hInp = document.getElementById("dcrs-holes");
+      if (hInp) hInp.onchange = () => { syncFormMeta(); resizeHoles(hInp.value); renderModal(); };
+
+      const all3 = document.getElementById("dcrs-all3");
+      if (all3) all3.onclick = () => { syncFormMeta(); pars = Array(holesCount).fill(3); renderModal(); };
+      const all4 = document.getElementById("dcrs-all4");
+      if (all4) all4.onclick = () => { syncFormMeta(); pars = Array(holesCount).fill(4); renderModal(); };
+      const addH = document.getElementById("dcrs-add-hole");
+      if (addH) addH.onclick = () => { syncFormMeta(); resizeHoles(holesCount + 1); renderModal(); };
+      const remH = document.getElementById("dcrs-rem-hole");
+      if (remH) remH.onclick = () => { syncFormMeta(); resizeHoles(holesCount - 1); renderModal(); };
+      const uTog = document.getElementById("dcrs-unit-tog");
+      if (uTog) uTog.onclick = () => { syncFormMeta(); distUnit = distUnit === "ft" ? "m" : "ft"; renderModal(); };
+      const pCsv = document.getElementById("dcrs-paste-csv");
+      if (pCsv) pCsv.onclick = () => {
+        const raw = window.prompt("Paste comma-separated pars (e.g. 3,3,4,3,3,5,...):", pars.join(","));
+        if (!raw) return;
+        const arr = raw.split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => n >= 1 && n <= 10);
+        if (arr.length) { syncFormMeta(); resizeHoles(arr.length); pars = arr; renderModal(); }
+      };
+
+      document.querySelectorAll("[data-dcrs-par]").forEach((btn) => {
+        btn.onclick = () => {
+          syncFormMeta();
+          const [idx, val] = btn.dataset.dcrsPar.split(":").map(Number);
+          pars[idx] = val;
+          renderModal();
+        };
+      });
+      document.querySelectorAll("[data-dcrs-dist]").forEach((inp) => {
+        inp.oninput = () => { dists[Number(inp.dataset.dcrsDist)] = Math.max(0, Number(inp.value || 0)); };
+      });
+      document.querySelectorAll("[data-dcrs-lbl]").forEach((inp) => {
+        inp.oninput = () => { labels[Number(inp.dataset.dcrsLbl)] = inp.value.trim(); };
+      });
+      document.querySelectorAll("[data-dcrs-note]").forEach((inp) => {
+        inp.oninput = () => {
+          const k = String(Number(inp.dataset.dcrsNote) + 1);
+          if (inp.value.trim()) notesMap[k] = inp.value.trim();
+          else delete notesMap[k];
+        };
+      });
+
+      const cancelEdit = document.getElementById("dcrs-cancel-edit");
+      if (cancelEdit) cancelEdit.onclick = () => openCourseManagerModal(null, mode === "adv");
+
+      document.querySelectorAll("[data-edit-crs-id]").forEach((b) => {
+        b.onclick = () => {
+          const hit = courses.find((x) => String(x.id) === b.dataset.editCrsId);
+          if (hit) openCourseManagerModal(hit, true);
+        };
+      });
+      document.querySelectorAll("[data-dup-crs-id]").forEach((b) => {
+        b.onclick = () => {
+          const hit = courses.find((x) => String(x.id) === b.dataset.dupCrsId);
+          if (hit) openCourseManagerModal({ ...hit, id: null, layout: `${hit.layout || "Main 18"} (Copy)` }, true);
+        };
+      });
+      document.querySelectorAll("[data-del-crs-id]").forEach((b) => {
+        b.onclick = async () => {
+          await api(`/api/disc-golf/courses/${b.dataset.delCrsId}`, { method: "DELETE" });
+          toast("Course preset deleted");
+          await openCourseManagerModal(null, mode === "adv");
+          renderCurrentView();
+        };
+      });
+
+      document.getElementById("desk-add-course-form").onsubmit = async (e) => {
+        e.preventDefault();
+        syncFormMeta();
+        const body = {
+          name: (init.name || "").trim(),
+          layout: (init.layout || "Main 18").trim(),
+          pin_config: (init.pin_config || "").trim(),
+          holes_count: holesCount,
+          course_par: pars.reduce((a, b) => a + Number(b || 3), 0),
+          hole_pars: pars.join(","),
+          hole_distances: dists.some((x) => x > 0) ? dists.join(",") : "",
+          hole_labels: labels.some((l, i) => l && l !== String(i + 1)) ? labels.join(",") : "",
+          hole_notes_json: notesMap,
+          distance_unit: distUnit,
+          location: (init.location || "").trim(),
+          notes: (init.notes || "").trim(),
+        };
+        if (editingCourse && editingCourse.id) {
+          await api(`/api/disc-golf/courses/${editingCourse.id}`, { method: "PUT", body: JSON.stringify(body) });
+          toast(`Updated "${body.name}" (${body.layout})!`);
+        } else {
+          await api("/api/disc-golf/courses", { method: "POST", body: JSON.stringify(body) });
+          toast(`Saved "${body.name}" (${body.holes_count} holes • Par ${body.course_par})!`);
+        }
+        await openCourseManagerModal(null, false);
         renderCurrentView();
       };
-    });
-    document.getElementById("desk-add-course-form").onsubmit = async (e) => {
-      e.preventDefault();
-      const f = e.target;
-      const hc = Number(f.holes_count.value || 18);
-      const hpStr = f.hole_pars.value.trim();
-      const parsed = hpStr ? hpStr.split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => n > 0) : [];
-      await api("/api/disc-golf/courses", {
-        method: "POST",
-        body: JSON.stringify({
-          name: f.name.value.trim(),
-          layout: f.layout.value.trim() || "Main 18",
-          holes_count: hc,
-          course_par: parsed.length ? parsed.reduce((a, b) => a + b, 0) : Number(f.course_par.value || hc * 3),
-          hole_pars: parsed.join(","),
-          location: f.location.value.trim(),
-        }),
-      });
-      toast(`Saved course "${f.name.value.trim()}"!`);
-      await openCourseManagerModal();
-      renderCurrentView();
     };
+
+    renderModal();
   }
 
   function rerenderSettingsCached() {

@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.19",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.19 — Disc Golf Course Presets Revamp & Live On-the-Fly Adjustments",
+        "highlights": [
+            "**Basic | Advanced Hole-by-Hole Course Editor (Desktop & Mobile):** No more typing comma strings! Toggle **`⚙ Advanced (Holes)`** when adding or editing a course preset to tap **Par (`2` `3` `4` `5` `6`)**, edit **Hole Label** (e.g. `3A`), **Distance (`ft`/`m`)**, and **OB / Mando / Pin Notes** individually per hole — with **All Par 3 / All Par 4**, **`+ Hole` / `− Hole`**, **`ft / m`** toggle, optional **Paste CSV** helper, and live total par & distance calculation.",
+            "**Edit, Duplicate & Play Straight from Presets:** Every saved course card now supports **Edit**, **Duplicate** (great for Short/Long/Blue/Gold pin layouts), and **Delete** — plus a 1-tap **`▶` Play** button on Mobile to launch a live round immediately.",
+            "**Mobile Live Round On-the-Fly Adjustment:** Tapping the **`Par X ⚙`** pill mid-round opens a full **Adjust Hole** sheet where you can change Par (`2–6`), label, distance, and OB/mando notes, **`+ Add Hole After`** / **`− Remove Hole`** safely across all player scorecards, and choose **This Round Only** (shows an `Adjusted` pill) or **Also update saved course preset**.",
+            "**Additive Course Schema (Backwards-Compatible):** Safe `disc_golf_courses` columns for `pin_config`, `hole_distances`, `hole_labels`, `hole_notes_json`, and `distance_unit` while keeping `hole_pars` CSV synced and preserving existing values on partial updates.",
+        ],
+    },
+    {
         "version": "7.10.18",
         "date": "2026-12-25",
         "channel": "release",
