@@ -5714,6 +5714,7 @@
 
   const DISC_CAT_BASIC = ["distance_driver", "fairway_driver", "midrange", "putt_approach", "approach", "putter"];
   const DISC_CAT_ADVANCED = ["ultra_distance_driver", "control_driver", "utility_driver", "utility_approach", "throwing_putter", "putting_putter", "roller"];
+  const DISC_CAT_GEAR = ["mini_marker", "towel", "retriever", "grip_bag", "rangefinder", "umbrella", "stool", "accessory"];
   const DISC_CAT_LABELS = {
     ultra_distance_driver: "Ultra-Distance Driver",
     distance_driver: "Distance Driver",
@@ -5728,6 +5729,14 @@
     putting_putter: "Putting Putter",
     putter: "Putter",
     roller: "Roller",
+    mini_marker: "Mini Marker (Spot)",
+    towel: "Towel",
+    retriever: "Disc Retriever",
+    grip_bag: "Grip / Chalk Bag",
+    rangefinder: "Rangefinder",
+    umbrella: "Umbrella",
+    stool: "Stool / Seat",
+    accessory: "Other Accessory",
   };
   function autoDiscCategory(speed, glide = 4, turn = 0, fade = 1) {
     const sp = speed === "" || speed == null ? 5 : Number(speed);
@@ -5755,6 +5764,7 @@
           <option value="" ${!curCatOv ? "selected" : ""}>Auto (${V.esc(DISC_CAT_LABELS[initAutoCat] || initAutoCat)})</option>
           ${DISC_CAT_BASIC.map((c) => `<option value="${c}" ${curCatOv === c ? "selected" : ""}>Override: ${DISC_CAT_LABELS[c]}</option>`).join("")}
           ${showAdvTypes ? `<optgroup label="Advanced Types">${DISC_CAT_ADVANCED.map((c) => `<option value="${c}" ${curCatOv === c ? "selected" : ""}>Override: ${DISC_CAT_LABELS[c]}</option>`).join("")}</optgroup>` : ""}
+          <optgroup label="Minis &amp; Bag Gear">${DISC_CAT_GEAR.map((c) => `<option value="${c}" ${curCatOv === c ? "selected" : ""}>${DISC_CAT_LABELS[c]}</option>`).join("")}</optgroup>
         </select>
       </div>
       <div class="form-field"><label>Weight (grams)</label><input type="number" name="weight_g" value="${V.esc(d.weight_g ?? 175)}" /></div>
@@ -5763,7 +5773,7 @@
           ${["in_bag", "backup", "lost", "sold", "retired"].map((st) => `<option value="${st}" ${d.status === st ? "selected" : ""}>${st.replace(/_/g, " ")}</option>`).join("")}
         </select>
       </div>
-      <div class="form-field full"><label>Flight Numbers (Speed | Glide | Turn | Fade)</label>
+      <div class="form-field full" id="disc-flight-wrap"><label>Flight Numbers (Speed | Glide | Turn | Fade)</label>
         <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
           <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Speed</div><input type="number" step="0.5" name="speed" value="${d.speed}" placeholder="Speed" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
           <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Glide</div><input type="number" step="0.5" name="glide" value="${d.glide}" placeholder="Glide" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
@@ -5771,7 +5781,7 @@
           <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Fade</div><input type="number" step="0.5" name="fade" value="${d.fade}" placeholder="Fade" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
         </div>
       </div>
-      <div class="form-field full">
+      <div class="form-field full" id="disc-stab-wrap">
         <label>Stability Override <span class="muted" style="font-weight:400">(optional — use if beat-in or numbers don't match how it flies)</span></label>
         <select name="stability_override">
           <option value="" ${!d.stability_override ? "selected" : ""}>Auto (from Turn + Fade${d.auto_stability ? `: ${V.esc(d.auto_stability)}` : ""})</option>
@@ -5803,7 +5813,15 @@
       const ac = autoDiscCategory(discFormEl.speed.value, discFormEl.glide.value, discFormEl.turn.value, discFormEl.fade.value);
       const opt0 = sel.querySelector('option[value=""]');
       if (opt0) opt0.textContent = `Auto (${DISC_CAT_LABELS[ac] || ac})`;
+      const isGear = DISC_CAT_GEAR.includes(sel.value);
+      const fw = document.getElementById("disc-flight-wrap");
+      const sw = document.getElementById("disc-stab-wrap");
+      if (fw) fw.classList.toggle("hidden", isGear);
+      if (sw) sw.classList.toggle("hidden", isGear);
     };
+    const catSelEl = document.getElementById("disc-cat-ov-sel");
+    if (catSelEl) catSelEl.addEventListener("change", updateAutoCatOpt);
+    updateAutoCatOpt();
     ["speed", "glide", "turn", "fade"].forEach((k) => discFormEl && discFormEl[k] && discFormEl[k].addEventListener("input", updateAutoCatOpt));
     discFormEl.onsubmit = async (e) => {
       e.preventDefault();
@@ -15069,8 +15087,40 @@
     }
 
     // Disc Golf & Wellness sub-tabs / filters
+    async function refreshCommunityCache(rerender = false) {
+      try {
+        const sr = await syncRelay("GET", "/sync/v1/community/status");
+        if (!sr || !sr.ok) {
+          state.lastData.community = { error: true, enabled: false, members: [] };
+        } else {
+          const en = Boolean(sr.data && sr.data.enabled);
+          let members = [];
+          if (en) {
+            const mr = await syncRelay("GET", "/sync/v1/community/members").catch(() => null);
+            if (mr && mr.ok) members = (mr.data && mr.data.members) || [];
+          }
+          state.lastData.community = { enabled: en, my_profile: (sr.data && sr.data.my_profile) || {}, members };
+        }
+      } catch {
+        state.lastData.community = { error: true, enabled: false, members: [] };
+      }
+      if (rerender) renderCurrentView();
+    }
     const dgTab = e.target.closest("[data-dg-tab]");
-    if (dgTab) { state.dgTab = dgTab.dataset.dgTab; renderCurrentView(); return; }
+    if (dgTab) {
+      state.dgTab = dgTab.dataset.dgTab;
+      renderCurrentView();
+      if (state.dgTab === "social" && !state.lastData.community) refreshCommunityCache(true);
+      return;
+    }
+    const socRef = e.target.closest("[data-social-refresh]");
+    if (socRef) { refreshCommunityCache(true); return; }
+    const openCommBtn = e.target.closest("[data-open-community]");
+    if (openCommBtn) {
+      const uid = openCommBtn.dataset.openCommunity ? Number(openCommBtn.dataset.openCommunity) : null;
+      openCommunityModal(uid);
+      return;
+    }
     const dgBagF = e.target.closest("[data-dg-bag-filter]");
     if (dgBagF) { state.dgBagFilter = dgBagF.dataset.dgBagFilter; renderCurrentView(); return; }
     const editDisc = e.target.closest("[data-edit-disc]");
@@ -15145,7 +15195,26 @@
 
     // Running Log actions
     const runTabBtn = e.target.closest("[data-run-tab]");
-    if (runTabBtn) { state.runTab = runTabBtn.dataset.runTab; renderCurrentView(); return; }
+    if (runTabBtn) {
+      state.runTab = runTabBtn.dataset.runTab;
+      renderCurrentView();
+      if (state.runTab === "social" && !state.lastData.community) {
+        syncRelay("GET", "/sync/v1/community/status").then(async (sr) => {
+          if (!sr || !sr.ok) state.lastData.community = { error: true, enabled: false, members: [] };
+          else {
+            const en = Boolean(sr.data && sr.data.enabled);
+            let members = [];
+            if (en) {
+              const mr = await syncRelay("GET", "/sync/v1/community/members").catch(() => null);
+              if (mr && mr.ok) members = (mr.data && mr.data.members) || [];
+            }
+            state.lastData.community = { enabled: en, my_profile: (sr.data && sr.data.my_profile) || {}, members };
+          }
+          renderCurrentView();
+        }).catch(() => { state.lastData.community = { error: true, enabled: false, members: [] }; renderCurrentView(); });
+      }
+      return;
+    }
     const runWksBtn = e.target.closest("[data-run-weeks]");
     if (runWksBtn) {
       const wks = Math.max(1, Math.min(52, Number(runWksBtn.dataset.runWeeks) || 12));
@@ -18189,7 +18258,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.9.5";
+      s.src = "/ai_assistant.js?v=7.9.6";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

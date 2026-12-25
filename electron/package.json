@@ -1,7 +1,7 @@
 {
   "name": "lifeledger",
   "productName": "LifeLedger",
-  "version": "7.9.5",
+  "version": "7.9.6",
   "description": "Standalone offline desktop wrapper for LifeLedger",
   "main": "main.js",
   "private": true

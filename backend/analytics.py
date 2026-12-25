@@ -2808,6 +2808,8 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
         d["auto_category"] = auto_cat
         d["category"] = eff_cat
         d["category_is_override"] = cat_is_ov
+        is_gear = eff_cat in ("mini_marker", "towel", "retriever", "grip_bag", "rangefinder", "umbrella", "stool", "accessory")
+        d["is_gear"] = is_gear
 
         net_stab = _safe_float(d["turn"]) + _safe_float(d["fade"])
         if net_stab >= 2.0:
@@ -2830,19 +2832,20 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
         total_disc_aces += int(d.get("aces") or 0)
         if d["status"] == "in_bag":
             cat_counts[d["category"]] += 1
-            stab_counts[stab] += 1
-            sp = _safe_float(d["speed"])
-            if sp <= 3:
-                speed_buckets["1–3 (Putt/App)"] += 1
-            elif sp <= 6:
-                speed_buckets["4–6 (Mid)"] += 1
-            elif sp <= 9:
-                speed_buckets["7–9 (Fairway)"] += 1
-            else:
-                speed_buckets["10+ (Distance)"] += 1
             total_bag_value += _safe_float(d.get("price"))
-            if d.get("weight_g"):
-                weights.append(float(d["weight_g"]))
+            if not is_gear:
+                stab_counts[stab] += 1
+                sp = _safe_float(d["speed"])
+                if sp <= 3:
+                    speed_buckets["1–3 (Putt/App)"] += 1
+                elif sp <= 6:
+                    speed_buckets["4–6 (Mid)"] += 1
+                elif sp <= 9:
+                    speed_buckets["7–9 (Fairway)"] += 1
+                else:
+                    speed_buckets["10+ (Distance)"] += 1
+                if d.get("weight_g"):
+                    weights.append(float(d["weight_g"]))
 
     # Round + player stats
     my_scores: list[int] = []

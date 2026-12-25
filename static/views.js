@@ -9079,8 +9079,65 @@ window.PulseViews = (function () {
     const bag = data.bag_analytics;
     const tab = state.dgTab || "metrics";
     const bagFilter = state.dgBagFilter || "in_bag";
-    const filteredDiscs = bagFilter === "all" ? data.discs : data.discs.filter((d) => d.status === bagFilter);
+    const filteredDiscs = bagFilter === "all"
+      ? data.discs
+      : bagFilter === "gear"
+        ? data.discs.filter((d) => Boolean(d.is_gear))
+        : data.discs.filter((d) => d.status === bagFilter);
     const parTxt = (v) => (v === null || v === undefined ? "—" : v === 0 ? "E" : v > 0 ? `+${v}` : `${v}`);
+    const renderSocialPanel = (sport) => {
+      const isDG = sport === "disc_golf";
+      const comm = (state.lastData && state.lastData.community) || null;
+      const Comm = window.LifeLedgerCommunity;
+      const members = (comm && Array.isArray(comm.members)) ? comm.members.filter((m) => isDG ? m.share_disc_golf : m.share_running) : [];
+      const myProf = (comm && comm.my_profile) || {};
+      const statusBadge = !comm
+        ? `<span class="badge badge-neutral">Not Loaded</span>`
+        : comm.error
+          ? `<span class="badge badge-neutral">Offline / Sign In</span>`
+          : !comm.enabled
+            ? `<span class="badge badge-amber">Disabled on Server</span>`
+            : myProf.is_public
+              ? `<span class="badge badge-green">Your Profile: Public</span>`
+              : `<span class="badge badge-neutral">Your Profile: Private</span>`;
+      return `
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🌐 ${isDG ? "Disc Golf" : "Running"} Social &amp; Compare ${statusBadge}</div>
+              <div class="card-subtitle">See opted-in members on your same sync server, assign them to saved teammates, and compare ${isDG ? "rounds, avg scores &amp; shared courses" : "miles, runs &amp; paces"}.</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost btn-sm" data-social-refresh="${sport}">↻ Refresh</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-action="${isDG ? "manage-dg-people" : "manage-run-people"}">👥 ${isDG ? "Teammates" : "Buddies"}</button>
+              <button type="button" class="btn btn-primary btn-sm" data-open-community="">🔒 Privacy &amp; Members</button>
+            </div>
+          </div>
+          ${!comm ? `<div class="muted" style="padding:10px 0;font-size:12.5px">Loading server members…</div>`
+            : comm.error ? `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div>Sign in to a <strong>LifeLedger Sync Server</strong> in <strong>Settings → Cloud Sync</strong> to view and compare with other members.</div></div>`
+            : !comm.enabled ? `<div class="vault-security-banner warn" style="margin-top:0"><span>🔒</span><div><strong>Member Profiles are disabled on this sync server.</strong> Ask your server admin to turn on <strong>Allow opt-in Member Profiles &amp; Compare</strong> in the Admin Console.</div></div>`
+            : members.length ? `<div class="grid g-2" style="gap:10px">
+                ${members.map((m) => {
+                  const dg = (m.summary && m.summary.disc_golf) || {};
+                  const rn = (m.summary && m.summary.running) || {};
+                  const lk = Comm ? Comm.getLinkedPlayersForUser(m.user_id) : [];
+                  return `<div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:12px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+                    <div>
+                      <div style="font-weight:700;font-size:14px">${esc(m.avatar_emoji || "👤")} ${esc(m.display_name || m.username)} <span class="muted" style="font-size:11.5px">@${esc(m.username)}</span></div>
+                      <div class="muted" style="font-size:11.5px;margin-top:2px">
+                        ${isDG
+                          ? `🥏 ${dg.rounds_count || 0} rds • Avg ${dg.avg_diff != null ? (dg.avg_diff === 0 ? "E" : (dg.avg_diff > 0 ? `+${dg.avg_diff}` : dg.avg_diff)) : "—"} • ${dg.aces || 0} ace${(dg.aces || 0) === 1 ? "" : "s"}${dg.favorite_course ? ` • ${esc(dg.favorite_course)}` : ""}`
+                          : `🏃 ${rn.total_miles || 0} mi • ${rn.runs_count || 0} runs • Avg ${esc(rn.avg_pace_str || "—")}`}
+                        ${lk.length ? ` • <span class="badge badge-blue" style="font-size:9.5px">Linked: ${esc(lk.join(", "))}</span>` : ""}
+                      </div>
+                    </div>
+                    <button type="button" class="btn btn-primary btn-sm" data-open-community="${m.user_id}">Compare →</button>
+                  </div>`;
+                }).join("")}
+              </div>`
+            : `<div class="empty-state" style="padding:18px">No public members have shared ${isDG ? "Disc Golf" : "Running"} yet. Click <strong>🔒 Privacy &amp; Members</strong> to opt in or invite friends on your server!</div>`}
+        </div>`;
+    };
 
     return `
       <div class="card mb-16">
@@ -9090,6 +9147,7 @@ window.PulseViews = (function () {
             <button class="subtab-btn ${tab === "rounds" ? "active" : ""}" data-dg-tab="rounds">Rounds &amp; Scores (${s.rounds_played})</button>
             <button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-dg-tab="pbs">Personal Bests</button>
             <button class="subtab-btn ${tab === "bag" ? "active" : ""}" data-dg-tab="bag">My Bag (${bag.in_bag_count})</button>
+            <button class="subtab-btn ${tab === "social" ? "active" : ""}" data-dg-tab="social">🌐 Social</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="btn btn-ghost btn-sm" data-action="manage-dg-courses">📍 Courses (${(data.course_presets || []).length})</button>
@@ -9398,10 +9456,12 @@ window.PulseViews = (function () {
             : `<div class="empty-state">Log a round or import a UDisc CSV to unlock per-course personal bests.</div>`}
         </div>
         `
+          : tab === "social"
+            ? renderSocialPanel("disc_golf")
           : `
         <div class="card">
           <div class="filter-bar">
-            ${[["in_bag", "In Bag"], ["backup", "Backup"], ["lost", "Lost"], ["all", "All Discs"]]
+            ${[["in_bag", "In Bag"], ["gear", "📍 Minis & Gear"], ["backup", "Backup"], ["lost", "Lost"], ["all", "All Items"]]
               .map(([v, l]) => `<button class="btn ${bagFilter === v ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-bag-filter="${v}">${l}</button>`)
               .join("")}
           </div>
@@ -9426,10 +9486,12 @@ window.PulseViews = (function () {
                           </div>
                         </div>
                         <div style="display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">
-                          <span class="flight-pill">${d.speed} | ${d.glide} | ${d.turn} | ${d.fade}</span>
-                          <span class="badge ${d.stability.startsWith("Over") ? "badge-red" : d.stability.startsWith("Under") ? "badge-blue" : "badge-green"}" ${d.stability_is_override ? `title="Manual override (flight numbers suggest ${esc(d.auto_stability || "")})"` : ""}>${esc(d.stability)}${d.stability_is_override ? " *" : ""}</span>
-                          ${d.stability_is_override ? `<span class="badge badge-amber" style="font-size:9.5px">Override</span>` : ""}
-                          ${d.aces > 0 ? `<span class="badge badge-amber">★ ${d.aces} Ace${d.aces === 1 ? "" : "s"}</span>` : ""}
+                          ${d.is_gear
+                            ? `<span class="badge badge-blue">${d.category === "mini_marker" ? "📍 Mini Marker" : "🎒 " + esc((d.category || "Gear").replace(/_/g, " "))}</span>${d.price ? `<span class="badge badge-neutral">$${Number(d.price).toFixed(2)}</span>` : ""}`
+                            : `<span class="flight-pill">${d.speed} | ${d.glide} | ${d.turn} | ${d.fade}</span>
+                               <span class="badge ${d.stability.startsWith("Over") ? "badge-red" : d.stability.startsWith("Under") ? "badge-blue" : "badge-green"}" ${d.stability_is_override ? `title="Manual override (flight numbers suggest ${esc(d.auto_stability || "")})"` : ""}>${esc(d.stability)}${d.stability_is_override ? " *" : ""}</span>
+                               ${d.stability_is_override ? `<span class="badge badge-amber" style="font-size:9.5px">Override</span>` : ""}
+                               ${d.aces > 0 ? `<span class="badge badge-amber">★ ${d.aces} Ace${d.aces === 1 ? "" : "s"}</span>` : ""}`}
                         </div>
                         <div class="list-sub mt-12" style="margin-top:8px" ${d.category_is_override ? `title="Manual override (flight numbers suggest ${esc((d.auto_category || "").replace(/_/g, " "))})"` : ""}>${esc(d.category.replace(/_/g, " "))}${d.category_is_override ? " *" : ""} • ${esc(d.status.replace(/_/g, " "))}${d.notes ? ` • ${esc(d.notes)}` : ""}</div>
                       </div>`
@@ -9687,6 +9749,7 @@ window.PulseViews = (function () {
             <button class="subtab-btn ${tab === "activities" ? "active" : ""}" data-run-tab="activities">Activities (${s.total_runs || 0})</button>
             <button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-run-tab="pbs">Personal Bests</button>
             <button class="subtab-btn ${tab === "shoes" ? "active" : ""}" data-run-tab="shoes">My Shoes (${shoes.length})</button>
+            <button class="subtab-btn ${tab === "social" ? "active" : ""}" data-run-tab="social">🌐 Social</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             ${data.garmin && data.garmin.connected ? `<button class="btn btn-ghost btn-sm" id="btn-garmin-sync-top">⟳ Sync Garmin</button>` : ""}
@@ -10195,6 +10258,44 @@ window.PulseViews = (function () {
             : ""
         }
         `
+          : tab === "social"
+            ? (() => {
+                const comm = (state.lastData && state.lastData.community) || null;
+                const Comm = window.LifeLedgerCommunity;
+                const members = (comm && Array.isArray(comm.members)) ? comm.members.filter((m) => m.share_running) : [];
+                const myProf = (comm && comm.my_profile) || {};
+                const statusBadge = !comm ? `<span class="badge badge-neutral">Not Loaded</span>` : comm.error ? `<span class="badge badge-neutral">Offline / Sign In</span>` : !comm.enabled ? `<span class="badge badge-amber">Disabled on Server</span>` : myProf.is_public ? `<span class="badge badge-green">Your Profile: Public</span>` : `<span class="badge badge-neutral">Your Profile: Private</span>`;
+                return `<div class="card mb-16">
+                  <div class="card-header" style="flex-wrap:wrap;gap:10px">
+                    <div>
+                      <div class="card-title">🌐 Running Social &amp; Compare ${statusBadge}</div>
+                      <div class="card-subtitle">See opted-in members on your same sync server, link running buddies, and compare miles, runs &amp; pace.</div>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                      <button type="button" class="btn btn-ghost btn-sm" data-social-refresh="running">↻ Refresh</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-action="manage-run-people">👥 Buddies</button>
+                      <button type="button" class="btn btn-primary btn-sm" data-open-community="">🔒 Privacy &amp; Members</button>
+                    </div>
+                  </div>
+                  ${!comm ? `<div class="muted" style="padding:10px 0;font-size:12.5px">Loading server members…</div>`
+                    : comm.error ? `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div>Sign in to a <strong>LifeLedger Sync Server</strong> in <strong>Settings → Cloud Sync</strong> to view and compare with other members.</div></div>`
+                    : !comm.enabled ? `<div class="vault-security-banner warn" style="margin-top:0"><span>🔒</span><div><strong>Member Profiles are disabled on this sync server.</strong> Ask your server admin to enable <strong>Allow opt-in Member Profiles &amp; Compare</strong> in the Admin Console.</div></div>`
+                    : members.length ? `<div class="grid g-2" style="gap:10px">
+                        ${members.map((m) => {
+                          const rn = (m.summary && m.summary.running) || {};
+                          const lk = Comm ? Comm.getLinkedPlayersForUser(m.user_id) : [];
+                          return `<div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:12px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+                            <div>
+                              <div style="font-weight:700;font-size:14px">${esc(m.avatar_emoji || "👤")} ${esc(m.display_name || m.username)} <span class="muted" style="font-size:11.5px">@${esc(m.username)}</span></div>
+                              <div class="muted" style="font-size:11.5px;margin-top:2px">🏃 ${rn.total_miles || 0} mi • ${rn.runs_count || 0} runs • Avg ${esc(rn.avg_pace_str || "—")}${lk.length ? ` • <span class="badge badge-blue" style="font-size:9.5px">Linked: ${esc(lk.join(", "))}</span>` : ""}</div>
+                            </div>
+                            <button type="button" class="btn btn-primary btn-sm" data-open-community="${m.user_id}">Compare →</button>
+                          </div>`;
+                        }).join("")}
+                      </div>`
+                    : `<div class="empty-state" style="padding:18px">No public members have shared Running yet. Click <strong>🔒 Privacy &amp; Members</strong> to opt in!</div>`}
+                </div>`;
+              })()
           : `
         <div class="card">
           <div class="card-header">

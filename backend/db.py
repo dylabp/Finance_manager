@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.9.5"
+APP_VERSION = "7.9.6"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -452,6 +452,19 @@ DISC_CATEGORY_LABELS = {
     "putting_putter": "Putting Putter",
     "putter": "Putter",
     "roller": "Roller",
+    "mini_marker": "Mini Marker (Spot)",
+    "towel": "Towel",
+    "retriever": "Disc Retriever",
+    "grip_bag": "Grip / Chalk Bag",
+    "rangefinder": "Rangefinder",
+    "umbrella": "Umbrella",
+    "stool": "Stool / Seat",
+    "accessory": "Other Accessory",
+}
+
+DISC_GEAR_CATEGORIES = {
+    "mini_marker", "towel", "retriever", "grip_bag",
+    "rangefinder", "umbrella", "stool", "accessory",
 }
 
 
@@ -477,6 +490,14 @@ def normalize_disc_category(raw: str | None) -> str:
         return "putt_approach"
     if val in ("putt",):
         return "putter"
+    if val in ("mini", "marker", "mini_disc", "spot_marker", "mini_marker_disc"):
+        return "mini_marker"
+    if val in ("chalk", "whale_sac", "birdie_bag", "chalk_bag", "grip"):
+        return "grip_bag"
+    if val in ("disc_retriever",):
+        return "retriever"
+    if val in ("gear", "other_accessory", "bag_accessory"):
+        return "accessory"
     return ""
 
 
