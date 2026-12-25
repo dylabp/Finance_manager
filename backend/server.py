@@ -715,6 +715,20 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(list_workout_plans(conn))
                     return
 
+                if path == "/api/cabinet":
+                    from .file_cabinet import get_cabinet_bundle
+                    self._send_json(get_cabinet_bundle(conn))
+                    return
+
+                m_cab_blob = re.fullmatch(r"/api/cabinet/items/(\d+)/blob", path)
+                if m_cab_blob:
+                    from .file_cabinet import get_item_blob
+                    try:
+                        self._send_json(get_item_blob(conn, int(m_cab_blob.group(1))))
+                    except ValueError as exc:
+                        self._send_error(str(exc), 404)
+                    return
+
                 if path == "/api/dev/github-issues":
                     from .dev_plans import fetch_github_issues
                     st_m = get_settings(conn)
@@ -3032,6 +3046,58 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_error(str(exc), 400)
                         return
                     self._send_json({"ok": True, **lg, **list_workout_plans(conn)}, 201)
+                    return
+
+                if path == "/api/cabinet/drawers/seed":
+                    from .file_cabinet import get_cabinet_bundle, seed_starter_drawers
+                    keys = (body or {}).get("keys") or []
+                    added = seed_starter_drawers(conn, keys)
+                    self._send_json({"ok": True, "added": added, **get_cabinet_bundle(conn)}, 201)
+                    return
+
+                if path == "/api/cabinet/drawers":
+                    from .file_cabinet import get_cabinet_bundle, upsert_drawer
+                    try:
+                        d = upsert_drawer(conn, body or {})
+                    except (ValueError, TypeError) as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, "drawer": d, **get_cabinet_bundle(conn)}, 201)
+                    return
+
+                m_cab_ddel = re.fullmatch(r"/api/cabinet/drawers/(\d+)/delete", path)
+                if m_cab_ddel:
+                    from .file_cabinet import delete_drawer, get_cabinet_bundle
+                    delete_drawer(conn, int(m_cab_ddel.group(1)))
+                    self._send_json({"ok": True, **get_cabinet_bundle(conn)})
+                    return
+
+                if path == "/api/cabinet/items":
+                    from .file_cabinet import get_cabinet_bundle, upsert_item
+                    try:
+                        it = upsert_item(conn, body or {})
+                    except (ValueError, TypeError) as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, "item": it, **get_cabinet_bundle(conn)}, 201)
+                    return
+
+                m_cab_idel = re.fullmatch(r"/api/cabinet/items/(\d+)/delete", path)
+                if m_cab_idel:
+                    from .file_cabinet import get_cabinet_bundle
+                    conn.execute("DELETE FROM file_cabinet_items WHERE id = ?", (int(m_cab_idel.group(1)),))
+                    conn.commit()
+                    self._send_json({"ok": True, **get_cabinet_bundle(conn)})
+                    return
+
+                if path == "/api/cabinet/security":
+                    from .file_cabinet import get_cabinet_bundle, save_security_config
+                    try:
+                        sec = save_security_config(conn, body or {})
+                    except (ValueError, TypeError) as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, "security": sec, **get_cabinet_bundle(conn)})
                     return
 
                 if path == "/api/cycle/log":

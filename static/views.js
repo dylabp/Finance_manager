@@ -2030,7 +2030,8 @@ window.PulseViews = (function () {
     ["vehicles", "Vehicles & Maintenance", "Life & Assets", "Multi-car garage, odometer, repeating maintenance & records"],
     ["schedule", "Schedule & Upkeep", "Life & Assets", "Long-term chores/renewals & one-time appointments"],
     ["notes", "Notes", "Life & Assets", "Folders, tags, account-linked notes & reminders"],
-    ["safe_vault", "Safe & Vault", "Life & Assets", "Encrypted virtual fireproof safe for PDFs, warranties, IDs & recovery notes"],
+    ["file_cabinet", "File Cabinet", "Tools & Security", "Virtual filing cabinet for files, scans, PDFs & receipts (local-first, opt-in E2EE sync & double encryption)"],
+    ["safe_vault", "Legacy Vault", "Developer", "Legacy encrypted safe (disabled by default — data stays preserved; replaced by File Cabinet)"],
     ["passwords", "Passwords", "Life & Assets", "Zero-knowledge local password manager & generator sharing your vault lock"],
     ["disc_golf", "Disc Golf", "Hobbies", "My Bag, flight numbers, multi-player rounds & metrics"],
     ["wellness", "Wellness", "Health", "Workouts, streaks, weight, sleep, water, steps & mood trends"],
@@ -5253,7 +5254,7 @@ window.PulseViews = (function () {
                 items: [
                   ["feature_sync_enabled", "🔄 Cloud E2EE Sync", "Optional encrypted backup & multi-device sync with Life_Ledger_Server."],
                   ["feature_lockdown_enabled", "🛡️ Lockdown Ledger", "Encrypt & lock selected personal data categories with a passphrase."],
-                  ["feature_vault_enabled", "🔐 Safe & Vault", "Encrypted document safe & sensitive record storage."],
+                  ["dev_legacy_vault_enabled", "🔐 Legacy Safe & Vault (Dev)", "Disabled by default — legacy data stays preserved. Use File Cabinet instead."],
                   ["feature_joint_enabled", "👥 Household & Joint", "Household members, shared accounts, job assignment & split tracking."],
                   ["feature_mail_enabled", "✉ Built-in Mail Client", "Optional live IMAP/SMTP email client inside LifeLedger."],
                   ["feature_hub_viewer_enabled", "🌐 Personal Hub Viewer", "In-app launcher for custom sites & world maps."],
@@ -6685,6 +6686,8 @@ window.PulseViews = (function () {
               <div style="display:flex;flex-wrap:wrap;gap:8px">
                 <button type="button" class="btn ${settings.dev_everything_tab_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-everything-tab" data-next-val="${settings.dev_everything_tab_enabled === "true" ? "false" : "true"}">${settings.dev_everything_tab_enabled === "true" ? "∞ Everything Tab: ON" : "∞ Everything Tab: OFF"}</button>
                 ${settings.dev_everything_tab_enabled === "true" ? `<button type="button" class="btn btn-ghost btn-sm" data-goto-view="everything">∞ Open Everything →</button>` : ""}
+                <button type="button" class="btn ${settings.dev_legacy_vault_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-legacy-vault" data-next-val="${settings.dev_legacy_vault_enabled === "true" ? "false" : "true"}">${settings.dev_legacy_vault_enabled === "true" ? "🔐 Legacy Vault: ON" : "🔐 Legacy Vault: OFF (Default)"}</button>
+                ${settings.dev_legacy_vault_enabled === "true" ? `<button type="button" class="btn btn-ghost btn-sm" data-goto-view="safe_vault">Open Legacy Vault →</button>` : ""}
                 <button type="button" class="btn ${settings.auto_update_check_10m !== "false" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-auto-upd-10m" data-next-val="${settings.auto_update_check_10m !== "false" ? "false" : "true"}">${settings.auto_update_check_10m !== "false" ? "🔄 10m Auto-Check: ON" : "🔄 10m Auto-Check: OFF"}</button>
                 <button type="button" class="btn ${settings.auto_update_main_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-auto-upd-main" data-next-val="${settings.auto_update_main_enabled === "true" ? "false" : "true"}">${settings.auto_update_main_enabled === "true" ? "✓ Auto-Update (main): ON" : "Auto-Update (main): OFF"}</button>
                 <button type="button" class="btn ${settings.dev_auto_update_beta_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-auto-upd-beta" data-next-val="${settings.dev_auto_update_beta_enabled === "true" ? "false" : "true"}">${settings.dev_auto_update_beta_enabled === "true" ? "⚠ Auto-Update Beta: ON" : "Auto-Update Beta: OFF"}</button>
@@ -12541,7 +12544,7 @@ window.PulseViews = (function () {
     { view: "assignments", label: "Homework", icon: "📝", grad: "linear-gradient(135deg,#f97316,#c2410c)", sec: "assignments" },
     { view: "vehicles", label: "Cars", icon: "🚗", grad: "linear-gradient(135deg,#ef4444,#b91c1c)", sec: "vehicles" },
     { view: "notes", label: "Notes", icon: "✎", grad: "linear-gradient(135deg,#eab308,#ca8a04)", sec: "notes" },
-    { view: "safe_vault", label: "Safe", icon: "🔐", grad: "linear-gradient(135deg,#0f766e,#115e59)", sec: "safe_vault" },
+    { view: "file_cabinet", label: "Files", icon: "🗄", grad: "linear-gradient(135deg,#0f766e,#115e59)", sec: "file_cabinet" },
     { view: "passwords", label: "Passwords", icon: "🔑", grad: "linear-gradient(135deg,#475569,#1e293b)", sec: "passwords" },
     { view: "disc_golf", label: "Disc Golf", icon: "🥏", grad: "linear-gradient(135deg,#84cc16,#4d7c0f)", sec: "disc_golf" },
     { view: "wellness", label: "Health", icon: "♥", grad: "linear-gradient(135deg,#f43f5e,#be123c)", sec: "wellness" },
@@ -12561,7 +12564,7 @@ window.PulseViews = (function () {
     { label: "Finance & Wealth", views: ["overview", "transactions", "accounts", "subscriptions", "smart_detectors", "goals", "financial_plans", "credit", "investments", "k401"] },
     { label: "Work, Gig & School", views: ["spark", "paystubs", "tax_center", "school", "assignments"] },
     { label: "Health & Sports", views: ["wellness", "medications", "cycle_tracker", "running", "disc_golf"] },
-    { label: "Life, Cars & Security", views: ["vehicles", "notes", "safe_vault", "passwords"] },
+    { label: "Life, Cars & Security", views: ["vehicles", "notes", "file_cabinet", "passwords"] },
     { label: "System, Data & Help", views: ["household", "my_data", "settings", "dev_plans", "everything", "help"] },
   ];
 
@@ -12898,7 +12901,8 @@ window.PulseViews = (function () {
     { key: "vehicles", icon: "🚗", defaultLabel: "Vehicles", group: "Life & Assets" },
     { key: "schedule", icon: "◷", defaultLabel: "Schedule & Upkeep", group: "Life & Assets" },
     { key: "notes", icon: "✎", defaultLabel: "Notes", group: "Life & Assets" },
-    { key: "safe_vault", icon: "🔐", defaultLabel: "Safe & Vault", group: "Life & Assets" },
+    { key: "file_cabinet", icon: "🗄", defaultLabel: "File Cabinet", group: "Tools & Security" },
+    { key: "safe_vault", icon: "🔐", defaultLabel: "Legacy Vault", group: "System" },
     { key: "passwords", icon: "🔑", defaultLabel: "Passwords", group: "Life & Assets" },
     { key: "tree:disc_golf", icon: "◎", defaultLabel: "Disc Golf", group: "Hobbies & Health" },
     { key: "wellness", icon: "♥", defaultLabel: "Health & Wellness", group: "Hobbies & Health" },

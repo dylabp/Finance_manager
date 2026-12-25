@@ -163,7 +163,8 @@
     settings: ["Settings & Rules", () => "Cloud JSON backup, goals, budgets, tax profile & auto-rules"],
     help: ["Help & Guide", () => "Setup guides, Garmin, imports, shortcuts, backups & about LifeLedger"],
     notes: ["Notes", () => "Simple notes with folders, tags & linked accounts"],
-    safe_vault: ["Safe & Vault", () => "Zero-knowledge encrypted virtual safe for PDFs, warranties, IDs & recovery notes"],
+    file_cabinet: ["File Cabinet", () => "Virtual filing cabinet for scans, PDFs, receipts & records — local-first with opt-in E2EE sync & double encryption"],
+    safe_vault: ["Legacy Vault (Dev)", () => "Legacy encrypted safe (disabled by default — data preserved; replaced by File Cabinet)"],
     passwords: ["Passwords", () => "Zero-knowledge local password manager & generator sharing your vault lock"],
     vehicles: ["Vehicles & Maintenance", () => "Multi-vehicle garage, repeating maintenance & AutoZone-style service records"],
     schedule: ["Schedule & Upkeep", () => "Recurring deep-cleaning & renewals plus upcoming appointments"],
@@ -802,7 +803,7 @@
     paystubs: "work", work_schedule: "work", spark: "work", "tree:taxes": "work",
     wellness: "health", cycle_tracker: "health", medications: "health", "tree:wellness": "health", "tree:running": "health", "tree:disc_golf": "health",
     school: "school", assignments: "school", vehicles: "school", schedule: "school",
-    safe_vault: "tools", passwords: "tools",
+    file_cabinet: "tools", passwords: "tools", safe_vault: "system",
     household: "system", server_admin: "system", my_data: "system", settings: "system", help: "system", dev_plans: "system", changelog: "system",
   };
 
@@ -1140,7 +1141,7 @@
     const disabled = getDisabledSections();
     const stAll = (state.meta && state.meta.settings) || {};
     if (stAll.feature_mail_enabled === "false") disabled.add("email");
-    if (stAll.feature_vault_enabled === "false") disabled.add("safe_vault");
+    if (stAll.dev_legacy_vault_enabled !== "true") disabled.add("safe_vault");
     if (stAll.dev_everything_tab_enabled !== "true") disabled.add("everything");
     // Redirect gracefully if current view was disabled
     if (disabled.has(state.view)) {
@@ -1517,6 +1518,15 @@
         state.jobs = data.jobs || [];
         state.lastData.work_schedule = data;
         content.innerHTML = V.renderModuleModeStrip("work_schedule", data, state) + V.renderWorkSchedule(data);
+      } else if (state.view === "file_cabinet") {
+        const cabData = await api("/api/cabinet");
+        state.lastData.fileCabinet = cabData;
+        if (window.LifeLedgerFileCabinet) {
+          content.innerHTML = window.LifeLedgerFileCabinet.renderView(cabData, state);
+          window.LifeLedgerFileCabinet.wireEvents({ cabData, state, api, toast, openModal, closeModal, renderCurrentView });
+        } else {
+          content.innerHTML = `<div class="card muted">File Cabinet module loading…</div>`;
+        }
       } else if (state.view === "safe_vault") {
         await loadVaultView("safe_vault", content);
       } else if (state.view === "passwords") {
@@ -8650,7 +8660,7 @@
             investments: "money",
             paystubs: "work", school: "work",
             wellness: "health", medications: "health", "tree:disc_golf": "health",
-            safe_vault: "system", settings: "system",
+            file_cabinet: "system", passwords: "system", settings: "system",
           };
           next.parents = {
             planner: "calendar", routines: "daily_checkin", shopping: "reminders",
@@ -8658,10 +8668,9 @@
             work_schedule: "paystubs", spark: "paystubs", "tree:taxes": "paystubs",
             assignments: "school", vehicles: "school", schedule: "school",
             medications: "wellness", "tree:running": "wellness",
-            passwords: "safe_vault",
             household: "settings", my_data: "settings", help: "settings", changelog: "settings",
           };
-          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "complete_overview", "overview", "transactions", "accounts", "subscriptions", "goals", "investments", "paystubs", "school", "wellness", "medications", "tree:disc_golf", "safe_vault", "settings"];
+          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "complete_overview", "overview", "transactions", "accounts", "subscriptions", "goals", "investments", "paystubs", "school", "wellness", "medications", "tree:disc_golf", "file_cabinet", "passwords", "settings"];
         } else if (pid === "daily") {
           next.headers = [
             { id: "daily", label: "Daily Essentials" },
@@ -8670,8 +8679,8 @@
             { id: "work", label: "Work & School" },
             { id: "system", label: "System" },
           ];
-          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, my_day: "__none__", email: "__none__", daily_checkin: "__none__", school: "work", assignments: "work", safe_vault: "system", passwords: "system" };
-          next.parents = { routines: "daily_checkin", planner: "calendar", shopping: "reminders", k401: "investments", credit: "investments", passwords: "safe_vault", help: "settings", changelog: "settings" };
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, my_day: "__none__", email: "__none__", daily_checkin: "__none__", school: "work", assignments: "work", file_cabinet: "system", passwords: "system" };
+          next.parents = { routines: "daily_checkin", planner: "calendar", shopping: "reminders", k401: "investments", credit: "investments", help: "settings", changelog: "settings" };
           next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "planner"];
         } else if (pid === "finance") {
           next.headers = [
@@ -10813,6 +10822,18 @@
           } catch (err) { toast(err.message, true); }
         };
       }
+    }
+    const devLvBtn = document.getElementById("btn-dev-legacy-vault");
+    if (devLvBtn) {
+      devLvBtn.onclick = async () => {
+        const nv = devLvBtn.dataset.nextVal || "true";
+        try {
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ dev_legacy_vault_enabled: nv }) });
+          updateChrome();
+          rerenderSettingsCached();
+          toast(nv === "true" ? "Legacy Vault enabled (Developer Mode)." : "Legacy Vault hidden (all legacy data stays preserved).");
+        } catch (err) { toast(err.message, true); }
+      };
     }
     const devEvBtn = document.getElementById("btn-dev-everything-tab");
     if (devEvBtn) {

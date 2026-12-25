@@ -303,8 +303,18 @@ def relay_request(
 
 
 def export_sync_snapshot() -> dict[str, Any]:
-    """Export current local SQLite database for client-side E2EE encryption."""
-    return export_full_backup()
+    """Export current local SQLite database for client-side E2EE encryption.
+    Virtual File Cabinet tables are only included when explicitly enabled by the user."""
+    try:
+        from .db import get_conn, get_settings
+        with get_conn() as conn:
+            st = get_settings(conn)
+        inc_cab = st.get("cabinet_sync_enabled") == "true"
+        inc_blobs = inc_cab and st.get("cabinet_blob_sync_enabled") == "true"
+    except Exception:
+        inc_cab = False
+        inc_blobs = False
+    return export_full_backup(include_cabinet=inc_cab, include_cabinet_blobs=inc_blobs)
 
 
 def apply_remote_snapshot(payload: dict[str, Any]) -> dict[str, Any]:

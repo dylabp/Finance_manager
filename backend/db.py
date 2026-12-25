@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.5.1"
+APP_VERSION = "7.6.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -289,7 +289,15 @@ DEFAULT_SETTINGS = {
     "plaid_sync_keys_e2ee": "false",
     "feature_sync_enabled": "true",
     "feature_lockdown_enabled": "true",
-    "feature_vault_enabled": "true",
+    "feature_vault_enabled": "false",
+    "dev_legacy_vault_enabled": "false",
+    "cabinet_sync_enabled": "false",
+    "cabinet_blob_sync_enabled": "false",
+    "cabinet_theme": "classic_steel",
+    "cabinet_layout": "drawers",
+    "cabinet_depth": "basic",
+    "cabinet_wizard_done": "false",
+    "cabinet_double_enc_enabled": "false",
     "feature_joint_enabled": "true",
     "household_mode": "local",
     "feature_mail_enabled": "true",
@@ -1928,6 +1936,70 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
         conn.execute(
+            """CREATE TABLE IF NOT EXISTS file_cabinet_drawers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                parent_id INTEGER,
+                name TEXT NOT NULL,
+                icon TEXT DEFAULT '📁',
+                color_hex TEXT DEFAULT '#3b82f6',
+                description TEXT DEFAULT '',
+                is_locked_hint INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS file_cabinet_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                drawer_id INTEGER,
+                title TEXT NOT NULL,
+                doc_type TEXT NOT NULL DEFAULT 'scan',
+                filename TEXT DEFAULT '',
+                mime_type TEXT DEFAULT 'application/octet-stream',
+                size_bytes INTEGER NOT NULL DEFAULT 0,
+                is_double_encrypted INTEGER NOT NULL DEFAULT 0,
+                enc_iv TEXT DEFAULT '',
+                enc_salt TEXT DEFAULT '',
+                enc_iters INTEGER NOT NULL DEFAULT 0,
+                enc_alg TEXT DEFAULT '',
+                doc_date TEXT DEFAULT '',
+                expiry_date TEXT DEFAULT '',
+                issuer TEXT DEFAULT '',
+                reference_num TEXT DEFAULT '',
+                warranty_months INTEGER,
+                tax_year INTEGER,
+                tags TEXT DEFAULT '',
+                notes TEXT DEFAULT '',
+                is_starred INTEGER NOT NULL DEFAULT 0,
+                has_blob INTEGER NOT NULL DEFAULT 0,
+                blob_sha256 TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (drawer_id) REFERENCES file_cabinet_drawers(id) ON DELETE SET NULL
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS file_cabinet_blobs (
+                item_id INTEGER PRIMARY KEY,
+                data_base64 TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (item_id) REFERENCES file_cabinet_items(id) ON DELETE CASCADE
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS file_cabinet_security (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                double_enc_enabled INTEGER NOT NULL DEFAULT 0,
+                pass_salt TEXT DEFAULT '',
+                pass_iters INTEGER NOT NULL DEFAULT 310000,
+                verify_iv TEXT DEFAULT '',
+                verify_ct TEXT DEFAULT '',
+                hint TEXT DEFAULT '',
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
             """CREATE UNIQUE INDEX IF NOT EXISTS idx_tx_acct_ext
                ON transactions(account_id, external_id)
                WHERE external_id IS NOT NULL AND external_id != ''"""
@@ -2253,13 +2325,30 @@ def get_diagnostics(host: str = "127.0.0.1", port: int = 8742) -> dict[str, Any]
     }
 
 
-def export_full_backup() -> dict[str, Any]:
-    """Export the entire LifeLedger database as a portable cloud-ready JSON dict."""
+CABINET_META_TABLES = [
+    "file_cabinet_drawers",
+    "file_cabinet_items",
+    "file_cabinet_security",
+]
+CABINET_BLOB_TABLES = ["file_cabinet_blobs"]
+
+
+def export_full_backup(include_cabinet: bool = False, include_cabinet_blobs: bool = False) -> dict[str, Any]:
+    """Export the entire LifeLedger database as a portable cloud-ready JSON dict.
+    Virtual File Cabinet tables are strictly opt-in (sync disabled by default)."""
     with get_conn() as conn:
         tables: dict[str, list[dict[str, Any]]] = {}
-        for tbl in BACKUP_TABLES:
-            rows = conn.execute(f"SELECT * FROM {tbl}").fetchall()
-            tables[tbl] = [dict(r) for r in rows]
+        export_list = list(BACKUP_TABLES)
+        if include_cabinet:
+            export_list.extend(CABINET_META_TABLES)
+            if include_cabinet_blobs:
+                export_list.extend(CABINET_BLOB_TABLES)
+        for tbl in export_list:
+            try:
+                rows = conn.execute(f"SELECT * FROM {tbl}").fetchall()
+                tables[tbl] = [dict(r) for r in rows]
+            except Exception:
+                tables[tbl] = []
         return {
             "app": "LifeLedger",
             "schema_version": 28,
@@ -2269,19 +2358,25 @@ def export_full_backup() -> dict[str, Any]:
 
 
 def restore_full_backup(payload: dict[str, Any]) -> dict[str, Any]:
-    """Restore a portable LifeLedger JSON backup, replacing current data cleanly."""
+    """Restore a portable LifeLedger JSON backup, replacing current data cleanly.
+    Any file_cabinet_* tables omitted from the payload are preserved untouched locally."""
     if not isinstance(payload, dict) or "tables" not in payload or not isinstance(payload["tables"], dict):
         raise ValueError("Invalid backup file (missing 'tables' object).")
     tables = payload["tables"]
     counts: dict[str, int] = {}
 
+    restore_list = list(BACKUP_TABLES)
+    for opt_tbl in (*CABINET_META_TABLES, *CABINET_BLOB_TABLES):
+        if opt_tbl in tables and isinstance(tables.get(opt_tbl), list):
+            restore_list.append(opt_tbl)
+
     with get_conn() as conn:
         conn.execute("PRAGMA foreign_keys = OFF")
         try:
-            for tbl in reversed(BACKUP_TABLES):
+            for tbl in reversed(restore_list):
                 conn.execute(f"DELETE FROM {tbl}")
 
-            for tbl in BACKUP_TABLES:
+            for tbl in restore_list:
                 rows = tables.get(tbl, [])
                 if not isinstance(rows, list):
                     continue
