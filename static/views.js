@@ -9229,10 +9229,13 @@ window.PulseViews = (function () {
                 ? filteredDiscs
                     .map(
                       (d) => `<div class="card" style="padding:14px;background:var(--surface-2);border-left:4px solid ${esc(d.color_hex || "#3b82f6")}">
-                        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
-                          <div>
-                            <strong style="font-size:15px">${esc(d.name)}</strong>
-                            <div class="list-sub">${esc(d.brand)} • ${esc(d.plastic || "—")}${d.weight_g ? ` • ${d.weight_g}g` : ""}</div>
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+                          <div style="display:flex;align-items:flex-start;gap:10px;min-width:0">
+                            ${d.photo_data && String(d.photo_data).startsWith("data:image/") ? `<img src="${esc(d.photo_data)}" alt="${esc(d.name)}" style="width:52px;height:52px;object-fit:cover;border-radius:10px;border:1px solid var(--border);flex-shrink:0" />` : ""}
+                            <div style="min-width:0">
+                              <strong style="font-size:15px">${esc(d.name)}</strong>
+                              <div class="list-sub">${esc(d.brand)} • ${esc(d.plastic || "—")}${d.weight_g ? ` • ${d.weight_g}g` : ""}</div>
+                            </div>
                           </div>
                           <div style="white-space:nowrap">
                             <button class="link-btn" data-edit-disc="${d.id}">Edit</button>
@@ -10020,13 +10023,16 @@ window.PulseViews = (function () {
                     .map((sh) => {
                       const fillCol = sh.status === "retired" ? "var(--text-muted)" : sh.wear_pct >= 90 ? "var(--red)" : sh.wear_pct >= 70 ? "#f5b942" : esc(sh.color_hex || "#ff5000");
                       return `<div style="padding:16px;border:1px solid var(--border);border-radius:12px;${sh.status === "retired" ? "opacity:0.65" : ""}">
-                        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
-                          <div>
-                            <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px">
-                              <span style="width:11px;height:11px;border-radius:50%;background:${esc(sh.color_hex || "#ff5000")}"></span>
-                              ${esc(sh.name)}
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px">
+                          <div style="display:flex;align-items:flex-start;gap:10px;min-width:0">
+                            ${sh.photo_data && String(sh.photo_data).startsWith("data:image/") ? `<img src="${esc(sh.photo_data)}" alt="${esc(sh.name)}" style="width:54px;height:54px;object-fit:cover;border-radius:10px;border:1px solid var(--border);flex-shrink:0" />` : ""}
+                            <div style="min-width:0">
+                              <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px">
+                                <span style="width:11px;height:11px;border-radius:50%;background:${esc(sh.color_hex || "#ff5000")};flex-shrink:0"></span>
+                                ${esc(sh.name)}
+                              </div>
+                              <div class="muted" style="font-size:12px">${esc(sh.brand || "Running shoe")} • ${sh.status === "retired" ? "Retired" : "Active"}</div>
                             </div>
-                            <div class="muted" style="font-size:12px">${esc(sh.brand || "Running shoe")} • ${sh.status === "retired" ? "Retired" : "Active"}</div>
                           </div>
                           <span class="badge ${sh.status === "retired" ? "badge-neutral" : sh.wear_pct >= 90 ? "badge-red" : sh.wear_pct >= 70 ? "badge-amber" : "badge-green"}">${sh.wear_pct}%</span>
                         </div>

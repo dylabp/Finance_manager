@@ -3744,11 +3744,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                     stab_ov = (body.get("stability_override") or "").strip()
                     if stab_ov not in ("Overstable", "Stable / Neutral", "Understable"):
                         stab_ov = ""
+                    raw_photo = str(body.get("photo_data") or "").strip()
+                    if raw_photo and (not raw_photo.startswith("data:image/") or len(raw_photo) > 450_000):
+                        self._send_error("Photo must be a compressed image under ~330 KB.", 400)
+                        return
                     cur = conn.execute(
                         """INSERT INTO disc_golf_discs (
                             name, brand, plastic, category, weight_g, speed, glide, turn, fade,
-                            color_hex, color_name, stability_override, status, aces, price, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            color_hex, color_name, stability_override, status, aces, price, notes, photo_data, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             name,
                             (body.get("brand") or "").strip(),
@@ -3766,6 +3770,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             _to_int(body.get("aces"), 0) or 0,
                             _to_float(body.get("price")) if body.get("price") not in (None, "") else None,
                             (body.get("notes") or "").strip(),
+                            raw_photo,
                         ),
                     )
                     conn.commit()
@@ -4476,10 +4481,14 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if not name:
                         self._send_error("Shoe name is required")
                         return
+                    raw_photo = str(body.get("photo_data") or "").strip()
+                    if raw_photo and (not raw_photo.startswith("data:image/") or len(raw_photo) > 450_000):
+                        self._send_error("Photo must be a compressed image under ~330 KB.", 400)
+                        return
                     cur = conn.execute(
                         """INSERT INTO running_shoes (
-                            name, brand, color_hex, initial_miles, max_miles, status, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0)""",
+                            name, brand, color_hex, initial_miles, max_miles, status, notes, photo_data, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             name,
                             (body.get("brand") or "").strip(),
@@ -4488,6 +4497,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             max(1.0, _to_float(body.get("max_miles"), 400.0)),
                             body.get("status") or "active",
                             (body.get("notes") or "").strip(),
+                            raw_photo,
                         ),
                     )
                     conn.commit()
@@ -6261,21 +6271,43 @@ class PulseHandler(BaseHTTPRequestHandler):
                 m = re.fullmatch(r"/api/running/shoes/(\d+)", path)
                 if m:
                     sid = int(m.group(1))
-                    conn.execute(
-                        """UPDATE running_shoes SET
-                            name=?, brand=?, color_hex=?, initial_miles=?, max_miles=?, status=?, notes=?
-                        WHERE id=?""",
-                        (
-                            (body.get("name") or "").strip(),
-                            (body.get("brand") or "").strip(),
-                            body.get("color_hex") or "#ff5000",
-                            _to_float(body.get("initial_miles"), 0.0),
-                            max(1.0, _to_float(body.get("max_miles"), 400.0)),
-                            body.get("status") or "active",
-                            (body.get("notes") or "").strip(),
-                            sid,
-                        ),
-                    )
+                    if "photo_data" in body:
+                        raw_photo = str(body.get("photo_data") or "").strip()
+                        if raw_photo and (not raw_photo.startswith("data:image/") or len(raw_photo) > 450_000):
+                            self._send_error("Photo must be a compressed image under ~330 KB.", 400)
+                            return
+                        conn.execute(
+                            """UPDATE running_shoes SET
+                                name=?, brand=?, color_hex=?, initial_miles=?, max_miles=?, status=?, notes=?, photo_data=?
+                            WHERE id=?""",
+                            (
+                                (body.get("name") or "").strip(),
+                                (body.get("brand") or "").strip(),
+                                body.get("color_hex") or "#ff5000",
+                                _to_float(body.get("initial_miles"), 0.0),
+                                max(1.0, _to_float(body.get("max_miles"), 400.0)),
+                                body.get("status") or "active",
+                                (body.get("notes") or "").strip(),
+                                raw_photo,
+                                sid,
+                            ),
+                        )
+                    else:
+                        conn.execute(
+                            """UPDATE running_shoes SET
+                                name=?, brand=?, color_hex=?, initial_miles=?, max_miles=?, status=?, notes=?
+                            WHERE id=?""",
+                            (
+                                (body.get("name") or "").strip(),
+                                (body.get("brand") or "").strip(),
+                                body.get("color_hex") or "#ff5000",
+                                _to_float(body.get("initial_miles"), 0.0),
+                                max(1.0, _to_float(body.get("max_miles"), 400.0)),
+                                body.get("status") or "active",
+                                (body.get("notes") or "").strip(),
+                                sid,
+                            ),
+                        )
                     conn.commit()
                     self._send_json({"ok": True})
                     return
@@ -6853,31 +6885,63 @@ class PulseHandler(BaseHTTPRequestHandler):
                     stab_ov = (body.get("stability_override") or "").strip()
                     if stab_ov not in ("Overstable", "Stable / Neutral", "Understable"):
                         stab_ov = ""
-                    conn.execute(
-                        """UPDATE disc_golf_discs SET
-                            name=?, brand=?, plastic=?, category=?, weight_g=?, speed=?, glide=?, turn=?, fade=?,
-                            color_hex=?, color_name=?, stability_override=?, status=?, aces=?, price=?, notes=?
-                        WHERE id=?""",
-                        (
-                            (body.get("name") or "").strip(),
-                            (body.get("brand") or "").strip(),
-                            (body.get("plastic") or "").strip(),
-                            body.get("category") or "midrange",
-                            _to_int(body.get("weight_g")),
-                            _to_float(body.get("speed"), 5),
-                            _to_float(body.get("glide"), 4),
-                            _to_float(body.get("turn"), 0),
-                            _to_float(body.get("fade"), 1),
-                            body.get("color_hex") or "#3b82f6",
-                            (body.get("color_name") or "").strip(),
-                            stab_ov,
-                            body.get("status") or "in_bag",
-                            _to_int(body.get("aces"), 0) or 0,
-                            _to_float(body.get("price")) if body.get("price") not in (None, "") else None,
-                            (body.get("notes") or "").strip(),
-                            did,
-                        ),
-                    )
+                    if "photo_data" in body:
+                        raw_photo = str(body.get("photo_data") or "").strip()
+                        if raw_photo and (not raw_photo.startswith("data:image/") or len(raw_photo) > 450_000):
+                            self._send_error("Photo must be a compressed image under ~330 KB.", 400)
+                            return
+                        conn.execute(
+                            """UPDATE disc_golf_discs SET
+                                name=?, brand=?, plastic=?, category=?, weight_g=?, speed=?, glide=?, turn=?, fade=?,
+                                color_hex=?, color_name=?, stability_override=?, status=?, aces=?, price=?, notes=?, photo_data=?
+                            WHERE id=?""",
+                            (
+                                (body.get("name") or "").strip(),
+                                (body.get("brand") or "").strip(),
+                                (body.get("plastic") or "").strip(),
+                                body.get("category") or "midrange",
+                                _to_int(body.get("weight_g")),
+                                _to_float(body.get("speed"), 5),
+                                _to_float(body.get("glide"), 4),
+                                _to_float(body.get("turn"), 0),
+                                _to_float(body.get("fade"), 1),
+                                body.get("color_hex") or "#3b82f6",
+                                (body.get("color_name") or "").strip(),
+                                stab_ov,
+                                body.get("status") or "in_bag",
+                                _to_int(body.get("aces"), 0) or 0,
+                                _to_float(body.get("price")) if body.get("price") not in (None, "") else None,
+                                (body.get("notes") or "").strip(),
+                                raw_photo,
+                                did,
+                            ),
+                        )
+                    else:
+                        conn.execute(
+                            """UPDATE disc_golf_discs SET
+                                name=?, brand=?, plastic=?, category=?, weight_g=?, speed=?, glide=?, turn=?, fade=?,
+                                color_hex=?, color_name=?, stability_override=?, status=?, aces=?, price=?, notes=?
+                            WHERE id=?""",
+                            (
+                                (body.get("name") or "").strip(),
+                                (body.get("brand") or "").strip(),
+                                (body.get("plastic") or "").strip(),
+                                body.get("category") or "midrange",
+                                _to_int(body.get("weight_g")),
+                                _to_float(body.get("speed"), 5),
+                                _to_float(body.get("glide"), 4),
+                                _to_float(body.get("turn"), 0),
+                                _to_float(body.get("fade"), 1),
+                                body.get("color_hex") or "#3b82f6",
+                                (body.get("color_name") or "").strip(),
+                                stab_ov,
+                                body.get("status") or "in_bag",
+                                _to_int(body.get("aces"), 0) or 0,
+                                _to_float(body.get("price")) if body.get("price") not in (None, "") else None,
+                                (body.get("notes") or "").strip(),
+                                did,
+                            ),
+                        )
                     conn.commit()
                     self._send_json({"ok": True})
                     return

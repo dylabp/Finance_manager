@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.3.3"
+APP_VERSION = "7.4.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -874,6 +874,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 aces INTEGER NOT NULL DEFAULT 0,
                 price REAL,
                 notes TEXT DEFAULT '',
+                photo_data TEXT DEFAULT '',
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
             );
@@ -1070,6 +1071,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 max_miles REAL NOT NULL DEFAULT 400,
                 status TEXT NOT NULL DEFAULT 'active',
                 notes TEXT DEFAULT '',
+                photo_data TEXT DEFAULT '',
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
             );
@@ -1232,6 +1234,11 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         disc_cols = [r["name"] for r in conn.execute("PRAGMA table_info(disc_golf_discs)").fetchall()]
         if "stability_override" not in disc_cols:
             conn.execute("ALTER TABLE disc_golf_discs ADD COLUMN stability_override TEXT DEFAULT ''")
+        if "photo_data" not in disc_cols:
+            conn.execute("ALTER TABLE disc_golf_discs ADD COLUMN photo_data TEXT DEFAULT ''")
+        shoe_cols = [r["name"] for r in conn.execute("PRAGMA table_info(running_shoes)").fetchall()]
+        if "photo_data" not in shoe_cols:
+            conn.execute("ALTER TABLE running_shoes ADD COLUMN photo_data TEXT DEFAULT ''")
         ci_cols = [r["name"] for r in conn.execute("PRAGMA table_info(daily_checkins)").fetchall()]
         if "actual_shift_start" not in ci_cols:
             conn.execute("ALTER TABLE daily_checkins ADD COLUMN actual_shift_start TEXT DEFAULT ''")

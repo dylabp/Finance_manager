@@ -1284,6 +1284,7 @@
       ldOv.classList.toggle("hidden", !ldActive || (!ldEnabled && !ldActive));
     }
     if (typeof updateSidebarMailBadge === "function") updateSidebarMailBadge();
+    if (typeof updateSyncQuotaBanner === "function") updateSyncQuotaBanner();
   }
 
   async function loadMeta() {
@@ -5279,8 +5280,93 @@
     renderView();
   }
 
+  async function _compressGearPhoto(file, maxDim = 420, quality = 0.72) {
+    return new Promise((resolve, reject) => {
+      if (!file || !String(file.type || "").startsWith("image/")) {
+        return reject(new Error("Please pick an image file."));
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Could not read image file."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Could not decode image file."));
+        img.onload = () => {
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) { h = Math.max(1, Math.round((h * maxDim) / w)); w = maxDim; }
+            else { w = Math.max(1, Math.round((w * maxDim) / h)); h = maxDim; }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          const out = canvas.toDataURL("image/jpeg", quality);
+          resolve(out);
+        };
+        img.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function _bindGearPhotoField(prefix, existingPhoto, onChange) {
+    const inp = document.getElementById(`${prefix}-photo-file`);
+    const prev = document.getElementById(`${prefix}-photo-preview`);
+    const meta = document.getElementById(`${prefix}-photo-meta`);
+    const rmBtn = document.getElementById(`${prefix}-photo-rm`);
+    const render = (val) => {
+      const ok = Boolean(val && String(val).startsWith("data:image/"));
+      if (prev) { prev.src = ok ? val : ""; prev.classList.toggle("hidden", !ok); }
+      if (rmBtn) rmBtn.classList.toggle("hidden", !ok);
+      if (meta) {
+        const kb = ok ? Math.max(1, Math.round((val.length * 0.75) / 1024)) : 0;
+        meta.textContent = ok ? `Compressed photo ready (~${kb} KB — encrypted when synced).` : "Optional compressed thumbnail (~15–45 KB).";
+      }
+    };
+    render(existingPhoto || "");
+    if (rmBtn) rmBtn.onclick = () => { onChange(""); render(""); if (inp) inp.value = ""; };
+    if (inp) inp.onchange = async () => {
+      const file = inp.files && inp.files[0];
+      if (!file) return;
+      try {
+        const dataUrl = await _compressGearPhoto(file);
+        if (dataUrl.length > 440000) throw new Error("Image is still too large after compression. Try a smaller photo.");
+        onChange(dataUrl);
+        render(dataUrl);
+        const me = state.sync && state.sync.me;
+        if (me && me.quota_bytes > 0) {
+          const pct = (Number(me.storage_bytes || 0) / Number(me.quota_bytes)) * 100;
+          if (pct >= 100) toast("Warning: Over sync quota — this photo stays saved locally, but cloud sync will be denied until space is freed.", true);
+          else if (pct >= 80) toast(`Heads up: Sync storage is at ${pct.toFixed(0)}%. Photos use more server space.`);
+        }
+      } catch (err) {
+        toast(err.message || "Could not process image.", true);
+      }
+    };
+  }
+
+  function _gearPhotoFieldHtml(prefix) {
+    return `<div class="form-field full">
+      <label>Photo <span class="muted" style="font-weight:400">(optional)</span></label>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <img id="${prefix}-photo-preview" class="hidden" alt="Preview" style="width:58px;height:58px;object-fit:cover;border-radius:10px;border:1px solid var(--border)" />
+        <div style="display:flex;flex-direction:column;gap:5px;flex:1;min-width:180px">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <input type="file" id="${prefix}-photo-file" accept="image/*" style="max-width:240px;font-size:12px" />
+            <button type="button" class="btn btn-ghost btn-sm hidden" id="${prefix}-photo-rm">Remove</button>
+          </div>
+          <div id="${prefix}-photo-meta" class="muted" style="font-size:11px">Optional compressed thumbnail (~15–45 KB).</div>
+          <div style="font-size:11px;color:var(--amber,#f5b942)">⚠ Syncing photos increases your encrypted snapshot size and uses more server storage space.</div>
+        </div>
+      </div>
+    </div>`;
+  }
+
   function openShoeModal(existing = null) {
-    const s = existing || { color_hex: "#ff5000", initial_miles: 0, max_miles: 400, status: "active" };
+    const s = existing || { color_hex: "#ff5000", initial_miles: 0, max_miles: 400, status: "active", photo_data: "" };
+    let photoVal = String(s.photo_data || "");
     const html = `<form id="shoe-form" class="form-grid">
       <div class="form-field"><label>Shoe Name / Model</label><input name="name" value="${V.esc(s.name || "")}" placeholder="e.g. Hoka Clifton 9" required /></div>
       <div class="form-field"><label>Brand</label><input name="brand" value="${V.esc(s.brand || "")}" placeholder="Hoka, Saucony, Nike..." /></div>
@@ -5293,6 +5379,7 @@
           <option value="retired" ${s.status === "retired" ? "selected" : ""}>Retired</option>
         </select>
       </div>
+      ${_gearPhotoFieldHtml("shoe")}
       <div class="form-field full"><label>Notes</label><input name="notes" value="${V.esc(s.notes || "")}" placeholder="Daily trainer, speedwork, race day..." /></div>
       <div class="modal-actions full">
         <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
@@ -5300,14 +5387,16 @@
       </div>
     </form>`;
     openModal(existing ? "Edit Shoe" : "Add Running Shoe", html);
+    _bindGearPhotoField("shoe", photoVal, (v) => { photoVal = v; });
     document.getElementById("shoe-form").onsubmit = async (e) => {
       e.preventDefault();
       try {
+        const body = { ...formToObj(e.target), photo_data: photoVal };
         if (existing) {
-          await api(`/api/running/shoes/${existing.id}`, { method: "PUT", body: JSON.stringify(formToObj(e.target)) });
+          await api(`/api/running/shoes/${existing.id}`, { method: "PUT", body: JSON.stringify(body) });
           toast("Shoe updated!");
         } else {
-          await api("/api/running/shoes", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+          await api("/api/running/shoes", { method: "POST", body: JSON.stringify(body) });
           toast("Shoe added!");
         }
         closeModal();
@@ -5319,7 +5408,8 @@
   }
 
   function openDiscModal(existing = null) {
-    const d = existing || { category: "midrange", status: "in_bag", speed: 5, glide: 4, turn: -1, fade: 1, weight_g: 175, color_hex: "#3b82f6", aces: 0 };
+    const d = existing || { category: "midrange", status: "in_bag", speed: 5, glide: 4, turn: -1, fade: 1, weight_g: 175, color_hex: "#3b82f6", aces: 0, photo_data: "" };
+    let photoVal = String(d.photo_data || "");
     const html = `<form id="disc-form" class="form-grid">
       <div class="form-field"><label>Disc Name / Mold</label><input name="name" value="${V.esc(d.name || "")}" placeholder="e.g. Buzzz, Destroyer, Zone" required /></div>
       <div class="form-field"><label>Brand</label><input name="brand" value="${V.esc(d.brand || "")}" placeholder="Innova, Discraft, MVP..." /></div>
@@ -5359,6 +5449,7 @@
           <input type="number" step="0.01" name="price" value="${V.esc(d.price ?? "")}" placeholder="$18.99" style="width:55%" />
         </div>
       </div>
+      ${_gearPhotoFieldHtml("disc")}
       <div class="form-field full"><label>Notes</label><input name="notes" value="${V.esc(d.notes || "")}" placeholder="Beat-in flippy, ace hole, ink info..." /></div>
       <div class="modal-actions full">
         <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
@@ -5366,11 +5457,13 @@
       </div>
     </form>`;
     openModal(existing ? `Edit ${d.name}` : "Add Disc to My Bag", html);
+    _bindGearPhotoField("disc", photoVal, (v) => { photoVal = v; });
     document.getElementById("disc-form").onsubmit = async (e) => {
       e.preventDefault();
       try {
-        if (existing) await api(`/api/disc-golf/discs/${existing.id}`, { method: "PUT", body: JSON.stringify(formToObj(e.target)) });
-        else await api("/api/disc-golf/discs", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        const body = { ...formToObj(e.target), photo_data: photoVal };
+        if (existing) await api(`/api/disc-golf/discs/${existing.id}`, { method: "PUT", body: JSON.stringify(body) });
+        else await api("/api/disc-golf/discs", { method: "POST", body: JSON.stringify(body) });
         closeModal();
         toast(existing ? "Disc updated!" : "Disc added to bag!");
         state.dgTab = "bag";
@@ -15607,6 +15700,64 @@
     return api("/api/sync/relay", { method: "POST", body: JSON.stringify(payload) });
   }
 
+  function _fmtQuotaBytes(n) {
+    const b = Math.max(0, Number(n || 0));
+    if (b >= 1024 * 1024 * 1024) return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+    if (b >= 1024) return `${Math.round(b / 1024)} KB`;
+    return `${b} B`;
+  }
+
+  function updateSyncQuotaBanner() {
+    const el = document.getElementById("sync-quota-banner");
+    if (!el) return;
+    const me = state.sync && state.sync.me;
+    const denied = state.sync && state.sync.quotaErrorDetails;
+    const used = Number((denied && denied.storage_bytes != null) ? denied.storage_bytes : ((me && me.storage_bytes) || 0));
+    const quota = Number((denied && denied.quota_bytes != null) ? denied.quota_bytes : ((me && me.quota_bytes) || 0));
+    const pct = quota > 0 ? (used / quota) * 100 : 0;
+    const isOver = Boolean(denied || (state.sync && state.sync.quotaExceeded) || (quota > 0 && pct >= 100));
+    const isWarn = !isOver && quota > 0 && pct >= 80;
+    if (!isOver && !isWarn) {
+      el.classList.add("hidden");
+      el.innerHTML = "";
+      return;
+    }
+    el.classList.remove("hidden");
+    if (isOver) {
+      el.style.background = "rgba(239,68,68,0.16)";
+      el.style.borderColor = "rgba(239,68,68,0.55)";
+      el.style.color = "var(--text)";
+      const extra = denied && denied.attempted_bytes
+        ? ` Last push (${_fmtQuotaBytes(denied.attempted_bytes)}) exceeded your limit by <strong>${_fmtQuotaBytes(denied.over_by_bytes || 0)}</strong>.`
+        : "";
+      el.innerHTML = `
+        <div style="flex:1;min-width:220px">
+          <strong style="color:#ff6b6b">⛔ OVER SYNC STORAGE LIMIT (${_fmtQuotaBytes(used)} / ${_fmtQuotaBytes(quota)} • ${pct.toFixed(1)}%)</strong><br/>
+          <span>Cloud pushes are being safely denied — <strong>your local device data and existing server backups were NOT erased.</strong>${extra} Remove large photos/attachments or ask your server admin to raise your quota.</span>
+        </div>
+        <button type="button" class="btn btn-sm" style="background:rgba(239,68,68,0.22);border-color:rgba(239,68,68,0.5)" id="btn-quota-open-storage">Manage Storage</button>`;
+    } else {
+      el.style.background = "rgba(245,185,66,0.14)";
+      el.style.borderColor = "rgba(245,185,66,0.48)";
+      el.style.color = "var(--text)";
+      el.innerHTML = `
+        <div style="flex:1;min-width:220px">
+          <strong style="color:#f5b942">⚠ Approaching Sync Storage Limit (${_fmtQuotaBytes(used)} / ${_fmtQuotaBytes(quota)} • ${pct.toFixed(1)}%)</strong><br/>
+          <span>You are getting close to your server sync cap. Photos on discs/shoes and extra cloud backups use more space.</span>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-quota-open-storage">View Storage</button>`;
+    }
+    const btn = document.getElementById("btn-quota-open-storage");
+    if (btn) btn.onclick = () => {
+      state.view = "settings";
+      state.settingsTab = "storage";
+      updateChrome();
+      renderCurrentView();
+      loadStorageState({ includeSync: true, rerender: true }).catch(() => {});
+    };
+  }
+
   function updateSidebarSyncBtn() {
     const dot = document.getElementById("sidebar-sync-dot");
     const lbl = document.getElementById("sidebar-sync-label");
@@ -15654,6 +15805,12 @@
           state.sync.lastError = "Your device session was revoked or expired. Please sign in again.";
         } else if (meRes.ok) {
           state.sync.me = meRes.data;
+          if (meRes.data && meRes.data.quota_bytes > 0) {
+            const _u = Number(meRes.data.storage_bytes || 0);
+            const _q = Number(meRes.data.quota_bytes || 1);
+            if (_u < _q && !state.sync.quotaErrorDetails) state.sync.quotaExceeded = false;
+          }
+          updateSyncQuotaBanner();
           state.sync.config.user_role = meRes.data.role || state.sync.config.user_role;
           state.sync.config.user_status = meRes.data.status || state.sync.config.user_status;
           if (meRes.data.role_name !== undefined) state.sync.config.role_name = meRes.data.role_name;
@@ -16370,7 +16527,28 @@
         if (!silent) openSyncConflictModal(Number((res.data && res.data.latest_rev) || 0));
         return;
       }
+      if (res.status === 413) {
+        const d = (res.data && typeof res.data === "object") ? res.data : {};
+        state.sync.quotaExceeded = true;
+        state.sync.quotaErrorDetails = d;
+        if (state.sync.me) {
+          if (d.storage_bytes != null) state.sync.me.storage_bytes = Number(d.storage_bytes);
+          if (d.quota_bytes != null) state.sync.me.quota_bytes = Number(d.quota_bytes);
+        }
+        state.sync.lastError = (d.error) || "Sync storage quota exceeded — push denied. Your local device data and existing server data were NOT erased.";
+        updateSyncQuotaBanner();
+        updateSidebarSyncBtn();
+        toast("⛔ Sync denied (over server quota). Nothing was erased from your device or server.", true);
+        return;
+      }
       if (!res.ok) throw new Error((res.data && res.data.error) || `Sync push failed (HTTP ${res.status})`);
+      state.sync.quotaExceeded = false;
+      state.sync.quotaErrorDetails = null;
+      if (state.sync.me && res.data) {
+        if (res.data.storage_bytes != null) state.sync.me.storage_bytes = Number(res.data.storage_bytes);
+        if (res.data.quota_bytes != null) state.sync.me.quota_bytes = Number(res.data.quota_bytes);
+      }
+      updateSyncQuotaBanner();
       const newRev = Number(res.data.rev || baseRev + 1);
       const ts = res.data.created_at || new Date().toISOString().slice(0, 19);
       state.sync.config = await api("/api/sync/config", {
@@ -21104,6 +21282,12 @@
           const meRes = await syncRelay("GET", "/sync/v1/me");
           if (meRes && meRes.ok && meRes.data) {
             state.sync.me = meRes.data;
+          if (meRes.data && meRes.data.quota_bytes > 0) {
+            const _u = Number(meRes.data.storage_bytes || 0);
+            const _q = Number(meRes.data.quota_bytes || 1);
+            if (_u < _q && !state.sync.quotaErrorDetails) state.sync.quotaExceeded = false;
+          }
+          updateSyncQuotaBanner();
             state.sync.config.user_role = meRes.data.role || state.sync.config.user_role;
             state.sync.config.user_status = meRes.data.status || state.sync.config.user_status;
             if (meRes.data.role_name !== undefined) state.sync.config.role_name = meRes.data.role_name;
@@ -21146,6 +21330,12 @@
           const meRes = await syncRelay("GET", "/sync/v1/me");
           if (meRes && meRes.ok && meRes.data) {
             state.sync.me = meRes.data;
+          if (meRes.data && meRes.data.quota_bytes > 0) {
+            const _u = Number(meRes.data.storage_bytes || 0);
+            const _q = Number(meRes.data.quota_bytes || 1);
+            if (_u < _q && !state.sync.quotaErrorDetails) state.sync.quotaExceeded = false;
+          }
+          updateSyncQuotaBanner();
             state.sync.config.user_role = meRes.data.role || state.sync.config.user_role;
             state.sync.config.user_status = meRes.data.status || state.sync.config.user_status;
             if (meRes.data.role_name !== undefined) state.sync.config.role_name = meRes.data.role_name;
