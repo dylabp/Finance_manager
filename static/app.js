@@ -177,6 +177,7 @@
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     cycle_tracker: ["Cycle & Period Tracker", () => "Private local-first period, symptom, intimacy, IUD & contraception tracker linked to meds & reminders"],
+    wrapped: ["Year in Review — Wrapped", () => "Your personal Spotify Wrapped / Apple Music Replay style summary of the year"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
     changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v3.8.0"],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
@@ -1096,6 +1097,13 @@
     if (!cyOn && state.view === "cycle_tracker") {
       state.view = "complete_overview";
     }
+    const wrNavBtn = document.getElementById("nav-wrapped-btn");
+    const wrNavLbl = document.getElementById("nav-wrapped-label");
+    const showWr = Boolean(window.LifeLedgerWrapped && window.LifeLedgerWrapped.shouldShowTab(stAll));
+    if (wrNavBtn) {
+      wrNavBtn.classList.toggle("hidden", !showWr);
+      if (wrNavLbl && window.LifeLedgerWrapped) wrNavLbl.textContent = `${window.LifeLedgerWrapped.getActiveYear()} Wrapped`;
+    }
     // Hide/show section-gated nav buttons & footer calendar button
     document.querySelectorAll("[data-section-key]").forEach((el) => {
       el.classList.toggle("hidden", disabled.has(el.dataset.sectionKey));
@@ -1497,6 +1505,56 @@
           };
           window.ServerAdminPanel.bind({ state, syncRelay, toast, repaint: repaintSa });
         }
+      } else if (state.view === "wrapped") {
+        if (!state.wrappedUi) state.wrappedUi = { idx: 0, grid: false, playing: false, year: window.LifeLedgerWrapped ? window.LifeLedgerWrapped.getActiveYear() : new Date().getFullYear() };
+        const paintWr = async (reloadData = false) => {
+          if (reloadData || !state.lastData.wrapped || Number(state.lastData.wrapped.year) !== Number(state.wrappedUi.year)) {
+            state.lastData.wrapped = await api(`/api/wrapped?year=${encodeURIComponent(state.wrappedUi.year)}`);
+          }
+          const c = document.getElementById("content");
+          if (!c || !window.LifeLedgerWrapped) return;
+          c.innerHTML = window.LifeLedgerWrapped.render(state.lastData.wrapped, state.wrappedUi);
+          const stopPlay = () => { if (window.__llWrTimer) { clearInterval(window.__llWrTimer); window.__llWrTimer = null; } state.wrappedUi.playing = false; };
+          const sel = document.getElementById("wr-year-sel");
+          if (sel) sel.onchange = () => { stopPlay(); state.wrappedUi.year = Number(sel.value); state.wrappedUi.idx = 0; paintWr(true); };
+          const prev = document.getElementById("btn-wr-prev");
+          if (prev) prev.onclick = () => { stopPlay(); state.wrappedUi.idx = Math.max(0, state.wrappedUi.idx - 1); paintWr(false); };
+          const next = document.getElementById("btn-wr-next");
+          if (next) next.onclick = () => { stopPlay(); state.wrappedUi.idx++; paintWr(false); };
+          const gr = document.getElementById("btn-wr-grid");
+          if (gr) gr.onclick = () => { stopPlay(); state.wrappedUi.grid = !state.wrappedUi.grid; paintWr(false); };
+          const pl = document.getElementById("btn-wr-play");
+          if (pl) pl.onclick = () => {
+            if (state.wrappedUi.playing) { stopPlay(); paintWr(false); return; }
+            state.wrappedUi.playing = true;
+            const maxIdx = window.LifeLedgerWrapped.buildSlides(state.lastData.wrapped).length - 1;
+            window.__llWrTimer = setInterval(() => {
+              if (state.view !== "wrapped") { stopPlay(); return; }
+              if (state.wrappedUi.idx < maxIdx) { state.wrappedUi.idx++; paintWr(false); }
+              else { stopPlay(); paintWr(false); }
+            }, 4500);
+            paintWr(false);
+          };
+          const cp = document.getElementById("btn-wr-copy");
+          if (cp) cp.onclick = async () => {
+            try { await navigator.clipboard.writeText(window.LifeLedgerWrapped.formatShareText(state.lastData.wrapped)); toast("Copied Wrapped summary! ✨"); } catch { toast("Could not copy", true); }
+          };
+          const dm = document.getElementById("btn-wr-dismiss");
+          if (dm) dm.onclick = async () => {
+            stopPlay();
+            const yrStr = String(state.lastData.wrapped.year);
+            state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ wrapped_dismissed_year: yrStr, dev_wrapped_force_enabled: "false" }) });
+            if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+            state.view = "complete_overview";
+            updateChrome();
+            renderCurrentView();
+            toast(`Hid ${yrStr} Wrapped tab (re-enable anytime in Settings → Developer Mode).`);
+          };
+          document.querySelectorAll("[data-wr-jump]").forEach((el) => {
+            el.onclick = () => { state.wrappedUi.idx = Number(el.dataset.wrJump); state.wrappedUi.grid = false; paintWr(false); };
+          });
+        };
+        if (window.LifeLedgerWrapped) await paintWr(true);
       } else if (state.view === "cycle_tracker") {
         const [cyData, medData] = await Promise.all([
           api("/api/cycle"),
@@ -10233,6 +10291,27 @@
     }
     const devCreditOpen = document.getElementById("btn-dev-credit-open");
     if (devCreditOpen) devCreditOpen.onclick = openCreditSyncHelperModal;
+    const wrForceBtn = document.getElementById("btn-dev-wrapped-force");
+    if (wrForceBtn) {
+      wrForceBtn.onclick = async () => {
+        const nv = wrForceBtn.dataset.nextVal || "false";
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ dev_wrapped_force_enabled: nv }) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        updateChrome();
+        rerenderSettingsCached();
+        toast(nv === "true" ? "✨ Year Wrapped tab forced ON in sidebar!" : "Year Wrapped returned to seasonal schedule (Dec 1 – Jan 15).");
+      };
+    }
+    const wrRestBtn = document.getElementById("btn-dev-wrapped-restore");
+    if (wrRestBtn) {
+      wrRestBtn.onclick = async () => {
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ wrapped_dismissed_year: "" }) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        updateChrome();
+        rerenderSettingsCached();
+        toast("Restored Year Wrapped tab ✓");
+      };
+    }
     const cyChk = document.getElementById("chk-feature-cycle-enabled");
     if (cyChk) {
       cyChk.onchange = async () => {

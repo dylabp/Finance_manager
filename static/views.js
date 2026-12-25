@@ -6567,6 +6567,15 @@ window.PulseViews = (function () {
               </div>
             </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">✨ Year in Review ("LifeLedger Wrapped")</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:8px">Appears automatically near end of year (<strong>Dec 1 – Jan 15</strong>) and can be dismissed anytime with <strong>✕ Hide for Year</strong>. Toggle below to preview or trigger it any day of the year.</div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <button type="button" class="btn ${settings.dev_wrapped_force_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-wrapped-force" data-next-val="${settings.dev_wrapped_force_enabled === "true" ? "false" : "true"}">${settings.dev_wrapped_force_enabled === "true" ? "✨ Force Show Wrapped: ON" : "✨ Force Show Wrapped: OFF"}</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-goto-view="wrapped">✨ Open Wrapped Now →</button>
+                ${settings.wrapped_dismissed_year ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-dev-wrapped-restore">↺ Restore (${esc(settings.wrapped_dismissed_year)})</button>` : ""}
+              </div>
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
               <label class="checkbox-row" style="font-size:12.5px;font-weight:700"><input type="checkbox" id="chk-feature-cycle-enabled" ${settings.feature_cycle_tracker_enabled === "true" ? "checked" : ""} /> 🌸 Enable Cycle &amp; Period Tracker (off by default)</label>
               <div class="muted" style="font-size:11.5px;margin-top:4px">Private local-first period, fertility, symptom, intimacy, IUD &amp; contraception tracker that ties directly into <strong>Reminders</strong>, <strong>Calendar</strong>, and <strong>Medications</strong> (with optional discreet Lock Screen reminder titles). Zero data ever leaves your device / E2EE vault.</div>
               ${settings.feature_cycle_tracker_enabled === "true" ? `<div style="margin-top:8px"><button type="button" class="btn btn-primary btn-sm" data-goto-view="cycle_tracker">🌸 Open Cycle Tracker →</button></div>` : ""}

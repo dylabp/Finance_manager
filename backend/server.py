@@ -694,6 +694,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_medications(conn, target_date_str=qs.get("date") or None))
                     return
 
+                if path == "/api/wrapped":
+                    from .wrapped_engine import compute_year_wrapped
+                    yr_raw = str(qs.get("year") or "").strip()
+                    yr_val = int(yr_raw) if yr_raw.isdigit() else None
+                    self._send_json(compute_year_wrapped(conn, year=yr_val))
+                    return
+
                 if path == "/api/cycle":
                     from .cycle_engine import compute_cycle_summary
                     self._send_json(compute_cycle_summary(conn))
