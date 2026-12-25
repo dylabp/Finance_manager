@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.12",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Patch v7.10.12 — Optional 5th Flight Number (Stability) in Disc Golf My Bag",
+        "highlights": [
+            "Added checkmark toggle (**Has 5th number (Stability)** / **5th # (Stability)**) in Add/Edit Disc modals on both Desktop & Mobile to support Discraft-style 5-number ratings.",
+            "Grid dynamically expands from 4 → 5 compact columns when checked, persists nullable `disc_golf_discs.stability_num` (safe additive migration), and displays the 5th number on bag cards only when present.",
+        ],
+    },
+    {
         "version": "7.10.11",
         "date": "2026-12-25",
         "channel": "release",

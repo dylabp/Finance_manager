@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.10.11"
+APP_VERSION = "7.10.12"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1001,6 +1001,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 glide REAL NOT NULL DEFAULT 5,
                 turn REAL NOT NULL DEFAULT 0,
                 fade REAL NOT NULL DEFAULT 1,
+                stability_num REAL,
                 color_hex TEXT DEFAULT '#3b82f6',
                 color_name TEXT DEFAULT '',
                 category_override TEXT DEFAULT '',
@@ -1375,6 +1376,8 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             conn.execute("ALTER TABLE disc_golf_discs ADD COLUMN category_override TEXT DEFAULT ''")
         if "stability_override" not in disc_cols:
             conn.execute("ALTER TABLE disc_golf_discs ADD COLUMN stability_override TEXT DEFAULT ''")
+        if "stability_num" not in disc_cols:
+            conn.execute("ALTER TABLE disc_golf_discs ADD COLUMN stability_num REAL")
         if "photo_data" not in disc_cols:
             conn.execute("ALTER TABLE disc_golf_discs ADD COLUMN photo_data TEXT DEFAULT ''")
         # Backfill existing discs from flight numbers unless a manual category_override is set

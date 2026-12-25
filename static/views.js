@@ -7577,8 +7577,8 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.11",
-                  serverVersion: "5.7.19",
+                  appVersion: diag.app_version || "7.10.12",
+                  serverVersion: "5.7.20",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
                   search: (state && state.aboutSearch) || "",
@@ -9929,7 +9929,7 @@ window.PulseViews = (function () {
                         <div style="display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">
                           ${d.is_gear
                             ? `<span class="badge badge-blue">${d.category === "mini_marker" ? "📍 Mini Marker" : "🎒 " + esc((d.category || "Gear").replace(/_/g, " "))}</span>${d.price ? `<span class="badge badge-neutral">$${Number(d.price).toFixed(2)}</span>` : ""}`
-                            : `<span class="flight-pill">${d.speed} | ${d.glide} | ${d.turn} | ${d.fade}</span>
+                            : `<span class="flight-pill">${d.speed} | ${d.glide} | ${d.turn} | ${d.fade}${d.stability_num != null && d.stability_num !== "" ? ` | ${d.stability_num}` : ""}</span>
                                <span class="badge ${d.stability.startsWith("Over") ? "badge-red" : d.stability.startsWith("Under") ? "badge-blue" : "badge-green"}" ${d.stability_is_override ? `title="Manual override (flight numbers suggest ${esc(d.auto_stability || "")})"` : ""}>${esc(d.stability)}${d.stability_is_override ? " *" : ""}</span>
                                ${d.stability_is_override ? `<span class="badge badge-amber" style="font-size:9.5px">Override</span>` : ""}
                                ${d.aces > 0 ? `<span class="badge badge-amber">★ ${d.aces} Ace${d.aces === 1 ? "" : "s"}</span>` : ""}`}

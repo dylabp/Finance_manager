@@ -5778,12 +5778,17 @@
           ${["in_bag", "backup", "lost", "sold", "retired"].map((st) => `<option value="${st}" ${d.status === st ? "selected" : ""}>${st.replace(/_/g, " ")}</option>`).join("")}
         </select>
       </div>
-      <div class="form-field full" id="disc-flight-wrap"><label>Flight Numbers (Speed | Glide | Turn | Fade)</label>
-        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
+      <div class="form-field full" id="disc-flight-wrap">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+          <label style="margin:0">Flight Numbers (Speed | Glide | Turn | Fade<span id="disc-5th-lbl" class="${d.stability_num != null && d.stability_num !== "" ? "" : "hidden"}"> | Stability</span>)</label>
+          <label class="checkbox-row" style="font-size:11.5px;margin:0"><input type="checkbox" id="disc-has-5th" ${d.stability_num != null && d.stability_num !== "" ? "checked" : ""} /> Has 5th number (Stability)</label>
+        </div>
+        <div id="disc-flight-grid" style="display:grid;grid-template-columns:repeat(${d.stability_num != null && d.stability_num !== "" ? 5 : 4},minmax(0,1fr));gap:8px">
           <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Speed</div><input type="number" step="0.5" name="speed" value="${d.speed}" placeholder="Speed" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
           <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Glide</div><input type="number" step="0.5" name="glide" value="${d.glide}" placeholder="Glide" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
           <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Turn</div><input type="number" step="0.5" name="turn" value="${d.turn}" placeholder="Turn" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
           <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Fade</div><input type="number" step="0.5" name="fade" value="${d.fade}" placeholder="Fade" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
+          <div id="disc-5th-wrap" class="${d.stability_num != null && d.stability_num !== "" ? "" : "hidden"}" style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Stab</div><input type="number" step="0.1" name="stability_num" value="${V.esc(d.stability_num ?? "")}" placeholder="e.g. 0.5" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
         </div>
       </div>
       <div class="form-field full" id="disc-stab-wrap">
@@ -5827,13 +5832,26 @@
     const catSelEl = document.getElementById("disc-cat-ov-sel");
     if (catSelEl) catSelEl.addEventListener("change", updateAutoCatOpt);
     updateAutoCatOpt();
+    const has5thChk = document.getElementById("disc-has-5th");
+    const sync5th = () => {
+      const on = Boolean(has5thChk && has5thChk.checked);
+      const grid = document.getElementById("disc-flight-grid");
+      const wrap5 = document.getElementById("disc-5th-wrap");
+      const lbl5 = document.getElementById("disc-5th-lbl");
+      if (grid) grid.style.gridTemplateColumns = `repeat(${on ? 5 : 4},minmax(0,1fr))`;
+      if (wrap5) wrap5.classList.toggle("hidden", !on);
+      if (lbl5) lbl5.classList.toggle("hidden", !on);
+    };
+    if (has5thChk) has5thChk.addEventListener("change", sync5th);
+    sync5th();
     ["speed", "glide", "turn", "fade"].forEach((k) => discFormEl && discFormEl[k] && discFormEl[k].addEventListener("input", updateAutoCatOpt));
     discFormEl.onsubmit = async (e) => {
       e.preventDefault();
       try {
         const raw = formToObj(e.target);
         const catOv = (raw.category_override || "").trim();
-        const body = { ...raw, category_override: catOv, category: catOv || autoDiscCategory(raw.speed, raw.glide, raw.turn, raw.fade), photo_data: photoVal };
+        const stabNum = has5thChk && has5thChk.checked && raw.stability_num !== "" ? Number(raw.stability_num) : null;
+        const body = { ...raw, stability_num: stabNum, category_override: catOv, category: catOv || autoDiscCategory(raw.speed, raw.glide, raw.turn, raw.fade), photo_data: photoVal };
         if (existing) await api(`/api/disc-golf/discs/${existing.id}`, { method: "PUT", body: JSON.stringify(body) });
         else await api("/api/disc-golf/discs", { method: "POST", body: JSON.stringify(body) });
         closeModal();
@@ -18642,7 +18660,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.11";
+      s.src = "/ai_assistant.js?v=7.10.12";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

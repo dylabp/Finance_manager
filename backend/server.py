@@ -4393,6 +4393,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                     gl_v = _to_float(body.get("glide"), 4)
                     tn_v = _to_float(body.get("turn"), 0)
                     fd_v = _to_float(body.get("fade"), 1)
+                    sn_raw = body.get("stability_num")
+                    sn_v = _to_float(sn_raw) if sn_raw not in (None, "") else None
                     cat_ov = normalize_disc_category(body.get("category_override"))
                     eff_cat = cat_ov or auto_disc_category(sp_v, gl_v, tn_v, fd_v)
                     stab_ov = (body.get("stability_override") or "").strip()
@@ -4404,9 +4406,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                         return
                     cur = conn.execute(
                         """INSERT INTO disc_golf_discs (
-                            name, brand, plastic, category, category_override, weight_g, speed, glide, turn, fade,
+                            name, brand, plastic, category, category_override, weight_g, speed, glide, turn, fade, stability_num,
                             color_hex, color_name, stability_override, status, aces, price, notes, photo_data, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             name,
                             (body.get("brand") or "").strip(),
@@ -4418,6 +4420,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             gl_v,
                             tn_v,
                             fd_v,
+                            sn_v,
                             body.get("color_hex") or "#3b82f6",
                             (body.get("color_name") or "").strip(),
                             stab_ov,
@@ -7738,6 +7741,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                     gl_v = _to_float(body.get("glide"), 4)
                     tn_v = _to_float(body.get("turn"), 0)
                     fd_v = _to_float(body.get("fade"), 1)
+                    sn_raw = body.get("stability_num")
+                    sn_v = _to_float(sn_raw) if sn_raw not in (None, "") else None
                     cat_ov = normalize_disc_category(body.get("category_override"))
                     eff_cat = cat_ov or auto_disc_category(sp_v, gl_v, tn_v, fd_v)
                     stab_ov = (body.get("stability_override") or "").strip()
@@ -7750,7 +7755,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             return
                         conn.execute(
                             """UPDATE disc_golf_discs SET
-                                name=?, brand=?, plastic=?, category=?, category_override=?, weight_g=?, speed=?, glide=?, turn=?, fade=?,
+                                name=?, brand=?, plastic=?, category=?, category_override=?, weight_g=?, speed=?, glide=?, turn=?, fade=?, stability_num=?,
                                 color_hex=?, color_name=?, stability_override=?, status=?, aces=?, price=?, notes=?, photo_data=?
                             WHERE id=?""",
                             (
@@ -7764,6 +7769,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                                 gl_v,
                                 tn_v,
                                 fd_v,
+                                sn_v,
                                 body.get("color_hex") or "#3b82f6",
                                 (body.get("color_name") or "").strip(),
                                 stab_ov,
@@ -7778,7 +7784,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     else:
                         conn.execute(
                             """UPDATE disc_golf_discs SET
-                                name=?, brand=?, plastic=?, category=?, category_override=?, weight_g=?, speed=?, glide=?, turn=?, fade=?,
+                                name=?, brand=?, plastic=?, category=?, category_override=?, weight_g=?, speed=?, glide=?, turn=?, fade=?, stability_num=?,
                                 color_hex=?, color_name=?, stability_override=?, status=?, aces=?, price=?, notes=?
                             WHERE id=?""",
                             (
@@ -7792,6 +7798,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                                 gl_v,
                                 tn_v,
                                 fd_v,
+                                sn_v,
                                 body.get("color_hex") or "#3b82f6",
                                 (body.get("color_name") or "").strip(),
                                 stab_ov,
