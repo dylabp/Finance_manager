@@ -1172,7 +1172,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/disc-golf/courses":
-                    rows = [dict(r) for r in conn.execute("SELECT * FROM disc_golf_courses WHERE is_active=1 ORDER BY name ASC").fetchall()]
+                    from .db import ensure_disc_golf_courses_schema as _ensure_dgc
+                    _ensure_dgc(conn)
+                    rows = [dict(r) for r in conn.execute("SELECT * FROM disc_golf_courses WHERE COALESCE(is_active, 1)=1 ORDER BY name ASC").fetchall()]
                     self._send_json({"courses": rows})
                     return
 
@@ -4752,6 +4754,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/disc-golf/courses":
+                    from .db import ensure_disc_golf_courses_schema as _ensure_dgc
+                    _ensure_dgc(conn)
                     name = (body.get("name") or "").strip()
                     if not name:
                         self._send_error("Course name is required")
@@ -7739,6 +7743,8 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 m = re.fullmatch(r"/api/disc-golf/courses/(\d+)", path)
                 if m:
+                    from .db import ensure_disc_golf_courses_schema as _ensure_dgc
+                    _ensure_dgc(conn)
                     cid = int(m.group(1))
                     name = (body.get("name") or "").strip()
                     if not name:

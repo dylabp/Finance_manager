@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.10.19"
+APP_VERSION = "7.10.20"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -556,6 +556,47 @@ def get_conn() -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
+
+
+def ensure_disc_golf_courses_schema(conn: sqlite3.Connection) -> None:
+    """Create or migrate disc_golf_courses so legacy/partial DBs never fail with missing columns."""
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS disc_golf_courses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            layout TEXT DEFAULT 'Main 18',
+            pin_config TEXT DEFAULT '',
+            holes_count INTEGER NOT NULL DEFAULT 18,
+            course_par INTEGER NOT NULL DEFAULT 54,
+            hole_pars TEXT DEFAULT '',
+            hole_distances TEXT DEFAULT '',
+            hole_labels TEXT DEFAULT '',
+            hole_notes_json TEXT DEFAULT '{}',
+            distance_unit TEXT DEFAULT 'ft',
+            location TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL DEFAULT ''
+        )"""
+    )
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(disc_golf_courses)").fetchall()}
+    for col_name, col_def in (
+        ("layout", "TEXT DEFAULT 'Main 18'"),
+        ("pin_config", "TEXT DEFAULT ''"),
+        ("holes_count", "INTEGER NOT NULL DEFAULT 18"),
+        ("course_par", "INTEGER NOT NULL DEFAULT 54"),
+        ("hole_pars", "TEXT DEFAULT ''"),
+        ("hole_distances", "TEXT DEFAULT ''"),
+        ("hole_labels", "TEXT DEFAULT ''"),
+        ("hole_notes_json", "TEXT DEFAULT '{}'"),
+        ("distance_unit", "TEXT DEFAULT 'ft'"),
+        ("location", "TEXT DEFAULT ''"),
+        ("notes", "TEXT DEFAULT ''"),
+        ("is_active", "INTEGER NOT NULL DEFAULT 1"),
+        ("created_at", "TEXT NOT NULL DEFAULT ''"),
+    ):
+        if col_name not in cols:
+            conn.execute(f"ALTER TABLE disc_golf_courses ADD COLUMN {col_name} {col_def}")
 
 
 def init_db(seed_demo_if_new: bool = True) -> None:
@@ -1881,35 +1922,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
             )"""
         )
-        conn.execute(
-            """CREATE TABLE IF NOT EXISTS disc_golf_courses (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                layout TEXT DEFAULT 'Main 18',
-                pin_config TEXT DEFAULT '',
-                holes_count INTEGER NOT NULL DEFAULT 18,
-                course_par INTEGER NOT NULL DEFAULT 54,
-                hole_pars TEXT DEFAULT '',
-                hole_distances TEXT DEFAULT '',
-                hole_labels TEXT DEFAULT '',
-                hole_notes_json TEXT DEFAULT '{}',
-                distance_unit TEXT DEFAULT 'ft',
-                location TEXT DEFAULT '',
-                notes TEXT DEFAULT '',
-                is_active INTEGER NOT NULL DEFAULT 1,
-                created_at TEXT NOT NULL DEFAULT (datetime('now'))
-            )"""
-        )
-        dgc_cols = {r["name"] for r in conn.execute("PRAGMA table_info(disc_golf_courses)").fetchall()}
-        for col_name, col_def in (
-            ("pin_config", "TEXT DEFAULT ''"),
-            ("hole_distances", "TEXT DEFAULT ''"),
-            ("hole_labels", "TEXT DEFAULT ''"),
-            ("hole_notes_json", "TEXT DEFAULT '{}'"),
-            ("distance_unit", "TEXT DEFAULT 'ft'"),
-        ):
-            if col_name not in dgc_cols:
-                conn.execute(f"ALTER TABLE disc_golf_courses ADD COLUMN {col_name} {col_def}")
+        ensure_disc_golf_courses_schema(conn)
         run_cols = [r["name"] for r in conn.execute("PRAGMA table_info(runs)").fetchall()]
         if "teammates_json" not in run_cols:
             conn.execute("ALTER TABLE runs ADD COLUMN teammates_json TEXT DEFAULT '[]'")

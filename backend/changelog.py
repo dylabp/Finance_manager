@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.20",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.20 — Fix Legacy disc_golf_courses Missing Columns (Auto-Migrate)",
+        "highlights": [
+            "**Fixed `table disc_golf_courses has no column named layout`:** Added `ensure_disc_golf_courses_schema(conn)` in `backend/db.py` migrating **every** column (`layout`, `pin_config`, `holes_count`, `course_par`, `hole_pars`, `hole_distances`, `hole_labels`, `hole_notes_json`, `distance_unit`, `location`, `notes`, `is_active`, `created_at`) safely on startup AND defensively inside `GET`, `POST`, and `PUT /api/disc-golf/courses*` so legacy/restored databases self-heal automatically without losing data.",
+            "**Mobile Preset Hardening:** Saving adjustments from a live round back to a preset now also ensures `layout`, `is_active`, and `distance_unit` are populated on legacy synced rows.",
+        ],
+    },
+    {
         "version": "7.10.19",
         "date": "2026-12-25",
         "channel": "release",
