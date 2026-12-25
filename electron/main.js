@@ -1,7 +1,7 @@
 // Zero-dependency Electron shell for LifeLedger.
 // Uses system Electron directly (e.g. /usr/lib/electron44/electron on CachyOS) — no npm install needed!
 
-const { app, BrowserWindow, shell, dialog } = require("electron");
+const { app, BrowserWindow, shell, dialog, nativeImage } = require("electron");
 const { spawn } = require("child_process");
 const http = require("http");
 const path = require("path");
@@ -125,15 +125,44 @@ function stopBackend() {
 }
 
 function getIconPath() {
+  const dataDir = process.env.LIFELEDGER_DATA_DIR
+    ? path.resolve(process.env.LIFELEDGER_DATA_DIR)
+    : path.join(ROOT_DIR, "data");
   if (process.platform === "win32") {
+    const activeIco = path.join(dataDir, "active_icon.ico");
+    if (fs.existsSync(activeIco)) return activeIco;
     const ico = path.join(__dirname, "icon.ico");
     if (fs.existsSync(ico)) return ico;
   }
+  const activePng = path.join(dataDir, "active_icon.png");
+  if (fs.existsSync(activePng)) return activePng;
   const png = path.join(__dirname, "icon.png");
   if (fs.existsSync(png)) return png;
   const svg = path.join(__dirname, "icon.svg");
   if (fs.existsSync(svg)) return svg;
   return undefined;
+}
+
+function watchDynamicIcon(win) {
+  const dataDir = process.env.LIFELEDGER_DATA_DIR
+    ? path.resolve(process.env.LIFELEDGER_DATA_DIR)
+    : path.join(ROOT_DIR, "data");
+  const target = process.platform === "win32"
+    ? path.join(dataDir, "active_icon.ico")
+    : path.join(dataDir, "active_icon.png");
+  let lastMtime = 0;
+  try { lastMtime = fs.statSync(target).mtimeMs; } catch (_) {}
+  const iv = setInterval(() => {
+    if (!win || win.isDestroyed()) { clearInterval(iv); return; }
+    try {
+      const mt = fs.statSync(target).mtimeMs;
+      if (mt && mt !== lastMtime) {
+        lastMtime = mt;
+        const img = nativeImage.createFromPath(target);
+        if (img && !img.isEmpty()) win.setIcon(img);
+      }
+    } catch (_) {}
+  }, 3000);
 }
 
 function openPersonalHubWin(targetUrl) {
@@ -234,6 +263,7 @@ function createWindow(url) {
   });
 
   mainWindow.loadURL(url);
+  watchDynamicIcon(mainWindow);
 
   mainWindow.on("closed", () => {
     mainWindow = null;

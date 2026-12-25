@@ -128,6 +128,7 @@ from .importer import (
 )
 from .auto_backup import delete_backup_file, list_backups, read_backup_payload, resolve_backup_file, run_auto_backup
 from .autostart import get_autostart_status, set_autostart, set_autostart_mode
+from .app_icons import apply_app_icon, get_active_icon_paths, get_icon_library
 from .bug_reports import create_local_bug_report, delete_local_bug_report, list_local_bug_reports
 from .search import search_everything
 from .kde_widget import (
@@ -981,6 +982,28 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/search":
                     q = str(qs.get("q") or "").strip()
                     self._send_json(search_everything(conn, q))
+                    return
+
+                if path == "/api/app-icon/library":
+                    self._send_json(get_icon_library(get_settings(conn)))
+                    return
+
+                if path in ("/api/app-icon/active.svg", "/api/app-icon/active.png"):
+                    is_svg = path.endswith(".svg")
+                    paths = get_active_icon_paths()
+                    target = paths["svg"] if is_svg else paths["png"]
+                    if not target.is_file():
+                        target = PROJECT_ROOT / "electron" / ("icon.svg" if is_svg else "icon.png")
+                    if not target.is_file():
+                        self._send_error("Icon not found", 404)
+                        return
+                    data = target.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/svg+xml" if is_svg else "image/png")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
                     return
 
                 if path == "/api/bug-reports":
@@ -2573,6 +2596,28 @@ class PulseHandler(BaseHTTPRequestHandler):
                         conn.commit()
                         self._send_json({"ok": True, "id": rid, "is_completed": bool(done)})
                     except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/app-icon/apply":
+                    try:
+                        st_cfg = get_settings(conn)
+                        mode = str(body.get("mode") or st_cfg.get("app_icon_mode") or "theme")
+                        preset = str(body.get("preset_id") or st_cfg.get("app_icon_preset") or "default")
+                        theme = str(body.get("theme") or st_cfg.get("theme") or "dark")
+                        custom_url = str(body.get("custom_data_url") or "")
+                        res = apply_app_icon(mode=mode, preset_id=preset, theme=theme, custom_data_url=custom_url)
+                        conn.execute(
+                            "INSERT INTO settings (key, value) VALUES ('app_icon_mode', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                            (res["mode"],),
+                        )
+                        conn.execute(
+                            "INSERT INTO settings (key, value) VALUES ('app_icon_preset', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                            (res["preset_id"],),
+                        )
+                        conn.commit()
+                        self._send_json(res)
+                    except (ValueError, TypeError) as exc:
                         self._send_error(str(exc), 400)
                     return
 

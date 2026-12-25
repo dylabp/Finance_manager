@@ -1472,7 +1472,7 @@
           content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
           bindSettingsEvents();
         }
-        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, depsRes, ldRes, notifRes, iconsRes, syncCfgRes, emailStatRes, locksRes, jointRes, bugsRes] = await Promise.all([
+        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, depsRes, ldRes, notifRes, iconsRes, syncCfgRes, emailStatRes, locksRes, jointRes, bugsRes, appIconRes] = await Promise.all([
           api("/api/settings"),
           api("/api/rules"),
           api("/api/budgets"),
@@ -1490,6 +1490,7 @@
           api("/api/locks").catch(() => null),
           api("/api/joint").catch(() => null),
           api("/api/bug-reports").catch(() => null),
+          api("/api/app-icon/library").catch(() => null),
         ]);
         if (_mySeq !== _renderSeq || state.view !== "settings") return;
         if (emailStatRes) {
@@ -1506,6 +1507,7 @@
         if (jointRes) state.lastData.joint = jointRes;
         if (notifRes) state.lastData.notifStatus = notifRes;
         if (bugsRes) state.lastData.bugReports = bugsRes.reports || [];
+        if (appIconRes) state.lastData.appIconLib = appIconRes;
         if (syncCfgRes) {
           state.sync.config = syncCfgRes;
           updateSidebarSyncBtn();
@@ -10480,6 +10482,13 @@
 
     // Developer Mode Testing Lab controls
     // Themes & Layouts tab controls (v2.0.A-beta)
+    const refreshDynamicFavicon = () => {
+      const bust = `?t=${Date.now()}`;
+      const fav = document.getElementById("ll-dynamic-favicon");
+      if (fav) fav.href = `/api/app-icon/active.svg${bust}`;
+      const pv = document.getElementById("app-icon-live-preview");
+      if (pv) pv.src = `/api/app-icon/active.svg${bust}`;
+    };
     const saveThemePrefs = async (patch, redrawCharts = false) => {
       Object.assign(state.meta.settings, patch);
       if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
@@ -10488,11 +10497,64 @@
         state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
         if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
         applyThemeAndLayout(state.meta.settings);
+        if (patch.theme && (state.meta.settings.app_icon_mode || "theme") === "theme") {
+          await api("/api/app-icon/apply", { method: "POST", body: JSON.stringify({ mode: "theme", theme: state.meta.settings.theme }) }).catch(() => {});
+          refreshDynamicFavicon();
+        }
         if (redrawCharts) redrawCurrentCharts();
       } catch (err) {
         toast(err.message, true);
       }
     };
+    document.querySelectorAll("[data-app-icon-mode]").forEach((btn) => {
+      btn.onclick = async () => {
+        const mode = btn.dataset.appIconMode || "theme";
+        try {
+          const res = await api("/api/app-icon/apply", { method: "POST", body: JSON.stringify({ mode, theme: state.meta.settings.theme || "dark", preset_id: state.meta.settings.app_icon_preset || "default" }) });
+          state.meta.settings.app_icon_mode = res.mode;
+          state.meta.settings.app_icon_preset = res.preset_id;
+          refreshDynamicFavicon();
+          rerenderSettingsCached();
+          toast(res.message || "App icon updated!");
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll("[data-app-icon-preset]").forEach((btn) => {
+      btn.onclick = async () => {
+        const pid = btn.dataset.appIconPreset || "default";
+        try {
+          const res = await api("/api/app-icon/apply", { method: "POST", body: JSON.stringify({ mode: "preset", preset_id: pid }) });
+          state.meta.settings.app_icon_mode = "preset";
+          state.meta.settings.app_icon_preset = pid;
+          refreshDynamicFavicon();
+          rerenderSettingsCached();
+          toast(res.message || "App icon applied!");
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    const customIconInp = document.getElementById("inp-custom-app-icon");
+    if (customIconInp) {
+      customIconInp.onchange = () => {
+        const file = customIconInp.files && customIconInp.files[0];
+        if (!file) return;
+        const rd = new FileReader();
+        rd.onload = async () => {
+          try {
+            const res = await api("/api/app-icon/apply", { method: "POST", body: JSON.stringify({ mode: "custom", custom_data_url: String(rd.result || "") }) });
+            state.meta.settings.app_icon_mode = "custom";
+            state.meta.settings.app_icon_preset = "custom";
+            refreshDynamicFavicon();
+            rerenderSettingsCached();
+            toast(res.message || "Custom app icon applied!");
+          } catch (err) { toast(err.message, true); }
+        };
+        rd.readAsDataURL(file);
+      };
+    }
+    const thSyncChk = document.getElementById("chk-theme-sync-enabled");
+    if (thSyncChk) {
+      thSyncChk.onchange = () => saveThemePrefs({ theme_sync_enabled: thSyncChk.checked ? "true" : "false" });
+    }
 
     document.querySelectorAll("[data-select-theme-mode]").forEach((btn) => {
       btn.onclick = async (ev) => {
@@ -18487,7 +18549,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.5";
+      s.src = "/ai_assistant.js?v=7.10.6";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

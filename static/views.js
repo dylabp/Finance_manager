@@ -2574,6 +2574,48 @@ window.PulseViews = (function () {
             <button type="button" class="btn btn-primary btn-sm" id="btn-save-limitless">💾 Save Limitless Styles</button>
           </div>
         </div>
+
+        <div class="card mt-16">
+          ${(() => {
+            const icLib = state.lastData.appIconLib || {};
+            const icPresets = icLib.presets || [];
+            const icMode = settings.app_icon_mode || icLib.mode || "theme";
+            const icPreset = settings.app_icon_preset || icLib.preset_id || "default";
+            const thSync = settings.theme_sync_enabled === "true";
+            return `
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🖼️ Desktop &amp; Taskbar Icon (Windows &amp; Linux)</div>
+              <div class="card-subtitle">Automatically follow your active theme, pick from the LifeLedger icon library, or upload a custom PNG/SVG</div>
+            </div>
+            <img id="app-icon-live-preview" src="/api/app-icon/active.svg?t=${Date.now()}" alt="Active App Icon" width="44" height="44" style="border-radius:10px;border:1px solid var(--border)" />
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+            <button type="button" class="btn ${icMode === "theme" ? "btn-primary" : "btn-ghost"} btn-sm" data-app-icon-mode="theme">🎨 Match Active Theme</button>
+            <button type="button" class="btn ${icMode === "preset" ? "btn-primary" : "btn-ghost"} btn-sm" data-app-icon-mode="preset">🗂 Choose from Library</button>
+            <label class="btn ${icMode === "custom" ? "btn-primary" : "btn-ghost"} btn-sm" style="cursor:pointer;margin:0">
+              ⬆ Upload Custom Icon
+              <input type="file" id="inp-custom-app-icon" accept="image/png,image/svg+xml,image/jpeg,image/webp" style="display:none" />
+            </label>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(126px,1fr));gap:8px;margin-bottom:14px">
+            ${icPresets.map((p) => {
+              const isAct = icMode === "preset" && icPreset === p.id;
+              return `<button type="button" data-app-icon-preset="${esc(p.id)}" style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:var(--surface-2);border:1.5px solid ${isAct ? "var(--accent,var(--green))" : "var(--border-subtle)"};color:var(--text);cursor:pointer;text-align:left">
+                <span style="width:28px;height:28px;flex-shrink:0;display:inline-flex">${p.svg}</span>
+                <span style="font-size:11.5px;font-weight:600;line-height:1.2">${esc(p.name)}</span>
+              </button>`;
+            }).join("") || `<div class="muted" style="font-size:12px">Loading icon library…</div>`}
+          </div>
+          <div style="border-top:1px solid var(--border-subtle);padding-top:12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
+            <label class="checkbox-row" style="font-weight:600;margin:0">
+              <input type="checkbox" id="chk-theme-sync-enabled" ${thSync ? "checked" : ""} />
+              🔄 Sync Theme &amp; Light/Dark Mode Between Desktop &amp; Mobile
+            </label>
+            <span class="muted" style="font-size:11px">Note: On Linux KDE/GNOME, icons update in <code>~/.local/share/icons/hicolor</code>; on Windows, live taskbar icons update via <code>data/active_icon.ico</code>.</span>
+          </div>`;
+          })()}
+        </div>
         `;
           })()
           : tab === "layouts"
