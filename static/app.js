@@ -14893,6 +14893,14 @@
       else if (a === "add-job") openJobModal();
       else if (a === "add-goal") openGoalModal();
       else if (a === "add-semester") openSemesterModal();
+      else if (a === "semester-wizard" && window.LifeLedgerSchoolWizard) {
+        const up = (state.lastData.school && state.lastData.school.semester_notify && state.lastData.school.semester_notify.upcoming) || null;
+        window.LifeLedgerSchoolWizard.openSemesterWizard({ api, toast, openModal, closeModal, state, prefillTerm: up, onDone: renderCurrentView });
+      } else if (a === "import-syllabus" && window.LifeLedgerSchoolWizard) {
+        window.LifeLedgerSchoolWizard.openSyllabusImporterModal({ api, toast, openModal, closeModal, state, onDone: renderCurrentView });
+      } else if (a === "semester-notify-settings" && window.LifeLedgerSchoolWizard) {
+        window.LifeLedgerSchoolWizard.openSemesterNotifySettingsModal({ api, toast, openModal, closeModal, state, onDone: renderCurrentView });
+      }
       else if (a === "add-vehicle") openVehicleModal();
       else if (a === "add-upkeep") openUpkeepModal();
       else if (a === "add-appointment") openAppointmentModal();
@@ -15604,6 +15612,15 @@
       openCourseModal(addCourse.dataset.addCourse);
       return;
     }
+    const disSemNotif = e.target.closest("[data-dismiss-sem-notify]");
+    if (disSemNotif) {
+      const key = disSemNotif.dataset.dismissSemNotify || "";
+      state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ school_sem_notify_dismissed: key }) });
+      toast("Semester prep alert dismissed for this term.");
+      renderCurrentView();
+      return;
+    }
+
     const togglePaid = e.target.closest("[data-toggle-paid]");
     if (togglePaid) {
       await api(`/api/school/items/${togglePaid.dataset.togglePaid}/toggle-paid`, { method: "PUT", body: "{}" });
@@ -18172,7 +18189,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.9.4";
+      s.src = "/ai_assistant.js?v=7.9.5";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

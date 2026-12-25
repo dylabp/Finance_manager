@@ -43,7 +43,7 @@ def bundle(target: Path) -> None:
             shutil.copy2(src, target / src.name)
             copied.append(src.name)
 
-    for shared in ("sync_crypto.js", "vault_crypto.js", "mail_crypto.js", "feature_wizards.js", "about_catalog.js", "med_catalog.js", "saved_suggestions.js", "community.js", "wrapped.js", "financial_plans_calc.js", "apple-touch-icon.png"):
+    for shared in ("sync_crypto.js", "vault_crypto.js", "mail_crypto.js", "feature_wizards.js", "about_catalog.js", "med_catalog.js", "saved_suggestions.js", "community.js", "syllabus_parser.js", "wrapped.js", "financial_plans_calc.js", "apple-touch-icon.png"):
         sp = STATIC_DIR / shared
         if not sp.is_file():
             raise SystemExit(f"Missing shared asset: {sp}")

@@ -1728,21 +1728,50 @@ window.PulseViews = (function () {
         <div class="muted mt-12" style="font-size:11.5px">💡 Tip: Save tuition &amp; textbook receipts — qualified education expenses may qualify for the <strong>American Opportunity Tax Credit (up to $2,500)</strong> or Lifetime Learning Credit when filing.</div>
       </div>
 
+      <!-- Beginning-of-Semester Auto Notification Banner (customizable & disablable) -->
+      ${data.semester_notify && data.semester_notify.should_prompt && data.semester_notify.upcoming ? (() => {
+        const up = data.semester_notify.upcoming;
+        const whenTxt = up.days_until > 0 ? `starts in <strong>${up.days_until} day${up.days_until === 1 ? "" : "s"}</strong>` : up.days_until === 0 ? `<strong>starts today!</strong>` : `started ${Math.abs(up.days_until)}d ago`;
+        return `<div class="swz-notify-banner">
+          <div style="display:flex;align-items:center;gap:12px">
+            <span style="font-size:26px">🎓</span>
+            <div>
+              <div style="font-weight:800;font-size:14px">${esc(up.name)} ${whenTxt}</div>
+              <div class="muted" style="font-size:12px">Prep your classes, import syllabi &amp; set up deadlines in minutes${up.course_count ? ` (${up.course_count} class${up.course_count === 1 ? "" : "es"} added so far)` : ""}.</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" data-action="semester-wizard">🚀 Open Setup Wizard</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="semester-notify-settings">⚙ Alerts</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-dismiss-sem-notify="${esc(up.key)}">Dismiss</button>
+          </div>
+        </div>`;
+      })() : ""}
+
       <!-- Semester Filter Pills + Add -->
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0 14px">
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn ${!selId ? "btn-primary" : "btn-ghost"} btn-sm" data-select-sem="">All Semesters (${semesters.length})</button>
           ${semesters.map((sem) => `<button class="btn ${String(selId) === String(sem.id) ? "btn-primary" : "btn-ghost"} btn-sm" data-select-sem="${sem.id}">${esc(sem.name)}</button>`).join("")}
         </div>
-        <button class="btn btn-primary btn-sm" data-action="add-semester">+ Add Semester</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-ghost btn-sm" data-action="semester-notify-settings" title="Customize or disable beginning-of-semester prep notifications">🔔 Term Alerts</button>
+          <button class="btn btn-ghost btn-sm" data-action="import-syllabus">📄 Import Syllabus</button>
+          <button class="btn btn-primary btn-sm" data-action="semester-wizard">🎓 Setup Wizard</button>
+          <button class="btn btn-ghost btn-sm" data-action="add-semester">+ Add Semester</button>
+        </div>
       </div>
 
       ${
         shownSems.length
           ? shownSems.map(semCard).join("")
           : `<div class="card empty-state">
-              <p>No semesters added yet. Add past, current, or future semesters to plan tuition, scholarships &amp; loans!</p>
-              <button class="btn btn-primary" data-action="add-semester">+ Add Your First Semester</button>
+              <p>No semesters added yet. Launch the <strong>Setup Wizard</strong> to add all classes, import syllabi &amp; set reminders in minutes!</p>
+              <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+                <button class="btn btn-primary" data-action="semester-wizard">🎓 Launch Semester Setup Wizard</button>
+                <button class="btn btn-ghost" data-action="import-syllabus">📄 Import Syllabus</button>
+                <button class="btn btn-ghost" data-action="add-semester">+ Add Manually</button>
+              </div>
             </div>`
       }
     `;

@@ -50,6 +50,7 @@ from .analytics import (
     fetch_accounts_summary,
 )
 from .category_packs import apply_category_pack, list_category_packs
+from .syllabus_parser import compute_semester_notify_status, extract_syllabus_from_upload
 from .locks import (
     PROTECTABLE_TABLES,
     RecordLockedError,
@@ -609,7 +610,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/school":
-                    self._send_json(compute_school(conn))
+                    res = compute_school(conn)
+                    res["semester_notify"] = compute_semester_notify_status(conn, get_settings(conn))
+                    self._send_json(res)
+                    return
+
+                if path == "/api/school/semester-notify-status":
+                    self._send_json(compute_semester_notify_status(conn, get_settings(conn)))
                     return
 
                 if path == "/api/notes":
@@ -5519,6 +5526,202 @@ class PulseHandler(BaseHTTPRequestHandler):
                     )
                     conn.commit()
                     self._send_json({"id": cur.lastrowid, "synced": bool(sync_now), "ok": True}, 201)
+                    return
+
+                if path == "/api/school/syllabus/parse":
+                    try:
+                        parsed = extract_syllabus_from_upload(
+                            filename=str(body.get("filename") or ""),
+                            data_b64=str(body.get("data_b64") or ""),
+                            raw_text=str(body.get("text") or ""),
+                            default_year=_to_int(body.get("default_year")) or None,
+                            term=(body.get("term") or "").strip() or None,
+                            start_date=(body.get("start_date") or "").strip() or None,
+                        )
+                    except Exception as exc:
+                        self._send_error(f"Could not parse syllabus: {exc}", 400)
+                        return
+                    self._send_json(parsed)
+                    return
+
+                if path == "/api/school/syllabus/import":
+                    sem_id = _to_int(body.get("semester_id"))
+                    new_sem = body.get("new_semester") if isinstance(body.get("new_semester"), dict) else None
+                    if not sem_id and new_sem:
+                        s_name = (new_sem.get("name") or f"{new_sem.get('term', 'Fall')} {new_sem.get('year', dt.date.today().year)}").strip()
+                        cur_s = conn.execute(
+                            """INSERT INTO school_semesters (
+                                name, term, year, school_name, credits, status,
+                                start_date, end_date, payment_due_date, notes, is_demo
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            (
+                                s_name,
+                                (new_sem.get("term") or "Fall").strip(),
+                                _to_int(new_sem.get("year"), dt.date.today().year),
+                                (new_sem.get("school_name") or "").strip(),
+                                _to_float(new_sem.get("credits"), 12.0),
+                                (new_sem.get("status") or "planned").strip(),
+                                (new_sem.get("start_date") or "").strip() or None,
+                                (new_sem.get("end_date") or "").strip() or None,
+                                (new_sem.get("payment_due_date") or "").strip() or None,
+                                (new_sem.get("notes") or "").strip(),
+                            ),
+                        )
+                        sem_id = int(cur_s.lastrowid)
+                    if not sem_id:
+                        self._send_error("Select an existing semester or provide new_semester details.")
+                        return
+
+                    courses_in = body.get("courses") if isinstance(body.get("courses"), list) else []
+                    # Backwards compat: single course + items payload
+                    if not courses_in and (isinstance(body.get("course"), dict) or isinstance(body.get("items"), list)):
+                        courses_in = [{
+                            "course_id": body.get("course_id"),
+                            "course": body.get("course") or {},
+                            "items": body.get("items") or [],
+                            "grade_weights": body.get("grade_weights") or [],
+                        }]
+
+                    courses_created = 0
+                    courses_reused = 0
+                    assignments_added = 0
+                    assignments_skipped = 0
+                    total_credits = 0.0
+                    allow_dups = bool(body.get("allow_duplicates", False))
+
+                    for entry in courses_in:
+                        if not isinstance(entry, dict):
+                            continue
+                        cid = _to_int(entry.get("course_id"))
+                        cmeta = entry.get("course") if isinstance(entry.get("course"), dict) else {}
+                        c_code = str(cmeta.get("code") or "").strip().upper()
+                        c_name = str(cmeta.get("name") or c_code or "Untitled Course").strip()
+                        c_cr = _to_float(cmeta.get("credits"), 3.0)
+                        c_book = round(max(0.0, _to_float(cmeta.get("book_cost"), 0.0)), 2)
+                        total_credits += c_cr
+
+                        note_parts = []
+                        for lbl_k, fld_k in (
+                            ("Instructor", "instructor"),
+                            ("Email", "email"),
+                            ("Room", "room"),
+                            ("Schedule", "schedule"),
+                            ("Office Hours", "office_hours"),
+                        ):
+                            val = str(cmeta.get(fld_k) or "").strip()
+                            if val:
+                                note_parts.append(f"{lbl_k}: {val}")
+                        gws = entry.get("grade_weights") if isinstance(entry.get("grade_weights"), list) else []
+                        if gws:
+                            gw_txt = ", ".join(f"{str(g.get('label', '')).strip()} {g.get('weight_pct')}%" for g in gws if isinstance(g, dict) and g.get("label"))
+                            if gw_txt:
+                                note_parts.append(f"Grades: {gw_txt}")
+                        extra_note = str(cmeta.get("notes") or "").strip()
+                        if extra_note:
+                            note_parts.append(extra_note)
+                        c_notes = "\n".join(note_parts)
+
+                        if cid:
+                            courses_reused += 1
+                            if c_notes:
+                                prev_r = conn.execute("SELECT notes FROM school_courses WHERE id = ?", (cid,)).fetchone()
+                                if prev_r and not str(prev_r["notes"] or "").strip():
+                                    conn.execute("UPDATE school_courses SET notes = ? WHERE id = ?", (c_notes, cid))
+                        else:
+                            # Reuse existing course with same code in same semester if present
+                            ex = None
+                            if c_code:
+                                ex = conn.execute(
+                                    "SELECT id FROM school_courses WHERE semester_id = ? AND UPPER(TRIM(code)) = ? LIMIT 1",
+                                    (sem_id, c_code),
+                                ).fetchone()
+                            if ex:
+                                cid = int(ex["id"])
+                                courses_reused += 1
+                            else:
+                                cur_c = conn.execute(
+                                    """INSERT INTO school_courses (
+                                        semester_id, code, name, credits, grade, book_cost, notes, is_demo
+                                    ) VALUES (?, ?, ?, ?, '', ?, ?, 0)""",
+                                    (sem_id, c_code, c_name, c_cr, c_book, c_notes),
+                                )
+                                cid = int(cur_c.lastrowid)
+                                courses_created += 1
+
+                        c_label = c_code or c_name
+                        items_in = entry.get("items") if isinstance(entry.get("items"), list) else []
+                        for it in items_in:
+                            if not isinstance(it, dict):
+                                continue
+                            if it.get("selected") is False:
+                                continue
+                            a_title = str(it.get("title") or "").strip()
+                            if not a_title:
+                                continue
+                            a_due = str(it.get("due_date") or "").strip() or None
+                            if not allow_dups:
+                                dup = conn.execute(
+                                    "SELECT id FROM assignments WHERE course_id = ? AND LOWER(TRIM(title)) = LOWER(?) AND COALESCE(due_date,'') = COALESCE(?, '') LIMIT 1",
+                                    (cid, a_title, a_due or ""),
+                                ).fetchone()
+                                if dup:
+                                    assignments_skipped += 1
+                                    continue
+                            conn.execute(
+                                """INSERT INTO assignments (
+                                    semester_id, course_id, course_label, title, assignment_type, priority,
+                                    due_date, due_time, est_minutes, weight_pct, grade_received, status, notes, is_demo
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'todo', ?, 0)""",
+                                (
+                                    sem_id,
+                                    cid,
+                                    c_label,
+                                    a_title[:160],
+                                    str(it.get("assignment_type") or "homework").strip(),
+                                    str(it.get("priority") or "medium").strip(),
+                                    a_due,
+                                    str(it.get("due_time") or "").strip(),
+                                    _to_int(it.get("est_minutes"), 45) or 45,
+                                    _to_float(it.get("weight_pct")) if it.get("weight_pct") not in (None, "") else None,
+                                    str(it.get("notes") or "").strip(),
+                                ),
+                            )
+                            assignments_added += 1
+
+                    # Optional kickoff / tuition / weekly planning reminders
+                    reminders_created = 0
+                    rems = body.get("reminders") if isinstance(body.get("reminders"), list) else []
+                    for rm in rems:
+                        if not isinstance(rm, dict) or not str(rm.get("title") or "").strip():
+                            continue
+                        conn.execute(
+                            """INSERT INTO reminders (title, notes, due_date, due_time, priority, repeat_rule, tags)
+                               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                            (
+                                str(rm.get("title")).strip()[:160],
+                                str(rm.get("notes") or "").strip()[:400],
+                                str(rm.get("due_date") or "").strip(),
+                                str(rm.get("due_time") or "09:00").strip(),
+                                _to_int(rm.get("priority"), 1),
+                                str(rm.get("repeat_rule") or "").strip(),
+                                "school,semester",
+                            ),
+                        )
+                        reminders_created += 1
+
+                    if total_credits > 0 and new_sem:
+                        conn.execute("UPDATE school_semesters SET credits = ? WHERE id = ?", (round(total_credits, 1), sem_id))
+
+                    conn.commit()
+                    self._send_json({
+                        "ok": True,
+                        "semester_id": sem_id,
+                        "courses_created": courses_created,
+                        "courses_reused": courses_reused,
+                        "assignments_added": assignments_added,
+                        "assignments_skipped": assignments_skipped,
+                        "reminders_created": reminders_created,
+                    }, 201)
                     return
 
                 if path == "/api/school/courses":
