@@ -6630,6 +6630,14 @@ window.PulseViews = (function () {
                 ${settings.exp_smart_detectors_enabled === "true" ? `<button type="button" class="btn btn-ghost btn-sm" data-goto-view="smart_detectors">🛰️ Open Smart Detectors →</button>` : ""}
               </div>
             </div>
+            <div style="background:rgba(245,158,11,0.09);border:1.5px solid rgba(245,158,11,0.45);border-radius:11px;padding:12px;grid-column:1 / -1">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🧪 Fresh Experience Simulator <span class="badge badge-amber" style="font-size:9.5px">Safe Sandbox DB</span></div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:8px">Simulate a <strong>100% brand-new user experience</strong> even if you already have synced mail, banks, vault &amp; cloud sync. Uses an isolated throwaway SQLite DB (<code>sim_fresh.db</code>) and blocks real cloud sync pushes. Click <strong>✕ Exit Sim</strong> in the top-right corner anytime to jump straight back to your real data.</div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-dev-sim-blank">🧪 Start Blank New-User Sim</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-sim-demo">🧪 Start Sample-Data Sim</button>
+              </div>
+            </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
               <div style="font-weight:700;font-size:13px;margin-bottom:4px">📋 Developer Plans, Roadmap &amp; GitHub Issues Sync</div>
               <div class="muted" style="font-size:11.5px;margin-bottom:8px">Track phased updates, future ideas, and sync live GitHub Issues from both <code>Finance_manager</code> (App) and <code>Life_Ledger_Server</code> (Server).</div>

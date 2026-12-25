@@ -1422,7 +1422,16 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_json({"has_update": False, "error": str(exc)})
                     return
 
+                if path == "/api/dev/sim/status":
+                    from .db import get_sim_status
+                    self._send_json(get_sim_status())
+                    return
+
                 if path == "/api/sync/config":
+                    from .db import is_sim_mode
+                    if is_sim_mode():
+                        self._send_json({"connected": False, "server_url": "", "username": "", "simulated": True, "has_session": False})
+                        return
                     self._send_json(get_sync_config())
                     return
 
@@ -2402,7 +2411,22 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_error(str(exc), 400)
                     return
 
+                if path == "/api/dev/sim/enter":
+                    from .db import enter_sim_mode
+                    mode_v = str((body or {}).get("mode") or "blank").strip().lower()
+                    self._send_json(enter_sim_mode(mode_v))
+                    return
+
+                if path == "/api/dev/sim/exit":
+                    from .db import exit_sim_mode
+                    self._send_json(exit_sim_mode())
+                    return
+
                 if path == "/api/sync/config":
+                    from .db import is_sim_mode
+                    if is_sim_mode():
+                        self._send_json({"ok": True, "simulated": True, "connected": False, "message": "Fresh Simulation active — real sync config was NOT modified."})
+                        return
                     try:
                         self._send_json(update_sync_config(body))
                     except Exception as exc:
@@ -2410,6 +2434,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/sync/logout-local":
+                    from .db import is_sim_mode
+                    if is_sim_mode():
+                        self._send_json({"ok": True, "simulated": True})
+                        return
                     try:
                         self._send_json(clear_local_session())
                     except Exception as exc:
@@ -2417,6 +2445,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/sync/relay":
+                    from .db import is_sim_mode
+                    if is_sim_mode():
+                        self._send_error("Cloud sync relay is paused during Fresh Experience Simulation to protect your real account & vault.", 403)
+                        return
                     try:
                         res = relay_request(
                             method=str(body.get("method") or "GET"),

@@ -5993,3 +5993,40 @@ html[data-bg-pattern="aurora_mesh"] body {
   --text-muted: #6e6e6e; --green: #18181b; --green-soft: rgba(24,24,27,0.1); --green-glow: rgba(24,24,27,0.18);
   --accent-fg: #ffffff;
 }
+
+/* ---- v7.1.0: Persistent Top-Right Fresh Experience Simulator Exit Pill ---- */
+.ll-sim-exit-bar {
+  position: fixed;
+  top: 10px;
+  right: 14px;
+  z-index: 99999;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.96);
+  color: #1c1100;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 0 2px rgba(255, 255, 255, 0.25);
+  backdrop-filter: blur(8px);
+}
+.ll-sim-exit-bar.hidden { display: none !important; }
+.ll-sim-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #1c1100;
+}
+.ll-sim-exit-btn {
+  background: #1c1100 !important;
+  color: #fde68a !important;
+  border: none !important;
+  border-radius: 999px !important;
+  padding: 4px 10px !important;
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+  cursor: pointer;
+}
+.ll-sim-exit-btn:hover { background: #3b2400 !important; }

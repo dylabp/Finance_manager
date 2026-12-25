@@ -10465,6 +10465,29 @@
         toast(nv === "true" ? "🏷️ Safe Auto-Categorize on Sync enabled (high-confidence only)." : "Auto-Categorize on Sync disabled.");
       };
     }
+    const simBlankBtn = document.getElementById("btn-dev-sim-blank");
+    const simDemoBtn = document.getElementById("btn-dev-sim-demo");
+    const startDeskSim = async (simMode) => {
+      try {
+        try {
+          sessionStorage.setItem("ll_desk_sim_return_view", state.view || "settings");
+          sessionStorage.setItem("ll_desk_sim_return_stab", state.settingsTab || "dev");
+        } catch {}
+        await api("/api/dev/sim/enter", { method: "POST", body: JSON.stringify({ mode: simMode }) });
+        state.mail = { accounts: [], messages: [], unlocked: false };
+        state.lastData = {};
+        state.accounts = [];
+        await loadMeta();
+        await syncSimBanner();
+        state.view = "complete_overview";
+        updateChrome();
+        await renderCurrentView();
+        toast(simMode === "demo" ? "🧪 Sample-data fresh simulation started! Click Exit Sim (top-right) to return." : "🧪 Blank new-user simulation started! Click Exit Sim (top-right) to return.");
+        if (simMode === "blank") setTimeout(() => openDesktopInterfaceWizard(), 250);
+      } catch (err) { toast(err.message, true); }
+    };
+    if (simBlankBtn) simBlankBtn.onclick = () => startDeskSim("blank");
+    if (simDemoBtn) simDemoBtn.onclick = () => startDeskSim("demo");
     const devPlansBtn = document.getElementById("btn-dev-plans-tab");
     if (devPlansBtn) {
       devPlansBtn.onclick = async () => {
@@ -20886,9 +20909,60 @@
     }
   });
 
+  async function syncSimBanner() {
+    const bar = document.getElementById("ll-sim-exit-bar");
+    const lbl = document.getElementById("ll-sim-exit-label");
+    const exitBtn = document.getElementById("btn-ll-sim-exit");
+    if (!bar) return null;
+    try {
+      const st = await api("/api/dev/sim/status");
+      const active = Boolean(st && st.active);
+      bar.classList.toggle("hidden", !active);
+      if (lbl && active) lbl.textContent = st.mode === "demo" ? "🧪 Fresh Sim (Sample)" : "🧪 Fresh Sim (New User)";
+      if (exitBtn) {
+        exitBtn.onclick = async () => {
+          try {
+            exitBtn.disabled = true;
+            await api("/api/dev/sim/exit", { method: "POST", body: "{}" });
+            bar.classList.add("hidden");
+            state.lastData = {};
+            await loadMeta();
+            await tryRestoreDesktopSyncKey();
+            await tryAutoUnlockLockdown();
+            await tryAutoUnlockVault();
+            await tryAutoUnlockMail();
+            let retView = "complete_overview";
+            let retStab = "dev";
+            try {
+              retView = sessionStorage.getItem("ll_desk_sim_return_view") || "complete_overview";
+              retStab = sessionStorage.getItem("ll_desk_sim_return_stab") || "dev";
+              sessionStorage.removeItem("ll_desk_sim_return_view");
+              sessionStorage.removeItem("ll_desk_sim_return_stab");
+            } catch {}
+            state.view = retView;
+            state.settingsTab = retStab;
+            updateChrome();
+            await renderCurrentView();
+            api("/api/sync/config").then((cfg) => { state.sync.config = cfg; updateSidebarSyncBtn(); }).catch(() => {});
+            toast("Exited simulation — real data, mail & sync restored ✓");
+          } catch (err) {
+            toast(err.message, true);
+          } finally {
+            exitBtn.disabled = false;
+          }
+        };
+      }
+      return st;
+    } catch {
+      bar.classList.add("hidden");
+      return null;
+    }
+  }
+
   // Boot — restore Online Account key handle FIRST so Mode A linked Lockdown Ledger auto-unlocks cleanly
   (async function init() {
     await loadMeta();
+    await syncSimBanner();
     await tryRestoreDesktopSyncKey();
     await tryAutoUnlockLockdown();
     await tryAutoUnlockVault();

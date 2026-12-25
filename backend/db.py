@@ -13,12 +13,87 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.0.0"
+APP_VERSION = "7.1.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
-DB_PATH = DATA_DIR / "pulse_finance.db"
+REAL_DB_PATH = DATA_DIR / "pulse_finance.db"
+SIM_DB_PATH = DATA_DIR / "sim_fresh.db"
+SIM_MARKER_PATH = DATA_DIR / ".sim_state.json"
+DB_PATH = REAL_DB_PATH
 SAMPLE_DATA_DIR = PROJECT_ROOT / "sample_data"
+
+
+def _sim_read_marker() -> dict[str, Any] | None:
+    try:
+        if not SIM_MARKER_PATH.exists():
+            return None
+        raw = json.loads(SIM_MARKER_PATH.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) and raw.get("active") else None
+    except Exception:
+        return None
+
+
+def is_sim_mode() -> bool:
+    return bool(_sim_read_marker()) or (DB_PATH == SIM_DB_PATH)
+
+
+def get_sim_status() -> dict[str, Any]:
+    mk = _sim_read_marker()
+    if mk:
+        return {
+            "active": True,
+            "mode": str(mk.get("mode") or "blank"),
+            "started_at": str(mk.get("started_at") or ""),
+            "db_name": SIM_DB_PATH.name,
+        }
+    return {"active": False, "mode": "", "started_at": "", "db_name": REAL_DB_PATH.name}
+
+
+def enter_sim_mode(mode: str = "blank") -> dict[str, Any]:
+    """Switch active SQLite DB to an isolated throwaway sandbox DB.
+
+    The real database (`pulse_finance.db`), real `sync_local.json`, mail cache,
+    vault files, and Plaid/Teller credentials remain 100% untouched.
+    """
+    global DB_PATH
+    sim_mode = "demo" if str(mode or "").strip().lower() == "demo" else "blank"
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    for suf in ("", "-wal", "-shm"):
+        p = Path(str(SIM_DB_PATH) + suf)
+        if p.exists():
+            try:
+                p.unlink()
+            except OSError:
+                pass
+    DB_PATH = SIM_DB_PATH
+    marker = {
+        "active": True,
+        "mode": sim_mode,
+        "started_at": dt.datetime.now().isoformat(timespec="seconds"),
+    }
+    SIM_MARKER_PATH.write_text(json.dumps(marker, indent=2), encoding="utf-8")
+    init_db(seed_demo_if_new=(sim_mode == "demo"))
+    return get_sim_status()
+
+
+def exit_sim_mode() -> dict[str, Any]:
+    """Restore real SQLite database and delete the throwaway simulation DB."""
+    global DB_PATH
+    DB_PATH = REAL_DB_PATH
+    try:
+        if SIM_MARKER_PATH.exists():
+            SIM_MARKER_PATH.unlink()
+    except OSError:
+        pass
+    for suf in ("", "-wal", "-shm"):
+        p = Path(str(SIM_DB_PATH) + suf)
+        if p.exists():
+            try:
+                p.unlink()
+            except OSError:
+                pass
+    return get_sim_status()
 
 ACCOUNT_TYPES = {
     "checking": {"label": "Checking", "group": "cash", "is_liability": False},
@@ -343,6 +418,9 @@ def get_conn() -> sqlite3.Connection:
 
 
 def init_db(seed_demo_if_new: bool = True) -> None:
+    global DB_PATH
+    if _sim_read_marker():
+        DB_PATH = SIM_DB_PATH
     is_new = (not DB_PATH.exists()) or (DB_PATH.stat().st_size == 0)
     with get_conn() as conn:
         conn.executescript(
