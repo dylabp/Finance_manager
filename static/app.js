@@ -8623,6 +8623,25 @@
         toast(autoUpd10mChk.checked ? "Auto-checking for updates every 10 minutes." : "10-minute auto update check disabled.");
       };
     }
+    const autoUpdMainChk = document.getElementById("chk-auto-update-main");
+    if (autoUpdMainChk) {
+      autoUpdMainChk.onchange = async () => {
+        const val = autoUpdMainChk.checked ? "true" : "false";
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ auto_update_main_enabled: val }) });
+        state.meta.settings.auto_update_main_enabled = val;
+        if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) {
+          state.lastData.settingsBundle.settings.auto_update_main_enabled = val;
+        }
+        rerenderSettingsCached();
+        toast(autoUpdMainChk.checked ? "Auto-update (main / stable) enabled!" : "Auto-update (main) disabled.");
+      };
+    }
+    document.querySelectorAll("[data-goto-settings-tab]").forEach((b) => {
+      b.onclick = () => {
+        state.settingsTab = b.dataset.gotoSettingsTab;
+        rerenderSettingsCached();
+      };
+    });
     const devOpenHub = document.getElementById("btn-dev-open-hub");
     if (devOpenHub) {
       devOpenHub.onclick = () => openPersonalHubWindow(document.getElementById("dev-hub-url")?.value);

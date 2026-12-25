@@ -4713,9 +4713,20 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               <label class="checkbox-row" style="font-size:12px;margin-right:4px" title="Show a pop-up on launch when a newer commit exists on your active branch"><input type="checkbox" id="chk-update-popup" ${settings.update_popup_enabled !== "false" ? "checked" : ""} /> Notify on startup</label>
               <label class="checkbox-row" style="font-size:12px;margin-right:4px" title="Automatically check GitHub for updates every 10 minutes while the app is open"><input type="checkbox" id="chk-auto-update-10m" ${settings.auto_update_check_10m !== "false" ? "checked" : ""} /> Auto-check every 10m</label>
+              <label class="checkbox-row" style="font-size:12px;margin-right:4px" title="Automatically download and apply new updates from main (stable) when detected"><input type="checkbox" id="chk-auto-update-main" ${settings.auto_update_main_enabled === "true" ? "checked" : ""} /> <strong>Auto-update (main)</strong></label>
               <button type="button" class="btn btn-primary btn-sm" id="btn-git-check">↻ Check for Updates</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
+          </div>
+          <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+            <div style="font-size:12px">
+              <strong>Automatic Updates:</strong>
+              ${settings.auto_update_main_enabled === "true"
+                ? `<span class="badge badge-green">ON (main / stable)</span> Automatically pulls &amp; installs new <code>main</code> updates (via Git or ZIP fallback).`
+                : `<span class="badge badge-neutral">OFF</span> Check <strong>Auto-update (main)</strong> above to install stable updates automatically.`}
+              <span class="muted">Beta &amp; ALPHA auto-updates stay strictly in <strong>Settings → Developer</strong>.</span>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-goto-settings-tab="dev">Developer Auto-Updates →</button>
           </div>
 
           ${!g ? `<div class="muted" style="padding:14px">Loading repository status…</div>`
