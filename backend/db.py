@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.10.15"
+APP_VERSION = "7.10.16"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1621,6 +1621,9 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 trigger_source TEXT DEFAULT '',
                 with_who TEXT DEFAULT '',
                 resolved INTEGER DEFAULT 0,
+                crashout_topic TEXT DEFAULT '',
+                duration_mins INTEGER DEFAULT 0,
+                quote_said TEXT DEFAULT '',
                 notes TEXT DEFAULT '',
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
             )"""
@@ -1639,6 +1642,9 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             ("trigger_source", "TEXT DEFAULT ''"),
             ("with_who", "TEXT DEFAULT ''"),
             ("resolved", "INTEGER DEFAULT 0"),
+            ("crashout_topic", "TEXT DEFAULT ''"),
+            ("duration_mins", "INTEGER DEFAULT 0"),
+            ("quote_said", "TEXT DEFAULT ''"),
         ):
             if col_name not in h_cols:
                 conn.execute(f"ALTER TABLE hunter_logs ADD COLUMN {col_name} {col_def}")

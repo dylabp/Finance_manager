@@ -7142,18 +7142,18 @@ window.PulseViews = (function () {
             </div>
             <div style="background:rgba(167,139,250,0.09);border:1px solid rgba(167,139,250,0.38);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;flex-direction:column;gap:10px">
               <div>
-                <div style="font-weight:700;font-size:13px;color:#c4b5fd">🧪 Hidden &amp; Joke Tabs (Always Disabled by Default)</div>
-                <div class="muted" style="font-size:11.5px">Toggle optional Dev-only tabs. <strong>Anger Management</strong> is genuinely useful &amp; links across Wellness, Notes, Reminders &amp; Check-In once enabled. <strong>Hunter Tracker</strong> is a pure joke tab that stays strictly inside Developer Mode.</div>
+                <div style="font-weight:700;font-size:13px;color:#c4b5fd">🥚 Easter Egg Tabs (Always Disabled by Default)</div>
+                <div class="muted" style="font-size:11.5px">Optional Easter Egg features tucked behind Developer Mode. Toggle either one on to unlock it — both stay completely hidden and off by default for everyone else.</div>
               </div>
               <div class="grid g-2" style="gap:10px">
                 <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
-                  <label class="checkbox-row" style="font-size:12.5px;font-weight:700"><input type="checkbox" id="chk-dev-anger-enabled" ${settings.anger_mgmt_enabled === "true" ? "checked" : ""} /> 🧘 Enable Anger Management Tab</label>
-                  <div class="muted" style="font-size:11px">Adds breathing timers, trigger log, reframe toolkit &amp; trends to the sidebar (always OFF unless toggled here).</div>
+                  <label class="checkbox-row" style="font-size:12.5px;font-weight:700"><input type="checkbox" id="chk-dev-anger-enabled" ${settings.anger_mgmt_enabled === "true" ? "checked" : ""} /> 🧘 Enable Anger Management (Easter Egg)</label>
+                  <div class="muted" style="font-size:11px">Optional Easter Egg feature with breathing timers, trigger log, reframe toolkit &amp; trends (always OFF unless toggled here).</div>
                   ${settings.anger_mgmt_enabled === "true" ? `<button type="button" class="btn btn-primary btn-sm" data-nav="anger" style="align-self:flex-start">🧘 Open Anger Management →</button>` : `<span class="badge badge-neutral" style="align-self:flex-start">Disabled</span>`}
                 </div>
                 <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
-                  <label class="checkbox-row" style="font-size:12.5px;font-weight:700"><input type="checkbox" id="chk-dev-hunter-enabled" ${settings.hunter_tracker_enabled === "true" ? "checked" : ""} /> 🕵️ Enable Hunter Tracker (Joke — Dev Only)</label>
-                  <div class="muted" style="font-size:11px">Pure friend-lore joke tracker ("5 mins away" ETA predictor, excuse generator &amp; sighting log). Never shown in main sidebar.</div>
+                  <label class="checkbox-row" style="font-size:12.5px;font-weight:700"><input type="checkbox" id="chk-dev-hunter-enabled" ${settings.hunter_tracker_enabled === "true" ? "checked" : ""} /> 🕵️ Enable Hunter Tracker (Easter Egg)</label>
+                  <div class="muted" style="font-size:11px">Optional Easter Egg tracker with Crash Outs (Disc Golf, Tarin, Bed Wars &amp; more), Late Tracker, ETA predictor, mood estimate &amp; full log.</div>
                   ${settings.hunter_tracker_enabled === "true" ? `<button type="button" class="btn btn-ghost btn-sm" data-nav="hunter" style="align-self:flex-start;border-color:rgba(245,158,11,0.5);color:var(--amber)">🕵️ Open Hunter Tab →</button>` : `<span class="badge badge-neutral" style="align-self:flex-start">Disabled</span>`}
                 </div>
               </div>
@@ -7581,8 +7581,8 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.15",
-                  serverVersion: "5.7.23",
+                  appVersion: diag.app_version || "7.10.16",
+                  serverVersion: "5.7.24",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
                   search: (state && state.aboutSearch) || "",
@@ -15987,7 +15987,7 @@ window.PulseViews = (function () {
       <div class="card mb-16" style="border-left:4px solid var(--green)">
         <div class="card-header" style="flex-wrap:wrap;gap:10px">
           <div>
-            <div class="card-title">🧘 Anger Management &amp; Cooldown Center <span class="badge badge-neutral" style="font-size:9.5px">Dev-Enabled</span></div>
+            <div class="card-title">🧘 Anger Management &amp; Cooldown Center <span class="badge badge-amber" style="font-size:9.5px">🥚 Easter Egg</span></div>
             <div class="card-subtitle">Actually helpful calm-down tools, guided breathing, trigger tracking, cognitive reframes &amp; wellness links</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -16126,7 +16126,7 @@ window.PulseViews = (function () {
   }
 
   /* =====================================================
-   * HUNTER TRACKER (v3.7.0 — Pure Joke, Dev-Only)
+   * HUNTER TRACKER (Easter Egg Feature — Dev-Gated)
    * ===================================================== */
   function renderHunterTracker(data, settings, state) {
     const s = settings || {};
@@ -16135,6 +16135,8 @@ window.PulseViews = (function () {
     const curStatus = (data && data.status) || s.hunter_current_status || 'Definitely "5 minutes away"';
     const curNote = (data && data.custom_note) || s.hunter_custom_note || "";
     const curCat = (state && state.hunterCatFilter) || "all";
+    const activeTab = (state && state.hunterTab) || "overview";
+    const crashTopicFilter = (state && state.hunterCrashTopicFilter) || "all";
     const angerOn = s.anger_mgmt_enabled === "true";
     const etaGuess = Number((state && state.hunterEtaInput) ?? 5);
     const realLow = Math.max(12, Math.round(etaGuess * 3.5 + 10));
@@ -16143,16 +16145,52 @@ window.PulseViews = (function () {
       ["late", "⏰", "5 Min Away / Late", "badge-amber"],
       ["spark", "⚡", "Spark Shift", "badge-blue"],
       ["electrician", "🔌", "Electrician School", "badge-purple"],
-      ["crashout", "🤬", "Crashout / Freakout", "badge-red"],
+      ["crashout", "💥", "Crash Out", "badge-red"],
       ["smoke", "🌿", "Smoke Sesh / Baked", "badge-green"],
       ["party", "🍺", "Drinks / Party", "badge-amber"],
-      ["unhinged", "🤪", "Unhinged Lore", "badge-red"],
+      ["unhinged", "🤪", "Unhinged Moment", "badge-red"],
       ["showed_up", "🏆", "Showed Up (RARE)", "badge-green"],
+    ];
+    const CRASH_TOPICS = [
+      ["Disc Golf", "🥏"],
+      ["Tarin", "👤"],
+      ["Bed Wars", "🛏️"],
+      ["Spark", "⚡"],
+      ["Electrician School", "🔌"],
+      ["Driving / Traffic", "🚗"],
+      ["Other", "🎲"],
     ];
     const catMap = Object.fromEntries(CATS.map(([k, i, l, b]) => [k, { ico: i, lbl: l, badge: b }]));
     const cc = sum.category_counts || {};
     const estMood = sum.estimated_mood || { score: 5.5, label: "😐 Neutral / Mid", badge: "badge-blue", confidence: "Low (0 logs)", basis: "Log events to estimate mood." };
     const topReasons = sum.anger_reasons || [];
+    const crashTopics = sum.crashout_topics || [];
+    const maxCrashTopic = Math.max(1, ...crashTopics.map((x) => Number(x.count || 0)));
+    const excusesBreak = sum.excuses_breakdown || [];
+    const maxExcCnt = Math.max(1, ...excusesBreak.map((x) => Number(x.count || 0)));
+    const topLocs = sum.top_locations || [];
+    const topWho = sum.top_with_who || [];
+    const quotesList = sum.quotes || [];
+
+    const classifyTopic = (r) => {
+      const exp = String(r.crashout_topic || "").trim();
+      if (exp) return exp;
+      const hay = `${r.trigger_source || ""} ${r.anger_reason || ""} ${r.activity || ""} ${r.notes || ""}`.toLowerCase();
+      if (/disc\s*golf|putt|tree kick|lost disc|bogey/.test(hay)) return "Disc Golf";
+      if (/tarin/.test(hay)) return "Tarin";
+      if (/bed\s*war/.test(hay)) return "Bed Wars";
+      if (/spark|walmart/.test(hay)) return "Spark";
+      if (/electric|trade school|breaker|codebook/.test(hay)) return "Electrician School";
+      if (/traffic|driving|red light/.test(hay)) return "Driving / Traffic";
+      return String(r.trigger_source || "").trim() || "Other";
+    };
+
+    const crashoutLogsAll = allLogs.filter((r) => (r.category || "") === "crashout" || String(r.crashout_topic || "").trim() !== "");
+    const crashoutLogs = crashTopicFilter === "all"
+      ? crashoutLogsAll
+      : crashoutLogsAll.filter((r) => classifyTopic(r).toLowerCase() === crashTopicFilter.toLowerCase());
+    const lateLogs = allLogs.filter((r) => ["late", "showed_up"].includes(r.category || "") || Number(r.actual_delay_mins || 0) > 0);
+
     const logs = curCat === "all"
       ? allLogs
       : curCat === "anger_only"
@@ -16167,167 +16205,398 @@ window.PulseViews = (function () {
       'Definitely "5 minutes away"',
       "Doing a Spark Run (Allegedly)",
       "In Electrician School (Barely Awake)",
-      "Full Crashout / Freakout Mode",
+      "Full Crash Out Mode",
       "Baked on the Couch",
       "Drinks / Party Mode",
       "Unhinged Side Quest",
       "Eating Taco Bell (Allegedly)",
-      "Playing Games / In Queue",
+      "Playing Bed Wars / In Queue",
+      "Playing Disc Golf (Hitting Trees)",
       "MIA — Last Seen 3 Hours Ago",
       "Actually On Time (HISTORIC EVENT)",
     ];
-    return `
+
+    const headerHtml = `
       <div class="hunter-banner mb-16">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
           <div>
-            <div style="font-size:18px;font-weight:800">🕵️ Hunter Tracker <span class="badge badge-amber" style="font-size:10px;vertical-align:middle">FRIEND LORE • DEV TAB</span></div>
-            <div class="muted" style="font-size:12.5px;margin-top:3px">Full telemetry on Hunter's side quests: Spark shifts, electrician school, crashouts, smoke/party logs, ETA lies &amp; unhinged lore.</div>
+            <div style="font-size:18px;font-weight:800">🕵️ Hunter Tracker <span class="badge badge-amber" style="font-size:10px;vertical-align:middle">🥚 EASTER EGG</span></div>
+            <div class="muted" style="font-size:12.5px;margin-top:3px">Crash outs (Disc Golf, Tarin, Bed Wars &amp; more), Late Tracker, ETA predictor, estimated mood &amp; full telemetry.</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-danger btn-sm" id="btn-hunter-quick-anger">🤬 +1 Anger (+ Reason)</button>
+            <button type="button" class="btn btn-danger btn-sm" id="btn-hunter-quick-crashout">💥 + Crash Out</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-quick-late" style="border-color:rgba(245,158,11,0.5);color:var(--amber)">⏰ + Late Log</button>
             <button type="button" class="btn btn-primary btn-sm" id="btn-hunter-add">+ Log Event</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-back-dev">← Dev Mode</button>
             ${angerOn ? `<button type="button" class="btn btn-ghost btn-sm" data-nav="anger" style="color:var(--green)">🧘 Anger Management</button>` : ""}
           </div>
         </div>
-      </div>
+        <div class="subtab-bar" style="margin-top:12px;margin-bottom:0;flex-wrap:wrap">
+          <button type="button" class="subtab-btn ${activeTab === "overview" ? "active" : ""}" data-hunter-tab="overview">📊 Overview</button>
+          <button type="button" class="subtab-btn ${activeTab === "crashouts" ? "active" : ""}" data-hunter-tab="crashouts">💥 Crash Outs (${sum.crashout_count ?? crashoutLogsAll.length})</button>
+          <button type="button" class="subtab-btn ${activeTab === "late" ? "active" : ""}" data-hunter-tab="late">⏰ Late Tracker (${sum.late_count ?? 0}/${sum.late_total ?? lateLogs.length})</button>
+          <button type="button" class="subtab-btn ${activeTab === "log" ? "active" : ""}" data-hunter-tab="log">📜 Full Log (${allLogs.length})</button>
+        </div>
+      </div>`;
 
-      <div class="grid g-2 mb-16">
-        <div class="card" style="border-left:4px solid var(--accent)">
-          <div class="card-header" style="margin-bottom:6px">
-            <div class="card-title">🧠 Estimated Current Mood <span class="badge ${esc(estMood.badge || "badge-blue")}">${esc(estMood.score ?? 5.5)}/10</span></div>
-            <span class="badge badge-neutral" style="font-size:10px">${esc(estMood.confidence || "Low")}</span>
+    let bodyHtml = "";
+    if (activeTab === "crashouts") {
+      bodyHtml = `
+        <div class="grid g-4 mb-16">
+          <div class="kpi-card">
+            <div class="kpi-label">Total Crash Outs</div>
+            <div class="kpi-value num" style="color:var(--red)">${esc(sum.crashout_count ?? crashoutLogsAll.length)}</div>
+            <div class="kpi-meta">${esc(sum.crashout_today || 0)} today • ${esc(sum.crashout_week || 0)} this week</div>
           </div>
-          <div style="font-size:20px;font-weight:800;margin-bottom:4px">${esc(estMood.label || "😐 Neutral / Mid")}</div>
-          <div class="muted" style="font-size:12px">${esc(estMood.basis || "Log events to estimate mood.")}</div>
-          <div class="muted" style="font-size:11.5px;margin-top:6px">Avg Mood: <strong>${esc(sum.avg_mood || 0)}/10</strong> • Avg Energy: <strong>${esc(sum.avg_energy || 0)}/10</strong></div>
-        </div>
-        <div class="card" style="border-left:4px solid var(--red)">
-          <div class="card-header" style="margin-bottom:6px">
-            <div class="card-title">🤬 Anger Counter <span class="badge badge-red">${esc(sum.anger_count || 0)} total</span></div>
-            <button type="button" class="btn btn-danger btn-sm" id="btn-hunter-quick-anger-2">+1 Anger</button>
+          <div class="kpi-card">
+            <div class="kpi-label">Top Trigger Topic</div>
+            <div class="kpi-value" style="font-size:16px">${esc(sum.top_crashout_topic || "None yet")}</div>
+            <div class="kpi-meta">${esc(sum.unresolved_crashouts || 0)} unresolved / still heated</div>
           </div>
-          <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;margin-bottom:6px">
-            <span>Today: <strong>${esc(sum.anger_today || 0)}</strong></span>
-            <span>This week: <strong>${esc(sum.anger_week || 0)}</strong></span>
-            <span>Unresolved: <strong style="color:${Number(sum.unresolved_anger || 0) > 0 ? "var(--red)" : "var(--green)"}">${esc(sum.unresolved_anger || 0)}</strong></span>
-            <span>Days since last: <strong>${sum.days_since_anger == null ? "—" : `${esc(sum.days_since_anger)}d`}</strong></span>
+          <div class="kpi-card">
+            <div class="kpi-label">Days Since Last</div>
+            <div class="kpi-value num" style="color:var(--green)">${sum.days_since_crashout == null ? "—" : `${esc(sum.days_since_crashout)}d`}</div>
+            <div class="kpi-meta">Longest calm streak: <strong>${esc(sum.longest_calm_streak || 0)}d</strong></div>
           </div>
-          <div class="muted" style="font-size:11.5px">
-            ${topReasons.length
-              ? `<strong>Top Reasons:</strong> ${topReasons.slice(0, 4).map((x) => `<span class="badge badge-neutral" style="margin-right:4px;font-size:10px">${esc(x.reason)} (${x.count})</span>`).join("")}`
-              : "No anger reasons logged yet — click <strong>+1 Anger</strong> to record why."}
+          <div class="kpi-card">
+            <div class="kpi-label">Avg Intensity / Duration</div>
+            <div class="kpi-value num" style="color:var(--amber)">${esc(sum.avg_crashout_intensity || 0)}/10</div>
+            <div class="kpi-meta">Avg duration: <strong>${esc(sum.avg_crashout_duration || 0)}m</strong></div>
           </div>
         </div>
-      </div>
 
-      <div class="grid g-4 mb-16">
-        <div class="kpi-card">
-          <div class="kpi-label">Total Lore Entries</div>
-          <div class="kpi-value num">${esc(sum.sightings || 0)}</div>
-          <div class="kpi-meta">${esc(sum.showed_count || 0)} showed up (${esc(sum.show_up_rate || 0)}%)</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Avg Chaos / Rage</div>
-          <div class="kpi-value num" style="color:${Number(sum.avg_chaos || 0) >= 7 ? "var(--red)" : "var(--amber)"}">${esc(sum.avg_chaos || 0)}/10</div>
-          <div class="kpi-meta">${esc(sum.crashouts || 0)} crashout(s) • Peak ${esc(sum.max_chaos || 0)}/10</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Avg "5 Min" Delay</div>
-          <div class="kpi-value num" style="color:var(--amber)">${esc(sum.avg_delay_mins || 0)}m</div>
-          <div class="kpi-meta">${esc(sum.total_five_min_lies || 0)} certified "5 min" lies</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Top Category</div>
-          <div class="kpi-value" style="font-size:15px">${topCatInfo.ico} ${esc(topCatInfo.lbl)}</div>
-          <div class="kpi-meta">Top excuse: ${esc(sum.top_excuse || "—")}</div>
-        </div>
-      </div>
-
-      <div class="card mb-16" style="padding:12px 14px">
-        <div style="font-size:12px;font-weight:700;margin-bottom:8px;color:var(--text-secondary)">⚡ Quick 1-Tap Log</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="late">⏰ +1 "5 mins away"</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="spark">⚡ +1 Spark Shift</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="electrician">🔌 +1 Electrician School</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="crashout">🤬 +1 Crashout / Freakout</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="smoke">🌿 +1 Smoke Sesh</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="party">🍺 +1 Drinks / Party</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="unhinged">🤪 +1 Unhinged Lore</button>
-          <button type="button" class="btn btn-primary btn-sm" data-hunter-quick="showed_up">🏆 +1 Showed Up!</button>
-        </div>
-      </div>
-
-      <div class="grid g-2 mb-16">
-        <div class="card">
-          <div class="card-header"><div class="card-title">📡 Live Hunter Status</div></div>
-          <div class="form-field mb-12">
-            <label>Current Status</label>
-            <select id="hunter-status-sel">
-              ${STATUS_OPTS.map((opt) => `<option value="${esc(opt)}" ${curStatus === opt ? "selected" : ""}>${esc(opt)}</option>`).join("")}
-            </select>
-          </div>
-          <div class="form-field mb-12">
-            <label>Field Intel Note</label>
-            <input id="hunter-status-note" value="${esc(curNote)}" placeholder="e.g. Says he's leaving Spark / trade school soon…" />
+        <div class="card mb-16" style="border-left:4px solid var(--red)">
+          <div class="card-header" style="margin-bottom:8px">
+            <div class="card-title">⚡ Quick Crash Out by Topic</div>
+            <button type="button" class="btn btn-danger btn-sm" id="btn-hunter-quick-crashout-2">💥 Detailed Crash Out</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-hunter-save-status">Update Status</button>
+            ${CRASH_TOPICS.map(([tp, ico]) => `<button type="button" class="btn btn-ghost btn-sm" data-hunter-co-quick="${esc(tp)}" style="border-color:rgba(239,68,68,0.45)">${ico} +1 ${esc(tp)}</button>`).join("")}
+          </div>
+          <div class="muted" style="font-size:11px;margin-top:6px">Tap a topic to open a pre-filled Crash Out log with reason, intensity, duration &amp; quote said.</div>
+        </div>
+
+        <div class="grid g-2 mb-16">
+          <div class="card">
+            <div class="card-header"><div class="card-title">📊 Crash Outs by Topic</div></div>
+            ${crashTopics.length
+              ? `<div style="display:flex;flex-direction:column;gap:8px">
+                  ${crashTopics.map((x) => `
+                    <div>
+                      <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px">
+                        <strong>${esc(x.topic)}</strong>
+                        <span class="num muted">${x.count} (${x.pct}%)</span>
+                      </div>
+                      <div style="height:8px;background:var(--surface-2);border-radius:99px;overflow:hidden">
+                        <div style="height:100%;width:${Math.max(6, Math.round((x.count / maxCrashTopic) * 100))}%;background:var(--red);border-radius:99px"></div>
+                      </div>
+                    </div>`).join("")}
+                </div>`
+              : `<div class="muted" style="font-size:12.5px">No crash outs logged yet. Pick <strong>Disc Golf</strong>, <strong>Tarin</strong>, or <strong>Bed Wars</strong> above to start tracking!</div>`}
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">🗣️ Top Anger Reasons &amp; Quotes</div></div>
+            ${topReasons.length
+              ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">${topReasons.map((x) => `<span class="badge badge-red">${esc(x.reason)} (${x.count})</span>`).join("")}</div>`
+              : `<div class="muted" style="font-size:12px;margin-bottom:8px">No specific reasons recorded yet.</div>`}
+            ${quotesList.length
+              ? `<div style="border-top:1px solid var(--border-subtle);padding-top:8px;display:flex;flex-direction:column;gap:5px">
+                  ${quotesList.slice(0, 4).map((q) => `<div style="font-size:12px;font-style:italic">“${esc(q.quote)}” <span class="muted" style="font-style:normal;font-size:10.5px">— ${esc(q.date)} ${q.topic ? `• ${esc(q.topic)}` : ""}</span></div>`).join("")}
+                </div>`
+              : ""}
           </div>
         </div>
 
         <div class="card">
-          <div class="card-header"><div class="card-title">🧮 Scientific ETA Predictor &amp; Lore Generator</div></div>
-          <div class="form-field mb-12">
-            <label>Minutes Hunter claims he is away: <strong id="hunter-eta-raw">${etaGuess}</strong> min</label>
-            <input type="range" id="hunter-eta-slider" min="1" max="45" value="${etaGuess}" style="width:100%" />
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div class="card-title">💥 Crash Out Log (${crashoutLogs.length})</div>
+            <div class="subtab-bar" style="margin:0;flex-wrap:wrap">
+              <button type="button" class="subtab-btn ${crashTopicFilter === "all" ? "active" : ""}" data-hunter-co-filter="all">All (${crashoutLogsAll.length})</button>
+              ${CRASH_TOPICS.map(([tp, ico]) => {
+                const cnt = crashoutLogsAll.filter((r) => classifyTopic(r).toLowerCase() === tp.toLowerCase()).length;
+                return `<button type="button" class="subtab-btn ${crashTopicFilter.toLowerCase() === tp.toLowerCase() ? "active" : ""}" data-hunter-co-filter="${esc(tp)}">${ico} ${esc(tp)} (${cnt})</button>`;
+              }).join("")}
+            </div>
           </div>
-          <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;margin-bottom:12px">
-            <div class="muted" style="font-size:11px">Estimated Actual Arrival Window</div>
-            <div style="font-size:20px;font-weight:800;color:var(--amber)" id="hunter-eta-result">${realLow}–${realHigh} minutes</div>
+          ${crashoutLogs.length
+            ? `<div class="table-wrap"><table>
+                <thead><tr><th>When</th><th>Topic</th><th>Reason / Quote</th><th>Severity</th><th>Duration</th><th>Context</th><th class="right">Actions</th></tr></thead>
+                <tbody>
+                  ${crashoutLogs.map((r) => {
+                    const tp = classifyTopic(r);
+                    const isRes = Number(r.resolved || 0) === 1;
+                    const sev = Number(r.anger_intensity || r.chaos_level || 5);
+                    return `<tr>
+                      <td class="num" style="white-space:nowrap">${esc(r.date)}<div class="muted" style="font-size:10.5px">${esc(r.time || "")}</div></td>
+                      <td style="white-space:nowrap"><span class="badge badge-red">${esc(tp)}</span><div style="margin-top:3px"><span class="badge ${isRes ? "badge-green" : "badge-amber"}" style="font-size:9px">${isRes ? "✓ Cooled Down" : "🔥 Active / Open"}</span></div></td>
+                      <td><strong>${esc(r.anger_reason || r.activity)}</strong>${r.quote_said ? `<div style="font-size:11.5px;font-style:italic;color:var(--amber);margin-top:2px">“${esc(r.quote_said)}”</div>` : ""}${r.notes ? `<div class="muted" style="font-size:11px">${esc(r.notes)}</div>` : ""}</td>
+                      <td class="num" style="white-space:nowrap"><strong>${sev}/10</strong><div class="muted" style="font-size:10.5px">Mood ${esc(r.mood_rating ?? 3)}/10</div></td>
+                      <td class="num" style="white-space:nowrap">${Number(r.duration_mins || 0) > 0 ? `${esc(r.duration_mins)}m` : "—"}</td>
+                      <td class="muted" style="font-size:11.5px">${r.location ? `📍 ${esc(r.location)}<br/>` : ""}${r.with_who ? `👥 ${esc(r.with_who)}` : (!r.location ? "—" : "")}</td>
+                      <td class="right" style="white-space:nowrap"><button type="button" class="link-btn" style="margin-right:6px" data-hunter-resolve="${r.id}" data-hunter-next-res="${isRes ? 0 : 1}">${isRes ? "Reopen" : "✓ Resolve"}</button><button type="button" class="link-btn danger" data-hunter-del="${r.id}">Del</button></td>
+                    </tr>`;
+                  }).join("")}
+                </tbody>
+              </table></div>`
+            : `<div class="empty-state">No crash outs logged for this filter yet. Click a topic button above to log one!</div>`}
+        </div>`;
+    } else if (activeTab === "late") {
+      const latePct = Number(sum.late_rate_pct || 0);
+      const relScore = Number(sum.reliability_score ?? 100);
+      bodyHtml = `
+        <div class="grid g-4 mb-16">
+          <div class="kpi-card">
+            <div class="kpi-label">How Often Late</div>
+            <div class="kpi-value num" style="color:${latePct >= 50 ? "var(--red)" : latePct >= 25 ? "var(--amber)" : "var(--green)"}">${latePct}%</div>
+            <div class="kpi-meta">${esc(sum.late_count || 0)} late • ${esc(sum.on_time_count || 0)} on time • ${esc(sum.no_show_count || 0)} no-show</div>
           </div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-excuse">🎲 Random Excuse / Quote</button>
-            <span class="muted" id="hunter-excuse-out" style="font-size:12px;font-style:italic"></span>
+          <div class="kpi-card">
+            <div class="kpi-label">On-Time Reliability</div>
+            <div class="kpi-value num" style="color:${relScore >= 75 ? "var(--green)" : relScore >= 45 ? "var(--amber)" : "var(--red)"}">${relScore}%</div>
+            <div class="kpi-meta">Current on-time streak: <strong>${esc(sum.on_time_streak || 0)}</strong></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Avg Minutes Late</div>
+            <div class="kpi-value num" style="color:var(--amber)">+${esc(sum.avg_mins_late || 0)}m</div>
+            <div class="kpi-meta">Promised avg ${esc(sum.avg_promised_mins || 0)}m → actual ${esc(sum.avg_actual_mins || 0)}m</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Worst Delay Ever</div>
+            <div class="kpi-value num" style="color:var(--red)">${esc(sum.max_delay_mins || 0)}m</div>
+            <div class="kpi-meta">${esc(sum.total_five_min_lies || 0)} certified “5 min” lies</div>
           </div>
         </div>
-      </div>
 
-      <div class="card">
-        <div class="card-header" style="flex-wrap:wrap;gap:8px">
-          <div class="card-title">📜 Official Hunter Lore Log (${logs.length}${curCat !== "all" ? ` / ${allLogs.length}` : ""})</div>
-          <div class="subtab-bar" style="margin:0;flex-wrap:wrap">
-            <button type="button" class="subtab-btn ${curCat === "all" ? "active" : ""}" data-hunter-cat-filter="all">All (${allLogs.length})</button>
-            <button type="button" class="subtab-btn ${curCat === "anger_only" ? "active" : ""}" data-hunter-cat-filter="anger_only">🤬 Anger (${sum.anger_count || 0})</button>
-            <button type="button" class="subtab-btn ${curCat === "unresolved" ? "active" : ""}" data-hunter-cat-filter="unresolved">⏳ Open (${sum.unresolved_anger || 0})</button>
-            <button type="button" class="subtab-btn ${curCat === "resolved" ? "active" : ""}" data-hunter-cat-filter="resolved">✅ Resolved</button>
-            ${CATS.map(([k, i, l]) => `<button type="button" class="subtab-btn ${curCat === k ? "active" : ""}" data-hunter-cat-filter="${k}">${i} ${esc(l.split(" ")[0])} (${cc[k] || 0})</button>`).join("")}
+        <div class="card mb-16" style="border-left:4px solid var(--amber)">
+          <div class="card-header" style="margin-bottom:8px">
+            <div class="card-title">⏰ Quick Late Entry</div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-hunter-quick-late-2">⏰ + Detailed Late Log</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="late">⏰ +1 “5 mins away” → 32m</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-hunter-late-preset="ghost">👻 +1 Ghosted / No-Show</button>
+            <button type="button" class="btn btn-primary btn-sm" data-hunter-quick="showed_up">🏆 +1 Actually On Time!</button>
           </div>
         </div>
-        ${logs.length
-          ? `<div class="table-wrap"><table>
-              <thead><tr><th>When</th><th>Category</th><th>Event / Anger Reason</th><th>Trigger / Context</th><th>Mood / Energy</th><th>Chaos / Delay</th><th class="right">Actions</th></tr></thead>
-              <tbody>
-                ${logs.map((r) => {
-                  const ci = catMap[r.category || "late"] || catMap.late;
-                  const ch = Number(r.chaos_level ?? 5);
-                  const isAng = Number(r.is_anger || 0) === 1 || (r.category || "") === "crashout";
-                  const isRes = Number(r.resolved || 0) === 1;
-                  return `<tr>
-                    <td class="num" style="white-space:nowrap">${esc(r.date)}<div class="muted" style="font-size:10.5px">${esc(r.time || "")}</div></td>
-                    <td style="white-space:nowrap"><span class="badge ${ci.badge}" style="font-size:9.5px">${ci.ico} ${esc(ci.lbl)}</span>${isAng ? `<div style="margin-top:3px"><span class="badge ${isRes ? "badge-green" : "badge-red"}" style="font-size:9px">${isRes ? "✓ Resolved" : "🤬 Anger " + (r.anger_intensity || ch) + "/10"}</span></div>` : ""}</td>
-                    <td><strong>${esc(r.activity)}</strong> ${r.actually_showed ? `<span class="badge badge-green" style="font-size:9px">Showed Up!</span>` : ""}${r.anger_reason ? `<div style="font-size:11.5px;color:var(--red);margin-top:2px"><strong>Why:</strong> ${esc(r.anger_reason)}</div>` : ""}${r.notes ? `<div class="muted" style="font-size:11px">${esc(r.notes)}</div>` : ""}</td>
-                    <td class="muted" style="font-size:11.5px">${esc(r.trigger_source || r.excuse || "—")}${r.location ? `<div>📍 ${esc(r.location)}</div>` : ""}${r.with_who ? `<div>👥 ${esc(r.with_who)}</div>` : ""}</td>
-                    <td class="num" style="white-space:nowrap;font-size:11.5px">Mood <strong>${esc(r.mood_rating ?? 5)}/10</strong><div class="muted" style="font-size:10.5px">Energy ${esc(r.energy_level ?? 5)}/10</div></td>
-                    <td class="num" style="white-space:nowrap"><strong>${ch}/10</strong> chaos<div class="muted" style="font-size:10.5px">${esc(r.promised_mins || 0)}m → ${esc(r.actual_delay_mins || 0)}m • Lore ${esc(r.lore_rating || 5)}/10</div></td>
-                    <td class="right" style="white-space:nowrap">${isAng ? `<button type="button" class="link-btn" style="margin-right:6px" data-hunter-resolve="${r.id}" data-hunter-next-res="${isRes ? 0 : 1}">${isRes ? "Reopen" : "✓ Resolve"}</button>` : ""}<button type="button" class="link-btn danger" data-hunter-del="${r.id}">Del</button></td>
-                  </tr>`;
-                }).join("")}
-              </tbody>
-            </table></div>`
-          : `<div class="empty-state">No matching Hunter lore logged yet. Hit a <strong>1-Tap Log</strong> button above or click <strong>+ Log Event</strong>!</div>`}
-      </div>
-    `;
+
+        <div class="grid g-2 mb-16">
+          <div class="card">
+            <div class="card-header"><div class="card-title">🤥 Most Used Excuses</div></div>
+            ${excusesBreak.length
+              ? `<div style="display:flex;flex-direction:column;gap:8px">
+                  ${excusesBreak.map((x) => `
+                    <div>
+                      <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px">
+                        <span>${esc(x.excuse)}</span>
+                        <strong class="num">${x.count}×</strong>
+                      </div>
+                      <div style="height:7px;background:var(--surface-2);border-radius:99px;overflow:hidden">
+                        <div style="height:100%;width:${Math.max(8, Math.round((x.count / maxExcCnt) * 100))}%;background:var(--amber);border-radius:99px"></div>
+                      </div>
+                    </div>`).join("")}
+                </div>`
+              : `<div class="muted" style="font-size:12.5px">No excuses recorded yet.</div>`}
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">🧮 Scientific ETA Translator</div></div>
+            <div class="form-field mb-12">
+              <label>Minutes Hunter claims he is away: <strong id="hunter-eta-raw">${etaGuess}</strong> min</label>
+              <input type="range" id="hunter-eta-slider" min="1" max="45" value="${etaGuess}" style="width:100%" />
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px">
+              <div class="muted" style="font-size:11px">Estimated Actual Arrival Window</div>
+              <div style="font-size:20px;font-weight:800;color:var(--amber)" id="hunter-eta-result">${realLow}–${realHigh} minutes</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">📋 Arrival &amp; Punctuality Log (${lateLogs.length})</div></div>
+          ${lateLogs.length
+            ? `<div class="table-wrap"><table>
+                <thead><tr><th>When</th><th>Event / Plan</th><th>Promised → Actual</th><th>Result</th><th>Excuse</th><th>Location</th><th class="right">Del</th></tr></thead>
+                <tbody>
+                  ${lateLogs.map((r) => {
+                    const prom = Number(r.promised_mins || 0);
+                    const act = Number(r.actual_delay_mins || 0);
+                    const diff = act - prom;
+                    const noShow = Number(r.actually_showed || 0) !== 1 && (r.category || "") === "late";
+                    const resBadge = noShow
+                      ? `<span class="badge badge-red">No-Show</span>`
+                      : diff > 0
+                      ? `<span class="badge badge-amber">+${diff}m late</span>`
+                      : `<span class="badge badge-green">On Time ✓</span>`;
+                    return `<tr>
+                      <td class="num" style="white-space:nowrap">${esc(r.date)}<div class="muted" style="font-size:10.5px">${esc(r.time || "")}</div></td>
+                      <td><strong>${esc(r.activity)}</strong>${r.notes ? `<div class="muted" style="font-size:11px">${esc(r.notes)}</div>` : ""}</td>
+                      <td class="num" style="white-space:nowrap">${prom}m → <strong>${act}m</strong></td>
+                      <td style="white-space:nowrap">${resBadge}</td>
+                      <td class="muted" style="font-size:11.5px">${esc(r.excuse || "—")}</td>
+                      <td class="muted" style="font-size:11.5px">${esc(r.location || "—")}</td>
+                      <td class="right"><button type="button" class="link-btn danger" data-hunter-del="${r.id}">Del</button></td>
+                    </tr>`;
+                  }).join("")}
+                </tbody>
+              </table></div>`
+            : `<div class="empty-state">No arrival records yet. Click <strong>+ Detailed Late Log</strong> above to start tracking!</div>`}
+        </div>`;
+    } else if (activeTab === "log") {
+      bodyHtml = `
+        <div class="card">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div class="card-title">📜 Full Hunter Log (${logs.length}${curCat !== "all" ? ` / ${allLogs.length}` : ""})</div>
+            <div class="subtab-bar" style="margin:0;flex-wrap:wrap">
+              <button type="button" class="subtab-btn ${curCat === "all" ? "active" : ""}" data-hunter-cat-filter="all">All (${allLogs.length})</button>
+              <button type="button" class="subtab-btn ${curCat === "anger_only" ? "active" : ""}" data-hunter-cat-filter="anger_only">🤬 Anger (${sum.anger_count || 0})</button>
+              <button type="button" class="subtab-btn ${curCat === "unresolved" ? "active" : ""}" data-hunter-cat-filter="unresolved">⏳ Open (${sum.unresolved_anger || 0})</button>
+              <button type="button" class="subtab-btn ${curCat === "resolved" ? "active" : ""}" data-hunter-cat-filter="resolved">✅ Resolved</button>
+              ${CATS.map(([k, i, l]) => `<button type="button" class="subtab-btn ${curCat === k ? "active" : ""}" data-hunter-cat-filter="${k}">${i} ${esc(l.split(" ")[0])} (${cc[k] || 0})</button>`).join("")}
+            </div>
+          </div>
+          ${logs.length
+            ? `<div class="table-wrap"><table>
+                <thead><tr><th>When</th><th>Category</th><th>Event / Reason</th><th>Trigger / Context</th><th>Mood / Energy</th><th>Chaos / Delay</th><th class="right">Actions</th></tr></thead>
+                <tbody>
+                  ${logs.map((r) => {
+                    const ci = catMap[r.category || "late"] || catMap.late;
+                    const ch = Number(r.chaos_level ?? 5);
+                    const isAng = Number(r.is_anger || 0) === 1 || (r.category || "") === "crashout";
+                    const isRes = Number(r.resolved || 0) === 1;
+                    return `<tr>
+                      <td class="num" style="white-space:nowrap">${esc(r.date)}<div class="muted" style="font-size:10.5px">${esc(r.time || "")}</div></td>
+                      <td style="white-space:nowrap"><span class="badge ${ci.badge}" style="font-size:9.5px">${ci.ico} ${esc(ci.lbl)}</span>${isAng ? `<div style="margin-top:3px"><span class="badge ${isRes ? "badge-green" : "badge-red"}" style="font-size:9px">${isRes ? "✓ Resolved" : "🤬 " + (r.anger_intensity || ch) + "/10"}</span></div>` : ""}</td>
+                      <td><strong>${esc(r.activity)}</strong> ${r.actually_showed ? `<span class="badge badge-green" style="font-size:9px">Showed Up!</span>` : ""}${r.crashout_topic ? ` <span class="badge badge-neutral" style="font-size:9px">${esc(r.crashout_topic)}</span>` : ""}${r.anger_reason ? `<div style="font-size:11.5px;color:var(--red);margin-top:2px"><strong>Why:</strong> ${esc(r.anger_reason)}</div>` : ""}${r.quote_said ? `<div style="font-size:11px;font-style:italic;color:var(--amber)">“${esc(r.quote_said)}”</div>` : ""}${r.notes ? `<div class="muted" style="font-size:11px">${esc(r.notes)}</div>` : ""}</td>
+                      <td class="muted" style="font-size:11.5px">${esc(r.trigger_source || r.excuse || "—")}${r.location ? `<div>📍 ${esc(r.location)}</div>` : ""}${r.with_who ? `<div>👥 ${esc(r.with_who)}</div>` : ""}</td>
+                      <td class="num" style="white-space:nowrap;font-size:11.5px">Mood <strong>${esc(r.mood_rating ?? 5)}/10</strong><div class="muted" style="font-size:10.5px">Energy ${esc(r.energy_level ?? 5)}/10</div></td>
+                      <td class="num" style="white-space:nowrap"><strong>${ch}/10</strong> chaos<div class="muted" style="font-size:10.5px">${esc(r.promised_mins || 0)}m → ${esc(r.actual_delay_mins || 0)}m</div></td>
+                      <td class="right" style="white-space:nowrap">${isAng ? `<button type="button" class="link-btn" style="margin-right:6px" data-hunter-resolve="${r.id}" data-hunter-next-res="${isRes ? 0 : 1}">${isRes ? "Reopen" : "✓ Resolve"}</button>` : ""}<button type="button" class="link-btn danger" data-hunter-del="${r.id}">Del</button></td>
+                    </tr>`;
+                  }).join("")}
+                </tbody>
+              </table></div>`
+            : `<div class="empty-state">No matching entries logged yet.</div>`}
+        </div>`;
+    } else {
+      bodyHtml = `
+        <div class="grid g-2 mb-16">
+          <div class="card" style="border-left:4px solid var(--accent)">
+            <div class="card-header" style="margin-bottom:6px">
+              <div class="card-title">🧠 Estimated Current Mood <span class="badge ${esc(estMood.badge || "badge-blue")}">${esc(estMood.score ?? 5.5)}/10</span></div>
+              <span class="badge badge-neutral" style="font-size:10px">${esc(estMood.confidence || "Low")}</span>
+            </div>
+            <div style="font-size:20px;font-weight:800;margin-bottom:4px">${esc(estMood.label || "😐 Neutral / Mid")}</div>
+            <div class="muted" style="font-size:12px">${esc(estMood.basis || "Log events to estimate mood.")}</div>
+            <div class="muted" style="font-size:11.5px;margin-top:6px">Avg Mood: <strong>${esc(sum.avg_mood || 0)}/10</strong> • Avg Energy: <strong>${esc(sum.avg_energy || 0)}/10</strong> • Peak Chaos Day: <strong>${esc(sum.peak_chaos_day || "—")}</strong></div>
+          </div>
+          <div class="card" style="border-left:4px solid var(--red)">
+            <div class="card-header" style="margin-bottom:6px">
+              <div class="card-title">🤬 Anger &amp; Crash Out Counter <span class="badge badge-red">${esc(sum.anger_count || 0)} total</span></div>
+              <button type="button" class="btn btn-danger btn-sm" id="btn-hunter-quick-anger-2">+1 Anger</button>
+            </div>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;margin-bottom:6px">
+              <span>Today: <strong>${esc(sum.anger_today || 0)}</strong></span>
+              <span>This week: <strong>${esc(sum.anger_week || 0)}</strong></span>
+              <span>Unresolved: <strong style="color:${Number(sum.unresolved_anger || 0) > 0 ? "var(--red)" : "var(--green)"}">${esc(sum.unresolved_anger || 0)}</strong></span>
+              <span>Top topic: <strong>${esc(sum.top_crashout_topic || "—")}</strong></span>
+            </div>
+            <div class="muted" style="font-size:11.5px">
+              ${topReasons.length
+                ? `<strong>Top Reasons:</strong> ${topReasons.slice(0, 4).map((x) => `<span class="badge badge-neutral" style="margin-right:4px;font-size:10px">${esc(x.reason)} (${x.count})</span>`).join("")}`
+                : "No anger reasons logged yet — click <strong>+1 Anger</strong> or open the <strong>Crash Outs</strong> tab."}
+            </div>
+          </div>
+        </div>
+
+        <div class="grid g-4 mb-16">
+          <div class="kpi-card" style="cursor:pointer" data-hunter-tab="crashouts">
+            <div class="kpi-label">💥 Crash Outs</div>
+            <div class="kpi-value num" style="color:var(--red)">${esc(sum.crashout_count ?? crashoutLogsAll.length)}</div>
+            <div class="kpi-meta">Top: <strong>${esc(sum.top_crashout_topic || "—")}</strong> →</div>
+          </div>
+          <div class="kpi-card" style="cursor:pointer" data-hunter-tab="late">
+            <div class="kpi-label">⏰ Late Rate</div>
+            <div class="kpi-value num" style="color:var(--amber)">${esc(sum.late_rate_pct || 0)}%</div>
+            <div class="kpi-meta">Avg +${esc(sum.avg_mins_late || 0)}m • Reliability ${esc(sum.reliability_score ?? 100)}% →</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Avg Chaos / Rage</div>
+            <div class="kpi-value num" style="color:${Number(sum.avg_chaos || 0) >= 7 ? "var(--red)" : "var(--amber)"}">${esc(sum.avg_chaos || 0)}/10</div>
+            <div class="kpi-meta">Peak ${esc(sum.max_chaos || 0)}/10 • Calm streak ${esc(sum.longest_calm_streak || 0)}d</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Total Entries</div>
+            <div class="kpi-value num">${esc(sum.sightings || 0)}</div>
+            <div class="kpi-meta">${topCatInfo.ico} ${esc(topCatInfo.lbl)}</div>
+          </div>
+        </div>
+
+        <div class="card mb-16" style="padding:12px 14px">
+          <div style="font-size:12px;font-weight:700;margin-bottom:8px;color:var(--text-secondary)">⚡ Quick 1-Tap Log</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="late">⏰ +1 “5 mins away”</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-hunter-co-quick="Disc Golf">🥏 Crash Out: Disc Golf</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-hunter-co-quick="Tarin">👤 Crash Out: Tarin</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-hunter-co-quick="Bed Wars">🛏️ Crash Out: Bed Wars</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="spark">⚡ +1 Spark Shift</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="electrician">🔌 +1 Electrician School</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="smoke">🌿 +1 Smoke Sesh</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-hunter-quick="party">🍺 +1 Drinks / Party</button>
+            <button type="button" class="btn btn-primary btn-sm" data-hunter-quick="showed_up">🏆 +1 Showed Up!</button>
+          </div>
+        </div>
+
+        <div class="grid g-2 mb-16">
+          <div class="card">
+            <div class="card-header"><div class="card-title">📡 Live Hunter Status</div></div>
+            <div class="form-field mb-12">
+              <label>Current Status</label>
+              <select id="hunter-status-sel">
+                ${STATUS_OPTS.map((opt) => `<option value="${esc(opt)}" ${curStatus === opt ? "selected" : ""}>${esc(opt)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field mb-12">
+              <label>Field Intel Note</label>
+              <input id="hunter-status-note" value="${esc(curNote)}" placeholder="e.g. Says he's leaving Spark / Bed Wars queue soon…" />
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-hunter-save-status">Update Status</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">🧮 Scientific ETA Predictor &amp; Quote Generator</div></div>
+            <div class="form-field mb-12">
+              <label>Minutes Hunter claims he is away: <strong id="hunter-eta-raw">${etaGuess}</strong> min</label>
+              <input type="range" id="hunter-eta-slider" min="1" max="45" value="${etaGuess}" style="width:100%" />
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;margin-bottom:12px">
+              <div class="muted" style="font-size:11px">Estimated Actual Arrival Window</div>
+              <div style="font-size:20px;font-weight:800;color:var(--amber)" id="hunter-eta-result">${realLow}–${realHigh} minutes</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-excuse">🎲 Random Excuse / Quote</button>
+              <span class="muted" id="hunter-excuse-out" style="font-size:12px;font-style:italic"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid g-3">
+          <div class="card">
+            <div class="card-header"><div class="card-title">📍 Top Locations</div></div>
+            ${topLocs.length ? topLocs.map((x) => `<div style="display:flex;justify-content:space-between;font-size:12.5px;padding:3px 0"><span>${esc(x.location)}</span><strong class="num">${x.count}</strong></div>`).join("") : `<div class="muted" style="font-size:12px">No locations yet.</div>`}
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">👥 Who Was There</div></div>
+            ${topWho.length ? topWho.map((x) => `<div style="display:flex;justify-content:space-between;font-size:12.5px;padding:3px 0"><span>${esc(x.person)}</span><strong class="num">${x.count}</strong></div>`).join("") : `<div class="muted" style="font-size:12px">No people tagged yet.</div>`}
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">💬 Hall of Quotes</div></div>
+            ${quotesList.length ? quotesList.slice(0, 5).map((q) => `<div style="font-size:12px;font-style:italic;padding:3px 0">“${esc(q.quote)}”</div>`).join("") : `<div class="muted" style="font-size:12px">No quotes saved yet.</div>`}
+          </div>
+        </div>`;
+    }
+
+    return `${headerHtml}${bodyHtml}`;
   }
 
   /* =====================================================
@@ -16421,7 +16690,7 @@ window.PulseViews = (function () {
     const q = String((state && state.everythingSearch) || "").trim().toLowerCase();
     const groups = [...EVERYTHING_GROUPS];
     if (data && data.anger_enabled) groups.push({ group: "Anger Management (Dev)", items: [["anger_logs", "🧘", "Anger Logs"]] });
-    if (data && data.hunter_enabled) groups.push({ group: "Hunter Tracker (Dev)", items: [["hunter_logs", "🎯", "Hunter Logs"]] });
+    if (data && data.hunter_enabled) groups.push({ group: "Hunter Tracker (Easter Egg)", items: [["hunter_logs", "🎯", "Hunter Logs"]] });
 
     const fmtCell = (v) => {
       if (v === null || v === undefined || v === "") return "—";

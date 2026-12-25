@@ -1430,6 +1430,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     delays = [int(r["actual_delay_mins"]) for r in rows if r.get("actual_delay_mins") is not None and int(r["actual_delay_mins"]) > 0]
                     excuses: dict[str, int] = {}
                     locs: dict[str, int] = {}
+                    with_counts: dict[str, int] = {}
                     cat_counts: dict[str, int] = {}
                     reason_counts: dict[str, int] = {}
                     trig_counts: dict[str, int] = {}
@@ -1437,6 +1438,61 @@ class PulseHandler(BaseHTTPRequestHandler):
                     mood_vals: list[int] = []
                     energy_vals: list[int] = []
                     anger_rows: list[dict[str, Any]] = []
+                    crashout_rows: list[dict[str, Any]] = []
+                    crashout_topic_counts: dict[str, int] = {}
+                    crashout_durations: list[int] = []
+                    crashout_intensities: list[int] = []
+                    late_track_rows: list[dict[str, Any]] = []
+                    late_overages: list[int] = []
+                    promised_vals: list[int] = []
+                    actual_vals: list[int] = []
+                    on_time_count = 0
+                    late_event_count = 0
+                    no_show_count = 0
+                    weekday_chaos: dict[str, list[int]] = {}
+                    quotes_list: list[dict[str, Any]] = []
+                    _DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+                    def _classify_crashout_topic(row: dict[str, Any]) -> str:
+                        explicit = str(row.get("crashout_topic") or "").strip()
+                        if explicit:
+                            low_e = explicit.lower()
+                            if "disc" in low_e or "golf" in low_e or "putt" in low_e or "tree" in low_e:
+                                return "Disc Golf"
+                            if "tarin" in low_e:
+                                return "Tarin"
+                            if "bed war" in low_e or "bedwar" in low_e:
+                                return "Bed Wars"
+                            if "spark" in low_e or "walmart" in low_e:
+                                return "Spark"
+                            if "elec" in low_e or "school" in low_e or "trade" in low_e:
+                                return "Electrician School"
+                            if "traffic" in low_e or "driv" in low_e or "car" in low_e:
+                                return "Driving / Traffic"
+                            return explicit
+                        hay = " ".join([
+                            str(row.get("trigger_source") or ""),
+                            str(row.get("anger_reason") or ""),
+                            str(row.get("activity") or ""),
+                            str(row.get("notes") or ""),
+                        ]).lower()
+                        if "disc golf" in hay or "discgolf" in hay or "putt" in hay or "tree kick" in hay or "lost disc" in hay or "bogey" in hay:
+                            return "Disc Golf"
+                        if "tarin" in hay:
+                            return "Tarin"
+                        if "bed wars" in hay or "bedwars" in hay or "bed war" in hay:
+                            return "Bed Wars"
+                        if "spark" in hay or "walmart" in hay:
+                            return "Spark"
+                        if "electric" in hay or "trade school" in hay or "breaker" in hay or "codebook" in hay:
+                            return "Electrician School"
+                        if "traffic" in hay or "driving" in hay or "red light" in hay:
+                            return "Driving / Traffic"
+                        ts = str(row.get("trigger_source") or "").strip()
+                        if ts:
+                            return ts
+                        return "Other"
+
                     for r in rows:
                         ex = str(r.get("excuse") or "").strip()
                         if ex:
@@ -1444,10 +1500,14 @@ class PulseHandler(BaseHTTPRequestHandler):
                         lc = str(r.get("location") or "").strip()
                         if lc:
                             locs[lc] = locs.get(lc, 0) + 1
+                        ww = str(r.get("with_who") or "").strip()
+                        if ww:
+                            with_counts[ww] = with_counts.get(ww, 0) + 1
                         ct = str(r.get("category") or "late").strip() or "late"
                         cat_counts[ct] = cat_counts.get(ct, 0) + 1
+                        ch_v = int(r["chaos_level"] or 0) if r.get("chaos_level") is not None else 5
                         if r.get("chaos_level") is not None:
-                            chaos_vals.append(int(r["chaos_level"] or 0))
+                            chaos_vals.append(ch_v)
                         if r.get("mood_rating") is not None:
                             mood_vals.append(int(r["mood_rating"] or 5))
                         if r.get("energy_level") is not None:
@@ -1455,12 +1515,45 @@ class PulseHandler(BaseHTTPRequestHandler):
                         ts = str(r.get("trigger_source") or "").strip()
                         if ts:
                             trig_counts[ts] = trig_counts.get(ts, 0) + 1
+                        try:
+                            wd = _DAY_NAMES[dt.date.fromisoformat(str(r.get("date") or today_iso)[:10]).weekday()]
+                            weekday_chaos.setdefault(wd, []).append(ch_v)
+                        except Exception:
+                            pass
+                        qtxt = str(r.get("quote_said") or "").strip()
+                        if qtxt:
+                            quotes_list.append({"date": str(r.get("date") or ""), "quote": qtxt, "category": ct, "topic": str(r.get("crashout_topic") or r.get("trigger_source") or "")})
+                        elif ex and ex.lower() not in ("no excuse needed",):
+                            quotes_list.append({"date": str(r.get("date") or ""), "quote": ex, "category": ct, "topic": "Excuse"})
                         is_ang = int(r.get("is_anger") or 0) == 1 or ct == "crashout"
                         if is_ang:
                             anger_rows.append(r)
                             rsn = str(r.get("anger_reason") or ex or r.get("activity") or "").strip()
                             if rsn:
                                 reason_counts[rsn] = reason_counts.get(rsn, 0) + 1
+                        if ct == "crashout" or bool(str(r.get("crashout_topic") or "").strip()):
+                            crashout_rows.append(r)
+                            tp = _classify_crashout_topic(r)
+                            crashout_topic_counts[tp] = crashout_topic_counts.get(tp, 0) + 1
+                            dur_m = int(r.get("duration_mins") or 0)
+                            if dur_m > 0:
+                                crashout_durations.append(dur_m)
+                            inten = int(r.get("anger_intensity") or ch_v or 0)
+                            if inten > 0:
+                                crashout_intensities.append(inten)
+                        prom = int(r.get("promised_mins") or 0)
+                        act_m = int(r.get("actual_delay_mins") or 0)
+                        if ct in ("late", "showed_up") or act_m > 0:
+                            late_track_rows.append(r)
+                            promised_vals.append(prom)
+                            actual_vals.append(act_m)
+                            if int(r.get("actually_showed") or 0) != 1 and ct == "late":
+                                no_show_count += 1
+                            if act_m > prom:
+                                late_event_count += 1
+                                late_overages.append(act_m - prom)
+                            else:
+                                on_time_count += 1
                     on_time_streak = 0
                     for r in rows:
                         if int(r.get("actually_showed") or 0) == 1 and int(r.get("actual_delay_mins") or 0) <= int(r.get("promised_mins") or 5):
@@ -1477,6 +1570,27 @@ class PulseHandler(BaseHTTPRequestHandler):
                             days_since_anger = max(0, (dt.date.today() - last_ang_d).days)
                         except Exception:
                             days_since_anger = None
+                    crashout_today = sum(1 for r in crashout_rows if str(r.get("date") or "") == today_iso)
+                    crashout_week = sum(1 for r in crashout_rows if str(r.get("date") or "") >= week_ago_iso)
+                    unresolved_crashouts = sum(1 for r in crashout_rows if int(r.get("resolved") or 0) != 1)
+                    days_since_crashout = None
+                    if crashout_rows:
+                        try:
+                            last_co_d = dt.date.fromisoformat(str(crashout_rows[0].get("date") or today_iso)[:10])
+                            days_since_crashout = max(0, (dt.date.today() - last_co_d).days)
+                        except Exception:
+                            days_since_crashout = None
+                    # Compute longest gap (days) between crashout dates
+                    longest_calm_streak = days_since_crashout or 0
+                    if len(crashout_rows) >= 2:
+                        try:
+                            co_dates = sorted({dt.date.fromisoformat(str(r.get("date") or "")[:10]) for r in crashout_rows if str(r.get("date") or "")[:10]})
+                            for i in range(1, len(co_dates)):
+                                gap = (co_dates[i] - co_dates[i - 1]).days
+                                if gap > longest_calm_streak:
+                                    longest_calm_streak = gap
+                        except Exception:
+                            pass
                     # Estimated current mood (1–10) from last 10 logs + anger/chaos penalties + calm recovery
                     if not rows:
                         est_mood = {"score": 5.5, "label": "😐 Unknown (No logs yet)", "badge": "badge-neutral", "confidence": "Low (0 logs)", "basis": "Log a few events or anger incidents to estimate mood."}
@@ -1521,6 +1635,26 @@ class PulseHandler(BaseHTTPRequestHandler):
                         est_mood = {"score": score, "label": mlbl, "badge": mbadge, "confidence": f"{conf} ({len(recent)} logs)", "basis": basis}
                     top_reasons = [{"reason": k, "count": v} for k, v in sorted(reason_counts.items(), key=lambda kv: -kv[1])[:8]]
                     top_triggers = [{"trigger": k, "count": v} for k, v in sorted(trig_counts.items(), key=lambda kv: -kv[1])[:6]]
+                    crashout_topics = [
+                        {"topic": k, "count": v, "pct": round((v / len(crashout_rows)) * 100, 1) if crashout_rows else 0.0}
+                        for k, v in sorted(crashout_topic_counts.items(), key=lambda kv: -kv[1])
+                    ]
+                    excuses_breakdown = [
+                        {"excuse": k, "count": v} for k, v in sorted(excuses.items(), key=lambda kv: -kv[1])[:8]
+                    ]
+                    top_locations = [
+                        {"location": k, "count": v} for k, v in sorted(locs.items(), key=lambda kv: -kv[1])[:6]
+                    ]
+                    top_with_who = [
+                        {"person": k, "count": v} for k, v in sorted(with_counts.items(), key=lambda kv: -kv[1])[:6]
+                    ]
+                    peak_chaos_day = "—"
+                    if weekday_chaos:
+                        best_d = max(weekday_chaos.items(), key=lambda kv: (sum(kv[1]) / len(kv[1]), len(kv[1])))
+                        peak_chaos_day = f"{best_d[0]} (avg {round(sum(best_d[1]) / len(best_d[1]), 1)}/10)"
+                    late_total = len(late_track_rows)
+                    late_rate_pct = round((late_event_count / late_total) * 100, 1) if late_total else 0.0
+                    reliability_score = round(max(0.0, 100.0 - late_rate_pct), 1) if late_total else 100.0
                     self._send_json({
                         "logs": rows,
                         "status": cur_s.get("hunter_current_status", 'Definitely "5 minutes away"'),
@@ -1535,7 +1669,32 @@ class PulseHandler(BaseHTTPRequestHandler):
                             "avg_energy": round(sum(energy_vals) / len(energy_vals), 1) if energy_vals else 0.0,
                             "max_chaos": max(chaos_vals) if chaos_vals else 0,
                             "total_five_min_lies": sum(1 for r in rows if int(r.get("promised_mins") or 0) <= 10 and int(r.get("actual_delay_mins") or 0) > 15),
-                            "crashouts": cat_counts.get("crashout", 0),
+                            "crashouts": len(crashout_rows),
+                            "crashout_count": len(crashout_rows),
+                            "crashout_today": crashout_today,
+                            "crashout_week": crashout_week,
+                            "unresolved_crashouts": unresolved_crashouts,
+                            "days_since_crashout": days_since_crashout,
+                            "longest_calm_streak": longest_calm_streak,
+                            "avg_crashout_intensity": round(sum(crashout_intensities) / len(crashout_intensities), 1) if crashout_intensities else 0.0,
+                            "avg_crashout_duration": round(sum(crashout_durations) / len(crashout_durations), 1) if crashout_durations else 0.0,
+                            "crashout_topics": crashout_topics,
+                            "top_crashout_topic": crashout_topics[0]["topic"] if crashout_topics else "None yet",
+                            "late_total": late_total,
+                            "late_count": late_event_count,
+                            "on_time_count": on_time_count,
+                            "no_show_count": no_show_count,
+                            "late_rate_pct": late_rate_pct,
+                            "reliability_score": reliability_score,
+                            "avg_mins_late": round(sum(late_overages) / len(late_overages), 1) if late_overages else 0.0,
+                            "avg_promised_mins": round(sum(promised_vals) / len(promised_vals), 1) if promised_vals else 0.0,
+                            "avg_actual_mins": round(sum(actual_vals) / len(actual_vals), 1) if actual_vals else 0.0,
+                            "max_delay_mins": max(actual_vals) if actual_vals else 0,
+                            "excuses_breakdown": excuses_breakdown,
+                            "top_locations": top_locations,
+                            "top_with_who": top_with_who,
+                            "peak_chaos_day": peak_chaos_day,
+                            "quotes": quotes_list[:10],
                             "anger_count": len(anger_rows),
                             "anger_today": anger_today,
                             "anger_week": anger_week,
@@ -3179,13 +3338,14 @@ class PulseHandler(BaseHTTPRequestHandler):
                             date, time, activity, category, location, excuse, promised_mins,
                             actual_delay_mins, actually_showed, lore_rating, chaos_level,
                             is_anger, anger_reason, anger_intensity, mood_rating, energy_level,
-                            trigger_source, with_who, resolved, notes
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                            trigger_source, with_who, resolved, crashout_topic, duration_mins,
+                            quote_said, notes
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                         (
                             d, t, act, cat_v,
                             (body.get("location") or "").strip(),
                             (body.get("excuse") or "").strip(),
-                            max(0, _to_int(body.get("promised_mins"), 5) or 0),
+                            max(0, _to_int(body.get("promised_mins"), 0 if cat_v == "crashout" else 5) or 0),
                             max(0, _to_int(body.get("actual_delay_mins"), 0) or 0),
                             1 if body.get("actually_showed") else 0,
                             max(1, min(10, _to_int(body.get("lore_rating"), 5) or 5)),
@@ -3198,6 +3358,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                             (body.get("trigger_source") or "").strip(),
                             (body.get("with_who") or "").strip(),
                             1 if body.get("resolved") in (True, 1, "1", "true", "on") else 0,
+                            (body.get("crashout_topic") or "").strip(),
+                            max(0, _to_int(body.get("duration_mins"), 0) or 0),
+                            (body.get("quote_said") or "").strip(),
                             (body.get("notes") or "").strip(),
                         ),
                     )
@@ -6833,7 +6996,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                             date=?, time=?, activity=?, category=?, location=?, excuse=?, promised_mins=?,
                             actual_delay_mins=?, actually_showed=?, lore_rating=?, chaos_level=?,
                             is_anger=?, anger_reason=?, anger_intensity=?, mood_rating=?, energy_level=?,
-                            trigger_source=?, with_who=?, resolved=?, notes=?
+                            trigger_source=?, with_who=?, resolved=?, crashout_topic=?, duration_mins=?,
+                            quote_said=?, notes=?
                            WHERE id=?""",
                         (
                             str(g("date") or dt.date.today().isoformat()).strip(),
@@ -6855,6 +7019,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                             str(g("trigger_source") or "").strip(),
                             str(g("with_who") or "").strip(),
                             1 if g("resolved") in (True, 1, "1", "true", "on") else 0,
+                            str(g("crashout_topic") or "").strip(),
+                            max(0, _to_int(g("duration_mins"), 0) or 0),
+                            str(g("quote_said") or "").strip(),
                             str(g("notes") or "").strip(),
                             hid,
                         ),

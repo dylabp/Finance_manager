@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.16",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.16 — Easter Egg Relabeling, Crash Outs Tab & Late Tracker",
+        "highlights": [
+            "**Renamed to Easter Egg Features:** Removed all 'joke tab' and 'friend lore' wording across Desktop and Mobile — both **Anger Management** and **Hunter Tracker** are now labeled **`🥚 Easter Egg`** features (still **OFF by default** in Developer Settings).",
+            "**New Crash Outs Tab (Desktop & Mobile):** Dedicated subtab inside Hunter Tracker with 1-tap topic presets (**Disc Golf**, **Tarin**, **Bed Wars**, **Spark**, **Electrician School**, **Driving / Traffic**, **Other**), topic breakdown bars, intensity 1–10, duration mins, quote said, longest calm streak, unresolved count, and filtered Resolve/Reopen log.",
+            "**New Late Tracker Tab (Desktop & Mobile):** Dedicated punctuality subtab tracking **Late Rate (%)**, **On-Time Reliability Score (%)**, **Avg Minutes Late** (`actual - promised`), worst delay ever, on-time streak, `'5 min'` lies, excuse breakdown bars, 1-tap **`+1 Ghosted / No-Show`** & **`+1 On Time`**, and detailed arrival log with `+Xm late` badges.",
+            "**Extra Stats & Additive Schema:** Safe `hunter_logs` migration for `crashout_topic`, `duration_mins`, and `quote_said` (fixing crash-out `promised_mins` default so crash outs never skew Late Rate %), plus **Peak Chaos Day**, **Top Locations**, **Who Was There**, and **Hall of Quotes** in Overview.",
+        ],
+    },
+    {
         "version": "7.10.15",
         "date": "2026-12-25",
         "channel": "release",

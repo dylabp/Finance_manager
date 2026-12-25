@@ -1827,7 +1827,7 @@
         bindEverythingEvents();
       } else if (state.view === "hunter") {
         if ((state.meta.settings && state.meta.settings.hunter_tracker_enabled) !== "true") {
-          content.innerHTML = `<div class="card"><div class="card-title">🕵️ Hunter Tracker is Disabled</div><div class="muted mt-8">This joke tab is strictly Dev-Only. Enable it in <strong>Settings → Developer Mode</strong>.</div></div>`;
+          content.innerHTML = `<div class="card"><div class="card-title">🕵️ Hunter Tracker is Disabled</div><div class="muted mt-8">This Easter Egg feature is off by default. Enable it in <strong>Settings → Developer Mode</strong>.</div></div>`;
         } else {
           const data = await api("/api/hunter");
           state.lastData.hunter = data;
@@ -18835,7 +18835,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.15";
+      s.src = "/ai_assistant.js?v=7.10.16";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -21156,6 +21156,13 @@
   }
 
   function bindHunterEvents() {
+    const rerenderHunter = () => {
+      const c = document.getElementById("content");
+      if (c && state.lastData.hunter) {
+        c.innerHTML = V.renderHunterTracker(state.lastData.hunter, state.meta.settings || {}, state);
+        bindHunterEvents();
+      }
+    };
     const backBtn = document.getElementById("btn-hunter-back-dev");
     if (backBtn) backBtn.onclick = () => { state.view = "settings"; state.settingsTab = "developer"; renderCurrentView(); };
     const addBtn = document.getElementById("btn-hunter-add");
@@ -21163,6 +21170,50 @@
     ["btn-hunter-quick-anger", "btn-hunter-quick-anger-2"].forEach((id) => {
       const b = document.getElementById(id);
       if (b) b.onclick = () => openHunterAngerQuickModal();
+    });
+    ["btn-hunter-quick-crashout", "btn-hunter-quick-crashout-2"].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.onclick = () => openHunterCrashoutModal("");
+    });
+    ["btn-hunter-quick-late", "btn-hunter-quick-late-2"].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.onclick = () => openHunterLateModal();
+    });
+    document.querySelectorAll("[data-hunter-tab]").forEach((el) => {
+      el.onclick = () => {
+        state.hunterTab = el.dataset.hunterTab || "overview";
+        rerenderHunter();
+      };
+    });
+    document.querySelectorAll("[data-hunter-co-filter]").forEach((btn) => {
+      btn.onclick = () => {
+        state.hunterCrashTopicFilter = btn.dataset.hunterCoFilter || "all";
+        rerenderHunter();
+      };
+    });
+    document.querySelectorAll("[data-hunter-co-quick]").forEach((btn) => {
+      btn.onclick = () => openHunterCrashoutModal(btn.dataset.hunterCoQuick || "");
+    });
+    document.querySelectorAll("[data-hunter-late-preset]").forEach((btn) => {
+      btn.onclick = async () => {
+        if (btn.dataset.hunterLatePreset === "ghost") {
+          await api("/api/hunter", {
+            method: "POST",
+            body: JSON.stringify({
+              activity: "Ghosted / No-show",
+              category: "late",
+              promised_mins: 10,
+              actual_delay_mins: 60,
+              actually_showed: false,
+              excuse: "Fell asleep / phone died",
+              chaos_level: 7,
+              lore_rating: 8,
+            }),
+          });
+          toast("👻 +1 No-show logged!");
+          renderCurrentView();
+        }
+      };
     });
     document.querySelectorAll("[data-hunter-resolve]").forEach((btn) => {
       btn.onclick = async () => {
@@ -21185,10 +21236,10 @@
       late: { activity: 'Claimed "5 minutes away"', category: "late", location: "Unknown (probably Taco Bell)", excuse: "Traffic / red lights", promised_mins: 5, actual_delay_mins: 32, actually_showed: false, lore_rating: 7, chaos_level: 4, status: 'Definitely "5 minutes away"' },
       spark: { activity: "Spark delivery shift chaos", category: "spark", location: "Walmart parking lot", excuse: "Waiting on a $7 order", promised_mins: 10, actual_delay_mins: 35, actually_showed: false, lore_rating: 7, chaos_level: 6, status: "Doing a Spark Run (Allegedly)" },
       electrician: { activity: "Electrician trade school session", category: "electrician", location: "Trade school lab", excuse: "Codebook was wrong", promised_mins: 5, actual_delay_mins: 20, actually_showed: true, lore_rating: 6, chaos_level: 5, status: "In Electrician School (Barely Awake)" },
-      crashout: { activity: "Full crashout / rage freakout", category: "crashout", location: "Unknown blast zone", excuse: "Everybody else's fault", promised_mins: 0, actual_delay_mins: 0, actually_showed: true, lore_rating: 9, chaos_level: 9, status: "Full Crashout / Freakout Mode" },
+      crashout: { activity: "Full crash out", category: "crashout", location: "Unknown blast zone", excuse: "Everybody else's fault", promised_mins: 0, actual_delay_mins: 0, actually_showed: true, lore_rating: 9, chaos_level: 9, status: "Full Crash Out Mode" },
       smoke: { activity: "Smoke sesh / completely baked", category: "smoke", location: "Couch HQ", excuse: "Forgot what day it was", promised_mins: 5, actual_delay_mins: 45, actually_showed: false, lore_rating: 8, chaos_level: 5, status: "Baked on the Couch" },
       party: { activity: "Drinks / party mode activated", category: "party", location: "Somewhere loud", excuse: "Just one drink bro", promised_mins: 10, actual_delay_mins: 40, actually_showed: true, lore_rating: 8, chaos_level: 8, status: "Drinks / Party Mode" },
-      unhinged: { activity: "Unhinged side-quest lore moment", category: "unhinged", location: "Unknown", excuse: "Trust the process", promised_mins: 5, actual_delay_mins: 30, actually_showed: true, lore_rating: 10, chaos_level: 10, status: "Unhinged Side Quest" },
+      unhinged: { activity: "Unhinged side-quest moment", category: "unhinged", location: "Unknown", excuse: "Trust the process", promised_mins: 5, actual_delay_mins: 30, actually_showed: true, lore_rating: 10, chaos_level: 10, status: "Unhinged Side Quest" },
       showed_up: { activity: "Actually showed up!! (Historic Event)", category: "showed_up", location: "IRL", excuse: "No excuse needed", promised_mins: 5, actual_delay_mins: 5, actually_showed: true, lore_rating: 10, chaos_level: 1, status: "Actually On Time (HISTORIC EVENT)" },
     };
     document.querySelectorAll("[data-hunter-quick]").forEach((btn) => {
@@ -21208,11 +21259,7 @@
     document.querySelectorAll("[data-hunter-cat-filter]").forEach((btn) => {
       btn.onclick = () => {
         state.hunterCatFilter = btn.dataset.hunterCatFilter;
-        const c = document.getElementById("content");
-        if (c && state.lastData.hunter) {
-          c.innerHTML = V.renderHunterTracker(state.lastData.hunter, state.meta.settings || {}, state);
-          bindHunterEvents();
-        }
+        rerenderHunter();
       };
     });
     const slider = document.getElementById("hunter-eta-slider");
@@ -21229,12 +21276,13 @@
     const EXCUSES = [
       '"Bro I\'m literally walking out the door right now" (still in sweatpants)',
       '"My phone died" (posted on Instagram 4 minutes ago)',
+      '"That tree shouldn\'t even be in the fairway bro"',
+      '"Tarin actually sold that round"',
+      '"Our Bed Wars teammate broke our own defense"',
       '"Spark sent me 20 miles away for $9, I\'m raging"',
       '"The instructor blamed me for tripping the breaker again"',
       '"Just grabbing Taco Bell real quick, need anything?"',
       '"There was crazy traffic" (it\'s 9:45 PM on a Tuesday)',
-      '"I swear I was only having one drink"',
-      '"Bro I zoned out for 10 minutes" (been 3 hours)',
       '"Wait I thought we said 8?" (screenshot literally says 6)',
     ];
     const excBtn = document.getElementById("btn-hunter-excuse");
@@ -21245,10 +21293,126 @@
     document.querySelectorAll("[data-hunter-del]").forEach((btn) => {
       btn.onclick = async () => {
         await api(`/api/hunter/${btn.dataset.hunterDel}`, { method: "DELETE" });
-        toast("Sighting removed.");
+        toast("Entry removed.");
         renderCurrentView();
       };
     });
+  }
+
+  function openHunterCrashoutModal(prefillTopic = "") {
+    const today = new Date().toISOString().slice(0, 10);
+    const nowTime = new Date().toTimeString().slice(0, 5);
+    const topics = ["Disc Golf", "Tarin", "Bed Wars", "Spark", "Electrician School", "Driving / Traffic", "Other"];
+    const selTopic = prefillTopic || "Disc Golf";
+    openModal("💥 Log Crash Out", `
+      <form id="hunter-crashout-form" class="form-grid">
+        <div class="form-field"><label>Topic</label>
+          <select name="crashout_topic">
+            ${topics.map((t) => `<option value="${esc(t)}" ${selTopic === t ? "selected" : ""}>${esc(t)}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field"><label>Intensity (1–10)</label><input type="number" name="anger_intensity" min="1" max="10" value="8" /></div>
+        <div class="form-field full"><label>What triggered the crash out? (Reason)</label><input name="anger_reason" required placeholder="e.g. Hit first available tree, Tarin did it again, lost Bed Wars…" autofocus /></div>
+        <div class="form-field full"><label>Memorable Quote Said (optional)</label><input name="quote_said" placeholder='e.g. "I am deleting this game forever"' /></div>
+        <div class="form-field"><label>Duration (mins)</label><input type="number" name="duration_mins" min="0" value="15" /></div>
+        <div class="form-field"><label>Mood Right Now (1–10)</label><input type="number" name="mood_rating" min="1" max="10" value="2" /></div>
+        <div class="form-field"><label>With Who?</label><input name="with_who" placeholder="Dylan, Tarin, solo…" /></div>
+        <div class="form-field"><label>Location</label><input name="location" placeholder="Course, Discord, car…" /></div>
+        <div class="form-field full"><label class="checkbox-row"><input type="checkbox" name="resolved" /> Already cooled down / resolved</label></div>
+        <div class="form-field full"><label>Notes (optional)</label><textarea name="notes" rows="2"></textarea></div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="hco-cancel">Cancel</button>
+          <button type="submit" class="btn btn-danger btn-sm">💥 Log Crash Out</button>
+        </div>
+      </form>
+    `, false);
+    document.getElementById("hco-cancel").onclick = closeModal;
+    document.getElementById("hunter-crashout-form").onsubmit = async (ev) => {
+      ev.preventDefault();
+      const f = formToObj(ev.target);
+      const inten = Number(f.anger_intensity || 8);
+      const tp = f.crashout_topic || "Other";
+      await api("/api/hunter", {
+        method: "POST",
+        body: JSON.stringify({
+          date: today,
+          time: nowTime,
+          activity: `Crash Out (${tp}): ${f.anger_reason}`,
+          category: "crashout",
+          crashout_topic: tp,
+          trigger_source: tp,
+          is_anger: true,
+          anger_reason: f.anger_reason,
+          anger_intensity: inten,
+          chaos_level: inten,
+          duration_mins: Number(f.duration_mins || 0),
+          quote_said: f.quote_said || "",
+          mood_rating: Number(f.mood_rating || 2),
+          energy_level: 6,
+          with_who: f.with_who || "",
+          location: f.location || "",
+          resolved: Boolean(ev.target.resolved.checked),
+          notes: f.notes || "",
+          lore_rating: Math.min(10, Math.max(6, inten)),
+        }),
+      });
+      await api("/api/settings", { method: "PUT", body: JSON.stringify({ hunter_current_status: "Full Crash Out Mode" }) }).catch(() => {});
+      state.meta.settings.hunter_current_status = "Full Crash Out Mode";
+      state.hunterTab = "crashouts";
+      closeModal();
+      toast(`💥 Crash Out (${tp}) logged!`);
+      renderCurrentView();
+    };
+  }
+
+  function openHunterLateModal() {
+    const today = new Date().toISOString().slice(0, 10);
+    const nowTime = new Date().toTimeString().slice(0, 5);
+    openModal("⏰ Log Late / Arrival", `
+      <form id="hunter-late-form" class="form-grid">
+        <div class="form-field"><label>Date</label><input type="date" name="date" value="${today}" required /></div>
+        <div class="form-field"><label>Time</label><input type="time" name="time" value="${nowTime}" /></div>
+        <div class="form-field full"><label>Plan / Event</label><input name="activity" required placeholder="e.g. Disc golf tee time, dinner, Bed Wars squad…" autofocus /></div>
+        <div class="form-field"><label>Promised ETA (mins)</label><input type="number" name="promised_mins" min="0" value="5" /></div>
+        <div class="form-field"><label>Actual Arrival / Delay (mins)</label><input type="number" name="actual_delay_mins" min="0" value="30" /></div>
+        <div class="form-field"><label>Excuse Used</label><input name="excuse" placeholder="Traffic, Taco Bell, phone died…" /></div>
+        <div class="form-field"><label>Location</label><input name="location" placeholder="Course, house, Discord…" /></div>
+        <div class="form-field full"><label class="checkbox-row"><input type="checkbox" name="actually_showed" checked /> Actually showed up</label></div>
+        <div class="form-field full"><label>Notes (optional)</label><textarea name="notes" rows="2"></textarea></div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="hlate-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">⏰ Save Arrival Log</button>
+        </div>
+      </form>
+    `, false);
+    document.getElementById("hlate-cancel").onclick = closeModal;
+    document.getElementById("hunter-late-form").onsubmit = async (ev) => {
+      ev.preventDefault();
+      const f = formToObj(ev.target);
+      const prom = Number(f.promised_mins || 0);
+      const act = Number(f.actual_delay_mins || 0);
+      const showed = Boolean(ev.target.actually_showed.checked);
+      await api("/api/hunter", {
+        method: "POST",
+        body: JSON.stringify({
+          date: f.date || today,
+          time: f.time || nowTime,
+          activity: f.activity,
+          category: (showed && act <= prom) ? "showed_up" : "late",
+          promised_mins: prom,
+          actual_delay_mins: act,
+          actually_showed: showed,
+          excuse: f.excuse || "",
+          location: f.location || "",
+          notes: f.notes || "",
+          chaos_level: Math.max(1, Math.min(10, Math.round((act - prom) / 6) + 2)),
+        }),
+      });
+      state.hunterTab = "late";
+      closeModal();
+      toast((showed && act <= prom) ? "🏆 Logged on time!" : `⏰ Logged +${Math.max(0, act - prom)}m late!`);
+      renderCurrentView();
+    };
   }
 
   function openHunterAngerQuickModal() {
