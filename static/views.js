@@ -2146,6 +2146,7 @@ window.PulseViews = (function () {
           ["updates", "🔄", "Updates"],
           ["advanced", "🛠", "Advanced & Server"],
           ["developer", "🧪", "Developer Mode"],
+          ["bug_reporter", "🐛", "Bug Reporter"],
           ["about", "ℹ", "About & Features"],
         ],
       },
@@ -2217,6 +2218,7 @@ window.PulseViews = (function () {
       updates: ["version", "changelog", "release notes", "branch", "main", "beta", "alpha", "git update", "cloud update", "zip package", "check on startup", "update popup", "don't show again", "installer", "appimage", "exe"],
       advanced: ["server port", "host", "data directory", "paths", "shutdown", "stop server", "quit backend", "reset settings", "wipe local", "cache", "service worker", "cors", "logs", "diagnostics"],
       developer: ["sql", "sqlite", "database inspector", "query runner", "sample data", "sample packs", "github packs", "test notification", "anger management", "hunter", "debug", "experimental", "raw tables", "complete shutdown"],
+      bug_reporter: ["bug", "bugs", "bug report", "bug reporter", "issue", "telemetry", "crash", "error log", "corner button", "floating button", "fab", "personal log"],
       about: ["about", "features", "feature list", "version", "architecture", "security", "disclaimers", "zero knowledge", "e2ee", "setup wizard", "guided setup", "help", "everything", "documentation", "readme"],
     };
 
@@ -7298,6 +7300,70 @@ window.PulseViews = (function () {
                 </div>
               </div>
             `;
+          })()
+          : tab === "bug_reporter"
+          ? (() => {
+            const brFabOn = settings.bug_reporter_fab_enabled === "true";
+            const brPos = settings.bug_reporter_fab_pos || "bottom-left";
+            const brTel = settings.bug_reporter_telemetry || "minimal";
+            const brMode = settings.bug_reporter_default_mode || "basic";
+            const brAuto = settings.bug_reporter_auto_sync !== "false";
+            const brList = state.lastData.bugReports || [];
+            return `
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">🐛 Personal Bug Reporter</div>
+              <div class="card-subtitle">Personal issue log — reports sync only to <strong>your own</strong> LifeLedger Sync Server (never sent to third parties).</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-open-bug-reporter">🐛 Open Bug Reporter</button>
+          </div>
+          <div class="grid g-2" style="gap:12px">
+            <label class="checkbox-row"><input type="checkbox" id="chk-br-fab" ${brFabOn ? "checked" : ""} /> Always show floating corner circle button (🐛)</label>
+            <label class="checkbox-row"><input type="checkbox" id="chk-br-autosync" ${brAuto ? "checked" : ""} /> Auto-sync new reports to paired Sync Server</label>
+            <div class="form-field">
+              <label>Corner Button Position</label>
+              <select id="sel-br-pos">
+                <option value="bottom-left" ${brPos === "bottom-left" ? "selected" : ""}>Bottom-Left</option>
+                <option value="bottom-right" ${brPos === "bottom-right" ? "selected" : ""}>Bottom-Right</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Default Telemetry Sent</label>
+              <select id="sel-br-tel">
+                <option value="none" ${brTel === "none" ? "selected" : ""}>None — zero diagnostics</option>
+                <option value="minimal" ${brTel === "minimal" ? "selected" : ""}>Minimal — version, source, current view</option>
+                <option value="standard" ${brTel === "standard" ? "selected" : ""}>Standard — + screen, OS, theme/layout</option>
+                <option value="detailed" ${brTel === "detailed" ? "selected" : ""}>Detailed — + recent JS errors</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Default Form Mode</label>
+              <select id="sel-br-mode">
+                <option value="basic" ${brMode === "basic" ? "selected" : ""}>Basic (just Title)</option>
+                <option value="advanced" ${brMode === "advanced" ? "selected" : ""}>Advanced (severity, steps, expected/actual)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Recent Bug Reports <span class="badge badge-neutral">${brList.length}</span></div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-br-refresh">↻ Refresh</button>
+          </div>
+          ${brList.length ? `<div class="table-wrap"><table>
+            <thead><tr><th>When</th><th>Title</th><th>Severity</th><th>Sync</th><th class="right">Actions</th></tr></thead>
+            <tbody>
+              ${brList.map((r) => `<tr>
+                <td class="muted num">${esc(String(r.created_at || "").slice(0, 16).replace("T", " "))}</td>
+                <td><strong>${esc(r.title)}</strong>${r.category && r.category !== "general" ? ` <span class="badge badge-neutral">${esc(r.category)}</span>` : ""}</td>
+                <td><span class="badge ${r.severity === "critical" || r.severity === "high" ? "badge-red" : "badge-neutral"}">${esc(r.severity || "normal")}</span></td>
+                <td><span class="badge ${r.synced ? "badge-green" : "badge-amber"}">${r.synced ? "Synced" : "Local"}</span></td>
+                <td class="right"><button type="button" class="link-btn danger" data-del-bug="${r.id}">Del</button></td>
+              </tr>`).join("")}
+            </tbody>
+          </table></div>` : `<div class="muted" style="font-size:12.5px">No bug reports saved yet. Click <strong>Open Bug Reporter</strong> above (or enable the corner circle button) to log one quickly.</div>`}
+        </div>`;
           })()
           : tab === "about"
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog

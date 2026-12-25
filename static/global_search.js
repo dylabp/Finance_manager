@@ -69,6 +69,7 @@
     { group: "Settings", icon: "📋", title: "Settings → Rules & Data", subtitle: "Auto-categorize rules, import history & cleanup", view: "settings", settingsTab: "rules", kw: "rules auto categorize clean merchants import logs" },
     { group: "Settings", icon: "🔄", title: "Settings → Updates", subtitle: "Main/Beta/Alpha updater & auto-update", view: "settings", settingsTab: "updates", kw: "updates updater version beta alpha auto update" },
     { group: "Settings", icon: "🛠", title: "Settings → Developer Mode", subtitle: "SQL Studio, simulations, sample packs & hidden tabs", view: "settings", settingsTab: "developer", kw: "developer dev mode sql studio anger hunter simulate" },
+    { group: "Settings", icon: "🐛", title: "Settings → Bug Reporter", subtitle: "Personal issue log, corner button & telemetry controls", view: "settings", settingsTab: "bug_reporter", kw: "bug report reporter issue log telemetry corner fab feedback" },
     { group: "Settings", icon: "ℹ", title: "Settings → About & Guided Setup", subtitle: "Full feature catalog & setup wizards", view: "settings", settingsTab: "about", kw: "about catalog help wizard setup" },
   ];
 

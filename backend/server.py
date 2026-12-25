@@ -128,6 +128,7 @@ from .importer import (
 )
 from .auto_backup import delete_backup_file, list_backups, read_backup_payload, resolve_backup_file, run_auto_backup
 from .autostart import get_autostart_status, set_autostart, set_autostart_mode
+from .bug_reports import create_local_bug_report, delete_local_bug_report, list_local_bug_reports
 from .search import search_everything
 from .kde_widget import (
     build_rainmeter_zip_bytes,
@@ -980,6 +981,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/search":
                     q = str(qs.get("q") or "").strip()
                     self._send_json(search_everything(conn, q))
+                    return
+
+                if path == "/api/bug-reports":
+                    self._send_json({"reports": list_local_bug_reports(conn)})
                     return
 
                 if path == "/api/widget/summary":
@@ -2568,6 +2573,16 @@ class PulseHandler(BaseHTTPRequestHandler):
                         conn.commit()
                         self._send_json({"ok": True, "id": rid, "is_completed": bool(done)})
                     except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/bug-reports":
+                    try:
+                        st_cfg = get_settings(conn)
+                        do_fwd = body.get("forward") if "forward" in body else (str(st_cfg.get("bug_reporter_auto_sync") or "true").lower() == "true")
+                        rep = create_local_bug_report(conn, body, forward=bool(do_fwd))
+                        self._send_json({"ok": True, "report": rep, "synced": rep.get("synced")}, 201)
+                    except (ValueError, TypeError) as exc:
                         self._send_error(str(exc), 400)
                     return
 
@@ -8324,6 +8339,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if m_tenr:
                     res = teller_delete_enrollment(conn, int(m_tenr.group(1)))
                     self._send_json(res, 200 if res.get("ok") else 404)
+                    return
+
+                m_brdel = re.fullmatch(r"/api/bug-reports/(\d+)", path)
+                if m_brdel:
+                    ok = delete_local_bug_report(conn, int(m_brdel.group(1)))
+                    self._send_json({"ok": ok}, 200 if ok else 404)
                     return
 
                 m_imp_del = re.fullmatch(r"/api/import/logs/(\d+)", path)

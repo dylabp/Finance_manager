@@ -1472,7 +1472,7 @@
           content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
           bindSettingsEvents();
         }
-        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, depsRes, ldRes, notifRes, iconsRes, syncCfgRes, emailStatRes, locksRes, jointRes] = await Promise.all([
+        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, depsRes, ldRes, notifRes, iconsRes, syncCfgRes, emailStatRes, locksRes, jointRes, bugsRes] = await Promise.all([
           api("/api/settings"),
           api("/api/rules"),
           api("/api/budgets"),
@@ -1489,6 +1489,7 @@
           api("/api/email/status").catch(() => null),
           api("/api/locks").catch(() => null),
           api("/api/joint").catch(() => null),
+          api("/api/bug-reports").catch(() => null),
         ]);
         if (_mySeq !== _renderSeq || state.view !== "settings") return;
         if (emailStatRes) {
@@ -1504,6 +1505,7 @@
         if (locksRes) state.lastData.locks = locksRes;
         if (jointRes) state.lastData.joint = jointRes;
         if (notifRes) state.lastData.notifStatus = notifRes;
+        if (bugsRes) state.lastData.bugReports = bugsRes.reports || [];
         if (syncCfgRes) {
           state.sync.config = syncCfgRes;
           updateSidebarSyncBtn();
@@ -10358,6 +10360,46 @@
         }
       };
     });
+    const saveBrPref = async (patch) => {
+      try {
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        if (window.LifeLedgerBugReporter) window.LifeLedgerBugReporter.applyFab();
+        toast("Bug Reporter setting saved.");
+      } catch (err) { toast(err.message, true); }
+    };
+    const brOpenBtn = document.getElementById("btn-open-bug-reporter");
+    if (brOpenBtn) brOpenBtn.onclick = () => { if (window.LifeLedgerBugReporter) window.LifeLedgerBugReporter.openModal(); };
+    const brFabChk = document.getElementById("chk-br-fab");
+    if (brFabChk) brFabChk.onchange = () => saveBrPref({ bug_reporter_fab_enabled: brFabChk.checked ? "true" : "false" });
+    const brAutoChk = document.getElementById("chk-br-autosync");
+    if (brAutoChk) brAutoChk.onchange = () => saveBrPref({ bug_reporter_auto_sync: brAutoChk.checked ? "true" : "false" });
+    const brPosSel = document.getElementById("sel-br-pos");
+    if (brPosSel) brPosSel.onchange = () => saveBrPref({ bug_reporter_fab_pos: brPosSel.value });
+    const brTelSel = document.getElementById("sel-br-tel");
+    if (brTelSel) brTelSel.onchange = () => saveBrPref({ bug_reporter_telemetry: brTelSel.value });
+    const brModeSel = document.getElementById("sel-br-mode");
+    if (brModeSel) brModeSel.onchange = () => saveBrPref({ bug_reporter_default_mode: brModeSel.value });
+    const brRefBtn = document.getElementById("btn-br-refresh");
+    if (brRefBtn) {
+      brRefBtn.onclick = async () => {
+        const lr = await api("/api/bug-reports").catch(() => null);
+        if (lr) state.lastData.bugReports = lr.reports || [];
+        rerenderSettingsCached();
+      };
+    }
+    document.querySelectorAll("[data-del-bug]").forEach((btn) => {
+      btn.onclick = async () => {
+        const id = btn.dataset.delBug;
+        if (!confirm(`Delete bug report #${id}?`)) return;
+        await api(`/api/bug-reports/${id}`, { method: "DELETE" });
+        const lr = await api("/api/bug-reports").catch(() => null);
+        if (lr) state.lastData.bugReports = lr.reports || [];
+        rerenderSettingsCached();
+        toast("Bug report deleted.");
+      };
+    });
+
     const copyWidgetUrlBtn = document.getElementById("btn-widget-copy-url");
     if (copyWidgetUrlBtn) {
       copyWidgetUrlBtn.onclick = async () => {
@@ -15986,6 +16028,34 @@
     btn.onclick = handleDelegatedClick;
   });
 
+  if (window.LifeLedgerBugReporter) {
+    window.LifeLedgerBugReporter.init({
+      source: "desktop",
+      version: (document.querySelector(".brand-name .badge") && document.querySelector(".brand-name .badge").textContent) || "",
+      getView: () => state.view || "complete_overview",
+      getPrefs: () => {
+        const s = (state.meta && state.meta.settings) || {};
+        return {
+          fabEnabled: s.bug_reporter_fab_enabled === "true",
+          fabPos: s.bug_reporter_fab_pos || "bottom-left",
+          telemetry: s.bug_reporter_telemetry || "minimal",
+          defaultMode: s.bug_reporter_default_mode || "basic",
+          autoSync: s.bug_reporter_auto_sync !== "false",
+        };
+      },
+      submitReport: async (payload) => {
+        const res = await api("/api/bug-reports", { method: "POST", body: JSON.stringify(payload) });
+        if (state.view === "settings" && state.settingsTab === "bug_reporter") {
+          const lr = await api("/api/bug-reports").catch(() => null);
+          if (lr) state.lastData.bugReports = lr.reports || [];
+          rerenderSettingsCached();
+        }
+        return res;
+      },
+      toast,
+    });
+  }
+
   if (window.LifeLedgerGlobalSearch) {
     window.LifeLedgerGlobalSearch.init({
       api,
@@ -18414,7 +18484,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.3";
+      s.src = "/ai_assistant.js?v=7.10.4";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
