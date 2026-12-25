@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.23",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.23 — Mobile Live Disc Round Layout Cleanup & GPS Fix",
+        "highlights": [
+            "**Fixed Mobile Overflow / Off-Screen Controls:** Locked `.dg-live-shell` to viewport width (`overflow-x: hidden; min-width: 0`), replaced flex button rows with crisp `.dg-action-grid` 2-column grids (overriding the `120px` `.m-btn-row` minimum that pushed buttons off screen), switched the top bar and hole nav (`‹ Prev` | `HOLE X` | `Next ›`) to fixed CSS grids so **Prev / Next** are always reachable, auto-scrolled the active hole pill into view, and prevented `.m-card-title` / toggle overflow.",
+            "**Fixed GPS Pin & Tee Buttons:** Added `requestDgGpsFix()` using one-shot `getCurrentPosition()` when tapping **`🎯 Mark Pin`**, **`🏁 Mark Tee`**, or **`📏 Measure`** without a cached fix yet — plus explicit plain-English error messages (`HTTPS required`, `Location denied`, `Timed out`), an inline **`↻ Retry`** button, and a **`Manual`** lat/lng entry fallback.",
+            "**Bug Fix:** Renamed duplicate `mpBtn` declaration inside `bindDgLiveEvents()` to `manPinBtn` (caught by `node --check`).",
+        ],
+    },
+    {
         "version": "7.10.22",
         "date": "2026-12-25",
         "channel": "release",
