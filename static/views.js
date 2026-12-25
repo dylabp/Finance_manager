@@ -9329,6 +9329,7 @@ window.PulseViews = (function () {
           <div class="subtabs">
             <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-well-tab="metrics">Health Summary</button>
             <button class="subtab-btn ${tab === "workouts" ? "active" : ""}" data-well-tab="workouts">Workouts &amp; Logs (${s.total_workouts})</button>
+            <button class="subtab-btn ${tab === "plans" ? "active" : ""}" data-well-tab="plans">📋 Workout Plans</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn btn-ghost btn-sm" data-nav="medications">💊 Manage Medications</button>
@@ -9340,7 +9341,9 @@ window.PulseViews = (function () {
       ${appleHealthCards}
 
       ${
-        tab === "metrics"
+        tab === "plans"
+          ? (window.LifeLedgerWorkoutPlans ? window.LifeLedgerWorkoutPlans.renderView(state.lastData.workoutPlans, state) : `<div class="card muted">Workout Plans module loading…</div>`)
+          : tab === "metrics"
           ? `
         <div class="card-hero mb-16">
           <div class="card-header" style="flex-wrap:wrap;margin-bottom:4px">

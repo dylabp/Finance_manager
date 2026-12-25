@@ -710,6 +710,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(list_plans_bundle(conn))
                     return
 
+                if path == "/api/workout-plans":
+                    from .workout_plans import list_workout_plans
+                    self._send_json(list_workout_plans(conn))
+                    return
+
                 if path == "/api/dev/github-issues":
                     from .dev_plans import fetch_github_issues
                     st_m = get_settings(conn)
@@ -2948,6 +2953,85 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_error(str(exc), 404)
                         return
                     self._send_json({"ok": True, "goal": g, **list_plans_bundle(conn)}, 201)
+                    return
+
+                if path == "/api/workout-plans/parse-import":
+                    from .workout_plans import parse_import_payload
+                    try:
+                        self._send_json({"ok": True, **parse_import_payload(body or {})})
+                    except (ValueError, TypeError) as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/workout-plans":
+                    from .workout_plans import list_workout_plans, upsert_workout_plan
+                    try:
+                        saved = upsert_workout_plan(conn, body or {})
+                    except (ValueError, TypeError) as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, "plan": saved, **list_workout_plans(conn)}, 201)
+                    return
+
+                m_wp_del = re.fullmatch(r"/api/workout-plans/(\d+)/delete", path)
+                if m_wp_del:
+                    from .workout_plans import list_workout_plans
+                    conn.execute("DELETE FROM workout_plans WHERE id = ?", (int(m_wp_del.group(1)),))
+                    conn.commit()
+                    self._send_json({"ok": True, **list_workout_plans(conn)})
+                    return
+
+                m_wp_item = re.fullmatch(r"/api/workout-plans/(\d+)/items", path)
+                if m_wp_item:
+                    from .workout_plans import list_workout_plans, upsert_plan_item
+                    try:
+                        it = upsert_plan_item(conn, int(m_wp_item.group(1)), body or {})
+                    except (ValueError, TypeError) as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, "item": it, **list_workout_plans(conn)}, 201)
+                    return
+
+                m_wpi_del = re.fullmatch(r"/api/workout-plans/items/(\d+)/delete", path)
+                if m_wpi_del:
+                    from .workout_plans import list_workout_plans
+                    conn.execute("DELETE FROM workout_plan_items WHERE id = ?", (int(m_wpi_del.group(1)),))
+                    conn.commit()
+                    self._send_json({"ok": True, **list_workout_plans(conn)})
+                    return
+
+                m_wp_rt = re.fullmatch(r"/api/workout-plans/(\d+)/assign-routine", path)
+                if m_wp_rt:
+                    from .workout_plans import assign_plan_to_routine, list_workout_plans
+                    try:
+                        rt_res = assign_plan_to_routine(
+                            conn,
+                            int(m_wp_rt.group(1)),
+                            scheduled_time=str((body or {}).get("scheduled_time") or "").strip()[:10],
+                            time_of_day=str((body or {}).get("time_of_day") or "morning").strip()[:20],
+                        )
+                    except (ValueError, TypeError) as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, **rt_res, **list_workout_plans(conn)})
+                    return
+
+                m_wp_log = re.fullmatch(r"/api/workout-plans/(\d+)/log-day", path)
+                if m_wp_log:
+                    from .workout_plans import list_workout_plans, log_plan_day_to_workout
+                    try:
+                        lg = log_plan_day_to_workout(
+                            conn,
+                            int(m_wp_log.group(1)),
+                            day_label=str((body or {}).get("day_label") or "").strip(),
+                            date_str=str((body or {}).get("date") or "").strip(),
+                            duration_mins=int((body or {}).get("duration_mins") or 45),
+                            intensity=str((body or {}).get("intensity") or "moderate").strip(),
+                        )
+                    except (ValueError, TypeError) as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, **lg, **list_workout_plans(conn)}, 201)
                     return
 
                 if path == "/api/cycle/log":

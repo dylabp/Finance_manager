@@ -1560,10 +1560,18 @@
         content.innerHTML = V.renderModuleModeStrip("disc_golf", data, state) + V.renderDiscGolf(data, state);
         requestAnimationFrame(() => drawDiscGolfCharts(data));
       } else if (state.view === "wellness") {
-        const data = await api("/api/wellness");
+        const [data, wpData] = await Promise.all([
+          api("/api/wellness"),
+          state.wellnessTab === "plans" ? api("/api/workout-plans").catch(() => ({ plans: [] })) : Promise.resolve(state.lastData.workoutPlans || { plans: [] }),
+        ]);
         state.lastData.wellness = data;
+        state.lastData.workoutPlans = wpData;
         content.innerHTML = V.renderModuleModeStrip("wellness", data, state) + V.renderWellness(data, state);
-        requestAnimationFrame(() => drawWellnessCharts(data));
+        if (state.wellnessTab === "plans" && window.LifeLedgerWorkoutPlans) {
+          window.LifeLedgerWorkoutPlans.wireEvents({ wpData, state, api, toast, openModal, closeModal, renderCurrentView });
+        } else {
+          requestAnimationFrame(() => drawWellnessCharts(data));
+        }
       } else if (state.view === "medications") {
         const md = state.medDate || "";
         const data = await api(`/api/medications${md ? "?date=" + encodeURIComponent(md) : ""}`);

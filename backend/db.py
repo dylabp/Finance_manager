@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.4.1"
+APP_VERSION = "7.5.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1880,6 +1880,47 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
         conn.execute(
+            """CREATE TABLE IF NOT EXISTS workout_plans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                goal TEXT DEFAULT '',
+                difficulty TEXT DEFAULT 'beginner',
+                days_per_week INTEGER NOT NULL DEFAULT 3,
+                schedule_days TEXT DEFAULT '',
+                workout_type TEXT NOT NULL DEFAULT 'strength',
+                intensity_mode TEXT DEFAULT '',
+                routine_id INTEGER,
+                start_date TEXT DEFAULT '',
+                source_kind TEXT DEFAULT 'manual',
+                source_filename TEXT DEFAULT '',
+                raw_import_text TEXT DEFAULT '',
+                is_active INTEGER NOT NULL DEFAULT 1,
+                notes TEXT DEFAULT '',
+                is_demo INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS workout_plan_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                plan_id INTEGER NOT NULL,
+                day_label TEXT NOT NULL DEFAULT 'Day 1',
+                day_of_week INTEGER NOT NULL DEFAULT -1,
+                exercise TEXT NOT NULL,
+                workout_type TEXT DEFAULT 'strength',
+                sets INTEGER NOT NULL DEFAULT 0,
+                reps TEXT DEFAULT '',
+                rest_sec INTEGER NOT NULL DEFAULT 0,
+                duration_mins REAL NOT NULL DEFAULT 0,
+                target_weight TEXT DEFAULT '',
+                intensity_scale TEXT DEFAULT '',
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                notes TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (plan_id) REFERENCES workout_plans(id) ON DELETE CASCADE
+            )"""
+        )
+        conn.execute(
             """CREATE UNIQUE INDEX IF NOT EXISTS idx_tx_acct_ext
                ON transactions(account_id, external_id)
                WHERE external_id IS NOT NULL AND external_id != ''"""
@@ -2145,6 +2186,8 @@ BACKUP_TABLES = [
     "detector_dismissals",
     "financial_plans",
     "financial_plan_items",
+    "workout_plans",
+    "workout_plan_items",
     "anger_logs",
     "hunter_logs",
 ]
