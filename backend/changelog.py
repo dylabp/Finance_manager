@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.17",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.17 — Hydration Bottle Presets & Wellness Feature Switches",
+        "highlights": [
+            "**1-Tap Hydration / Drink Presets (Desktop & Mobile):** Added customizable drink presets (defaulting to **Glass 8 oz**, **Can 12 oz**, **Water Bottle 16.9 oz**, **Big Bottle 32 oz**) so you can tap once every time you finish a bottle/drink. Supports custom names, emoji icons, volumes, `oz`/`mL` conversion, live progress bar vs daily goal, and **↩ Undo**.",
+            "**Preset Manager & Check-In Tie-In:** New **Hydration Presets & Goal** modal/sheet (`POST /api/wellness/water/add` supporting positive/negative deltas clamped at `0`) plus compact 1-tap preset chips right under Water in **Daily Check-In** on both Desktop and Mobile.",
+            "**Individual Wellness Metric Switches:** Added toggles in **Settings → Features & Modules** (Desktop & Mobile) to individually enable or disable **Hydration**, **Sleep**, **Steps**, **Body / Weight**, and **Mind & Mood** (all ON by default, hidden cleanly across Wellness & Check-In with zero data loss).",
+        ],
+    },
+    {
         "version": "7.10.16",
         "date": "2026-12-25",
         "channel": "release",

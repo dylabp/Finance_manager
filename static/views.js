@@ -5586,6 +5586,23 @@ window.PulseViews = (function () {
           </div>
         </div>
 
+        <div class="card mb-16" style="border-left:4px solid #06b6d4">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px;margin-bottom:8px">
+            <div>
+              <div class="card-title">♥ Wellness Tracking Switches</div>
+              <div class="card-subtitle">Disable any daily health metric you don't want to track. Hidden metrics disappear across Wellness &amp; Check-In without deleting saved history.</div>
+            </div>
+            ${settings.wellness_hydration_enabled !== "false" ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-settings-water-presets">⚙ Drink Presets &amp; Goal</button>` : ""}
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:14px">
+            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_hydration_enabled" ${settings.wellness_hydration_enabled !== "false" ? "checked" : ""} /> 💧 Hydration / Water</label>
+            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_sleep_enabled" ${settings.wellness_sleep_enabled !== "false" ? "checked" : ""} /> 😴 Sleep</label>
+            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_steps_enabled" ${settings.wellness_steps_enabled !== "false" ? "checked" : ""} /> 👣 Steps</label>
+            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_weight_enabled" ${settings.wellness_weight_enabled !== "false" ? "checked" : ""} /> ⚖️ Body / Weight</label>
+            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_mood_enabled" ${settings.wellness_mood_enabled !== "false" ? "checked" : ""} /> 🙂 Mind &amp; Mood</label>
+          </div>
+        </div>
+
         <div class="card mb-16" style="border-left:4px solid var(--green)">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
@@ -7581,8 +7598,8 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.16",
-                  serverVersion: "5.7.24",
+                  appVersion: diag.app_version || "7.10.17",
+                  serverVersion: "5.7.25",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
                   search: (state && state.aboutSearch) || "",
@@ -9957,49 +9974,84 @@ window.PulseViews = (function () {
   function renderWellness(data, state) {
     const s = data.summary;
     const tab = state.wellnessTab || "metrics";
-    const metric = state.wellnessMetric || "weight";
+    const st = (state && state.meta && state.meta.settings) || {};
+    const hydrationOn = st.wellness_hydration_enabled !== "false";
+    const sleepOn = st.wellness_sleep_enabled !== "false";
+    const stepsOn = st.wellness_steps_enabled !== "false";
+    const weightOn = st.wellness_weight_enabled !== "false";
+    const moodOn = st.wellness_mood_enabled !== "false";
+    const availMetrics = [
+      weightOn && ["weight", "Weight"],
+      sleepOn && ["sleep", "Sleep"],
+      stepsOn && ["steps", "Steps"],
+      hydrationOn && ["water", "Water"],
+    ].filter(Boolean);
+    const metric = availMetrics.some(([k]) => k === (state.wellnessMetric || "weight"))
+      ? (state.wellnessMetric || "weight")
+      : (availMetrics[0] ? availMetrics[0][0] : "weight");
     const td = data.today_daily || {};
     const medsDue = Array.isArray(data.meds_due_today) ? data.meds_due_today : [];
     const ms = data.meds_stats || {};
+    const waterGoalOz = Math.max(8, Number(data.hydration_goal_oz || st.checkin_water_goal_oz || 80));
+    const waterUnit = (data.hydration_unit || st.hydration_unit || "oz").toLowerCase() === "ml" ? "ml" : "oz";
+    const defaultPresets = [
+      { id: "glass", name: "Glass", icon: "🥛", amount: 8, unit: "oz" },
+      { id: "can", name: "Can", icon: "🥤", amount: 12, unit: "oz" },
+      { id: "bottle_sm", name: "Water Bottle", icon: "🧴", amount: 16.9, unit: "oz" },
+      { id: "bottle_lg", name: "Big Bottle", icon: "💧", amount: 32, unit: "oz" },
+    ];
+    let waterPresets = Array.isArray(data.hydration_presets) && data.hydration_presets.length ? data.hydration_presets : null;
+    if (!waterPresets) {
+      try { const parsed = JSON.parse(st.hydration_presets_json || "[]"); if (Array.isArray(parsed) && parsed.length) waterPresets = parsed; } catch {}
+    }
+    if (!waterPresets || !waterPresets.length) waterPresets = defaultPresets;
+    const waterTodayOz = Number(td.water_oz || 0);
+    const waterPct = Math.min(100, Math.round((waterTodayOz / Math.max(1, waterGoalOz)) * 100));
+    const waterDisplayVal = (oz) => waterUnit === "ml" ? `${Math.round(Number(oz || 0) * 29.5735)} mL` : `${Math.round(Number(oz || 0) * 10) / 10} oz`;
+    const lastWaterUndo = state && state.lastWaterDelta && state.lastWaterDelta.date === (td.date || new Date().toISOString().slice(0, 10)) ? state.lastWaterDelta : null;
 
     const appleHealthCards = tab === "metrics" ? `
       <div class="card mb-16">
         <div class="card-header" style="flex-wrap:wrap;gap:8px">
           <div>
             <div class="card-title">♥ Health Summary <span class="badge badge-green">Today</span></div>
-            <div class="card-subtitle">Organized like Apple Health — sleep, medications due today, activity, hydration, body &amp; mind.</div>
+            <div class="card-subtitle">Toggle individual metrics anytime in <strong>Settings → Features &amp; Modules</strong>.</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${hydrationOn ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-water-presets-manage">⚙ Drink Presets</button>` : ""}
             <button class="btn btn-ghost btn-sm" data-nav="medications">💊 Full Medications →</button>
             <button class="btn btn-ghost btn-sm" data-well-tab="workouts">💪 Workouts →</button>
           </div>
         </div>
         <div class="grid g-3">
-          <div class="kpi-card" style="border-left:3px solid var(--purple, #a78bfa)">
+          ${sleepOn ? `<div class="kpi-card" style="border-left:3px solid var(--purple, #a78bfa)">
             <div class="kpi-label"><span>😴 Sleep (last night)</span><span class="badge badge-neutral">Sleep</span></div>
             <div class="kpi-value num">${td.sleep_hours ? `${td.sleep_hours}h` : (s.avg_sleep ? `${s.avg_sleep}h avg` : "—")}</div>
             <div class="kpi-meta">${td.sleep_hours ? `30d avg: ${s.avg_sleep || "—"}h` : "Not logged today — tap Check-In"}</div>
-          </div>
-          <div class="kpi-card" style="border-left:3px solid var(--blue)">
+          </div>` : ""}
+          ${stepsOn ? `<div class="kpi-card" style="border-left:3px solid var(--blue)">
             <div class="kpi-label"><span>Steps &amp; Activity</span><span class="badge badge-neutral">Activity</span></div>
             <div class="kpi-value num">${td.steps ? Number(td.steps).toLocaleString() : s.avg_steps.toLocaleString()}</div>
             <div class="kpi-meta">${s.week_workouts} workout(s) this week (${s.week_minutes}m)</div>
-          </div>
-          <div class="kpi-card" style="border-left:3px solid #06b6d4">
-            <div class="kpi-label"><span>Hydration</span><span class="badge badge-neutral">Water</span></div>
-            <div class="kpi-value num">${td.water_oz ? `${td.water_oz} oz` : `${s.avg_water_oz} oz`}</div>
-            <div class="kpi-meta">${td.water_oz ? `30d avg: ${s.avg_water_oz} oz` : "30d average"}</div>
-          </div>
-          <div class="kpi-card" style="border-left:3px solid var(--amber)">
+          </div>` : ""}
+          ${hydrationOn ? `<div class="kpi-card" style="border-left:3px solid #06b6d4">
+            <div class="kpi-label"><span>💧 Hydration</span><span class="badge badge-neutral">${waterPct}% goal</span></div>
+            <div class="kpi-value num">${waterDisplayVal(waterTodayOz)} <span class="muted" style="font-size:12px;font-weight:500">/ ${waterDisplayVal(waterGoalOz)}</span></div>
+            <div style="height:6px;background:var(--surface-2);border-radius:99px;overflow:hidden;margin:6px 0 4px">
+              <div style="height:100%;width:${waterPct}%;background:#06b6d4;border-radius:99px;transition:width 0.2s"></div>
+            </div>
+            <div class="kpi-meta">30d avg: ${waterDisplayVal(s.avg_water_oz || 0)}</div>
+          </div>` : ""}
+          ${weightOn ? `<div class="kpi-card" style="border-left:3px solid var(--amber)">
             <div class="kpi-label"><span>Body &amp; Weight</span><span class="badge badge-neutral">Body</span></div>
             <div class="kpi-value num">${s.latest_weight ? `${s.latest_weight} lb` : "—"}</div>
             <div class="kpi-meta ${s.weight_delta <= 0 ? "pos" : ""}">${s.weight_delta > 0 ? "+" : ""}${s.weight_delta} lb change</div>
-          </div>
-          <div class="kpi-card" style="border-left:3px solid var(--green)">
+          </div>` : ""}
+          ${moodOn ? `<div class="kpi-card" style="border-left:3px solid var(--green)">
             <div class="kpi-label"><span>Mind &amp; Mood</span><span class="badge badge-neutral">Mood</span></div>
             <div class="kpi-value num">${td.mood ? `${td.mood}/5` : `${s.avg_mood}/5`}</div>
             <div class="kpi-meta">${td.energy ? `Energy ${td.energy}/5 • ` : ""}Streak: ${s.streak_days}d</div>
-          </div>
+          </div>` : ""}
           <div class="kpi-card" style="border-left:3px solid #f43f5e">
             <div class="kpi-label"><span>💊 Meds Due Today</span><span class="badge ${medsDue.length && ms.taken_today >= ms.total_due_today ? "badge-green" : "badge-amber"}">${ms.taken_today || 0}/${medsDue.length}</span></div>
             ${medsDue.length
@@ -10010,6 +10062,17 @@ window.PulseViews = (function () {
             <div class="kpi-meta" style="margin-top:6px">${ms.as_needed_count ? `${ms.as_needed_count} as-needed in full Medications` : "Only meds scheduled for today appear here"}</div>
           </div>
         </div>
+        ${hydrationOn ? `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-subtle);display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="muted" style="font-size:11.5px;font-weight:700">💧 Quick-Log Drink:</span>
+          ${waterPresets.map((p) => {
+            const amt = Number(p.amount || 0);
+            const u = (p.unit || "oz").toLowerCase() === "ml" ? "ml" : "oz";
+            const dOz = u === "ml" ? amt * 0.033814 : amt;
+            return `<button type="button" class="btn btn-ghost btn-sm" style="border-color:rgba(6,182,212,0.45)" data-water-add-oz="${dOz.toFixed(2)}" data-water-label="${esc(p.name || "Drink")}">${esc(p.icon || "💧")} +${esc(p.name || "Drink")} (${amt} ${u === "ml" ? "mL" : "oz"})</button>`;
+          }).join("")}
+          ${lastWaterUndo ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-water-undo" style="color:var(--amber)">↩ Undo ${esc(lastWaterUndo.label || "")}</button>` : ""}
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-water-presets-add" style="margin-left:auto">＋ Edit Presets</button>
+        </div>` : ""}
       </div>` : "";
 
     return `
@@ -10042,7 +10105,7 @@ window.PulseViews = (function () {
               <div class="rh-delta" id="well-hero-delta"><span class="rh-delta-label">Hover to inspect daily values</span></div>
             </div>
             <div class="subtabs">
-              ${[["weight", "Weight"], ["sleep", "Sleep"], ["steps", "Steps"], ["water", "Water"]]
+              ${availMetrics
                 .map(([k, l]) => `<button class="subtab-btn ${metric === k ? "active" : ""}" data-well-metric="${k}">${l}</button>`)
                 .join("")}
             </div>
@@ -11402,7 +11465,7 @@ window.PulseViews = (function () {
       </div>` : ""}
 
       <!-- Separate Previous Night's Sleep Card (auto-saves independently) -->
-      <div class="card mb-16" style="border-left:4px solid var(--purple,#a78bfa)">
+      ${((state && state.meta && state.meta.settings && state.meta.settings.wellness_sleep_enabled) !== "false") ? `<div class="card mb-16" style="border-left:4px solid var(--purple,#a78bfa)">
         <div class="card-header" style="margin-bottom:8px">
           <div>
             <div class="card-title">🌙 ${(new Date().getHours() >= 12 || (w.sleep_hours == null || w.sleep_hours === "")) ? "Previous Night's Sleep" : "Last Night's Sleep"}</div>
@@ -11415,7 +11478,7 @@ window.PulseViews = (function () {
           <button type="button" class="btn btn-primary btn-sm" id="btn-ci-sleep-quick-save">Save Sleep</button>
           <span class="muted" style="font-size:11.5px">Tip: Sync sleep from iPhone via <strong>Mobile → Shortcuts &amp; Apple Health</strong> or Garmin sync.</span>
         </div>
-      </div>
+      </div>` : ""}
 
       <!-- Unified Wellness + Reflection Form -->
       <div class="card mb-16">
@@ -11423,11 +11486,17 @@ window.PulseViews = (function () {
           <div><div class="card-title">3. Wellness, Habits &amp; Evening Reflection</div><div class="card-subtitle">Goals: ${g.water_oz} oz water • ${Number(g.steps).toLocaleString()} steps • ${g.sleep_hrs}h sleep (any field auto-saves as draft)</div></div>
         </div>
         <form id="checkin-save-form" class="form-grid">
-          <div class="form-field"><label>Water (oz)</label><input type="number" name="water_oz" value="${w.water_oz ?? ""}" placeholder="${g.water_oz}" /></div>
-          <div class="form-field"><label>Steps</label><input type="number" name="steps" value="${w.steps ?? ""}" placeholder="${g.steps}" /></div>
-          <div class="form-field"><label>Weight (lbs, optional)</label><input type="number" step="0.1" name="weight_lbs" value="${w.weight_lbs ?? ""}" /></div>
-          <div class="form-field"><label>Energy (1–5)</label><input type="number" min="1" max="5" name="energy" value="${w.energy ?? ""}" /></div>
-          <div class="form-field"><label>Mood (1–5)</label><input type="number" min="1" max="5" name="mood" value="${w.mood ?? ""}" /></div>
+          ${((state && state.meta && state.meta.settings && state.meta.settings.wellness_hydration_enabled) !== "false") ? `<div class="form-field"><label>Water (oz)</label><input type="number" name="water_oz" value="${w.water_oz ?? ""}" placeholder="${g.water_oz}" />${(() => {
+            const _st = (state && state.meta && state.meta.settings) || {};
+            let _ps = [];
+            try { _ps = JSON.parse(_st.hydration_presets_json || "[]"); } catch {}
+            if (!Array.isArray(_ps) || !_ps.length) _ps = [{ id: "glass", name: "Glass", icon: "🥛", amount: 8, unit: "oz" }, { id: "bottle_sm", name: "Water Bottle", icon: "🧴", amount: 16.9, unit: "oz" }, { id: "bottle_lg", name: "Big Bottle", icon: "💧", amount: 32, unit: "oz" }];
+            return `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px">${_ps.map((p) => { const u = (p.unit || "oz").toLowerCase() === "ml" ? "ml" : "oz"; const dz = u === "ml" ? Number(p.amount || 0) * 0.033814 : Number(p.amount || 0); return `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px;border-color:rgba(6,182,212,0.45)" data-water-add-oz="${dz.toFixed(2)}" data-water-label="${esc(p.name || "Drink")}">${esc(p.icon || "💧")} +${esc(p.name || "Drink")}</button>`; }).join("")}</div>`;
+          })()}</div>` : ""}
+          ${((state && state.meta && state.meta.settings && state.meta.settings.wellness_steps_enabled) !== "false") ? `<div class="form-field"><label>Steps</label><input type="number" name="steps" value="${w.steps ?? ""}" placeholder="${g.steps}" /></div>` : ""}
+          ${((state && state.meta && state.meta.settings && state.meta.settings.wellness_weight_enabled) !== "false") ? `<div class="form-field"><label>Weight (lbs, optional)</label><input type="number" step="0.1" name="weight_lbs" value="${w.weight_lbs ?? ""}" /></div>` : ""}
+          ${((state && state.meta && state.meta.settings && state.meta.settings.wellness_mood_enabled) !== "false") ? `<div class="form-field"><label>Energy (1–5)</label><input type="number" min="1" max="5" name="energy" value="${w.energy ?? ""}" /></div>
+          <div class="form-field"><label>Mood (1–5)</label><input type="number" min="1" max="5" name="mood" value="${w.mood ?? ""}" /></div>` : ""}
           <div class="form-field"><label>Soreness (1–5)</label><input type="number" min="1" max="5" name="soreness" value="${w.soreness ?? ""}" /></div>
           <div class="form-field"><label>Overall Day Vibe</label>
             <select name="mood_label">

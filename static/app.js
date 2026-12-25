@@ -6549,6 +6549,103 @@
     };
   }
 
+  function openHydrationPresetsModal() {
+    const s = (state.meta && state.meta.settings) || {};
+    const goalOz = Math.max(8, Number(s.checkin_water_goal_oz || 80));
+    const unit = (s.hydration_unit || "oz").toLowerCase() === "ml" ? "ml" : "oz";
+    let presets = [];
+    try { presets = JSON.parse(s.hydration_presets_json || "[]"); } catch {}
+    if (!Array.isArray(presets) || !presets.length) {
+      presets = [
+        { id: "glass", name: "Glass", icon: "🥛", amount: 8, unit: "oz" },
+        { id: "can", name: "Can", icon: "🥤", amount: 12, unit: "oz" },
+        { id: "bottle_sm", name: "Water Bottle", icon: "🧴", amount: 16.9, unit: "oz" },
+        { id: "bottle_lg", name: "Big Bottle", icon: "💧", amount: 32, unit: "oz" },
+      ];
+    }
+    const savePresets = async (nextPresets, extra = {}) => {
+      const payload = { hydration_presets_json: JSON.stringify(nextPresets), ...extra };
+      state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(payload) });
+      if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+    };
+    const renderModalBody = () => {
+      const rows = presets.map((p, idx) => `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:9px">
+          <div style="display:flex;align-items:center;gap:8px;font-size:13px">
+            <span style="font-size:17px">${esc(p.icon || "💧")}</span>
+            <strong>${esc(p.name || "Drink")}</strong>
+            <span class="badge badge-neutral">${esc(p.amount)} ${(p.unit || "oz").toLowerCase() === "ml" ? "mL" : "oz"}</span>
+          </div>
+          <button type="button" class="link-btn danger" data-hp-del="${idx}">Remove</button>
+        </div>`).join("");
+      openModal("💧 Hydration Presets & Goal", `
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <form id="hp-goal-form" class="form-grid">
+            <div class="form-field"><label>Daily Water Goal (oz)</label><input type="number" name="goal_oz" min="8" max="400" value="${goalOz}" /></div>
+            <div class="form-field"><label>Display Unit</label>
+              <select name="unit">
+                <option value="oz" ${unit === "oz" ? "selected" : ""}>Fluid Ounces (oz)</option>
+                <option value="ml" ${unit === "ml" ? "selected" : ""}>Milliliters (mL)</option>
+              </select>
+            </div>
+            <div class="form-field full"><label class="checkbox-row"><input type="checkbox" name="enabled" ${s.wellness_hydration_enabled !== "false" ? "checked" : ""} /> Show Hydration tracking in Wellness &amp; Check-In</label></div>
+            <div class="form-field full"><button type="submit" class="btn btn-primary btn-sm">Save Goal &amp; Unit</button></div>
+          </form>
+          <div style="border-top:1px solid var(--border-subtle);padding-top:10px">
+            <div style="font-weight:700;font-size:12.5px;margin-bottom:6px">1-Tap Drink Presets (${presets.length})</div>
+            <div style="display:flex;flex-direction:column;gap:6px;max-height:180px;overflow-y:auto">${rows || `<div class="muted" style="font-size:12px">No presets yet — add a bottle below.</div>`}</div>
+          </div>
+          <form id="hp-add-form" class="form-grid" style="border-top:1px solid var(--border-subtle);padding-top:10px">
+            <div class="form-field"><label>Preset Name</label><input name="name" required placeholder="e.g. Hydro Flask, Water Bottle" /></div>
+            <div class="form-field"><label>Icon</label><input name="icon" value="🧴" maxlength="4" /></div>
+            <div class="form-field"><label>Volume</label><input type="number" step="0.1" min="0.5" max="2000" name="amount" required placeholder="24" /></div>
+            <div class="form-field"><label>Unit</label><select name="unit"><option value="oz">oz</option><option value="ml">mL</option></select></div>
+            <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+              <button type="button" class="btn btn-ghost btn-sm" id="hp-close">Done</button>
+              <button type="submit" class="btn btn-primary btn-sm">+ Add Preset</button>
+            </div>
+          </form>
+        </div>
+      `, false);
+      document.getElementById("hp-close").onclick = () => { closeModal(); renderCurrentView(); };
+      document.getElementById("hp-goal-form").onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = ev.target;
+        await savePresets(presets, {
+          checkin_water_goal_oz: String(Math.max(8, Number(f.goal_oz.value || 80))),
+          hydration_unit: f.unit.value || "oz",
+          wellness_hydration_enabled: f.enabled.checked ? "true" : "false",
+        });
+        toast("Hydration goal & settings saved!");
+        closeModal();
+        renderCurrentView();
+      };
+      document.getElementById("hp-add-form").onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = ev.target;
+        presets.push({
+          id: "p_" + Date.now(),
+          name: f.name.value.trim(),
+          icon: f.icon.value.trim() || "💧",
+          amount: Math.max(0.5, Number(f.amount.value || 16)),
+          unit: f.unit.value || "oz",
+        });
+        await savePresets(presets);
+        toast(`Added ${f.name.value.trim()} preset!`);
+        renderModalBody();
+      };
+      document.querySelectorAll("[data-hp-del]").forEach((btn) => {
+        btn.onclick = async () => {
+          const i = Number(btn.dataset.hpDel);
+          presets.splice(i, 1);
+          await savePresets(presets);
+          renderModalBody();
+        };
+      });
+    };
+    renderModalBody();
+  }
+
   function openDailyWellnessModal() {
     const html = `<form id="well-daily-form" class="form-grid">
       <div class="form-field"><label>Date</label><input type="date" name="date" value="${todayISO()}" required /></div>
@@ -11432,6 +11529,20 @@
         } catch (err) { toast(err.message, true); }
       };
     }
+    document.querySelectorAll("[data-well-toggle]").forEach((chk) => {
+      chk.onchange = async () => {
+        const key = chk.dataset.wellToggle;
+        const nv = chk.checked ? "true" : "false";
+        try {
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ [key]: nv }) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          rerenderSettingsCached();
+          toast(chk.checked ? "Wellness metric enabled!" : "Wellness metric hidden (saved data preserved).");
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+    const setWaterBtn = document.getElementById("btn-settings-water-presets");
+    if (setWaterBtn) setWaterBtn.onclick = () => openHydrationPresetsModal();
     const expLoanBtn = document.getElementById("btn-exp-auto-loan-pay");
     if (expLoanBtn) {
       expLoanBtn.onclick = async () => {
@@ -15434,6 +15545,39 @@
     if (wellTab) { state.wellnessTab = wellTab.dataset.wellTab; renderCurrentView(); return; }
     const wellMet = e.target.closest("[data-well-metric]");
     if (wellMet) { state.wellnessMetric = wellMet.dataset.wellMetric; renderCurrentView(); return; }
+    const waterAddBtn = e.target.closest("[data-water-add-oz]");
+    if (waterAddBtn) {
+      const dz = Number(waterAddBtn.dataset.waterAddOz || 0);
+      const lbl = waterAddBtn.dataset.waterLabel || "Drink";
+      if (dz !== 0) {
+        api("/api/wellness/water/add", {
+          method: "POST",
+          body: JSON.stringify({ date: todayISO(), delta_oz: dz, label: lbl }),
+        }).then((res) => {
+          state.lastWaterDelta = { date: res.date, delta_oz: dz, label: lbl };
+          toast(`💧 +1 ${lbl} → ${res.water_oz} / ${res.goal_oz} oz (${res.pct}%)`);
+          renderCurrentView();
+        }).catch((err) => toast(err.message, true));
+      }
+      return;
+    }
+    const waterUndoBtn = e.target.closest("#btn-water-undo");
+    if (waterUndoBtn && state.lastWaterDelta) {
+      const u = state.lastWaterDelta;
+      api("/api/wellness/water/add", {
+        method: "POST",
+        body: JSON.stringify({ date: u.date || todayISO(), delta_oz: -Math.abs(Number(u.delta_oz || 0)), label: "Undo" }),
+      }).then((res) => {
+        state.lastWaterDelta = null;
+        toast(`↩ Undid ${u.label} → ${res.water_oz} oz`);
+        renderCurrentView();
+      }).catch((err) => toast(err.message, true));
+      return;
+    }
+    if (e.target.closest("#btn-water-presets-manage") || e.target.closest("#btn-water-presets-add")) {
+      openHydrationPresetsModal();
+      return;
+    }
 
     // Credit Monitoring actions
     const crBur = e.target.closest("[data-credit-bureau]");
@@ -18835,7 +18979,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.16";
+      s.src = "/ai_assistant.js?v=7.10.17";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

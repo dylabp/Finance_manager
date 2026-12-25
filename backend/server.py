@@ -1240,7 +1240,20 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/wellness":
-                    self._send_json(compute_wellness(conn))
+                    payload = compute_wellness(conn)
+                    cur_s = get_settings(conn)
+                    goal_oz = max(8, _to_int(cur_s.get("checkin_water_goal_oz"), 80) or 80)
+                    raw_presets = cur_s.get("hydration_presets_json") or "[]"
+                    try:
+                        presets = json.loads(raw_presets)
+                        if not isinstance(presets, list):
+                            presets = []
+                    except Exception:
+                        presets = []
+                    payload["hydration_goal_oz"] = goal_oz
+                    payload["hydration_unit"] = cur_s.get("hydration_unit") or "oz"
+                    payload["hydration_presets"] = presets
+                    self._send_json(payload)
                     return
 
                 if path == "/api/running":
@@ -5539,6 +5552,39 @@ class PulseHandler(BaseHTTPRequestHandler):
                     )
                     conn.commit()
                     self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                if path == "/api/wellness/water/add":
+                    d = (body.get("date") or dt.date.today().isoformat())[:10]
+                    unit = str(body.get("unit") or "oz").strip().lower()
+                    raw_delta = body.get("delta_oz")
+                    if raw_delta is None or raw_delta == "":
+                        amt = _to_float(body.get("amount"), 0.0) or 0.0
+                        delta_oz = amt * 0.033814 if unit == "ml" else amt
+                    else:
+                        delta_oz = _to_float(raw_delta, 0.0) or 0.0
+                    delta_oz = max(-500.0, min(500.0, delta_oz))
+                    cur_row = conn.execute("SELECT water_oz FROM wellness_daily WHERE date = ?", (d,)).fetchone()
+                    cur_val = float(cur_row["water_oz"] or 0.0) if cur_row else 0.0
+                    new_val = max(0, int(round(cur_val + delta_oz)))
+                    conn.execute(
+                        """INSERT INTO wellness_daily (date, water_oz, is_demo)
+                        VALUES (?, ?, 0)
+                        ON CONFLICT(date) DO UPDATE SET water_oz = ?""",
+                        (d, new_val, new_val),
+                    )
+                    conn.commit()
+                    cur_s = get_settings(conn)
+                    goal_oz = max(8, _to_int(cur_s.get("checkin_water_goal_oz"), 80) or 80)
+                    pct = round((new_val / goal_oz) * 100, 1) if goal_oz else 0.0
+                    self._send_json({
+                        "ok": True,
+                        "date": d,
+                        "water_oz": new_val,
+                        "delta_oz": round(delta_oz, 2),
+                        "goal_oz": goal_oz,
+                        "pct": pct,
+                    }, 200)
                     return
 
                 if path == "/api/wellness/daily":
