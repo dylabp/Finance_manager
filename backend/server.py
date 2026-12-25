@@ -694,6 +694,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_medications(conn, target_date_str=qs.get("date") or None))
                     return
 
+                if path == "/api/cycle":
+                    from .cycle_engine import compute_cycle_summary
+                    self._send_json(compute_cycle_summary(conn))
+                    return
+
                 if path == "/api/medication-plans":
                     data = compute_medications(conn, target_date_str=qs.get("date") or None)
                     self._send_json({"plans": data.get("plans", []), "today": data.get("today")})
@@ -2710,6 +2715,118 @@ class PulseHandler(BaseHTTPRequestHandler):
                         },
                         201,
                     )
+                    return
+
+                if path == "/api/cycle/log":
+                    from .cycle_engine import compute_cycle_summary
+                    d_str = str((body or {}).get("date") or "").strip()[:10]
+                    if not d_str:
+                        self._send_error("date is required (YYYY-MM-DD).", 400)
+                        return
+                    flow = str((body or {}).get("period_flow") or "none").strip().lower()
+                    is_p = 1 if (bool((body or {}).get("is_period_day")) or flow in ("light", "medium", "heavy")) else 0
+                    syms = (body or {}).get("symptoms")
+                    if not isinstance(syms, list):
+                        syms = []
+                    syms_json = json.dumps([str(s)[:40] for s in syms[:30]])
+                    int_on = 1 if bool((body or {}).get("intimacy_logged")) else 0
+                    int_cnt = max(0, int((body or {}).get("intimacy_count") or (1 if int_on else 0)))
+                    if int_on and int_cnt == 0:
+                        int_cnt = 1
+                    conn.execute(
+                        """INSERT INTO cycle_logs (
+                               date, period_flow, is_period_day, symptoms_json, mood, energy_level, pain_level,
+                               sleep_hours, bbt, cervical_mucus, lh_test, pregnancy_test,
+                               intimacy_logged, intimacy_count, intimacy_protection, intimacy_notes, notes, updated_at
+                           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+                           ON CONFLICT(date) DO UPDATE SET
+                               period_flow=excluded.period_flow, is_period_day=excluded.is_period_day,
+                               symptoms_json=excluded.symptoms_json, mood=excluded.mood,
+                               energy_level=excluded.energy_level, pain_level=excluded.pain_level,
+                               sleep_hours=excluded.sleep_hours, bbt=excluded.bbt,
+                               cervical_mucus=excluded.cervical_mucus, lh_test=excluded.lh_test,
+                               pregnancy_test=excluded.pregnancy_test, intimacy_logged=excluded.intimacy_logged,
+                               intimacy_count=excluded.intimacy_count, intimacy_protection=excluded.intimacy_protection,
+                               intimacy_notes=excluded.intimacy_notes, notes=excluded.notes, updated_at=datetime('now')""",
+                        (
+                            d_str, flow, is_p, syms_json,
+                            str((body or {}).get("mood") or "")[:30],
+                            int((body or {}).get("energy_level")) if (body or {}).get("energy_level") not in (None, "") else None,
+                            max(0, min(10, int((body or {}).get("pain_level") or 0))),
+                            float((body or {}).get("sleep_hours")) if (body or {}).get("sleep_hours") not in (None, "") else None,
+                            float((body or {}).get("bbt")) if (body or {}).get("bbt") not in (None, "") else None,
+                            str((body or {}).get("cervical_mucus") or "none")[:24],
+                            str((body or {}).get("lh_test") or "none")[:20],
+                            str((body or {}).get("pregnancy_test") or "none")[:20],
+                            int_on, int_cnt,
+                            str((body or {}).get("intimacy_protection") or "none")[:24],
+                            str((body or {}).get("intimacy_notes") or "")[:300],
+                            str((body or {}).get("notes") or "")[:1000],
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "summary": compute_cycle_summary(conn)})
+                    return
+
+                if path == "/api/cycle/contraception":
+                    from .cycle_engine import compute_cycle_summary, sync_cycle_reminders
+                    cid = (body or {}).get("id")
+                    method = str((body or {}).get("method") or "iud_hormonal").strip()[:32]
+                    brand = str((body or {}).get("brand") or "").strip()[:60]
+                    sd = str((body or {}).get("start_date") or "").strip()[:10]
+                    if not sd:
+                        self._send_error("start_date is required.", 400)
+                        return
+                    ed = str((body or {}).get("expiration_date") or "").strip()[:10]
+                    sc_int = max(0, int((body or {}).get("string_check_interval_days") or 0))
+                    l_chk = str((body or {}).get("last_string_check_date") or "").strip()[:10]
+                    lm_raw = (body or {}).get("linked_med_id")
+                    lm_id = int(lm_raw) if str(lm_raw or "").isdigit() else None
+                    rb = max(0, int((body or {}).get("reminder_days_before") or 30))
+                    is_act = 1 if (body or {}).get("is_active", True) else 0
+                    notes = str((body or {}).get("notes") or "")[:400]
+                    if cid:
+                        conn.execute(
+                            """UPDATE cycle_contraception
+                               SET method=?, brand=?, start_date=?, expiration_date=?,
+                                   string_check_interval_days=?, last_string_check_date=?,
+                                   linked_med_id=?, reminder_days_before=?, notes=?, is_active=?
+                               WHERE id=?""",
+                            (method, brand, sd, ed, sc_int, l_chk, lm_id, rb, notes, is_act, int(cid)),
+                        )
+                    else:
+                        conn.execute(
+                            """INSERT INTO cycle_contraception
+                               (method, brand, start_date, expiration_date, string_check_interval_days, last_string_check_date, linked_med_id, reminder_days_before, notes, is_active)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                            (method, brand, sd, ed, sc_int, l_chk, lm_id, rb, notes, is_act),
+                        )
+                    conn.commit()
+                    sync_cycle_reminders(conn)
+                    self._send_json({"ok": True, "summary": compute_cycle_summary(conn)})
+                    return
+
+                m_cchk = re.fullmatch(r"/api/cycle/contraception/(\d+)/string-check", path)
+                if m_cchk:
+                    from .cycle_engine import compute_cycle_summary, sync_cycle_reminders
+                    d_str = str((body or {}).get("date") or dt.date.today().isoformat())[:10]
+                    conn.execute("UPDATE cycle_contraception SET last_string_check_date = ? WHERE id = ?", (d_str, int(m_cchk.group(1))))
+                    conn.commit()
+                    sync_cycle_reminders(conn)
+                    self._send_json({"ok": True, "summary": compute_cycle_summary(conn)})
+                    return
+
+                m_cdel = re.fullmatch(r"/api/cycle/contraception/(\d+)/delete", path)
+                if m_cdel:
+                    from .cycle_engine import compute_cycle_summary
+                    conn.execute("DELETE FROM cycle_contraception WHERE id = ?", (int(m_cdel.group(1)),))
+                    conn.commit()
+                    self._send_json({"ok": True, "summary": compute_cycle_summary(conn)})
+                    return
+
+                if path == "/api/cycle/sync-reminders":
+                    from .cycle_engine import sync_cycle_reminders
+                    self._send_json(sync_cycle_reminders(conn))
                     return
 
                 if path == "/api/medication-plans":

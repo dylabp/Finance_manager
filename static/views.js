@@ -6567,6 +6567,11 @@ window.PulseViews = (function () {
               </div>
             </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
+              <label class="checkbox-row" style="font-size:12.5px;font-weight:700"><input type="checkbox" id="chk-feature-cycle-enabled" ${settings.feature_cycle_tracker_enabled === "true" ? "checked" : ""} /> 🌸 Enable Cycle &amp; Period Tracker (off by default)</label>
+              <div class="muted" style="font-size:11.5px;margin-top:4px">Private local-first period, fertility, symptom, intimacy, IUD &amp; contraception tracker that ties directly into <strong>Reminders</strong>, <strong>Calendar</strong>, and <strong>Medications</strong> (with optional discreet Lock Screen reminder titles). Zero data ever leaves your device / E2EE vault.</div>
+              ${settings.feature_cycle_tracker_enabled === "true" ? `<div style="margin-top:8px"><button type="button" class="btn btn-primary btn-sm" data-goto-view="cycle_tracker">🌸 Open Cycle Tracker →</button></div>` : ""}
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
               <div style="font-weight:700;font-size:13px;margin-bottom:4px">🧪 Auto-Recognize Loan &amp; Debt Payments <span class="badge badge-amber" style="font-size:9.5px">Experimental • Off by Default</span></div>
               <div class="muted" style="font-size:11.5px;margin-bottom:10px">When a synced bank deduction matches an active loan's <strong>Monthly Payment</strong> (e.g. <code>-$260.00</code> leaving checking when your Car Loan monthly payment is <code>$260.00</code>), automatically tag it as a <strong>Loan Payment</strong> linked to that loan (<code>to_account_id</code>) — without double-counting or altering synced loan balances. Skips ambiguous ties and manually locked/edited transactions.</div>
               <div style="display:flex;flex-wrap:wrap;gap:8px">

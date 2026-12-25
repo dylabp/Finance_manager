@@ -176,6 +176,7 @@
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
+    cycle_tracker: ["Cycle & Period Tracker", () => "Private local-first period, symptom, intimacy, IUD & contraception tracker linked to meds & reminders"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
     changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v3.8.0"],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
@@ -1089,6 +1090,12 @@
     if (!isSrvStaff && state.view === "server_admin") {
       state.view = "complete_overview";
     }
+    const cyNavBtn = document.getElementById("nav-cycle-tracker-btn");
+    const cyOn = stAll.feature_cycle_tracker_enabled === "true";
+    if (cyNavBtn) cyNavBtn.classList.toggle("hidden", !cyOn);
+    if (!cyOn && state.view === "cycle_tracker") {
+      state.view = "complete_overview";
+    }
     // Hide/show section-gated nav buttons & footer calendar button
     document.querySelectorAll("[data-section-key]").forEach((el) => {
       el.classList.toggle("hidden", disabled.has(el.dataset.sectionKey));
@@ -1490,6 +1497,27 @@
           };
           window.ServerAdminPanel.bind({ state, syncRelay, toast, repaint: repaintSa });
         }
+      } else if (state.view === "cycle_tracker") {
+        const [cyData, medData] = await Promise.all([
+          api("/api/cycle"),
+          api("/api/medications").catch(() => ({ medications: [] })),
+        ]);
+        state.lastData.cycle = cyData;
+        const medsArr = (medData && medData.medications) || [];
+        const paintCy = async (refetch = false) => {
+          if (refetch) {
+            state.lastData.cycle = await api("/api/cycle");
+          }
+          const c = document.getElementById("content");
+          if (!c || !window.CycleTrackerView) return;
+          c.innerHTML = window.CycleTrackerView.render(state.lastData.cycle, state, medsArr);
+          window.CycleTrackerView.bind({
+            state, api, toast,
+            reload: (rf) => paintCy(rf),
+            gotoMeds: () => { state.view = "medications"; updateChrome(); renderCurrentView(); },
+          });
+        };
+        if (window.CycleTrackerView) paintCy(false);
       } else if (state.view === "everything") {
         const [data, sch] = await Promise.all([
           api("/api/everything"),
@@ -10205,6 +10233,19 @@
     }
     const devCreditOpen = document.getElementById("btn-dev-credit-open");
     if (devCreditOpen) devCreditOpen.onclick = openCreditSyncHelperModal;
+    const cyChk = document.getElementById("chk-feature-cycle-enabled");
+    if (cyChk) {
+      cyChk.onchange = async () => {
+        const nv = cyChk.checked ? "true" : "false";
+        try {
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ feature_cycle_tracker_enabled: nv }) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          updateChrome();
+          rerenderSettingsCached();
+          toast(nv === "true" ? "🌸 Cycle & Period Tracker enabled in sidebar!" : "Cycle Tracker hidden (data preserved).");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
     const expLoanBtn = document.getElementById("btn-exp-auto-loan-pay");
     if (expLoanBtn) {
       expLoanBtn.onclick = async () => {

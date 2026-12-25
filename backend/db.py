@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "6.22.0"
+APP_VERSION = "6.23.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -234,6 +234,13 @@ DEFAULT_SETTINGS = {
     "auto_update_check_10m": "true",
     "joint_enabled_modules": "jobs,accounts,transactions,subscriptions,goals,shopping_lists,reminders,routines,vehicles,notes",
     "anger_mgmt_enabled": "false",
+    "feature_cycle_tracker_enabled": "false",
+    "cycle_avg_length": "28",
+    "cycle_avg_period_days": "5",
+    "cycle_luteal_days": "14",
+    "cycle_remind_period_days_before": "2",
+    "cycle_remind_ovulation": "false",
+    "cycle_privacy_discreet": "true",
     "hunter_tracker_enabled": "false",
     "hunter_current_status": "Definitely \"5 minutes away\"",
     "hunter_custom_note": "Last seen heading toward Taco Bell (allegedly)",
@@ -1284,6 +1291,47 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
         conn.execute(
+            """CREATE TABLE IF NOT EXISTS cycle_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL UNIQUE,
+                period_flow TEXT NOT NULL DEFAULT 'none',
+                is_period_day INTEGER NOT NULL DEFAULT 0,
+                symptoms_json TEXT NOT NULL DEFAULT '[]',
+                mood TEXT DEFAULT '',
+                energy_level INTEGER,
+                pain_level INTEGER DEFAULT 0,
+                sleep_hours REAL,
+                bbt REAL,
+                cervical_mucus TEXT DEFAULT 'none',
+                lh_test TEXT DEFAULT 'none',
+                pregnancy_test TEXT DEFAULT 'none',
+                intimacy_logged INTEGER NOT NULL DEFAULT 0,
+                intimacy_count INTEGER NOT NULL DEFAULT 0,
+                intimacy_protection TEXT DEFAULT 'none',
+                intimacy_notes TEXT DEFAULT '',
+                notes TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS cycle_contraception (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                method TEXT NOT NULL DEFAULT 'iud_hormonal',
+                brand TEXT DEFAULT '',
+                start_date TEXT NOT NULL,
+                expiration_date TEXT DEFAULT '',
+                string_check_interval_days INTEGER NOT NULL DEFAULT 0,
+                last_string_check_date TEXT DEFAULT '',
+                linked_med_id INTEGER,
+                reminder_days_before INTEGER NOT NULL DEFAULT 30,
+                notes TEXT DEFAULT '',
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (linked_med_id) REFERENCES medications(id) ON DELETE SET NULL
+            )"""
+        )
+        conn.execute(
             """CREATE TABLE IF NOT EXISTS anger_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 date TEXT NOT NULL,
@@ -1916,6 +1964,8 @@ BACKUP_TABLES = [
     "medications",
     "medication_plans",
     "medication_logs",
+    "cycle_logs",
+    "cycle_contraception",
     "anger_logs",
     "hunter_logs",
 ]

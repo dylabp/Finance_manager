@@ -1,9 +1,9 @@
-# LifeLedger (`v6.22.0`)
+# LifeLedger (`v6.23.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v6.22.0` (`74` SQLite tables, Schema `v28`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v4.19.0`, bundles Mobile PWA `v6.22.0` at `/m/`)
+**Current Version:** `v6.23.0` (`74` SQLite tables, Schema `v28`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v4.19.0`, bundles Mobile PWA `v6.23.0` at `/m/`)
 
 ---
 
@@ -114,7 +114,7 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
    - **Copy your existing `data/` folder somewhere safe first** (just in case).
    - Extract the new ZIP over your LifeLedger folder (or unzip to a new folder and copy your `data/` folder into it), then launch `./run.sh` or `run.bat`.
 
-> **Tip:** To check why LifeLedger failed to launch, open `data/pulse-finance.log` (the last ~30 lines show the exact Python error). *Note: If you hit `NameError: name 'DATA_DIR' is not defined` in `backend/git_updater.py` on `v6.18.2`, updating to `v6.22.0+` using any option above fixes it immediately.*
+> **Tip:** To check why LifeLedger failed to launch, open `data/pulse-finance.log` (the last ~30 lines show the exact Python error). *Note: If you hit `NameError: name 'DATA_DIR' is not defined` in `backend/git_updater.py` on `v6.18.2`, updating to `v6.23.0+` using any option above fixes it immediately.*
 
 ---
 
