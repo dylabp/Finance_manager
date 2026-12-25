@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.22",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.22 — Social Shared Disc Golf Courses & Smart Pin/GPS Sync",
+        "highlights": [
+            "**Publish & Sync Courses with Friends (Desktop & Mobile):** When Social/Community is enabled on your sync server, tap **`☁ Share`** on any course preset to publish its layout, rotating pin positions (**A/B/C/D/E**), pars, distances, tee GPS, pin GPS & OB notes to `/sync/v1/community/courses`.",
+            "**Non-Destructive Smart Merge:** Friends can tap **`☁ Shared Courses`** / **`☁ Shared`** → **`⬇ Sync`** to pull updates. Server merges `hole_pins_json` so if one friend maps Hole 1 Pin A GPS and another maps Hole 3 Pin C GPS, **both stay preserved** instead of overwriting each other!",
+            "**Zero Financial Data Shared:** Uses the existing opt-in Community gate (`community_enabled` on the server) — only authenticated users on your same server can share or sync course data.",
+        ],
+    },
+    {
         "version": "7.10.21",
         "date": "2026-12-25",
         "channel": "release",

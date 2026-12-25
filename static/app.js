@@ -18983,7 +18983,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.21";
+      s.src = "/ai_assistant.js?v=7.10.22";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -22357,6 +22357,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
           <div class="muted" style="font-size:12px">Save courses &amp; layouts once (supports varying pars, pin configs, distances &amp; notes).</div>
           <div class="subtabs" style="gap:4px">
+            <button type="button" class="btn btn-ghost btn-sm" id="dcrs-pull-shared">☁ Shared Courses</button>
             <button type="button" class="subtab-btn ${mode === "basic" ? "active" : ""}" id="dcrs-mode-basic">Basic</button>
             <button type="button" class="subtab-btn ${mode === "adv" ? "active" : ""}" id="dcrs-mode-adv">⚙ Advanced (Holes)</button>
           </div>
@@ -22371,6 +22372,7 @@
                 <div class="muted" style="font-size:11.5px">${V.esc(c.layout || "Main 18")} • ${c.holes_count || 18} holes • Par ${c.course_par || 54}${c.location ? ` • ${V.esc(c.location)}` : ""}</div>
               </div>
               <div style="display:flex;gap:8px;white-space:nowrap">
+                <button type="button" class="link-btn" data-share-crs-id="${c.id}" title="Publish / merge rotating pins & GPS to server">☁ Share</button>
                 <button type="button" class="link-btn" data-edit-crs-id="${c.id}">Edit</button>
                 <button type="button" class="link-btn" data-dup-crs-id="${c.id}">Duplicate</button>
                 <button type="button" class="link-btn danger" data-del-crs-id="${c.id}">Delete</button>
@@ -22512,6 +22514,64 @@
       const cancelEdit = document.getElementById("dcrs-cancel-edit");
       if (cancelEdit) cancelEdit.onclick = () => openCourseManagerModal(null, mode === "adv");
 
+      document.querySelectorAll("[data-share-crs-id]").forEach((b) => {
+        b.onclick = async () => {
+          const hit = courses.find((x) => String(x.id) === b.dataset.shareCrsId);
+          if (!hit) return;
+          try {
+            const sr = await syncRelay("POST", "/sync/v1/community/courses", hit);
+            if (!sr || !sr.ok) throw new Error((sr && sr.data && sr.data.error) || "Could not share course (check Social/Community is enabled on server).");
+            toast(`☁ Shared "${hit.name}" (v${(sr.data && sr.data.course && sr.data.course.version) || 1}) to server!`);
+          } catch (err) { toast(err.message, true); }
+        };
+      });
+      const pullSh = document.getElementById("dcrs-pull-shared");
+      if (pullSh) pullSh.onclick = async () => {
+        try {
+          const sr = await syncRelay("GET", "/sync/v1/community/courses");
+          if (!sr || !sr.ok) throw new Error((sr && sr.data && sr.data.error) || "Community sharing disabled on server or not signed in.");
+          const sharedList = (sr.data && sr.data.courses) || [];
+          openModal("☁ Shared Server Courses", `
+            <div class="muted mb-12" style="font-size:12px">Courses shared by friends on your sync server (includes rotating pins A/B/C/D/E, pars, distances &amp; mapped GPS). Pulling merges pins without wiping your local mappings.</div>
+            <div style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto">
+              ${sharedList.length ? sharedList.map((sc, i) => `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elevated)">
+                  <div>
+                    <strong>${V.esc(sc.name)}</strong> <span class="badge badge-blue" style="font-size:9.5px">v${sc.version || 1}</span>
+                    <div class="muted" style="font-size:11.5px">${V.esc(sc.layout || "Main 18")} • ${sc.holes_count || 18}H • Par ${sc.course_par || 54} • by ${V.esc(sc.updated_by_name || "Member")}</div>
+                  </div>
+                  <button type="button" class="btn btn-primary btn-sm" data-pull-sc-idx="${i}">⬇ Sync</button>
+                </div>`).join("") : `<div class="empty-state">No shared courses yet — click <strong>☁ Share</strong> on any course preset!</div>`}
+            </div>
+            <div class="modal-actions mt-12"><button type="button" class="btn btn-ghost" id="dsc-back">← Back to Courses</button></div>
+          `, true, { skipAutoMode: true });
+          document.getElementById("dsc-back").onclick = () => openCourseManagerModal();
+          document.querySelectorAll("[data-pull-sc-idx]").forEach((pb) => {
+            pb.onclick = async () => {
+              const sc = sharedList[Number(pb.dataset.pullScIdx)];
+              if (!sc) return;
+              const match = courses.find((x) => String(x.name || "").trim().toLowerCase() === String(sc.name || "").trim().toLowerCase() && String(x.layout || "Main 18").trim().toLowerCase() === String(sc.layout || "Main 18").trim().toLowerCase());
+              const payload = {
+                name: sc.name, layout: sc.layout || "Main 18", pin_config: sc.pin_config || "",
+                holes_count: sc.holes_count || 18, course_par: sc.course_par || 54,
+                hole_pars: sc.hole_pars || "", hole_distances: sc.hole_distances || "",
+                hole_labels: sc.hole_labels || "", hole_notes_json: sc.hole_notes_json || "{}",
+                hole_pins_json: sc.hole_pins_json || "{}", distance_unit: sc.distance_unit || "ft",
+                location: sc.location || "", notes: sc.notes || "",
+              };
+              if (match) {
+                await api(`/api/disc-golf/courses/${match.id}`, { method: "PUT", body: JSON.stringify(payload) });
+                toast(`Synced updates into "${sc.name}"!`);
+              } else {
+                await api("/api/disc-golf/courses", { method: "POST", body: JSON.stringify(payload) });
+                toast(`Added shared course "${sc.name}"!`);
+              }
+              await openCourseManagerModal();
+              renderCurrentView();
+            };
+          });
+        } catch (err) { toast(err.message, true); }
+      };
       document.querySelectorAll("[data-edit-crs-id]").forEach((b) => {
         b.onclick = () => {
           const hit = courses.find((x) => String(x.id) === b.dataset.editCrsId);
