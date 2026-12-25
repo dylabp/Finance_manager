@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.18",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.18 — Dedicated Supplements Tracker & 64-Item Offline Database",
+        "highlights": [
+            "**Separate Supplements Tracker (Desktop & Mobile):** Added dedicated `supplements` and `supplement_logs` SQLite tables (E2EE synced, completely separate from Medications) with a toggleable switch (`wellness_supplements_enabled`) in **Settings → Features & Modules**.",
+            "**64-Item Offline Supplement Database (`supplement_catalog.js`):** Bundled into both Desktop & Mobile PWA across 6 categories — led by **Running & Endurance** (**Sodium Bicarbonate / Bicarb / Maurten Bicarb**, Beetroot Juice / Nitrates, Caffeine, Beta-Alanine, L-Citrulline, Taurine, Tart Cherry, Carb Gels, Iron, Cordyceps, etc.), **Hydration & Electrolytes**, **Strength & Recovery**, **Vitamins & Minerals**, **Heart, Joint & Gut**, and **Sleep, Focus & Stress** — complete with typical doses, timing, purpose, caution notes & 1-click **+ Add to My Stack**.",
+            "**Timing, Servings & GI Notes:** Supports `Pre-Run`, `Post-Run`, `Morning`, `Midday`, `Evening`, `Bedtime`, and `As Needed` scheduling, automatic servings decrement with **Undo** restore, low-stock alerts (`≤5 left`), streak counter, and **GI tolerance / side-effect logging** (great for dialing in Bicarb protocols).",
+        ],
+    },
+    {
         "version": "7.10.17",
         "date": "2026-12-25",
         "channel": "release",

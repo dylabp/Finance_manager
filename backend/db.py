@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.10.17"
+APP_VERSION = "7.10.18"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -154,6 +154,7 @@ DEFAULT_SETTINGS = {
     "wellness_steps_enabled": "true",
     "wellness_weight_enabled": "true",
     "wellness_mood_enabled": "true",
+    "wellness_supplements_enabled": "true",
     "checkin_steps_goal": "8000",
     "checkin_sleep_goal_hrs": "7.5",
     "checkin_auto_meds": "true",
@@ -1607,6 +1608,42 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
         conn.execute(
+            """CREATE TABLE IF NOT EXISTS supplements (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                brand TEXT DEFAULT '',
+                category TEXT DEFAULT 'Running & Endurance',
+                form TEXT DEFAULT 'Capsule',
+                dosage TEXT DEFAULT '',
+                unit TEXT DEFAULT '',
+                timing_slot TEXT DEFAULT 'morning',
+                frequency TEXT DEFAULT 'daily',
+                days_of_week TEXT DEFAULT '',
+                purpose TEXT DEFAULT '',
+                protocol_notes TEXT DEFAULT '',
+                servings_remaining REAL,
+                servings_total REAL,
+                cost_per_container REAL,
+                is_active INTEGER DEFAULT 1,
+                notes TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS supplement_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                supplement_id INTEGER NOT NULL,
+                date TEXT NOT NULL,
+                time TEXT DEFAULT '',
+                timing_slot TEXT DEFAULT '',
+                dose_taken TEXT DEFAULT '',
+                context TEXT DEFAULT '',
+                side_effects TEXT DEFAULT '',
+                notes TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
             """CREATE TABLE IF NOT EXISTS hunter_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 date TEXT NOT NULL,
@@ -2393,6 +2430,8 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "planner_daily",
             "medication_plans",
             "medication_logs",
+            "supplement_logs",
+            "supplements",
             "anger_logs",
             "hunter_logs",
             "medications",
@@ -2514,6 +2553,8 @@ BACKUP_TABLES = [
     "medications",
     "medication_plans",
     "medication_logs",
+    "supplements",
+    "supplement_logs",
     "cycle_logs",
     "cycle_contraception",
     "diet_entries",

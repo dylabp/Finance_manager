@@ -1433,6 +1433,55 @@ class PulseHandler(BaseHTTPRequestHandler):
                     })
                     return
 
+                if path == "/api/supplements":
+                    today_s = (qs.get("date") or dt.date.today().isoformat())[:10]
+                    supps = [dict(r) for r in conn.execute("SELECT * FROM supplements ORDER BY is_active DESC, category ASC, name ASC").fetchall()]
+                    logs_all = [dict(r) for r in conn.execute(
+                        """SELECT l.*, s.name AS supplement_name, s.category AS supplement_category, s.dosage AS default_dosage
+                           FROM supplement_logs l
+                           LEFT JOIN supplements s ON s.id = l.supplement_id
+                           ORDER BY l.date DESC, l.time DESC, l.id DESC LIMIT 200"""
+                    ).fetchall()]
+                    today_logs = [l for l in logs_all if str(l.get("date") or "")[:10] == today_s]
+                    taken_ids = {int(l["supplement_id"]) for l in today_logs if l.get("supplement_id") is not None}
+                    active_supps = [s for s in supps if int(s.get("is_active") or 0) == 1]
+                    daily_due = [s for s in active_supps if str(s.get("frequency") or "daily") in ("daily", "")]
+                    daily_taken = sum(1 for s in daily_due if int(s["id"]) in taken_ids)
+                    low_stock = [s for s in active_supps if s.get("servings_remaining") is not None and float(s["servings_remaining"]) <= 5]
+                    cat_counts: dict[str, int] = {}
+                    for s in active_supps:
+                        ck = str(s.get("category") or "General")
+                        cat_counts[ck] = cat_counts.get(ck, 0) + 1
+                    for s in supps:
+                        s["taken_today"] = int(s["id"]) in taken_ids
+                        s["today_count"] = sum(1 for l in today_logs if int(l.get("supplement_id") or -1) == int(s["id"]))
+                    log_dates = sorted({str(l.get("date") or "")[:10] for l in logs_all if l.get("date")}, reverse=True)
+                    streak = 0
+                    chk_d = dt.date.fromisoformat(today_s)
+                    if log_dates and log_dates[0] == (chk_d - dt.timedelta(days=1)).isoformat():
+                        chk_d = chk_d - dt.timedelta(days=1)
+                    log_set = set(log_dates)
+                    while chk_d.isoformat() in log_set:
+                        streak += 1
+                        chk_d -= dt.timedelta(days=1)
+                    self._send_json({
+                        "date": today_s,
+                        "supplements": supps,
+                        "logs": logs_all,
+                        "today_logs": today_logs,
+                        "summary": {
+                            "active_count": len(active_supps),
+                            "daily_due": len(daily_due),
+                            "daily_taken": daily_taken,
+                            "taken_today_total": len(today_logs),
+                            "low_stock_count": len(low_stock),
+                            "low_stock": [s["name"] for s in low_stock],
+                            "streak_days": streak,
+                            "category_counts": cat_counts,
+                        },
+                    })
+                    return
+
                 if path == "/api/hunter":
                     rows = [dict(r) for r in conn.execute("SELECT * FROM hunter_logs ORDER BY date DESC, time DESC, id DESC").fetchall()]
                     cur_s = get_settings(conn)
@@ -3330,6 +3379,74 @@ class PulseHandler(BaseHTTPRequestHandler):
                             (body.get("notes") or "").strip(),
                         ),
                     )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid}, 201)
+                    return
+
+                if path == "/api/supplements":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Supplement name is required.")
+                        return
+                    sr = body.get("servings_remaining")
+                    st_tot = body.get("servings_total")
+                    cpc = body.get("cost_per_container")
+                    cur = conn.execute(
+                        """INSERT INTO supplements (
+                            name, brand, category, form, dosage, unit, timing_slot, frequency,
+                            days_of_week, purpose, protocol_notes, servings_remaining, servings_total,
+                            cost_per_container, is_active, notes
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            name,
+                            (body.get("brand") or "").strip(),
+                            (body.get("category") or "Running & Endurance").strip(),
+                            (body.get("form") or "Capsule").strip(),
+                            (body.get("dosage") or "").strip(),
+                            (body.get("unit") or "").strip(),
+                            (body.get("timing_slot") or "morning").strip(),
+                            (body.get("frequency") or "daily").strip(),
+                            (body.get("days_of_week") or "").strip(),
+                            (body.get("purpose") or "").strip(),
+                            (body.get("protocol_notes") or "").strip(),
+                            _to_float(sr) if sr not in (None, "") else None,
+                            _to_float(st_tot) if st_tot not in (None, "") else None,
+                            _to_float(cpc) if cpc not in (None, "") else None,
+                            0 if body.get("is_active") in (False, 0, "0", "false") else 1,
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid}, 201)
+                    return
+
+                if path == "/api/supplements/log":
+                    sid = _to_int(body.get("supplement_id"))
+                    if not sid:
+                        self._send_error("supplement_id is required.")
+                        return
+                    srow = conn.execute("SELECT * FROM supplements WHERE id=?", (sid,)).fetchone()
+                    if not srow:
+                        self._send_error("Supplement not found.", 404)
+                        return
+                    d = (body.get("date") or dt.date.today().isoformat())[:10]
+                    t = (body.get("time") or dt.datetime.now().strftime("%H:%M")).strip()
+                    dose_t = (body.get("dose_taken") or srow["dosage"] or "").strip()
+                    slot = (body.get("timing_slot") or srow["timing_slot"] or "").strip()
+                    cur = conn.execute(
+                        """INSERT INTO supplement_logs (
+                            supplement_id, date, time, timing_slot, dose_taken, context, side_effects, notes
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            sid, d, t, slot, dose_t,
+                            (body.get("context") or "").strip(),
+                            (body.get("side_effects") or "").strip(),
+                            (body.get("notes") or "").strip(),
+                        ),
+                    )
+                    if srow["servings_remaining"] is not None:
+                        new_rem = max(0.0, float(srow["servings_remaining"]) - 1.0)
+                        conn.execute("UPDATE supplements SET servings_remaining=? WHERE id=?", (new_rem, sid))
                     conn.commit()
                     self._send_json({"ok": True, "id": cur.lastrowid}, 201)
                     return
@@ -7026,6 +7143,49 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                m_sup = re.fullmatch(r"/api/supplements/(\d+)", path)
+                if m_sup:
+                    sid = int(m_sup.group(1))
+                    ex_row = conn.execute("SELECT * FROM supplements WHERE id=?", (sid,)).fetchone()
+                    if not ex_row:
+                        self._send_error("Supplement not found.", 404)
+                        return
+                    ex_d = dict(ex_row)
+                    g = lambda k, d="": body[k] if k in body else ex_d.get(k, d)
+                    sr = g("servings_remaining", None)
+                    st_tot = g("servings_total", None)
+                    cpc = g("cost_per_container", None)
+                    conn.execute(
+                        """UPDATE supplements SET
+                            name=?, brand=?, category=?, form=?, dosage=?, unit=?, timing_slot=?,
+                            frequency=?, days_of_week=?, purpose=?, protocol_notes=?,
+                            servings_remaining=?, servings_total=?, cost_per_container=?,
+                            is_active=?, notes=?
+                           WHERE id=?""",
+                        (
+                            str(g("name") or ex_d["name"]).strip(),
+                            str(g("brand") or "").strip(),
+                            str(g("category") or "Running & Endurance").strip(),
+                            str(g("form") or "Capsule").strip(),
+                            str(g("dosage") or "").strip(),
+                            str(g("unit") or "").strip(),
+                            str(g("timing_slot") or "morning").strip(),
+                            str(g("frequency") or "daily").strip(),
+                            str(g("days_of_week") or "").strip(),
+                            str(g("purpose") or "").strip(),
+                            str(g("protocol_notes") or "").strip(),
+                            _to_float(sr) if sr not in (None, "") else None,
+                            _to_float(st_tot) if st_tot not in (None, "") else None,
+                            _to_float(cpc) if cpc not in (None, "") else None,
+                            0 if g("is_active", 1) in (False, 0, "0", "false") else 1,
+                            str(g("notes") or "").strip(),
+                            sid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m_hun = re.fullmatch(r"/api/hunter/(\d+)", path)
                 if m_hun:
                     hid = int(m_hun.group(1))
@@ -8829,6 +8989,26 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/rules/(\d+)", "category_rules"),
                     (r"/api/budgets/(\d+)", "budgets"),
                 ]
+                m_slog_d = re.fullmatch(r"/api/supplements/log/(\d+)", path)
+                if m_slog_d:
+                    lid = int(m_slog_d.group(1))
+                    lr = conn.execute("SELECT supplement_id FROM supplement_logs WHERE id=?", (lid,)).fetchone()
+                    if lr:
+                        conn.execute("UPDATE supplements SET servings_remaining = servings_remaining + 1 WHERE id=? AND servings_remaining IS NOT NULL", (int(lr["supplement_id"]),))
+                    conn.execute("DELETE FROM supplement_logs WHERE id=?", (lid,))
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m_sup_d = re.fullmatch(r"/api/supplements/(\d+)", path)
+                if m_sup_d:
+                    sid = int(m_sup_d.group(1))
+                    conn.execute("DELETE FROM supplement_logs WHERE supplement_id=?", (sid,))
+                    conn.execute("DELETE FROM supplements WHERE id=?", (sid,))
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m_sldel = re.fullmatch(r"/api/shopping/lists/(\d+)", path)
                 if m_sldel:
                     lid = int(m_sldel.group(1))

@@ -1641,15 +1641,19 @@
         content.innerHTML = V.renderModuleModeStrip("disc_golf", data, state) + V.renderDiscGolf(data, state);
         requestAnimationFrame(() => drawDiscGolfCharts(data));
       } else if (state.view === "wellness") {
-        const [data, wpData] = await Promise.all([
+        const [data, wpData, suppData] = await Promise.all([
           api("/api/wellness"),
           state.wellnessTab === "plans" ? api("/api/workout-plans").catch(() => ({ plans: [] })) : Promise.resolve(state.lastData.workoutPlans || { plans: [] }),
+          state.wellnessTab === "supplements" ? api("/api/supplements").catch(() => ({ supplements: [], logs: [], summary: {} })) : Promise.resolve(state.lastData.supplements || { supplements: [], logs: [], summary: {} }),
         ]);
         state.lastData.wellness = data;
         state.lastData.workoutPlans = wpData;
+        state.lastData.supplements = suppData;
         content.innerHTML = V.renderModuleModeStrip("wellness", data, state) + V.renderWellness(data, state);
         if (state.wellnessTab === "plans" && window.LifeLedgerWorkoutPlans) {
           window.LifeLedgerWorkoutPlans.wireEvents({ wpData, state, api, toast, openModal, closeModal, renderCurrentView });
+        } else if (state.wellnessTab === "supplements" && window.LifeLedgerSupplements) {
+          window.LifeLedgerSupplements.wireEvents({ data: suppData, state, api, toast, openModal, closeModal, renderCurrentView });
         } else {
           requestAnimationFrame(() => drawWellnessCharts(data));
         }
@@ -18979,7 +18983,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.17";
+      s.src = "/ai_assistant.js?v=7.10.18";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

@@ -5600,6 +5600,7 @@ window.PulseViews = (function () {
             <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_steps_enabled" ${settings.wellness_steps_enabled !== "false" ? "checked" : ""} /> 👣 Steps</label>
             <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_weight_enabled" ${settings.wellness_weight_enabled !== "false" ? "checked" : ""} /> ⚖️ Body / Weight</label>
             <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_mood_enabled" ${settings.wellness_mood_enabled !== "false" ? "checked" : ""} /> 🙂 Mind &amp; Mood</label>
+            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_supplements_enabled" ${settings.wellness_supplements_enabled !== "false" ? "checked" : ""} /> 🧪 Supplements (Bicarb, Creatine, Vitamins…)</label>
           </div>
         </div>
 
@@ -7598,8 +7599,8 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.17",
-                  serverVersion: "5.7.25",
+                  appVersion: diag.app_version || "7.10.18",
+                  serverVersion: "5.7.26",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
                   search: (state && state.aboutSearch) || "",
@@ -9980,6 +9981,7 @@ window.PulseViews = (function () {
     const stepsOn = st.wellness_steps_enabled !== "false";
     const weightOn = st.wellness_weight_enabled !== "false";
     const moodOn = st.wellness_mood_enabled !== "false";
+    const suppsOn = st.wellness_supplements_enabled !== "false";
     const availMetrics = [
       weightOn && ["weight", "Weight"],
       sleepOn && ["sleep", "Sleep"],
@@ -10082,6 +10084,7 @@ window.PulseViews = (function () {
             <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-well-tab="metrics">Health Summary</button>
             <button class="subtab-btn ${tab === "workouts" ? "active" : ""}" data-well-tab="workouts">Workouts &amp; Logs (${s.total_workouts})</button>
             <button class="subtab-btn ${tab === "plans" ? "active" : ""}" data-well-tab="plans">📋 Workout Plans</button>
+            ${suppsOn ? `<button class="subtab-btn ${tab === "supplements" ? "active" : ""}" data-well-tab="supplements">🧪 Supplements</button>` : ""}
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn btn-ghost btn-sm" data-nav="medications">💊 Manage Medications</button>
@@ -10093,7 +10096,9 @@ window.PulseViews = (function () {
       ${appleHealthCards}
 
       ${
-        tab === "plans"
+        tab === "supplements"
+          ? (window.LifeLedgerSupplements ? window.LifeLedgerSupplements.renderView(state.lastData.supplements, state) : `<div class="card muted">Supplements module loading…</div>`)
+          : tab === "plans"
           ? (window.LifeLedgerWorkoutPlans ? window.LifeLedgerWorkoutPlans.renderView(state.lastData.workoutPlans, state) : `<div class="card muted">Workout Plans module loading…</div>`)
           : tab === "metrics"
           ? `
