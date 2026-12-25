@@ -803,12 +803,16 @@
     household: "system", server_admin: "system", my_data: "system", settings: "system", help: "system", dev_plans: "system", changelog: "system",
   };
 
+  const DEFAULT_SB_PARENTS = {
+    medications: "wellness",
+  };
+
   function _getSidebarLayout(s) {
     let raw = {};
     try { raw = JSON.parse((s && s.sidebar_layout_json) || "{}") || {}; } catch { raw = {}; }
     const headers = Array.isArray(raw.headers) && raw.headers.length ? raw.headers.filter((h) => h && h.id) : DEFAULT_SB_HEADERS.map((h) => ({ ...h }));
     const assignments = { ...DEFAULT_SB_ASSIGNMENTS, ...(raw.assignments && typeof raw.assignments === "object" ? raw.assignments : {}) };
-    const parents = (raw.parents && typeof raw.parents === "object") ? { ...raw.parents } : {};
+    const parents = (raw.parents && typeof raw.parents === "object") ? { ...raw.parents } : { ...DEFAULT_SB_PARENTS };
     const order = Array.isArray(raw.order) ? raw.order : [];
     const custom_items = Array.isArray(raw.custom_items) ? raw.custom_items.filter((x) => x && x.id && x.label) : [];
     return { headers, assignments, parents, order, custom_items };
@@ -876,6 +880,55 @@
     try { const lo = JSON.parse((s && s.sidebar_order_json) || "{}") || {}; legacyOrder = Array.isArray(lo.items) ? lo.items : []; } catch {}
     const orderArr = layout.order.length ? layout.order : legacyOrder;
 
+    // On default HTML layout (no custom sidebar_layout_json), nest default sub-tabs in-place
+    // so zone labels/dividers and original order stay intact.
+    if (!hasCustomLayout && !orderArr.length) {
+      const openSetDef = _readNestOpenSet();
+      Object.entries(layout.parents || {}).forEach(([childKey, parentKey]) => {
+        if (!parentKey || childKey === parentKey) return;
+        const existingWrap = navList.querySelector(`.nav-nested-wrap[data-nest-key="${parentKey}"]`);
+        const parentEl = existingWrap
+          ? existingWrap.querySelector(`:scope > .nav-item[data-view="${parentKey}"]`)
+          : navList.querySelector(`:scope > .nav-item[data-view="${parentKey}"]`);
+        const childEl = existingWrap && existingWrap.querySelector(`:scope > .nav-nested-kids > .nav-item[data-view="${childKey}"]`)
+          ? null
+          : navList.querySelector(`:scope > .nav-item[data-view="${childKey}"]`);
+        if (!parentEl) return;
+        if (existingWrap) {
+          if (childEl) {
+            const kidsEl = existingWrap.querySelector(":scope > .nav-nested-kids");
+            if (kidsEl) kidsEl.appendChild(childEl);
+          }
+          existingWrap.classList.toggle("is-open", openSetDef.has(parentKey) || Boolean(existingWrap.querySelector(".nav-nested-kids .nav-item.active")));
+          return;
+        }
+        if (!childEl) return;
+        const wrap = document.createElement("div");
+        wrap.className = "nav-nested-wrap" + ((openSetDef.has(parentKey) || childEl.classList.contains("active")) ? " is-open" : "");
+        wrap.dataset.nestKey = parentKey;
+        const caret = document.createElement("span");
+        caret.className = "nav-nest-caret";
+        caret.title = "Show / hide nested items";
+        caret.textContent = "▸";
+        caret.onclick = (ev) => {
+          ev.stopPropagation();
+          ev.preventDefault();
+          const nowOpen = wrap.classList.toggle("is-open");
+          const os = _readNestOpenSet();
+          if (nowOpen) os.add(parentKey); else os.delete(parentKey);
+          _saveNestOpenSet(os);
+        };
+        parentEl.parentNode.insertBefore(wrap, parentEl);
+        parentEl.appendChild(caret);
+        const kidsEl = document.createElement("div");
+        kidsEl.className = "nav-nested-kids";
+        kidsEl.appendChild(childEl);
+        wrap.appendChild(parentEl);
+        wrap.appendChild(kidsEl);
+      });
+      return;
+    }
+
     // Remove previously injected custom nav buttons, dynamic headers & unwrap old nested wrappers cleanly
     navList.querySelectorAll(".nav-nested-wrap").forEach((wrap) => {
       const kids = wrap.querySelector(":scope > .nav-nested-kids");
@@ -885,8 +938,6 @@
     });
     navList.querySelectorAll(".nav-nest-caret").forEach((el) => el.remove());
     navList.querySelectorAll(".nav-custom-link, .nav-dyn-section").forEach((el) => el.remove());
-
-    if (!hasCustomLayout && !orderArr.length) return;
 
     // Collect every existing nav node keyed cleanly
     const nodeByKey = new Map();
@@ -1030,6 +1081,7 @@
       const kidsEl = document.createElement("div");
       kidsEl.className = "nav-nested-kids";
       kids.forEach((k) => kidsEl.appendChild(buildNode(k)));
+      if (kidsEl.querySelector(".nav-item.active")) wrap.classList.add("is-open");
       wrap.appendChild(entry.el);
       wrap.appendChild(kidsEl);
       return wrap;
@@ -1159,6 +1211,10 @@
     document.querySelectorAll(".nav-item").forEach((b) => {
       const subMatch = b.dataset.subtab ? (b.dataset.view === state.view && ((b.dataset.view === "wellness" && b.dataset.subtab === state.wellnessTab) || (b.dataset.view === "running" && b.dataset.subtab === state.runTab))) : (b.dataset.view === state.view);
       b.classList.toggle("active", subMatch);
+    });
+    // Ensure any nested sidebar group containing the active item stays expanded
+    document.querySelectorAll("#nav-list .nav-nested-wrap").forEach((w) => {
+      if (w.querySelector(".nav-nested-kids .nav-item.active")) w.classList.add("is-open");
     });
     // Sync collapsible tree open states & active child highlight
     Object.entries(state.openTrees || {}).forEach(([k, isOpen]) => {
@@ -8448,7 +8504,7 @@
             metrics: "overview", k401: "investments", credit: "investments",
             work_schedule: "paystubs", spark: "paystubs", "tree:taxes": "paystubs",
             assignments: "school", vehicles: "school", schedule: "school",
-            "tree:running": "wellness",
+            medications: "wellness", "tree:running": "wellness",
             passwords: "safe_vault",
             household: "settings", my_data: "settings", help: "settings", changelog: "settings",
           };
