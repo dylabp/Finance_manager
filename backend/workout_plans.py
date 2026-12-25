@@ -43,7 +43,7 @@ def compute_intensity_suggestion(
         return "RPE 9–10 (Max)"
     m_rng = re.search(r"(\d+)\s*[-–to]+\s*(\d+)", rtxt)
     m_num = re.search(r"(\d+)", rtxt)
-    if ("s" in rtxt or "sec" in rtxt) and m_num and "set" not in rtxt:
+    if re.search(r"\b(?:s|sec|secs|second|seconds)\b", rtxt) and m_num and "set" not in rtxt:
         secs = int(m_num.group(1))
         if secs >= 60:
             return "RPE 7–8 (Endurance)"
@@ -182,7 +182,12 @@ def extract_pdf_text(pdf_bytes: bytes) -> tuple[str, str]:
     inner_str_pat = re.compile(r"\(((?:\\.|[^\\()])*)\)")
 
     for blob in decompressed_blobs:
-        txt = blob.decode("latin-1", errors="ignore")
+        # Normalize Windows-1252 smart punctuation before converting bytes -> text
+        cp1252_map = {
+            0x91: "'", 0x92: "'", 0x93: '"', 0x94: '"',
+            0x95: "•", 0x96: "–", 0x97: "—", 0xD7: "×",
+        }
+        txt = "".join(cp1252_map.get(b, chr(b)) for b in blob)
         # Normalize line breaks around Td/TD/T*/' operators
         lines_buf: list[str] = []
         for m in re.finditer(r"(\((?:\\.|[^\\()])*\)\s*Tj|\[(?:[^\[\]]|\((?:\\.|[^\\()])*\))*\]\s*TJ|T\*|Td|TD)", txt):
@@ -204,8 +209,8 @@ def extract_pdf_text(pdf_bytes: bytes) -> tuple[str, str]:
             chunks.append(joined)
 
     full = "\n".join(chunks)
-    # Clean control chars and collapse excessive blank lines
-    full = re.sub(r"[^\x09\x0A\x20-\x7E\u00A0-\u00FF]", " ", full)
+    # Keep printable ASCII + common Unicode symbols (×, –, —, •)
+    full = re.sub(r"[^\x09\x0A\x20-\x7E\u00A0-\u00FF•–—‘’“”×]", " ", full)
     full = re.sub(r"[ \t]{2,}", " ", full)
     full = re.sub(r"\n{3,}", "\n\n", full).strip()
 
@@ -286,30 +291,55 @@ def parse_csv_plan(csv_text: str, auto_intensity: bool = True) -> list[dict[str,
 
 
 def parse_text_plan(raw_text: str, auto_intensity: bool = True) -> list[dict[str, Any]]:
-    """Best-effort parser for plain-text or PDF-extracted workout plans (e.g. Gemini output)."""
+    """Smart parser for plain-text, Gemini markdown, AND multi-line table PDFs (e.g. Workout A / B guides)."""
     items: list[dict[str, Any]] = []
     cur_day = "Day 1"
     cur_type = "strength"
-    day_hdr_re = re.compile(
-        r"^(?:#{1,4}\s*|\*{2})?(?:((?:day\s*\d+|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun)(?:\s*[-–:]\s*[^*\n]{0,40})?)|((?:push|pull|legs|upper|lower|full\s*body|cardio|hiit|mobility|core|rest)\s*(?:day)?\b[^*\n]{0,30}))(?:\*{2})?\s*:?\s*$",
+    cur_rest_sec = 0
+    in_non_workout_section = False
+
+    # Matches: "3. Workout A — Push & Squat Focus", "Day 1 - Push", "## Monday", "Upper Body"
+    workout_hdr_re = re.compile(
+        r"^(?:#{1,4}\s*|\*{2}|\d+[.)]\s+)?((?:workout\s+[a-z0-9]+|day\s*\d+|monday|tuesday|wednesday|thursday|friday|saturday|sunday|push\s+day|pull\s+day|leg\s+day|upper\s+body|lower\s+body|full\s*body)(?:\s*[—–\-:]\s*[^*\n]{0,55})?)(?:\*{2})?\s*:?\s*$",
         re.I,
     )
-    sets_reps_re = re.compile(r"(\d+)\s*(?:sets?\s*(?:of|x|×)\s*|[x×])\s*([0-9]+(?:\s*[-–]\s*[0-9]+)?(?:\s*(?:s|sec|secs|min|mins|ea|each|per\s*leg))?|amrap|failure)", re.I)
+    # Matches non-exercise reference headers like "1. Six-Week Ramp-Up Schedule", "2. Tight-Room Setup & 4-Minute Warm-Up"
+    ref_hdr_re = re.compile(r"^(?:\d+[.)]\s+|#{1,4}\s+)(?:.*?(?:schedule|ramp-?up|setup|warm-?up|getting started|overview|equipment|tips|notes|faq|nutrition|cool-?down))", re.I)
+    # Pure standalone table column header / page footer / intro metadata
+    skip_line_re = re.compile(r"^(?:exercise\s+sets\s*[×x]\s*reps|phase\s+frequency|page\s+\d+\s+of\s+\d+|.*workout\s+guide\s+page\s+\d+|equipment\s*:|getting\s+started\s*:)", re.I)
+    # Inline or cell sets×reps token: "3 × 8–12", "3 × 10–12 / side", "3 × 8–10 / leg", "2 × 30–45 sec"
+    sr_full_re = re.compile(
+        r"^(\d+)\s*[x×]\s*(\d+(?:\s*[-–]\s*\d+)?(?:\s*(?:s|sec|secs|min|mins|ea|each)|\s*/\s*(?:side|leg|arm))?|amrap|failure)\b",
+        re.I,
+    )
+    sets_reps_re = re.compile(
+        r"(\d+)\s*(?:sets?\s*(?:of|x|×)\s*|[x×])\s*(\d+(?:\s*[-–]\s*[0-9]+)?(?:\s*(?:s|sec|secs|min|mins|ea|each)|\s*/\s*(?:side|leg|arm))?|amrap|failure)",
+        re.I,
+    )
     dur_re = re.compile(r"(\d+(?:\.\d+)?)\s*(?:min|mins|minute|minutes)\b", re.I)
-    rest_re = re.compile(r"(\d+)\s*(?:s|sec|secs|seconds?)\s*rest|rest\s*[:\-]?\s*(\d+)\s*(s|sec|m|min)?", re.I)
+    rest_re = re.compile(r"rest\s+(\d+)(?:\s*[-–]\s*(\d+))?\s*(s|sec|secs|seconds?|m|min|mins)?", re.I)
     int_re = re.compile(r"(rpe\s*\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?|\d+\s*rir|\d{2,3}\s*%\s*(?:1rm)?)", re.I)
+    equip_re = re.compile(r"^(?:\d+\s+)?(?:dumbbell|dumbbells|kettlebell|kettlebells|barbell|bodyweight|band|bands|cable|bench|mat|pull-?up|ring|rings|trx|ez\s*bar|plate)\b", re.I)
 
-    for raw_line in (raw_text or "").splitlines():
-        line = raw_line.strip()
-        if not line or len(line) < 3:
+    lines = [ln.strip() for ln in (raw_text or "").splitlines() if ln.strip()]
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if skip_line_re.match(line):
+            i += 1
             continue
-        # Strip leading markdown bullets/numbering
-        clean_hdr = line.strip()
-        hm = day_hdr_re.match(clean_hdr)
-        if hm and not sets_reps_re.search(clean_hdr):
-            lbl = (hm.group(1) or hm.group(2) or "").strip(" #*:-–")
-            if lbl:
-                cur_day = lbl[:50]
+        # Detect non-exercise reference sections (schedule / warm-up / setup)
+        if ref_hdr_re.match(line) and not workout_hdr_re.match(line):
+            in_non_workout_section = True
+            i += 1
+            continue
+        # Detect workout day header (e.g., "3. Workout A — Push & Squat Focus")
+        hm = workout_hdr_re.match(line)
+        if hm and not sets_reps_re.search(line):
+            lbl = hm.group(1).strip(" #*:-–—")
+            if lbl and not re.search(r"alternate workout|perform on your next", line, re.I):
+                cur_day = lbl[:55]
+                in_non_workout_section = False
                 ll = lbl.lower()
                 if "cardio" in ll or "run" in ll:
                     cur_type = "cardio"
@@ -319,28 +349,122 @@ def parse_text_plan(raw_text: str, auto_intensity: bool = True) -> list[dict[str
                     cur_type = "mobility"
                 else:
                     cur_type = "strength"
+                i += 1
+                continue
+
+        # Track section rest interval ("Rest 60–90 seconds between sets.")
+        rm_hdr = rest_re.search(line)
+        if rm_hdr and not sets_reps_re.search(line):
+            n1 = int(rm_hdr.group(1))
+            n2 = int(rm_hdr.group(2)) if rm_hdr.group(2) else n1
+            unit = (rm_hdr.group(3) or "s").lower()
+            avg_r = round((n1 + n2) / 2)
+            cur_rest_sec = avg_r * 60 if unit.startswith("m") else avg_r
+            i += 1
             continue
 
+        if in_non_workout_section:
+            i += 1
+            continue
+
+        # CASE A: Multi-line table row — look ahead up to 3 lines for a standalone "3 × 8–12 ..." line!
+        sr_table_idx = -1
+        sr_table_match = None
+        for look in range(1, min(4, len(lines) - i)):
+            if skip_line_re.match(lines[i + look]) or workout_hdr_re.match(lines[i + look]):
+                break
+            m_cell = sr_full_re.match(lines[i + look])
+            if m_cell:
+                sr_table_idx = i + look
+                sr_table_match = m_cell
+                break
+        if sr_table_match and not sr_full_re.match(line):
+            header_lines = lines[i:sr_table_idx]
+            name_parts: list[str] = []
+            equip_parts: list[str] = []
+            for hl in header_lines:
+                if name_parts and (equip_re.match(hl) or re.match(r"^(?:or\s+)?bodyweight\b", hl, re.I)):
+                    equip_parts.append(hl)
+                elif name_parts and len(hl) <= 22 and hl.startswith("("):
+                    name_parts.append(hl)
+                else:
+                    name_parts.append(hl)
+            ex_name = " ".join(name_parts).strip(" :-–—")[:90]
+            equip_txt = " ".join(equip_parts).strip()[:60]
+            sets_v = int(sr_table_match.group(1))
+            reps_v = sr_table_match.group(2).strip()
+            # Collect description lines (How to Perform) until next exercise/header/footer
+            # First line after sr_table_match might start with remainder of reps cell (ignore tiny trailing)
+            j = sr_table_idx + 1
+            desc_parts: list[str] = []
+            while j < len(lines):
+                cand = lines[j]
+                if skip_line_re.match(cand) or workout_hdr_re.match(cand) or ref_hdr_re.match(cand):
+                    break
+                # Stop if THIS line begins the next exercise table row (look ahead 1–3 lines for next sets×reps cell)
+                is_next_row = False
+                for lk in range(1, min(4, len(lines) - j)):
+                    if sr_full_re.match(lines[j + lk]):
+                        # Avoid stopping if current line looks like a sentence ending in period
+                        if len(cand) < 42 and not cand.endswith("."):
+                            is_next_row = True
+                        break
+                if is_next_row:
+                    break
+                if len(desc_parts) < 10:
+                    desc_parts.append(cand)
+                j += 1
+            notes_txt = " ".join(desc_parts).strip()[:300]
+            im = int_re.search(line + " " + notes_txt)
+            inten_v = im.group(1).strip().upper() if im else ""
+            if ex_name and len(ex_name) >= 2 and not ex_name.lower().startswith("exercise"):
+                items.append(
+                    _clean_item(
+                        {
+                            "day_label": cur_day,
+                            "exercise": ex_name,
+                            "workout_type": cur_type,
+                            "sets": sets_v,
+                            "reps": reps_v,
+                            "rest_sec": cur_rest_sec,
+                            "duration_mins": 0.0,
+                            "target_weight": equip_txt,
+                            "intensity_scale": inten_v,
+                            "sort_order": len(items),
+                            "notes": notes_txt,
+                        },
+                        idx=len(items),
+                        auto_intensity=auto_intensity,
+                    )
+                )
+            i = j
+            continue
+
+        # CASE B: Single-line bullet / markdown / Gemini exercise line ("- Bench Press: 4x8-10 @ RPE 8")
         stripped = re.sub(r"^(?:[-•*●▪]|\d+[.)])\s+", "", line).replace("**", "").strip()
         if not stripped or len(stripped) < 3:
+            i += 1
             continue
         sm = sets_reps_re.search(stripped)
         dm = dur_re.search(stripped)
         if not sm and not dm:
+            i += 1
+            continue
+        # Skip prose lines like "Start with 30–40 minutes, 3–4 days per week"
+        if re.match(r"^(?:start with|add a|focus on|perform |alternate |hold |lie |set hands|stand |take a|prop |brace |stop |watch |protect |week)", stripped, re.I):
+            i += 1
             continue
         sets_v = int(sm.group(1)) if sm else 0
         reps_v = sm.group(2).strip() if sm else ""
         dur_v = float(dm.group(1)) if dm else 0.0
         rm = rest_re.search(stripped)
-        rest_v = 0
+        rest_v = cur_rest_sec
         if rm:
-            num = int(rm.group(1) or rm.group(2) or 0)
+            num = int(rm.group(1) or 0)
             unit = (rm.group(3) or "s").lower()
             rest_v = num * 60 if unit.startswith("m") else num
         im = int_re.search(stripped)
         inten_v = im.group(1).strip().upper() if im else ""
-
-        # Extract exercise name before separator or first sets/reps/duration token
         cut_pos = len(stripped)
         for mobj in (sm, dm):
             if mobj:
@@ -350,8 +474,8 @@ def parse_text_plan(raw_text: str, auto_intensity: bool = True) -> list[dict[str
             ex_name = stripped[:60]
         if len(ex_name) > 90:
             ex_name = ex_name[:90]
-
         if "rest day" in ex_name.lower() or ex_name.lower().startswith("note:"):
+            i += 1
             continue
         items.append(
             _clean_item(
@@ -371,6 +495,7 @@ def parse_text_plan(raw_text: str, auto_intensity: bool = True) -> list[dict[str
                 auto_intensity=auto_intensity,
             )
         )
+        i += 1
     return items[:250]
 
 
@@ -413,38 +538,71 @@ def upsert_workout_plan(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[
     if wt not in VALID_WORKOUT_TYPES:
         wt = "strength"
     auto_int = bool(body.get("auto_intensity")) or str(body.get("intensity_mode") or "") != ""
+    raw_pdf_b64 = ""
+    if "source_pdf_base64" in body:
+        cand_pdf = str(body.get("source_pdf_base64") or "").strip()
+        if cand_pdf:
+            if len(cand_pdf) > 3_600_000:
+                raise ValueError("Attached PDF is too large for sync (max ~2.5 MB). You can still import its text without attaching the PDF.")
+            raw_pdf_b64 = cand_pdf
     if pid:
-        conn.execute(
-            """UPDATE workout_plans SET
-                name=?, goal=?, difficulty=?, days_per_week=?, schedule_days=?, workout_type=?,
-                intensity_mode=?, start_date=?, source_kind=?, source_filename=?, raw_import_text=?,
-                is_active=?, notes=?
-               WHERE id=?""",
-            (
-                name,
-                str(body.get("goal") or "").strip()[:160],
-                str(body.get("difficulty") or "beginner").strip()[:40],
-                max(1, min(7, int(body.get("days_per_week") or 3))),
-                str(body.get("schedule_days") or "").strip()[:80],
-                wt,
-                str(body.get("intensity_mode") or "").strip()[:20],
-                str(body.get("start_date") or "").strip()[:10],
-                str(body.get("source_kind") or "manual").strip()[:20],
-                str(body.get("source_filename") or "").strip()[:120],
-                str(body.get("raw_import_text") or "")[:60000],
-                1 if body.get("is_active", 1) in (1, True, "1", "true", "on") else 0,
-                str(body.get("notes") or "").strip()[:1000],
-                int(pid),
-            ),
-        )
+        if "source_pdf_base64" in body:
+            conn.execute(
+                """UPDATE workout_plans SET
+                    name=?, goal=?, difficulty=?, days_per_week=?, schedule_days=?, workout_type=?,
+                    intensity_mode=?, start_date=?, source_kind=?, source_filename=?, raw_import_text=?,
+                    source_pdf_base64=?, is_active=?, notes=?
+                   WHERE id=?""",
+                (
+                    name,
+                    str(body.get("goal") or "").strip()[:160],
+                    str(body.get("difficulty") or "beginner").strip()[:40],
+                    max(1, min(7, int(body.get("days_per_week") or 3))),
+                    str(body.get("schedule_days") or "").strip()[:80],
+                    wt,
+                    str(body.get("intensity_mode") or "").strip()[:20],
+                    str(body.get("start_date") or "").strip()[:10],
+                    str(body.get("source_kind") or "manual").strip()[:20],
+                    str(body.get("source_filename") or "").strip()[:120],
+                    str(body.get("raw_import_text") or "")[:60000],
+                    raw_pdf_b64,
+                    1 if body.get("is_active", 1) in (1, True, "1", "true", "on") else 0,
+                    str(body.get("notes") or "").strip()[:1000],
+                    int(pid),
+                ),
+            )
+        else:
+            conn.execute(
+                """UPDATE workout_plans SET
+                    name=?, goal=?, difficulty=?, days_per_week=?, schedule_days=?, workout_type=?,
+                    intensity_mode=?, start_date=?, source_kind=?, source_filename=?, raw_import_text=?,
+                    is_active=?, notes=?
+                   WHERE id=?""",
+                (
+                    name,
+                    str(body.get("goal") or "").strip()[:160],
+                    str(body.get("difficulty") or "beginner").strip()[:40],
+                    max(1, min(7, int(body.get("days_per_week") or 3))),
+                    str(body.get("schedule_days") or "").strip()[:80],
+                    wt,
+                    str(body.get("intensity_mode") or "").strip()[:20],
+                    str(body.get("start_date") or "").strip()[:10],
+                    str(body.get("source_kind") or "manual").strip()[:20],
+                    str(body.get("source_filename") or "").strip()[:120],
+                    str(body.get("raw_import_text") or "")[:60000],
+                    1 if body.get("is_active", 1) in (1, True, "1", "true", "on") else 0,
+                    str(body.get("notes") or "").strip()[:1000],
+                    int(pid),
+                ),
+            )
         new_id = int(pid)
     else:
         cur = conn.execute(
             """INSERT INTO workout_plans (
                 name, goal, difficulty, days_per_week, schedule_days, workout_type,
                 intensity_mode, start_date, source_kind, source_filename, raw_import_text,
-                is_active, notes, is_demo
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                source_pdf_base64, is_active, notes, is_demo
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
             (
                 name,
                 str(body.get("goal") or "").strip()[:160],
@@ -457,6 +615,7 @@ def upsert_workout_plan(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[
                 str(body.get("source_kind") or "manual").strip()[:20],
                 str(body.get("source_filename") or "").strip()[:120],
                 str(body.get("raw_import_text") or "")[:60000],
+                raw_pdf_b64,
                 1 if body.get("is_active", 1) in (1, True, "1", "true", "on") else 0,
                 str(body.get("notes") or "").strip()[:1000],
             ),

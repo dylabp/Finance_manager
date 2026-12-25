@@ -14,6 +14,19 @@
 
   const TYPES = ["strength", "hypertrophy", "cardio", "hiit", "running", "calisthenics", "mobility", "hybrid", "sports", "other"];
 
+  let _activePdfBlobUrl = "";
+  function _b64ToPdfBlobUrl(b64) {
+    if (_activePdfBlobUrl) { try { URL.revokeObjectURL(_activePdfBlobUrl); } catch {} _activePdfBlobUrl = ""; }
+    if (!b64) return "";
+    const raw = String(b64).split(",").pop().trim();
+    const bin = atob(raw);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const blob = new Blob([bytes], { type: "application/pdf" });
+    _activePdfBlobUrl = URL.createObjectURL(blob);
+    return _activePdfBlobUrl;
+  }
+
   function renderView(wpData, state) {
     const plans = (wpData && wpData.plans) || [];
     const selId = state.wpSelectedId && plans.some((p) => String(p.id) === String(state.wpSelectedId))
@@ -21,6 +34,8 @@
       : (plans[0] ? plans[0].id : null);
     state.wpSelectedId = selId;
     const sel = plans.find((p) => String(p.id) === String(selId)) || null;
+    const hasPdf = Boolean(sel && sel.source_pdf_base64);
+    const showPdf = Boolean(hasPdf && state.wpShowPdf);
 
     let body = "";
     if (!sel) {
@@ -62,12 +77,16 @@
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
+              ${hasPdf ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-wp-toggle-pdf">${showPdf ? "Hide PDF" : "📄 Show PDF Alongside"}</button>` : ""}
+              ${hasPdf ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-wp-dl-pdf">⬇ PDF</button>` : ""}
               <button type="button" class="btn btn-primary btn-sm" id="btn-wp-add-item">+ Exercise</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-wp-assign-rt">${rt ? "🔁 Sync Routine" : "🔁 Assign to Routine"}</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-wp-edit">Edit</button>
               <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red)" id="btn-wp-del">Delete</button>
             </div>
           </div>
+          <div style="${showPdf ? "display:grid;grid-template-columns:1.15fr 0.85fr;gap:14px;align-items:start" : ""}">
+          <div>
           ${dayGroups.size ? Array.from(dayGroups.entries()).map(([dayLbl, list]) => `
             <div style="margin-top:12px;border:1px solid var(--border-subtle);border-radius:10px;padding:12px;background:var(--surface-2)">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
@@ -100,6 +119,17 @@
               <pre style="white-space:pre-wrap;font-size:11.5px;margin:8px 0 0;max-height:280px;overflow:auto;color:var(--text-secondary)">${esc(sel.raw_import_text)}</pre>
             </details>
           ` : ""}
+          </div>
+          ${showPdf ? `
+            <div style="border:1px solid var(--border-subtle);border-radius:10px;overflow:hidden;background:var(--surface-2);position:sticky;top:12px">
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid var(--border-subtle);font-size:12px">
+                <strong>📄 ${esc(sel.source_filename || "Original PDF")}</strong>
+                <button type="button" class="link-btn danger" id="btn-wp-rm-pdf" style="font-size:11px">Remove PDF</button>
+              </div>
+              <iframe id="wp-pdf-frame" title="Workout Plan PDF" style="width:100%;height:70vh;border:0;background:#fff"></iframe>
+            </div>
+          ` : ""}
+          </div>
         </div>`;
     }
 
@@ -178,6 +208,7 @@
       let rawExtracted = "";
       let sourceKind = "text";
       let sourceFilename = "";
+      let pdfBase64 = "";
       const drawPreview = (note = "") => {
         const box = document.getElementById("wp-imp-preview");
         if (!box) return;
@@ -214,8 +245,12 @@
           <div class="form-field"><label>Plan Name</label><input name="name" id="wp-imp-name" required placeholder="e.g. Gemini Starter Plan" /></div>
           <div class="form-field"><label>Schedule Days</label><input name="schedule_days" value="Mon, Wed, Fri" placeholder="Mon, Wed, Fri" /></div>
           <div class="form-field full">
-            <label>Upload CSV or PDF <span class="muted" style="font-weight:400">(best-effort text extraction for text-based PDFs)</span></label>
+            <label>Upload CSV or PDF <span class="muted" style="font-weight:400">(supports multi-line tables &amp; text-based PDFs)</span></label>
             <input type="file" id="wp-imp-file" accept=".csv,.pdf,.txt,text/csv,application/pdf,text/plain" />
+            <label class="checkbox-row hidden" id="wp-imp-keeppdf-wrap" style="margin-top:6px;font-size:12px">
+              <input type="checkbox" id="wp-imp-keeppdf" checked />
+              <span>📄 Attach original PDF to view alongside plan <span id="wp-imp-pdfsize" class="muted"></span> <span style="color:var(--amber,#f5b942)">(uses extra sync server space)</span></span>
+            </label>
           </div>
           <div class="form-field full">
             <label>Or Paste Plan Text (e.g. from Gemini)</label>
@@ -251,6 +286,17 @@
               r.onerror = () => rej(new Error("Could not read PDF."));
               r.readAsDataURL(file);
             });
+            pdfBase64 = b64;
+            const keepWrap = document.getElementById("wp-imp-keeppdf-wrap");
+            const szEl = document.getElementById("wp-imp-pdfsize");
+            if (keepWrap) keepWrap.classList.remove("hidden");
+            const kb = Math.round((file.size || 0) / 1024);
+            if (szEl) szEl.textContent = `(~${kb >= 1024 ? (kb / 1024).toFixed(1) + " MB" : kb + " KB"})`;
+            if (b64.length > 3_600_000) {
+              const cb = document.getElementById("wp-imp-keeppdf");
+              if (cb) { cb.checked = false; cb.disabled = true; }
+              if (szEl) szEl.textContent = `(~${(kb / 1024).toFixed(1)} MB — too large to attach, text import only)`;
+            }
             payload = { filename: sourceFilename, pdf_base64: b64, auto_intensity: autoInt };
           } else {
             const txt = await file.text();
@@ -295,6 +341,7 @@
         const f = e.target;
         const autoInt = Boolean(document.getElementById("wp-imp-autoint")?.checked);
         const fallbackTxt = document.getElementById("wp-imp-text").value || "";
+        const keepPdf = Boolean(document.getElementById("wp-imp-keeppdf")?.checked && pdfBase64 && pdfBase64.length <= 3_600_000);
         try {
           const res = await api("/api/workout-plans", {
             method: "POST",
@@ -307,10 +354,11 @@
               source_kind: sourceKind,
               source_filename: sourceFilename,
               raw_import_text: rawExtracted || fallbackTxt,
+              source_pdf_base64: keepPdf ? pdfBase64 : "",
               items: parsedItems,
             }),
           });
-          if (res.plan && res.plan.id) state.wpSelectedId = res.plan.id;
+          if (res.plan && res.plan.id) { state.wpSelectedId = res.plan.id; if (keepPdf) state.wpShowPdf = true; }
           closeModal();
           toast(`Saved plan with ${parsedItems.length} exercise(s)!`);
           renderCurrentView();
@@ -369,6 +417,28 @@
 
     const newBtn = document.getElementById("btn-wp-new");
     if (newBtn) newBtn.onclick = () => openPlanModal(null);
+    const pdfFrame = document.getElementById("wp-pdf-frame");
+    if (pdfFrame && sel && sel.source_pdf_base64) {
+      try { pdfFrame.src = _b64ToPdfBlobUrl(sel.source_pdf_base64); } catch {}
+    }
+    const togPdfBtn = document.getElementById("btn-wp-toggle-pdf");
+    if (togPdfBtn) togPdfBtn.onclick = () => { state.wpShowPdf = !state.wpShowPdf; renderCurrentView(); };
+    const dlPdfBtn = document.getElementById("btn-wp-dl-pdf");
+    if (dlPdfBtn && sel && sel.source_pdf_base64) dlPdfBtn.onclick = () => {
+      const url = _b64ToPdfBlobUrl(sel.source_pdf_base64);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = sel.source_filename || "workout-plan.pdf";
+      a.click();
+    };
+    const rmPdfBtn = document.getElementById("btn-wp-rm-pdf");
+    if (rmPdfBtn && sel) rmPdfBtn.onclick = async () => {
+      if (!confirm("Remove attached PDF file to free sync space? (Parsed exercises and reference text stay saved!)")) return;
+      await api("/api/workout-plans", { method: "POST", body: JSON.stringify({ ...sel, source_pdf_base64: "" }) });
+      state.wpShowPdf = false;
+      toast("Attached PDF removed.");
+      renderCurrentView();
+    };
     const impBtn = document.getElementById("btn-wp-import");
     if (impBtn) impBtn.onclick = openImportModal;
     const editBtn = document.getElementById("btn-wp-edit");

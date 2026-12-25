@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.5.0"
+APP_VERSION = "7.5.1"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1239,6 +1239,12 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         shoe_cols = [r["name"] for r in conn.execute("PRAGMA table_info(running_shoes)").fetchall()]
         if "photo_data" not in shoe_cols:
             conn.execute("ALTER TABLE running_shoes ADD COLUMN photo_data TEXT DEFAULT ''")
+        try:
+            wp_cols = [r["name"] for r in conn.execute("PRAGMA table_info(workout_plans)").fetchall()]
+            if wp_cols and "source_pdf_base64" not in wp_cols:
+                conn.execute("ALTER TABLE workout_plans ADD COLUMN source_pdf_base64 TEXT DEFAULT ''")
+        except Exception:
+            pass
         ci_cols = [r["name"] for r in conn.execute("PRAGMA table_info(daily_checkins)").fetchall()]
         if "actual_shift_start" not in ci_cols:
             conn.execute("ALTER TABLE daily_checkins ADD COLUMN actual_shift_start TEXT DEFAULT ''")
@@ -1894,6 +1900,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 source_kind TEXT DEFAULT 'manual',
                 source_filename TEXT DEFAULT '',
                 raw_import_text TEXT DEFAULT '',
+                source_pdf_base64 TEXT DEFAULT '',
                 is_active INTEGER NOT NULL DEFAULT 1,
                 notes TEXT DEFAULT '',
                 is_demo INTEGER NOT NULL DEFAULT 0,
