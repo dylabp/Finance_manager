@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.10.13"
+APP_VERSION = "7.10.14"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1613,6 +1613,14 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 actually_showed INTEGER DEFAULT 0,
                 lore_rating INTEGER DEFAULT 5,
                 chaos_level INTEGER DEFAULT 5,
+                is_anger INTEGER DEFAULT 0,
+                anger_reason TEXT DEFAULT '',
+                anger_intensity INTEGER DEFAULT 0,
+                mood_rating INTEGER DEFAULT 5,
+                energy_level INTEGER DEFAULT 5,
+                trigger_source TEXT DEFAULT '',
+                with_who TEXT DEFAULT '',
+                resolved INTEGER DEFAULT 0,
                 notes TEXT DEFAULT '',
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
             )"""
@@ -1622,6 +1630,18 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             conn.execute("ALTER TABLE hunter_logs ADD COLUMN category TEXT DEFAULT 'late'")
         if "chaos_level" not in h_cols:
             conn.execute("ALTER TABLE hunter_logs ADD COLUMN chaos_level INTEGER DEFAULT 5")
+        for col_name, col_def in (
+            ("is_anger", "INTEGER DEFAULT 0"),
+            ("anger_reason", "TEXT DEFAULT ''"),
+            ("anger_intensity", "INTEGER DEFAULT 0"),
+            ("mood_rating", "INTEGER DEFAULT 5"),
+            ("energy_level", "INTEGER DEFAULT 5"),
+            ("trigger_source", "TEXT DEFAULT ''"),
+            ("with_who", "TEXT DEFAULT ''"),
+            ("resolved", "INTEGER DEFAULT 0"),
+        ):
+            if col_name not in h_cols:
+                conn.execute(f"ALTER TABLE hunter_logs ADD COLUMN {col_name} {col_def}")
 
         conn.execute(
             """CREATE TABLE IF NOT EXISTS four01k_contributions (

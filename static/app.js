@@ -18835,7 +18835,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.13";
+      s.src = "/ai_assistant.js?v=7.10.14";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -21160,6 +21160,18 @@
     if (backBtn) backBtn.onclick = () => { state.view = "settings"; state.settingsTab = "developer"; renderCurrentView(); };
     const addBtn = document.getElementById("btn-hunter-add");
     if (addBtn) addBtn.onclick = () => openHunterLogModal();
+    ["btn-hunter-quick-anger", "btn-hunter-quick-anger-2"].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.onclick = () => openHunterAngerQuickModal();
+    });
+    document.querySelectorAll("[data-hunter-resolve]").forEach((btn) => {
+      btn.onclick = async () => {
+        const nextRes = Number(btn.dataset.hunterNextRes) === 1;
+        await api(`/api/hunter/${btn.dataset.hunterResolve}`, { method: "PUT", body: JSON.stringify({ resolved: nextRes }) });
+        toast(nextRes ? "Marked resolved ✓" : "Reopened.");
+        renderCurrentView();
+      };
+    });
     const saveStatus = document.getElementById("btn-hunter-save-status");
     if (saveStatus) saveStatus.onclick = async () => {
       const status = document.getElementById("hunter-status-sel").value;
@@ -21239,6 +21251,67 @@
     });
   }
 
+  function openHunterAngerQuickModal() {
+    const today = new Date().toISOString().slice(0, 10);
+    const nowTime = new Date().toTimeString().slice(0, 5);
+    openModal("🤬 +1 Hunter Anger Counter", `
+      <form id="hunter-anger-form" class="form-grid">
+        <div class="form-field full"><label>Why is he mad? (Reason)</label><input name="anger_reason" required placeholder="e.g. Bad Spark order, traffic, teammate sold the game…" autofocus /></div>
+        <div class="form-field"><label>Trigger Source</label>
+          <select name="trigger_source">
+            <option value="Spark">⚡ Spark / Work</option>
+            <option value="Electrician School">🔌 Electrician School</option>
+            <option value="Driving / Traffic">🚗 Driving / Traffic</option>
+            <option value="Games">🎮 Video Games</option>
+            <option value="Money / Bills">💸 Money / Bills</option>
+            <option value="People">👥 People / Friends</option>
+            <option value="Sleep / Hangry">😴 Tired / Hangry</option>
+            <option value="Random">🎲 Random</option>
+          </select>
+        </div>
+        <div class="form-field"><label>Anger Intensity (1–10)</label><input type="number" name="anger_intensity" min="1" max="10" value="7" /></div>
+        <div class="form-field"><label>Mood Right Now (1–10)</label><input type="number" name="mood_rating" min="1" max="10" value="3" /></div>
+        <div class="form-field"><label>Energy Level (1–10)</label><input type="number" name="energy_level" min="1" max="10" value="5" /></div>
+        <div class="form-field"><label>With Who? (optional)</label><input name="with_who" placeholder="Solo, Dylan, friends…" /></div>
+        <div class="form-field"><label>Location (optional)</label><input name="location" placeholder="Walmart lot, car, couch…" /></div>
+        <div class="form-field full"><label class="checkbox-row"><input type="checkbox" name="resolved" /> Already cooled down / resolved</label></div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="ha-cancel">Cancel</button>
+          <button type="submit" class="btn btn-danger btn-sm">🤬 Log +1 Anger</button>
+        </div>
+      </form>
+    `, false);
+    document.getElementById("ha-cancel").onclick = closeModal;
+    document.getElementById("hunter-anger-form").onsubmit = async (ev) => {
+      ev.preventDefault();
+      const f = formToObj(ev.target);
+      const intensity = Number(f.anger_intensity || 7);
+      await api("/api/hunter", {
+        method: "POST",
+        body: JSON.stringify({
+          date: today,
+          time: nowTime,
+          activity: `Anger: ${f.anger_reason}`,
+          category: "crashout",
+          is_anger: true,
+          anger_reason: f.anger_reason,
+          anger_intensity: intensity,
+          chaos_level: intensity,
+          mood_rating: Number(f.mood_rating || 3),
+          energy_level: Number(f.energy_level || 5),
+          trigger_source: f.trigger_source || "Random",
+          with_who: f.with_who || "",
+          location: f.location || "",
+          resolved: Boolean(ev.target.resolved.checked),
+          lore_rating: Math.min(10, Math.max(5, intensity)),
+        }),
+      });
+      closeModal();
+      toast("🤬 +1 Anger logged!");
+      renderCurrentView();
+    };
+  }
+
   function openHunterLogModal() {
     const today = new Date().toISOString().slice(0, 10);
     const nowTime = new Date().toTimeString().slice(0, 5);
@@ -21260,12 +21333,17 @@
           </select>
         </div>
         <div class="form-field"><label>Chaos / Rage Level (1–10)</label><input type="number" name="chaos_level" min="1" max="10" value="5" /></div>
+        <div class="form-field"><label>Mood Rating (1–10)</label><input type="number" name="mood_rating" min="1" max="10" value="5" /></div>
+        <div class="form-field"><label>Energy Level (1–10)</label><input type="number" name="energy_level" min="1" max="10" value="5" /></div>
+        <div class="form-field"><label>Trigger Source</label><input name="trigger_source" placeholder="Spark, school, traffic, games…" /></div>
+        <div class="form-field"><label>With Who?</label><input name="with_who" placeholder="Solo, friends…" /></div>
         <div class="form-field"><label>Alleged Location</label><input name="location" placeholder="Taco Bell, Walmart lot, lab, couch…" /></div>
         <div class="form-field"><label>Excuse Used</label><input name="excuse" placeholder="Red lights, phone died…" /></div>
         <div class="form-field"><label>Promised (mins)</label><input type="number" name="promised_mins" min="0" value="5" /></div>
         <div class="form-field"><label>Actual Delay (mins)</label><input type="number" name="actual_delay_mins" min="0" value="25" /></div>
         <div class="form-field"><label>Lore Rating (1–10)</label><input type="number" name="lore_rating" min="1" max="10" value="7" /></div>
-        <div class="form-field" style="justify-content:center"><label class="checkbox-row"><input type="checkbox" name="actually_showed" /> Actually showed up</label></div>
+        <div class="form-field" style="justify-content:center;gap:6px"><label class="checkbox-row"><input type="checkbox" name="actually_showed" /> Actually showed up</label><label class="checkbox-row"><input type="checkbox" name="is_anger" /> 🤬 Count toward Anger Counter</label></div>
+        <div class="form-field full"><label>Anger Reason (if angry)</label><input name="anger_reason" placeholder="Why did he get mad?" /></div>
         <div class="form-field full"><label>Field Notes</label><textarea name="notes" rows="2"></textarea></div>
         <div class="form-field full" style="display:flex;flex-direction:row;justify-content:flex-end;gap:8px">
           <button type="button" class="btn btn-ghost btn-sm" id="hl-cancel">Cancel</button>
@@ -21278,6 +21356,7 @@
       ev.preventDefault();
       const f = formToObj(ev.target);
       f.actually_showed = Boolean(ev.target.actually_showed.checked);
+      f.is_anger = Boolean(ev.target.is_anger.checked);
       await api("/api/hunter", { method: "POST", body: JSON.stringify(f) });
       closeModal();
       toast("Hunter sighting logged!");

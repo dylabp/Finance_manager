@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.14",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.14 — Mobile Anger/Hunter Tabs (Dev-Gated) & Expanded Hunter Tracker",
+        "highlights": [
+            "**Mobile Dev-Gated Tabs:** Both **Anger Management** and **Hunter Tracker** are now available inside the Mobile **More** menu whenever enabled in **Developer Settings** (both remain **OFF by default**).",
+            "**Hunter Anger Counter + Reason Why:** Added quick **`🤬 +1 Anger (+ Reason)`** logging on Desktop & Mobile, tracking total/today/week counts, unresolved incidents, calm streak (`days since last`), and **Top Anger Reasons**.",
+            "**Estimated Current Mood:** Computes a live 1–10 mood estimate (`😎 Chilling` → `🤬 Heated`) from the last 10 logs with recency weighting, chaos/anger penalties, calm recovery, confidence pill, and plain-English explanation.",
+            "**New Data Fields & Controls:** Safe additive migrations on `hunter_logs` for `is_anger`, `anger_reason`, `anger_intensity`, `mood_rating`, `energy_level`, `trigger_source`, `with_who`, and `resolved`, plus inline **✓ Resolve / Reopen** buttons, `Anger Only` / `Open` / `Resolved` filters, and full-field updates on `PUT /api/hunter/<id>`.",
+        ],
+    },
+    {
         "version": "7.10.13",
         "date": "2026-12-25",
         "channel": "release",

@@ -7581,8 +7581,8 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.13",
-                  serverVersion: "5.7.21",
+                  appVersion: diag.app_version || "7.10.14",
+                  serverVersion: "5.7.22",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
                   search: (state && state.aboutSearch) || "",
@@ -16151,7 +16151,17 @@ window.PulseViews = (function () {
     ];
     const catMap = Object.fromEntries(CATS.map(([k, i, l, b]) => [k, { ico: i, lbl: l, badge: b }]));
     const cc = sum.category_counts || {};
-    const logs = curCat === "all" ? allLogs : allLogs.filter((r) => (r.category || "late") === curCat);
+    const estMood = sum.estimated_mood || { score: 5.5, label: "😐 Neutral / Mid", badge: "badge-blue", confidence: "Low (0 logs)", basis: "Log events to estimate mood." };
+    const topReasons = sum.anger_reasons || [];
+    const logs = curCat === "all"
+      ? allLogs
+      : curCat === "anger_only"
+      ? allLogs.filter((r) => Number(r.is_anger || 0) === 1 || (r.category || "") === "crashout")
+      : curCat === "unresolved"
+      ? allLogs.filter((r) => (Number(r.is_anger || 0) === 1 || (r.category || "") === "crashout") && Number(r.resolved || 0) !== 1)
+      : curCat === "resolved"
+      ? allLogs.filter((r) => Number(r.resolved || 0) === 1)
+      : allLogs.filter((r) => (r.category || "late") === curCat);
     const topCatInfo = catMap[sum.top_category || "late"] || catMap.late;
     const STATUS_OPTS = [
       'Definitely "5 minutes away"',
@@ -16174,9 +16184,39 @@ window.PulseViews = (function () {
             <div class="muted" style="font-size:12.5px;margin-top:3px">Full telemetry on Hunter's side quests: Spark shifts, electrician school, crashouts, smoke/party logs, ETA lies &amp; unhinged lore.</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-danger btn-sm" id="btn-hunter-quick-anger">🤬 +1 Anger (+ Reason)</button>
             <button type="button" class="btn btn-primary btn-sm" id="btn-hunter-add">+ Log Event</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-back-dev">← Dev Mode</button>
             ${angerOn ? `<button type="button" class="btn btn-ghost btn-sm" data-nav="anger" style="color:var(--green)">🧘 Anger Management</button>` : ""}
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g-2 mb-16">
+        <div class="card" style="border-left:4px solid var(--accent)">
+          <div class="card-header" style="margin-bottom:6px">
+            <div class="card-title">🧠 Estimated Current Mood <span class="badge ${esc(estMood.badge || "badge-blue")}">${esc(estMood.score ?? 5.5)}/10</span></div>
+            <span class="badge badge-neutral" style="font-size:10px">${esc(estMood.confidence || "Low")}</span>
+          </div>
+          <div style="font-size:20px;font-weight:800;margin-bottom:4px">${esc(estMood.label || "😐 Neutral / Mid")}</div>
+          <div class="muted" style="font-size:12px">${esc(estMood.basis || "Log events to estimate mood.")}</div>
+          <div class="muted" style="font-size:11.5px;margin-top:6px">Avg Mood: <strong>${esc(sum.avg_mood || 0)}/10</strong> • Avg Energy: <strong>${esc(sum.avg_energy || 0)}/10</strong></div>
+        </div>
+        <div class="card" style="border-left:4px solid var(--red)">
+          <div class="card-header" style="margin-bottom:6px">
+            <div class="card-title">🤬 Anger Counter <span class="badge badge-red">${esc(sum.anger_count || 0)} total</span></div>
+            <button type="button" class="btn btn-danger btn-sm" id="btn-hunter-quick-anger-2">+1 Anger</button>
+          </div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;margin-bottom:6px">
+            <span>Today: <strong>${esc(sum.anger_today || 0)}</strong></span>
+            <span>This week: <strong>${esc(sum.anger_week || 0)}</strong></span>
+            <span>Unresolved: <strong style="color:${Number(sum.unresolved_anger || 0) > 0 ? "var(--red)" : "var(--green)"}">${esc(sum.unresolved_anger || 0)}</strong></span>
+            <span>Days since last: <strong>${sum.days_since_anger == null ? "—" : `${esc(sum.days_since_anger)}d`}</strong></span>
+          </div>
+          <div class="muted" style="font-size:11.5px">
+            ${topReasons.length
+              ? `<strong>Top Reasons:</strong> ${topReasons.slice(0, 4).map((x) => `<span class="badge badge-neutral" style="margin-right:4px;font-size:10px">${esc(x.reason)} (${x.count})</span>`).join("")}`
+              : "No anger reasons logged yet — click <strong>+1 Anger</strong> to record why."}
           </div>
         </div>
       </div>
@@ -16258,24 +16298,29 @@ window.PulseViews = (function () {
           <div class="card-title">📜 Official Hunter Lore Log (${logs.length}${curCat !== "all" ? ` / ${allLogs.length}` : ""})</div>
           <div class="subtab-bar" style="margin:0;flex-wrap:wrap">
             <button type="button" class="subtab-btn ${curCat === "all" ? "active" : ""}" data-hunter-cat-filter="all">All (${allLogs.length})</button>
+            <button type="button" class="subtab-btn ${curCat === "anger_only" ? "active" : ""}" data-hunter-cat-filter="anger_only">🤬 Anger (${sum.anger_count || 0})</button>
+            <button type="button" class="subtab-btn ${curCat === "unresolved" ? "active" : ""}" data-hunter-cat-filter="unresolved">⏳ Open (${sum.unresolved_anger || 0})</button>
+            <button type="button" class="subtab-btn ${curCat === "resolved" ? "active" : ""}" data-hunter-cat-filter="resolved">✅ Resolved</button>
             ${CATS.map(([k, i, l]) => `<button type="button" class="subtab-btn ${curCat === k ? "active" : ""}" data-hunter-cat-filter="${k}">${i} ${esc(l.split(" ")[0])} (${cc[k] || 0})</button>`).join("")}
           </div>
         </div>
         ${logs.length
           ? `<div class="table-wrap"><table>
-              <thead><tr><th>When</th><th>Category</th><th>Event / Activity</th><th>Location</th><th>Excuse / Trigger</th><th>Chaos / Delay</th><th class="right">Actions</th></tr></thead>
+              <thead><tr><th>When</th><th>Category</th><th>Event / Anger Reason</th><th>Trigger / Context</th><th>Mood / Energy</th><th>Chaos / Delay</th><th class="right">Actions</th></tr></thead>
               <tbody>
                 ${logs.map((r) => {
                   const ci = catMap[r.category || "late"] || catMap.late;
                   const ch = Number(r.chaos_level ?? 5);
+                  const isAng = Number(r.is_anger || 0) === 1 || (r.category || "") === "crashout";
+                  const isRes = Number(r.resolved || 0) === 1;
                   return `<tr>
                     <td class="num" style="white-space:nowrap">${esc(r.date)}<div class="muted" style="font-size:10.5px">${esc(r.time || "")}</div></td>
-                    <td style="white-space:nowrap"><span class="badge ${ci.badge}" style="font-size:9.5px">${ci.ico} ${esc(ci.lbl)}</span></td>
-                    <td><strong>${esc(r.activity)}</strong> ${r.actually_showed ? `<span class="badge badge-green" style="font-size:9px">Showed Up!</span>` : ""}${r.notes ? `<div class="muted" style="font-size:11px">${esc(r.notes)}</div>` : ""}</td>
-                    <td class="muted">${esc(r.location || "—")}</td>
-                    <td class="muted" style="font-size:12px">${esc(r.excuse || "—")}</td>
+                    <td style="white-space:nowrap"><span class="badge ${ci.badge}" style="font-size:9.5px">${ci.ico} ${esc(ci.lbl)}</span>${isAng ? `<div style="margin-top:3px"><span class="badge ${isRes ? "badge-green" : "badge-red"}" style="font-size:9px">${isRes ? "✓ Resolved" : "🤬 Anger " + (r.anger_intensity || ch) + "/10"}</span></div>` : ""}</td>
+                    <td><strong>${esc(r.activity)}</strong> ${r.actually_showed ? `<span class="badge badge-green" style="font-size:9px">Showed Up!</span>` : ""}${r.anger_reason ? `<div style="font-size:11.5px;color:var(--red);margin-top:2px"><strong>Why:</strong> ${esc(r.anger_reason)}</div>` : ""}${r.notes ? `<div class="muted" style="font-size:11px">${esc(r.notes)}</div>` : ""}</td>
+                    <td class="muted" style="font-size:11.5px">${esc(r.trigger_source || r.excuse || "—")}${r.location ? `<div>📍 ${esc(r.location)}</div>` : ""}${r.with_who ? `<div>👥 ${esc(r.with_who)}</div>` : ""}</td>
+                    <td class="num" style="white-space:nowrap;font-size:11.5px">Mood <strong>${esc(r.mood_rating ?? 5)}/10</strong><div class="muted" style="font-size:10.5px">Energy ${esc(r.energy_level ?? 5)}/10</div></td>
                     <td class="num" style="white-space:nowrap"><strong>${ch}/10</strong> chaos<div class="muted" style="font-size:10.5px">${esc(r.promised_mins || 0)}m → ${esc(r.actual_delay_mins || 0)}m • Lore ${esc(r.lore_rating || 5)}/10</div></td>
-                    <td class="right"><button type="button" class="link-btn danger" data-hunter-del="${r.id}">Del</button></td>
+                    <td class="right" style="white-space:nowrap">${isAng ? `<button type="button" class="link-btn" style="margin-right:6px" data-hunter-resolve="${r.id}" data-hunter-next-res="${isRes ? 0 : 1}">${isRes ? "Reopen" : "✓ Resolve"}</button>` : ""}<button type="button" class="link-btn danger" data-hunter-del="${r.id}">Del</button></td>
                   </tr>`;
                 }).join("")}
               </tbody>

@@ -1424,12 +1424,19 @@ class PulseHandler(BaseHTTPRequestHandler):
                     rows = [dict(r) for r in conn.execute("SELECT * FROM hunter_logs ORDER BY date DESC, time DESC, id DESC").fetchall()]
                     cur_s = get_settings(conn)
                     total = len(rows)
+                    today_iso = dt.date.today().isoformat()
+                    week_ago_iso = (dt.date.today() - dt.timedelta(days=7)).isoformat()
                     showed = sum(1 for r in rows if int(r.get("actually_showed") or 0) == 1)
                     delays = [int(r["actual_delay_mins"]) for r in rows if r.get("actual_delay_mins") is not None and int(r["actual_delay_mins"]) > 0]
                     excuses: dict[str, int] = {}
                     locs: dict[str, int] = {}
                     cat_counts: dict[str, int] = {}
+                    reason_counts: dict[str, int] = {}
+                    trig_counts: dict[str, int] = {}
                     chaos_vals: list[int] = []
+                    mood_vals: list[int] = []
+                    energy_vals: list[int] = []
+                    anger_rows: list[dict[str, Any]] = []
                     for r in rows:
                         ex = str(r.get("excuse") or "").strip()
                         if ex:
@@ -1441,12 +1448,79 @@ class PulseHandler(BaseHTTPRequestHandler):
                         cat_counts[ct] = cat_counts.get(ct, 0) + 1
                         if r.get("chaos_level") is not None:
                             chaos_vals.append(int(r["chaos_level"] or 0))
+                        if r.get("mood_rating") is not None:
+                            mood_vals.append(int(r["mood_rating"] or 5))
+                        if r.get("energy_level") is not None:
+                            energy_vals.append(int(r["energy_level"] or 5))
+                        ts = str(r.get("trigger_source") or "").strip()
+                        if ts:
+                            trig_counts[ts] = trig_counts.get(ts, 0) + 1
+                        is_ang = int(r.get("is_anger") or 0) == 1 or ct == "crashout"
+                        if is_ang:
+                            anger_rows.append(r)
+                            rsn = str(r.get("anger_reason") or ex or r.get("activity") or "").strip()
+                            if rsn:
+                                reason_counts[rsn] = reason_counts.get(rsn, 0) + 1
                     on_time_streak = 0
                     for r in rows:
                         if int(r.get("actually_showed") or 0) == 1 and int(r.get("actual_delay_mins") or 0) <= int(r.get("promised_mins") or 5):
                             on_time_streak += 1
                         else:
                             break
+                    anger_today = sum(1 for r in anger_rows if str(r.get("date") or "") == today_iso)
+                    anger_week = sum(1 for r in anger_rows if str(r.get("date") or "") >= week_ago_iso)
+                    unresolved_anger = sum(1 for r in anger_rows if int(r.get("resolved") or 0) != 1)
+                    days_since_anger = None
+                    if anger_rows:
+                        try:
+                            last_ang_d = dt.date.fromisoformat(str(anger_rows[0].get("date") or today_iso)[:10])
+                            days_since_anger = max(0, (dt.date.today() - last_ang_d).days)
+                        except Exception:
+                            days_since_anger = None
+                    # Estimated current mood (1–10) from last 10 logs + anger/chaos penalties + calm recovery
+                    if not rows:
+                        est_mood = {"score": 5.5, "label": "😐 Unknown (No logs yet)", "badge": "badge-neutral", "confidence": "Low (0 logs)", "basis": "Log a few events or anger incidents to estimate mood."}
+                    else:
+                        recent = rows[:10]
+                        w_sum = 0.0
+                        w_tot = 0.0
+                        for idx, rr in enumerate(recent):
+                            w = max(0.35, 1.0 - idx * 0.08)
+                            base_m = float(rr.get("mood_rating") if rr.get("mood_rating") is not None else 5)
+                            ch_v = float(rr.get("chaos_level") if rr.get("chaos_level") is not None else 5)
+                            cat_v = str(rr.get("category") or "late")
+                            adj = (5.0 - ch_v) * 0.25
+                            if int(rr.get("is_anger") or 0) == 1 or cat_v == "crashout":
+                                adj -= 1.6 if int(rr.get("resolved") or 0) != 1 else 0.7
+                            elif cat_v in ("smoke", "showed_up"):
+                                adj += 0.8
+                            elif cat_v == "party":
+                                adj += 0.5
+                            w_sum += max(1.0, min(10.0, base_m + adj)) * w
+                            w_tot += w
+                        raw_score = w_sum / max(w_tot, 1e-6)
+                        if anger_today > 0:
+                            raw_score -= min(1.8, anger_today * 0.7)
+                        elif days_since_anger is not None and days_since_anger >= 3:
+                            raw_score += min(1.0, (days_since_anger - 2) * 0.25)
+                        score = round(max(1.0, min(10.0, raw_score)), 1)
+                        if score >= 8.0:
+                            mlbl, mbadge = "😎 Chilling / Great Mood", "badge-green"
+                        elif score >= 6.2:
+                            mlbl, mbadge = "🙂 Good Vibe", "badge-green"
+                        elif score >= 4.5:
+                            mlbl, mbadge = "😐 Neutral / Mid", "badge-blue"
+                        elif score >= 2.8:
+                            mlbl, mbadge = "😤 Tense / On Edge", "badge-amber"
+                        else:
+                            mlbl, mbadge = "🤬 Heated / Crashout Zone", "badge-red"
+                        conf = "High" if len(recent) >= 7 else ("Medium" if len(recent) >= 3 else "Low")
+                        basis = f"Based on last {len(recent)} log(s), {anger_week} anger event(s) in 7d"
+                        if days_since_anger is not None:
+                            basis += f", {days_since_anger}d since last anger"
+                        est_mood = {"score": score, "label": mlbl, "badge": mbadge, "confidence": f"{conf} ({len(recent)} logs)", "basis": basis}
+                    top_reasons = [{"reason": k, "count": v} for k, v in sorted(reason_counts.items(), key=lambda kv: -kv[1])[:8]]
+                    top_triggers = [{"trigger": k, "count": v} for k, v in sorted(trig_counts.items(), key=lambda kv: -kv[1])[:6]]
                     self._send_json({
                         "logs": rows,
                         "status": cur_s.get("hunter_current_status", 'Definitely "5 minutes away"'),
@@ -1457,9 +1531,20 @@ class PulseHandler(BaseHTTPRequestHandler):
                             "show_up_rate": round((showed / total) * 100, 1) if total else 0.0,
                             "avg_delay_mins": round(sum(delays) / len(delays), 1) if delays else 0.0,
                             "avg_chaos": round(sum(chaos_vals) / len(chaos_vals), 1) if chaos_vals else 0.0,
+                            "avg_mood": round(sum(mood_vals) / len(mood_vals), 1) if mood_vals else 0.0,
+                            "avg_energy": round(sum(energy_vals) / len(energy_vals), 1) if energy_vals else 0.0,
                             "max_chaos": max(chaos_vals) if chaos_vals else 0,
                             "total_five_min_lies": sum(1 for r in rows if int(r.get("promised_mins") or 0) <= 10 and int(r.get("actual_delay_mins") or 0) > 15),
                             "crashouts": cat_counts.get("crashout", 0),
+                            "anger_count": len(anger_rows),
+                            "anger_today": anger_today,
+                            "anger_week": anger_week,
+                            "unresolved_anger": unresolved_anger,
+                            "days_since_anger": days_since_anger,
+                            "top_anger_reason": top_reasons[0]["reason"] if top_reasons else "None yet",
+                            "anger_reasons": top_reasons,
+                            "top_triggers": top_triggers,
+                            "estimated_mood": est_mood,
                             "spark_count": cat_counts.get("spark", 0),
                             "electrician_count": cat_counts.get("electrician", 0),
                             "smoke_count": cat_counts.get("smoke", 0),
@@ -3081,17 +3166,23 @@ class PulseHandler(BaseHTTPRequestHandler):
                     d = (body.get("date") or dt.date.today().isoformat()).strip()
                     t = (body.get("time") or dt.datetime.now().strftime("%H:%M")).strip()
                     act = (body.get("activity") or "").strip()
+                    cat_v = (body.get("category") or "late").strip().lower()
+                    is_ang = 1 if (body.get("is_anger") in (True, 1, "1", "true", "on") or cat_v == "crashout") else 0
+                    ang_rsn = (body.get("anger_reason") or "").strip()
+                    if not act:
+                        act = f"Anger incident: {ang_rsn}" if (is_ang and ang_rsn) else ""
                     if not act:
                         self._send_error("Activity / sighting description is required.")
                         return
                     cur = conn.execute(
                         """INSERT INTO hunter_logs (
                             date, time, activity, category, location, excuse, promised_mins,
-                            actual_delay_mins, actually_showed, lore_rating, chaos_level, notes
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                            actual_delay_mins, actually_showed, lore_rating, chaos_level,
+                            is_anger, anger_reason, anger_intensity, mood_rating, energy_level,
+                            trigger_source, with_who, resolved, notes
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                         (
-                            d, t, act,
-                            (body.get("category") or "late").strip().lower(),
+                            d, t, act, cat_v,
                             (body.get("location") or "").strip(),
                             (body.get("excuse") or "").strip(),
                             max(0, _to_int(body.get("promised_mins"), 5) or 0),
@@ -3099,6 +3190,14 @@ class PulseHandler(BaseHTTPRequestHandler):
                             1 if body.get("actually_showed") else 0,
                             max(1, min(10, _to_int(body.get("lore_rating"), 5) or 5)),
                             max(1, min(10, _to_int(body.get("chaos_level"), 5) or 5)),
+                            is_ang,
+                            ang_rsn,
+                            max(0, min(10, _to_int(body.get("anger_intensity"), 7 if is_ang else 0) or 0)),
+                            max(1, min(10, _to_int(body.get("mood_rating"), 3 if is_ang else 5) or 5)),
+                            max(1, min(10, _to_int(body.get("energy_level"), 5) or 5)),
+                            (body.get("trigger_source") or "").strip(),
+                            (body.get("with_who") or "").strip(),
+                            1 if body.get("resolved") in (True, 1, "1", "true", "on") else 0,
                             (body.get("notes") or "").strip(),
                         ),
                     )
@@ -6721,22 +6820,42 @@ class PulseHandler(BaseHTTPRequestHandler):
                 m_hun = re.fullmatch(r"/api/hunter/(\d+)", path)
                 if m_hun:
                     hid = int(m_hun.group(1))
+                    ex_row = conn.execute("SELECT * FROM hunter_logs WHERE id=?", (hid,)).fetchone()
+                    if not ex_row:
+                        self._send_error("Hunter log not found.", 404)
+                        return
+                    ex_d = dict(ex_row)
+                    g = lambda k, d="": body[k] if k in body else ex_d.get(k, d)
+                    cat_v = str(g("category", "late") or "late").strip().lower()
+                    is_ang = 1 if (g("is_anger", 0) in (True, 1, "1", "true", "on") or cat_v == "crashout") else 0
                     conn.execute(
                         """UPDATE hunter_logs SET
-                            date=?, time=?, activity=?, location=?, excuse=?, promised_mins=?,
-                            actual_delay_mins=?, actually_showed=?, lore_rating=?, notes=?
+                            date=?, time=?, activity=?, category=?, location=?, excuse=?, promised_mins=?,
+                            actual_delay_mins=?, actually_showed=?, lore_rating=?, chaos_level=?,
+                            is_anger=?, anger_reason=?, anger_intensity=?, mood_rating=?, energy_level=?,
+                            trigger_source=?, with_who=?, resolved=?, notes=?
                            WHERE id=?""",
                         (
-                            (body.get("date") or dt.date.today().isoformat()).strip(),
-                            (body.get("time") or "").strip(),
-                            (body.get("activity") or "").strip(),
-                            (body.get("location") or "").strip(),
-                            (body.get("excuse") or "").strip(),
-                            max(0, _to_int(body.get("promised_mins"), 5) or 0),
-                            max(0, _to_int(body.get("actual_delay_mins"), 0) or 0),
-                            1 if body.get("actually_showed") else 0,
-                            max(1, min(10, _to_int(body.get("lore_rating"), 5) or 5)),
-                            (body.get("notes") or "").strip(),
+                            str(g("date") or dt.date.today().isoformat()).strip(),
+                            str(g("time") or "").strip(),
+                            str(g("activity") or "").strip(),
+                            cat_v,
+                            str(g("location") or "").strip(),
+                            str(g("excuse") or "").strip(),
+                            max(0, _to_int(g("promised_mins"), 5) or 0),
+                            max(0, _to_int(g("actual_delay_mins"), 0) or 0),
+                            1 if g("actually_showed") in (True, 1, "1", "true", "on") else 0,
+                            max(1, min(10, _to_int(g("lore_rating"), 5) or 5)),
+                            max(1, min(10, _to_int(g("chaos_level"), 5) or 5)),
+                            is_ang,
+                            str(g("anger_reason") or "").strip(),
+                            max(0, min(10, _to_int(g("anger_intensity"), 0) or 0)),
+                            max(1, min(10, _to_int(g("mood_rating"), 5) or 5)),
+                            max(1, min(10, _to_int(g("energy_level"), 5) or 5)),
+                            str(g("trigger_source") or "").strip(),
+                            str(g("with_who") or "").strip(),
+                            1 if g("resolved") in (True, 1, "1", "true", "on") else 0,
+                            str(g("notes") or "").strip(),
                             hid,
                         ),
                     )
