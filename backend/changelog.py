@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.15",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.15 — Full iPadOS PWA Layout & Orientation Support",
+        "highlights": [
+            "Unlocked landscape rotation in `manifest.webmanifest` (`orientation: 'any'`) and added `mobile-web-app-capable` meta tag.",
+            "Added accurate iPadOS 13+ detection (`isIPadOS()` handling `MacIntel` + `maxTouchPoints > 1`) with live `data-device`, `data-orientation`, and `data-standalone` attributes synced on resize/rotation.",
+            "Added `--safe-left` / `--safe-right` safe-area insets and responsive `@media (min-width: 768px)` & `(min-width: 1080px)` tablet layouts: wider shells (`880px` portrait / `1120px` landscape), centered native-style iPadOS modals, spacious centered full-screen Notes editor, safe sidebar/dock/FAB offsets, 2-col/3-col Bento grids, and Split View / Slide Over protection.",
+        ],
+    },
+    {
         "version": "7.10.14",
         "date": "2026-12-25",
         "channel": "release",
