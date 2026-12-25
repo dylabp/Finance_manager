@@ -128,7 +128,16 @@ from .importer import (
 )
 from .auto_backup import delete_backup_file, list_backups, read_backup_payload, resolve_backup_file, run_auto_backup
 from .autostart import get_autostart_status, set_autostart, set_autostart_mode
-from .kde_widget import compute_widget_summary, get_kde_widget_status, install_kde_widget, uninstall_kde_widget
+from .kde_widget import (
+    build_rainmeter_zip_bytes,
+    compute_widget_summary,
+    get_kde_widget_status,
+    get_rainmeter_status,
+    install_kde_widget,
+    install_rainmeter_widget,
+    uninstall_kde_widget,
+    uninstall_rainmeter_widget,
+)
 from .deps import get_dependency_status, install_dependency
 from .git_updater import (
     checkout_commit,
@@ -962,6 +971,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                         "capabilities": get_notification_capabilities(),
                         "autostart": get_autostart_status(),
                         "kde_widget": get_kde_widget_status(),
+                        "rainmeter": get_rainmeter_status(),
                         "recent": get_recent_notifications(),
                     })
                     return
@@ -970,8 +980,29 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_widget_summary(conn))
                     return
 
+                if path == "/api/system/widgets":
+                    self._send_json({
+                        "kde_widget": get_kde_widget_status(),
+                        "rainmeter": get_rainmeter_status(),
+                    })
+                    return
+
                 if path == "/api/system/kde-widget":
                     self._send_json(get_kde_widget_status())
+                    return
+
+                if path == "/api/system/rainmeter-widget":
+                    self._send_json(get_rainmeter_status())
+                    return
+
+                if path == "/api/system/rainmeter-widget/download":
+                    data = build_rainmeter_zip_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/zip")
+                    self.send_header("Content-Disposition", 'attachment; filename="LifeLedger-Rainmeter-Skins.zip"')
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
                     return
 
                 if path == "/api/updates/git-status":
@@ -2494,10 +2525,23 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/system/kde-widget":
                     try:
                         act = str(body.get("action") or "install").strip().lower()
+                        wid = str(body.get("widget_id") or "all").strip()
                         if act == "uninstall" or act == "remove":
-                            res = uninstall_kde_widget()
+                            res = uninstall_kde_widget(wid)
                         else:
-                            res = install_kde_widget()
+                            res = install_kde_widget(wid)
+                        self._send_json(res, 200 if res.get("ok") else 400)
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/system/rainmeter-widget":
+                    try:
+                        act = str(body.get("action") or "install").strip().lower()
+                        if act == "uninstall" or act == "remove":
+                            res = uninstall_rainmeter_widget()
+                        else:
+                            res = install_rainmeter_widget()
                         self._send_json(res, 200 if res.get("ok") else 400)
                     except Exception as exc:
                         self._send_error(str(exc), 400)

@@ -1,0 +1,19 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "LifeLedger"
+      }
+    ],
+    "Category": "System Information",
+    "Description": "Compact KDE Plasma 6 widget for Today's Shifts, Daily Check-In status & interactive Reminders checklist (mark done right from your panel).",
+    "Icon": "lifeledger",
+    "Id": "com.lifeledger.tasks",
+    "License": "MIT",
+    "Name": "LifeLedger Reminders & Shifts",
+    "Version": "1.0.0",
+    "Website": "https://github.com/dylabp/Finance_manager"
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -10357,37 +10357,78 @@
         }
       };
     });
-    const installKdeWidget = async (btn) => {
-      if (btn) btn.disabled = true;
-      try {
-        const res = await api("/api/system/kde-widget", { method: "POST", body: JSON.stringify({ action: "install" }) });
-        state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
-        rerenderSettingsCached();
-        toast(res.message || "KDE Plasma 6 widget installed!");
-      } catch (err) {
-        toast(err.message || "Widget install failed.", true);
-      } finally {
-        if (btn) btn.disabled = false;
-      }
-    };
-    const kdeInstBtn = document.getElementById("btn-kde-widget-install");
-    if (kdeInstBtn) kdeInstBtn.onclick = () => installKdeWidget(kdeInstBtn);
-    const devKdeBtn = document.getElementById("btn-dev-kde-widget");
-    if (devKdeBtn) devKdeBtn.onclick = () => installKdeWidget(devKdeBtn);
-    const kdeUninstBtn = document.getElementById("btn-kde-widget-uninstall");
-    if (kdeUninstBtn) {
-      kdeUninstBtn.onclick = async () => {
-        if (!confirm("Uninstall the LifeLedger KDE Plasma 6 widget?")) return;
-        kdeUninstBtn.disabled = true;
+    const copyWidgetUrlBtn = document.getElementById("btn-widget-copy-url");
+    if (copyWidgetUrlBtn) {
+      copyWidgetUrlBtn.onclick = async () => {
+        const txt = document.getElementById("widget-api-url-txt")?.textContent || `${window.location.origin}/api/widget/summary`;
+        try { await navigator.clipboard.writeText(txt); toast("Copied widget API URL!"); }
+        catch { toast(txt); }
+      };
+    }
+    document.querySelectorAll("[data-kde-install]").forEach((btn) => {
+      btn.onclick = async () => {
+        const wid = btn.dataset.kdeInstall || "all";
+        btn.disabled = true;
         try {
-          const res = await api("/api/system/kde-widget", { method: "POST", body: JSON.stringify({ action: "uninstall" }) });
+          const res = await api("/api/system/kde-widget", { method: "POST", body: JSON.stringify({ action: "install", widget_id: wid }) });
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          rerenderSettingsCached();
+          toast(res.message || "KDE Plasma 6 widget installed!");
+        } catch (err) {
+          toast(err.message || "Widget install failed.", true);
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    });
+    document.querySelectorAll("[data-kde-uninstall]").forEach((btn) => {
+      btn.onclick = async () => {
+        const wid = btn.dataset.kdeUninstall || "all";
+        const label = wid === "all" ? "all 4 LifeLedger KDE Plasma 6 widgets" : wid;
+        if (!confirm(`Uninstall ${label}?`)) return;
+        btn.disabled = true;
+        try {
+          const res = await api("/api/system/kde-widget", { method: "POST", body: JSON.stringify({ action: "uninstall", widget_id: wid }) });
           state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
           rerenderSettingsCached();
           toast(res.message || "KDE Plasma widget uninstalled.");
         } catch (err) {
           toast(err.message || "Uninstall failed.", true);
         } finally {
-          kdeUninstBtn.disabled = false;
+          btn.disabled = false;
+        }
+      };
+    });
+    const rmInstBtn = document.getElementById("btn-rm-install");
+    if (rmInstBtn) {
+      rmInstBtn.onclick = async () => {
+        rmInstBtn.disabled = true;
+        try {
+          const res = await api("/api/system/rainmeter-widget", { method: "POST", body: JSON.stringify({ action: "install" }) });
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          rerenderSettingsCached();
+          toast(res.message || "Rainmeter skins installed!");
+        } catch (err) {
+          toast(err.message || "Rainmeter install failed.", true);
+        } finally {
+          rmInstBtn.disabled = false;
+        }
+      };
+    }
+    const rmUninstBtn = document.getElementById("btn-rm-uninstall");
+    if (rmUninstBtn) {
+      rmUninstBtn.onclick = async () => {
+        if (!confirm("Remove LifeLedger Rainmeter skins from your Rainmeter Skins folder?")) return;
+        rmUninstBtn.disabled = true;
+        try {
+          const res = await api("/api/system/rainmeter-widget", { method: "POST", body: JSON.stringify({ action: "uninstall" }) });
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          rerenderSettingsCached();
+          toast(res.message || "Rainmeter skins removed.");
+        } catch (err) {
+          toast(err.message || "Uninstall failed.", true);
+        } finally {
+          rmUninstBtn.disabled = false;
         }
       };
     }
@@ -18348,7 +18389,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.0";
+      s.src = "/ai_assistant.js?v=7.10.1";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

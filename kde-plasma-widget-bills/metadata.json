@@ -1,0 +1,19 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "LifeLedger"
+      }
+    ],
+    "Category": "System Information",
+    "Description": "Compact KDE Plasma 6 widget for upcoming 7-day bills, auto-pay badges, overdue alerts & medications due today.",
+    "Icon": "lifeledger",
+    "Id": "com.lifeledger.bills",
+    "License": "MIT",
+    "Name": "LifeLedger Bills & Meds",
+    "Version": "1.0.0",
+    "Website": "https://github.com/dylabp/Finance_manager"
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

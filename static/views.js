@@ -2120,6 +2120,7 @@ window.PulseViews = (function () {
           ["income", "💼", "Taxes & Work"],
           ["gig_work", "🚗", "Gig Work & Mileage"],
           ["notifications", "🔔", "Notifications"],
+          ["widgets", "🧩", "Widgets"],
           ["mail", "✉", "Mail"],
           ["integrations", "🔗", "Integrations"],
           ["imports", "⇪", "Imports"],
@@ -2200,6 +2201,7 @@ window.PulseViews = (function () {
       income: ["taxes", "w-2", "1099", "spark", "odometer", "irs", "mileage", "standard deduction", "tax bracket", "tax season", "shift", "hourly rate", "overtime", "time off", "paycheck", "withholding"],
       gig_work: ["gig", "spark", "walmart spark", "doordash", "instacart", "uber", "uber eats", "lyft", "grubhub", "amazon flex", "shipt", "stride", "mileage", "tips", "delivery", "rideshare", "preset", "every sunday", "daily", "custom days", "reminder", "custom platform"],
       notifications: ["focus level", "interactivity", "silent", "calm", "balanced", "active", "high focus", "frequency", "cooldown", "quiet hours", "do not disturb", "dnd", "interval", "push", "toast", "notify-send", "kdialog", "autostart", "background service", "launch on startup", "bills alert", "assignments alert", "reminders alert", "daily check-in", "medication", "vehicle maintenance", "spark odo", "gig", "doordash", "routines", "workouts", "shopping", "test notification"],
+      widgets: ["widget", "widgets", "kde", "plasma", "plasmoid", "bottom bar", "strip", "taskbar", "second monitor", "rainmeter", "windows widget", "skin", "dashboard widget", "bills widget", "meds widget", "reminders widget", "shifts widget", "panel"],
       mail: ["email", "imap", "smtp", "gmail", "icloud", "yahoo", "outlook", "microsoft 365", "proton", "bridge", "fastmail", "zoho", "app password", "remote images", "auto load images", "html", "plain text", "threads", "sort", "group", "layout", "reader theme", "zoom", "shortcuts", "local cache", "offline mail", "store emails", "export mbox", "multiple accounts", "badge", "signature"],
       integrations: ["garmin", "udisc", "stride", "spark", "gpx", "fit", "health", "disc golf", "running", "courses", "rotating holes", "api", "external"],
       imports: ["csv", "ofx", "qfx", "json", "401k import", "bank statement", "chase", "apple card", "amex", "fidelity", "vanguard", "schwab", "udisc csv", "stride csv", "garmin csv", "duplicate", "column mapping"],
@@ -3127,24 +3129,9 @@ window.PulseViews = (function () {
               • <strong>Full App Window:</strong> Runs <code>app.py</code> on login to open the full LifeLedger window automatically (Linux KDE/GNOME <code>~/.config/autostart</code> &amp; Windows Startup folder).<br/>
               • Opening the desktop shortcut attaches cleanly to an already-running background server, and closing the window keeps the background service alive.
             </div>
-            <div style="border-top:1px solid var(--border-subtle);margin-top:14px;padding-top:14px">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-                <div>
-                  <div style="font-weight:700;font-size:13.5px">🧩 KDE Plasma 6 Widget (Plasmoid)</div>
-                  <div class="muted" style="font-size:11.5px">Live panel &amp; desktop widget showing net worth, liquid cash, upcoming bills, meds due, shifts &amp; interactive reminders</div>
-                </div>
-                <span class="badge ${kde.installed ? (kde.update_available ? "badge-amber" : "badge-green") : (kde.is_linux === false ? "badge-neutral" : "badge-neutral")}">${kde.installed ? (kde.update_available ? "Update Available" : `Installed v${esc(kde.installed_version || kde.bundled_version || "1.0.0")}`) : (kde.is_linux === false ? "Linux Only" : "Not Installed")}</span>
-              </div>
-              <div class="muted" style="font-size:11px;margin-bottom:10px">
-                ${kde.plasma_version ? `Detected: <code>${esc(kde.plasma_version)}</code> • ` : ""}API: <code>${esc(kde.api_url || "/api/widget/summary")}</code> • Script: <code>install-kde-widget.sh</code>
-              </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
-                ${kde.supported ? `<button type="button" class="btn btn-primary btn-sm" id="btn-kde-widget-install">${kde.installed ? (kde.update_available ? "↻ Update KDE Widget" : "↻ Reinstall KDE Widget") : "⬇ Install KDE Plasma Widget"}</button>` : `<button type="button" class="btn btn-ghost btn-sm" disabled>${kde.is_linux === false ? "Available on Linux KDE Plasma 6" : "kpackagetool6 Not Found"}</button>`}
-                ${kde.installed ? `<button type="button" class="btn btn-danger btn-sm" id="btn-kde-widget-uninstall">Uninstall Widget</button>` : ""}
-              </div>
-              <div class="muted mt-8" style="font-size:11px;line-height:1.45">
-                After installing: <strong>Right-click your desktop or panel → Add Widgets → search “LifeLedger”</strong>. Includes a privacy balance mask toggle (<code>••••</code>), panel display modes, and one-click reminder completion.
-              </div>
+            <div style="border-top:1px solid var(--border-subtle);margin-top:14px;padding-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="muted" style="font-size:11.5px">🧩 Looking for <strong>KDE Plasma 6</strong> or <strong>Rainmeter</strong> desktop widgets? They now live in their own tab.</span>
+              <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="widgets">Open Widgets →</button>
             </div>`;
             })()}
           </div>
@@ -6004,6 +5991,99 @@ window.PulseViews = (function () {
         </div>
             `;
           })()
+          : tab === "widgets"
+          ? (() => {
+            const ns = state.lastData.notifStatus || {};
+            const kde = ns.kde_widget || {};
+            const kdeList = kde.widgets || [];
+            const rm = ns.rainmeter || {};
+            const rmSkins = rm.skins || [];
+            const apiFull = `${window.location.origin}/api/widget/summary`;
+            return `
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">🧩 Desktop &amp; Taskbar Widgets</div>
+              <div class="card-subtitle">Live panels, secondary-monitor bottom strips &amp; desktop cards powered by your local LifeLedger backend</div>
+            </div>
+            <span class="badge badge-green">Local API Ready</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">
+            <div class="muted" style="font-size:11.5px">Live Widget Endpoint: <code id="widget-api-url-txt">${esc(apiFull)}</code></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-widget-copy-url">📋 Copy API URL</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="notifications">Startup Mode / Autostart →</button>
+            </div>
+          </div>
+          <div class="muted mt-8" style="font-size:11.5px">Tip: Enable <strong>Background Only</strong> or <strong>Full App Window</strong> autostart in <strong>Settings → Notifications</strong> so widgets stay live right after login.</div>
+        </div>
+
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">🐧 KDE Plasma 6 Widget Suite (Linux)</div>
+              <div class="card-subtitle">${kde.plasma_version ? `Detected <code>${esc(kde.plasma_version)}</code> • ` : ""}4 native Plasmoids matching Breeze, Catppuccin &amp; any Plasma theme • Script: <code>install-kde-widget.sh</code></div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              ${kde.supported ? `<button type="button" class="btn btn-primary btn-sm" data-kde-install="all">${kde.all_installed ? (kde.update_available ? "↻ Update All (4)" : "↻ Reinstall All (4)") : "⬇ Install All 4 Widgets"}</button>` : `<span class="badge badge-neutral">${kde.is_linux === false ? "Linux Only" : "kpackagetool6 Not Found"}</span>`}
+              ${kde.any_installed ? `<button type="button" class="btn btn-danger btn-sm" data-kde-uninstall="all">Uninstall All</button>` : ""}
+            </div>
+          </div>
+          <div class="grid g-2" style="gap:10px">
+            ${kdeList.map((w) => `
+              <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;display:flex;flex-direction:column;gap:6px">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                  <div>
+                    <div style="font-weight:700;font-size:13.5px">${esc(w.name)}</div>
+                    <div class="muted" style="font-size:10.5px"><code>${esc(w.id)}</code> • Best for: ${esc(w.best_for || "Panel / Desktop")}</div>
+                  </div>
+                  <span class="badge ${w.installed ? (w.update_available ? "badge-amber" : "badge-green") : "badge-neutral"}">${w.installed ? (w.update_available ? "Update" : `v${esc(w.installed_version || w.bundled_version || "1.0.0")}`) : "Not Installed"}</span>
+                </div>
+                <div class="muted" style="font-size:11.5px;line-height:1.4;flex:1">${esc(w.description || "")}</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
+                  ${kde.supported ? `<button type="button" class="btn ${w.installed ? "btn-ghost" : "btn-primary"} btn-sm" data-kde-install="${esc(w.id)}">${w.installed ? (w.update_available ? "↻ Update" : "↻ Reinstall") : "⬇ Install"}</button>` : ""}
+                  ${w.installed ? `<button type="button" class="btn btn-danger btn-sm" data-kde-uninstall="${esc(w.id)}">Remove</button>` : ""}
+                </div>
+              </div>
+            `).join("") || `<div class="muted" style="font-size:12px">Widget catalog loading…</div>`}
+          </div>
+          <div class="muted mt-12" style="font-size:11.5px;line-height:1.45">
+            After installing: <strong>Right-click your desktop or panel → Add Widgets → search “LifeLedger”</strong>.<br/>
+            For a <strong>thin full-width bottom taskbar on a second monitor</strong>, add <strong>LifeLedger Bottom Bar Strip</strong> to that panel (middle-click refreshes, eye icon masks balances <code>••••</code>).
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">🪟 Rainmeter Widget Suite (Windows)</div>
+              <div class="card-subtitle">Zero-dependency WebParser skins polling your local server • Script: <code>install-rainmeter-widget.bat</code></div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <a class="btn btn-ghost btn-sm" href="/api/system/rainmeter-widget/download" download="LifeLedger-Rainmeter-Skins.zip">⬇ Download Skins (.zip)</a>
+              ${rm.supported ? `<button type="button" class="btn btn-primary btn-sm" id="btn-rm-install">${rm.installed ? "↻ Reinstall Skins" : "⬇ Install to Rainmeter"}</button>` : `<span class="badge badge-neutral">Windows Direct Install</span>`}
+              ${rm.installed ? `<button type="button" class="btn btn-danger btn-sm" id="btn-rm-uninstall">Uninstall</button>` : ""}
+            </div>
+          </div>
+          <div class="grid g-2" style="gap:10px">
+            ${rmSkins.map((sk) => `
+              <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;display:flex;flex-direction:column;gap:5px">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                  <div style="font-weight:700;font-size:13.5px">${esc(sk.name)}</div>
+                  <span class="badge ${rm.installed ? "badge-green" : "badge-neutral"}">${rm.installed ? "Installed" : "Ready"}</span>
+                </div>
+                <div class="muted" style="font-size:10.5px"><code>${esc(sk.file || "")}</code></div>
+                <div class="muted" style="font-size:11.5px;line-height:1.4">${esc(sk.description || "")}</div>
+              </div>
+            `).join("")}
+          </div>
+          <div class="muted mt-12" style="font-size:11.5px;line-height:1.45">
+            • Installs into <code>${esc(rm.install_path || "Documents\\Rainmeter\\Skins\\LifeLedger")}</code>.<br/>
+            • Customize URL, refresh interval, bar height, or colors in <code>@Resources\\Variables.inc</code>, then open Rainmeter → <strong>Refresh all</strong>.
+          </div>
+        </div>
+        `;
+          })()
           : tab === "integrations"
           ? `
         <div class="grid g-2">
@@ -6889,7 +6969,7 @@ window.PulseViews = (function () {
                 <button type="button" class="btn ${(auto.mode || "off") === "off" ? "btn-primary" : "btn-ghost"} btn-sm" data-set-autostart-mode="off">Off</button>
                 <button type="button" class="btn ${auto.mode === "background" ? "btn-primary" : "btn-ghost"} btn-sm" data-set-autostart-mode="background">Background</button>
                 <button type="button" class="btn ${auto.mode === "app" ? "btn-primary" : "btn-ghost"} btn-sm" data-set-autostart-mode="app">Full Window</button>
-                ${ns.kde_widget && ns.kde_widget.supported ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-dev-kde-widget">🧩 ${ns.kde_widget.installed ? "Update" : "Install"} Widget</button>` : ""}
+                ${ns.kde_widget && ns.kde_widget.supported ? `<button type="button" class="btn btn-ghost btn-sm" data-settings-tab="widgets">🧩 Widgets →</button>` : ""}
                 <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="notifications">Open Notifications →</button>
               </div>
             </div>

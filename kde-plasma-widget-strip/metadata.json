@@ -1,0 +1,19 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "LifeLedger"
+      }
+    ],
+    "Category": "System Information",
+    "Description": "Ultra-compact horizontal bottom-bar strip for secondary monitor taskbars & panels. Shows live Net Worth, Cash, Debt, Cashflow, Bills, Meds, Tasks, Shifts & Check-In side-by-side.",
+    "Icon": "lifeledger",
+    "Id": "com.lifeledger.strip",
+    "License": "MIT",
+    "Name": "LifeLedger Bottom Bar Strip",
+    "Version": "1.0.0",
+    "Website": "https://github.com/dylabp/Finance_manager"
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}
