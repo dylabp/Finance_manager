@@ -5676,11 +5676,11 @@
         </select>
       </div>
       <div class="form-field full"><label>Flight Numbers (Speed | Glide | Turn | Fade)</label>
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
-          <input type="number" step="0.5" name="speed" value="${d.speed}" placeholder="Speed" />
-          <input type="number" step="0.5" name="glide" value="${d.glide}" placeholder="Glide" />
-          <input type="number" step="0.5" name="turn" value="${d.turn}" placeholder="Turn" />
-          <input type="number" step="0.5" name="fade" value="${d.fade}" placeholder="Fade" />
+        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
+          <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Speed</div><input type="number" step="0.5" name="speed" value="${d.speed}" placeholder="Speed" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
+          <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Glide</div><input type="number" step="0.5" name="glide" value="${d.glide}" placeholder="Glide" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
+          <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Turn</div><input type="number" step="0.5" name="turn" value="${d.turn}" placeholder="Turn" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
+          <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Fade</div><input type="number" step="0.5" name="fade" value="${d.fade}" placeholder="Fade" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
         </div>
       </div>
       <div class="form-field full">
@@ -18051,7 +18051,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.8.0";
+      s.src = "/ai_assistant.js?v=7.8.1";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
