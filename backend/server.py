@@ -694,6 +694,20 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_medications(conn, target_date_str=qs.get("date") or None))
                     return
 
+                if path == "/api/dev/plans":
+                    from .dev_plans import GITHUB_REPOS, QUICK_LINK_PRESETS, list_plans
+                    self._send_json({"plans": list_plans(conn), "repos": GITHUB_REPOS, "presets": QUICK_LINK_PRESETS})
+                    return
+
+                if path == "/api/dev/github-issues":
+                    from .dev_plans import fetch_github_issues
+                    st_m = get_settings(conn)
+                    tok = str(st_m.get("dev_github_token") or "").strip()
+                    rk = str(qs.get("repo") or "all").strip().lower()
+                    st_f = str(qs.get("state") or "open").strip().lower()
+                    self._send_json(fetch_github_issues(repo_key=rk, github_token=tok, state=st_f))
+                    return
+
                 if path == "/api/wrapped":
                     from .wrapped_engine import compute_year_wrapped
                     yr_raw = str(qs.get("year") or "").strip()
@@ -2722,6 +2736,41 @@ class PulseHandler(BaseHTTPRequestHandler):
                         },
                         201,
                     )
+                    return
+
+                if path == "/api/quick-link/set":
+                    from .dev_plans import is_safe_quick_link
+                    tbl_nm = str((body or {}).get("table") or "").strip().lower()
+                    if tbl_nm not in ("accounts", "subscriptions"):
+                        self._send_error("table must be 'accounts' or 'subscriptions'.", 400)
+                        return
+                    rid = int((body or {}).get("id") or 0)
+                    raw_url = str((body or {}).get("pay_url") or "").strip()
+                    ok_u, clean_or_err = is_safe_quick_link(raw_url)
+                    if not ok_u:
+                        self._send_error(clean_or_err, 400)
+                        return
+                    lbl = str((body or {}).get("pay_label") or "").strip()[:40]
+                    conn.execute(f"UPDATE {tbl_nm} SET pay_url = ?, pay_label = ? WHERE id = ?", (clean_or_err, lbl, rid))
+                    conn.commit()
+                    self._send_json({"ok": True, "table": tbl_nm, "id": rid, "pay_url": clean_or_err, "pay_label": lbl})
+                    return
+
+                if path == "/api/dev/plans":
+                    from .dev_plans import list_plans, upsert_plan
+                    try:
+                        saved = upsert_plan(conn, body or {})
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, "plan": saved, "plans": list_plans(conn)})
+                    return
+
+                m_pdel = re.fullmatch(r"/api/dev/plans/(\d+)/delete", path)
+                if m_pdel:
+                    from .dev_plans import delete_plan, list_plans
+                    delete_plan(conn, int(m_pdel.group(1)))
+                    self._send_json({"ok": True, "plans": list_plans(conn)})
                     return
 
                 if path == "/api/cycle/log":

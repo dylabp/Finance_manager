@@ -896,7 +896,7 @@ window.PulseViews = (function () {
   /* =====================================================
    * 4. ACCOUNTS & DEBTS
    * ===================================================== */
-  function renderAccounts(data) {
+  function renderAccounts(data, state) {
     const t = data.totals;
     const cash = data.accounts.filter((a) => a.group === "cash");
     const inv = data.accounts.filter((a) => a.group === "investments");
@@ -961,6 +961,7 @@ window.PulseViews = (function () {
           <div style="text-align:right">
             <div class="num ${a.is_liability && a.balance > 0 ? "neg" : ""}" style="font-size:18px;font-weight:700">${a.is_liability ? (a.balance > 0 ? "-" : "") : ""}${money(a.balance)}</div>
             <div style="margin-top:4px;display:flex;gap:8px;justify-content:flex-end;align-items:center">
+              ${(state && state.meta && state.meta.settings && state.meta.settings.exp_quick_links_enabled === "true") ? `${a.pay_url ? `<a class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px;text-decoration:none" href="${esc(a.pay_url)}" target="_blank" rel="noopener noreferrer">↗ ${esc(a.pay_label || "Open App")}</a>` : ""}<button type="button" class="link-btn" data-ql-tbl="accounts" data-ql-id="${a.id}" data-ql-name="${esc(a.name)}" data-ql-url="${esc(a.pay_url || "")}" data-ql-lbl="${esc(a.pay_label || "")}" title="Set Pay / Bank App link">🔗</button>` : ""}
               <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-transfer-from="${a.id}" title="Transfer funds between accounts">⇄ Transfer</button>
               ${a.is_liability && a.balance > 0 ? `<button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-make-payment="${a.id}">Pay</button>` : ""}
               <button class="link-btn" data-edit-acc="${a.id}">Edit</button>
@@ -6567,6 +6568,19 @@ window.PulseViews = (function () {
               </div>
             </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🔗 Quick-Pay / Open Bank &amp; Bill Links <span class="badge badge-amber" style="font-size:9.5px">Experimental • Phase 1</span></div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:8px">Adds <strong>↗ Open / Pay</strong> and <strong>🔗</strong> buttons to Accounts &amp; Bills so you can jump straight to a web payment portal (<code>https://...</code>) or mobile/desktop bank app (<code>chase://</code>, <code>venmo://</code>, <code>capitalone://</code>, etc.).</div>
+              <button type="button" class="btn ${settings.exp_quick_links_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-quick-links" data-next-val="${settings.exp_quick_links_enabled === "true" ? "false" : "true"}">${settings.exp_quick_links_enabled === "true" ? "🔗 Quick-Pay Links: ON" : "🔗 Quick-Pay Links: OFF"}</button>
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">📋 Developer Plans, Roadmap &amp; GitHub Issues Sync</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:8px">Track phased updates, future ideas, and sync live GitHub Issues from both <code>Finance_manager</code> (App) and <code>Life_Ledger_Server</code> (Server).</div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <button type="button" class="btn ${settings.dev_plans_tab_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-plans-tab" data-next-val="${settings.dev_plans_tab_enabled === "true" ? "false" : "true"}">${settings.dev_plans_tab_enabled === "true" ? "📋 Plans Tab: ON" : "📋 Plans Tab: OFF"}</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-goto-view="dev_plans">📋 Open Plans &amp; Issues →</button>
+              </div>
+            </div>
+            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
               <div style="font-weight:700;font-size:13px;margin-bottom:4px">✨ Year in Review ("LifeLedger Wrapped")</div>
               <div class="muted" style="font-size:11.5px;margin-bottom:8px">Appears automatically near end of year (<strong>Dec 1 – Jan 15</strong>) and can be dismissed anytime with <strong>✕ Hide for Year</strong>. Toggle below to preview or trigger it any day of the year.</div>
               <div style="display:flex;flex-wrap:wrap;gap:8px">
@@ -10111,6 +10125,7 @@ window.PulseViews = (function () {
                             <td>${stBadge}</td>
                             <td class="right" style="white-space:nowrap">
                               <button type="button" class="icon-pick-btn" data-pick-icon="subscriptions:${sb.id}" data-cur-icon="${esc(sb.icon || "")}" title="Change icon" style="margin-right:4px">${formatIcon(sb.icon, "↻")}</button>
+                              ${(state && state.meta && state.meta.settings && state.meta.settings.exp_quick_links_enabled === "true") ? `${sb.pay_url ? `<a class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:11px;margin-right:4px;text-decoration:none" href="${esc(sb.pay_url)}" target="_blank" rel="noopener noreferrer" title="${esc(sb.pay_label || "Open / Pay")}">↗</a>` : ""}<button type="button" class="link-btn" data-ql-tbl="subscriptions" data-ql-id="${sb.id}" data-ql-name="${esc(sb.name)}" data-ql-url="${esc(sb.pay_url || "")}" data-ql-lbl="${esc(sb.pay_label || "")}" title="Set Pay / Portal link" style="margin-right:4px">🔗</button>` : ""}
                               ${sb.status === "active" || sb.status === "trial" ? `<button class="btn btn-ghost btn-sm" data-charge-sub="${sb.id}" title="Charge & log transaction now" style="margin-right:4px">Pay</button>` : ""}
                               <button class="link-btn" data-toggle-sub="${sb.id}" style="margin-right:6px">${sb.status === "paused" ? "Resume" : "Pause"}</button>
                               <button class="link-btn" data-edit-sub="${sb.id}" style="margin-right:6px">Edit</button>

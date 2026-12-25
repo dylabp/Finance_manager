@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "6.24.0"
+APP_VERSION = "6.25.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -230,6 +230,9 @@ DEFAULT_SETTINGS = {
     "wrapped_dismissed_year": "",
     "dev_dg_gps_enabled": "false",
     "exp_auto_loan_payment_enabled": "false",
+    "exp_quick_links_enabled": "false",
+    "dev_plans_tab_enabled": "false",
+    "dev_github_token": "",
     "auto_update_main_enabled": "false",
     "dev_auto_update_beta_enabled": "false",
     "dev_auto_update_alpha_enabled": "false",
@@ -1706,6 +1709,30 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         acc_cols = {r["name"] for r in conn.execute("PRAGMA table_info(accounts)").fetchall()}
         if "balance_locked" not in acc_cols:
             conn.execute("ALTER TABLE accounts ADD COLUMN balance_locked INTEGER NOT NULL DEFAULT 0")
+        if "pay_url" not in acc_cols:
+            conn.execute("ALTER TABLE accounts ADD COLUMN pay_url TEXT DEFAULT ''")
+        if "pay_label" not in acc_cols:
+            conn.execute("ALTER TABLE accounts ADD COLUMN pay_label TEXT DEFAULT ''")
+        sub_cols = {r["name"] for r in conn.execute("PRAGMA table_info(subscriptions)").fetchall()}
+        if "pay_url" not in sub_cols:
+            conn.execute("ALTER TABLE subscriptions ADD COLUMN pay_url TEXT DEFAULT ''")
+        if "pay_label" not in sub_cols:
+            conn.execute("ALTER TABLE subscriptions ADD COLUMN pay_label TEXT DEFAULT ''")
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS dev_plans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                repo TEXT NOT NULL DEFAULT 'app',
+                phase TEXT DEFAULT 'Phase 1',
+                status TEXT NOT NULL DEFAULT 'planned',
+                priority TEXT NOT NULL DEFAULT 'medium',
+                description TEXT DEFAULT '',
+                github_issue_num INTEGER,
+                github_url TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
         conn.execute(
             """CREATE UNIQUE INDEX IF NOT EXISTS idx_tx_acct_ext
                ON transactions(account_id, external_id)
@@ -1968,6 +1995,7 @@ BACKUP_TABLES = [
     "medication_logs",
     "cycle_logs",
     "cycle_contraception",
+    "dev_plans",
     "anger_logs",
     "hunter_logs",
 ]

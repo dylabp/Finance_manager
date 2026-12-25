@@ -178,6 +178,7 @@
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     cycle_tracker: ["Cycle & Period Tracker", () => "Private local-first period, symptom, intimacy, IUD & contraception tracker linked to meds & reminders"],
     wrapped: ["Year in Review — Wrapped", () => "Your personal Spotify Wrapped / Apple Music Replay style summary of the year"],
+    dev_plans: ["Plans & GitHub Roadmap", () => "Multi-phase feature roadmap synced with Finance_manager & Life_Ledger_Server GitHub Issues"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
     changelog: ["Changelog", () => "Every LifeLedger release, beta & alpha from v1.0.0 to v3.8.0"],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
@@ -1104,6 +1105,9 @@
       wrNavBtn.classList.toggle("hidden", !showWr);
       if (wrNavLbl && window.LifeLedgerWrapped) wrNavLbl.textContent = `${window.LifeLedgerWrapped.getActiveYear()} Wrapped`;
     }
+    const dpNavBtn = document.getElementById("nav-dev-plans-btn");
+    const dpOn = stAll.dev_plans_tab_enabled === "true";
+    if (dpNavBtn) dpNavBtn.classList.toggle("hidden", !dpOn);
     // Hide/show section-gated nav buttons & footer calendar button
     document.querySelectorAll("[data-section-key]").forEach((el) => {
       el.classList.toggle("hidden", disabled.has(el.dataset.sectionKey));
@@ -1266,7 +1270,7 @@
         const data = await api("/api/accounts");
         state.accounts = data.accounts;
         state.lastData.accounts = data;
-        content.innerHTML = V.renderAccounts(data);
+        content.innerHTML = V.renderAccounts(data, state);
       } else if (state.view === "goals") {
         const [data, accRes] = await Promise.all([api("/api/goals"), api("/api/accounts")]);
         state.accounts = accRes.accounts;
@@ -1505,6 +1509,17 @@
           };
           window.ServerAdminPanel.bind({ state, syncRelay, toast, repaint: repaintSa });
         }
+      } else if (state.view === "dev_plans") {
+        const dpData = await api("/api/dev/plans");
+        state.lastData.devPlans = dpData;
+        const paintDp = async (refetch = false) => {
+          if (refetch) state.lastData.devPlans = await api("/api/dev/plans");
+          const c = document.getElementById("content");
+          if (!c || !window.DevPlansView) return;
+          c.innerHTML = window.DevPlansView.render(state.lastData.devPlans, state);
+          window.DevPlansView.bind({ state, api, toast, reload: (rf) => paintDp(rf) });
+        };
+        if (window.DevPlansView) paintDp(false);
       } else if (state.view === "wrapped") {
         if (!state.wrappedUi) state.wrappedUi = { idx: 0, grid: false, playing: false, year: window.LifeLedgerWrapped ? window.LifeLedgerWrapped.getActiveYear() : new Date().getFullYear() };
         const paintWr = async (reloadData = false) => {
@@ -10291,6 +10306,27 @@
     }
     const devCreditOpen = document.getElementById("btn-dev-credit-open");
     if (devCreditOpen) devCreditOpen.onclick = openCreditSyncHelperModal;
+    const expQlBtn = document.getElementById("btn-exp-quick-links");
+    if (expQlBtn) {
+      expQlBtn.onclick = async () => {
+        const nv = expQlBtn.dataset.nextVal || "false";
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ exp_quick_links_enabled: nv }) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        rerenderSettingsCached();
+        toast(nv === "true" ? "🔗 Experimental Quick-Pay / Bank App Links enabled!" : "Quick-Pay Links hidden (saved links preserved).");
+      };
+    }
+    const devPlansBtn = document.getElementById("btn-dev-plans-tab");
+    if (devPlansBtn) {
+      devPlansBtn.onclick = async () => {
+        const nv = devPlansBtn.dataset.nextVal || "false";
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ dev_plans_tab_enabled: nv }) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        updateChrome();
+        rerenderSettingsCached();
+        toast(nv === "true" ? "📋 Plans & Roadmap tab shown in sidebar!" : "Plans & Roadmap tab hidden.");
+      };
+    }
     const wrForceBtn = document.getElementById("btn-dev-wrapped-force");
     if (wrForceBtn) {
       wrForceBtn.onclick = async () => {
@@ -20594,6 +20630,112 @@
       };
     });
   }
+
+  // Experimental Quick-Pay / Bank App Deep Link editor (delegated for Accounts & Bills)
+  document.addEventListener("click", (ev) => {
+    const qlBtn = ev.target && ev.target.closest ? ev.target.closest("[data-ql-tbl]") : null;
+    if (!qlBtn) return;
+    ev.preventDefault();
+    const tbl = qlBtn.dataset.qlTbl;
+    const rid = Number(qlBtn.dataset.qlId || 0);
+    const name = qlBtn.dataset.qlName || "Item";
+    const curUrl = qlBtn.dataset.qlUrl || "";
+    const curLbl = qlBtn.dataset.qlLbl || "";
+    const presets = [
+      ["Chase", "https://www.chase.com", "chase://", "Open Chase"],
+      ["Capital One", "https://www.capitalone.com", "capitalone://", "Open Capital One"],
+      ["Amex", "https://www.americanexpress.com", "amex://", "Open Amex"],
+      ["Discover", "https://www.discover.com", "discover://", "Open Discover"],
+      ["BofA", "https://www.bankofamerica.com", "bofa://", "Open BofA"],
+      ["Wells Fargo", "https://www.wellsfargo.com", "wellsfargo://", "Open Wells Fargo"],
+      ["Ally", "https://www.ally.com", "https://www.ally.com", "Open Ally"],
+      ["SoFi", "https://www.sofi.com", "sofi://", "Open SoFi"],
+      ["PayPal", "https://www.paypal.com", "paypal://", "Pay w/ PayPal"],
+      ["Venmo", "https://venmo.com", "venmo://", "Pay w/ Venmo"],
+      ["Cash App", "https://cash.app", "cashapp://", "Pay w/ Cash App"],
+      ["Apple Card", "https://card.apple.com", "shoebox://", "Open Wallet / Card"],
+    ];
+    const presetChips = presets
+      .map(
+        ([nm, web, appUrl, lbl]) =>
+          `<button type="button" class="btn btn-ghost btn-sm" data-ql-preset-url="${V.esc(web)}" data-ql-preset-app="${V.esc(appUrl)}" data-ql-preset-lbl="${V.esc(lbl)}" title="Web: ${V.esc(web)} | App: ${V.esc(appUrl)}">${V.esc(nm)}</button>`
+      )
+      .join("");
+    const html = `<form id="ql-edit-form" class="form-grid">
+      <div class="form-field full muted" style="font-size:12px">
+        Set a bank portal URL (<code>https://...</code>) or mobile/desktop app deep link (e.g. <code>chase://</code>) for <strong>${V.esc(name)}</strong>.
+        Phase 1 experimental feature — click a preset below to fill quickly.
+      </div>
+      <div class="form-field full">
+        <label>Presets (sets Web URL; Shift+Click sets App scheme)</label>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">${presetChips}</div>
+      </div>
+      <div class="form-field full">
+        <label>URL or App Deep Link</label>
+        <input id="ql-url-inp" name="pay_url" value="${V.esc(curUrl)}" placeholder="https://www.chase.com or chase://" />
+      </div>
+      <div class="form-field full">
+        <label>Button Label (optional)</label>
+        <input id="ql-lbl-inp" name="pay_label" value="${V.esc(curLbl)}" maxlength="40" placeholder="e.g. Open Chase or Pay Bill" />
+      </div>
+      <div class="modal-actions full" style="justify-content:space-between">
+        <div>
+          ${curUrl ? `<button type="button" class="btn btn-ghost" id="btn-ql-remove" style="color:var(--red)">Remove Link</button>` : ""}
+        </div>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Link</button>
+        </div>
+      </div>
+    </form>`;
+    openModal(`Quick-Pay / Open Link — ${name}`, html);
+    const urlInp = document.getElementById("ql-url-inp");
+    const lblInp = document.getElementById("ql-lbl-inp");
+    document.querySelectorAll("[data-ql-preset-url]").forEach((pBtn) => {
+      pBtn.onclick = (pe) => {
+        if (urlInp) urlInp.value = pe.shiftKey ? pBtn.dataset.qlPresetApp : pBtn.dataset.qlPresetUrl;
+        if (lblInp) lblInp.value = pBtn.dataset.qlPresetLbl || "";
+      };
+    });
+    const rmBtn = document.getElementById("btn-ql-remove");
+    if (rmBtn) {
+      rmBtn.onclick = async () => {
+        try {
+          await api("/api/quick-link/set", {
+            method: "POST",
+            body: JSON.stringify({ table: tbl, id: rid, pay_url: "", pay_label: "" }),
+          });
+          toast("Quick link removed.");
+          closeModal();
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+    const form = document.getElementById("ql-edit-form");
+    if (form) {
+      form.onsubmit = async (fe) => {
+        fe.preventDefault();
+        try {
+          await api("/api/quick-link/set", {
+            method: "POST",
+            body: JSON.stringify({
+              table: tbl,
+              id: rid,
+              pay_url: (urlInp ? urlInp.value : "").trim(),
+              pay_label: (lblInp ? lblInp.value : "").trim(),
+            }),
+          });
+          toast("Quick link saved!");
+          closeModal();
+          renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+  });
 
   // Boot — restore Online Account key handle FIRST so Mode A linked Lockdown Ledger auto-unlocks cleanly
   (async function init() {
