@@ -3104,24 +3104,49 @@ window.PulseViews = (function () {
           </div>
 
           <div class="card">
+            ${(() => {
+              const autoMode = auto.mode || (auto.enabled ? "background" : "off");
+              const kde = ns.kde_widget || {};
+              return `
             <div class="card-header">
               <div>
-                <div class="card-title">Background Service &amp; Autostart</div>
-                <div class="card-subtitle">Start silently on login (KDE Plasma / CachyOS &amp; Windows) so notifications &amp; auto-backups run even with the window closed</div>
+                <div class="card-title">Startup Mode &amp; Background Service</div>
+                <div class="card-subtitle">Choose whether LifeLedger stays off on login, runs silently for notifications &amp; sync, or launches the full desktop window</div>
               </div>
-              <span class="badge ${auto.enabled ? "badge-green" : "badge-neutral"}">${auto.enabled ? "Enabled" : "Disabled"}</span>
+              <span class="badge ${autoMode === "app" ? "badge-blue" : autoMode === "background" ? "badge-green" : "badge-neutral"}">${autoMode === "app" ? "Full App Window" : autoMode === "background" ? "Background Only" : "Disabled"}</span>
             </div>
             <div class="list-row"><span class="secondary">Platform</span><strong>${esc(auto.platform || "")}</strong></div>
-            <div class="list-row"><span class="secondary">Autostart Entry</span><code style="font-size:10.5px;word-break:break-all">${esc(auto.path || "—")}</code></div>
+            <div class="list-row"><span class="secondary">Active Entry</span><code style="font-size:10.5px;word-break:break-all">${esc(autoMode === "off" ? "None (disabled)" : (auto.path || "—"))}</code></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-              <button type="button" class="btn ${auto.enabled ? "btn-danger" : "btn-primary"} btn-sm" id="btn-toggle-autostart" data-next-autostart="${auto.enabled ? "false" : "true"}">
-                ${auto.enabled ? "Disable Background Autostart" : "Enable Background Autostart"}
-              </button>
+              <button type="button" class="btn ${autoMode === "off" ? "btn-primary" : "btn-ghost"} btn-sm" data-set-autostart-mode="off">Off</button>
+              <button type="button" class="btn ${autoMode === "background" ? "btn-primary" : "btn-ghost"} btn-sm" data-set-autostart-mode="background">🔔 Background Only</button>
+              <button type="button" class="btn ${autoMode === "app" ? "btn-primary" : "btn-ghost"} btn-sm" data-set-autostart-mode="app">🪟 Full App Window</button>
             </div>
             <div class="muted mt-12" style="font-size:11.5px;line-height:1.5">
-              • Runs <code>python3 app.py --no-browser</code> silently on login (on Windows uses <code>pythonw</code> with zero popup console).<br/>
-              • Opening the normal Desktop shortcut simply attaches straight to the already-running background server.
+              • <strong>Background Only:</strong> Runs <code>app.py --no-browser</code> silently (zero window) so notifications, auto-backups, bank sync &amp; KDE Plasma widget stay live. On Windows uses <code>pythonw</code> with zero popup console.<br/>
+              • <strong>Full App Window:</strong> Runs <code>app.py</code> on login to open the full LifeLedger window automatically (Linux KDE/GNOME <code>~/.config/autostart</code> &amp; Windows Startup folder).<br/>
+              • Opening the desktop shortcut attaches cleanly to an already-running background server, and closing the window keeps the background service alive.
             </div>
+            <div style="border-top:1px solid var(--border-subtle);margin-top:14px;padding-top:14px">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+                <div>
+                  <div style="font-weight:700;font-size:13.5px">🧩 KDE Plasma 6 Widget (Plasmoid)</div>
+                  <div class="muted" style="font-size:11.5px">Live panel &amp; desktop widget showing net worth, liquid cash, upcoming bills, meds due, shifts &amp; interactive reminders</div>
+                </div>
+                <span class="badge ${kde.installed ? (kde.update_available ? "badge-amber" : "badge-green") : (kde.is_linux === false ? "badge-neutral" : "badge-neutral")}">${kde.installed ? (kde.update_available ? "Update Available" : `Installed v${esc(kde.installed_version || kde.bundled_version || "1.0.0")}`) : (kde.is_linux === false ? "Linux Only" : "Not Installed")}</span>
+              </div>
+              <div class="muted" style="font-size:11px;margin-bottom:10px">
+                ${kde.plasma_version ? `Detected: <code>${esc(kde.plasma_version)}</code> • ` : ""}API: <code>${esc(kde.api_url || "/api/widget/summary")}</code> • Script: <code>install-kde-widget.sh</code>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                ${kde.supported ? `<button type="button" class="btn btn-primary btn-sm" id="btn-kde-widget-install">${kde.installed ? (kde.update_available ? "↻ Update KDE Widget" : "↻ Reinstall KDE Widget") : "⬇ Install KDE Plasma Widget"}</button>` : `<button type="button" class="btn btn-ghost btn-sm" disabled>${kde.is_linux === false ? "Available on Linux KDE Plasma 6" : "kpackagetool6 Not Found"}</button>`}
+                ${kde.installed ? `<button type="button" class="btn btn-danger btn-sm" id="btn-kde-widget-uninstall">Uninstall Widget</button>` : ""}
+              </div>
+              <div class="muted mt-8" style="font-size:11px;line-height:1.45">
+                After installing: <strong>Right-click your desktop or panel → Add Widgets → search “LifeLedger”</strong>. Includes a privacy balance mask toggle (<code>••••</code>), panel display modes, and one-click reminder completion.
+              </div>
+            </div>`;
+            })()}
           </div>
         </div>
 
@@ -6858,10 +6883,13 @@ window.PulseViews = (function () {
               </div>
             </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px">
-              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🚀 Background Autostart Test</div>
-              <div class="muted" style="font-size:11.5px;margin-bottom:10px">Platform: <code>${esc(auto.platform || diag.platform || "")}</code> • State: <strong>${auto.enabled ? "Enabled" : "Disabled"}</strong></div>
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🚀 Startup &amp; KDE Plasma Widget</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">Platform: <code>${esc(auto.platform || diag.platform || "")}</code> • Mode: <strong>${esc(auto.mode || (auto.enabled ? "background" : "off"))}</strong>${ns.kde_widget && ns.kde_widget.installed ? " • 🧩 Widget installed" : ""}</div>
               <div style="display:flex;flex-wrap:wrap;gap:6px">
-                <button type="button" class="btn ${auto.enabled ? "btn-danger" : "btn-primary"} btn-sm" id="btn-dev-autostart" data-next-autostart="${auto.enabled ? "false" : "true"}">${auto.enabled ? "Disable Autostart" : "Enable Autostart"}</button>
+                <button type="button" class="btn ${(auto.mode || "off") === "off" ? "btn-primary" : "btn-ghost"} btn-sm" data-set-autostart-mode="off">Off</button>
+                <button type="button" class="btn ${auto.mode === "background" ? "btn-primary" : "btn-ghost"} btn-sm" data-set-autostart-mode="background">Background</button>
+                <button type="button" class="btn ${auto.mode === "app" ? "btn-primary" : "btn-ghost"} btn-sm" data-set-autostart-mode="app">Full Window</button>
+                ${ns.kde_widget && ns.kde_widget.supported ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-dev-kde-widget">🧩 ${ns.kde_widget.installed ? "Update" : "Install"} Widget</button>` : ""}
                 <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="notifications">Open Notifications →</button>
               </div>
             </div>

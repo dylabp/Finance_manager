@@ -127,7 +127,8 @@ from .importer import (
     preview_import,
 )
 from .auto_backup import delete_backup_file, list_backups, read_backup_payload, resolve_backup_file, run_auto_backup
-from .autostart import get_autostart_status, set_autostart
+from .autostart import get_autostart_status, set_autostart, set_autostart_mode
+from .kde_widget import compute_widget_summary, get_kde_widget_status, install_kde_widget, uninstall_kde_widget
 from .deps import get_dependency_status, install_dependency
 from .git_updater import (
     checkout_commit,
@@ -960,8 +961,17 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({
                         "capabilities": get_notification_capabilities(),
                         "autostart": get_autostart_status(),
+                        "kde_widget": get_kde_widget_status(),
                         "recent": get_recent_notifications(),
                     })
+                    return
+
+                if path == "/api/widget/summary":
+                    self._send_json(compute_widget_summary(conn))
+                    return
+
+                if path == "/api/system/kde-widget":
+                    self._send_json(get_kde_widget_status())
                     return
 
                 if path == "/api/updates/git-status":
@@ -2472,8 +2482,41 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/system/autostart":
                     try:
-                        en = body.get("enabled") in (True, 1, "1", "true", "on")
-                        self._send_json(set_autostart(en))
+                        if "mode" in body:
+                            self._send_json(set_autostart_mode(str(body.get("mode") or "off")))
+                        else:
+                            en = body.get("enabled") in (True, 1, "1", "true", "on")
+                            self._send_json(set_autostart(en))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/system/kde-widget":
+                    try:
+                        act = str(body.get("action") or "install").strip().lower()
+                        if act == "uninstall" or act == "remove":
+                            res = uninstall_kde_widget()
+                        else:
+                            res = install_kde_widget()
+                        self._send_json(res, 200 if res.get("ok") else 400)
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/widget/reminder-toggle":
+                    try:
+                        rid = _to_int(body.get("id"))
+                        if not rid:
+                            self._send_error("Missing reminder id", 400)
+                            return
+                        done = 1 if body.get("is_completed", True) not in (False, 0, "0", "false") else 0
+                        comp_at = dt.datetime.now().isoformat(timespec="seconds") if done else None
+                        conn.execute(
+                            "UPDATE reminders SET is_completed = ?, completed_at = ?, updated_at = datetime('now') WHERE id = ?",
+                            (done, comp_at, rid),
+                        )
+                        conn.commit()
+                        self._send_json({"ok": True, "id": rid, "is_completed": bool(done)})
                     except Exception as exc:
                         self._send_error(str(exc), 400)
                     return

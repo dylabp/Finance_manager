@@ -1,0 +1,19 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "LifeLedger"
+      }
+    ],
+    "Category": "System Information",
+    "Description": "Live net worth, liquid cash, upcoming bills, medications due, shifts & interactive reminders from your local LifeLedger app.",
+    "Icon": "lifeledger",
+    "Id": "com.lifeledger.widget",
+    "License": "MIT",
+    "Name": "LifeLedger",
+    "Version": "1.0.0",
+    "Website": "https://github.com/dylabp/Finance_manager"
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

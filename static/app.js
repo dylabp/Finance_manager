@@ -10341,20 +10341,53 @@
       };
     }
 
-    const autostartBtn = document.getElementById("btn-toggle-autostart");
-    if (autostartBtn) {
-      autostartBtn.onclick = async () => {
-        const nextEnabled = autostartBtn.dataset.nextAutostart === "true";
-        autostartBtn.disabled = true;
+    document.querySelectorAll("[data-set-autostart-mode]").forEach((btn) => {
+      btn.onclick = async () => {
+        const mode = btn.dataset.setAutostartMode || "off";
+        btn.disabled = true;
         try {
-          const res = await api("/api/system/autostart", { method: "POST", body: JSON.stringify({ enabled: nextEnabled }) });
+          const res = await api("/api/system/autostart", { method: "POST", body: JSON.stringify({ mode }) });
           state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
           rerenderSettingsCached();
-          toast(res.message || (nextEnabled ? "Background autostart enabled!" : "Background autostart disabled."));
+          toast(res.message || `Autostart set to ${mode}.`);
         } catch (err) {
           toast(err.message, true);
         } finally {
-          autostartBtn.disabled = false;
+          btn.disabled = false;
+        }
+      };
+    });
+    const installKdeWidget = async (btn) => {
+      if (btn) btn.disabled = true;
+      try {
+        const res = await api("/api/system/kde-widget", { method: "POST", body: JSON.stringify({ action: "install" }) });
+        state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+        rerenderSettingsCached();
+        toast(res.message || "KDE Plasma 6 widget installed!");
+      } catch (err) {
+        toast(err.message || "Widget install failed.", true);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    };
+    const kdeInstBtn = document.getElementById("btn-kde-widget-install");
+    if (kdeInstBtn) kdeInstBtn.onclick = () => installKdeWidget(kdeInstBtn);
+    const devKdeBtn = document.getElementById("btn-dev-kde-widget");
+    if (devKdeBtn) devKdeBtn.onclick = () => installKdeWidget(devKdeBtn);
+    const kdeUninstBtn = document.getElementById("btn-kde-widget-uninstall");
+    if (kdeUninstBtn) {
+      kdeUninstBtn.onclick = async () => {
+        if (!confirm("Uninstall the LifeLedger KDE Plasma 6 widget?")) return;
+        kdeUninstBtn.disabled = true;
+        try {
+          const res = await api("/api/system/kde-widget", { method: "POST", body: JSON.stringify({ action: "uninstall" }) });
+          state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
+          rerenderSettingsCached();
+          toast(res.message || "KDE Plasma widget uninstalled.");
+        } catch (err) {
+          toast(err.message || "Uninstall failed.", true);
+        } finally {
+          kdeUninstBtn.disabled = false;
         }
       };
     }
@@ -18315,7 +18348,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.9.10";
+      s.src = "/ai_assistant.js?v=7.10.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
