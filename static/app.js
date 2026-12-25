@@ -12833,12 +12833,74 @@
         renderCurrentView();
       };
     });
+    const _fmtMedTime12 = (hhmm) => {
+      const m = String(hhmm || "").match(/^(\d{1,2}):(\d{2})$/);
+      if (!m) return hhmm || "";
+      const h = Number(m[1]), mn = m[2];
+      return `${h % 12 || 12}:${mn} ${h >= 12 ? "PM" : "AM"}`;
+    };
+    const _commitMedTake = async (mid, slot, logTime = "") => {
+      const payload = { status: "taken", log_date: md, scheduled_slot: slot || "" };
+      if (logTime) payload.log_time = logTime;
+      await api(`/api/medications/${mid}/log`, { method: "POST", body: JSON.stringify(payload) });
+      toast(logTime ? `Marked taken at ${_fmtMedTime12(logTime)}!` : "Marked taken!");
+      renderCurrentView();
+    };
     document.querySelectorAll("[data-med-take]").forEach((b) => {
       b.onclick = async () => {
         const [mid, slot] = (b.dataset.medTake || "").split("|");
-        await api(`/api/medications/${mid}/log`, { method: "POST", body: JSON.stringify({ status: "taken", log_date: md, scheduled_slot: slot || "" }) });
-        toast("Marked taken!");
-        renderCurrentView();
+        const now = new Date();
+        const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+        const slotM = String(slot || "").match(/^(\d{1,2}):(\d{2})$/);
+        const nowMins = now.getHours() * 60 + now.getMinutes();
+        const slotMins = slotM ? Number(slotM[1]) * 60 + Number(slotM[2]) : null;
+        const lateMins = (md === todayIso && slotMins !== null) ? (nowMins - slotMins) : 0;
+        if (lateMins >= 45) {
+          const nowHHMM = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+          const slotHHMM = `${String(slotM[1]).padStart(2, "0")}:${slotM[2]}`;
+          const lateLabel = lateMins >= 60 ? `${Math.floor(lateMins / 60)}h ${lateMins % 60}m` : `${lateMins}m`;
+          const medsArr = (state.lastData.medications && state.lastData.medications.medications) || [];
+          const medHit = medsArr.find((x) => String(x.id) === String(mid));
+          const medName = (medHit && medHit.name) || "this medication";
+          openModal("💊 Taken Later Than Scheduled?", `
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div class="muted" style="font-size:13px;line-height:1.45">
+                <strong>${esc(medName)}</strong> was scheduled for <strong>${esc(_fmtMedTime12(slotHHMM))}</strong> (${lateLabel} ago).
+                Did you actually take it at a later (or different) time?
+              </div>
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <button type="button" class="btn btn-primary" id="med-late-yes">Yes — Enter Actual Time</button>
+                <button type="button" class="btn btn-ghost" id="med-late-now">No — Log Current Time (${esc(_fmtMedTime12(nowHHMM))})</button>
+                <button type="button" class="btn btn-ghost" id="med-late-ontime">Log On Time (${esc(_fmtMedTime12(slotHHMM))})</button>
+              </div>
+              <div id="med-late-picker" class="hidden" style="border-top:1px solid var(--border-subtle);padding-top:12px;display:flex;flex-direction:column;gap:8px">
+                <label style="font-size:12.5px;font-weight:600">Actual time taken</label>
+                <input type="time" id="med-late-time-inp" value="${nowHHMM}" />
+                <div style="display:flex;justify-content:flex-end;gap:8px">
+                  <button type="button" class="btn btn-ghost btn-sm" id="med-late-cancel">Cancel</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="med-late-save">Save Time</button>
+                </div>
+              </div>
+            </div>
+          `, false, { skipAutoMode: true, skipDraft: true });
+          const closeM = () => document.getElementById("modal-backdrop")?.classList.add("hidden");
+          document.getElementById("med-late-yes").onclick = () => {
+            const pkr = document.getElementById("med-late-picker");
+            if (pkr) pkr.classList.remove("hidden");
+            document.getElementById("med-late-time-inp")?.focus();
+          };
+          document.getElementById("med-late-now").onclick = async () => { closeM(); await _commitMedTake(mid, slot, nowHHMM); };
+          document.getElementById("med-late-ontime").onclick = async () => { closeM(); await _commitMedTake(mid, slot, slotHHMM); };
+          document.getElementById("med-late-cancel").onclick = closeM;
+          document.getElementById("med-late-save").onclick = async () => {
+            const val = (document.getElementById("med-late-time-inp")?.value || "").trim();
+            if (!val) return toast("Please enter the time you took it.", true);
+            closeM();
+            await _commitMedTake(mid, slot, val);
+          };
+          return;
+        }
+        await _commitMedTake(mid, slot);
       };
     });
     document.querySelectorAll("[data-med-skip]").forEach((b) => {
