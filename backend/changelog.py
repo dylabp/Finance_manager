@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.24",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.24 — Fix Root Cause of Mobile Live Disc Round Horizontal Overflow",
+        "highlights": [
+            "**Replaced `520px`-wide `.m-hstrip`/`.m-hstat` KPI bar:** The 4 hole stats (`Score`, `Thru`, `Birdies`, `Bogeys+`) were using `.m-hstat { min-width: 124px }` (= `520px+` total), stretching the entire Live Round page horizontally past phone width. Replaced with a true 4-column equal CSS grid (`.dg-stats-4`: `repeat(4, minmax(0, 1fr))`).",
+            "**Viewport & WebKit Scroll Containment:** Added `overflow-x: clip; width: 100%; max-width: 100%` on `html, body`, applied `width: 0; min-width: 100%; overflow-x: auto` on `.dg-hole-strip` & `.dg-sc-grid-wrap` so strips scroll strictly *inside* their container on iOS Safari, wrapped `.dg-player-head` cleanly, and enforced `!important` `min-width: 0` overrides so `data-mobile-layout` presets can never force live round buttons wider than the screen.",
+            "**Service Worker Cache:** Added `/m/supplement_catalog.js` to `SHELL_ASSETS` in `mobile/sw.js`.",
+        ],
+    },
+    {
         "version": "7.10.23",
         "date": "2026-12-25",
         "channel": "release",
