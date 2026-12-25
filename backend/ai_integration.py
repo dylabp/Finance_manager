@@ -103,9 +103,141 @@ AI_CONFIG_SETTING_KEYS = (
     "ai_gemini_model",
     "ai_show_thinking",
     "ai_show_telemetry",
+    "ai_ui_mode",
+    "ai_response_style",
+    "ai_temperature",
+    "ai_top_p",
+    "ai_max_tokens",
+    "ai_num_ctx",
+    "ai_repeat_penalty",
+    "ai_keep_alive",
+    "ai_history_limit",
+    "ai_timeout_sec",
+    "ai_custom_instructions",
+    "ai_custom_presets_json",
     "dev_ai_allow_sensitive_access",
     "dev_ai_auto_commit_mode",
 )
+
+RESPONSE_STYLES: dict[str, tuple[str, str, str]] = {
+    "balanced": ("Balanced", "Clear, practical, and well-structured.", "Answer clearly and practically using bullet points where helpful."),
+    "concise": ("Short & Direct", "Quick answers with zero fluff.", "Be concise and direct. Lead with the answer in 2-4 tight bullet points."),
+    "detailed": ("Detailed Analyst", "Thorough breakdowns, numbers & trade-offs.", "Give a thorough, analytical breakdown with concrete numbers, trends, and trade-offs."),
+    "coach": ("Friendly Coach", "Encouraging guidance & tiny next steps.", "Act like a supportive personal coach: celebrate wins, stay non-judgmental, and offer 1-3 simple next steps."),
+    "teacher": ("Explain Like I'm New", "Plain-English explanations with zero jargon.", "Explain everything in simple, friendly plain English with zero jargon or intimidating terms."),
+    "checklist": ("Action Checklist", "Turns goals into step-by-step checklists.", "Respond primarily as a clear numbered action checklist with concrete dates, amounts, or settings."),
+}
+
+AI_PRESETS: list[dict[str, Any]] = [
+    {
+        "key": "budget_50_30_20",
+        "category": "Budgets & Money",
+        "icon": "💰",
+        "title": "Form a Monthly Budget (50/30/20)",
+        "description": "Looks at your accounts, income, and bills to draft category weekly budgets & goals.",
+        "prompt": "Analyze my active accounts, recent transactions, and recurring bills. Form a realistic 50/30/20 monthly budget converted into weekly category limits, and propose `set_budget` actions for each main category plus 1–2 savings goals.",
+        "suggested_style": "detailed",
+    },
+    {
+        "key": "find_subs_savings",
+        "category": "Budgets & Money",
+        "icon": "✂️",
+        "title": "Find Subscriptions & Quick Savings",
+        "description": "Spots recurring charges, high spending categories, and realistic cuts.",
+        "prompt": "Review my active subscriptions, bills, and recent spending. Highlight the top 5 easiest ways to save money this month with exact monthly dollar impact, and draft a note summarizing my savings checklist.",
+        "suggested_style": "concise",
+    },
+    {
+        "key": "debt_payoff_plan",
+        "category": "Budgets & Money",
+        "icon": "📉",
+        "title": "Build a Debt Payoff Plan",
+        "description": "Compares Avalanche vs. Snowball on your actual debts and drafts a Financial Plan.",
+        "prompt": "Review my credit cards and loans (balances, APRs, minimum payments). Compare Debt Avalanche vs. Debt Snowball, recommend the best path, and propose an `add_financial_plan` action for my payoff roadmap.",
+        "suggested_style": "detailed",
+    },
+    {
+        "key": "emergency_fund_goals",
+        "category": "Budgets & Money",
+        "icon": "🎯",
+        "title": "Set Up Savings Goals",
+        "description": "Calculates starter + 3-month emergency fund targets and proposes goal cards.",
+        "prompt": "Based on my monthly bills and spending, calculate a starter emergency fund and a 3-month emergency fund target. Propose `add_goal` actions with realistic monthly contribution targets.",
+        "suggested_style": "coach",
+    },
+    {
+        "key": "setup_reminders_checkin",
+        "category": "App Setup & Settings",
+        "icon": "🔔",
+        "title": "Set Up Reminders & Check-In",
+        "description": "Proposes safe Check-In timing & notification settings tailored to your schedule.",
+        "prompt": "Look at my current work shifts, medications, school assignments, and bills. Recommend the best daily check-in schedule and notification toggles, and propose `update_setting` actions (safe keys only) so I can approve them in one click.",
+        "suggested_style": "checklist",
+    },
+    {
+        "key": "setup_layout_prefs",
+        "category": "App Setup & Settings",
+        "icon": "🎨",
+        "title": "Tune My App Layout & Preferences",
+        "description": "Recommends mode, layout, backup schedule & helpful smart features.",
+        "prompt": "Review my safe app settings and modules I use most. Recommend a clean layout mode, UI depth, backup cadence, and whether Smart Detectors or Auto Loan Recognition should be turned on. Propose safe `update_setting` actions for anything worth improving.",
+        "suggested_style": "teacher",
+    },
+    {
+        "key": "audit_backup_safety",
+        "category": "App Setup & Settings",
+        "icon": "🛡️",
+        "title": "Check Backup & Automation Safety",
+        "description": "Audits auto-backup frequency/retention and proposes safer defaults.",
+        "prompt": "Check my current `auto_backup_enabled`, `auto_backup_interval_hours`, and `auto_backup_keep_count` settings. Recommend safe backup settings and propose `update_setting` actions if any can be improved.",
+        "suggested_style": "concise",
+    },
+    {
+        "key": "plan_my_week",
+        "category": "Planning & Life",
+        "icon": "🗓️",
+        "title": "Plan My Week",
+        "description": "Builds a realistic week around shifts, bills, appointments & open tasks.",
+        "prompt": "Look at my open reminders, assignments, upcoming bills, appointments, and shifts for the next 7 days. Draft a calm, realistic weekly plan and propose helpful `add_planner_block` or `add_reminder` actions.",
+        "suggested_style": "checklist",
+    },
+    {
+        "key": "school_prep",
+        "category": "Planning & Life",
+        "icon": "🎓",
+        "title": "School & Assignment Triage",
+        "description": "Orders upcoming assignments by deadline and schedules study blocks.",
+        "prompt": "Prioritize all my open school assignments by due date and effort. Create a realistic study plan and propose `add_reminder` / `add_planner_block` actions for the most urgent items.",
+        "suggested_style": "coach",
+    },
+    {
+        "key": "daily_routine_builder",
+        "category": "Planning & Life",
+        "icon": "🔁",
+        "title": "Build a Simple Daily Routine",
+        "description": "Designs realistic morning & evening anchors matched to your meds & energy.",
+        "prompt": "Based on my medications, check-in habits, and goals, design a lightweight morning and evening routine (under 15 minutes each) and save it as a note proposal (`add_note`).",
+        "suggested_style": "coach",
+    },
+    {
+        "key": "meal_calorie_plan",
+        "category": "Health & Diet",
+        "icon": "🥗",
+        "title": "Draft Weekly Meal & Grocery List",
+        "description": "Uses Diet Tracker goals to sketch simple meals + shopping list items.",
+        "prompt": "Look at my diet goals and recent meals. Suggest a simple, affordable 5-day meal prep outline and propose `add_shopping_item` actions for the key ingredients.",
+        "suggested_style": "checklist",
+    },
+    {
+        "key": "workout_recovery_check",
+        "category": "Health & Diet",
+        "icon": "🏃",
+        "title": "Workout & Recovery Check-In",
+        "description": "Reviews recent runs/workouts and recommends balanced next sessions.",
+        "prompt": "Review my recent workouts, running logs, and sleep/wellness entries. Summarize my consistency, flag signs of fatigue or gaps, and suggest 3 balanced sessions for this week.",
+        "suggested_style": "coach",
+    },
+]
 
 _RUNTIME_LOCK = threading.Lock()
 _RUNTIME_STATE: dict[str, Any] = {
@@ -163,8 +295,26 @@ def _extract_thinking(raw_text: str, extra_thinking: str = "") -> tuple[str, str
 SAFE_AI_MUTABLE_SETTINGS = {
     "currency",
     "date_format",
+    "week_start",
     "ui_mode",
     "theme",
+    "theme_mode",
+    "layout_mode",
+    "ui_show_global_search",
+    "ui_show_footer_privacy",
+    "checkin_schedule",
+    "checkin_reminder_time",
+    "notif_bills",
+    "notif_meds",
+    "notif_assignments",
+    "notif_reminders",
+    "notif_checkin",
+    "notif_gig",
+    "notif_routines",
+    "notif_workouts",
+    "exp_smart_detectors_enabled",
+    "exp_auto_loan_payment_enabled",
+    "exp_quick_links_enabled",
     "my_day_remind_spark",
     "my_day_spark_schedule",
     "auto_update_check_10m",
@@ -333,6 +483,21 @@ def ensure_ai_tables(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE ai_messages ADD COLUMN thinking_text TEXT DEFAULT ''")
     if "telemetry_json" not in existing_cols:
         conn.execute("ALTER TABLE ai_messages ADD COLUMN telemetry_json TEXT DEFAULT '{}'")
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS ai_automations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            prompt TEXT NOT NULL,
+            preset_key TEXT DEFAULT '',
+            cadence TEXT NOT NULL DEFAULT 'manual',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            auto_save_note INTEGER NOT NULL DEFAULT 0,
+            last_run_at TEXT DEFAULT '',
+            last_summary TEXT DEFAULT '',
+            last_conversation_id INTEGER,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )"""
+    )
     conn.execute(
         """CREATE TABLE IF NOT EXISTS ai_pending_actions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1181,6 +1346,30 @@ def call_llm(
     if provider not in SUPPORTED_PROVIDERS:
         raise ValueError(f"Unsupported AI provider: {provider}")
 
+    def _f(key: str, default: float, lo: float, hi: float) -> float:
+        try:
+            v = float(settings.get(key) if settings.get(key) not in (None, "") else default)
+            return max(lo, min(hi, v))
+        except (TypeError, ValueError):
+            return default
+
+    def _i(key: str, default: int, lo: int, hi: int) -> int:
+        try:
+            v = int(float(settings.get(key) if settings.get(key) not in (None, "") else default))
+            return max(lo, min(hi, v))
+        except (TypeError, ValueError):
+            return default
+
+    temperature = _f("ai_temperature", 0.2, 0.0, 1.5)
+    top_p = _f("ai_top_p", 0.9, 0.1, 1.0)
+    max_tokens = _i("ai_max_tokens", 2048, 128, 8192)
+    num_ctx = _i("ai_num_ctx", 8192, 1024, 32768)
+    repeat_penalty = _f("ai_repeat_penalty", 1.1, 0.9, 1.5)
+    keep_alive = str(settings.get("ai_keep_alive") or "5m").strip()[:16]
+    if keep_alive not in ("0", "5m", "15m", "30m", "1h"):
+        keep_alive = "5m"
+    timeout = float(_i("ai_timeout_sec", int(timeout), 30, 240))
+
     t0 = time.monotonic()
     if provider == "ollama":
         base = _normalize_http_url(settings.get("ai_ollama_url") or "", "http://127.0.0.1:11434")
@@ -1197,7 +1386,19 @@ def call_llm(
         st, data = _http_json(
             "POST",
             f"{base}/api/chat",
-            {"model": model, "messages": chat_msgs, "stream": False, "options": {"temperature": 0.2}},
+            {
+                "model": model,
+                "messages": chat_msgs,
+                "stream": False,
+                "keep_alive": 0 if keep_alive == "0" else keep_alive,
+                "options": {
+                    "temperature": temperature,
+                    "top_p": top_p,
+                    "num_predict": max_tokens,
+                    "num_ctx": num_ctx,
+                    "repeat_penalty": repeat_penalty,
+                },
+            },
             headers=hdrs,
             timeout=timeout,
         )
@@ -1247,9 +1448,9 @@ def call_llm(
         st, data = _http_json(
             "POST",
             f"{base}/chat/completions",
-            {"model": model, "messages": chat_msgs, "temperature": 0.2},
+            {"model": model, "messages": chat_msgs, "temperature": temperature, "top_p": top_p, "max_tokens": max_tokens},
             headers=hdrs,
-            timeout=min(timeout, 60.0),
+            timeout=min(timeout, 120.0),
         )
         if st != 200:
             err = ""
@@ -1291,9 +1492,9 @@ def call_llm(
         st, data = _http_json(
             "POST",
             "https://api.anthropic.com/v1/messages",
-            {"model": model, "system": system_prompt, "max_tokens": 2048, "temperature": 0.2, "messages": chat_msgs},
+            {"model": model, "system": system_prompt, "max_tokens": max_tokens, "temperature": min(1.0, temperature), "messages": chat_msgs},
             headers={"x-api-key": api_key, "anthropic-version": "2023-06-01"},
-            timeout=min(timeout, 60.0),
+            timeout=min(timeout, 120.0),
         )
         if st != 200:
             eobj = (data or {}).get("error") if isinstance(data, dict) else None
@@ -1342,10 +1543,10 @@ def call_llm(
         {
             "system_instruction": {"parts": [{"text": system_prompt}]},
             "contents": contents,
-            "generationConfig": {"temperature": 0.2},
+            "generationConfig": {"temperature": temperature, "topP": top_p, "maxOutputTokens": max_tokens},
         },
         headers={"x-goog-api-key": api_key},
-        timeout=min(timeout, 60.0),
+        timeout=min(timeout, 120.0),
     )
     if st != 200:
         eobj = (data or {}).get("error") if isinstance(data, dict) else None
@@ -1753,20 +1954,30 @@ ACTION_SPECS: dict[str, dict[str, Any]] = {
     "add_appointment": {"table": "appointments", "domain": "calendar_planner", "risk": "low", "op": "insert"},
     "add_planner_block": {"table": "planner_blocks", "domain": "calendar_planner", "risk": "low", "op": "insert"},
     "add_financial_plan": {"table": "financial_plans", "domain": "financial_plans", "risk": "low", "op": "insert"},
+    "set_budget": {"table": "budgets", "domain": "budgets_goals", "risk": "low", "op": "upsert"},
     "update_setting": {"table": "settings", "domain": "settings_safe", "risk": "medium", "op": "setting"},
 }
 
 
-def build_system_prompt(context_text: str) -> str:
+def build_system_prompt(context_text: str, settings: dict[str, str] | None = None) -> str:
+    s = settings or {}
     action_names = ", ".join(sorted(ACTION_SPECS.keys()))
+    style_key = str(s.get("ai_response_style") or "balanced").strip().lower()
+    style_info = RESPONSE_STYLES.get(style_key) or RESPONSE_STYLES["balanced"]
+    custom_inst = str(s.get("ai_custom_instructions") or "").strip()[:1200]
+    safe_keys = ", ".join(sorted(SAFE_AI_MUTABLE_SETTINGS))
     return (
         "You are LifeLedger AI, a helpful personal life & finance assistant running inside the desktop LifeLedger app.\n"
         "You answer accurately ONLY using the provided LifeLedger data context below. Never invent numbers or transactions.\n"
         "If data is missing or blocked as sensitive, clearly state that you don't have access to it.\n"
-        "Remember: You are NOT a licensed financial advisor, tax professional, or doctor.\n\n"
-        "PROPOSING CHANGES (AGENT REVIEW MODE):\n"
-        "When the user asks you to add, update, complete, or remove data, explain your plan clearly AND include a single fenced JSON block labeled `lifeledger_actions` containing a JSON array of action objects. Every action is reviewed by the user (and backed up) before committing.\n"
+        "Remember: You are NOT a licensed financial advisor, tax professional, or doctor.\n"
+        f"RESPONSE STYLE ({style_info[0]}): {style_info[2]}\n"
+        + (f"USER CUSTOM INSTRUCTIONS: {custom_inst}\n" if custom_inst else "")
+        + "\nPROPOSING CHANGES (AGENT REVIEW MODE):\n"
+        "When the user asks you to add, update, complete, form budgets, configure settings, or remove data, explain your plan clearly AND include a single fenced JSON block labeled `lifeledger_actions` containing a JSON array of action objects. Every action is reviewed by the user (and backed up) before committing.\n"
         f"Allowed action_type values: {action_names}\n"
+        f"For `update_setting`, allowed safe keys are: {safe_keys}\n"
+        "For `set_budget`, payload is `{\"category\": \"Groceries\", \"weekly_limit\": 125}`.\n"
         "Format:\n"
         "```lifeledger_actions\n"
         '[{"action_type":"add_reminder","summary":"Add reminder to pay electric bill","reason":"Requested by user","payload":{"title":"Pay electric bill","due_date":"2026-12-28","priority":2}}]\n'
@@ -1867,6 +2078,10 @@ def parse_and_queue_actions(
             continue
 
         before = _fetch_row_dict(conn, spec["table"], target_id) if target_id else None
+        if atype == "set_budget":
+            bcat = str(payload.get("category") or "").strip()
+            brow = conn.execute("SELECT category, weekly_limit FROM budgets WHERE category = ?", (bcat,)).fetchone() if bcat else None
+            before = dict(brow) if brow else None
         if atype == "update_setting":
             skey = str(payload.get("key") or "")
             before = {"key": skey, "value": settings.get(skey, "")}
@@ -1932,6 +2147,22 @@ def _execute_single_action(conn: sqlite3.Connection, action: dict[str, Any]) -> 
     if not isinstance(payload, dict):
         raise ValueError("Invalid action payload JSON.")
     target_id = action.get("target_id")
+
+    if atype == "set_budget":
+        cat = str(payload.get("category") or "").strip()[:80]
+        if not cat:
+            raise ValueError("Budget category is required.")
+        try:
+            wlim = max(0.0, float(payload.get("weekly_limit") or 0))
+        except (TypeError, ValueError):
+            raise ValueError("Invalid weekly_limit value.")
+        conn.execute(
+            "INSERT INTO budgets (category, weekly_limit, updated_at) VALUES (?, ?, datetime('now')) "
+            "ON CONFLICT(category) DO UPDATE SET weekly_limit=excluded.weekly_limit, updated_at=datetime('now')",
+            (cat, round(wlim, 2)),
+        )
+        row = conn.execute("SELECT * FROM budgets WHERE category = ?", (cat,)).fetchone()
+        return (int(row["id"]) if row else None), (dict(row) if row else {"category": cat, "weekly_limit": round(wlim, 2)})
 
     if atype == "update_setting":
         skey = str(payload.get("key") or "").strip()
@@ -2223,6 +2454,68 @@ def save_ai_config(body: dict[str, Any]) -> dict[str, Any]:
                 updates[k] = str(max(4000, min(64000, int(v))))
             except (TypeError, ValueError):
                 pass
+        elif k == "ai_ui_mode":
+            updates[k] = "advanced" if str(v).strip().lower() == "advanced" else "basic"
+        elif k == "ai_response_style":
+            sk = str(v or "balanced").strip().lower()
+            updates[k] = sk if sk in RESPONSE_STYLES else "balanced"
+        elif k == "ai_temperature":
+            try:
+                updates[k] = str(round(max(0.0, min(1.5, float(v))), 2))
+            except (TypeError, ValueError):
+                pass
+        elif k == "ai_top_p":
+            try:
+                updates[k] = str(round(max(0.1, min(1.0, float(v))), 2))
+            except (TypeError, ValueError):
+                pass
+        elif k == "ai_max_tokens":
+            try:
+                updates[k] = str(max(128, min(8192, int(v))))
+            except (TypeError, ValueError):
+                pass
+        elif k == "ai_num_ctx":
+            try:
+                updates[k] = str(max(1024, min(32768, int(v))))
+            except (TypeError, ValueError):
+                pass
+        elif k == "ai_repeat_penalty":
+            try:
+                updates[k] = str(round(max(0.9, min(1.5, float(v))), 2))
+            except (TypeError, ValueError):
+                pass
+        elif k == "ai_keep_alive":
+            kv = str(v or "5m").strip()
+            updates[k] = kv if kv in ("0", "5m", "15m", "30m", "1h") else "5m"
+        elif k == "ai_history_limit":
+            try:
+                updates[k] = str(max(2, min(40, int(v))))
+            except (TypeError, ValueError):
+                pass
+        elif k == "ai_timeout_sec":
+            try:
+                updates[k] = str(max(30, min(240, int(v))))
+            except (TypeError, ValueError):
+                pass
+        elif k == "ai_custom_instructions":
+            updates[k] = str(v or "").strip()[:1200]
+        elif k == "ai_custom_presets_json":
+            if isinstance(v, list):
+                cleaned_p = []
+                for p in v[:30]:
+                    if isinstance(p, dict) and str(p.get("title") or "").strip() and str(p.get("prompt") or "").strip():
+                        cleaned_p.append({
+                            "key": str(p.get("key") or f"custom_{len(cleaned_p) + 1}")[:40],
+                            "category": str(p.get("category") or "My Custom Presets")[:40],
+                            "icon": str(p.get("icon") or "⭐")[:6],
+                            "title": str(p.get("title") or "").strip()[:70],
+                            "description": str(p.get("description") or "").strip()[:140],
+                            "prompt": str(p.get("prompt") or "").strip()[:1200],
+                            "custom": True,
+                        })
+                updates[k] = json.dumps(cleaned_p)
+            else:
+                updates[k] = str(v or "[]")
         elif k in ("ai_ollama_url", "ai_openai_base_url"):
             sval = str(v or "").strip()
             if sval:
@@ -2263,6 +2556,13 @@ def get_bootstrap_bundle(conn: sqlite3.Connection) -> dict[str, Any]:
     logs = [dict(r) for r in conn.execute("SELECT * FROM ai_action_log ORDER BY id DESC LIMIT 80").fetchall()]
     all_bkps = list_backups().get("backups") or []
     ai_bkps = [b for b in all_bkps if str(b.get("filename") or "").startswith("lifeledger-backup-pre-ai")]
+    try:
+        custom_presets = json.loads(settings.get("ai_custom_presets_json") or "[]")
+        if not isinstance(custom_presets, list):
+            custom_presets = []
+    except Exception:
+        custom_presets = []
+    automations = [dict(r) for r in conn.execute("SELECT * FROM ai_automations ORDER BY id DESC").fetchall()]
     return {
         "ok": True,
         "settings": get_ai_settings_public(settings),
@@ -2270,6 +2570,10 @@ def get_bootstrap_bundle(conn: sqlite3.Connection) -> dict[str, Any]:
         "domains": list_domains_with_counts(conn, settings),
         "hard_blocked": HARD_BLOCKED_TABLES,
         "auto_commit_modes": AUTO_COMMIT_MODES,
+        "response_styles": {k: {"label": v[0], "desc": v[1]} for k, v in RESPONSE_STYLES.items()},
+        "presets": AI_PRESETS + custom_presets,
+        "custom_presets": custom_presets,
+        "automations": automations,
         "safe_mutable_settings": sorted(SAFE_AI_MUTABLE_SETTINGS),
         "action_types": sorted(ACTION_SPECS.keys()),
         "conversations": convs,
@@ -2277,6 +2581,63 @@ def get_bootstrap_bundle(conn: sqlite3.Connection) -> dict[str, Any]:
         "action_log": logs,
         "ai_backups": ai_bkps[:25],
     }
+
+
+def save_automation(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[str, Any]:
+    ensure_ai_tables(conn)
+    name = str(body.get("name") or "").strip()[:90]
+    prompt = str(body.get("prompt") or "").strip()[:1800]
+    if not name or not prompt:
+        raise ValueError("Automation name and prompt are required.")
+    cadence = str(body.get("cadence") or "manual").strip().lower()
+    if cadence not in ("manual", "daily", "weekly", "monthly"):
+        cadence = "manual"
+    preset_key = str(body.get("preset_key") or "").strip()[:50]
+    enabled = 1 if body.get("enabled", True) in (True, 1, "1", "true", "on") else 0
+    auto_note = 1 if body.get("auto_save_note", False) in (True, 1, "1", "true", "on") else 0
+    aid = body.get("id")
+    if aid:
+        conn.execute(
+            "UPDATE ai_automations SET name=?, prompt=?, preset_key=?, cadence=?, enabled=?, auto_save_note=? WHERE id=?",
+            (name, prompt, preset_key, cadence, enabled, auto_note, int(aid)),
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM ai_automations WHERE id = ?", (int(aid),)).fetchone()
+    else:
+        cur = conn.execute(
+            "INSERT INTO ai_automations (name, prompt, preset_key, cadence, enabled, auto_save_note) VALUES (?, ?, ?, ?, ?, ?)",
+            (name, prompt, preset_key, cadence, enabled, auto_note),
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM ai_automations WHERE id = ?", (int(cur.lastrowid),)).fetchone()
+    return {"ok": True, "automation": dict(row) if row else None}
+
+
+def run_automation(conn: sqlite3.Connection, automation_id: int) -> dict[str, Any]:
+    ensure_ai_tables(conn)
+    row = conn.execute("SELECT * FROM ai_automations WHERE id = ?", (int(automation_id),)).fetchone()
+    if not row:
+        raise ValueError("Automation not found.")
+    res = run_chat_turn(conn, {"prompt": row["prompt"], "conversation_id": None})
+    msg_txt = str((res.get("message") or {}).get("content") or "").strip()
+    summary = (msg_txt[:220] + "…") if len(msg_txt) > 220 else msg_txt
+    now_iso = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    note_id = None
+    if int(row["auto_save_note"] or 0):
+        try:
+            cur_n = conn.execute(
+                "INSERT INTO notes (title, content, tags) VALUES (?, ?, 'ai,automation')",
+                (f"AI: {row['name']} ({now_iso[:10]})", msg_txt),
+            )
+            note_id = int(cur_n.lastrowid)
+        except Exception:
+            pass
+    conn.execute(
+        "UPDATE ai_automations SET last_run_at=?, last_summary=?, last_conversation_id=? WHERE id=?",
+        (now_iso, summary, int(res.get("conversation_id") or 0), int(automation_id)),
+    )
+    conn.commit()
+    return {**res, "automation_id": int(automation_id), "saved_note_id": note_id}
 
 
 def run_chat_turn(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[str, Any]:
@@ -2316,11 +2677,15 @@ def run_chat_turn(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[str, A
     _set_runtime_phase("building_context", busy=True, provider=prov, model=mdl)
     try:
         context_text, manifest = build_context(conn, settings, user_prompt=prompt)
-        sys_prompt = build_system_prompt(context_text)
+        sys_prompt = build_system_prompt(context_text, settings)
 
+        try:
+            hist_lim = max(2, min(40, int(settings.get("ai_history_limit") or 12)))
+        except (TypeError, ValueError):
+            hist_lim = 12
         hist_rows = conn.execute(
-            "SELECT role, content FROM ai_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 12",
-            (conv_id,),
+            "SELECT role, content FROM ai_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?",
+            (conv_id, hist_lim),
         ).fetchall()
         history = [{"role": r["role"], "content": r["content"]} for r in reversed(hist_rows)]
 

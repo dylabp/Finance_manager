@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.11",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.11 — AI Beta-Prep: Basic/Advanced Modes, Presets Studio, Budgets & Automations",
+        "highlights": [
+            "Added **✨ Basic | ⚙ Advanced** mode toggle in Desktop AI (still inside Dev Settings): Basic uses plain-English choices (*How should the AI talk?*, *Accuracy vs. Creativity*, *Reply Length*, *Chat Memory*, *Personal Rules*), while Advanced exposes `temperature`, `top_p`, `max_tokens`, Ollama `num_ctx`, `repeat_penalty`, `keep_alive`, `history_limit`, `timeout_sec`, and custom system prompt addendum.",
+            "Added **🎯 Presets & Ideas** tab with 12 built-in workflow presets (*Form a 50/30/20 Budget*, *Find Subscriptions*, *Debt Payoff Plan*, *Set Up Reminders & Check-In*, *Tune Layout*, *Audit Backups*, *Plan My Week*, *School Triage*, *Daily Routine*, *Meal Plan*, *Workout Check*) plus custom user presets.",
+            "Added **⚡ Automations** tab (`ai_automations` table + `/api/ai/automations/*`) for reusable one-click workflows with optional **Save output to Notes**.",
+            "Added `set_budget` action (upserts weekly category budgets with before/after diff) and expanded `SAFE_AI_MUTABLE_SETTINGS` to 28 safe layout/reminder/notification/regional/backup/smart-feature keys (all auth/crypto/API/privacy overrides stay hard-blocked).",
+        ],
+    },
+    {
         "version": "7.10.10",
         "date": "2026-12-25",
         "channel": "release",

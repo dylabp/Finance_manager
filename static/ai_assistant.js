@@ -230,23 +230,28 @@ window.LifeLedgerAI = (function () {
     const autoMode = s.dev_ai_auto_commit_mode || "review_all";
     const showThink = s.ai_show_thinking !== "false";
     const showTel = s.ai_show_telemetry === "true";
+    const uiMode = s.ai_ui_mode === "advanced" ? "advanced" : "basic";
     const rt = _st.runtime || {};
     const loadedModels = rt.loaded_models || [];
     const activePhase = _st.sending ? (rt.phase && rt.phase !== "idle" ? rt.phase : "thinking") : (rt.phase || "idle");
     const elapsedSec = _st.sending && _st.sendStartedAt ? ((Date.now() - _st.sendStartedAt) / 1000).toFixed(1) : "";
     const pendCnt = ((_st.boot && _st.boot.pending_actions) || []).length;
+    const autoCnt = ((_st.boot && _st.boot.automations) || []).length;
     const tabs = [
       ["chat", `💬 Chat & Review${pendCnt ? ` (${pendCnt})` : ""}`],
+      ["presets", "🎯 Presets & Ideas"],
+      ["automations", `⚡ Automations${autoCnt ? ` (${autoCnt})` : ""}`],
+      ["tuning", uiMode === "basic" ? "✨ Personalize" : "🎚 Tuning & Params"],
       ["hardware", "🖥 Hardware & Models"],
-      ["setup", "⚡ Setup & Providers"],
-      ["data", "🗂 Data Access & Safety"],
-      ["backups", "🛡 Backups & Audit Log"],
+      ["setup", "🔌 Setup & Providers"],
+      ["data", "🗂 Data & Safety"],
+      ["backups", "🛡 Backups & Audit"],
     ];
     return `
       <div class="card" style="margin-bottom:14px;padding:13px 16px;border-left:4px solid ${sensOn ? "#ef4444" : "#10b981"}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
           <div>
-            <div style="font-weight:800;font-size:15px">🤖 LifeLedger AI Assistant <span class="badge badge-yellow" style="font-size:9.5px">EXPERIMENTAL • DESKTOP ONLY</span> <span id="ai-live-phase-pill" class="badge ${activePhase === "error" ? "badge-red" : (_st.sending || rt.busy) ? "badge-yellow" : "badge-green"}" style="font-size:9.5px">${phaseLabel(activePhase)}${elapsedSec ? ` ${elapsedSec}s` : ""}</span></div>
+            <div style="font-weight:800;font-size:15px">🤖 LifeLedger AI Assistant <span class="badge badge-yellow" style="font-size:9.5px">BETA PREP • DEV ONLY</span> <span id="ai-live-phase-pill" class="badge ${activePhase === "error" ? "badge-red" : (_st.sending || rt.busy) ? "badge-yellow" : "badge-green"}" style="font-size:9.5px">${phaseLabel(activePhase)}${elapsedSec ? ` ${elapsedSec}s` : ""}</span></div>
             <div class="muted" style="font-size:11.5px;margin-top:3px">
               Provider: <strong>${esc(pInfo.label)}</strong> (<code>${esc(pInfo.model)}</code>)
               • ${pInfo.cloud ? '<span style="color:#f59e0b;font-weight:700">☁ Cloud API (leaves device)</span>' : '<span style="color:#10b981;font-weight:700">🔒 Local Only</span>'}
@@ -264,10 +269,14 @@ window.LifeLedgerAI = (function () {
             </div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <div style="display:inline-flex;border:1px solid var(--border);border-radius:999px;padding:2px;background:var(--surface-2)">
+              <button type="button" class="btn ${uiMode === "basic" ? "btn-primary" : "btn-ghost"} btn-xs" data-ai-ui-mode="basic" style="border-radius:999px">✨ Basic</button>
+              <button type="button" class="btn ${uiMode === "advanced" ? "btn-primary" : "btn-ghost"} btn-xs" data-ai-ui-mode="advanced" style="border-radius:999px">⚙ Advanced</button>
+            </div>
             <label class="checkbox-row" style="font-size:11px" title="Show collapsible reasoning/thinking blocks when a model emits them"><input type="checkbox" id="ai-chk-show-thinking" ${showThink ? "checked" : ""} /> 🧠 Thinking</label>
             <label class="checkbox-row" style="font-size:11px" title="Show optional latency, token/sec, load time & context telemetry"><input type="checkbox" id="ai-chk-show-telemetry" ${showTel ? "checked" : ""} /> 📊 Telemetry</label>
             <button type="button" class="btn btn-ghost btn-xs" id="ai-btn-show-disclaimer">⚠ Disclaimer</button>
-            <button type="button" class="btn btn-ghost btn-xs" id="ai-btn-quick-backup">💾 Backup Now</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="ai-btn-quick-backup">💾 Backup</button>
           </div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;border-top:1px solid var(--border-subtle);padding-top:10px">
@@ -610,6 +619,186 @@ window.LifeLedgerAI = (function () {
       </div>`;
   }
 
+  function renderPresetsTab() {
+    const presets = (_st.boot && _st.boot.presets) || [];
+    const customPresets = (_st.boot && _st.boot.custom_presets) || [];
+    const groups = {};
+    presets.forEach((p) => {
+      const cat = p.category || "General";
+      if (!groups[cat]) groups[cat] = [];
+      groups[cat].push(p);
+    });
+    return `
+      <div class="card" style="margin-bottom:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+          <div>
+            <h3 style="margin:0">🎯 One-Click Preset Ideas &amp; Workflows</h3>
+            <div class="muted" style="font-size:11.5px">Pick any preset to draft budgets, plan your week, find savings, or propose safe app settings. Every database change still waits in your Review Queue.</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="ai-btn-new-preset">+ Save Custom Preset</button>
+        </div>
+      </div>
+      ${Object.entries(groups).map(([cat, items]) => `
+        <div class="card" style="margin-bottom:14px">
+          <h4 style="margin:0 0 10px">${esc(cat)}</h4>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:10px">
+            ${items.map((p) => `
+              <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:11px;display:flex;flex-direction:column;gap:6px">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px">
+                  <strong style="font-size:13px">${esc(p.icon || "⭐")} ${esc(p.title)}</strong>
+                  ${p.custom ? `<button type="button" class="link-btn danger" data-ai-del-preset="${esc(p.key)}" style="font-size:10.5px">Del</button>` : ""}
+                </div>
+                <div class="muted" style="font-size:11.5px;flex:1">${esc(p.description || "")}</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-primary btn-xs" data-ai-run-preset="${esc(p.key)}">Use in Chat →</button>
+                  <button type="button" class="btn btn-ghost btn-xs" data-ai-auto-from-preset="${esc(p.key)}">⚡ Make Automation</button>
+                </div>
+              </div>`).join("")}
+          </div>
+        </div>`).join("")}
+      ${customPresets.length === 0 ? `<div class="muted" style="font-size:11.5px;text-align:center">Tip: click <strong>+ Save Custom Preset</strong> above to keep your own favorite prompts one click away.</div>` : ""}`;
+  }
+
+  function renderAutomationsTab() {
+    const autos = (_st.boot && _st.boot.automations) || [];
+    return `
+      <div class="card" style="margin-bottom:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+          <div>
+            <h3 style="margin:0">⚡ AI Automations &amp; Saved Workflows</h3>
+            <div class="muted" style="font-size:11.5px">Save reusable check-ins (weekly budget review, Monday planner, subscription audit). Running one starts a fresh chat and still routes all edits through your Review Queue.</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="ai-btn-new-auto">+ New Automation</button>
+        </div>
+        ${autos.length ? `
+          <div style="display:flex;flex-direction:column;gap:8px">
+            ${autos.map((a) => `
+              <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:11px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+                <div style="flex:1;min-width:220px">
+                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                    <strong>${esc(a.name)}</strong>
+                    <span class="badge badge-neutral" style="font-size:9.5px">${esc(a.cadence)}</span>
+                    ${a.auto_save_note ? `<span class="badge badge-blue" style="font-size:9.5px">Saves Note</span>` : ""}
+                  </div>
+                  <div class="muted" style="font-size:11.5px;margin-top:3px">${esc(a.prompt.slice(0, 140))}${a.prompt.length > 140 ? "…" : ""}</div>
+                  ${a.last_run_at ? `<div class="muted" style="font-size:10.5px;margin-top:4px">Last run: ${esc(a.last_run_at)} ${a.last_summary ? `• ${esc(a.last_summary.slice(0, 90))}` : ""}</div>` : ""}
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-primary btn-xs" data-ai-run-auto="${a.id}" ${_st.sending ? "disabled" : ""}>▶ Run Now</button>
+                  <button type="button" class="btn btn-ghost btn-xs" data-ai-del-auto="${a.id}">Del</button>
+                </div>
+              </div>`).join("")}
+          </div>` : `<div class="muted" style="font-size:12px">No automations saved yet. Click <strong>+ New Automation</strong> or turn any preset into an automation from the <strong>🎯 Presets</strong> tab.</div>`}
+      </div>`;
+  }
+
+  function renderTuningTab() {
+    const s = (_st.boot && _st.boot.settings) || {};
+    const uiMode = s.ai_ui_mode === "advanced" ? "advanced" : "basic";
+    const styles = (_st.boot && _st.boot.response_styles) || {};
+    const curStyle = s.ai_response_style || "balanced";
+    const temp = Number(s.ai_temperature || 0.2);
+    const maxTok = Number(s.ai_max_tokens || 2048);
+    const histLim = Number(s.ai_history_limit || 12);
+    const safeKeys = (_st.boot && _st.boot.safe_mutable_settings) || [];
+
+    if (uiMode === "basic") {
+      const creativity = temp <= 0.15 ? "strict" : temp <= 0.45 ? "balanced" : "creative";
+      const lenLbl = maxTok <= 640 ? "512" : maxTok <= 1280 ? "1024" : maxTok <= 2560 ? "2048" : "4096";
+      const memLbl = histLim <= 4 ? "2" : histLim <= 8 ? "6" : histLim <= 16 ? "12" : "24";
+      return `
+        <div class="card" style="margin-bottom:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+            <div>
+              <h3 style="margin:0">✨ Personalize Your AI (Plain English)</h3>
+              <div class="muted" style="font-size:12px">No AI jargon needed — customize how your assistant talks, remembers, and helps you. Switch to <strong>⚙ Advanced</strong> anytime for exact numbers.</div>
+            </div>
+          </div>
+          <form id="ai-basic-tune-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px">
+            <div class="form-field">
+              <label>How should the AI talk?</label>
+              <select id="ai-b-style">
+                ${Object.entries(styles).map(([k, v]) => `<option value="${esc(k)}" ${curStyle === k ? "selected" : ""}>${esc(v.label)} — ${esc(v.desc)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Accuracy vs. Creativity</label>
+              <select id="ai-b-creativity">
+                <option value="strict" ${creativity === "strict" ? "selected" : ""}>Strict &amp; Factual (best for budgets &amp; math)</option>
+                <option value="balanced" ${creativity === "balanced" ? "selected" : ""}>Balanced (good for everyday help)</option>
+                <option value="creative" ${creativity === "creative" ? "selected" : ""}>Creative (best for brainstorming &amp; routines)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Typical Reply Length</label>
+              <select id="ai-b-length">
+                <option value="512" ${lenLbl === "512" ? "selected" : ""}>Short (quick takeaway)</option>
+                <option value="1024" ${lenLbl === "1024" ? "selected" : ""}>Medium (easy to skim)</option>
+                <option value="2048" ${lenLbl === "2048" ? "selected" : ""}>Long (detailed breakdown)</option>
+                <option value="4096" ${lenLbl === "4096" ? "selected" : ""}>Very Detailed (full plans)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Chat Memory</label>
+              <select id="ai-b-memory">
+                <option value="2" ${memLbl === "2" ? "selected" : ""}>Just this message (fastest)</option>
+                <option value="6" ${memLbl === "6" ? "selected" : ""}>Short conversation (last 6)</option>
+                <option value="12" ${memLbl === "12" ? "selected" : ""}>Normal conversation (last 12)</option>
+                <option value="24" ${memLbl === "24" ? "selected" : ""}>Long conversation (last 24)</option>
+              </select>
+            </div>
+            <div class="form-field" style="grid-column:1 / -1">
+              <label>Personal Preferences / Rules (optional)</label>
+              <textarea id="ai-b-inst" rows="3" placeholder="Example: Always round budgets to the nearest $25. Prefer quick 20-minute meals. Explain tax stuff simply.">${esc(s.ai_custom_instructions || "")}</textarea>
+            </div>
+            <div style="grid-column:1 / -1;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+              <button type="submit" class="btn btn-primary btn-sm">💾 Save My Preferences</button>
+              <span class="muted" style="font-size:11.5px">Safe settings the AI can suggest changes to: <strong>${safeKeys.length}</strong> (always asks before saving).</span>
+            </div>
+          </form>
+        </div>`;
+    }
+
+    return `
+      <div class="card" style="margin-bottom:14px">
+        <h3 style="margin:0 0 6px">🎚 Advanced Model Parameters &amp; System Instructions</h3>
+        <div class="muted" style="font-size:11.5px;margin-bottom:12px">Full numeric control forwarded to Ollama, OpenAI-Compatible, Anthropic, and Gemini APIs where supported.</div>
+        <form id="ai-adv-tune-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px">
+          <div class="form-field">
+            <label>Response Style Preset</label>
+            <select id="ai-a-style">
+              ${Object.entries(styles).map(([k, v]) => `<option value="${esc(k)}" ${curStyle === k ? "selected" : ""}>${esc(v.label)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-field"><label>Temperature (0.0–1.5)</label><input type="number" id="ai-a-temp" min="0" max="1.5" step="0.05" value="${esc(s.ai_temperature || "0.2")}" /></div>
+          <div class="form-field"><label>Top-P (0.1–1.0)</label><input type="number" id="ai-a-topp" min="0.1" max="1" step="0.05" value="${esc(s.ai_top_p || "0.9")}" /></div>
+          <div class="form-field"><label>Max Output Tokens</label><input type="number" id="ai-a-maxtok" min="128" max="8192" step="128" value="${esc(s.ai_max_tokens || "2048")}" /></div>
+          <div class="form-field"><label>Ollama Context (` + "`num_ctx`" + `)</label><input type="number" id="ai-a-ctx" min="1024" max="32768" step="1024" value="${esc(s.ai_num_ctx || "8192")}" /></div>
+          <div class="form-field"><label>Repeat Penalty (0.9–1.5)</label><input type="number" id="ai-a-rep" min="0.9" max="1.5" step="0.05" value="${esc(s.ai_repeat_penalty || "1.1")}" /></div>
+          <div class="form-field">
+            <label>Ollama Keep-Alive</label>
+            <select id="ai-a-keep">
+              ${[["0", "0 (unload immediately)"], ["5m", "5m (default)"], ["15m", "15m"], ["30m", "30m"], ["1h", "1h"]].map(([v, l]) => `<option value="${v}" ${(s.ai_keep_alive || "5m") === v ? "selected" : ""}>${l}</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-field"><label>History Messages (2–40)</label><input type="number" id="ai-a-hist" min="2" max="40" step="1" value="${esc(s.ai_history_limit || "12")}" /></div>
+          <div class="form-field"><label>Timeout (30–240s)</label><input type="number" id="ai-a-timeout" min="30" max="240" step="10" value="${esc(s.ai_timeout_sec || "90")}" /></div>
+          <div class="form-field" style="grid-column:1 / -1">
+            <label>Custom System Prompt Addendum (max 1200 chars)</label>
+            <textarea id="ai-a-inst" rows="4" placeholder="Add persistent domain rules, formatting preferences, or tone instructions…">${esc(s.ai_custom_instructions || "")}</textarea>
+          </div>
+          <div style="grid-column:1 / -1;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button type="submit" class="btn btn-primary btn-sm">💾 Save Advanced Parameters</button>
+          </div>
+        </form>
+      </div>
+      <div class="card">
+        <h4 style="margin:0 0 6px">⚙ Safe Settings the AI May Propose Updating (${safeKeys.length})</h4>
+        <div class="muted" style="font-size:11.5px;margin-bottom:8px">Auth, encryption, sync tokens, API keys, and sensitive-data overrides are always hard-blocked.</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">${safeKeys.map((k) => `<span class="badge badge-neutral" style="font-size:10.5px"><code>${esc(k)}</code></span>`).join("")}</div>
+      </div>`;
+  }
+
   function renderBackupsTab() {
     const logs = (_st.boot && _st.boot.action_log) || [];
     const bkps = (_st.boot && _st.boot.ai_backups) || [];
@@ -694,6 +883,9 @@ window.LifeLedgerAI = (function () {
     if (!container) return;
     let body = "";
     if (_st.tab === "chat") body = renderChatTab();
+    else if (_st.tab === "presets") body = renderPresetsTab();
+    else if (_st.tab === "automations") body = renderAutomationsTab();
+    else if (_st.tab === "tuning") body = renderTuningTab();
     else if (_st.tab === "hardware") body = renderHardwareTab();
     else if (_st.tab === "setup") body = renderSetupTab();
     else if (_st.tab === "data") body = renderDataTab();
@@ -745,6 +937,167 @@ window.LifeLedgerAI = (function () {
           <p><strong>Backups:</strong> A full JSON backup is saved before every committed AI batch.</p>
         </div>`);
     }
+    container.querySelectorAll("[data-ai-ui-mode]").forEach((b) => {
+      b.onclick = async () => {
+        const res = await api("/api/ai/config", { method: "POST", body: JSON.stringify({ ai_ui_mode: b.dataset.aiUiMode }) });
+        _st.boot.settings = res.settings;
+        syncLocalSettings(res.settings);
+        repaint(container);
+      };
+    });
+    container.querySelectorAll("[data-ai-run-preset]").forEach((b) => {
+      b.onclick = async () => {
+        const p = ((_st.boot && _st.boot.presets) || []).find((x) => x.key === b.dataset.aiRunPreset);
+        if (!p) return;
+        _st.tab = "chat";
+        await openConversation(null);
+        repaint(container);
+        const inp = document.getElementById("ai-prompt-input");
+        if (inp) { inp.value = p.prompt; inp.focus(); }
+      };
+    });
+    container.querySelectorAll("[data-ai-auto-from-preset]").forEach((b) => {
+      b.onclick = async () => {
+        const p = ((_st.boot && _st.boot.presets) || []).find((x) => x.key === b.dataset.aiAutoFromPreset);
+        if (!p) return;
+        await api("/api/ai/automations", { method: "POST", body: JSON.stringify({ name: p.title, prompt: p.prompt, preset_key: p.key, cadence: "weekly", auto_save_note: false }) });
+        await refreshBootstrap();
+        _st.tab = "automations";
+        toast(`Saved "${p.title}" as an automation ✓`);
+        repaint(container);
+      };
+    });
+    const newPresetBtn = document.getElementById("ai-btn-new-preset");
+    if (newPresetBtn && openModal) {
+      newPresetBtn.onclick = () => {
+        openModal("Save Custom AI Preset", `
+          <form id="ai-cp-form" style="display:flex;flex-direction:column;gap:10px">
+            <input type="text" id="ai-cp-title" placeholder="Preset title (e.g. Monthly Rent Check)" required />
+            <input type="text" id="ai-cp-desc" placeholder="Short description (optional)" />
+            <textarea id="ai-cp-prompt" rows="4" placeholder="What should the AI do?" required></textarea>
+            <button type="submit" class="btn btn-primary btn-sm">💾 Save Preset</button>
+          </form>`);
+        setTimeout(() => {
+          const f = document.getElementById("ai-cp-form");
+          if (f) f.onsubmit = async (ev) => {
+            ev.preventDefault();
+            const cur = ((_st.boot && _st.boot.custom_presets) || []).slice();
+            cur.push({ key: `custom_${Date.now()}`, category: "My Custom Presets", icon: "⭐", title: document.getElementById("ai-cp-title").value.trim(), description: document.getElementById("ai-cp-desc").value.trim(), prompt: document.getElementById("ai-cp-prompt").value.trim(), custom: true });
+            await api("/api/ai/config", { method: "POST", body: JSON.stringify({ ai_custom_presets_json: cur }) });
+            if (closeModal) closeModal();
+            await refreshBootstrap();
+            toast("Custom preset saved ✓");
+            repaint(container);
+          };
+        }, 10);
+      };
+    }
+    container.querySelectorAll("[data-ai-del-preset]").forEach((b) => {
+      b.onclick = async () => {
+        const cur = ((_st.boot && _st.boot.custom_presets) || []).filter((x) => x.key !== b.dataset.aiDelPreset);
+        await api("/api/ai/config", { method: "POST", body: JSON.stringify({ ai_custom_presets_json: cur }) });
+        await refreshBootstrap();
+        repaint(container);
+      };
+    });
+    const newAutoBtn = document.getElementById("ai-btn-new-auto");
+    if (newAutoBtn && openModal) {
+      newAutoBtn.onclick = () => {
+        openModal("New AI Automation", `
+          <form id="ai-auto-form" style="display:flex;flex-direction:column;gap:10px">
+            <input type="text" id="ai-au-name" placeholder="Name (e.g. Sunday Budget Review)" required />
+            <select id="ai-au-cadence">
+              <option value="manual">Manual (Run anytime)</option>
+              <option value="daily">Daily label</option>
+              <option value="weekly" selected>Weekly label</option>
+              <option value="monthly">Monthly label</option>
+            </select>
+            <textarea id="ai-au-prompt" rows="4" placeholder="Prompt to run…" required></textarea>
+            <label class="checkbox-row" style="font-size:12px"><input type="checkbox" id="ai-au-note" /> Also save response as a Note in LifeLedger</label>
+            <button type="submit" class="btn btn-primary btn-sm">💾 Save Automation</button>
+          </form>`);
+        setTimeout(() => {
+          const f = document.getElementById("ai-auto-form");
+          if (f) f.onsubmit = async (ev) => {
+            ev.preventDefault();
+            await api("/api/ai/automations", { method: "POST", body: JSON.stringify({ name: document.getElementById("ai-au-name").value.trim(), cadence: document.getElementById("ai-au-cadence").value, prompt: document.getElementById("ai-au-prompt").value.trim(), auto_save_note: document.getElementById("ai-au-note").checked }) });
+            if (closeModal) closeModal();
+            await refreshBootstrap();
+            toast("Automation saved ✓");
+            repaint(container);
+          };
+        }, 10);
+      };
+    }
+    container.querySelectorAll("[data-ai-run-auto]").forEach((b) => {
+      b.onclick = async () => {
+        const id = Number(b.dataset.aiRunAuto);
+        _st.sending = true;
+        _st.sendStartedAt = Date.now();
+        _st.tab = "chat";
+        repaint(container);
+        startRuntimePolling(container, true);
+        try {
+          const r = await api(`/api/ai/automations/${id}/run`, { method: "POST", body: "{}" });
+          _st.activeConvId = r.conversation_id;
+          await refreshBootstrap();
+          await openConversation(r.conversation_id);
+          toast(`Automation finished${r.saved_note_id ? " & saved Note" : ""}!`);
+        } catch (err) { toast(err.message || String(err), true); }
+        finally { _st.sending = false; _st.sendStartedAt = 0; await refreshRuntimeStatus(); repaint(container); startRuntimePolling(container, false); }
+      };
+    });
+    container.querySelectorAll("[data-ai-del-auto]").forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm("Delete this automation?")) return;
+        await api(`/api/ai/automations/${b.dataset.aiDelAuto}/delete`, { method: "POST", body: "{}" });
+        await refreshBootstrap();
+        repaint(container);
+      };
+    });
+    const bTune = document.getElementById("ai-basic-tune-form");
+    if (bTune) bTune.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const cr = document.getElementById("ai-b-creativity").value;
+      const tempMap = { strict: "0.1", balanced: "0.25", creative: "0.7" };
+      const res = await api("/api/ai/config", {
+        method: "POST",
+        body: JSON.stringify({
+          ai_response_style: document.getElementById("ai-b-style").value,
+          ai_temperature: tempMap[cr] || "0.25",
+          ai_max_tokens: Number(document.getElementById("ai-b-length").value || 2048),
+          ai_history_limit: Number(document.getElementById("ai-b-memory").value || 12),
+          ai_custom_instructions: document.getElementById("ai-b-inst").value,
+        }),
+      });
+      _st.boot.settings = res.settings;
+      syncLocalSettings(res.settings);
+      toast("AI preferences saved ✓");
+      repaint(container);
+    };
+    const aTune = document.getElementById("ai-adv-tune-form");
+    if (aTune) aTune.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const res = await api("/api/ai/config", {
+        method: "POST",
+        body: JSON.stringify({
+          ai_response_style: document.getElementById("ai-a-style").value,
+          ai_temperature: Number(document.getElementById("ai-a-temp").value || 0.2),
+          ai_top_p: Number(document.getElementById("ai-a-topp").value || 0.9),
+          ai_max_tokens: Number(document.getElementById("ai-a-maxtok").value || 2048),
+          ai_num_ctx: Number(document.getElementById("ai-a-ctx").value || 8192),
+          ai_repeat_penalty: Number(document.getElementById("ai-a-rep").value || 1.1),
+          ai_keep_alive: document.getElementById("ai-a-keep").value || "5m",
+          ai_history_limit: Number(document.getElementById("ai-a-hist").value || 12),
+          ai_timeout_sec: Number(document.getElementById("ai-a-timeout").value || 90),
+          ai_custom_instructions: document.getElementById("ai-a-inst").value,
+        }),
+      });
+      _st.boot.settings = res.settings;
+      syncLocalSettings(res.settings);
+      toast("Advanced AI parameters saved ✓");
+      repaint(container);
+    };
     const chkThink = document.getElementById("ai-chk-show-thinking");
     if (chkThink) chkThink.onchange = async () => {
       const res = await api("/api/ai/config", { method: "POST", body: JSON.stringify({ ai_show_thinking: chkThink.checked }) });

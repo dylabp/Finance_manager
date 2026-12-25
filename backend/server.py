@@ -847,6 +847,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                         acts = [dict(r) for r in conn.execute("SELECT * FROM ai_pending_actions WHERE conversation_id = ? ORDER BY id ASC", (cid,)).fetchall()]
                         self._send_json({"ok": True, "conversation": dict(c_row), "messages": msgs, "actions": acts})
                         return
+                    if path == "/api/ai/automations":
+                        rows = [dict(r) for r in conn.execute("SELECT * FROM ai_automations ORDER BY id DESC").fetchall()]
+                        self._send_json({"ok": True, "automations": rows})
+                        return
                     if path == "/api/ai/actions":
                         pend = [dict(r) for r in conn.execute("SELECT * FROM ai_pending_actions WHERE status = 'pending' ORDER BY id DESC LIMIT 100").fetchall()]
                         logs = [dict(r) for r in conn.execute("SELECT * FROM ai_action_log ORDER BY id DESC LIMIT 80").fetchall()]
@@ -2391,6 +2395,19 @@ class PulseHandler(BaseHTTPRequestHandler):
                         m_ai_undo = re.fullmatch(r"/api/ai/actions/(\d+)/undo", path)
                         if m_ai_undo:
                             self._send_json(ai_mod.undo_logged_action(conn, int(m_ai_undo.group(1))))
+                            return
+                        if path == "/api/ai/automations":
+                            self._send_json(ai_mod.save_automation(conn, body or {}))
+                            return
+                        m_ai_auto_run = re.fullmatch(r"/api/ai/automations/(\d+)/run", path)
+                        if m_ai_auto_run:
+                            self._send_json(ai_mod.run_automation(conn, int(m_ai_auto_run.group(1))))
+                            return
+                        m_ai_auto_del = re.fullmatch(r"/api/ai/automations/(\d+)/delete", path)
+                        if m_ai_auto_del:
+                            conn.execute("DELETE FROM ai_automations WHERE id = ?", (int(m_ai_auto_del.group(1)),))
+                            conn.commit()
+                            self._send_json({"ok": True})
                             return
                         if path == "/api/ai/backup/now":
                             self._send_json(ai_mod.run_auto_backup(reason="pre-ai-manual", force=True))
