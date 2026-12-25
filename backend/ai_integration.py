@@ -101,9 +101,63 @@ AI_CONFIG_SETTING_KEYS = (
     "ai_openai_model",
     "ai_anthropic_model",
     "ai_gemini_model",
+    "ai_show_thinking",
+    "ai_show_telemetry",
     "dev_ai_allow_sensitive_access",
     "dev_ai_auto_commit_mode",
 )
+
+_RUNTIME_LOCK = threading.Lock()
+_RUNTIME_STATE: dict[str, Any] = {
+    "busy": False,
+    "phase": "idle",
+    "provider": "",
+    "model": "",
+    "started_at": 0.0,
+    "last_error": "",
+    "last_telemetry": None,
+}
+_TELEMETRY_LOG: list[dict[str, Any]] = []
+_THINK_TAG_RE = re.compile(r"<(?:think|thought|reasoning)>([\s\S]*?)</(?:think|thought|reasoning)>", re.IGNORECASE)
+
+
+def _set_runtime_phase(phase: str, *, busy: bool | None = None, provider: str = "", model: str = "", error: str = "") -> None:
+    with _RUNTIME_LOCK:
+        _RUNTIME_STATE["phase"] = phase
+        if busy is not None:
+            _RUNTIME_STATE["busy"] = busy
+            if busy:
+                _RUNTIME_STATE["started_at"] = time.monotonic()
+            else:
+                _RUNTIME_STATE["started_at"] = 0.0
+        if provider:
+            _RUNTIME_STATE["provider"] = provider
+        if model:
+            _RUNTIME_STATE["model"] = model
+        _RUNTIME_STATE["last_error"] = error
+
+
+def _record_telemetry(entry: dict[str, Any]) -> None:
+    with _RUNTIME_LOCK:
+        _RUNTIME_STATE["last_telemetry"] = entry
+        _TELEMETRY_LOG.insert(0, entry)
+        del _TELEMETRY_LOG[25:]
+
+
+def _extract_thinking(raw_text: str, extra_thinking: str = "") -> tuple[str, str]:
+    """Split explicit reasoning/thinking tags out of visible reply text."""
+    parts: list[str] = []
+    if extra_thinking and extra_thinking.strip():
+        parts.append(extra_thinking.strip())
+
+    def _grab(m: re.Match[str]) -> str:
+        inner = (m.group(1) or "").strip()
+        if inner:
+            parts.append(inner)
+        return ""
+
+    cleaned = _THINK_TAG_RE.sub(_grab, str(raw_text or "")).strip()
+    return cleaned, "\n\n".join(parts).strip()
 
 # Settings keys that the AI itself is allowed to propose changing via update_setting.
 SAFE_AI_MUTABLE_SETTINGS = {
@@ -267,10 +321,18 @@ def ensure_ai_tables(conn: sqlite3.Connection) -> None:
             provider TEXT DEFAULT '',
             model TEXT DEFAULT '',
             context_manifest_json TEXT DEFAULT '{}',
+            thinking_text TEXT DEFAULT '',
+            telemetry_json TEXT DEFAULT '{}',
             created_at TEXT NOT NULL DEFAULT (datetime('now')),
             FOREIGN KEY (conversation_id) REFERENCES ai_conversations(id) ON DELETE CASCADE
         )"""
     )
+    # Safe additive columns for existing DBs created before v7.10.10
+    existing_cols = {r[1] for r in conn.execute("PRAGMA table_info(ai_messages)").fetchall()}
+    if "thinking_text" not in existing_cols:
+        conn.execute("ALTER TABLE ai_messages ADD COLUMN thinking_text TEXT DEFAULT ''")
+    if "telemetry_json" not in existing_cols:
+        conn.execute("ALTER TABLE ai_messages ADD COLUMN telemetry_json TEXT DEFAULT '{}'")
     conn.execute(
         """CREATE TABLE IF NOT EXISTS ai_pending_actions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -831,6 +893,82 @@ def _install_plan() -> dict[str, Any]:
     }
 
 
+def _fetch_ollama_running_models(ollama_url: str = "http://127.0.0.1:11434") -> list[dict[str, Any]]:
+    """Query Ollama /api/ps to list models currently loaded in RAM/VRAM."""
+    url = _normalize_http_url(ollama_url, "http://127.0.0.1:11434")
+    hdrs = {}
+    okey = _get_raw_key("ollama_api_key")
+    if okey:
+        hdrs["Authorization"] = f"Bearer {okey}"
+    try:
+        st, data = _http_json("GET", f"{url}/api/ps", headers=hdrs, timeout=2.0)
+        if st != 200 or not isinstance(data, dict):
+            return []
+        out: list[dict[str, Any]] = []
+        for m in data.get("models") or []:
+            if not isinstance(m, dict):
+                continue
+            size_b = float(m.get("size") or 0)
+            vram_b = float(m.get("size_vram") or 0)
+            gpu_pct = round((vram_b / size_b) * 100.0, 1) if size_b > 0 else 0.0
+            out.append({
+                "name": str(m.get("name") or m.get("model") or ""),
+                "size_gb": round(size_b / (1024.0 ** 3), 2) if size_b else 0.0,
+                "vram_gb": round(vram_b / (1024.0 ** 3), 2) if vram_b else 0.0,
+                "ram_gb": round(max(0.0, size_b - vram_b) / (1024.0 ** 3), 2) if size_b else 0.0,
+                "gpu_pct": gpu_pct,
+                "processor": "GPU" if gpu_pct >= 99 else ("CPU" if gpu_pct <= 0.1 else f"{gpu_pct:.0f}% GPU / {100 - gpu_pct:.0f}% CPU"),
+                "expires_at": str(m.get("expires_at") or "")[:19],
+                "context_length": int(m.get("context_length") or 0),
+                "params": str((m.get("details") or {}).get("parameter_size") or ""),
+                "quant": str((m.get("details") or {}).get("quantization_level") or ""),
+            })
+        return out
+    except Exception:
+        return []
+
+
+def unload_ollama_model(model_name: str, ollama_url: str = "http://127.0.0.1:11434") -> dict[str, Any]:
+    """Ask Ollama to unload a model from RAM/VRAM immediately (keep_alive=0)."""
+    m = (model_name or "").strip()
+    if not _OLLAMA_MODEL_RE.match(m):
+        raise ValueError("Invalid Ollama model tag.")
+    url = _normalize_http_url(ollama_url, "http://127.0.0.1:11434")
+    hdrs = {}
+    okey = _get_raw_key("ollama_api_key")
+    if okey:
+        hdrs["Authorization"] = f"Bearer {okey}"
+    st, data = _http_json("POST", f"{url}/api/generate", {"model": m, "keep_alive": 0}, headers=hdrs, timeout=8.0)
+    if st != 200:
+        err = (data or {}).get("error") if isinstance(data, dict) else str(data)
+        return {"ok": False, "error": f"HTTP {st}: {err}"}
+    return {"ok": True, "model": m, "message": f"Unloaded {m} from memory."}
+
+
+def get_runtime_status(settings: dict[str, str]) -> dict[str, Any]:
+    """Return live AI thinking/phase status, currently loaded Ollama models, and recent telemetry."""
+    with _RUNTIME_LOCK:
+        rt = dict(_RUNTIME_STATE)
+        elapsed_ms = int((time.monotonic() - rt["started_at"]) * 1000) if rt.get("busy") and rt.get("started_at") else 0
+        recent = list(_TELEMETRY_LOG[:20])
+    prov = (settings.get("ai_active_provider") or "ollama").strip().lower()
+    loaded: list[dict[str, Any]] = []
+    if prov == "ollama":
+        loaded = _fetch_ollama_running_models(settings.get("ai_ollama_url") or "http://127.0.0.1:11434")
+    return {
+        "ok": True,
+        "busy": bool(rt.get("busy")),
+        "phase": str(rt.get("phase") or "idle"),
+        "provider": str(rt.get("provider") or prov),
+        "model": str(rt.get("model") or settings.get(f"ai_{prov if prov != 'openai_compat' else 'openai'}_model") or ""),
+        "elapsed_ms": elapsed_ms,
+        "last_error": str(rt.get("last_error") or ""),
+        "last_telemetry": rt.get("last_telemetry"),
+        "loaded_models": loaded,
+        "recent_telemetry": recent,
+    }
+
+
 def get_ollama_status(ollama_url: str = "http://127.0.0.1:11434") -> dict[str, Any]:
     url = _normalize_http_url(ollama_url, "http://127.0.0.1:11434")
     cli_path = shutil.which("ollama") or ""
@@ -862,6 +1000,7 @@ def get_ollama_status(ollama_url: str = "http://127.0.0.1:11434") -> dict[str, A
     except Exception as exc:
         err = str(exc)
 
+    loaded_models = _fetch_ollama_running_models(url) if running else []
     with _JOB_LOCK:
         install_copy = dict(_INSTALL_JOB)
         pull_copy = dict(_PULL_JOB)
@@ -874,6 +1013,7 @@ def get_ollama_status(ollama_url: str = "http://127.0.0.1:11434") -> dict[str, A
         "cli_version": cli_version,
         "server_running": running,
         "models": models,
+        "loaded_models": loaded_models,
         "error": "" if running else err,
         "install_plan": _install_plan(),
         "install_job": install_copy,
@@ -1064,8 +1204,33 @@ def call_llm(
         if st != 200:
             err = (data or {}).get("error") if isinstance(data, dict) else str(data)
             raise RuntimeError(f"Ollama HTTP {st}: {err}")
-        text = str(((data or {}).get("message") or {}).get("content") or "").strip()
-        return {"provider": "ollama", "model": model, "text": text, "latency_ms": int((time.monotonic() - t0) * 1000)}
+        msg_obj = ((data or {}).get("message") or {})
+        raw_text = str(msg_obj.get("content") or "")
+        raw_think = str(msg_obj.get("thinking") or "")
+        text, thinking = _extract_thinking(raw_text, raw_think)
+        latency_ms = int((time.monotonic() - t0) * 1000)
+        p_tok = int((data or {}).get("prompt_eval_count") or 0)
+        c_tok = int((data or {}).get("eval_count") or 0)
+        eval_ns = float((data or {}).get("eval_duration") or 0)
+        load_ns = float((data or {}).get("load_duration") or 0)
+        peval_ns = float((data or {}).get("prompt_eval_duration") or 0)
+        tps = round(c_tok / (eval_ns / 1e9), 1) if (c_tok > 0 and eval_ns > 0) else 0.0
+        telemetry = {
+            "provider": "ollama",
+            "model": model,
+            "latency_ms": latency_ms,
+            "prompt_tokens": p_tok,
+            "completion_tokens": c_tok,
+            "total_tokens": p_tok + c_tok,
+            "tokens_per_sec": tps,
+            "load_duration_ms": round(load_ns / 1e6, 1) if load_ns else 0.0,
+            "prompt_eval_duration_ms": round(peval_ns / 1e6, 1) if peval_ns else 0.0,
+            "eval_duration_ms": round(eval_ns / 1e6, 1) if eval_ns else 0.0,
+            "thinking_chars": len(thinking),
+            "response_chars": len(text),
+            "finish_reason": str((data or {}).get("done_reason") or "stop"),
+        }
+        return {"provider": "ollama", "model": model, "text": text, "thinking": thinking, "latency_ms": latency_ms, "telemetry": telemetry}
 
     if provider == "openai_compat":
         base = _normalize_http_url(settings.get("ai_openai_base_url") or "", "https://api.openai.com/v1")
@@ -1093,8 +1258,27 @@ def call_llm(
                 err = eobj.get("message") if isinstance(eobj, dict) else str(eobj)
             raise RuntimeError(f"OpenAI-Compatible HTTP {st}: {(err or 'Request failed')[:280]}")
         choices = (data or {}).get("choices") or []
-        text = str(((choices[0] or {}).get("message") or {}).get("content") or "").strip() if choices else ""
-        return {"provider": "openai_compat", "model": model, "text": text, "latency_ms": int((time.monotonic() - t0) * 1000)}
+        c0 = (choices[0] or {}) if choices else {}
+        m0 = (c0.get("message") or {})
+        text, thinking = _extract_thinking(str(m0.get("content") or ""), str(m0.get("reasoning_content") or ""))
+        latency_ms = int((time.monotonic() - t0) * 1000)
+        usage = (data or {}).get("usage") or {}
+        p_tok = int(usage.get("prompt_tokens") or 0)
+        c_tok = int(usage.get("completion_tokens") or 0)
+        t_tok = int(usage.get("total_tokens") or (p_tok + c_tok))
+        telemetry = {
+            "provider": "openai_compat",
+            "model": model,
+            "latency_ms": latency_ms,
+            "prompt_tokens": p_tok,
+            "completion_tokens": c_tok,
+            "total_tokens": t_tok,
+            "tokens_per_sec": round(c_tok / (latency_ms / 1000.0), 1) if (c_tok > 0 and latency_ms > 0) else 0.0,
+            "thinking_chars": len(thinking),
+            "response_chars": len(text),
+            "finish_reason": str(c0.get("finish_reason") or ""),
+        }
+        return {"provider": "openai_compat", "model": model, "text": text, "thinking": thinking, "latency_ms": latency_ms, "telemetry": telemetry}
 
     if provider == "anthropic":
         model = (settings.get("ai_anthropic_model") or "claude-sonnet-4-20250514").strip()
@@ -1116,8 +1300,26 @@ def call_llm(
             err = eobj.get("message") if isinstance(eobj, dict) else str(eobj or data)
             raise RuntimeError(f"Anthropic HTTP {st}: {str(err)[:280]}")
         blocks = (data or {}).get("content") or []
-        text = "\n".join(str(b.get("text") or "") for b in blocks if isinstance(b, dict) and b.get("type") == "text").strip()
-        return {"provider": "anthropic", "model": model, "text": text, "latency_ms": int((time.monotonic() - t0) * 1000)}
+        raw_txt = "\n".join(str(b.get("text") or "") for b in blocks if isinstance(b, dict) and b.get("type") == "text")
+        raw_thk = "\n".join(str(b.get("thinking") or "") for b in blocks if isinstance(b, dict) and b.get("type") == "thinking")
+        text, thinking = _extract_thinking(raw_txt, raw_thk)
+        latency_ms = int((time.monotonic() - t0) * 1000)
+        usage = (data or {}).get("usage") or {}
+        p_tok = int(usage.get("input_tokens") or 0)
+        c_tok = int(usage.get("output_tokens") or 0)
+        telemetry = {
+            "provider": "anthropic",
+            "model": model,
+            "latency_ms": latency_ms,
+            "prompt_tokens": p_tok,
+            "completion_tokens": c_tok,
+            "total_tokens": p_tok + c_tok,
+            "tokens_per_sec": round(c_tok / (latency_ms / 1000.0), 1) if (c_tok > 0 and latency_ms > 0) else 0.0,
+            "thinking_chars": len(thinking),
+            "response_chars": len(text),
+            "finish_reason": str((data or {}).get("stop_reason") or ""),
+        }
+        return {"provider": "anthropic", "model": model, "text": text, "thinking": thinking, "latency_ms": latency_ms, "telemetry": telemetry}
 
     # gemini
     model = (settings.get("ai_gemini_model") or "gemini-2.0-flash").strip()
@@ -1151,8 +1353,27 @@ def call_llm(
         raise RuntimeError(f"Gemini HTTP {st}: {str(err)[:280]}")
     cands = (data or {}).get("candidates") or []
     parts = (((cands[0] or {}).get("content") or {}).get("parts") or []) if cands else []
-    text = "\n".join(str(p.get("text") or "") for p in parts if isinstance(p, dict)).strip()
-    return {"provider": "gemini", "model": model, "text": text, "latency_ms": int((time.monotonic() - t0) * 1000)}
+    raw_txt = "\n".join(str(p.get("text") or "") for p in parts if isinstance(p, dict) and not p.get("thought"))
+    raw_thk = "\n".join(str(p.get("text") or "") for p in parts if isinstance(p, dict) and p.get("thought"))
+    text, thinking = _extract_thinking(raw_txt, raw_thk)
+    latency_ms = int((time.monotonic() - t0) * 1000)
+    usage = (data or {}).get("usageMetadata") or {}
+    p_tok = int(usage.get("promptTokenCount") or 0)
+    c_tok = int(usage.get("candidatesTokenCount") or 0)
+    t_tok = int(usage.get("totalTokenCount") or (p_tok + c_tok))
+    telemetry = {
+        "provider": "gemini",
+        "model": model,
+        "latency_ms": latency_ms,
+        "prompt_tokens": p_tok,
+        "completion_tokens": c_tok,
+        "total_tokens": t_tok,
+        "tokens_per_sec": round(c_tok / (latency_ms / 1000.0), 1) if (c_tok > 0 and latency_ms > 0) else 0.0,
+        "thinking_chars": len(thinking),
+        "response_chars": len(text),
+        "finish_reason": str(((cands[0] or {}).get("finishReason") or "")) if cands else "",
+    }
+    return {"provider": "gemini", "model": model, "text": text, "thinking": thinking, "latency_ms": latency_ms, "telemetry": telemetry}
 
 
 def test_provider_connection(settings: dict[str, str], provider_override: str | None = None) -> dict[str, Any]:
@@ -1989,7 +2210,7 @@ def save_ai_config(body: dict[str, Any]) -> dict[str, Any]:
         if k not in body:
             continue
         v = body[k]
-        if k in ("ai_disclaimer_accepted", "ai_sensitive_disclaimer_accepted", "dev_ai_allow_sensitive_access"):
+        if k in ("ai_disclaimer_accepted", "ai_sensitive_disclaimer_accepted", "dev_ai_allow_sensitive_access", "ai_show_thinking", "ai_show_telemetry"):
             updates[k] = "true" if v in (True, 1, "1", "true", "on") else "false"
         elif k == "dev_ai_auto_commit_mode":
             m = str(v or "review_all").strip()
@@ -2090,43 +2311,66 @@ def run_chat_turn(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[str, A
     )
     conn.commit()
 
-    context_text, manifest = build_context(conn, settings, user_prompt=prompt)
-    sys_prompt = build_system_prompt(context_text)
+    prov = (settings.get("ai_active_provider") or "ollama").strip().lower()
+    mdl = settings.get(f"ai_{prov if prov != 'openai_compat' else 'openai'}_model") or ""
+    _set_runtime_phase("building_context", busy=True, provider=prov, model=mdl)
+    try:
+        context_text, manifest = build_context(conn, settings, user_prompt=prompt)
+        sys_prompt = build_system_prompt(context_text)
 
-    hist_rows = conn.execute(
-        "SELECT role, content FROM ai_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 12",
-        (conv_id,),
-    ).fetchall()
-    history = [{"role": r["role"], "content": r["content"]} for r in reversed(hist_rows)]
+        hist_rows = conn.execute(
+            "SELECT role, content FROM ai_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 12",
+            (conv_id,),
+        ).fetchall()
+        history = [{"role": r["role"], "content": r["content"]} for r in reversed(hist_rows)]
 
-    resp = call_llm(settings, history, sys_prompt)
-    cur_m = conn.execute(
-        """INSERT INTO ai_messages (conversation_id, role, content, provider, model, context_manifest_json)
-           VALUES (?, 'assistant', ?, ?, ?, ?)""",
-        (conv_id, resp["text"], resp["provider"], resp["model"], json.dumps(manifest)),
-    )
-    msg_id = int(cur_m.lastrowid)
-    conn.execute(
-        "UPDATE ai_conversations SET provider = ?, model = ?, updated_at = datetime('now') WHERE id = ?",
-        (resp["provider"], resp["model"], conv_id),
-    )
-    conn.commit()
+        _set_runtime_phase("thinking", busy=True, provider=prov, model=mdl)
+        resp = call_llm(settings, history, sys_prompt)
+        thinking = str(resp.get("thinking") or "")
+        telemetry = dict(resp.get("telemetry") or {})
+        telemetry.update({
+            "context_chars": int(manifest.get("char_count") or len(context_text)),
+            "context_est_tokens": int(manifest.get("est_tokens") or 0),
+            "context_domains": len(manifest.get("included_domains") or []),
+            "history_messages": len(history),
+            "timestamp": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        })
+        _record_telemetry(telemetry)
 
-    actions = parse_and_queue_actions(conn, settings, resp["text"], conv_id, msg_id)
-    pending_count = int(conn.execute("SELECT COUNT(*) FROM ai_pending_actions WHERE status = 'pending'").fetchone()[0])
+        _set_runtime_phase("queuing_actions", busy=True, provider=resp["provider"], model=resp["model"])
+        cur_m = conn.execute(
+            """INSERT INTO ai_messages (conversation_id, role, content, provider, model, context_manifest_json, thinking_text, telemetry_json)
+               VALUES (?, 'assistant', ?, ?, ?, ?, ?, ?)""",
+            (conv_id, resp["text"], resp["provider"], resp["model"], json.dumps(manifest), thinking, json.dumps(telemetry)),
+        )
+        msg_id = int(cur_m.lastrowid)
+        conn.execute(
+            "UPDATE ai_conversations SET provider = ?, model = ?, updated_at = datetime('now') WHERE id = ?",
+            (resp["provider"], resp["model"], conv_id),
+        )
+        conn.commit()
 
-    return {
-        "ok": True,
-        "conversation_id": conv_id,
-        "message": {
-            "id": msg_id,
-            "role": "assistant",
-            "content": resp["text"],
-            "provider": resp["provider"],
-            "model": resp["model"],
-            "latency_ms": resp["latency_ms"],
-            "context_manifest": manifest,
-        },
-        "proposed_actions": actions,
-        "pending_count": pending_count,
-    }
+        actions = parse_and_queue_actions(conn, settings, resp["text"], conv_id, msg_id)
+        pending_count = int(conn.execute("SELECT COUNT(*) FROM ai_pending_actions WHERE status = 'pending'").fetchone()[0])
+        _set_runtime_phase("idle", busy=False, provider=resp["provider"], model=resp["model"])
+
+        return {
+            "ok": True,
+            "conversation_id": conv_id,
+            "message": {
+                "id": msg_id,
+                "role": "assistant",
+                "content": resp["text"],
+                "thinking_text": thinking,
+                "telemetry": telemetry,
+                "provider": resp["provider"],
+                "model": resp["model"],
+                "latency_ms": resp["latency_ms"],
+                "context_manifest": manifest,
+            },
+            "proposed_actions": actions,
+            "pending_count": pending_count,
+        }
+    except Exception as exc:
+        _set_runtime_phase("error", busy=False, provider=prov, model=mdl, error=str(exc)[:240])
+        raise

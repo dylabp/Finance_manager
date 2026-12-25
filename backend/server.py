@@ -811,6 +811,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if path == "/api/ai/hardware":
                         self._send_json({"ok": True, **ai_mod.detect_hardware()})
                         return
+                    if path == "/api/ai/runtime-status":
+                        self._send_json(ai_mod.get_runtime_status(st_ai))
+                        return
                     if path == "/api/ai/ollama/status":
                         u_ovr = str(qs.get("url") or st_ai.get("ai_ollama_url") or "http://127.0.0.1:11434").strip()
                         try:
@@ -836,6 +839,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                                 md["context_manifest"] = json.loads(md.pop("context_manifest_json", "{}") or "{}")
                             except Exception:
                                 md["context_manifest"] = {}
+                            try:
+                                md["telemetry"] = json.loads(md.pop("telemetry_json", "{}") or "{}")
+                            except Exception:
+                                md["telemetry"] = {}
                             msgs.append(md)
                         acts = [dict(r) for r in conn.execute("SELECT * FROM ai_pending_actions WHERE conversation_id = ? ORDER BY id ASC", (cid,)).fetchall()]
                         self._send_json({"ok": True, "conversation": dict(c_row), "messages": msgs, "actions": acts})
@@ -2301,6 +2308,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                             return
                         if path == "/api/ai/ollama/start":
                             self._send_json(ai_mod.start_ollama_server())
+                            return
+                        if path == "/api/ai/ollama/unload":
+                            u_ovr = str(body.get("url") or st_ai.get("ai_ollama_url") or "http://127.0.0.1:11434").strip()
+                            self._send_json(ai_mod.unload_ollama_model(str(body.get("model") or ""), u_ovr))
                             return
                         if path == "/api/ai/ollama/pull":
                             b = body or {}

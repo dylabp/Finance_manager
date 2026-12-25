@@ -16,6 +16,9 @@ window.LifeLedgerAI = (function () {
     convActions: [],
     sending: false,
     pollTimer: null,
+    rtTimer: null,
+    runtime: null,
+    sendStartedAt: 0,
     ctx: null,
   };
 
@@ -66,6 +69,75 @@ window.LifeLedgerAI = (function () {
 
   function stopPolling() {
     if (_st.pollTimer) { clearInterval(_st.pollTimer); _st.pollTimer = null; }
+  }
+
+  function stopRuntimePolling() {
+    if (_st.rtTimer) { clearInterval(_st.rtTimer); _st.rtTimer = null; }
+  }
+
+  function phaseLabel(phase) {
+    if (phase === "building_context") return "📂 Building context…";
+    if (phase === "loading_model") return "⏳ Loading model…";
+    if (phase === "thinking") return "🧠 Thinking…";
+    if (phase === "queuing_actions") return "⚡ Parsing actions…";
+    if (phase === "error") return "⚠ Last call errored";
+    return "● Idle";
+  }
+
+  function fmtTelemetryStrip(t) {
+    if (!t || typeof t !== "object" || !Object.keys(t).length) return "";
+    const parts = [];
+    if (t.latency_ms) parts.push(`⏱ ${(Number(t.latency_ms) / 1000).toFixed(2)}s`);
+    if (t.tokens_per_sec) parts.push(`⚡ ${t.tokens_per_sec} tok/s`);
+    if (t.prompt_tokens || t.completion_tokens) parts.push(`tok ${t.prompt_tokens || 0}→${t.completion_tokens || 0}${t.total_tokens ? ` (${t.total_tokens})` : ""}`);
+    if (t.load_duration_ms) parts.push(`load ${t.load_duration_ms}ms`);
+    if (t.context_est_tokens) parts.push(`ctx ~${t.context_est_tokens} tok/${t.context_domains || 0}d`);
+    if (t.thinking_chars) parts.push(`think ${t.thinking_chars}ch`);
+    if (t.finish_reason) parts.push(`end:${t.finish_reason}`);
+    return parts.length ? `<div class="muted" style="font-size:10.5px;margin-top:6px;padding-top:5px;border-top:1px solid var(--border-subtle);display:flex;gap:10px;flex-wrap:wrap;font-family:monospace">${parts.map((p) => `<span>${esc(p)}</span>`).join("")}</div>` : "";
+  }
+
+  function updateLiveStatusDom() {
+    const rt = _st.runtime || {};
+    const pill = document.getElementById("ai-live-phase-pill");
+    const elapsedSec = _st.sending && _st.sendStartedAt
+      ? ((Date.now() - _st.sendStartedAt) / 1000).toFixed(1)
+      : (rt.busy && rt.elapsed_ms ? (rt.elapsed_ms / 1000).toFixed(1) : "");
+    const activePhase = _st.sending ? (rt.phase && rt.phase !== "idle" ? rt.phase : "thinking") : (rt.phase || "idle");
+    if (pill) {
+      pill.textContent = `${phaseLabel(activePhase)}${elapsedSec ? ` ${elapsedSec}s` : ""}`;
+      pill.className = `badge ${activePhase === "error" ? "badge-red" : (_st.sending || rt.busy) ? "badge-yellow" : "badge-green"}`;
+    }
+    const bub = document.getElementById("ai-live-thinking-bubble");
+    if (bub) {
+      bub.textContent = `${phaseLabel(activePhase)}${elapsedSec ? ` (${elapsedSec}s)` : ""}${rt.model ? ` — ${rt.model}` : ""}`;
+    }
+  }
+
+  async function refreshRuntimeStatus() {
+    if (!_st.ctx) return;
+    try {
+      _st.runtime = await _st.ctx.api("/api/ai/runtime-status");
+      updateLiveStatusDom();
+    } catch {}
+  }
+
+  function startRuntimePolling(container, fast = false) {
+    stopRuntimePolling();
+    const iv = fast ? 750 : 8000;
+    _st.rtTimer = setInterval(async () => {
+      if (!document.getElementById("ll-ai-root") || !_st.ctx) { stopRuntimePolling(); return; }
+      const prevLoaded = JSON.stringify((_st.runtime && _st.runtime.loaded_models) || []);
+      await refreshRuntimeStatus();
+      const nextLoaded = JSON.stringify((_st.runtime && _st.runtime.loaded_models) || []);
+      if (!fast && prevLoaded !== nextLoaded && !_st.sending && (_st.tab === "chat" || _st.tab === "setup")) {
+        const sc = document.getElementById("ai-msg-scroll");
+        const atBottom = sc ? (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40) : true;
+        repaint(container);
+        const sc2 = document.getElementById("ai-msg-scroll");
+        if (sc2 && !atBottom) sc2.scrollTop = sc.scrollTop;
+      }
+    }, iv);
   }
 
   function startOllamaPolling(container) {
@@ -156,6 +228,12 @@ window.LifeLedgerAI = (function () {
     const pInfo = activeProviderInfo(s);
     const sensOn = s.dev_ai_allow_sensitive_access === "true" && s.ai_sensitive_disclaimer_accepted === "true";
     const autoMode = s.dev_ai_auto_commit_mode || "review_all";
+    const showThink = s.ai_show_thinking !== "false";
+    const showTel = s.ai_show_telemetry === "true";
+    const rt = _st.runtime || {};
+    const loadedModels = rt.loaded_models || [];
+    const activePhase = _st.sending ? (rt.phase && rt.phase !== "idle" ? rt.phase : "thinking") : (rt.phase || "idle");
+    const elapsedSec = _st.sending && _st.sendStartedAt ? ((Date.now() - _st.sendStartedAt) / 1000).toFixed(1) : "";
     const pendCnt = ((_st.boot && _st.boot.pending_actions) || []).length;
     const tabs = [
       ["chat", `💬 Chat & Review${pendCnt ? ` (${pendCnt})` : ""}`],
@@ -168,15 +246,26 @@ window.LifeLedgerAI = (function () {
       <div class="card" style="margin-bottom:14px;padding:13px 16px;border-left:4px solid ${sensOn ? "#ef4444" : "#10b981"}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
           <div>
-            <div style="font-weight:800;font-size:15px">🤖 LifeLedger AI Assistant <span class="badge badge-yellow" style="font-size:9.5px">EXPERIMENTAL • DESKTOP ONLY</span></div>
+            <div style="font-weight:800;font-size:15px">🤖 LifeLedger AI Assistant <span class="badge badge-yellow" style="font-size:9.5px">EXPERIMENTAL • DESKTOP ONLY</span> <span id="ai-live-phase-pill" class="badge ${activePhase === "error" ? "badge-red" : (_st.sending || rt.busy) ? "badge-yellow" : "badge-green"}" style="font-size:9.5px">${phaseLabel(activePhase)}${elapsedSec ? ` ${elapsedSec}s` : ""}</span></div>
             <div class="muted" style="font-size:11.5px;margin-top:3px">
               Provider: <strong>${esc(pInfo.label)}</strong> (<code>${esc(pInfo.model)}</code>)
               • ${pInfo.cloud ? '<span style="color:#f59e0b;font-weight:700">☁ Cloud API (leaves device)</span>' : '<span style="color:#10b981;font-weight:700">🔒 Local Only</span>'}
               • Sensitive Data: <strong style="color:${sensOn ? "#ef4444" : "#10b981"}">${sensOn ? "DEV OVERRIDE ON" : "BLOCKED"}</strong>
               • Commits: <strong style="color:${autoMode === "review_all" ? "#10b981" : "#f59e0b"}">${autoMode === "review_all" ? "Review All" : autoMode}</strong>
             </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;font-size:11px">
+              <span class="muted"><strong>Loaded in memory:</strong></span>
+              ${pInfo.id === "ollama"
+                ? (loadedModels.length
+                    ? loadedModels.map((lm) => `<span class="badge badge-green" style="font-size:10px;display:inline-flex;align-items:center;gap:4px">● ${esc(lm.name)} • ${lm.size_gb} GB (${esc(lm.processor)}) <button type="button" class="link-btn" data-ai-unload-model="${esc(lm.name)}" title="Unload from RAM/VRAM" style="font-size:10px;color:inherit;padding:0 2px">⏏</button></span>`).join("")
+                    : `<span class="muted">None currently loaded (auto-loads on first message)</span>`)
+                : `<span class="muted">Hosted remotely by ${esc(pInfo.label)}</span>`}
+              <button type="button" class="link-btn" id="ai-btn-refresh-rt" style="font-size:10.5px">↻ Refresh</button>
+            </div>
           </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <label class="checkbox-row" style="font-size:11px" title="Show collapsible reasoning/thinking blocks when a model emits them"><input type="checkbox" id="ai-chk-show-thinking" ${showThink ? "checked" : ""} /> 🧠 Thinking</label>
+            <label class="checkbox-row" style="font-size:11px" title="Show optional latency, token/sec, load time & context telemetry"><input type="checkbox" id="ai-chk-show-telemetry" ${showTel ? "checked" : ""} /> 📊 Telemetry</label>
             <button type="button" class="btn btn-ghost btn-xs" id="ai-btn-show-disclaimer">⚠ Disclaimer</button>
             <button type="button" class="btn btn-ghost btn-xs" id="ai-btn-quick-backup">💾 Backup Now</button>
           </div>
@@ -204,10 +293,14 @@ window.LifeLedgerAI = (function () {
     const convs = (_st.boot && _st.boot.conversations) || [];
     const globalPending = (_st.boot && _st.boot.pending_actions) || [];
     const lowIds = globalPending.filter((a) => a.risk_level === "low" && !a.is_sensitive).map((a) => a.id);
+    const showThink = s.ai_show_thinking !== "false";
+    const showTel = s.ai_show_telemetry === "true";
     const msgsHtml = _st.messages.length
       ? _st.messages.map((m) => {
           const isUser = m.role === "user";
           const mf = m.context_manifest || {};
+          const tel = m.telemetry || {};
+          const thinkTxt = String(m.thinking_text || "").trim();
           const linkedActs = _st.convActions.filter((a) => a.message_id === m.id);
           return `
             <div style="display:flex;flex-direction:column;align-items:${isUser ? "flex-end" : "flex-start"};margin-bottom:12px">
@@ -216,11 +309,18 @@ window.LifeLedgerAI = (function () {
                   <strong>${isUser ? "You" : `AI (${esc(m.provider || "")}${m.model ? ` • ${esc(m.model)}` : ""})`}</strong>
                   ${!isUser && mf.included_domains ? `<button type="button" class="link-btn" style="font-size:10.5px" data-ai-show-mf="${m.id}">📄 Context: ${mf.included_domains.length} domains (~${mf.est_tokens || 0} tok)</button>` : ""}
                 </div>
+                ${!isUser && showThink && thinkTxt ? `<details style="margin:4px 0 8px;background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.28);border-radius:8px;padding:6px 9px;font-size:11.5px"><summary style="cursor:pointer;font-weight:700;color:#c4b5fd">🧠 Thinking Process (${thinkTxt.length} chars)</summary><pre style="margin:6px 0 0;white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto;color:var(--text-secondary)">${esc(thinkTxt)}</pre></details>` : ""}
                 <div>${renderMarkdownLite(m.content)}</div>
+                ${!isUser && showTel ? fmtTelemetryStrip(tel) : ""}
                 ${linkedActs.map((a) => renderActionCard(a)).join("")}
               </div>
             </div>`;
-        }).join("")
+        }).join("") + (_st.sending ? `
+            <div style="display:flex;flex-direction:column;align-items:flex-start;margin-bottom:12px">
+              <div style="background:rgba(245,158,11,0.1);border:1px dashed rgba(245,158,11,0.5);border-radius:12px;padding:9px 13px;font-size:12.5px">
+                <strong id="ai-live-thinking-bubble">🧠 Thinking…</strong>
+              </div>
+            </div>` : "")
       : `<div class="muted" style="text-align:center;padding:34px 18px;font-size:13px">
           <div style="font-size:32px;margin-bottom:8px">🤖</div>
           Ask anything about your LifeLedger data — spending, bills, net worth, goals, workouts, school assignments, reminders, or ask me to draft entries for your review.<br/>
@@ -513,7 +613,38 @@ window.LifeLedgerAI = (function () {
   function renderBackupsTab() {
     const logs = (_st.boot && _st.boot.action_log) || [];
     const bkps = (_st.boot && _st.boot.ai_backups) || [];
+    const s = (_st.boot && _st.boot.settings) || {};
+    const telOn = s.ai_show_telemetry === "true";
+    const recentTel = (_st.runtime && _st.runtime.recent_telemetry) || [];
     return `
+      ${telOn ? `
+      <div class="card" style="margin-bottom:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+          <div>
+            <h3 style="margin:0">📊 Recent AI Telemetry (${recentTel.length})</h3>
+            <div class="muted" style="font-size:11.5px">In-memory metrics only (zero prompts, zero secrets, zero payloads).</div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-xs" id="ai-btn-refresh-rt-tab">↻ Refresh</button>
+        </div>
+        ${recentTel.length ? `
+          <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11.5px">
+            <thead><tr style="border-bottom:1px solid var(--border);text-align:left">
+              <th style="padding:6px">Time</th><th style="padding:6px">Model</th><th style="padding:6px">Latency</th><th style="padding:6px">Load</th><th style="padding:6px">Speed</th><th style="padding:6px">Tokens (in→out)</th><th style="padding:6px">Context</th><th style="padding:6px">Think</th>
+            </tr></thead>
+            <tbody>
+              ${recentTel.map((t) => `<tr style="border-bottom:1px solid var(--border-subtle)">
+                <td style="padding:6px;white-space:nowrap">${esc(t.timestamp || "—")}</td>
+                <td style="padding:6px"><code>${esc(t.model || "")}</code></td>
+                <td style="padding:6px">${t.latency_ms ? `${(t.latency_ms / 1000).toFixed(2)}s` : "—"}</td>
+                <td style="padding:6px">${t.load_duration_ms ? `${t.load_duration_ms}ms` : "—"}</td>
+                <td style="padding:6px">${t.tokens_per_sec ? `${t.tokens_per_sec} tok/s` : "—"}</td>
+                <td style="padding:6px">${t.prompt_tokens || 0} → ${t.completion_tokens || 0}</td>
+                <td style="padding:6px">~${t.context_est_tokens || 0} (${t.context_domains || 0}d)</td>
+                <td style="padding:6px">${t.thinking_chars ? `${t.thinking_chars}ch` : "—"}</td>
+              </tr>`).join("")}
+            </tbody>
+          </table></div>` : `<div class="muted" style="font-size:12px">No calls recorded yet this session. Send a message with Telemetry ON to capture metrics.</div>`}
+      </div>` : ""}
       <div class="card" style="margin-bottom:14px">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
           <div>
@@ -614,6 +745,35 @@ window.LifeLedgerAI = (function () {
           <p><strong>Backups:</strong> A full JSON backup is saved before every committed AI batch.</p>
         </div>`);
     }
+    const chkThink = document.getElementById("ai-chk-show-thinking");
+    if (chkThink) chkThink.onchange = async () => {
+      const res = await api("/api/ai/config", { method: "POST", body: JSON.stringify({ ai_show_thinking: chkThink.checked }) });
+      _st.boot.settings = res.settings;
+      syncLocalSettings(res.settings);
+      repaint(container);
+    };
+    const chkTel = document.getElementById("ai-chk-show-telemetry");
+    if (chkTel) chkTel.onchange = async () => {
+      const res = await api("/api/ai/config", { method: "POST", body: JSON.stringify({ ai_show_telemetry: chkTel.checked }) });
+      _st.boot.settings = res.settings;
+      syncLocalSettings(res.settings);
+      if (chkTel.checked) await refreshRuntimeStatus();
+      toast(chkTel.checked ? "Additional AI telemetry enabled." : "Additional AI telemetry hidden.");
+      repaint(container);
+    };
+    const refRt = document.getElementById("ai-btn-refresh-rt");
+    if (refRt) refRt.onclick = async () => { await refreshRuntimeStatus(); repaint(container); };
+    const refRtTab = document.getElementById("ai-btn-refresh-rt-tab");
+    if (refRtTab) refRtTab.onclick = async () => { await refreshRuntimeStatus(); repaint(container); };
+    container.querySelectorAll("[data-ai-unload-model]").forEach((b) => {
+      b.onclick = async () => {
+        const mdl = b.dataset.aiUnloadModel;
+        const r = await api("/api/ai/ollama/unload", { method: "POST", body: JSON.stringify({ model: mdl }) });
+        toast(r.message || r.error || "Done.", !r.ok);
+        await refreshRuntimeStatus();
+        repaint(container);
+      };
+    });
     const qb = document.getElementById("ai-btn-quick-backup");
     if (qb) qb.onclick = async () => {
       const r = await api("/api/ai/backup/now", { method: "POST", body: JSON.stringify({}) });
@@ -663,19 +823,25 @@ window.LifeLedgerAI = (function () {
         const txt = ((document.getElementById("ai-prompt-input") || {}).value || "").trim();
         if (!txt || _st.sending) return;
         _st.sending = true;
+        _st.sendStartedAt = Date.now();
         _st.messages.push({ id: `tmp-${Date.now()}`, role: "user", content: txt });
         repaint(container);
+        startRuntimePolling(container, true);
         try {
           const res = await api("/api/ai/chat", { method: "POST", body: JSON.stringify({ conversation_id: _st.activeConvId, prompt: txt }) });
           _st.activeConvId = res.conversation_id;
           await refreshBootstrap();
           await openConversation(res.conversation_id);
+          await refreshRuntimeStatus();
           if ((res.proposed_actions || []).length) toast(`${res.proposed_actions.length} AI action(s) processed — review below.`);
         } catch (err) {
           toast(err.message || String(err), true);
         } finally {
           _st.sending = false;
+          _st.sendStartedAt = 0;
+          await refreshRuntimeStatus();
           repaint(container);
+          startRuntimePolling(container, false);
         }
       };
     }
@@ -976,12 +1142,15 @@ window.LifeLedgerAI = (function () {
   async function render(container, ctx) {
     _st.ctx = ctx;
     stopPolling();
+    stopRuntimePolling();
     try {
       await refreshBootstrap();
+      await refreshRuntimeStatus();
       if (_st.activeConvId) {
         try { await openConversation(_st.activeConvId); } catch { await openConversation(null); }
       }
       repaint(container);
+      startRuntimePolling(container, false);
     } catch (err) {
       container.innerHTML = `<div class="card"><h3 class="neg">AI Assistant unavailable</h3><p class="muted">${esc(err.message || String(err))}</p></div>`;
     }

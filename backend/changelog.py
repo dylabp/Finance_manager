@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.10",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.10 — Expanded Desktop AI: Loaded Model, Thinking Trace & Optional Telemetry",
+        "highlights": [
+            "Added live **Loaded in memory** bar (`GET /api/ai/runtime-status` + Ollama `/api/ps`) showing active model size, GPU/CPU processor split, and 1-click **⏏ Unload** (`POST /api/ai/ollama/unload`).",
+            "Added live phase/thinking indicator (`Building context…` → `Thinking…` → `Parsing actions…` → `Idle`) with ticking elapsed timer and in-chat thinking bubble.",
+            "Added collapsible **🧠 Thinking Process** trace viewer (`ai_show_thinking`, ON by default) capturing Ollama `thinking`, `<think>/<thought>/<reasoning>` tags, Anthropic `thinking`, OpenAI `reasoning_content`, and Gemini `thought` blocks.",
+            "Added opt-in **📊 Telemetry** toggle (`ai_show_telemetry`, OFF by default) showing per-reply latency, tok/s, prompt/output/total tokens, Ollama load time, context size/domains, plus a **Recent AI Telemetry** log table.",
+        ],
+    },
+    {
         "version": "7.10.9",
         "date": "2026-12-25",
         "channel": "release",

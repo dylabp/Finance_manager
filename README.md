@@ -1,9 +1,9 @@
-# LifeLedger (`v7.10.9`)
+# LifeLedger (`v7.10.10`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v7.10.9` (`90` core SQLite tables + `4` lazy opt-in AI tables, Schema `v28`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v5.7.17`, bundles Mobile PWA `v7.10.9` at `/m/`)
+**Current Version:** `v7.10.10` (`90` core SQLite tables + `4` lazy opt-in AI tables, Schema `v28`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v5.7.18`, bundles Mobile PWA `v7.10.10` at `/m/`)
 
 ---
 
@@ -127,7 +127,7 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 - **Can I use a 4-digit PIN for my Safe & Password Vault?** Yes (`4+` chars) — or link the Vault directly to your **Online Account key** so it auto-unlocks when signed in. You will see a clear brute-force warning before accepting a short PIN.
 - **Auto-unlock vs. separate master passphrase?** In **Mode A (Single-Password)**, signing in derives `auth_hash` + RAM-only `vault_key` client-side and auto-unlocks your E2EE vault and account-linked **Lockdown Ledger**. In **Mode B (Two-Password)**, you still unlock E2EE & Lockdown Ledger with your separate Master Passphrase (unless you opt in to saving a non-extractable device key handle).
 - **What if I forget my password/passphrase?** Use your **32-character Recovery Key** (legacy 16–24 word phrases still work). Email password resets restore server login only and cannot decrypt your vault without your Recovery Key. If you lost both, choose **Wipe & Reset Vault** to archive old blobs and start fresh.
-- **Can I use LifeLedger just on my iPhone?** Yes! Deploy **[LifeLedger Sync Server v5.7.17](https://github.com/dylabp/Life_Ledger_Server)** and open `/m/` in Safari → **Share → Add to Home Screen**. Export **iPhone Alarms (`.ics`)** for reliable Lock Screen & Apple Watch reminders. *(Note: Apple does not allow PWAs to register as native iOS AutoFill password providers — that requires a native Swift/Xcode app + paid Apple Developer account. Also, UDisc and the three credit bureaus do not offer free personal live APIs, so Disc Golf GPS uses offline on-device pin capture and Credit Monitoring uses an alert-text/CSV helper.)*
+- **Can I use LifeLedger just on my iPhone?** Yes! Deploy **[LifeLedger Sync Server v5.7.18](https://github.com/dylabp/Life_Ledger_Server)** and open `/m/` in Safari → **Share → Add to Home Screen**. Export **iPhone Alarms (`.ics`)** for reliable Lock Screen & Apple Watch reminders. *(Note: Apple does not allow PWAs to register as native iOS AutoFill password providers — that requires a native Swift/Xcode app + paid Apple Developer account. Also, UDisc and the three credit bureaus do not offer free personal live APIs, so Disc Golf GPS uses offline on-device pin capture and Credit Monitoring uses an alert-text/CSV helper.)*
 
 ---
 
@@ -148,7 +148,7 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v7.10.9` (Current)** — Toggleable metadata-only **Server Audit Log (ON by default)** across Desktop, Mobile & Privacy Center (`Life_Ledger_Server v5.7.17`).
+- **`v7.10.10` (Current)** — Toggleable metadata-only **Server Audit Log (ON by default)** across Desktop, Mobile & Privacy Center (`Life_Ledger_Server v5.7.18`).
 - **`v7.10.7`** — Dedicated **Privacy** section & consolidated **Privacy Center** across Desktop & Mobile (`Life_Ledger_Server v5.7.15`).
 - **`v7.10.6`** — **Dynamic Theme-Synced App Icons**, 12-icon library, custom upload, Mobile PWA icons & opt-in **Theme Sync** (`Life_Ledger_Server v5.7.14`).
 - **`v7.10.4`–`v7.10.5`** — Built-in **Personal Bug Reporter** (disabled by default; optional corner FAB, telemetry levels, Basic/Advanced, admin push alert) (`Life_Ledger_Server v5.7.12`–`v5.7.13`).
@@ -203,7 +203,7 @@ Open the **Changelog** tab inside the app for the complete history.
                                 | Optional HTTPS Relay (ciphertext only)
                                 v
 +--------------------------------------------------------------------+
-|  Companion Repo: Life_Ledger_Server (v5.7.17)                      |
+|  Companion Repo: Life_Ledger_Server (v5.7.18)                      |
 |  - Opaque AES-256-GCM blobs, wrapped DEKs, metadata-only Admin     |
 |  - Stateless optional Plaid (per-user/shared), Mail & legacy relays|
 +--------------------------------------------------------------------+
@@ -214,7 +214,7 @@ Open the **Changelog** tab inside the app for the complete history.
 - `app.py` — Entry point (`--no-browser`, port binding, Windows `CREATE_NO_WINDOW`, auto-backup, Plaid/legacy bank sync & notification schedulers).
 - `run.bat`, `LifeLedger.vbs`, `run.sh`, `Create Shortcut (Windows).bat`, `install-shortcut.sh` — Cross-platform silent launchers & taskbar shortcut creators (`System.AppUserModel.ID = "com.lifeledger.app"`).
 - `backend/` — Pure Python stdlib modules (zero pip dependencies):
-  - `db.py` — `APP_VERSION = "7.10.9"`, `90` core SQLite tables + `4` lazy opt-in AI tables (WAL mode, Schema `v28` with `medication_plans`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
+  - `db.py` — `APP_VERSION = "7.10.10"`, `90` core SQLite tables + `4` lazy opt-in AI tables (WAL mode, Schema `v28` with `medication_plans`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
   - `server.py` — HTTP routing, JSON API, static serving, strict input validation.
   - `joint.py` — Household members (`add_member`, `update_member`, `delete_member`), `list_records_for_table`, ownership/split scopes, and `compute_joint_summary` (with enriched `record_label`).
   - `git_updater.py` & `updater.py` — Smart Windows Git path discovery, `install_git_cli()` (`winget`), multi-branch switching/rollback, Direct Cloud ZIP & drop-in ZIP updates.
