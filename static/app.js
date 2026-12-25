@@ -1508,7 +1508,7 @@
         const [data, accRes] = await Promise.all([api(`/api/notes?${params.toString()}`), api("/api/accounts")]);
         state.accounts = accRes.accounts;
         state.lastData.notes = data;
-        content.innerHTML = V.renderNotes(data, state.accounts, state);
+        content.innerHTML = V.renderModuleModeStrip("notes", data, state) + V.renderNotes(data, state.accounts, state);
         bindNotesEvents();
       } else if (state.view === "vehicles") {
         const [data, accRes] = await Promise.all([api("/api/vehicles"), api("/api/accounts")]);
@@ -1555,7 +1555,7 @@
       } else if (state.view === "reminders") {
         const data = await api("/api/reminders");
         state.lastData.reminders = data;
-        content.innerHTML = V.renderReminders(data, state);
+        content.innerHTML = V.renderModuleModeStrip("reminders", data, state) + V.renderReminders(data, state);
         bindRemindersEvents();
       } else if (state.view === "routines") {
         await loadAndRenderRoutines();
@@ -1601,7 +1601,7 @@
         const data = await api(`/api/medications${md ? "?date=" + encodeURIComponent(md) : ""}`);
         state.medDate = data.focus_date;
         state.lastData.medications = data;
-        content.innerHTML = V.renderMedications(data, state);
+        content.innerHTML = V.renderModuleModeStrip("medications", data, state) + V.renderMedications(data, state);
         bindMedicationsEvents();
       } else if (state.view === "anger") {
         if ((state.meta.settings && state.meta.settings.anger_mgmt_enabled) !== "true") {
@@ -1735,7 +1735,7 @@
         state.lastData.diet = dData;
         const c = document.getElementById("content");
         if (c && window.DietTrackerView) {
-          c.innerHTML = window.DietTrackerView.renderView(dData, state);
+          c.innerHTML = V.renderModuleModeStrip("diet_tracker", dData, state) + window.DietTrackerView.renderView(dData, state);
           window.DietTrackerView.wireEvents({ data: dData, state, api, toast, openModal, closeModal, renderCurrentView });
         }
       } else if (state.view === "cycle_tracker") {
@@ -18095,7 +18095,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.8.3";
+      s.src = "/ai_assistant.js?v=7.9.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -19881,7 +19881,7 @@
     if (state.view !== "routines") return;
     const content = document.getElementById("content");
     if (!content || !state.lastData.routines) return;
-    content.innerHTML = V.renderRoutines(state.lastData.routines, state);
+    content.innerHTML = V.renderModuleModeStrip("routines", state.lastData.routines, state) + V.renderRoutines(state.lastData.routines, state);
     bindRoutinesEvents();
   }
 

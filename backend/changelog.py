@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "7.9.0",
+        "date": "2026-12-24",
+        "channel": "release",
+        "title": "Release v7.9.0 — Finance-Grade Data Analyst Mode Across Every Tab (Desktop + Mobile)",
+        "highlights": [
+            "Upgraded `renderModuleModeStrip()` across ALL 20 Desktop modules (Disc Golf, Running, Wellness, Medications, Diet Tracker, Subscriptions, Credit, Vehicles, School, Assignments, Work Schedule, Walmart Spark, Paystubs, Taxes, Investments, Goals, Schedule, Routines, Reminders, Notes) to match Finance Analyst depth with 8–12 stat KPI tiles (Mean/Median/StdDev/CV/Ratios/Deltas) + 2–4 breakdown bar panels & mini tables.",
+            "Wired Analyst Mode telemetry into previously uncovered Desktop tabs: Medications, Diet Tracker, Routines, Reminders, and Notes.",
+            "Fixed Walmart Spark Analyst Mode stat bugs (`s.hours_worked`, `s.gross_pay`, `s.mileage` instead of `total_hours`/`total_gross`/`total_miles`).",
+            "Added `renderMobileAnalystBanner()` in Mobile PWA delivering rich Analyst telemetry cards across Disc Golf, Running, Wellness, Medications, Bills, Goals, and School.",
+        ],
+    },
+    {
         "version": "7.8.0",
         "date": "2026-12-24",
         "channel": "release",

@@ -10949,12 +10949,35 @@ window.PulseViews = (function () {
       return `<div class="mode-strip simple-hint-strip"><span class="simple-hint-icon">💡</span><span>${esc(txt)}</span></div>`;
     }
     const isAnalyst = mode === "analyst";
-    const stat = (k, v, cls = "") => `<div class="analyst-stat"><div class="k">${esc(k)}</div><div class="v ${cls}">${esc(v)}</div></div>`;
-    const wrap = (title, stats, extra = "") => `
+    const stat = (k, v, cls = "", sub = "") => `<div class="analyst-stat"><div class="k">${esc(k)}</div><div class="v ${cls}">${esc(v)}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ""}</div>`;
+    const _n = (v) => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
+    const _mean = (a) => (a.length ? a.reduce((t, x) => t + x, 0) / a.length : 0);
+    const _med = (a) => {
+      if (!a.length) return 0;
+      const s = [...a].sort((x, y) => x - y);
+      const m = Math.floor(s.length / 2);
+      return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+    };
+    const _std = (a) => {
+      if (a.length < 2) return 0;
+      const mu = _mean(a);
+      return Math.sqrt(a.reduce((t, x) => t + (x - mu) ** 2, 0) / (a.length - 1));
+    };
+    const _barPanel = (title, rows, color = "#38bdf8", rightFmt = (r) => `${r.value}`) => {
+      if (!rows.length) return `<div class="card" style="padding:12px"><div style="font-size:12.5px;font-weight:700;margin-bottom:6px">${esc(title)}</div><div class="muted" style="font-size:12px">No breakdown data yet.</div></div>`;
+      const maxV = Math.max(1e-6, ...rows.map((r) => _n(r.value)));
+      return `<div class="card" style="padding:12px"><div style="font-size:12.5px;font-weight:700;margin-bottom:8px">${esc(title)}</div>${rows.slice(0, 8).map((r) => `<div style="display:grid;grid-template-columns:minmax(72px,1.2fr) 2fr auto;align-items:center;gap:8px;font-size:11.5px;margin-bottom:5px"><span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.label)}</span><div style="height:8px;background:var(--surface-2);border-radius:5px;overflow:hidden"><div style="height:100%;width:${Math.min(100, Math.max(0, (_n(r.value) / maxV) * 100)).toFixed(0)}%;background:${r.color || color};border-radius:5px"></div></div><span class="right num" style="white-space:nowrap">${rightFmt(r)}</span></div>`).join("")}</div>`;
+    };
+    const _tblPanel = (title, headers, rows, emptyTxt = "No records yet.") => {
+      if (!rows.length) return `<div class="card" style="padding:12px"><div style="font-size:12.5px;font-weight:700;margin-bottom:6px">${esc(title)}</div><div class="muted" style="font-size:12px">${esc(emptyTxt)}</div></div>`;
+      return `<div class="card" style="padding:12px"><div style="font-size:12.5px;font-weight:700;margin-bottom:8px">${esc(title)}</div><div class="table-wrap"><table><thead><tr>${headers.map((h, i) => `<th${i > 0 ? ' class="right"' : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.slice(0, 8).map((r) => `<tr>${r.map((c, i) => `<td${i > 0 ? ' class="right num"' : ""}>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`;
+    };
+    const _grid2 = (a, b) => `<div class="grid g-2" style="gap:12px;margin-top:12px">${a}${b}</div>`;
+    const wrap = (title, stats, extra = "", badgeNote = "") => `
       <div class="mode-strip ${isAnalyst ? "analyst" : "advanced"}">
         <div class="mode-strip-title">
           <span>${isAnalyst ? "📊 Data Analyst Telemetry" : "⚙ Advanced Mode Metrics"} • ${esc(title)}</span>
-          <span class="badge ${isAnalyst ? "badge-blue" : "badge-neutral"}">${isAnalyst ? "Analyst" : "Advanced"}</span>
+          <span class="badge ${isAnalyst ? "badge-blue" : "badge-neutral"}">${esc(badgeNote || (isAnalyst ? "Analyst" : "Advanced"))}</span>
         </div>
         <div class="analyst-stat-grid">${stats.join("")}</div>
         ${extra}
@@ -10966,278 +10989,634 @@ window.PulseViews = (function () {
       const runs = data.runs || [];
       const hrRuns = runs.filter((r) => r.avg_hr);
       const avgCad = s.avg_cadence || Math.round(runs.filter((r) => r.cadence_spm).reduce((t, r) => t + r.cadence_spm, 0) / Math.max(1, runs.filter((r) => r.cadence_spm).length));
-      const calMi = s.total_miles > 0 ? Math.round((runs.reduce((t, r) => t + Number(r.calories || 0), 0)) / s.total_miles) : 0;
-      const elevPerRun = s.total_runs > 0 ? Math.round((s.total_elevation_ft || 0) / s.total_runs) : 0;
+      const calMi = s.total_miles > 0 ? Math.round((runs.reduce((t, r) => t + _n(r.calories), 0)) / s.total_miles) : 0;
+      const elevPerRun = s.total_runs > 0 ? Math.round(_n(s.total_elevation_ft) / s.total_runs) : 0;
       const surf = data.surface_breakdown || [];
-      const shoeProj = (data.shoes || []).filter((sh) => sh.status === "active").map((sh) => `${esc(sh.name)}: ${sh.miles_left} mi left (${Math.round(sh.wear_pct)}% used)`).join(" • ");
+      const rTypes = data.type_breakdown || [];
+      const shoes = (data.shoes || []).filter((sh) => sh.status === "active");
+      const shoeProj = shoes.map((sh) => `${esc(sh.name)}: ${sh.miles_left} mi left (${Math.round(sh.wear_pct)}% used)`).join(" • ");
       if (!isAnalyst) {
-        const surfHtml = surf.length
-          ? `<div class="table-wrap mt-12"><table><thead><tr><th>Surface</th><th class="right">Runs</th><th class="right">Miles</th><th class="right">Avg Pace</th><th class="right">Elev (ft)</th></tr></thead><tbody>${surf.map((sf) => `<tr><td><strong>${esc(sf.surface)}</strong></td><td class="right num">${sf.runs}</td><td class="right num">${sf.miles} mi</td><td class="right num">${esc(sf.avg_pace_str)}</td><td class="right num">${Math.round(sf.elev_ft)}</td></tr>`).join("")}</tbody></table></div>`
-          : "";
-        return wrap(
-          "Running Log",
-          [
-            stat("Avg Heart Rate", s.avg_hr ? `${s.avg_hr} bpm (${hrRuns.length} runs)` : "—"),
-            stat("Avg Cadence", avgCad ? `${avgCad} spm` : "—"),
-            stat("Elev / Run", `${elevPerRun} ft`),
-            stat("Est. Cal / Mi", calMi ? `${calMi} cal/mi` : "—"),
-            stat("GPS Tracks", `${s.gps_runs || 0} / ${s.total_runs || 0}`),
-          ],
-          `${surfHtml}${shoeProj ? `<div class="muted mt-12" style="font-size:11.5px"><strong>Shoe wear:</strong> ${shoeProj}</div>` : ""}`
-        );
+        const surfHtml = surf.length ? _tblPanel("Surface Breakdown", ["Surface", "Runs", "Miles", "Avg Pace", "Elev (ft)"], surf.map((sf) => [`<strong>${esc(sf.surface)}</strong>`, sf.runs, `${sf.miles} mi`, esc(sf.avg_pace_str), Math.round(sf.elev_ft)])) : "";
+        return wrap("Running Log", [
+          stat("Avg Heart Rate", s.avg_hr ? `${s.avg_hr} bpm` : "—", "", `${hrRuns.length} HR runs`),
+          stat("Avg Cadence", avgCad ? `${avgCad} spm` : "—"),
+          stat("Elev / Run", `${elevPerRun} ft`),
+          stat("Est. Cal / Mi", calMi ? `${calMi} cal/mi` : "—"),
+          stat("GPS Tracks", `${s.gps_runs || 0} / ${s.total_runs || 0}`),
+        ], `${surfHtml}${shoeProj ? `<div class="muted mt-12" style="font-size:11.5px"><strong>Shoe wear:</strong> ${shoeProj}</div>` : ""}`);
       }
+      const dists = runs.map((r) => _n(r.distance_mi)).filter((x) => x > 0);
       const rg = data.riegel;
-      const riegelHtml = rg
-        ? `<div class="mt-12" style="padding-top:10px;border-top:1px solid var(--border-subtle);display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:12px">
-            <span class="muted"><strong>Riegel Race Predictions</strong> (from ${esc(rg.source)}):</span>
-            <span>5K: <strong class="num pos">${esc(rg.pred_5k)}</strong></span>
-            <span>10K: <strong class="num">${esc(rg.pred_10k)}</strong></span>
-            <span>Half: <strong class="num">${esc(rg.pred_half)}</strong></span>
-            <span>Marathon: <strong class="num">${esc(rg.pred_marathon)}</strong></span>
-          </div>`
-        : "";
-      const acwrVal = a.acwr || 0;
+      const acwrVal = _n(a.acwr);
       const acwrCls = acwrVal > 1.5 ? "neg" : acwrVal >= 0.8 && acwrVal <= 1.3 ? "pos" : "";
-      return wrap(
-        "Running Log",
-        [
-          stat("ACWR (7d/28d)", acwrVal ? `${acwrVal}x` : "—", acwrCls),
-          stat("7d / Chronic Wk", `${a.miles_7d || 0} / ${a.chronic_weekly_mi || 0} mi`),
-          stat("Pace CV%", `${a.pace_cv_pct || 0}%`),
-          stat("Elev / Mile", `${a.elev_per_mi || 0} ft/mi`),
-          stat("Negative Splits", `${a.negative_split_pct || 0}%`),
-          stat("Cardiac Eff.", a.cardiac_eff_m_per_beat ? `${a.cardiac_eff_m_per_beat} m/bt` : "—"),
-          stat("4-Wk Volume Δ", `${a.volume_4w_delta_pct > 0 ? "+" : ""}${a.volume_4w_delta_pct || 0}%`, (a.volume_4w_delta_pct || 0) >= 0 ? "pos" : "neg"),
-          stat("Avg Cal / Mi", calMi ? `${calMi}` : "—"),
-        ],
-        riegelHtml
-      );
+      const p1 = _barPanel("Run Type Volume (Miles)", rTypes.map((t) => ({ label: t.type || t.label || "Run", value: _n(t.miles || t.total_miles || t.count) })), "#fc4c02", (r) => `${r.value.toFixed ? r.value.toFixed(1) : r.value}`);
+      const p2 = _tblPanel("Surface Breakdown", ["Surface", "Runs", "Miles", "Avg Pace", "Elev"], surf.map((sf) => [`<strong>${esc(sf.surface)}</strong>`, sf.runs, `${sf.miles} mi`, esc(sf.avg_pace_str), `${Math.round(sf.elev_ft)} ft`]));
+      const p3 = _tblPanel("Shoe Rotation & Wear", ["Shoe", "Miles", "Left", "Wear %"], shoes.map((sh) => [`<strong>${esc(sh.name)}</strong>`, `${sh.miles_logged || sh.current_miles || 0}`, `${sh.miles_left || 0} mi`, `${Math.round(sh.wear_pct || 0)}%`]), "No active shoes.");
+      const p4 = rg ? _tblPanel(`Riegel Race Predictions (${esc(rg.source)})`, ["Distance", "Projected Finish"], [["5K", `<strong class="pos">${esc(rg.pred_5k)}</strong>`], ["10K", esc(rg.pred_10k)], ["Half Marathon", esc(rg.pred_half)], ["Marathon", esc(rg.pred_marathon)]]) : _barPanel("Recent Monthly Miles", (data.monthly_bars || []).slice(-6).map((m) => ({ label: m.label || m.month, value: _n(m.miles || m.value) })), "#38bdf8", (r) => `${r.value.toFixed(1)} mi`);
+      return wrap("Running Log", [
+        stat("ACWR (7d/28d)", acwrVal ? `${acwrVal}x` : "—", acwrCls, acwrVal >= 0.8 && acwrVal <= 1.3 ? "Sweet spot" : acwrVal > 1.5 ? "Spike risk" : "Build zone"),
+        stat("7d / Chronic Wk", `${a.miles_7d || 0} mi`, "", `Chronic ${a.chronic_weekly_mi || 0}/wk`),
+        stat("Mean / Med Dist", `${_mean(dists).toFixed(2)} mi`, "", `Med ${_med(dists).toFixed(2)} • σ ${_std(dists).toFixed(2)}`),
+        stat("Pace CV%", `${a.pace_cv_pct || 0}%`, "", `Avg ${s.avg_pace_str || "—"}`),
+        stat("Elev / Mile", `${a.elev_per_mi || 0} ft/mi`, "", `Total ${Math.round(s.total_elevation_ft || 0)} ft`),
+        stat("Negative Splits", `${a.negative_split_pct || 0}%`, (_n(a.negative_split_pct) >= 50 ? "pos" : "")),
+        stat("Cardiac Eff.", a.cardiac_eff_m_per_beat ? `${a.cardiac_eff_m_per_beat} m/bt` : "—", "", s.avg_hr ? `Avg HR ${s.avg_hr}` : "No HR"),
+        stat("4-Wk Volume Δ", `${_n(a.volume_4w_delta_pct) > 0 ? "+" : ""}${a.volume_4w_delta_pct || 0}%`, _n(a.volume_4w_delta_pct) >= 0 ? "pos" : "neg"),
+        stat("Avg Cal / Mi", calMi ? `${calMi}` : "—", "", `Total ${Math.round(s.total_calories || 0)} cal`),
+        stat("Avg Cadence", avgCad ? `${avgCad} spm` : "—"),
+        stat("GPS Coverage", `${Math.round(((s.gps_runs || 0) / Math.max(1, s.total_runs || 0)) * 100)}%`, "", `${s.gps_runs || 0}/${s.total_runs || 0} runs`),
+        stat("Weekly Streak", `${s.weekly_streak || 0}w`, "pos", `YTD ${s.ytd_miles || 0} mi`),
+      ], _grid2(p1, p2) + _grid2(p3, p4), `n = ${runs.length} runs`);
     }
 
     if (view === "wellness") {
       const s = data.summary || {};
-      const wkFreq = (s.minutes_30d ? (data.workouts || []).filter((w) => w.date >= new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)).length / 4.28 : 0).toFixed(1);
-      const minPerDay = ((s.minutes_30d || 0) / 30).toFixed(1);
+      const wkArr = data.workouts || [];
+      const dailyArr = data.daily || [];
+      const wkFreq = (wkArr.filter((w) => w.date >= new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)).length / 4.28).toFixed(1);
+      const minPerDay = (_n(s.minutes_30d) / 30).toFixed(1);
       if (!isAnalyst) {
         return wrap("Wellness", [
           stat("Avg Energy", s.avg_energy ? `${s.avg_energy}/5` : "—"),
           stat("Avg Mood", s.avg_mood ? `${s.avg_mood}/5` : "—"),
           stat("30d Distance", `${s.distance_30d || 0} mi`),
-          stat("30d Calories", `${(s.calories_30d || 0).toLocaleString()} cal`),
+          stat("30d Calories", `${Math.round(s.calories_30d || 0).toLocaleString()} cal`),
         ]);
       }
       const sleepGoal = Number(_chartPrefs.checkin_sleep_goal_hrs || 7.5);
       const waterGoal = Number(_chartPrefs.checkin_water_goal_oz || 80);
       const stepGoal = Number(_chartPrefs.checkin_steps_goal || 8000);
+      const sleeps = dailyArr.map((d) => _n(d.sleep_hours)).filter((x) => x > 0);
+      const stepsA = dailyArr.map((d) => _n(d.steps)).filter((x) => x > 0);
+      const ms = data.meds_stats || {};
+      const wt = data.type_breakdown || [];
+      const wb = (data.weekly_bars || []).slice(-6);
       return wrap("Wellness", [
-        stat("Active Min / Day", `${minPerDay}m`),
-        stat("Workouts / Wk", `${wkFreq}`),
-        stat("Weight Δ", `${s.weight_delta > 0 ? "+" : ""}${s.weight_delta || 0} lb`, (s.weight_delta || 0) <= 0 ? "pos" : ""),
-        stat("Sleep vs Goal", `${Math.round(((s.avg_sleep || 0) / Math.max(1, sleepGoal)) * 100)}%`),
-        stat("Water vs Goal", `${Math.round(((s.avg_water_oz || 0) / Math.max(1, waterGoal)) * 100)}%`),
-        stat("Steps vs Goal", `${Math.round(((s.avg_steps || 0) / Math.max(1, stepGoal)) * 100)}%`),
-      ]);
+        stat("Active Min / Day", `${minPerDay}m`, "", `${s.minutes_30d || 0}m / 30d`),
+        stat("Workouts / Wk", `${wkFreq}`, "", `${s.total_workouts || 0} total`),
+        stat("Sleep Mean / Med", sleeps.length ? `${_mean(sleeps).toFixed(1)}h` : "—", "", `Med ${_med(sleeps).toFixed(1)}h • σ ${_std(sleeps).toFixed(1)}`),
+        stat("Sleep vs Goal", `${Math.round((_n(s.avg_sleep) / Math.max(1, sleepGoal)) * 100)}%`, _n(s.avg_sleep) >= sleepGoal ? "pos" : ""),
+        stat("Water vs Goal", `${Math.round((_n(s.avg_water_oz) / Math.max(1, waterGoal)) * 100)}%`, "", `${Math.round(s.avg_water_oz || 0)} oz avg`),
+        stat("Steps vs Goal", `${Math.round((_n(s.avg_steps) / Math.max(1, stepGoal)) * 100)}%`, "", `Med ${Math.round(_med(stepsA)).toLocaleString()}`),
+        stat("Weight Δ", `${_n(s.weight_delta) > 0 ? "+" : ""}${s.weight_delta || 0} lb`, _n(s.weight_delta) <= 0 ? "pos" : "", s.latest_weight ? `Now ${s.latest_weight} lb` : ""),
+        stat("Avg Energy / Mood", s.avg_energy ? `${s.avg_energy}/5` : "—", "", `Mood ${s.avg_mood || "—"}/5`),
+        stat("30d Calories", Math.round(s.calories_30d || 0).toLocaleString(), "", `${s.distance_30d || 0} mi`),
+        stat("Wellness Streak", `${s.streak_days || 0}d`, "pos"),
+        stat("Meds Today", ms.total_due_today ? `${ms.taken_today || 0}/${ms.total_due_today}` : "—", ms.total_due_today && ms.taken_today >= ms.total_due_today ? "pos" : ""),
+        stat("This Wk Mins", `${s.week_minutes || 0}m`, "", `${s.week_workouts || 0} workouts`),
+      ], _grid2(
+        _barPanel("Workout Mix (by Type)", wt.map((x) => ({ label: x.label || x.type || "Other", value: _n(x.minutes || x.count || x.value) })), "#10b981", (r) => `${Math.round(r.value)}`),
+        _tblPanel("Weekly Activity Velocity", ["Week", "Workouts", "Minutes", "Calories"], wb.map((w) => [esc(w.label || w.week || "—"), w.count ?? w.workouts ?? "—", `${Math.round(w.minutes || 0)}m`, Math.round(w.calories || 0)]))
+      ), `n = ${wkArr.length} workouts / ${dailyArr.length} daily logs`);
     }
 
     if (view === "disc_golf") {
       const s = data.summary || {};
       const bag = data.bag_analytics || {};
+      const discs = data.discs || [];
+      const rounds = data.rounds || [];
+      const inBag = discs.filter((d) => d.status === "in_bag");
       const rds = Math.max(1, s.rounds_played || 0);
+      const holes = Math.max(1, s.total_holes || rds * 18);
       const me = (data.leaderboard || []).find((p) => p.is_me);
       const winRate = me && me.rounds ? `${Math.round((me.wins / me.rounds) * 100)}%` : "—";
       const speeds = (bag.speed_buckets || []).filter((b) => b.value > 0).length;
       if (!isAnalyst) {
         return wrap("Disc Golf", [
-          stat("Birdies / Round", (s.total_birdies / rds).toFixed(2)),
+          stat("Birdies / Round", (_n(s.total_birdies) / rds).toFixed(2)),
           stat("Aces Total", `${s.total_aces || 0}`),
-          stat("OBs / Round", (s.total_obs / rds).toFixed(2)),
+          stat("OBs / Round", (_n(s.total_obs) / rds).toFixed(2)),
           stat("Bag Est. Value", money(bag.total_bag_value || 0)),
         ]);
       }
-      const scores = (data.trend || []).map((t) => t.to_par);
-      const spread = scores.length >= 2 ? `${Math.min(...scores)} to ${Math.max(...scores)}` : "—";
-      const stableCount = (bag.stability || []).reduce((acc, x) => acc + (x.value || 0), 0) || 1;
-      const underPct = Math.round((((bag.stability || []).find((x) => x.label.startsWith("Under")) || {}).value || 0) / stableCount * 100);
-      return wrap("Disc Golf", [
-        stat("Win Rate vs Field", winRate),
-        stat("Score Spread (+/-)", spread),
-        stat("Speed Buckets Filled", `${speeds} / ${(bag.speed_buckets || []).length}`),
-        stat("Understable Share", `${underPct}%`),
-        stat("Avg Disc Weight", `${bag.avg_weight_g || 0}g`),
-        stat("Courses Played", `${s.unique_courses || 0}`),
+      const trend = data.trend || [];
+      const toPars = trend.map((t) => _n(t.to_par));
+      const rawScores = trend.map((t) => _n(t.score || t.total_score)).filter((x) => x > 0);
+      const spread = toPars.length >= 2 ? `${Math.min(...toPars) > 0 ? "+" : ""}${Math.min(...toPars)} to ${Math.max(...toPars) > 0 ? "+" : ""}${Math.max(...toPars)}` : "—";
+      const stabList = bag.stability || [];
+      const stabTot = stabList.reduce((acc, x) => acc + _n(x.value), 0) || 1;
+      const underPct = Math.round((_n((stabList.find((x) => String(x.label).startsWith("Under")) || {}).value) / stabTot) * 100);
+      const overPct = Math.round((_n((stabList.find((x) => String(x.label).startsWith("Over")) || {}).value) / stabTot) * 100);
+      // Brand breakdown & Category breakdown from real discs
+      const brandMap = {};
+      const catMap = {};
+      inBag.forEach((d) => {
+        const br = (d.brand || "Unknown").trim() || "Unknown";
+        brandMap[br] = (brandMap[br] || 0) + 1;
+        const ct = String(d.category || "other").replace(/_/g, " ");
+        catMap[ct] = (catMap[ct] || 0) + 1;
+      });
+      const brandRows = Object.entries(brandMap).sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value }));
+      const catRows = Object.entries(catMap).sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value }));
+      const courseRows = (data.course_bests || []).map((c) => [
+        `<strong>${esc(c.course_name || c.course || "Course")}</strong>`,
+        c.rounds || c.count || 1,
+        c.best_to_par != null ? `${c.best_to_par > 0 ? "+" : ""}${c.best_to_par}` : "—",
+        c.avg_to_par != null ? `${Number(c.avg_to_par) > 0 ? "+" : ""}${Number(c.avg_to_par).toFixed(1)}` : "—",
       ]);
+      const lbRows = (data.leaderboard || []).map((p) => [
+        `${p.is_me ? "<strong>★ " : ""}${esc(p.player || p.name || "Player")}${p.is_me ? "</strong>" : ""}`,
+        p.rounds || 0,
+        p.wins || 0,
+        p.avg_to_par != null ? `${Number(p.avg_to_par) > 0 ? "+" : ""}${Number(p.avg_to_par).toFixed(1)}` : "—",
+      ]);
+      const birdieHolePct = ((_n(s.total_birdies) / holes) * 100).toFixed(1);
+      const obHolePct = ((_n(s.total_obs) / holes) * 100).toFixed(1);
+      return wrap("Disc Golf", [
+        stat("Mean / Med To-Par", toPars.length ? `${_mean(toPars) > 0 ? "+" : ""}${_mean(toPars).toFixed(1)}` : "—", _mean(toPars) <= 0 ? "pos" : "", `Med ${_med(toPars).toFixed(1)} • σ ${_std(toPars).toFixed(1)}`),
+        stat("Best / Avg Score", s.best_score ? `${s.best_score}` : "—", "pos", `Avg ${s.avg_score || "—"} (${rawScores.length} rds)`),
+        stat("Score Spread", spread, "", `${s.unique_courses || 0} course(s)`),
+        stat("Birdie Rate", `${(_n(s.total_birdies) / rds).toFixed(2)}/rd`, "pos", `${birdieHolePct}% of holes`),
+        stat("OB Rate", `${(_n(s.total_obs) / rds).toFixed(2)}/rd`, _n(s.total_obs) === 0 ? "pos" : "neg", `${obHolePct}% of holes`),
+        stat("Aces Total", `${s.total_aces || 0}`, _n(s.total_aces) > 0 ? "pos" : ""),
+        stat("Win Rate vs Field", winRate, "", me ? `${me.wins}/${me.rounds} wins` : ""),
+        stat("Bag Value", money(bag.total_bag_value || 0), "", `${inBag.length} in bag / ${discs.length} total`),
+        stat("Avg Disc Weight", `${bag.avg_weight_g || 0}g`),
+        stat("Stability Balance", `${overPct}% / ${underPct}%`, "", "Overstable / Understable"),
+        stat("Speed Buckets", `${speeds} / ${(bag.speed_buckets || []).length || 4}`),
+        stat("Total Holes", `${s.total_holes || 0}`, "", `${s.rounds_played || 0} rounds`),
+      ], _grid2(
+        _barPanel("Bag by Disc Type", catRows, "#10b981", (r) => `${r.value}`),
+        _barPanel("Bag by Speed & Stability", [...(bag.speed_buckets || []).map((b) => ({ label: b.label, value: b.value, color: "#38bdf8" })), ...stabList.map((b) => ({ label: b.label, value: b.value, color: "#a855f7" }))], "#38bdf8", (r) => `${r.value}`)
+      ) + _grid2(
+        _tblPanel("Course Bests & Averages", ["Course", "Rds", "Best", "Avg"], courseRows, "Log a round to populate course telemetry."),
+        lbRows.length ? _tblPanel("Field Leaderboard", ["Player", "Rds", "Wins", "Avg +/-"], lbRows) : _barPanel("Bag by Brand", brandRows, "#f59e0b", (r) => `${r.value}`)
+      ), `n = ${rounds.length} rounds • ${discs.length} discs`);
+    }
+
+    if (view === "medications") {
+      const st = data.stats || {};
+      const meds = data.medications || [];
+      const ds = (data.daily_series || []).slice(-14);
+      const medRows = meds.filter((m) => m.is_active).map((m) => [
+        `<strong>${esc(m.name)}</strong>`,
+        esc(m.schedule_type || "daily"),
+        m.taken_30d != null ? `${m.taken_30d}/${m.due_30d || 0}` : "—",
+        m.adherence_30d != null ? `${m.adherence_30d}%` : "PRN",
+      ]);
+      if (!isAnalyst) {
+        return wrap("Medications", [
+          stat("Today Adherence", `${st.pct_today || 0}%`, _n(st.pct_today) >= 100 ? "pos" : ""),
+          stat("7d Adherence", `${st.adherence_7d || 0}%`),
+          stat("Streak", `${st.streak_days || 0}d`, "pos"),
+          stat("Low Supply", `${st.low_supply_count || 0}`, (st.low_supply_count || 0) > 0 ? "neg" : "pos"),
+        ]);
+      }
+      return wrap("Medications", [
+        stat("Today %", `${st.pct_today || 0}%`, "", `${st.taken_today || 0}/${st.total_due_today || 0}`),
+        stat("7d Adherence", `${st.adherence_7d || 0}%`, _n(st.adherence_7d) >= 90 ? "pos" : ""),
+        stat("30d Adherence", `${st.adherence_30d || 0}%`, _n(st.adherence_30d) >= 90 ? "pos" : "", `${st.total_taken_30d || 0}/${st.total_due_30d || 0}`),
+        stat("Streak", `${st.streak_days || 0}d`, "pos"),
+        stat("Skipped 30d", `${st.skipped_30d || 0}`, (st.skipped_30d || 0) > 0 ? "neg" : "pos"),
+        stat("Active / Sched", `${st.active_count || 0}`, "", `${st.scheduled_count || 0} scheduled`),
+        stat("PRN 30d Logs", `${st.prn_logs_30d || 0}`, "", `${st.as_needed_count || 0} PRN meds`),
+        stat("Low Supply", `${st.low_supply_count || 0}`, (st.low_supply_count || 0) > 0 ? "neg" : "pos"),
+        stat("Active Plans", `${(data.plans || []).filter((p) => p.is_active).length}`),
+        stat("One-Time Meds", `${st.one_time_count || 0}`),
+      ], _grid2(
+        _barPanel("Last 14d Adherence %", ds.map((d) => ({ label: d.label, value: _n(d.pct), color: d.pct >= 100 ? "#10b981" : d.pct > 0 ? "#f59e0b" : "#475569" })), "#10b981", (r) => `${r.value.toFixed(0)}%`),
+        _tblPanel("30-Day Per-Medication Adherence", ["Medication", "Sched.", "Taken/Due", "Rate"], medRows)
+      ), `n = ${meds.length} meds`);
+    }
+
+    if (view === "diet_tracker") {
+      const g = data.goals || {};
+      const t = data.totals || {};
+      const avg = data.avg_7d || {};
+      const ms = data.macro_split_pct || {};
+      const meals = Object.values(data.by_meal || {}).map((m) => ({ label: m.meal_type, value: _n(m.calories) }));
+      const top = (data.top_foods || []).map((f) => [`<strong>${esc(f.name)}</strong>`, `${f.count}×`, `${Math.round(f.avg_cal)} kcal`, `${f.avg_p}g P`]);
+      const cals14 = (data.trend_14 || []).map((x) => _n(x.calories)).filter((x) => x > 0);
+      return wrap("Diet & Nutrition", [
+        stat("Calories Today", `${Math.round(t.calories || 0)}`, "", `Goal ${Math.round(g.daily_calories || 2000)}`),
+        stat("Remaining", `${Math.round(data.remaining_calories || 0)}`, _n(data.remaining_calories) >= 0 ? "pos" : "neg"),
+        stat("Net vs Workout", `${Math.round(data.net_calories || 0)} kcal`, "", `-${Math.round(data.workout_calories_burned || 0)} burned`),
+        stat("Macro Split", `${ms.protein || 0}/${ms.carbs || 0}/${ms.fat || 0}`, "", "P / C / F %"),
+        stat("7d Avg kcal", `${avg.calories || 0}`, "", `${avg.logged_days || 0} logged days`),
+        stat("14d Mean / σ", cals14.length ? `${Math.round(_mean(cals14))}` : "—", "", `σ ${Math.round(_std(cals14))}`),
+        stat("7d Avg Protein", `${avg.protein_g || 0}g`),
+        stat("Water vs Goal", `${Math.round((_n(data.effective_water_oz) / Math.max(1, _n(g.water_goal_oz))) * 100)}%`, "", `${data.effective_water_oz || 0} oz`),
+        stat("Fiber / Sugar", `${t.fiber_g || 0}g`, "", `Sugar ${t.sugar_g || 0}g`),
+        stat("Sodium", `${Math.round(t.sodium_mg || 0)} mg`, _n(t.sodium_mg) > _n(g.sodium_limit_mg) ? "neg" : ""),
+        stat("Logging Streak", `${data.streak_days || 0}d`, "pos"),
+        stat("Active Fast", data.active_fast ? `${data.active_fast.progress_pct}%` : "Off"),
+      ], _grid2(
+        _barPanel("Today Calories by Meal", meals, "#10b981", (r) => `${Math.round(r.value)} kcal`),
+        _tblPanel("Most Frequently Logged Foods", ["Food", "Count", "Avg kcal", "Avg P"], top)
+      ), `n = ${(data.entries || []).length} entries today`);
     }
 
     if (view === "subscriptions") {
       const s = data.summary || {};
-      const annualAuto = s.active_count ? money(s.monthly_burn * 12) : "$0.00";
+      const subs = data.subscriptions || [];
+      const amts = subs.filter((x) => x.status === "active").map((x) => _n(x.amount));
+      const cats = data.category_breakdown || [];
+      const up14 = data.upcoming_14d || [];
       return wrap("Subscriptions & Bills", isAnalyst ? [
-        stat("Daily Burn Rate", money((s.monthly_burn || 0) / 30)),
-        stat("Annualized Run Rate", annualAuto),
-        stat("Auto-Pay Share", `${Math.round(((s.auto_pay_count || 0) / Math.max(1, (s.active_count || 0) + (s.trial_count || 0))) * 100)}%`),
-        stat("Paused Annual Savings", money((s.paused_savings_mo || 0) * 12), "pos"),
+        stat("Monthly Burn", money(s.monthly_burn || 0), "", `${money((s.monthly_burn || 0) / 30)}/day`),
+        stat("Annualized Rate", money(s.annual_burn || _n(s.monthly_burn) * 12)),
+        stat("Mean / Med Bill", money(_mean(amts)), "", `Med ${money(_med(amts))}`),
+        stat("Auto-Pay Share", `${Math.round((_n(s.auto_pay_count) / Math.max(1, _n(s.active_count) + _n(s.trial_count))) * 100)}%`, "", `${s.auto_pay_count || 0} auto-pay`),
+        stat("Due 7d / 30d", money(s.due_7d_total || 0), "", `30d: ${money(s.due_30d_total || 0)}`),
+        stat("Trials / Paused", `${s.trial_count || 0} / ${s.paused_count || 0}`),
+        stat("Paused Savings/yr", money(_n(s.paused_savings_mo) * 12), "pos"),
         stat("Paid YTD", money(s.auto_paid_ytd || 0)),
       ] : [
         stat("Auto-Pay Items", `${s.auto_pay_count || 0}`),
         stat("Trials Active", `${s.trial_count || 0}`),
         stat("Due 30 Days", money(s.due_30d_total || 0)),
         stat("Paused Savings/mo", money(s.paused_savings_mo || 0), "pos"),
-      ]);
+      ], isAnalyst ? _grid2(
+        _barPanel("Monthly Burn by Category", cats.map((c) => ({ label: c.category || c.label || "Other", value: _n(c.monthly || c.total || c.value) })), "#f59e0b", (r) => money(r.value)),
+        _tblPanel("Upcoming 14-Day Charges", ["Bill", "Due", "Amount"], up14.map((u) => [`<strong>${esc(u.name)}</strong>`, esc(u.next_due_date || "—"), money(u.amount || 0)]))
+      ) : "");
     }
 
     if (view === "credit") {
       const s = data.summary || {};
+      const bureaus = Array.isArray(data.bureaus) ? data.bureaus : Object.values(data.bureaus || {});
+      const cards = data.cards || [];
+      const pay10 = Math.max(0, _n(s.total_cc_balance) - _n(s.total_cc_limit) * 0.10);
       return wrap("Credit Monitoring", isAnalyst ? [
+        stat("Avg Score", `${s.avg_score || "—"}`, "pos", esc(s.band || "")),
+        stat("Total Limit", money(s.total_cc_limit || 0)),
+        stat("Card Balance", money(s.total_cc_balance || 0)),
         stat("Available Credit", money(s.available_credit || 0), "pos"),
-        stat("Utilization", `${s.live_util_pct || 0}%`, (s.live_util_pct || 0) <= 10 ? "pos" : (s.live_util_pct || 0) > 30 ? "neg" : ""),
+        stat("Utilization", `${s.live_util_pct || 0}%`, _n(s.live_util_pct) <= 10 ? "pos" : _n(s.live_util_pct) > 30 ? "neg" : ""),
+        stat("Paydown to <10%", money(pay10), pay10 === 0 ? "pos" : "neg"),
         stat("Bureau Spread", `${s.spread || 0} pts`),
-        stat("Points to Goal", s.points_to_target !== null && s.points_to_target !== undefined ? `${s.points_to_target}` : "—"),
-        stat("Days Since Check", s.days_since_update !== null && s.days_since_update !== undefined ? `${s.days_since_update}d` : "—"),
+        stat("Points to Goal", s.points_to_target != null ? `${s.points_to_target}` : "—", "", `Target ${s.target_score || "—"}`),
+        stat("Days Since Check", s.days_since_update != null ? `${s.days_since_update}d` : "—", s.is_stale ? "neg" : ""),
+        stat("Logged Entries", `${s.total_entries || 0}`),
       ] : [
         stat("Credit Limit Total", money(s.total_cc_limit || 0)),
         stat("Card Balance", money(s.total_cc_balance || 0)),
         stat("Check-In Interval", `${s.checkin_interval_days || 30}d`),
         stat("Logged Entries", `${s.total_entries || 0}`),
-      ]);
+      ], isAnalyst ? _grid2(
+        _tblPanel("Bureau Breakdown", ["Bureau", "Latest", "Change"], bureaus.map((b) => [`<strong>${esc(b.label || b.bureau || b.name || "—")}</strong>`, b.score || b.latest_score || "—", b.delta != null ? `${b.delta > 0 ? "+" : ""}${b.delta}` : "—"])),
+        _tblPanel("Card Utilization", ["Card", "Balance", "Limit", "Util %"], cards.map((c) => [`<strong>${esc(c.name)}</strong>`, money(c.balance || 0), money(c.credit_limit || 0), `${Math.round((_n(c.balance) / Math.max(1, _n(c.credit_limit))) * 100)}%`]))
+      ) : "");
     }
 
     if (view === "vehicles") {
       const s = data.summary || {};
-      return wrap("Garage & Maintenance", [
+      const vs = data.vehicles || [];
+      const totalMiles = vs.reduce((a, v) => a + _n(v.odometer), 0);
+      const totalRecs = vs.reduce((a, v) => a + _n((v.records || []).length), 0);
+      const totalMaint = vs.reduce((a, v) => a + _n((v.maintenance || []).length), 0);
+      return wrap("Garage & Maintenance", isAnalyst ? [
+        stat("Total Vehicles", `${s.vehicle_count || 0}`),
+        stat("Total Spend", money(s.total_spent || 0)),
+        stat("Avg Spend / Car", money(_n(s.total_spent) / Math.max(1, s.vehicle_count || 1))),
+        stat("Avg Cost / Record", money(_n(s.total_spent) / Math.max(1, totalRecs || 1))),
+        stat("Fleet Miles", totalMiles.toLocaleString()),
+        stat("Records Logged", `${totalRecs}`),
+        stat("Maint. Schedules", `${totalMaint}`),
+        stat("Overdue Items", `${s.overdue_count || 0}`, (s.overdue_count || 0) > 0 ? "neg" : "pos"),
+        stat("Due Soon", `${s.due_soon_count || 0}`, (s.due_soon_count || 0) > 0 ? "neg" : "pos"),
+      ] : [
         stat("Total Vehicles", `${s.vehicle_count || 0}`),
         stat("Logged Spend", money(s.total_spent || 0)),
         stat("Overdue Items", `${s.overdue_count || 0}`, (s.overdue_count || 0) > 0 ? "neg" : "pos"),
         stat("Due Soon", `${s.due_soon_count || 0}`, (s.due_soon_count || 0) > 0 ? "neg" : ""),
-      ]);
+      ], isAnalyst ? _grid2(
+        _tblPanel("Per-Vehicle Telemetry", ["Vehicle", "Odometer", "Records", "Spent"], vs.map((v) => [`<strong>${esc(v.name || `${v.year || ""} ${v.make || ""}`)}</strong>`, `${_n(v.odometer).toLocaleString()} mi`, (v.records || []).length, money(v.total_spent || (v.records || []).reduce((t, r) => t + _n(r.cost), 0))])),
+        _barPanel("Fleet Spend Breakdown", vs.map((v) => ({ label: v.name || "Vehicle", value: _n(v.total_spent || (v.records || []).reduce((t, r) => t + _n(r.cost), 0)) })), "#ef4444", (r) => money(r.value))
+      ) : "");
     }
 
     if (view === "school") {
       const s = data.summary || {};
+      const sems = data.semesters || [];
+      const cb = data.cost_breakdown || [];
       return wrap("School & Semesters", isAnalyst ? [
-        stat("Free Aid %", `${s.free_aid_pct || 0}%`, "pos"),
-        stat("Unsynced Future Loans", money(s.unsynced_future_loans || 0)),
+        stat("Degree Cost", money(s.total_degree_cost || 0)),
+        stat("Cost / Credit", s.total_credits ? money(_n(s.total_degree_cost) / s.total_credits) : "—", "", `${s.total_credits || 0} credits`),
+        stat("Free Aid", money(s.total_free_aid || 0), "pos", `${s.free_aid_pct || 0}% covered`),
+        stat("Out of Pocket", money(s.total_out_of_pocket || 0)),
+        stat("Remaining Gap", money(s.total_remaining_gap || 0), _n(s.total_remaining_gap) > 0 ? "neg" : "pos"),
+        stat("Cumulative GPA", s.cumulative_gpa != null ? `${Number(s.cumulative_gpa).toFixed(2)}` : "—", "pos"),
+        stat("Current Loans", money(s.current_loan_balance || 0)),
+        stat("Proj. Grad Debt", money(s.projected_graduation_debt || 0), "neg"),
         stat("Avg Loan APR", `${s.avg_loan_apr || 0}%`),
         stat("Est. 10yr Payment", `${money(s.est_10yr_monthly_payment || 0)}/mo`),
-        stat("Cost / Credit", s.total_credits ? money((s.total_degree_cost || 0) / s.total_credits) : "—"),
       ] : [
         stat("Total Credits", `${s.total_credits || 0}`),
         stat("Degree Cost", money(s.total_degree_cost || 0)),
         stat("Out of Pocket", money(s.total_out_of_pocket || 0)),
         stat("Proj. Grad Debt", money(s.projected_graduation_debt || 0), "neg"),
-      ]);
+      ], isAnalyst ? _grid2(
+        _barPanel("Cost Breakdown", cb.map((c) => ({ label: c.label || c.category || "Item", value: _n(c.value || c.amount || c.total) })), "#6366f1", (r) => money(r.value)),
+        _tblPanel("Semesters Overview", ["Semester", "Credits", "Cost", "Aid"], sems.map((sm) => [`<strong>${esc(sm.name || sm.term || "Term")}</strong>`, sm.credits || 0, money(sm.total_cost || sm.cost || 0), money(sm.free_aid || sm.aid || 0)]))
+      ) : "");
     }
 
     if (view === "assignments") {
       const s = data.summary || {};
-      return wrap("Assignments", [
+      const asgs = data.assignments || [];
+      const openA = asgs.filter((a) => a.status !== "completed");
+      const hiPri = openA.filter((a) => String(a.priority || "").toLowerCase() === "high").length;
+      const totalMins = openA.reduce((t, a) => t + _n(a.est_minutes), 0);
+      const cs = data.class_stats || [];
+      return wrap("Assignments", isAnalyst ? [
+        stat("Completion Rate", `${s.completion_pct || 0}%`, "pos", `${s.completed || 0}/${s.total || 0}`),
+        stat("Open Backlog", `${s.open || 0}`),
+        stat("Overdue", `${s.overdue || 0}`, (s.overdue || 0) > 0 ? "neg" : "pos"),
+        stat("Due Today", `${s.due_today || 0}`),
+        stat("Next 7 Days", `${s.due_this_week || 0}`),
+        stat("High Priority", `${hiPri}`, hiPri > 0 ? "neg" : "pos"),
+        stat("Est. Backlog Hrs", `${(totalMins / 60).toFixed(1)}h`),
+        stat("Avg Task Est.", openA.length ? `${Math.round(totalMins / openA.length)}m` : "—"),
+      ] : [
         stat("Completion Rate", `${s.completion_pct || 0}%`, "pos"),
         stat("Overdue", `${s.overdue || 0}`, (s.overdue || 0) > 0 ? "neg" : "pos"),
         stat("Due Today", `${s.due_today || 0}`),
         stat("Next 7 Days", `${s.due_this_week || 0}`),
-      ]);
+      ], isAnalyst ? _grid2(
+        _tblPanel("Per-Course Progress", ["Course", "Open", "Done", "Rate"], cs.map((c) => [`<strong>${esc(c.code || c.course || c.name || "Course")}</strong>`, Math.max(0, _n(c.total) - _n(c.done ?? c.completed)), c.done ?? c.completed ?? 0, `${Math.round(_n(c.pct))}%`])),
+        _barPanel("Open Tasks by Course", cs.map((c) => ({ label: c.code || c.course || c.name || "Course", value: Math.max(0, _n(c.total) - _n(c.done ?? c.completed)) })), "#f97316", (r) => `${r.value}`)
+      ) : "");
     }
 
     if (view === "work_schedule") {
       const s = data.summary || {};
+      const shifts = data.shifts || [];
+      const jobHrs = {};
+      shifts.forEach((sh) => {
+        const jn = sh.job_name || "Job";
+        jobHrs[jn] = (jobHrs[jn] || 0) + _n(sh.hours);
+      });
+      const toSum = data.time_off_summary || {};
       return wrap("Work Schedule", isAnalyst ? [
+        stat("This Wk Hours", `${s.this_week_hours || 0}h`),
+        stat("This Wk Gross", money(s.this_week_gross || 0)),
         stat("This Wk Est. Net", money(s.this_week_net_est || 0), "pos"),
         stat("Next 14d Hours", `${s.next_14d_hours || 0}h`),
-        stat("Next 14d Est. Net", money(s.next_14d_net_est || 0)),
+        stat("Next 14d Gross", money(s.next_14d_gross || 0)),
+        stat("Next 14d Est. Net", money(s.next_14d_net_est || 0), "pos"),
+        stat("This Mo Hours", `${s.this_month_hours || 0}h`),
         stat("This Mo Gross", money(s.this_month_gross || 0)),
-        stat("Eff. Hourly Gross", s.this_month_hours ? `${money((s.this_month_gross || 0) / s.this_month_hours)}/hr` : "—"),
+        stat("Eff. Hourly Gross", s.this_month_hours ? `${money(_n(s.this_month_gross) / s.this_month_hours)}/hr` : "—"),
+        stat("Scheduled / Done", `${s.scheduled_count || 0} / ${s.completed_count || 0}`),
       ] : [
         stat("This Wk Hours", `${s.this_week_hours || 0}h`),
         stat("This Wk Gross", money(s.this_week_gross || 0)),
         stat("Scheduled Shifts", `${s.scheduled_count || 0}`),
         stat("Completed Shifts", `${s.completed_count || 0}`),
-      ]);
+      ], isAnalyst ? _grid2(
+        _barPanel("Logged Hours by Job", Object.entries(jobHrs).map(([label, value]) => ({ label, value })), "#3b82f6", (r) => `${r.value.toFixed(1)}h`),
+        _tblPanel("Shift & Time-Off Summary", ["Metric", "Value"], [["Scheduled Shifts", s.scheduled_count || 0], ["Completed Shifts", s.completed_count || 0], ["Overridden Shifts", s.overridden_count || 0], ["Time-Off Entries", toSum.count ?? (data.time_off || []).length]])
+      ) : "");
     }
 
     if (view === "spark") {
       const s = data.summary || {};
+      const entries = data.entries || [];
+      const wkGross = entries.map((e) => _n(e.base_pay) + _n(e.tips) + _n(e.incentives));
       return wrap("Walmart Spark", isAnalyst ? [
-        stat("Net Hourly (after gas)", `${money(s.avg_net_hourly || 0)}/hr`, "pos"),
-        stat("Gross / Hour", `${money((s.total_hours || 0) > 0 ? (s.total_gross || 0) / s.total_hours : 0)}/hr`),
-        stat("Gross / Mile", money(s.avg_per_mile || 0)),
-        stat("Tip Share", `${s.tip_pct || 0}%`),
-        stat("IRS Deduction", money(s.mileage_deduction || 0)),
+        stat("Gross Pay", money(s.gross_pay || 0), "pos", `${s.weeks_logged || 0} wks`),
+        stat("Net After Exp.", money(s.net_after_cash_expenses || 0), "pos"),
+        stat("Net Hourly", `${money(s.avg_net_hourly || 0)}/hr`, "pos", `Gross ${money(s.avg_hourly || 0)}/hr`),
+        stat("Gross / Mile", money(s.avg_per_mile || 0), "", `${Math.round(s.mileage || 0)} mi`),
+        stat("Tip Share", `${s.tip_pct || 0}%`, "", money(s.tips || 0)),
+        stat("Gas / Mile", money(_n(s.mileage) > 0 ? _n(s.gas_expense) / _n(s.mileage) : 0), "", money(s.gas_expense || 0)),
+        stat("IRS Deduction", money(s.mileage_deduction || 0), "", `${s.current_mileage_rate || 0.70}/mi`),
         stat("Actual Expenses", money(s.actual_expenses || 0)),
-        stat("Deduct. Spread", money((s.mileage_deduction || 0) - (s.actual_expenses || 0))),
-        stat("Eff. Gas / Mi", money((s.total_miles || 0) > 0 ? (s.gas_expense || 0) / s.total_miles : 0)),
-        stat("Optimal Method", s.better_deduction_method || "mileage"),
+        stat("Deduct. Spread", money(_n(s.mileage_deduction) - _n(s.actual_expenses)), "", `Best: ${s.better_deduction_method || "mileage"}`),
+        stat("Net Taxable", money(s.net_taxable_profit || 0)),
         stat("SE Tax Reserve", money(s.estimated_se_tax || 0), "neg"),
+        stat("Mean / Med Wk", money(_mean(wkGross)), "", `Med ${money(_med(wkGross))}`),
       ] : [
         stat("Gross / Mile", money(s.avg_per_mile || 0)),
         stat("Trips Logged", `${s.trips_count || 0}`),
         stat("Gas Expense", money(s.gas_expense || 0)),
         stat("Est. SE Tax", money(s.estimated_se_tax || 0), "neg"),
-      ]);
+      ], isAnalyst ? _grid2(
+        _barPanel("Pay Component Breakdown", [
+          { label: "Base Pay", value: _n(s.base_pay), color: "#3b82f6" },
+          { label: "Tips", value: _n(s.tips), color: "#10b981" },
+          { label: "Incentives", value: _n(s.incentives), color: "#f59e0b" },
+          { label: "Gas Expense", value: _n(s.gas_expense), color: "#ef4444" },
+          { label: "Other Expense", value: _n(s.other_expenses), color: "#a855f7" },
+        ], "#10b981", (r) => money(r.value)),
+        _tblPanel("Recent Weekly Velocity", ["Week", "Gross", "Miles", "Hours"], entries.slice(0, 6).map((e) => [esc(e.week_start || "—"), money(_n(e.base_pay) + _n(e.tips) + _n(e.incentives)), `${Math.round(e.mileage || 0)} mi`, `${e.hours_worked || 0}h`]))
+      ) : "");
     }
 
     if (view === "paystubs") {
       const s = data.summary || {};
+      const ps = data.paystubs || [];
       return wrap("Jobs & Paystubs", isAnalyst ? [
-        stat("Eff. Tax Rate", `${s.effective_tax_rate || 0}%`),
-        stat("Proj. Annual Gross", money(s.projected_annual_gross || 0)),
-        stat("Proj. Annual Net", money(s.projected_annual_net || 0), "pos"),
-        stat("YTD Overtime Hrs", `${s.ytd_overtime_hours || 0}h`),
-        stat("Avg Hourly Net", `${money(s.avg_hourly_net || 0)}/hr`),
+        stat("YTD Gross", money(s.ytd_gross || 0)),
+        stat("YTD Net", money(s.ytd_net || 0), "pos"),
+        stat("Eff. Tax Rate", `${s.effective_tax_rate || 0}%`, "neg", money(s.ytd_total_taxes || 0)),
+        stat("Proj. Ann. Gross", money(s.projected_annual_gross || 0)),
+        stat("Proj. Ann. Net", money(s.projected_annual_net || 0), "pos"),
+        stat("Avg Hourly Net", `${money(s.avg_hourly_net || 0)}/hr`, "", `Gross ${money(s.avg_hourly_gross || 0)}`),
+        stat("Avg Biwk Net", money(s.avg_biweekly_net || 0), "", `Gross ${money(s.avg_biweekly_gross || 0)}`),
+        stat("YTD Hours / OT", `${s.ytd_hours || 0}h`, "", `OT ${s.ytd_overtime_hours || 0}h`),
+        stat("YTD Bonus", money(s.ytd_bonus || 0), "pos"),
+        stat("Paystubs / Jobs", `${s.paystubs_count || 0} / ${s.jobs_count || 0}`),
       ] : [
         stat("YTD Hours", `${s.ytd_hours || 0}h`),
         stat("YTD Taxes", money(s.ytd_total_taxes || 0), "neg"),
         stat("Avg Biweekly Gross", money(s.avg_biweekly_gross || 0)),
         stat("YTD Bonus", money(s.ytd_bonus || 0)),
-      ]);
+      ], isAnalyst ? _grid2(
+        _barPanel("YTD Withholding Breakdown", [
+          { label: "Federal Tax", value: _n(s.ytd_federal_tax), color: "#ef4444" },
+          { label: "State Tax", value: _n(s.ytd_state_tax), color: "#f97316" },
+          { label: "Social Security", value: _n(s.ytd_social_security), color: "#f59e0b" },
+          { label: "Medicare", value: _n(s.ytd_medicare), color: "#a855f7" },
+          { label: "Other Ded.", value: _n(s.ytd_other_deductions), color: "#64748b" },
+        ], "#ef4444", (r) => money(r.value)),
+        _tblPanel("Recent Paystubs", ["Pay Date", "Gross", "Taxes", "Net"], ps.slice(0, 6).map((p) => [esc(p.pay_date || "—"), money(p.gross_pay || 0), money(_n(p.federal_tax) + _n(p.state_tax) + _n(p.social_security) + _n(p.medicare)), `<strong class="pos">${money(p.net_pay || 0)}</strong>`]))
+      ) : "");
     }
 
     if (view === "taxes") {
       const t = data.totals || {};
       const fed = data.federal || {};
-      return wrap("Taxes", [
+      const st = data.state || {};
+      const se = data.self_employment || {};
+      const qs = data.quarterly_schedule || [];
+      return wrap("Taxes", isAnalyst ? [
+        stat("Filing Status", data.filing_status || "single"),
+        stat("State Rate", `${data.state_tax_rate_pct || 0}%`, "", esc(data.state_name || "")),
+        stat("Eff. Fed Rate", `${fed.effective_rate_pct ?? t.effective_rate_pct ?? 0}%`),
+        stat("Federal Tax", money(fed.tax || fed.estimated_tax || 0), "neg"),
+        stat("State Tax", money(st.tax || st.estimated_tax || 0), "neg"),
+        stat("SE Tax", money(se.total_se_tax || se.se_tax || 0), "neg"),
+        stat("Total Tax Burden", money(t.total_tax_liability || t.total_tax || 0), "neg"),
+        stat("Tax Year", `${data.tax_year || ""}`),
+      ] : [
         stat("Filing Status", data.filing_status || "single"),
         stat("State Rate", `${data.state_tax_rate_pct || 0}%`),
         stat("Eff. Fed Rate", `${fed.effective_rate_pct !== undefined ? fed.effective_rate_pct : (t.effective_rate_pct || 0)}%`),
         stat("Total Tax Burden", money(t.total_tax_liability || t.total_tax || 0), "neg"),
-      ]);
+      ], isAnalyst ? _grid2(
+        _barPanel("Tax Component Share", [
+          { label: "Federal", value: _n(fed.tax || fed.estimated_tax), color: "#ef4444" },
+          { label: "State", value: _n(st.tax || st.estimated_tax), color: "#f97316" },
+          { label: "Self-Employment", value: _n(se.total_se_tax || se.se_tax), color: "#f59e0b" },
+        ], "#ef4444", (r) => money(r.value)),
+        _tblPanel("Quarterly Estimated Schedule", ["Quarter", "Due", "Est. Payment"], qs.map((q) => [esc(q.label || q.quarter || "Q"), esc(q.due_date || "—"), money(q.amount || q.payment || 0)]))
+      ) : "");
     }
 
     if (view === "investments") {
       const s = data.summary || {};
+      const alloc = data.allocation || [];
+      const holds = [...(data.holdings || [])].sort((a, b) => _n(b.market_value) - _n(a.market_value));
       return wrap("IRAs & Stocks", isAnalyst ? [
-        stat("Unrealized Gain", `${money(s.unrealized_gain || 0, true)} (${pct(s.unrealized_gain_pct || 0, true)})`, (s.unrealized_gain || 0) >= 0 ? "pos" : "neg"),
+        stat("Unrealized Gain", `${money(s.unrealized_gain || 0, true)}`, _n(s.unrealized_gain) >= 0 ? "pos" : "neg", pct(s.unrealized_gain_pct || 0, true)),
         stat("Cost Basis", money(s.total_cost_basis || 0)),
-        stat("Total Market Val", money((s.invested_market_value || 0) + (s.cash_uninvested || 0))),
-        stat("Invested Ratio", `${Math.round(((s.invested_market_value || 0) / Math.max(1, (s.invested_market_value || 0) + (s.cash_uninvested || 0))) * 100)}%`),
+        stat("Total Market Val", money(_n(s.invested_market_value) + _n(s.cash_uninvested))),
+        stat("Invested Ratio", `${Math.round((_n(s.invested_market_value) / Math.max(1, _n(s.invested_market_value) + _n(s.cash_uninvested))) * 100)}%`),
         stat("Cash Drag", money(s.cash_uninvested || 0)),
-        stat("Est. Annual Divs", money(s.estimated_annual_dividends || 0)),
-        stat("Est. Monthly Divs", money((s.estimated_annual_dividends || 0) / 12)),
+        stat("1D Change", money(s.day_change || 0, true), _n(s.day_change) >= 0 ? "pos" : "neg", pct(s.day_change_pct || 0, true)),
+        stat("Est. Annual Divs", money(s.estimated_annual_dividends || 0), "pos"),
+        stat("Est. Monthly Divs", money(_n(s.estimated_annual_dividends) / 12)),
         stat("Dividend Yield", `${s.dividend_yield_pct || 0}%`),
+        stat("Positions", `${holds.length}`),
       ] : [
-        stat("1D Change", money(s.day_change || 0, true), (s.day_change || 0) >= 0 ? "pos" : "neg"),
+        stat("1D Change", money(s.day_change || 0, true), _n(s.day_change) >= 0 ? "pos" : "neg"),
         stat("Invested Value", money(s.invested_market_value || 0)),
         stat("Cash Balance", money(s.cash_uninvested || 0)),
         stat("Annual Divs", money(s.estimated_annual_dividends || 0)),
-      ]);
+      ], isAnalyst ? _grid2(
+        _barPanel("Portfolio Allocation", alloc.map((a) => ({ label: a.label || a.category || a.asset_class || "Other", value: _n(a.value || a.market_value) })), "#38bdf8", (r) => money(r.value)),
+        _tblPanel("Top Holdings by Value", ["Ticker", "Mkt Val", "Gain/Loss", "Return"], holds.slice(0, 8).map((h) => [`<strong>${esc(h.ticker || h.symbol || h.name)}</strong>`, money(h.market_value || 0), money(h.unrealized_gain || 0, true), pct(h.unrealized_gain_pct || 0, true)]))
+      ) : "");
     }
 
     if (view === "goals") {
       const s = data.summary || {};
-      return wrap("Goals", [
+      const gs = data.goals || [];
+      const pcts = gs.map((g) => Math.min(100, Math.max(0, (_n(g.current_amount) / Math.max(1, _n(g.target_amount))) * 100)));
+      const remTot = Math.max(0, _n(s.total_target) - _n(s.total_saved));
+      return wrap("Goals", isAnalyst ? [
         stat("Overall Progress", `${s.overall_pct || 0}%`, "pos"),
-        stat("Remaining Target", money(Math.max(0, (s.total_target || 0) - (s.total_saved || 0)))),
+        stat("Total Saved", money(s.total_saved || 0), "pos"),
+        stat("Total Target", money(s.total_target || 0)),
+        stat("Remaining", money(remTot)),
+        stat("Mean / Med Goal %", pcts.length ? `${_mean(pcts).toFixed(0)}%` : "—", "", `Med ${_med(pcts).toFixed(0)}%`),
+        stat("Active / Done", `${s.active_goals || 0} / ${s.completed_goals || 0}`),
+        stat("Avg Remaining", gs.length ? money(remTot / Math.max(1, s.active_goals || 1)) : "$0"),
+        stat("Total Goals", `${s.total_goals || gs.length}`),
+      ] : [
+        stat("Overall Progress", `${s.overall_pct || 0}%`, "pos"),
+        stat("Remaining Target", money(remTot)),
         stat("Active Goals", `${s.active_goals || 0}`),
         stat("Completed", `${s.completed_goals || 0}`, "pos"),
-      ]);
+      ], isAnalyst ? _grid2(
+        _barPanel("Goal Completion %", gs.map((g) => ({ label: g.name, value: Math.min(100, Math.max(0, (_n(g.current_amount) / Math.max(1, _n(g.target_amount))) * 100)) })), "#10b981", (r) => `${Math.round(r.value)}%`),
+        _tblPanel("Goal Funding Gaps", ["Goal", "Saved", "Target", "Left"], gs.map((g) => [`<strong>${esc(g.name)}</strong>`, money(g.current_amount || 0), money(g.target_amount || 0), money(Math.max(0, _n(g.target_amount) - _n(g.current_amount)))]))
+      ) : "");
     }
 
     if (view === "schedule") {
       const s = data.summary || {};
-      return wrap("Schedule & Upkeep", [
+      const upk = data.upkeep || [];
+      const appts = data.upcoming_appointments || [];
+      const estTot = upk.reduce((t, u) => t + _n(u.est_cost), 0);
+      const onTrackPct = upk.length ? Math.round(((upk.length - _n(s.overdue_upkeep)) / upk.length) * 100) : 100;
+      return wrap("Schedule & Upkeep", isAnalyst ? [
+        stat("Upkeep Items", `${s.upkeep_count || 0}`),
+        stat("On-Track Rate", `${onTrackPct}%`, onTrackPct >= 90 ? "pos" : "neg"),
+        stat("Overdue Chores", `${s.overdue_upkeep || 0}`, (s.overdue_upkeep || 0) > 0 ? "neg" : "pos"),
+        stat("Due Soon", `${s.due_soon_upkeep || 0}`),
+        stat("Est. Upkeep Cost", money(estTot)),
+        stat("Appts Next 7d", `${s.appointments_next_7d || 0}`),
+        stat("Upcoming Appts", `${appts.length}`),
+        stat("Past Appts", `${(data.past_appointments || []).length}`),
+      ] : [
         stat("Upkeep Items", `${s.upkeep_count || 0}`),
         stat("Overdue Chores", `${s.overdue_upkeep || 0}`, (s.overdue_upkeep || 0) > 0 ? "neg" : "pos"),
         stat("Due Soon", `${s.due_soon_upkeep || 0}`),
         stat("Appts Next 7d", `${s.appointments_next_7d || 0}`),
-      ]);
+      ], isAnalyst ? _grid2(
+        _tblPanel("Next Appointments", ["Title", "Date", "Category"], appts.slice(0, 6).map((a) => [`<strong>${esc(a.title)}</strong>`, esc(a.date || "—"), esc(a.category || "—")])),
+        _tblPanel("Upcoming Upkeep", ["Item", "Next Due", "Est. Cost"], upk.slice(0, 6).map((u) => [`<strong>${esc(u.title)}</strong>`, esc(u.next_due_date || "—"), money(u.est_cost || 0)]))
+      ) : "");
+    }
+
+    if (view === "routines") {
+      const s = data.summary || {};
+      const cats = data.category_breakdown || [];
+      const dow = data.dow_stats || [];
+      return wrap("Routines", isAnalyst ? [
+        stat("Today %", `${s.today_pct || 0}%`, "", `${s.completed_today || 0}/${s.due_today || 0}`),
+        stat("7d Adherence", `${s.adherence_7d_pct || 0}%`, _n(s.adherence_7d_pct) >= 80 ? "pos" : ""),
+        stat("30d Adherence", `${s.adherence_30d_pct || 0}%`, _n(s.adherence_30d_pct) >= 80 ? "pos" : ""),
+        stat("Best Streak", `${s.best_active_streak || 0}d`, "pos"),
+        stat("Active / Total", `${s.active_count || 0} / ${s.total_count || 0}`),
+        stat("7d Minutes", `${s.minutes_7d || 0}m`, "", `30d ${s.minutes_30d || 0}m`),
+        stat("In Progress", `${s.in_progress_today || 0}`),
+        stat("Skipped Today", `${s.skipped_today || 0}`),
+      ] : [
+        stat("Today", `${s.completed_today || 0}/${s.due_today || 0}`),
+        stat("7d Rate", `${s.adherence_7d_pct || 0}%`),
+        stat("Best Streak", `${s.best_active_streak || 0}d`, "pos"),
+        stat("Active", `${s.active_count || 0}`),
+      ], isAnalyst ? _grid2(
+        _barPanel("Routines by Category", cats.map((c) => ({ label: c.category || c.label || "General", value: _n(c.count || c.adherence_pct || c.value) })), "#10b981", (r) => `${r.value}`),
+        _barPanel("Day-of-Week Adherence", dow.map((d) => ({ label: d.day || d.label || "Day", value: _n(d.pct || d.rate || d.completed) })), "#38bdf8", (r) => `${Math.round(r.value)}`)
+      ) : "");
+    }
+
+    if (view === "reminders") {
+      const sc = data.smart_counts || {};
+      const src = data.source_counts || {};
+      const a = data.analyst || {};
+      const lists = data.lists || [];
+      return wrap("Reminders", isAnalyst ? [
+        stat("Open / Today", `${sc.all ?? (data.items || []).length}`, "", `Today ${sc.today ?? 0}`),
+        stat("Overdue", `${sc.overdue ?? 0}`, _n(sc.overdue) > 0 ? "neg" : "pos"),
+        stat("Flagged", `${sc.flagged ?? 0}`, "", `Scheduled ${sc.scheduled ?? 0}`),
+        stat("Completed", `${sc.completed ?? 0}`, "pos"),
+        stat("Completion %", `${a.completion_rate_pct ?? Math.round((_n(sc.completed) / Math.max(1, _n(sc.completed) + _n(sc.all))) * 100)}%`),
+        stat("Lists Count", `${lists.length}`),
+      ] : [
+        stat("Today", `${sc.today ?? 0}`),
+        stat("Overdue", `${sc.overdue ?? 0}`, _n(sc.overdue) > 0 ? "neg" : "pos"),
+        stat("Flagged", `${sc.flagged ?? 0}`),
+        stat("Completed", `${sc.completed ?? 0}`, "pos"),
+      ], isAnalyst ? _grid2(
+        _barPanel("Reminders by List", lists.map((l) => ({ label: l.name, value: _n(l.open_count ?? l.count) })), "#06b6d4", (r) => `${r.value}`),
+        _barPanel("Sources Breakdown", Object.entries(src).map(([label, value]) => ({ label, value: _n(value) })), "#a855f7", (r) => `${r.value}`)
+      ) : "");
+    }
+
+    if (view === "notes") {
+      const notes = data.notes || [];
+      const folders = data.folders || [];
+      const words = notes.map((n) => String(n.content || "").trim().split(/\s+/).filter(Boolean).length);
+      const totWords = words.reduce((a, b) => a + b, 0);
+      const pinned = notes.filter((n) => n.is_pinned).length;
+      const linked = notes.filter((n) => n.linked_account_id).length;
+      const fMap = {};
+      notes.forEach((n) => {
+        const fn = (folders.find((f) => f.id === n.folder_id) || {}).name || "Unfiled";
+        fMap[fn] = (fMap[fn] || 0) + 1;
+      });
+      return wrap("Notes", isAnalyst ? [
+        stat("Total Notes", `${data.total_count ?? notes.length}`),
+        stat("Folders", `${folders.length}`, "", `${data.unfiled_count ?? 0} unfiled`),
+        stat("Pinned", `${pinned}`),
+        stat("Account-Linked", `${linked}`),
+        stat("Total Words", totWords.toLocaleString()),
+        stat("Avg Words / Note", `${Math.round(_mean(words))}`, "", `Med ${Math.round(_med(words))}`),
+      ] : [
+        stat("Total Notes", `${data.total_count ?? notes.length}`),
+        stat("Folders", `${folders.length}`),
+        stat("Pinned", `${pinned}`),
+        stat("Total Words", totWords.toLocaleString()),
+      ], isAnalyst ? _grid2(
+        _barPanel("Notes by Folder", Object.entries(fMap).map(([label, value]) => ({ label, value })), "#eab308", (r) => `${r.value}`),
+        _tblPanel("Longest Notes", ["Title", "Words", "Updated"], [...notes].sort((a, b) => (b.content || "").length - (a.content || "").length).slice(0, 6).map((n) => [`<strong>${esc(n.title || "Untitled")}</strong>`, String(n.content || "").trim().split(/\s+/).filter(Boolean).length, esc(String(n.updated_at || "").slice(0, 10))]))
+      ) : "");
     }
 
     return "";
