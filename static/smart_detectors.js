@@ -278,6 +278,7 @@
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               ${r.dismissed_count ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sd-restore-dis">↺ Restore Dismissed (${r.dismissed_count})</button>` : ""}
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-sd-clean-merch">🧹 Clean Merchant Names</button>
               <button type="button" class="btn btn-primary btn-sm" id="btn-sd-rescan">↻ Scan Now</button>
             </div>
           </div>
@@ -296,6 +297,23 @@
       });
       const rescan = container.querySelector("#btn-sd-rescan");
       if (rescan) rescan.onclick = load;
+
+      const cleanMerch = container.querySelector("#btn-sd-clean-merch");
+      if (cleanMerch) {
+        cleanMerch.onclick = async () => {
+          if (!confirm("Clean raw OFX/bank timestamp prefixes (e.g. '20261130000000[-7:MST]*-16.98*15**Withdrawal PAYPAL' → 'PayPal') from existing transactions?\n\nManual edits are skipped and raw descriptions stay intact.")) return;
+          cleanMerch.disabled = true;
+          try {
+            const res = await api("/api/transactions/clean-merchants", { method: "POST", body: JSON.stringify({ clean_categories: true }) });
+            toast(`Cleaned ${res.updated_merchants || 0} merchant name(s)${res.updated_categories ? ` & ${res.updated_categories} category label(s)` : ""}!`);
+            load();
+          } catch (err) {
+            toast(err.message || "Clean failed.", true);
+          } finally {
+            cleanMerch.disabled = false;
+          }
+        };
+      }
 
       container.querySelectorAll("[data-goto-view]").forEach((btn) => {
         btn.onclick = () => {

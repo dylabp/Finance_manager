@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import html
 import io
 import json
 import re
@@ -40,12 +41,40 @@ _KNOWN_HEADER_SETS = (
     CREDIT_HEADERS, CAT_HEADERS, STATUS_HEADERS, BALANCE_HEADERS,
 )
 
+# OFX/QFX FITID + timestamp + timezone + amount + sequence prefix embedded by credit unions (e.g. BHFCU):
+# "20261215000000[-7:MST]*-71.41*42**Withdrawal Consumer Debit"
+_OFX_PREFIX_RE = re.compile(
+    r"^\s*\d{8,18}(?:\.\d+)?(?:\[[^\]]*\])?\*[+-]?\d+(?:\.\d+)?\*\d*\*+\s*",
+    re.I,
+)
+_OFX_ALT_PREFIX_RE = re.compile(
+    r"^\s*\d{8,14}(?:\.\d+)?\[[^\]]+\]\s*\*+\s*",
+    re.I,
+)
+_GENERIC_ACTION_LABELS = {
+    "withdrawal", "deposit", "consumer debit", "bill payment", "debit", "credit",
+    "payment", "ach debit", "ach credit", "pos debit", "pos purchase", "pos",
+    "electronic withdrawal", "electronic deposit", "check card", "debit card",
+    "debit card purchase", "card purchase", "recurring debit", "recurring payment",
+    "transfer", "external withdrawal", "ext withdrawal", "ext deposit", "ach",
+    "withdrawal consumer debit", "withdrawal bill payment", "withdrawal debit",
+    "deposit credit", "deposit ach", "atm withdrawal", "atm deposit",
+}
+_GENERIC_CAT_NOISE_RE = re.compile(
+    r"^\s*(?:withdrawal|deposit|ext\.?\s*withdrawal|electronic\s+(?:withdrawal|deposit)|"
+    r"ach\s+(?:debit|credit|withdrawal|deposit)|pos\s*(?:debit|purchase)?|"
+    r"debit\s+card(?:\s+purchase)?|consumer\s+debit|bill\s+payment|debit|credit)\b",
+    re.I,
+)
+
 # Common banking noise prefixes/suffixes stripped during merchant cleaning
 _PREFIX_PATTERNS = [
+    _OFX_PREFIX_RE,
+    _OFX_ALT_PREFIX_RE,
     re.compile(r"^\s*\[\s*\d+\s*\]\s*[-–—:/|*\s]*", re.I),
     re.compile(r"^\s*(?:debit\s+card|credit\s+card|pos|dbt\s+crd|signature|recurring|ach)\s+(?:purchase|debit|credit|withdrawal|deposit|payment|pmt|tran|txn)?\s*[-–—:/|*\s]*", re.I),
     re.compile(r"^\s*purchase\s+authorized\s+on\s+\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\s*", re.I),
-    re.compile(r"^\s*(?:checkcard|visa\s+checkcard|ext\s+withdrawal|withdrawal|deposit|electronic\s+(?:withdrawal|deposit))\s*[-–—:/|*\s]*", re.I),
+    re.compile(r"^\s*(?:checkcard|visa\s+checkcard|ext\.?\s*withdrawal|withdrawal|deposit|electronic\s+(?:withdrawal|deposit))\s*[-–—:/|*\s]*", re.I),
     re.compile(r"^\s*(?:sq|tst|sp|pp|paypal|venmo|amzn\s+mktp\s+us|amzn|toast|clover|intuit|uber\s*\*|lyft\s*\*|google\s*\*)\s*\*\s*", re.I),
     re.compile(r"^\s*(?:ext\.?\s*)?(?:ach|eft|wire|pos|dbt|crd)\s*[-–—:/|*\s]+", re.I),
     re.compile(r"^\s*#?\d{2,12}\s*[-–—:/|]\s*", re.I),
@@ -56,6 +85,7 @@ _SUFFIX_PATTERNS = [
     re.compile(r"\s+(?:card|acct|account)\s*#?\s*(?:x{2,}|\*{2,})?\d{3,6}\b.*$", re.I),
     re.compile(r"\s+[x*]{3,}\d{3,6}\b.*$", re.I),
     re.compile(r"\s+\d{3}[-.\s]\d{3}[-.\s]\d{4}\b.*$"),
+    re.compile(r"\s+\d{7,12}\b\s*$"),
     re.compile(r"\s+(?:[a-z]{2}\s+usa|[a-z]{2}\s+us|usa)\s*$", re.I),
     re.compile(r"\s+#\s*\d{2,8}\b.*$"),
     re.compile(r"\s+store\s*#?\s*\d{1,6}\b.*$", re.I),
@@ -81,6 +111,40 @@ _BRAND_FIXES = {
     "chipotle": "Chipotle",
     "doordash": "DoorDash",
     "paypal": "PayPal",
+    "rocket money": "Rocket Money",
+    "siriusxm": "SiriusXM",
+    "sirius xm": "SiriusXM",
+    "klarna": "Klarna",
+    "afterpay": "Afterpay",
+    "affirm": "Affirm",
+    "sezzle": "Sezzle",
+    "venmo": "Venmo",
+    "cash app": "Cash App",
+    "zelle": "Zelle",
+    "hulu": "Hulu",
+    "disney plus": "Disney+",
+    "paramount": "Paramount+",
+    "peacock": "Peacock",
+    "audible": "Audible",
+    "kindle": "Kindle",
+    "icloud": "iCloud",
+    "google one": "Google One",
+    "openai": "OpenAI",
+    "chatgpt": "ChatGPT",
+    "github": "GitHub",
+    "dropbox": "Dropbox",
+    "patreon": "Patreon",
+    "planet fitness": "Planet Fitness",
+    "verizon": "Verizon",
+    "at t": "AT&T",
+    "t mobile": "T-Mobile",
+    "xfinity": "Xfinity",
+    "comcast": "Comcast",
+    "spectrum": "Spectrum",
+    "geico": "GEICO",
+    "progressive": "Progressive",
+    "state farm": "State Farm",
+    "allstate": "Allstate",
     "youtube": "YouTube",
     "spotify": "Spotify",
     "netflix": "Netflix",
@@ -105,18 +169,54 @@ def _norm_header(h: str) -> str:
     return re.sub(r"[^a-z0-9 ]+", " ", (h or "").lower()).strip()
 
 
+def strip_ofx_prefix(raw_text: str) -> str:
+    """Remove embedded OFX/QFX FITID/timestamp/TZ/amount/stars prefix if present."""
+    s = html.unescape(str(raw_text or "")).strip()
+    s = _OFX_PREFIX_RE.sub("", s)
+    s = _OFX_ALT_PREFIX_RE.sub("", s)
+    return s.strip()
+
+
+def has_ofx_prefix(raw_text: str) -> bool:
+    s = str(raw_text or "")
+    return bool(_OFX_PREFIX_RE.match(s) or _OFX_ALT_PREFIX_RE.match(s))
+
+
+def is_generic_merchant(name: str) -> bool:
+    low = re.sub(r"[^a-z0-9 ]+", " ", strip_ofx_prefix(name).lower()).strip()
+    low = re.sub(r"\s{2,}", " ", low)
+    if not low or len(low) < 2:
+        return True
+    return low in _GENERIC_ACTION_LABELS
+
+
+def is_generic_category_noise(cat: str) -> bool:
+    s = strip_ofx_prefix(cat).strip()
+    if not s:
+        return True
+    low = re.sub(r"\s{2,}", " ", s.lower()).strip()
+    if low in _GENERIC_ACTION_LABELS:
+        return True
+    return bool(_GENERIC_CAT_NOISE_RE.match(s))
+
+
 def clean_merchant_name(
     raw_desc: str,
     enabled: bool = True,
     custom_strip_regex: str = "",
     title_case: bool = True,
 ) -> str:
-    """Turn noisy bank strings like '[4821]-WALMART SUPERCENTER #1234-SD US' into 'Walmart Supercenter'."""
-    raw = (raw_desc or "").strip()
+    """Turn noisy bank strings like '[4821]-WALMART SUPERCENTER #1234-SD US' or
+    '20261130000000[-7:MST]*-16.98*15**Withdrawal PAYPAL' into clean merchant names."""
+    raw = html.unescape(str(raw_desc or "")).strip()
     if not raw or not enabled:
         return raw
 
-    s = raw
+    # Strip OFX/BHFCU FITID/timestamp/amount/stars prefix first and keep that as fallback
+    # so we never revert to the giant raw timestamp string when only "Withdrawal" remains.
+    after_ofx = strip_ofx_prefix(raw)
+    fallback_raw = after_ofx if after_ofx and len(after_ofx) >= 2 else raw
+    s = after_ofx if after_ofx else raw
     # If custom strip regex provided, apply safely first
     if custom_strip_regex and custom_strip_regex.strip():
         try:
@@ -124,11 +224,14 @@ def clean_merchant_name(
         except re.error:
             pass
 
-    # Strip bracketed/leading patterns repeatedly (e.g. "[042]-POS PURCHASE-...")
-    for _ in range(3):
+    # Strip bracketed/leading patterns repeatedly (e.g. "[042]-POS PURCHASE-...", "Withdrawal PAYPAL")
+    for _ in range(4):
         prev = s
         for pat in _PREFIX_PATTERNS:
-            s = pat.sub("", s)
+            nxt = pat.sub("", s).strip()
+            # Keep action label if stripping it leaves nothing meaningful
+            if nxt and len(nxt) >= 2:
+                s = nxt
         if s == prev:
             break
 
@@ -164,7 +267,7 @@ def clean_merchant_name(
     s = re.sub(r"\s{2,}", " ", s).strip()
 
     if not s or len(s) < 2:
-        return raw
+        return fallback_raw
 
     # Smart brand replacement & title case
     low = re.sub(r"[^a-z0-9 ]+", " ", s.lower()).strip()
@@ -193,6 +296,8 @@ def clean_merchant_name(
             if s_low == k or s_low.startswith(k + " "):
                 s = v + s[len(k):]
                 break
+        if s_low == "at&t" or s_low.startswith("at&t "):
+            s = "AT&T" + s[4:]
 
     return s
 
@@ -368,7 +473,7 @@ def parse_ofx(content: str) -> list[dict[str, Any]]:
 
     def _tag(block: str, name: str) -> str:
         m = re.search(rf"<{name}>([^<\r\n]+)", block, flags=re.IGNORECASE)
-        return m.group(1).strip() if m else ""
+        return html.unescape(m.group(1).strip()) if m else ""
 
     rows = []
     for b in blocks:
@@ -376,12 +481,19 @@ def parse_ofx(content: str) -> list[dict[str, Any]]:
         raw_date = _tag(b, "DTPOSTED") or _tag(b, "DTUSER")
         name = _tag(b, "NAME")
         memo = _tag(b, "MEMO")
+        name_clean = strip_ofx_prefix(name)
+        memo_clean = strip_ofx_prefix(memo)
         desc = " — ".join([x for x in (name, memo) if x]) or _tag(b, "TRNTYPE") or "Imported transaction"
+        # Prefer richer memo if NAME is just a generic bank action label like "Withdrawal Consumer Debit"
+        if memo_clean and (not name_clean or is_generic_merchant(name_clean)) and not is_generic_merchant(memo_clean):
+            merchant_src = memo_clean
+        else:
+            merchant_src = name_clean or memo_clean or desc
         rows.append(
             {
                 "date": parse_date_flex(raw_date),
                 "description": desc,
-                "merchant": name or desc,
+                "merchant": merchant_src,
                 "signed_amount": raw_amt,
                 "raw_category": "",
                 "status": "cleared",
@@ -392,15 +504,16 @@ def parse_ofx(content: str) -> list[dict[str, Any]]:
 
 def detect_csv_mapping(headers: list[str]) -> dict[str, str]:
     mapping = {"date": "", "description": "", "memo": "", "amount": "", "debit": "", "credit": "", "category": "", "status": ""}
+    explicit_cat = ""
     for h in headers:
         nh = _norm_header(h)
         if not nh:
             continue
         if not mapping["date"] and (nh in DATE_HEADERS or "date" in nh):
             mapping["date"] = h
-        elif not mapping["description"] and (nh in ("description", "merchant", "name", "payee", "merchant name", "transaction description") or ("desc" in nh and "extended" not in nh)):
+        elif not mapping["description"] and (nh in ("description", "merchant", "name", "payee", "merchant name", "transaction description") or ("desc" in nh and "extended" not in nh and "number" not in nh)):
             mapping["description"] = h
-        elif not mapping["memo"] and (nh in MEMO_HEADERS or "memo" in nh or "extended" in nh):
+        elif not mapping["memo"] and ("number" not in nh and "num" != nh) and (nh in MEMO_HEADERS or "memo" in nh or "extended" in nh):
             mapping["memo"] = h
         elif not mapping["debit"] and (nh in DEBIT_HEADERS or "debit" in nh or "withdraw" in nh):
             mapping["debit"] = h
@@ -408,10 +521,15 @@ def detect_csv_mapping(headers: list[str]) -> dict[str, str]:
             mapping["credit"] = h
         elif not mapping["amount"] and (nh in AMOUNT_HEADERS or "amount" in nh):
             mapping["amount"] = h
-        elif not mapping["category"] and (nh in CAT_HEADERS or "category" in nh):
+        elif nh == "category" or ("category" in nh and not explicit_cat):
+            explicit_cat = h
+            mapping["category"] = h
+        elif not mapping["category"] and nh in CAT_HEADERS:
             mapping["category"] = h
         elif not mapping["status"] and nh in STATUS_HEADERS:
             mapping["status"] = h
+    if explicit_cat:
+        mapping["category"] = explicit_cat
     # Fallback if only extended description/memo matched
     if not mapping["description"] and mapping["memo"]:
         mapping["description"] = mapping["memo"]
@@ -659,13 +777,26 @@ def preview_import(
                     skipped_invalid += 1
                     continue
 
+                # Prefer richer memo/extended description if main description is generic bank noise
+                d_clean = clean_merchant_name(desc_val, enabled=clean_names, custom_strip_regex=custom_strip_regex, title_case=title_case)
+                m_clean = clean_merchant_name(memo_val, enabled=clean_names, custom_strip_regex=custom_strip_regex, title_case=title_case)
+                if memo_val and (not d_clean or is_generic_merchant(d_clean)) and m_clean and not is_generic_merchant(m_clean):
+                    merch_candidate = memo_val
+                else:
+                    merch_candidate = desc_val or full_desc or ""
+
+                # Ignore bank transaction-type noise strings like "Withdrawal PAYPAL" if mapped to category
+                raw_cat_clean = (cat_val or "").strip()
+                if raw_cat_clean and (has_ofx_prefix(raw_cat_clean) or is_generic_category_noise(raw_cat_clean)):
+                    raw_cat_clean = ""
+
                 raw_rows.append(
                     {
                         "date": parsed_d or dt.date.today().isoformat(),
                         "description": (full_desc or "Imported transaction").strip(),
-                        "merchant": (desc_val or full_desc or "").strip(),
+                        "merchant": merch_candidate.strip(),
                         "signed_amount": signed,
-                        "raw_category": (cat_val or "").strip(),
+                        "raw_category": raw_cat_clean,
                         "status": "pending" if "pend" in (stat_val or "").lower() else "cleared",
                     }
                 )
@@ -705,9 +836,11 @@ def preview_import(
 
         signed = -r["signed_amount"] if invert_sign else r["signed_amount"]
         default_type = "income" if signed >= 0 else "expense"
-        # Match rules against both cleaned name and raw description
-        rule_hay = f"{cleaned_merch} {raw_desc}"
+        # Match rules against both cleaned name and stripped raw description
+        rule_hay = f"{cleaned_merch} {strip_ofx_prefix(raw_desc)} {raw_desc}"
         fallback = r.get("raw_category") or default_category
+        if fallback and (has_ofx_prefix(fallback) or is_generic_category_noise(fallback)):
+            fallback = default_category
         cat, tx_type, is_ded = apply_rules(rule_hay, rules, fallback, default_type)
         if tx_type not in ("transfer", "payment", "investment"):
             tx_type = default_type
@@ -797,6 +930,13 @@ def commit_import(
     net_delta = 0.0
     source_tag = f"{fmt}_import" if fmt in ("csv", "ofx", "json", "tsv") else "csv_import"
 
+    # Insert import_logs row first so every imported transaction is tagged with import_log_id
+    log_cur = conn.execute(
+        "INSERT INTO import_logs (filename, format, imported_count, skipped_duplicates, account_id) VALUES (?, ?, 0, 0, ?)",
+        (filename or "upload.csv", fmt or "csv", account_id),
+    )
+    import_log_id = int(log_cur.lastrowid or 0) if log_cur.lastrowid else None
+
     for r in rows:
         if r.get("include") is False:
             excluded += 1
@@ -825,9 +965,9 @@ def commit_import(
         cur = conn.execute(
             """INSERT INTO transactions (
                 date, account_id, description, merchant, category, type, amount,
-                source, status, is_tax_deductible, import_hash, is_demo
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
-            (date, account_id, desc, merch, category, tx_type, amount, source_tag, status, is_ded, ihash),
+                source, status, is_tax_deductible, import_hash, import_log_id, is_demo
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+            (date, account_id, desc, merch, category, tx_type, amount, source_tag, status, is_ded, ihash, import_log_id),
         )
         if cur.lastrowid:
             imported_ids.append(int(cur.lastrowid))
@@ -855,10 +995,11 @@ def commit_import(
             new_bal = float(acc["balance"] or 0) + (-net_delta if is_debt else net_delta)
             conn.execute("UPDATE accounts SET balance=? WHERE id=?", (round(new_bal, 2), account_id))
 
-    conn.execute(
-        "INSERT INTO import_logs (filename, format, imported_count, skipped_duplicates, account_id) VALUES (?, ?, ?, ?, ?)",
-        (filename or "upload.csv", fmt or "csv", imported, skipped, account_id),
-    )
+    if import_log_id is not None:
+        conn.execute(
+            "UPDATE import_logs SET imported_count=?, skipped_duplicates=? WHERE id=?",
+            (imported, skipped, import_log_id),
+        )
     conn.commit()
     matched_transfers = 0
     if imported_ids:
@@ -866,10 +1007,228 @@ def commit_import(
         tm_res = match_transfers(conn, focus_ids=imported_ids)
         matched_transfers = int(tm_res.get("matched_pairs") or 0)
     return {
+        "import_log_id": import_log_id,
         "imported": imported,
         "skipped_duplicates": skipped,
         "skipped_protected": skipped_protected,
         "locked_created": locked_created,
         "excluded": excluded,
         "matched_transfers": matched_transfers,
+    }
+
+
+def _find_import_batch_rows(conn: sqlite3.Connection, log_row: sqlite3.Row) -> tuple[str, list[dict[str, Any]]]:
+    """Locate transactions belonging to an import_logs entry.
+
+    Uses exact `import_log_id` matching when available, and falls back to a tight
+    ±60s timestamp + account + source match for legacy pre-migration imports.
+    """
+    log_id = int(log_row["id"])
+    exact = conn.execute(
+        """SELECT id, date, merchant, description, amount, type, source, account_id, created_at
+           FROM transactions WHERE import_log_id = ? ORDER BY date DESC, id DESC""",
+        (log_id,),
+    ).fetchall()
+    if exact:
+        return "exact", [dict(r) for r in exact]
+
+    imported_count = int(log_row["imported_count"] or 0)
+    if imported_count <= 0:
+        return "none", []
+
+    fmt = str(log_row["format"] or "csv").lower()
+    src_candidates = [f"{fmt}_import", "csv_import", "ofx_import", "json_import", "tsv_import", "import"]
+    placeholders = ",".join("?" for _ in src_candidates)
+    acc_id = log_row["account_id"]
+    created_at = str(log_row["created_at"] or "")
+    if not created_at:
+        return "none", []
+
+    params: list[Any] = list(src_candidates)
+    acc_clause = "AND account_id = ?" if acc_id is not None else "AND account_id IS NULL"
+    if acc_id is not None:
+        params.append(int(acc_id))
+    params.extend([created_at, imported_count])
+
+    legacy = conn.execute(
+        f"""SELECT id, date, merchant, description, amount, type, source, account_id, created_at
+            FROM transactions
+            WHERE import_log_id IS NULL
+              AND source IN ({placeholders})
+              {acc_clause}
+              AND abs((julianday(created_at) - julianday(?)) * 86400.0) <= 60.0
+            ORDER BY id DESC
+            LIMIT ?""",
+        params,
+    ).fetchall()
+    if legacy:
+        return "legacy_timestamp", [dict(r) for r in legacy]
+    return "none", []
+
+
+def _net_delta_for_rows(rows: list[dict[str, Any]]) -> float:
+    net = 0.0
+    for r in rows:
+        amt = abs(float(r.get("amount") or 0))
+        tp = str(r.get("type") or "expense").lower()
+        if tp in ("income", "deposit", "refund"):
+            net += amt
+        elif tp in ("expense", "payment"):
+            net -= amt
+    return round(net, 2)
+
+
+def preview_delete_import_batch(conn: sqlite3.Connection, log_id: int) -> dict[str, Any]:
+    log_row = conn.execute(
+        """SELECT l.*, a.name AS account_name, a.type AS account_type
+           FROM import_logs l LEFT JOIN accounts a ON l.account_id = a.id
+           WHERE l.id = ?""",
+        (int(log_id),),
+    ).fetchone()
+    if not log_row:
+        return {"ok": False, "error": "Import log entry not found."}
+    mode, matched = _find_import_batch_rows(conn, log_row)
+    net_delta = _net_delta_for_rows(matched)
+    samples = [
+        {
+            "id": r["id"],
+            "date": r["date"],
+            "merchant": clean_merchant_name(r.get("merchant") or r.get("description") or "")[:48],
+            "amount": round(abs(float(r.get("amount") or 0)), 2),
+            "type": r["type"],
+        }
+        for r in matched[:5]
+    ]
+    return {
+        "ok": True,
+        "log": dict(log_row),
+        "match_mode": mode,
+        "match_count": len(matched),
+        "account_name": log_row["account_name"] or "",
+        "net_balance_delta": net_delta,
+        "can_revert_balance": bool(log_row["account_id"] and abs(net_delta) > 0.005),
+        "sample_rows": samples,
+    }
+
+
+def delete_import_batch(
+    conn: sqlite3.Connection,
+    log_id: int,
+    revert_balance: bool = True,
+) -> dict[str, Any]:
+    from .locks import get_lock_info
+
+    log_row = conn.execute("SELECT * FROM import_logs WHERE id = ?", (int(log_id),)).fetchone()
+    if not log_row:
+        return {"ok": False, "error": "Import log entry not found."}
+
+    mode, matched = _find_import_batch_rows(conn, log_row)
+    deleted_ids: list[int] = []
+    skipped_locked = 0
+    reverted_rows: list[dict[str, Any]] = []
+    for r in matched:
+        if get_lock_info(conn, "transactions", record_id=int(r["id"]), lock_date=str(r.get("date") or "")):
+            skipped_locked += 1
+            continue
+        conn.execute("DELETE FROM transactions WHERE id = ?", (int(r["id"]),))
+        deleted_ids.append(int(r["id"]))
+        reverted_rows.append(r)
+
+    balance_reverted = 0.0
+    if revert_balance and log_row["account_id"] and reverted_rows:
+        net_delta = _net_delta_for_rows(reverted_rows)
+        if abs(net_delta) > 0.005:
+            acc = conn.execute("SELECT type, balance FROM accounts WHERE id = ?", (int(log_row["account_id"]),)).fetchone()
+            if acc:
+                is_debt = acc["type"] in ("credit_card", "pay_in_4", "student_loan", "car_loan", "loan")
+                delta_to_undo = -net_delta if is_debt else net_delta
+                new_bal = float(acc["balance"] or 0) - delta_to_undo
+                conn.execute("UPDATE accounts SET balance = ? WHERE id = ?", (round(new_bal, 2), int(log_row["account_id"])))
+                balance_reverted = round(-delta_to_undo, 2)
+
+    log_removed = False
+    if skipped_locked == 0:
+        conn.execute("DELETE FROM import_logs WHERE id = ?", (int(log_id),))
+        log_removed = True
+    else:
+        remaining = max(0, int(log_row["imported_count"] or 0) - len(deleted_ids))
+        conn.execute("UPDATE import_logs SET imported_count = ? WHERE id = ?", (remaining, int(log_id)))
+
+    conn.commit()
+    return {
+        "ok": True,
+        "import_log_id": int(log_id),
+        "match_mode": mode,
+        "deleted_count": len(deleted_ids),
+        "skipped_locked": skipped_locked,
+        "balance_reverted": balance_reverted,
+        "log_removed": log_removed,
+    }
+
+
+def clean_existing_merchants(
+    conn: sqlite3.Connection,
+    clean_categories: bool = True,
+) -> dict[str, Any]:
+    """Retroactively clean OFX/BHFCU timestamp-star prefixes and bank action noise on
+    existing transactions without overwriting manual user edits (`manual_override = 1`)."""
+    rules = load_rules(conn)
+    rows = conn.execute(
+        """SELECT id, merchant, description, category, type, manual_override
+           FROM transactions"""
+    ).fetchall()
+    updated_merchants = 0
+    updated_categories = 0
+    skipped_manual = 0
+    samples: list[dict[str, str]] = []
+
+    for r in rows:
+        if int(r["manual_override"] or 0) == 1:
+            skipped_manual += 1
+            continue
+        cur_m = str(r["merchant"] or "").strip()
+        cur_d = str(r["description"] or "").strip()
+        cur_c = str(r["category"] or "").strip()
+        tx_type = str(r["type"] or "expense")
+        src_for_clean = cur_m or cur_d
+
+        # Only touch rows that clearly carry OFX prefix noise or leading bank action prefixes
+        looks_noisy = has_ofx_prefix(src_for_clean) or bool(
+            re.match(r"^\s*(?:withdrawal|deposit|ext\.?\s*withdrawal|electronic\s+(?:withdrawal|deposit)|pos\s+(?:debit|purchase)|ach\s+(?:debit|credit|withdrawal|deposit))\s+", src_for_clean, re.I)
+        )
+        new_m = cur_m
+        if looks_noisy:
+            cand = clean_merchant_name(src_for_clean, enabled=True, title_case=True)
+            if cand and cand != cur_m:
+                new_m = cand
+
+        new_c = cur_c
+        if clean_categories and cur_c and (has_ofx_prefix(cur_c) or is_generic_category_noise(cur_c)):
+            # Only clean obviously bank-action categories like "Withdrawal PAYPAL" or "Withdrawal Consumer Debit"
+            if has_ofx_prefix(cur_c) or re.match(r"^\s*(?:withdrawal|deposit|ext\.?\s*withdrawal|electronic\s+(?:withdrawal|deposit))\s+", cur_c, re.I):
+                hay = f"{new_m} {strip_ofx_prefix(cur_d)}"
+                default_fb = "Other Income" if tx_type == "income" else "Other"
+                matched_cat, _, _ = apply_rules(hay, rules, default_fb, tx_type)
+                if matched_cat and matched_cat != cur_c:
+                    new_c = matched_cat
+
+        if new_m != cur_m or new_c != cur_c:
+            conn.execute(
+                "UPDATE transactions SET merchant = ?, category = ? WHERE id = ?",
+                (new_m, new_c, int(r["id"])),
+            )
+            if new_m != cur_m:
+                updated_merchants += 1
+                if len(samples) < 8:
+                    samples.append({"before": cur_m or cur_d, "after": new_m})
+            if new_c != cur_c:
+                updated_categories += 1
+
+    conn.commit()
+    return {
+        "ok": True,
+        "updated_merchants": updated_merchants,
+        "updated_categories": updated_categories,
+        "skipped_manual": skipped_manual,
+        "samples": samples,
     }

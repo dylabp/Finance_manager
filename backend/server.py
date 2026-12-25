@@ -119,7 +119,13 @@ from .email_client import (
 )
 from .garmin import connect_garmin, disconnect_garmin, get_garmin_status, sync_garmin
 from .gps import parse_gps_file
-from .importer import commit_import, preview_import
+from .importer import (
+    clean_existing_merchants,
+    commit_import,
+    delete_import_batch,
+    preview_delete_import_batch,
+    preview_import,
+)
 from .auto_backup import delete_backup_file, list_backups, read_backup_payload, resolve_backup_file, run_auto_backup
 from .autostart import get_autostart_status, set_autostart
 from .deps import get_dependency_status, install_dependency
@@ -1244,6 +1250,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                         ).fetchall()
                     ]
                     self._send_json({"logs": rows})
+                    return
+
+                m_imp_prev = re.fullmatch(r"/api/import/logs/(\d+)/preview-delete", path)
+                if m_imp_prev:
+                    res = preview_delete_import_batch(conn, int(m_imp_prev.group(1)))
+                    self._send_json(res, 200 if res.get("ok") else 404)
                     return
 
                 if path == "/api/system/diagnostics":
@@ -3910,6 +3922,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_json(res, 409)
                         return
                     self._send_json(res, 201)
+                    return
+
+                if path == "/api/transactions/clean-merchants":
+                    clean_cats = body.get("clean_categories", True) not in (False, 0, "0", "false")
+                    res = clean_existing_merchants(conn, clean_categories=clean_cats)
+                    self._send_json(res)
                     return
 
                 # ---------- Teller.io Bank Sync & Transfer Matching ----------
@@ -8212,6 +8230,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                 m_tenr = re.fullmatch(r"/api/teller/enrollments/(\d+)", path)
                 if m_tenr:
                     res = teller_delete_enrollment(conn, int(m_tenr.group(1)))
+                    self._send_json(res, 200 if res.get("ok") else 404)
+                    return
+
+                m_imp_del = re.fullmatch(r"/api/import/logs/(\d+)", path)
+                if m_imp_del:
+                    qs = parse_qs(parsed.query)
+                    rev_raw = (qs.get("revert_balance", ["1"])[0] or "1").lower()
+                    revert_bal = rev_raw not in ("0", "false", "no")
+                    res = delete_import_batch(conn, int(m_imp_del.group(1)), revert_balance=revert_bal)
                     self._send_json(res, 200 if res.get("ok") else 404)
                     return
 

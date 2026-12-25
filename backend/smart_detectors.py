@@ -17,7 +17,13 @@ import statistics
 from collections import Counter, defaultdict
 from typing import Any
 
-from .importer import apply_rules, clean_merchant_name, load_rules
+from .importer import (
+    apply_rules,
+    clean_merchant_name,
+    is_generic_category_noise,
+    is_generic_merchant,
+    load_rules,
+)
 
 FEE_KEYWORD_RE = re.compile(
     r"\b(overdraft|nsf\s*fee|insufficient\s*funds|late\s*fee|returned\s*(?:item|check)|"
@@ -64,13 +70,18 @@ def _parse_iso_date(raw: Any) -> dt.date | None:
 def _norm_merchant(tx: dict[str, Any]) -> tuple[str, str]:
     raw_m = str(tx.get("merchant") or "").strip()
     raw_d = str(tx.get("description") or "").strip()
-    base = raw_m or clean_merchant_name(raw_d) or raw_d
+    clean_m = clean_merchant_name(raw_m) if raw_m else ""
+    clean_d = clean_merchant_name(raw_d) if raw_d else ""
+    if clean_m and (not is_generic_merchant(clean_m) or not clean_d or is_generic_merchant(clean_d)):
+        base = clean_m
+    else:
+        base = clean_d or clean_m or raw_d
     key = _NOISE_RE.sub(" ", base.lower())
     key = _NON_ALNUM_RE.sub(" ", key)
     key = re.sub(r"\s+", " ", key).strip()
     if len(key) < 2:
         key = _NON_ALNUM_RE.sub(" ", base.lower()).strip()
-    display = raw_m or clean_merchant_name(raw_d) or raw_d[:48]
+    display = base[:64] if base else (raw_d[:48] or "Unknown")
     return key[:64], display[:64]
 
 
@@ -214,7 +225,11 @@ def _detect_recurring(
         if (kind, fp) in dismissed:
             continue
 
-        cats = Counter(str(tx.get("category") or "Phone & Subscriptions") for _, tx in dedup_txns if str(tx.get("category") or "").strip())
+        cats = Counter(
+            str(tx.get("category") or "").strip()
+            for _, tx in dedup_txns
+            if str(tx.get("category") or "").strip() and not is_generic_category_noise(str(tx.get("category") or ""))
+        )
         accs = Counter(tx.get("account_id") for _, tx in dedup_txns if tx.get("account_id"))
         dom_cat = cats.most_common(1)[0][0] if cats else ("Income" if tx_type_target == "income" else "Phone & Subscriptions")
         dom_acc = accs.most_common(1)[0][0] if accs else None
@@ -242,6 +257,32 @@ def _detect_recurring(
             "sample_dates": [d.isoformat() for d, _ in dedup_txns[-4:]],
             "sample_amounts": [round(abs(float(t.get("amount") or 0)), 2) for _, t in dedup_txns[-4:]],
         })
+
+    # Suppress generic recurring bank-label candidates (e.g. "Consumer Debit" / "Bill Payment")
+    # when a specific merchant recurring charge matches the same cadence, amount, and date window.
+    specific_findings = [f for f in findings if not is_generic_merchant(f["name"])]
+    if specific_findings:
+        filtered: list[dict[str, Any]] = []
+        for f in findings:
+            if is_generic_merchant(f["name"]):
+                f_date = _parse_iso_date(f.get("last_date"))
+                f_amt = float(f.get("median_amount") or f.get("amount") or 0)
+                dup_of_specific = False
+                for sf in specific_findings:
+                    if sf["frequency"] != f["frequency"]:
+                        continue
+                    s_amt = float(sf.get("median_amount") or sf.get("amount") or 0)
+                    tol = max(0.05, 0.02 * max(f_amt, s_amt))
+                    if abs(f_amt - s_amt) > tol:
+                        continue
+                    s_date = _parse_iso_date(sf.get("last_date"))
+                    if f_date and s_date and abs((f_date - s_date).days) <= 3:
+                        dup_of_specific = True
+                        break
+                if dup_of_specific:
+                    continue
+            filtered.append(f)
+        findings = filtered
 
     findings.sort(key=lambda x: (0 if x["confidence"] == "high" else 1, -x["monthly_est"], x["name"].lower()))
     return findings, price_hikes

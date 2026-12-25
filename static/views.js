@@ -5172,11 +5172,17 @@ window.PulseViews = (function () {
         </div>
 
         <div class="card">
-          <div class="card-header"><div class="card-title">Recent Statement Import Logs</div></div>
+          <div class="card-header" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+            <div>
+              <div class="card-title">Recent Statement Import Logs</div>
+              <div class="muted" style="font-size:11.5px">Delete all transactions from any past import batch, or strip raw OFX/bank timestamp prefixes from existing names.</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-clean-merchants="1">🧹 Clean Merchant Names</button>
+          </div>
           ${
             importLogs && importLogs.length
               ? `<div class="table-wrap"><table>
-                  <thead><tr><th>When</th><th>File</th><th>Format</th><th>Account</th><th class="right">Imported</th><th class="right">Skipped</th></tr></thead>
+                  <thead><tr><th>When</th><th>File</th><th>Format</th><th>Account</th><th class="right">Imported</th><th class="right">Skipped</th><th class="right">Actions</th></tr></thead>
                   <tbody>
                     ${importLogs.map((l) => `<tr>
                       <td class="muted num">${esc((l.created_at || "").slice(0, 16))}</td>
@@ -5185,6 +5191,7 @@ window.PulseViews = (function () {
                       <td class="secondary">${esc(l.account_name || "—")}</td>
                       <td class="right num pos">${l.imported_count}</td>
                       <td class="right num muted">${l.skipped_duplicates}</td>
+                      <td class="right"><button type="button" class="link-btn danger" data-del-import="${l.id}" title="Delete all transactions from this import batch">🗑 Delete Import</button></td>
                     </tr>`).join("")}
                   </tbody>
                 </table></div>`
@@ -6686,11 +6693,17 @@ window.PulseViews = (function () {
         </div>
 
         <div class="card">
-          <div class="card-header"><div class="card-title">Recent File Import Logs</div></div>
+          <div class="card-header" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+            <div>
+              <div class="card-title">Recent File Import Logs</div>
+              <div class="muted" style="font-size:11.5px">Delete all transactions from any past import batch, or clean raw OFX/bank prefixes from existing names.</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-clean-merchants="1">🧹 Clean Merchant Names</button>
+          </div>
           ${
             importLogs && importLogs.length
               ? `<div class="table-wrap"><table>
-                  <thead><tr><th>When</th><th>File</th><th>Format</th><th>Account</th><th class="right">Imported</th><th class="right">Skipped</th></tr></thead>
+                  <thead><tr><th>When</th><th>File</th><th>Format</th><th>Account</th><th class="right">Imported</th><th class="right">Skipped</th><th class="right">Actions</th></tr></thead>
                   <tbody>
                     ${importLogs.map((l) => `<tr>
                       <td class="muted num">${esc((l.created_at || "").slice(0, 16))}</td>
@@ -6699,6 +6712,7 @@ window.PulseViews = (function () {
                       <td class="secondary">${esc(l.account_name || "—")}</td>
                       <td class="right num pos">${l.imported_count}</td>
                       <td class="right num muted">${l.skipped_duplicates}</td>
+                      <td class="right"><button type="button" class="link-btn danger" data-del-import="${l.id}" title="Delete all transactions from this import batch">🗑 Delete Import</button></td>
                     </tr>`).join("")}
                   </tbody>
                 </table></div>`

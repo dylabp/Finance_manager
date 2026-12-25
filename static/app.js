@@ -15833,6 +15833,63 @@
       ["data-del-rule", "delRule", "/api/rules/", "Rule"],
       ["data-del-budget", "delBudget", "/api/budgets/", "Budget"],
     ];
+    const cleanMerchBtn = e.target.closest("[data-clean-merchants]");
+    if (cleanMerchBtn) {
+      if (!confirm("Clean raw OFX/bank timestamp prefixes and action noise (e.g. '20261130000000[-7:MST]*-16.98*15**Withdrawal PAYPAL' → 'PayPal') from existing transactions?\n\nManually edited rows are skipped and raw descriptions stay intact.")) return;
+      cleanMerchBtn.disabled = true;
+      try {
+        const res = await api("/api/transactions/clean-merchants", { method: "POST", body: JSON.stringify({ clean_categories: true }) });
+        const msg = `Cleaned ${res.updated_merchants || 0} merchant name(s)${res.updated_categories ? ` and ${res.updated_categories} noisy category label(s)` : ""}${res.skipped_manual ? ` (${res.skipped_manual} manual edit(s) protected)` : ""}.`;
+        toast(msg);
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message || "Could not clean merchant names.", true);
+      } finally {
+        cleanMerchBtn.disabled = false;
+      }
+      return;
+    }
+    const delImpBtn = e.target.closest("[data-del-import]");
+    if (delImpBtn) {
+      const lid = delImpBtn.dataset.delImport;
+      delImpBtn.disabled = true;
+      try {
+        const prev = await api(`/api/import/logs/${lid}/preview-delete`);
+        const log = prev.log || {};
+        const fname = log.filename || `Import #${lid}`;
+        let details = "";
+        if (prev.match_count > 0) {
+          const sampleLines = (prev.sample_rows || [])
+            .map((s) => `  • ${s.date} — ${s.merchant} ($${Number(s.amount || 0).toFixed(2)})`)
+            .join("\n");
+          const modeLabel = prev.match_mode === "exact"
+            ? "Exact import batch match"
+            : "Legacy timestamp-window match (imported before batch tagging)";
+          details = `Delete ${prev.match_count} transaction(s) from "${fname}"?\n(${modeLabel})\n\nSample:\n${sampleLines}${prev.match_count > 5 ? `\n  …and ${prev.match_count - 5} more` : ""}`;
+        } else {
+          details = `No matching transactions remain for "${fname}".\nRemove this import log entry?`;
+        }
+        if (!confirm(details)) return;
+        let revertBal = false;
+        if (prev.can_revert_balance && prev.match_count > 0) {
+          const d = Number(prev.net_balance_delta || 0);
+          revertBal = confirm(
+            `Also revert the net balance impact of ${d >= 0 ? "+" : ""}$${d.toFixed(2)} on "${prev.account_name || "linked account"}"?\n\nOK = Revert balance too\nCancel = Only delete transactions`
+          );
+        }
+        const res = await api(`/api/import/logs/${lid}?revert_balance=${revertBal ? "1" : "0"}`, { method: "DELETE" });
+        const parts = [`Deleted ${res.deleted_count || 0} transaction(s) from "${fname}"`];
+        if (res.skipped_locked) parts.push(`${res.skipped_locked} locked row(s) kept`);
+        if (res.balance_reverted) parts.push(`balance adjusted ${res.balance_reverted >= 0 ? "+" : ""}$${Number(res.balance_reverted).toFixed(2)}`);
+        toast(parts.join(" • "));
+        await renderCurrentView();
+      } catch (err) {
+        toast(err.message || "Could not delete import batch.", true);
+      } finally {
+        delImpBtn.disabled = false;
+      }
+      return;
+    }
     for (const [attr, key, prefix, label] of delMap) {
       const btn = e.target.closest(`[${attr}]`);
       if (btn) {
@@ -18258,7 +18315,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.9.8";
+      s.src = "/ai_assistant.js?v=7.9.9";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

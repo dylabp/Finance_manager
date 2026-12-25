@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.9.8"
+APP_VERSION = "7.9.9"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -592,6 +592,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 is_tax_deductible INTEGER NOT NULL DEFAULT 0,
                 tax_category TEXT DEFAULT '',
                 import_hash TEXT UNIQUE,
+                import_log_id INTEGER,
                 manual_override INTEGER NOT NULL DEFAULT 0,
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -1348,6 +1349,10 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         sp_cols = [r["name"] for r in conn.execute("PRAGMA table_info(spark_entries)").fetchall()]
         if "platform" not in sp_cols:
             conn.execute("ALTER TABLE spark_entries ADD COLUMN platform TEXT NOT NULL DEFAULT 'spark'")
+        tx_cols = [r["name"] for r in conn.execute("PRAGMA table_info(transactions)").fetchall()]
+        if "import_log_id" not in tx_cols:
+            conn.execute("ALTER TABLE transactions ADD COLUMN import_log_id INTEGER")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_import_log ON transactions(import_log_id)")
         p_cols = [r["name"] for r in conn.execute("PRAGMA table_info(paystubs)").fetchall()]
         if "job_id" not in p_cols:
             conn.execute("ALTER TABLE paystubs ADD COLUMN job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL")
