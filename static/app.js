@@ -417,7 +417,7 @@
             }
           });
         }
-        if (advFields.length > 0 || form.querySelector("[data-tx-field], [data-acc-field], [data-vault-field]")) {
+        if (advFields.length > 0 || allFields.length >= 2 || form.querySelector("[data-tx-field], [data-acc-field], [data-vault-field], [data-fp-field], [data-sub-field]")) {
           let mode = form.dataset.defaultModalMode || (state.mode === "basic" ? "basic" : "advanced");
           const bar = document.createElement("div");
           bar.className = "modal-mode-bar";
@@ -4471,6 +4471,7 @@
           <div class="subtabs">
             <button type="button" class="subtab-btn ${mode === "basic" ? "active" : ""}" id="run-mode-basic">Basic</button>
             <button type="button" class="subtab-btn ${mode === "advanced" ? "active" : ""}" id="run-mode-adv">Advanced</button>
+            <button type="button" class="subtab-btn ${mode === "all" ? "active" : ""}" id="run-mode-all" title="Show every field regardless of type">+</button>
           </div>
           <span class="badge" id="run-live-pace" style="background:rgba(255,80,0,0.16);color:#ff5000">Pace: —</span>
         </div>
@@ -4497,7 +4498,7 @@
             </div>
           </div>
           ${
-            mode === "advanced"
+            mode === "advanced" || mode === "all"
               ? `
             <div class="form-field"><label>Start Time (optional)</label><input type="time" name="start_time" value="${V.esc(r.start_time || "")}" /></div>
             <div class="form-field"><label>Elapsed Time (mm:ss, optional)</label><input name="elapsed_input" value="${V.esc(elapVal)}" placeholder="30:15" /></div>
@@ -4552,6 +4553,8 @@
       };
       document.getElementById("run-mode-basic").onclick = () => preserveAndSwitch("basic");
       document.getElementById("run-mode-adv").onclick = () => preserveAndSwitch("advanced");
+      const rAllB = document.getElementById("run-mode-all");
+      if (rAllB) rAllB.onclick = () => preserveAndSwitch("all");
       const mbBtn = document.getElementById("btn-run-manage-buddies");
       if (mbBtn) mbBtn.onclick = () => openPeopleManagerModal("running");
       form.querySelectorAll("[data-run-buddy]").forEach((b) => {
@@ -4594,7 +4597,7 @@
           location: fd.location || "",
           teammates: selectedTeammates,
           notes: fd.notes || "",
-          source: existing ? existing.source : mode === "advanced" ? "manual_advanced" : "manual_basic",
+          source: existing ? existing.source : mode === "advanced" || mode === "all" ? "manual_advanced" : "manual_basic",
         };
         try {
           if (existing) {

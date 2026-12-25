@@ -39,22 +39,26 @@
       notes: "",
     };
     const linkedSet = new Set(C.parseAccountIds(p.linked_account_ids));
-    let isAdv = p.depth_mode === "advanced";
+    let formMode = p.depth_mode === "advanced" ? "advanced" : "basic";
 
     const draw = () => {
       const tMeta = C.PLAN_TYPE_MAP[p.plan_type] || types[0];
-      const showDown = p.plan_type === "car_purchase" || p.plan_type === "home_purchase";
-      const showCar = p.plan_type === "car_purchase";
-      const showDebt = p.plan_type === "debt_payoff";
-      const showLoan = showCar || p.plan_type === "school_financing" || p.plan_type === "home_purchase";
+      const isAll = formMode === "all";
+      const isAdv = formMode === "advanced" || isAll;
+      const showDown = isAll || p.plan_type === "car_purchase" || p.plan_type === "home_purchase";
+      const showCar = isAll || p.plan_type === "car_purchase";
+      const showDebt = isAll || p.plan_type === "debt_payoff";
+      const showLoan = isAll || showCar || p.plan_type === "school_financing" || p.plan_type === "home_purchase";
+      const showInfl = isAll || p.plan_type !== "car_purchase";
 
       const html = `<form id="fp-plan-form" class="form-grid">
         <div class="form-field full" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-          <div style="display:flex;gap:6px">
-            <button type="button" class="btn ${!isAdv ? "btn-primary" : "btn-ghost"} btn-sm" id="fp-mode-basic">Basic</button>
-            <button type="button" class="btn ${isAdv ? "btn-primary" : "btn-ghost"} btn-sm" id="fp-mode-adv">Advanced</button>
+          <div class="subtabs">
+            <button type="button" class="subtab-btn ${formMode === "basic" ? "active" : ""}" id="fp-mode-basic">Basic</button>
+            <button type="button" class="subtab-btn ${formMode === "advanced" ? "active" : ""}" id="fp-mode-adv">Advanced</button>
+            <button type="button" class="subtab-btn ${formMode === "all" ? "active" : ""}" id="fp-mode-all" title="Show every field regardless of plan type">+</button>
           </div>
-          <span class="muted" style="font-size:11.5px">${isAdv ? "Full controls: APR, inflation, taxes, linked accounts & milestones" : "Simple quick setup — switch to Advanced anytime"}</span>
+          <span class="muted" style="font-size:11.5px">${isAll ? "All fields open (ignoring plan type)" : isAdv ? "Type-smart advanced fields" : "Quick setup — switch to Advanced or + anytime"}</span>
         </div>
         <div class="form-field"><label>Plan Type</label>
           <select name="plan_type" id="fp-type-sel">
@@ -62,9 +66,9 @@
           </select>
         </div>
         <div class="form-field"><label>Plan Name</label><input name="name" value="${esc(p.name)}" placeholder="e.g. ${esc(tMeta.label)} 2028" required /></div>
-        <div class="form-field"><label>${showCar ? "Vehicle Price ($)" : p.plan_type === "home_purchase" ? "Home Price ($)" : showDebt ? "Starting Debt Goal ($ optional)" : p.plan_type === "school_financing" ? "Total School Cost ($)" : "Target Amount ($)"}</label><input type="number" step="0.01" min="0" name="target_amount" value="${p.target_amount ?? ""}" placeholder="15000" /></div>
-        <div class="form-field"><label>${showDebt ? "Monthly Extra Above Minimums ($)" : "Monthly Contribution ($)"}</label><input type="number" step="0.01" min="0" name="monthly_contribution" value="${p.monthly_contribution ?? ""}" placeholder="250" /></div>
-        <div class="form-field"><label>${showCar || p.plan_type === "home_purchase" ? "Saved Toward Down Payment ($)" : showDebt ? "Current Debt Balance ($ if no accounts linked)" : "Current Saved ($)"}</label><input type="number" step="0.01" min="0" name="starting_amount" value="${p.starting_amount ?? ""}" placeholder="0" /></div>
+        <div class="form-field"><label>${p.plan_type === "car_purchase" ? "Vehicle Price ($)" : p.plan_type === "home_purchase" ? "Home Price ($)" : p.plan_type === "debt_payoff" ? "Starting Debt Goal ($ optional)" : p.plan_type === "school_financing" ? "Total School Cost ($)" : "Target Amount ($)"}</label><input type="number" step="0.01" min="0" name="target_amount" value="${p.target_amount ?? ""}" placeholder="15000" /></div>
+        <div class="form-field"><label>${p.plan_type === "debt_payoff" ? "Monthly Extra Above Minimums ($)" : "Monthly Contribution ($)"}</label><input type="number" step="0.01" min="0" name="monthly_contribution" value="${p.monthly_contribution ?? ""}" placeholder="250" /></div>
+        <div class="form-field"><label>${p.plan_type === "car_purchase" || p.plan_type === "home_purchase" ? "Saved Toward Down Payment ($)" : p.plan_type === "debt_payoff" ? "Current Debt Balance ($ if no accounts linked)" : "Current Saved ($)"}</label><input type="number" step="0.01" min="0" name="starting_amount" value="${p.starting_amount ?? ""}" placeholder="0" /></div>
         <div class="form-field"><label>Timeline (Months)</label><input type="number" min="1" max="480" name="horizon_months" value="${p.horizon_months || 36}" /></div>
         ${showDebt ? `<div class="form-field"><label>Payoff Strategy</label>
           <select name="payoff_strategy">
@@ -75,9 +79,10 @@
         ${showDown ? `<div class="form-field"><label>Down Payment ($)</label><input type="number" step="0.01" min="0" name="down_payment" value="${p.down_payment ?? ""}" placeholder="4000" /></div>` : ""}
         ${showCar ? `<div class="form-field"><label>Trade-In Value ($)</label><input type="number" step="0.01" min="0" name="trade_in_value" value="${p.trade_in_value ?? ""}" placeholder="0" /></div>` : ""}
         ${isAdv ? `
-          <div class="form-field"><label>${showDebt || showLoan ? "APR (%)" : "Expected APY / Return (%)"}</label><input type="number" step="0.01" min="0" max="100" name="apr_pct" value="${p.apr_pct ?? 0}" /></div>
+          <div class="form-field"><label>${showDebt || showLoan ? "APR / Interest (%)" : "Expected APY / Return (%)"}</label><input type="number" step="0.01" min="0" max="100" name="apr_pct" value="${p.apr_pct ?? 0}" /></div>
           ${showLoan ? `<div class="form-field"><label>Loan Term (Months)</label><input type="number" min="12" max="480" name="loan_term_months" value="${p.loan_term_months || (p.plan_type === "home_purchase" ? 360 : p.plan_type === "school_financing" ? 120 : 60)}" /></div>` : ""}
-          ${showCar ? `<div class="form-field"><label>Sales Tax &amp; Fees (%)</label><input type="number" step="0.1" min="0" max="40" name="tax_fees_pct" value="${p.tax_fees_pct ?? 7}" /></div>` : `<div class="form-field"><label>Inflation Adjustment (%)</label><input type="number" step="0.1" min="0" max="30" name="inflation_pct" value="${p.inflation_pct ?? 0}" /></div>`}
+          ${showCar ? `<div class="form-field"><label>Sales Tax &amp; Fees (%)</label><input type="number" step="0.1" min="0" max="40" name="tax_fees_pct" value="${p.tax_fees_pct ?? 7}" /></div>` : ""}
+          ${showInfl ? `<div class="form-field"><label>Inflation Adjustment (%)</label><input type="number" step="0.1" min="0" max="30" name="inflation_pct" value="${p.inflation_pct ?? 0}" /></div>` : ""}
           <div class="form-field"><label>Status</label>
             <select name="status">
               <option value="active" ${p.status === "active" ? "selected" : ""}>Active</option>
@@ -107,16 +112,17 @@
           <button type="submit" class="btn btn-primary">${existing ? "Save Plan" : "Create Plan"}</button>
         </div>
       </form>`;
-      openModal(existing ? `Edit Plan — ${existing.name}` : "New Long-Term Financial Plan", html);
+      openModal(existing ? `Edit Plan — ${existing.name}` : "New Long-Term Financial Plan", html, true, { skipAutoMode: true });
 
       const bBtn = document.getElementById("fp-mode-basic");
       const aBtn = document.getElementById("fp-mode-adv");
+      const allBtn = document.getElementById("fp-mode-all");
       const syncTemp = () => {
         const form = document.getElementById("fp-plan-form");
         if (!form) return;
         const fd = new FormData(form);
         for (const [k, v] of fd.entries()) p[k] = v;
-        p.depth_mode = isAdv ? "advanced" : "basic";
+        p.depth_mode = formMode === "basic" ? "basic" : "advanced";
         const newIds = [];
         form.querySelectorAll("[data-fp-acc]:checked").forEach((c) => newIds.push(Number(c.dataset.fpAcc)));
         if (form.querySelector("[data-fp-acc]")) {
@@ -125,8 +131,9 @@
           p.linked_account_ids = JSON.stringify(newIds);
         }
       };
-      if (bBtn) bBtn.onclick = () => { syncTemp(); isAdv = false; draw(); };
-      if (aBtn) aBtn.onclick = () => { syncTemp(); isAdv = true; draw(); };
+      if (bBtn) bBtn.onclick = () => { syncTemp(); formMode = "basic"; draw(); };
+      if (aBtn) aBtn.onclick = () => { syncTemp(); formMode = "advanced"; draw(); };
+      if (allBtn) allBtn.onclick = () => { syncTemp(); formMode = "all"; draw(); };
       const tSel = document.getElementById("fp-type-sel");
       if (tSel) tSel.onchange = () => { syncTemp(); p.plan_type = tSel.value; draw(); };
 
@@ -137,7 +144,7 @@
         const payload = {
           ...p,
           id: existing ? existing.id : undefined,
-          depth_mode: isAdv ? "advanced" : "basic",
+          depth_mode: formMode === "basic" ? "basic" : "advanced",
           auto_sync_balances: ev.target.auto_sync_balances ? (ev.target.auto_sync_balances.checked ? 1 : 0) : (p.auto_sync_balances !== 0 ? 1 : 0),
           linked_account_ids: Array.from(linkedSet).map(Number),
           color_hex: meta.color,

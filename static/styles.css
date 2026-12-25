@@ -5789,9 +5789,15 @@ html[data-polarity="dark"] { color-scheme: dark; }
  * LifeLedger v6.17.0 — Universal "+" All-Fields Modal Tab & Full-Screen Notes
  * ========================================================================= */
 form.modal-mode-all .adv-only,
+form.modal-mode-all .form-field,
+form.modal-mode-all .form-row,
+form.modal-mode-all .form-field.hidden,
+form.modal-mode-all .form-row.hidden,
 form.modal-mode-all [data-tx-field],
 form.modal-mode-all [data-acc-field],
-form.modal-mode-all [data-vault-field] {
+form.modal-mode-all [data-vault-field],
+form.modal-mode-all [data-fp-field],
+form.modal-mode-all [data-sub-field] {
   display: flex !important;
 }
 .subtab-btn[data-modal-mode="all"] {
