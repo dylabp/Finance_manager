@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.9",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Hotfix v7.10.9 — Permanent sample_data/ Deletion Across Updates",
+        "highlights": [
+            "Fixed `sample_data/` reappearing after Git pulls, branch switches, rollbacks, Direct Cloud updates, or portable ZIP updates on Linux/Windows.",
+            "`delete_sample_data()` now persists a permanent marker inside protected `data/.sample_data_removed` and SQLite `settings` (`sample_data_permanently_removed`).",
+            "`updater.py` skips `sample_data/*` during ZIP extraction, `git_updater.py` ignores deleted `sample_data/` during dirty checks and enforces removal after every Git operation, and `init_db()` auto-cleans any copy restored by a manual update.",
+            "Explicitly clicking **Pull Sample Data from Repo** / **Reset to Fresh Install** in Developer Mode clears the marker cleanly when desired.",
+        ],
+    },
+    {
         "version": "7.10.8",
         "date": "2026-12-25",
         "channel": "release",

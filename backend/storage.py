@@ -20,6 +20,7 @@ from .db import (
     SAMPLE_DATA_DIR,
     get_conn,
     has_sample_data,
+    mark_sample_data_removed,
     reset_default_settings,
     seed_demo_data,
 )
@@ -490,6 +491,7 @@ def pull_sample_data_from_repo(branch_hint: str | None = None) -> dict[str, Any]
     tmp_path.replace(seed_path)
     if readme_bytes:
         (SAMPLE_DATA_DIR / "README.md").write_bytes(readme_bytes)
+    mark_sample_data_removed(False)
 
     return {
         "ok": True,

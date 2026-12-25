@@ -14,7 +14,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from .db import PROJECT_ROOT
+from .db import PROJECT_ROOT, is_sample_data_permanently_removed
 
 PROTECTED_PARTS = {"data", "__pycache__", ".git"}
 PROTECTED_SUFFIXES = {".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3", ".log"}
@@ -53,8 +53,9 @@ def apply_update_zip_bytes(zip_bytes: bytes) -> dict[str, Any]:
             if not parts:
                 continue
 
-            # Hard-protect user data, databases, and logs
-            if any(part in PROTECTED_PARTS for part in parts) or p.suffix.lower() in PROTECTED_SUFFIXES:
+            # Hard-protect user data, databases, logs, and permanently removed sample_data/
+            skip_sample = parts[0] == "sample_data" and is_sample_data_permanently_removed()
+            if skip_sample or any(part in PROTECTED_PARTS for part in parts) or p.suffix.lower() in PROTECTED_SUFFIXES:
                 skipped_protected.append("/".join(parts))
                 continue
 

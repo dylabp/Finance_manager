@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from .auto_backup import run_auto_backup
-from .db import DATA_DIR, PROJECT_ROOT
+from .db import DATA_DIR, PROJECT_ROOT, enforce_sample_data_removed, is_sample_data_permanently_removed
 from .updater import apply_update_zip_bytes
 
 REPO_DISPLAY = "github.com/dylabp/Finance_Manager"
@@ -127,6 +127,8 @@ def _dirty_code_files() -> list[str]:
             if not p:
                 continue
             if p.startswith("data/") or "__pycache__" in p or p.endswith((".pyc", ".db", ".log")):
+                continue
+            if p.startswith("sample_data/") and is_sample_data_permanently_removed():
                 continue
             names.add(p)
     return sorted(names)
@@ -431,6 +433,7 @@ def reset_local_code() -> dict[str, Any]:
     res = _git(["reset", "--hard", "HEAD"])
     if res.returncode != 0:
         raise RuntimeError((res.stderr or res.stdout or "Reset failed.").strip())
+    enforce_sample_data_removed()
     short = (_git(["rev-parse", "--short", "HEAD"]).stdout or "").strip()
     return {
         "ok": True,
@@ -468,6 +471,7 @@ def switch_branch(branch: str, allow_beta: bool = False, allow_alpha: bool = Fal
 
     # Fast-forward to latest origin/<br> if remote exists
     _git(["merge", "--ff-only", f"origin/{br}"], timeout=20)
+    enforce_sample_data_removed()
     new_short = (_git(["rev-parse", "--short", "HEAD"]).stdout or "").strip()
     return {
         "ok": True,
@@ -505,6 +509,7 @@ def pull_latest(branch: str | None = None, force_clean: bool = False) -> dict[st
     if mr.returncode != 0:
         raise RuntimeError(f"Fast-forward update failed (branch may have diverged): {(mr.stderr or mr.stdout).strip()[:200]}")
 
+    enforce_sample_data_removed()
     new_short = (_git(["rev-parse", "--short", "HEAD"]).stdout or "").strip()
     return {
         "ok": True,
@@ -533,6 +538,7 @@ def checkout_commit(sha: str, force_clean: bool = False) -> dict[str, Any]:
     if res.returncode != 0:
         raise RuntimeError((res.stderr or res.stdout or "Failed to checkout commit.").strip())
 
+    enforce_sample_data_removed()
     short = (_git(["rev-parse", "--short", "HEAD"]).stdout or "").strip()
     return {
         "ok": True,
@@ -592,6 +598,7 @@ def init_git_repo(branch: str = "main", allow_beta: bool = False, allow_alpha: b
     if chk.returncode != 0:
         raise RuntimeError((chk.stderr or chk.stdout or f"Failed to align with origin/{br}.").strip())
     _git(["branch", f"--set-upstream-to=origin/{br}", br])
+    enforce_sample_data_removed()
 
     short = (_git(["rev-parse", "--short", "HEAD"]).stdout or "").strip()
     return {

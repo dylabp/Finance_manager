@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.10.8"
+APP_VERSION = "7.10.9"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -22,6 +22,7 @@ SIM_DB_PATH = DATA_DIR / "sim_fresh.db"
 SIM_MARKER_PATH = DATA_DIR / ".sim_state.json"
 DB_PATH = REAL_DB_PATH
 SAMPLE_DATA_DIR = PROJECT_ROOT / "sample_data"
+SAMPLE_DATA_REMOVED_MARKER = DATA_DIR / ".sample_data_removed"
 
 
 def _sim_read_marker() -> dict[str, Any] | None:
@@ -2272,6 +2273,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
 
         conn.commit()
 
+    enforce_sample_data_removed()
     if is_new and seed_demo_if_new and has_sample_data():
         with get_conn() as conn:
             sf_row = conn.execute("SELECT value FROM settings WHERE key='has_started_fresh'").fetchone()
@@ -2627,8 +2629,67 @@ def restore_full_backup(payload: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "restored_counts": counts, "total_records": sum(counts.values())}
 
 
+def is_sample_data_permanently_removed() -> bool:
+    """Return True if the user permanently deleted sample_data/ (persists inside data/ across updates)."""
+    try:
+        if SAMPLE_DATA_REMOVED_MARKER.exists():
+            return True
+    except OSError:
+        pass
+    try:
+        if DB_PATH.exists():
+            with get_conn() as conn:
+                row = conn.execute("SELECT value FROM settings WHERE key='sample_data_permanently_removed'").fetchone()
+                return bool(row and str(row["value"]).strip().lower() in ("true", "1", "yes"))
+    except Exception:
+        pass
+    return False
+
+
+def mark_sample_data_removed(removed: bool = True) -> None:
+    """Persist or clear the user's permanent sample_data/ removal choice inside protected data/."""
+    try:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        if removed:
+            SAMPLE_DATA_REMOVED_MARKER.write_text("removed\n", encoding="utf-8")
+        elif SAMPLE_DATA_REMOVED_MARKER.exists():
+            SAMPLE_DATA_REMOVED_MARKER.unlink()
+    except OSError:
+        pass
+    try:
+        if DB_PATH.exists():
+            with get_conn() as conn:
+                conn.execute(
+                    "INSERT INTO settings (key, value) VALUES ('sample_data_permanently_removed', ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    ("true" if removed else "false",),
+                )
+                conn.commit()
+    except Exception:
+        pass
+
+
+def enforce_sample_data_removed() -> bool:
+    """If user permanently deleted sample_data/, remove any copy restored by git/zip updates."""
+    if not is_sample_data_permanently_removed():
+        return False
+    resolved_root = PROJECT_ROOT.resolve()
+    resolved_target = SAMPLE_DATA_DIR.resolve()
+    if resolved_target.parent != resolved_root or resolved_target.name != "sample_data":
+        return False
+    if not SAMPLE_DATA_DIR.exists():
+        return False
+    try:
+        shutil.rmtree(SAMPLE_DATA_DIR)
+        return True
+    except OSError:
+        return False
+
+
 def has_sample_data() -> bool:
-    """Return True if the optional sample_data/ folder and seed script are present."""
+    """Return True if the optional sample_data/ folder is present and not permanently removed."""
+    if is_sample_data_permanently_removed():
+        return False
     return (SAMPLE_DATA_DIR / "seed.py").is_file()
 
 
@@ -2652,10 +2713,12 @@ def delete_sample_data() -> dict[str, Any]:
     if resolved_target.parent != resolved_root or resolved_target.name != "sample_data":
         raise ValueError("Refusing to delete unexpected path.")
     if not SAMPLE_DATA_DIR.exists():
-        return {"ok": True, "deleted": False, "message": "sample_data/ folder is already deleted."}
+        mark_sample_data_removed(True)
+        return {"ok": True, "deleted": False, "message": "sample_data/ folder is already deleted (marked permanent so updates won't restore it)."}
     freed_kb = _sample_data_size_kb()
     shutil.rmtree(SAMPLE_DATA_DIR)
-    return {"ok": True, "deleted": True, "freed_kb": freed_kb, "message": f"Permanently deleted sample_data/ ({freed_kb} KB freed)."}
+    mark_sample_data_removed(True)
+    return {"ok": True, "deleted": True, "freed_kb": freed_kb, "message": f"Permanently deleted sample_data/ ({freed_kb} KB freed). Future updates will keep it removed."}
 
 
 def seed_demo_data() -> None:
