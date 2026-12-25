@@ -4952,10 +4952,6 @@ window.PulseViews = (function () {
                 </div>
 
                 ${commits.length ? `
-                  <div class="vault-security-banner warn" style="margin-top:0;margin-bottom:8px">
-                    <span>⚠️</span>
-                    <div><strong>Rollback Caution:</strong> Rolling back to any <strong>pre-1.23 commit on <code>main</code> (or <code>Beta</code>)</strong> may leave the built-in updater unstable and could require a <code>lifeledger-portable.zip</code> update from GitHub Releases or a complete reinstall to recover. Your <code>data/</code> folder and backups always stay safe.</div>
-                  </div>
                   <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px">Commit History &amp; Rollback (auto-backs up before backtracking)</div>
                   <div class="table-wrap" style="max-height:280px;overflow:auto;border:1px solid var(--border-subtle);border-radius:10px">
                     <table>
@@ -5584,7 +5580,10 @@ window.PulseViews = (function () {
               </div>
               <div class="form-field full" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
                 <label class="checkbox-row" style="flex:1;min-width:240px"><input type="checkbox" name="smart_saved_suggestions_enabled" ${settings.smart_saved_suggestions_enabled !== "false" ? "checked" : ""} /> <strong>Remember &amp; Suggest Saved Inputs</strong> — show quick-pick chips &amp; autocomplete for saved brands, plastics, categories, courses, vendors, folders &amp; tags across Disc Golf and all modules</label>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-settings-clear-suggestions">Clear Extra Saved History</button>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-settings-clear-suggestions">Clear Extra Saved History</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-settings-open-community">🌐 Server Members &amp; Privacy</button>
+                </div>
               </div>
               <div class="form-field">
                 <label>Workouts &amp; Running Layout</label>
