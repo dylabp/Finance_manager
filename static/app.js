@@ -5657,16 +5657,37 @@
     };
   }
 
+  const DISC_CAT_LABELS = {
+    distance_driver: "Distance Driver",
+    fairway_driver: "Fairway Driver",
+    midrange: "Midrange",
+    approach: "Approach",
+    putter: "Putter",
+  };
+  function autoDiscCategory(speed, glide = 4, turn = 0, fade = 1) {
+    const sp = speed === "" || speed == null ? 5 : Number(speed);
+    const gl = glide === "" || glide == null ? 4 : Number(glide);
+    const fd = fade === "" || fade == null ? 1 : Number(fade);
+    if (sp >= 9) return "distance_driver";
+    if (sp >= 6) return "fairway_driver";
+    if (sp >= 4) return sp < 4.5 && gl <= 3 ? "approach" : "midrange";
+    if (sp >= 3) return fd >= 2 || gl <= 2 ? "approach" : "putter";
+    return "putter";
+  }
+
   function openDiscModal(existing = null) {
-    const d = existing || { category: "midrange", status: "in_bag", speed: 5, glide: 4, turn: -1, fade: 1, weight_g: 175, color_hex: "#3b82f6", aces: 0, photo_data: "" };
+    const d = existing || { category: "midrange", category_override: "", status: "in_bag", speed: 5, glide: 4, turn: -1, fade: 1, weight_g: 175, color_hex: "#3b82f6", aces: 0, photo_data: "" };
+    const initAutoCat = autoDiscCategory(d.speed, d.glide, d.turn, d.fade);
+    const curCatOv = (d.category_override || "").trim();
     let photoVal = String(d.photo_data || "");
     const html = `<form id="disc-form" class="form-grid">
       <div class="form-field"><label>Disc Name / Mold</label><input name="name" value="${V.esc(d.name || "")}" placeholder="e.g. Buzzz, Destroyer, Zone" required /></div>
       <div class="form-field"><label>Brand</label><input name="brand" value="${V.esc(d.brand || "")}" placeholder="Innova, Discraft, MVP..." /></div>
       <div class="form-field"><label>Plastic</label><input name="plastic" value="${V.esc(d.plastic || "")}" placeholder="Star, ESP, Champion, Z..." /></div>
-      <div class="form-field"><label>Category</label>
-        <select name="category">
-          ${["distance_driver", "fairway_driver", "midrange", "approach", "putter"].map((c) => `<option value="${c}" ${d.category === c ? "selected" : ""}>${c.replace(/_/g, " ")}</option>`).join("")}
+      <div class="form-field"><label>Type / Category <span class="muted" style="font-weight:400">(auto from numbers)</span></label>
+        <select name="category_override" id="disc-cat-ov-sel">
+          <option value="" ${!curCatOv ? "selected" : ""}>Auto (${V.esc(DISC_CAT_LABELS[initAutoCat] || initAutoCat)})</option>
+          ${["distance_driver", "fairway_driver", "midrange", "approach", "putter"].map((c) => `<option value="${c}" ${curCatOv === c ? "selected" : ""}>Override: ${DISC_CAT_LABELS[c]}</option>`).join("")}
         </select>
       </div>
       <div class="form-field"><label>Weight (grams)</label><input type="number" name="weight_g" value="${V.esc(d.weight_g ?? 175)}" /></div>
@@ -5708,10 +5729,21 @@
     </form>`;
     openModal(existing ? `Edit ${d.name}` : "Add Disc to My Bag", html);
     _bindGearPhotoField("disc", photoVal, (v) => { photoVal = v; });
-    document.getElementById("disc-form").onsubmit = async (e) => {
+    const discFormEl = document.getElementById("disc-form");
+    const updateAutoCatOpt = () => {
+      const sel = document.getElementById("disc-cat-ov-sel");
+      if (!sel || !discFormEl) return;
+      const ac = autoDiscCategory(discFormEl.speed.value, discFormEl.glide.value, discFormEl.turn.value, discFormEl.fade.value);
+      const opt0 = sel.querySelector('option[value=""]');
+      if (opt0) opt0.textContent = `Auto (${DISC_CAT_LABELS[ac] || ac})`;
+    };
+    ["speed", "glide", "turn", "fade"].forEach((k) => discFormEl && discFormEl[k] && discFormEl[k].addEventListener("input", updateAutoCatOpt));
+    discFormEl.onsubmit = async (e) => {
       e.preventDefault();
       try {
-        const body = { ...formToObj(e.target), photo_data: photoVal };
+        const raw = formToObj(e.target);
+        const catOv = (raw.category_override || "").trim();
+        const body = { ...raw, category_override: catOv, category: catOv || autoDiscCategory(raw.speed, raw.glide, raw.turn, raw.fade), photo_data: photoVal };
         if (existing) await api(`/api/disc-golf/discs/${existing.id}`, { method: "PUT", body: JSON.stringify(body) });
         else await api("/api/disc-golf/discs", { method: "POST", body: JSON.stringify(body) });
         closeModal();
@@ -18051,7 +18083,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.8.1";
+      s.src = "/ai_assistant.js?v=7.8.2";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

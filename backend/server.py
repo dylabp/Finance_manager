@@ -4179,6 +4179,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if not name:
                         self._send_error("Disc name/mold is required")
                         return
+                    from .db import auto_disc_category, normalize_disc_category
+                    sp_v = _to_float(body.get("speed"), 5)
+                    gl_v = _to_float(body.get("glide"), 4)
+                    tn_v = _to_float(body.get("turn"), 0)
+                    fd_v = _to_float(body.get("fade"), 1)
+                    cat_ov = normalize_disc_category(body.get("category_override"))
+                    eff_cat = cat_ov or auto_disc_category(sp_v, gl_v, tn_v, fd_v)
                     stab_ov = (body.get("stability_override") or "").strip()
                     if stab_ov not in ("Overstable", "Stable / Neutral", "Understable"):
                         stab_ov = ""
@@ -4188,19 +4195,20 @@ class PulseHandler(BaseHTTPRequestHandler):
                         return
                     cur = conn.execute(
                         """INSERT INTO disc_golf_discs (
-                            name, brand, plastic, category, weight_g, speed, glide, turn, fade,
+                            name, brand, plastic, category, category_override, weight_g, speed, glide, turn, fade,
                             color_hex, color_name, stability_override, status, aces, price, notes, photo_data, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             name,
                             (body.get("brand") or "").strip(),
                             (body.get("plastic") or "").strip(),
-                            body.get("category") or "midrange",
+                            eff_cat,
+                            cat_ov,
                             _to_int(body.get("weight_g")),
-                            _to_float(body.get("speed"), 5),
-                            _to_float(body.get("glide"), 4),
-                            _to_float(body.get("turn"), 0),
-                            _to_float(body.get("fade"), 1),
+                            sp_v,
+                            gl_v,
+                            tn_v,
+                            fd_v,
                             body.get("color_hex") or "#3b82f6",
                             (body.get("color_name") or "").strip(),
                             stab_ov,
@@ -7320,6 +7328,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                 m = re.fullmatch(r"/api/disc-golf/discs/(\d+)", path)
                 if m:
                     did = int(m.group(1))
+                    from .db import auto_disc_category, normalize_disc_category
+                    sp_v = _to_float(body.get("speed"), 5)
+                    gl_v = _to_float(body.get("glide"), 4)
+                    tn_v = _to_float(body.get("turn"), 0)
+                    fd_v = _to_float(body.get("fade"), 1)
+                    cat_ov = normalize_disc_category(body.get("category_override"))
+                    eff_cat = cat_ov or auto_disc_category(sp_v, gl_v, tn_v, fd_v)
                     stab_ov = (body.get("stability_override") or "").strip()
                     if stab_ov not in ("Overstable", "Stable / Neutral", "Understable"):
                         stab_ov = ""
@@ -7330,19 +7345,20 @@ class PulseHandler(BaseHTTPRequestHandler):
                             return
                         conn.execute(
                             """UPDATE disc_golf_discs SET
-                                name=?, brand=?, plastic=?, category=?, weight_g=?, speed=?, glide=?, turn=?, fade=?,
+                                name=?, brand=?, plastic=?, category=?, category_override=?, weight_g=?, speed=?, glide=?, turn=?, fade=?,
                                 color_hex=?, color_name=?, stability_override=?, status=?, aces=?, price=?, notes=?, photo_data=?
                             WHERE id=?""",
                             (
                                 (body.get("name") or "").strip(),
                                 (body.get("brand") or "").strip(),
                                 (body.get("plastic") or "").strip(),
-                                body.get("category") or "midrange",
+                                eff_cat,
+                                cat_ov,
                                 _to_int(body.get("weight_g")),
-                                _to_float(body.get("speed"), 5),
-                                _to_float(body.get("glide"), 4),
-                                _to_float(body.get("turn"), 0),
-                                _to_float(body.get("fade"), 1),
+                                sp_v,
+                                gl_v,
+                                tn_v,
+                                fd_v,
                                 body.get("color_hex") or "#3b82f6",
                                 (body.get("color_name") or "").strip(),
                                 stab_ov,
@@ -7357,19 +7373,20 @@ class PulseHandler(BaseHTTPRequestHandler):
                     else:
                         conn.execute(
                             """UPDATE disc_golf_discs SET
-                                name=?, brand=?, plastic=?, category=?, weight_g=?, speed=?, glide=?, turn=?, fade=?,
+                                name=?, brand=?, plastic=?, category=?, category_override=?, weight_g=?, speed=?, glide=?, turn=?, fade=?,
                                 color_hex=?, color_name=?, stability_override=?, status=?, aces=?, price=?, notes=?
                             WHERE id=?""",
                             (
                                 (body.get("name") or "").strip(),
                                 (body.get("brand") or "").strip(),
                                 (body.get("plastic") or "").strip(),
-                                body.get("category") or "midrange",
+                                eff_cat,
+                                cat_ov,
                                 _to_int(body.get("weight_g")),
-                                _to_float(body.get("speed"), 5),
-                                _to_float(body.get("glide"), 4),
-                                _to_float(body.get("turn"), 0),
-                                _to_float(body.get("fade"), 1),
+                                sp_v,
+                                gl_v,
+                                tn_v,
+                                fd_v,
                                 body.get("color_hex") or "#3b82f6",
                                 (body.get("color_name") or "").strip(),
                                 stab_ov,

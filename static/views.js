@@ -9273,7 +9273,7 @@ window.PulseViews = (function () {
                           ${d.stability_is_override ? `<span class="badge badge-amber" style="font-size:9.5px">Override</span>` : ""}
                           ${d.aces > 0 ? `<span class="badge badge-amber">★ ${d.aces} Ace${d.aces === 1 ? "" : "s"}</span>` : ""}
                         </div>
-                        <div class="list-sub mt-12" style="margin-top:8px">${esc(d.category.replace(/_/g, " "))} • ${esc(d.status.replace(/_/g, " "))}${d.notes ? ` • ${esc(d.notes)}` : ""}</div>
+                        <div class="list-sub mt-12" style="margin-top:8px" ${d.category_is_override ? `title="Manual override (flight numbers suggest ${esc((d.auto_category || "").replace(/_/g, " "))})"` : ""}>${esc(d.category.replace(/_/g, " "))}${d.category_is_override ? " *" : ""} • ${esc(d.status.replace(/_/g, " "))}${d.notes ? ` • ${esc(d.notes)}` : ""}</div>
                       </div>`
                     )
                     .join("")

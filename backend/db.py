@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.8.1"
+APP_VERSION = "7.8.2"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -430,6 +430,55 @@ DEFAULT_RULES = [
 
 def is_liability_type(acc_type: str) -> bool:
     return bool(ACCOUNT_TYPES.get(acc_type, {}).get("is_liability", False))
+
+
+DISC_CATEGORY_LABELS = {
+    "distance_driver": "Distance Driver",
+    "fairway_driver": "Fairway Driver",
+    "midrange": "Midrange",
+    "approach": "Approach",
+    "putter": "Putter",
+}
+
+
+def normalize_disc_category(raw: str | None) -> str:
+    val = str(raw or "").strip().lower().replace(" ", "_")
+    if val in ("distance", "distance_driver", "driver"):
+        return "distance_driver"
+    if val in ("fairway", "fairway_driver", "control_driver"):
+        return "fairway_driver"
+    if val in ("mid", "midrange", "mid_range"):
+        return "midrange"
+    if val in ("approach", "putt_approach", "putt_and_approach"):
+        return "approach"
+    if val in ("putter", "putt"):
+        return "putter"
+    return ""
+
+
+def auto_disc_category(speed: Any, glide: Any = 4, turn: Any = 0, fade: Any = 1) -> str:
+    """Derive standard disc golf type from flight numbers (Speed, Glide, Turn, Fade)."""
+    try:
+        sp = float(speed if speed not in (None, "") else 5)
+    except (TypeError, ValueError):
+        sp = 5.0
+    try:
+        gl = float(glide if glide not in (None, "") else 4)
+    except (TypeError, ValueError):
+        gl = 4.0
+    try:
+        fd = float(fade if fade not in (None, "") else 1)
+    except (TypeError, ValueError):
+        fd = 1.0
+    if sp >= 9.0:
+        return "distance_driver"
+    if sp >= 6.0:
+        return "fairway_driver"
+    if sp >= 4.0:
+        return "approach" if (sp < 4.5 and gl <= 3.0) else "midrange"
+    if sp >= 3.0:
+        return "approach" if (fd >= 2.0 or gl <= 2.0) else "putter"
+    return "putter"
 
 
 def account_group(acc_type: str) -> str:
@@ -897,6 +946,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 fade REAL NOT NULL DEFAULT 1,
                 color_hex TEXT DEFAULT '#3b82f6',
                 color_name TEXT DEFAULT '',
+                category_override TEXT DEFAULT '',
                 stability_override TEXT DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'in_bag',
                 aces INTEGER NOT NULL DEFAULT 0,
@@ -1260,10 +1310,20 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         if "hole_pars" not in dg_cols:
             conn.execute("ALTER TABLE disc_golf_rounds ADD COLUMN hole_pars TEXT DEFAULT ''")
         disc_cols = [r["name"] for r in conn.execute("PRAGMA table_info(disc_golf_discs)").fetchall()]
+        if "category_override" not in disc_cols:
+            conn.execute("ALTER TABLE disc_golf_discs ADD COLUMN category_override TEXT DEFAULT ''")
         if "stability_override" not in disc_cols:
             conn.execute("ALTER TABLE disc_golf_discs ADD COLUMN stability_override TEXT DEFAULT ''")
         if "photo_data" not in disc_cols:
             conn.execute("ALTER TABLE disc_golf_discs ADD COLUMN photo_data TEXT DEFAULT ''")
+        # Backfill existing discs from flight numbers unless a manual category_override is set
+        for _drow in conn.execute(
+            "SELECT id, category, category_override, speed, glide, turn, fade FROM disc_golf_discs"
+        ).fetchall():
+            if not normalize_disc_category(_drow["category_override"]):
+                _auto_cat = auto_disc_category(_drow["speed"], _drow["glide"], _drow["turn"], _drow["fade"])
+                if (_drow["category"] or "") != _auto_cat:
+                    conn.execute("UPDATE disc_golf_discs SET category = ? WHERE id = ?", (_auto_cat, int(_drow["id"])))
         shoe_cols = [r["name"] for r in conn.execute("PRAGMA table_info(running_shoes)").fetchall()]
         if "photo_data" not in shoe_cols:
             conn.execute("ALTER TABLE running_shoes ADD COLUMN photo_data TEXT DEFAULT ''")

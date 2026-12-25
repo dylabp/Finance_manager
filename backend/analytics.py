@@ -2794,8 +2794,21 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
     total_disc_aces = 0
     weights = []
 
+    from .db import auto_disc_category, normalize_disc_category
     valid_overrides = {"Overstable", "Stable / Neutral", "Understable"}
     for d in discs:
+        auto_cat = auto_disc_category(d.get("speed"), d.get("glide"), d.get("turn"), d.get("fade"))
+        cat_ov = normalize_disc_category(d.get("category_override"))
+        if cat_ov:
+            eff_cat = cat_ov
+            cat_is_ov = True
+        else:
+            eff_cat = auto_cat
+            cat_is_ov = False
+        d["auto_category"] = auto_cat
+        d["category"] = eff_cat
+        d["category_is_override"] = cat_is_ov
+
         net_stab = _safe_float(d["turn"]) + _safe_float(d["fade"])
         if net_stab >= 2.0:
             auto_stab = "Overstable"
