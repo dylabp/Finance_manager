@@ -5433,6 +5433,10 @@ window.PulseViews = (function () {
               <div class="form-field full">
                 <label class="checkbox-row"><input type="checkbox" name="checkin_show_tx_adder" ${settings.checkin_show_tx_adder === "true" ? "checked" : ""} /> <strong>Show Quick Transaction Adder in Daily Check-In</strong> — off by default since bank sync imports transactions automatically; check to add the manual transaction form back to Daily Check-In</label>
               </div>
+              <div class="form-field full" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+                <label class="checkbox-row" style="flex:1;min-width:240px"><input type="checkbox" name="smart_saved_suggestions_enabled" ${settings.smart_saved_suggestions_enabled !== "false" ? "checked" : ""} /> <strong>Remember &amp; Suggest Saved Inputs</strong> — show quick-pick chips &amp; autocomplete for saved brands, plastics, categories, courses, vendors, folders &amp; tags across Disc Golf and all modules</label>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-settings-clear-suggestions">Clear Extra Saved History</button>
+              </div>
               <div class="form-field">
                 <label>Workouts &amp; Running Layout</label>
                 <select name="fitness_nav_mode">

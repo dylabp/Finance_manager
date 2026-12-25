@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.9.1"
+APP_VERSION = "7.9.2"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -150,6 +150,7 @@ DEFAULT_SETTINGS = {
     "checkin_sleep_goal_hrs": "7.5",
     "checkin_auto_meds": "true",
     "checkin_show_tx_adder": "false",
+    "smart_saved_suggestions_enabled": "true",
     "analyst_density": "compact",
     "chart_type_running_mileage": "bar",
     "running_weekly_weeks": "12",

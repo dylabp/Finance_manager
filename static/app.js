@@ -392,6 +392,53 @@
     if (f && f.id) _lastModalSubmit = { id: f.id, ts: Date.now() };
   }, true);
 
+  if (window.LifeLedgerSavedSuggestions) {
+    window.LifeLedgerSavedSuggestions.configure({
+      isEnabled: () => {
+        const v = state.meta && state.meta.settings ? state.meta.settings.smart_saved_suggestions_enabled : undefined;
+        return v !== "false" && v !== false && v !== "0";
+      },
+      getRecords: () => {
+        const ld = state.lastData || {};
+        const dg = ld.disc_golf || {};
+        const rn = ld.running || {};
+        const asg = ld.assignments || {};
+        const veh = ld.vehicles || {};
+        const nt = ld.notes || {};
+        const md = ld.medications || {};
+        const dt = ld.diet || {};
+        const sp = ld.spark || {};
+        const sb = ld.subscriptions || {};
+        const gl = ld.goals || {};
+        return {
+          disc_golf_discs: dg.discs || [],
+          disc_golf_rounds: dg.rounds || [],
+          disc_golf_course_presets: dg.course_presets || [],
+          disc_cat_labels: typeof DISC_CAT_LABELS !== "undefined" ? DISC_CAT_LABELS : {},
+          running_shoes: rn.shoes || [],
+          runs: rn.runs || [],
+          transactions: Array.isArray(ld.transactions) ? ld.transactions : ((ld.transactions && ld.transactions.transactions) || []),
+          categories: (state.meta && state.meta.categories) || [],
+          bills: (ld.bills && ld.bills.bills) || (Array.isArray(ld.bills) ? ld.bills : []),
+          subscriptions: sb.subscriptions || (Array.isArray(sb) ? sb : []),
+          goals: gl.goals || (Array.isArray(gl) ? gl : []),
+          medications: md.medications || [],
+          vehicles: veh.vehicles || [],
+          vehicle_maintenance: veh.maintenance || veh.records || [],
+          upkeep_tasks: (ld.upkeep && ld.upkeep.tasks) || [],
+          assignments: asg.assignments || [],
+          courses: asg.courses || [],
+          notes: nt.notes || [],
+          note_folders: nt.folders || [],
+          workouts: (ld.workouts && ld.workouts.workouts) || [],
+          diet_foods: dt.foods || dt.custom_foods || [],
+          diet_entries: dt.entries || dt.logs || [],
+          spark_entries: sp.entries || sp.shifts || [],
+        };
+      },
+    });
+  }
+
   function openModal(title, html, wide = false, opts = {}) {
     document.getElementById("modal-title").textContent = title;
     const bodyEl = document.getElementById("modal-body");
@@ -461,10 +508,15 @@
     }
 
     // Restore any unsaved draft AFTER caller attaches its own change/submit listeners
+    // and attach saved input suggestions (brands, plastics, categories, courses, etc.).
     const modalForm = bodyEl.querySelector("form");
-    if (modalForm && !opts.skipDraft) {
+    if (modalForm) {
       queueMicrotask(() => {
-        if (document.body.contains(modalForm)) _restoreFormDraft(modalForm, title);
+        if (!document.body.contains(modalForm)) return;
+        if (!opts.skipDraft) _restoreFormDraft(modalForm, title);
+        if (window.LifeLedgerSavedSuggestions) {
+          window.LifeLedgerSavedSuggestions.attach(bodyEl);
+        }
       });
     }
 
@@ -8159,6 +8211,16 @@
         } catch (err) {
           toast(err.message, true);
         }
+      };
+    }
+
+    const clearSugBtn = document.getElementById("btn-settings-clear-suggestions");
+    if (clearSugBtn) {
+      clearSugBtn.onclick = () => {
+        if (!window.LifeLedgerSavedSuggestions) return;
+        const n = window.LifeLedgerSavedSuggestions.clearHistory();
+        toast(`Cleared ${n} extra saved suggestion(s). Existing records remain active while enabled.`);
+        renderCurrentView();
       };
     }
 
@@ -18100,7 +18162,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.9.1";
+      s.src = "/ai_assistant.js?v=7.9.2";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
