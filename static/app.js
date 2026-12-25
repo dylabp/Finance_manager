@@ -11009,7 +11009,7 @@
         state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ exp_quick_links_enabled: nv }) });
         if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
         rerenderSettingsCached();
-        toast(nv === "true" ? "🔗 Experimental Quick-Pay / Bank App Links enabled!" : "Quick-Pay Links hidden (saved links preserved).");
+        toast(nv === "true" ? "🔗 Quick-Pay / Bank App Links enabled!" : "Quick-Pay Links hidden (saved links preserved).");
       };
     }
     const expSdBtn = document.getElementById("btn-exp-smart-detectors");
@@ -18258,7 +18258,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.9.6";
+      s.src = "/ai_assistant.js?v=7.9.7";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

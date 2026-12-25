@@ -2190,13 +2190,13 @@ window.PulseViews = (function () {
       customize: ["header buttons", "mode toggle", "theme button", "import button", "add button", "show", "hide", "ui", "clutter", "toolbar", "widgets", "badges", "density", "labels"],
       sidebar_style: ["sidebar color", "rename", "nav color", "icon color", "custom names", "menu names", "accent dot"],
       icons: ["app icon", "custom icon", "upload icon", "taskbar", "favicon", "logo", "catppuccin", "png"],
-      general: ["currency", "usd", "date format", "week start", "monday", "sunday", "hub", "pizzahouse", "map", "personal hub", "mc world", "minecraft", "custom domain", "spark reminder", "my day", "startup", "default view", "first run", "setup wizard", "focus level", "master switches"],
+      general: ["currency", "usd", "date format", "week start", "monday", "sunday", "hub", "pizzahouse", "map", "personal hub", "mc world", "minecraft", "custom domain", "spark reminder", "my day", "startup", "default view", "first run", "setup wizard", "focus level", "master switches", "cycle tracker", "period tracker", "diet tracker", "nutrition", "wrapped", "year in review", "smart forms", "form fields", "protect manual", "sync overwrite", "saved suggestions", "autocomplete", "smart detector", "recurring", "auto recognize", "loan payment"],
       region_setup: ["region", "regional", "units", "locale", "country", "currency", "euro", "gbp", "cad", "jpy", "miles", "kilometers", "km", "pounds", "kg", "celsius", "fahrenheit", "timezone", "date format", "time format", "12h", "24h", "number format", "guided setup", "setup studio", "tour", "onboarding", "per section", "section layout", "section color"],
       sections: ["enable", "disable", "hide tab", "master switch", "modules", "disc golf", "running", "workouts", "wellness", "medications", "routines", "shopping list", "school", "work", "spark", "vehicles", "email", "mail", "vault", "lockdown", "joint", "household", "sync", "calendar", "anger", "401k"],
       categories: ["category pack", "basic", "advanced", "max", "clean slate", "budget", "tags", "emoji", "group", "income category", "expense category", "rules"],
       graphs: ["chart", "analytics", "sparkline", "trend", "line graph", "bar chart", "pie", "forecast", "net worth chart", "tooltip", "analyst"],
-      finance: ["accounts", "credit card", "utilization", "subscriptions", "recurring bills", "goals", "savings", "debt", "pay in 4", "401k", "ira", "roth", "investments", "brokerage", "budget", "cashflow", "net worth", "shopping prices"],
-      bank_sync: ["plaid", "bank sync", "automatic bank", "free bank sync", "trial plan", "client_id", "secret", "proxy", "stateless proxy", "access token", "connect bank", "chase", "amex", "capital one", "credit union", "pending", "posted", "transfer matching", "credit card payment", "teller", "deprecated", "legacy"],
+      finance: ["accounts", "credit card", "utilization", "subscriptions", "recurring bills", "recurring transaction", "smart detector", "smart detectors", "auto recognize", "loan payment", "auto categorize", "duplicate", "fee alert", "price hike", "quick pay", "bank app link", "credit helper", "credit monitoring", "alert parser", "goals", "savings", "debt", "pay in 4", "401k", "ira", "roth", "investments", "brokerage", "budget", "cashflow", "net worth", "shopping prices"],
+      bank_sync: ["plaid", "bank sync", "automatic bank", "free bank sync", "trial plan", "client_id", "secret", "proxy", "stateless proxy", "access token", "connect bank", "chase", "amex", "capital one", "credit union", "pending", "posted", "transfer matching", "credit card payment", "auto recognize", "loan payment", "auto categorize", "smart detector", "recurring", "teller", "deprecated", "legacy"],
       income: ["taxes", "w-2", "1099", "spark", "odometer", "irs", "mileage", "standard deduction", "tax bracket", "tax season", "shift", "hourly rate", "overtime", "time off", "paycheck", "withholding"],
       gig_work: ["gig", "spark", "walmart spark", "doordash", "instacart", "uber", "uber eats", "lyft", "grubhub", "amazon flex", "shipt", "stride", "mileage", "tips", "delivery", "rideshare", "preset", "every sunday", "daily", "custom days", "reminder", "custom platform"],
       notifications: ["focus level", "interactivity", "silent", "calm", "balanced", "active", "high focus", "frequency", "cooldown", "quiet hours", "do not disturb", "dnd", "interval", "push", "toast", "notify-send", "kdialog", "autostart", "background service", "launch on startup", "bills alert", "assignments alert", "reminders alert", "daily check-in", "medication", "vehicle maintenance", "spark odo", "gig", "doordash", "routines", "workouts", "shopping", "test notification"],
@@ -2211,7 +2211,7 @@ window.PulseViews = (function () {
       sync: ["e2ee", "end-to-end", "cloud sync", "server url", "stay signed in", "keep signed in", "reprompt", "auto sync", "conflict", "recovery key", "reset key", "forgotten passkey", "archive", "delete account", "revoke device", "sessions", "mobile pwa", "iphone", "server updater"],
       storage: ["quota", "gb", "mb", "database size", "cloud backups", "upload backup", "max 3 backups", "attachments", "revision", "history", "clear oldest"],
       backups: ["auto backup", "export json", "restore", "backup folder", "interval", "keep count", "offline backup", "sqlite copy", "snapshot", "download"],
-      rules: ["auto-categorize", "rules engine", "merchant match", "regex", "keyword", "contains", "assign category", "split", "recurring rule", "priority", "rule pack"],
+      rules: ["auto-categorize", "auto categorize", "rules engine", "merchant match", "regex", "keyword", "contains", "assign category", "split", "recurring rule", "recurring detector", "smart detector", "duplicate", "priority", "rule pack"],
       updates: ["version", "changelog", "release notes", "branch", "main", "beta", "alpha", "git update", "cloud update", "zip package", "check on startup", "update popup", "don't show again", "installer", "appimage", "exe"],
       advanced: ["server port", "host", "data directory", "paths", "shutdown", "stop server", "quit backend", "reset settings", "wipe local", "cache", "service worker", "cors", "logs", "diagnostics"],
       developer: ["sql", "sqlite", "database inspector", "query runner", "sample data", "sample packs", "github packs", "test notification", "anger management", "hunter", "debug", "experimental", "raw tables", "complete shutdown"],
@@ -3217,6 +3217,24 @@ window.PulseViews = (function () {
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-match-transfers">⇄ Match Transfers</button>
                   </div>
                 </form>
+              </div>
+
+              <div class="card mb-16" style="border-left:4px solid var(--blue)">
+                <div class="card-header" style="flex-wrap:wrap;gap:10px">
+                  <div>
+                    <div class="card-title">⚡ Post-Sync Smart Matching &amp; Detectors</div>
+                    <div class="card-subtitle">Automatic matching runs right after every bank sync — configure toggles in <strong>Finance, Subs &amp; Credit</strong>.</div>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button type="button" class="btn btn-ghost btn-sm" data-goto-settings-tab="finance">Configure Automations →</button>
+                    ${settings.exp_smart_detectors_enabled === "true" ? `<button type="button" class="btn btn-primary btn-sm" data-goto-view="smart_detectors">🛰️ Open Smart Detectors →</button>` : ""}
+                  </div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <span class="badge ${settings.exp_smart_detectors_enabled === "true" ? "badge-green" : "badge-neutral"}">🛰️ Recurring &amp; Smart Detectors: ${settings.exp_smart_detectors_enabled === "true" ? "ON" : "OFF"}</span>
+                  <span class="badge ${settings.exp_auto_loan_payment_enabled === "true" ? "badge-green" : "badge-neutral"}">🏦 Auto-Recognize Loan Payments: ${settings.exp_auto_loan_payment_enabled === "true" ? "ON" : "OFF"}</span>
+                  <span class="badge ${settings.exp_auto_categorize_on_sync === "true" ? "badge-green" : "badge-neutral"}">🏷️ Auto-Categorize on Sync: ${settings.exp_auto_categorize_on_sync === "true" ? "ON" : "OFF"}</span>
+                </div>
               </div>
 
               <details class="card mb-16" ${!pCanConn || !pEnrs.length ? "open" : ""}>
@@ -5446,6 +5464,53 @@ window.PulseViews = (function () {
               },
             ];
             return `
+        <div class="card mb-16" style="border-left:4px solid var(--blue)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🧩 Optional Modules, Previews &amp; Form Behavior</div>
+              <div class="card-subtitle">All working optional features live here in normal Settings. Finance automations (<strong>Smart Detectors</strong>, <strong>Recurring Detector</strong>, <strong>Auto-Recognize Loan Payments</strong>, <strong>Quick-Pay</strong> &amp; <strong>Credit Helper</strong>) live in <strong>Settings → Finance, Subs &amp; Credit</strong>.</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-goto-settings-tab="finance">💳 Finance Automations →</button>
+          </div>
+          <div class="opt-mod-grid">
+            <div class="opt-mod-tile">
+              <div>
+                <label class="checkbox-row" style="font-size:13px;font-weight:700"><input type="checkbox" id="chk-feature-cycle-enabled" ${settings.feature_cycle_tracker_enabled === "true" ? "checked" : ""} /> 🌸 Cycle &amp; Period Tracker</label>
+                <div class="muted" style="font-size:11.5px;margin-top:5px;line-height:1.4">Private local-first period, fertility, symptom, intimacy, IUD &amp; contraception tracker tied into <strong>Reminders</strong>, <strong>Calendar</strong>, and <strong>Medications</strong>.</div>
+              </div>
+              ${settings.feature_cycle_tracker_enabled === "true" ? `<div><button type="button" class="btn btn-primary btn-sm" data-goto-view="cycle_tracker">🌸 Open Cycle Tracker →</button></div>` : `<div class="muted" style="font-size:11px">Off by default • Private &amp; E2EE synced</div>`}
+            </div>
+            <div class="opt-mod-tile">
+              <div>
+                <label class="checkbox-row" style="font-size:13px;font-weight:700"><input type="checkbox" id="chk-feature-diet-enabled" ${settings.feature_diet_tracker_enabled === "true" ? "checked" : ""} /> 🥗 Diet &amp; Nutrition Tracker</label>
+                <div class="muted" style="font-size:11.5px;margin-top:5px;line-height:1.4">Calories, macros (P/C/F/Fiber/Sugar/Sodium), water sync, 60+ offline staple foods, Copy Yesterday, fasting timer, 14-day trends &amp; TDEE calculator.</div>
+              </div>
+              ${settings.feature_diet_tracker_enabled === "true" ? `<div><button type="button" class="btn btn-primary btn-sm" data-goto-view="diet_tracker">🥗 Open Diet Tracker →</button></div>` : `<div class="muted" style="font-size:11px">Off by default • E2EE synced</div>`}
+            </div>
+            <div class="opt-mod-tile">
+              <div>
+                <div style="font-weight:700;font-size:13px;margin-bottom:4px">✨ Year in Review ("LifeLedger Wrapped")</div>
+                <div class="muted" style="font-size:11.5px;line-height:1.4">Appears automatically Dec 1 – Jan 15 (dismissible anytime). Toggle below to show and preview it any day of the year.</div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <button type="button" class="btn ${settings.dev_wrapped_force_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-wrapped-force" data-next-val="${settings.dev_wrapped_force_enabled === "true" ? "false" : "true"}">${settings.dev_wrapped_force_enabled === "true" ? "Always Show Wrapped: ON" : "Always Show Wrapped: OFF"}</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-goto-view="wrapped">Open Wrapped →</button>
+                ${settings.wrapped_dismissed_year ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-dev-wrapped-restore">↺ Restore (${esc(settings.wrapped_dismissed_year)})</button>` : ""}
+              </div>
+            </div>
+            <div class="opt-mod-tile">
+              <div>
+                <div style="font-weight:700;font-size:13px;margin-bottom:4px">🧩 Smart Forms &amp; Manual-Edit Sync Protection</div>
+                <div class="muted" style="font-size:11.5px;line-height:1.4">Keep modals tidy by hiding irrelevant fields by default, and protect manual balance/transaction edits from being overwritten on re-sync.</div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <button type="button" class="btn ${settings.dev_show_all_form_fields === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-all-fields" data-next-val="${settings.dev_show_all_form_fields === "true" ? "false" : "true"}">${settings.dev_show_all_form_fields === "true" ? "Show All Fields: ON" : "Smart Fields: ON"}</button>
+                <button type="button" class="btn ${settings.dev_sync_allow_overwrite_manual === "true" ? "btn-danger" : "btn-ghost"} btn-sm" id="btn-dev-sync-overwrite" data-next-val="${settings.dev_sync_allow_overwrite_manual === "true" ? "false" : "true"}">${settings.dev_sync_allow_overwrite_manual === "true" ? "⚠ Allow Sync Overwrite" : "🔒 Protect Manual Edits: ON"}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="card mb-16" style="border-left:4px solid var(--green)">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
@@ -5482,52 +5547,6 @@ window.PulseViews = (function () {
               </div>
             `).join("")}
           </form>
-        </div>
-
-        <div class="card mb-16" style="border-left:4px solid var(--blue)">
-          <div class="card-header" style="flex-wrap:wrap;gap:10px">
-            <div>
-              <div class="card-title">🧩 Optional Modules &amp; Smart Automations</div>
-              <div class="card-subtitle">Graduated from Developer Settings — enable any optional tracker or automation cleanly without cluttering your sidebar or risking your data.</div>
-            </div>
-          </div>
-          <div class="opt-mod-grid">
-            <div class="opt-mod-tile">
-              <div>
-                <label class="checkbox-row" style="font-size:13px;font-weight:700"><input type="checkbox" id="chk-feature-cycle-enabled" ${settings.feature_cycle_tracker_enabled === "true" ? "checked" : ""} /> 🌸 Cycle &amp; Period Tracker</label>
-                <div class="muted" style="font-size:11.5px;margin-top:5px;line-height:1.4">Private local-first period, fertility, symptom, intimacy, IUD &amp; contraception tracker tied into <strong>Reminders</strong>, <strong>Calendar</strong>, and <strong>Medications</strong>.</div>
-              </div>
-              ${settings.feature_cycle_tracker_enabled === "true" ? `<div><button type="button" class="btn btn-primary btn-sm" data-goto-view="cycle_tracker">🌸 Open Cycle Tracker →</button></div>` : `<div class="muted" style="font-size:11px">Off by default • Data stays private &amp; E2EE synced</div>`}
-            </div>
-            <div class="opt-mod-tile">
-              <div>
-                <label class="checkbox-row" style="font-size:13px;font-weight:700"><input type="checkbox" id="chk-feature-diet-enabled" ${settings.feature_diet_tracker_enabled === "true" ? "checked" : ""} /> 🥗 Diet &amp; Nutrition Tracker</label>
-                <div class="muted" style="font-size:11.5px;margin-top:5px;line-height:1.4">Calories, macros (P/C/F/Fiber/Sugar/Sodium), water sync, 60+ offline staple foods, Copy Yesterday, fasting timer, 14-day trends &amp; TDEE calculator.</div>
-              </div>
-              ${settings.feature_diet_tracker_enabled === "true" ? `<div><button type="button" class="btn btn-primary btn-sm" data-goto-view="diet_tracker">🥗 Open Diet Tracker →</button></div>` : `<div class="muted" style="font-size:11px">Off by default • E2EE synced</div>`}
-            </div>
-            <div class="opt-mod-tile">
-              <div>
-                <div style="font-weight:700;font-size:13px;margin-bottom:4px">🏦 Auto-Recognize Loan &amp; Debt Payments <span class="badge badge-green" style="font-size:9.5px">Opt-In</span></div>
-                <div class="muted" style="font-size:11.5px;line-height:1.4">Matches synced bank outflows to an active loan's Monthly Payment and tags them as a <strong>Loan Payment</strong> without double-counting or overwriting loan balances.</div>
-              </div>
-              <div style="display:flex;flex-wrap:wrap;gap:8px">
-                <button type="button" class="btn ${settings.exp_auto_loan_payment_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-auto-loan-pay" data-next-val="${settings.exp_auto_loan_payment_enabled === "true" ? "false" : "true"}">${settings.exp_auto_loan_payment_enabled === "true" ? "Auto Loan Payments: ON" : "Auto Loan Payments: OFF"}</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-exp-auto-loan-scan">⚡ Scan Now</button>
-              </div>
-            </div>
-            <div class="opt-mod-tile">
-              <div>
-                <div style="font-weight:700;font-size:13px;margin-bottom:4px">🛰️ Smart Detectors &amp; Automations <span class="badge badge-green" style="font-size:9.5px">Opt-In</span></div>
-                <div class="muted" style="font-size:11.5px;line-height:1.4">Scans transactions for recurring bills, duplicates, fees, price hikes &amp; spikes — plus read-only watchers for credit, budgets, goals, vehicles, meds &amp; shoes.</div>
-              </div>
-              <div style="display:flex;flex-wrap:wrap;gap:8px">
-                <button type="button" class="btn ${settings.exp_smart_detectors_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-smart-detectors" data-next-val="${settings.exp_smart_detectors_enabled === "true" ? "false" : "true"}">${settings.exp_smart_detectors_enabled === "true" ? "Smart Detectors: ON" : "Smart Detectors: OFF"}</button>
-                <button type="button" class="btn ${settings.exp_auto_categorize_on_sync === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-auto-cat-sync" data-next-val="${settings.exp_auto_categorize_on_sync === "true" ? "false" : "true"}">${settings.exp_auto_categorize_on_sync === "true" ? "🏷️ Auto-Categorize: ON" : "🏷️ Auto-Categorize: OFF"}</button>
-                ${settings.exp_smart_detectors_enabled === "true" ? `<button type="button" class="btn btn-ghost btn-sm" data-goto-view="smart_detectors">Open →</button>` : ""}
-              </div>
-            </div>
-          </div>
         </div>
 
         <div class="grid g-2">
@@ -5692,6 +5711,57 @@ window.PulseViews = (function () {
           })()
           : tab === "finance"
           ? `
+        <div class="card mb-16" style="border-left:4px solid var(--green)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🛰️ Smart Detectors, Recurring &amp; Bank Automations</div>
+              <div class="card-subtitle">All working finance automations live here — scan for recurring bills &amp; subscriptions, auto-recognize loan payments, quick-pay links &amp; credit alerts.</div>
+            </div>
+          </div>
+          <div class="opt-mod-grid">
+            <div class="opt-mod-tile">
+              <div>
+                <div style="font-weight:700;font-size:13px;margin-bottom:4px">🛰️ Smart Detectors &amp; Recurring Transaction Detector</div>
+                <div class="muted" style="font-size:11.5px;line-height:1.4">Automatically detects recurring bills &amp; subscriptions (monthly/weekly/annual), income streams, duplicate charges, bank fees, price hikes, spending spikes &amp; uncategorized items.</div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <button type="button" class="btn ${settings.exp_smart_detectors_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-smart-detectors" data-next-val="${settings.exp_smart_detectors_enabled === "true" ? "false" : "true"}">${settings.exp_smart_detectors_enabled === "true" ? "Smart Detectors: ON" : "Smart Detectors: OFF"}</button>
+                <button type="button" class="btn ${settings.exp_auto_categorize_on_sync === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-auto-cat-sync" data-next-val="${settings.exp_auto_categorize_on_sync === "true" ? "false" : "true"}">${settings.exp_auto_categorize_on_sync === "true" ? "🏷️ Auto-Categorize: ON" : "🏷️ Auto-Categorize: OFF"}</button>
+                ${settings.exp_smart_detectors_enabled === "true" ? `<button type="button" class="btn btn-primary btn-sm" data-goto-view="smart_detectors">Open Detectors →</button>` : ""}
+              </div>
+            </div>
+            <div class="opt-mod-tile">
+              <div>
+                <div style="font-weight:700;font-size:13px;margin-bottom:4px">🏦 Auto-Recognize Loan &amp; Debt Payments</div>
+                <div class="muted" style="font-size:11.5px;line-height:1.4">Matches synced bank outflows to an active loan's Monthly Payment (e.g. $260 car loan) and tags them as a <strong>Loan Payment</strong> without double-counting or altering loan balances.</div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <button type="button" class="btn ${settings.exp_auto_loan_payment_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-auto-loan-pay" data-next-val="${settings.exp_auto_loan_payment_enabled === "true" ? "false" : "true"}">${settings.exp_auto_loan_payment_enabled === "true" ? "Auto Loan Payments: ON" : "Auto Loan Payments: OFF"}</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-exp-auto-loan-scan">⚡ Scan Now</button>
+              </div>
+            </div>
+            <div class="opt-mod-tile">
+              <div>
+                <div style="font-weight:700;font-size:13px;margin-bottom:4px">🔗 Quick-Pay / Open Bank &amp; Bill Links</div>
+                <div class="muted" style="font-size:11.5px;line-height:1.4">Adds <strong>↗ Open / Pay</strong> buttons on Accounts &amp; Bills pointing to payment portals (<code>https://...</code>) or bank apps (<code>chase://</code>, <code>venmo://</code>, etc.).</div>
+              </div>
+              <div>
+                <button type="button" class="btn ${settings.exp_quick_links_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-quick-links" data-next-val="${settings.exp_quick_links_enabled === "true" ? "false" : "true"}">${settings.exp_quick_links_enabled === "true" ? "🔗 Quick-Pay Links: ON" : "🔗 Quick-Pay Links: OFF"}</button>
+              </div>
+            </div>
+            <div class="opt-mod-tile">
+              <div>
+                <div style="font-weight:700;font-size:13px;margin-bottom:4px">★ Credit Monitoring Alert Parser &amp; Importer</div>
+                <div class="muted" style="font-size:11.5px;line-height:1.4">Free local helper to paste Equifax/Experian/TransUnion alert emails or SMS, bulk-import CSV score history, and set monthly credit check-in reminders.</div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <button type="button" class="btn ${settings.dev_credit_sync_helper_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-credit-helper" data-next-val="${settings.dev_credit_sync_helper_enabled === "true" ? "false" : "true"}">${settings.dev_credit_sync_helper_enabled === "true" ? "★ Credit Helper: ON" : "★ Credit Helper: OFF"}</button>
+                ${settings.dev_credit_sync_helper_enabled === "true" ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-dev-credit-open">⚡ Open Alert Parser →</button>` : ""}
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="grid g-2">
           <div class="card">
             <div class="card-header"><div class="card-title">Subscriptions, Credit &amp; Alert Preferences</div></div>
@@ -6798,30 +6868,13 @@ window.PulseViews = (function () {
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-hard-reload">↻ Hard Reload UI</button>
               </div>
             </div>
-            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
-              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🧩 Smart Forms &amp; Sync Overwrite Protection</div>
-              <div class="muted" style="font-size:11.5px;margin-bottom:10px">By default, Account &amp; Transaction modals hide irrelevant fields (e.g. installments only show on Pay in 4) and manual edits to synced balances/transactions are protected from being overwritten on re-sync. Toggle below to override either safeguard.</div>
-              <div style="display:flex;flex-wrap:wrap;gap:8px">
-                <button type="button" class="btn ${settings.dev_show_all_form_fields === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-all-fields" data-next-val="${settings.dev_show_all_form_fields === "true" ? "false" : "true"}">${settings.dev_show_all_form_fields === "true" ? "🧩 Show All Form Fields: ON" : "🧩 Show All Form Fields: OFF (Smart)"}</button>
-                <button type="button" class="btn ${settings.dev_sync_allow_overwrite_manual === "true" ? "btn-danger" : "btn-ghost"} btn-sm" id="btn-dev-sync-overwrite" data-next-val="${settings.dev_sync_allow_overwrite_manual === "true" ? "false" : "true"}">${settings.dev_sync_allow_overwrite_manual === "true" ? "⚠ Sync Overwrite Manual Edits: ON" : "🔒 Protect Manual Edits From Sync: ON"}</button>
-              </div>
-            </div>
-            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
-              <div style="font-weight:700;font-size:13px;margin-bottom:4px">★ Credit Monitoring Sync Helper (Dev Beta)</div>
-              <div class="muted" style="font-size:11.5px;margin-bottom:10px">Equifax, Experian, and TransUnion do not provide free personal APIs (FCRA + business vetting required; Plaid's free Trial excludes Consumer Report). Enable this free local helper to paste credit alert emails/SMS, bulk-import CSV score lines, and set a monthly reminder.</div>
-              <div style="display:flex;flex-wrap:wrap;gap:8px">
-                <button type="button" class="btn ${settings.dev_credit_sync_helper_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-credit-helper" data-next-val="${settings.dev_credit_sync_helper_enabled === "true" ? "false" : "true"}">${settings.dev_credit_sync_helper_enabled === "true" ? "★ Credit Helper: ON" : "★ Credit Helper: OFF"}</button>
-                ${settings.dev_credit_sync_helper_enabled === "true" ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-dev-credit-open">⚡ Open Alert Parser &amp; Importer →</button>` : ""}
-              </div>
-            </div>
-            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
-              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🔗 Quick-Pay / Open Bank &amp; Bill Links <span class="badge badge-green" style="font-size:9.5px">v7.0 Release</span></div>
-              <div class="muted" style="font-size:11.5px;margin-bottom:8px">Adds <strong>↗ Open / Pay</strong> and <strong>🔗</strong> buttons to Accounts &amp; Bills so you can jump straight to a web payment portal (<code>https://...</code>) or mobile/desktop bank app (<code>chase://</code>, <code>venmo://</code>, <code>capitalone://</code>, etc.).</div>
-              <button type="button" class="btn ${settings.exp_quick_links_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-exp-quick-links" data-next-val="${settings.exp_quick_links_enabled === "true" ? "false" : "true"}">${settings.exp_quick_links_enabled === "true" ? "🔗 Quick-Pay Links: ON" : "🔗 Quick-Pay Links: OFF"}</button>
-            </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-              <div class="muted" style="font-size:12px">🌸 <strong>Cycle Tracker</strong>, 🥗 <strong>Diet Tracker</strong>, 🏦 <strong>Auto-Recognize Loan Payments</strong> &amp; 🛰️ <strong>Smart Detectors</strong> have graduated to normal <strong>Settings → General</strong>.</div>
-              <button type="button" class="btn btn-ghost btn-sm" data-goto-settings-tab="general">Open General Settings →</button>
+              <div class="muted" style="font-size:12px">All graduated working features now live in normal Settings: <strong>Cycle Tracker</strong>, <strong>Diet Tracker</strong>, <strong>Wrapped</strong> &amp; <strong>Smart Forms</strong> → <strong>General</strong>; <strong>Smart Detectors</strong>, <strong>Recurring Detector</strong>, <strong>Auto-Recognize Loan Payments</strong>, <strong>Quick-Pay Links</strong> &amp; <strong>Credit Helper</strong> → <strong>Finance, Subs &amp; Credit</strong>; <strong>Auto-Update (main)</strong> → <strong>Updates</strong>.</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn btn-ghost btn-sm" data-goto-settings-tab="finance">Finance Automations →</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-goto-settings-tab="general">General →</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-goto-settings-tab="updates">Updates →</button>
+              </div>
             </div>
             <div style="background:rgba(245,158,11,0.09);border:1.5px solid rgba(245,158,11,0.45);border-radius:11px;padding:12px;grid-column:1 / -1">
               <div style="font-weight:700;font-size:13px;margin-bottom:4px">🧪 Fresh Experience Simulator <span class="badge badge-amber" style="font-size:9.5px">Safe Sandbox DB</span></div>
@@ -6846,15 +6899,6 @@ window.PulseViews = (function () {
               <div style="display:flex;flex-wrap:wrap;gap:8px">
                 <button type="button" class="btn ${settings.dev_plans_tab_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-plans-tab" data-next-val="${settings.dev_plans_tab_enabled === "true" ? "false" : "true"}">${settings.dev_plans_tab_enabled === "true" ? "📋 Plans Tab: ON" : "📋 Plans Tab: OFF"}</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-goto-view="dev_plans">📋 Open Plans &amp; Issues →</button>
-              </div>
-            </div>
-            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
-              <div style="font-weight:700;font-size:13px;margin-bottom:4px">✨ Year in Review ("LifeLedger Wrapped")</div>
-              <div class="muted" style="font-size:11.5px;margin-bottom:8px">Appears automatically near end of year (<strong>Dec 1 – Jan 15</strong>) and can be dismissed anytime with <strong>✕ Hide for Year</strong>. Toggle below to preview or trigger it any day of the year.</div>
-              <div style="display:flex;flex-wrap:wrap;gap:8px">
-                <button type="button" class="btn ${settings.dev_wrapped_force_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-wrapped-force" data-next-val="${settings.dev_wrapped_force_enabled === "true" ? "false" : "true"}">${settings.dev_wrapped_force_enabled === "true" ? "✨ Force Show Wrapped: ON" : "✨ Force Show Wrapped: OFF"}</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-goto-view="wrapped">✨ Open Wrapped Now →</button>
-                ${settings.wrapped_dismissed_year ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-dev-wrapped-restore">↺ Restore (${esc(settings.wrapped_dismissed_year)})</button>` : ""}
               </div>
             </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
