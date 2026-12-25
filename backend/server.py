@@ -128,6 +128,7 @@ from .importer import (
 )
 from .auto_backup import delete_backup_file, list_backups, read_backup_payload, resolve_backup_file, run_auto_backup
 from .autostart import get_autostart_status, set_autostart, set_autostart_mode
+from .search import search_everything
 from .kde_widget import (
     build_rainmeter_zip_bytes,
     compute_widget_summary,
@@ -974,6 +975,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                         "rainmeter": get_rainmeter_status(),
                         "recent": get_recent_notifications(),
                     })
+                    return
+
+                if path == "/api/search":
+                    q = str(qs.get("q") or "").strip()
+                    self._send_json(search_everything(conn, q))
                     return
 
                 if path == "/api/widget/summary":

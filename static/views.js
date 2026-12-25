@@ -2667,6 +2667,7 @@ window.PulseViews = (function () {
             ];
             const topbarToggles = [
               ["ui_show_mode_toggle", "Show Mode Switcher (Simple / Basic / Advanced / Analyst)"],
+              ["ui_show_global_search", "Show Global Search Bar (Top of Sidebar / Ctrl+K Palette)"],
               ["ui_show_themes_btn", "Show Quick Themes Button (🎨)"],
               ["ui_show_theme_cycle_btn", "Show Theme Cycle Button (◐)"],
               ["ui_show_import_btn", "Show Quick Import Button (⇪ Import)"],

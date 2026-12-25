@@ -657,6 +657,7 @@
       root.setAttribute(attr, val ? "true" : "false");
     };
     attrBool("data-show-mode-toggle", "ui_show_mode_toggle", true);
+    attrBool("data-show-global-search", "ui_show_global_search", true);
     attrBool("data-show-themes-btn", "ui_show_themes_btn", true);
     attrBool("data-show-theme-cycle", "ui_show_theme_cycle_btn", true);
     attrBool("data-show-import-btn", "ui_show_import_btn", true);
@@ -15985,6 +15986,30 @@
     btn.onclick = handleDelegatedClick;
   });
 
+  if (window.LifeLedgerGlobalSearch) {
+    window.LifeLedgerGlobalSearch.init({
+      api,
+      isEnabled: () => !(state.meta && state.meta.settings && state.meta.settings.ui_show_global_search === "false"),
+      onNavigate: (it) => {
+        if (!it || !it.view) return;
+        state.simpleHome = false;
+        if (it.view === "settings" && it.settingsTab) {
+          state.settingsTab = it.settingsTab;
+        }
+        if (it.view === "disc_golf" && it.subtab) {
+          state.dgTab = it.subtab;
+        }
+        if (it.view === "running" && it.subtab) {
+          state.runTab = it.subtab;
+        }
+        navigate(it.view);
+        if (it.id != null && it.group && it.group !== "Pages" && it.group !== "Settings") {
+          toast(`Opened ${it.group} → ${it.title}`);
+        }
+      },
+    });
+  }
+
   // Topbar controls
   document.getElementById("btn-quick-add").onclick = () => {
     if (state.view === "spark") openSparkModal();
@@ -18389,7 +18414,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.1";
+      s.src = "/ai_assistant.js?v=7.10.2";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

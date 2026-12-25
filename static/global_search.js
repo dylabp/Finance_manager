@@ -1,0 +1,290 @@
+/* LifeLedger Global Search (Sidebar + Topbar + Ctrl+K Palette).
+ * Searches pages, deep Settings options, AND live records inside every module via /api/search.
+ * Toggleable in Settings -> Themes & Layouts (`ui_show_global_search`).
+ */
+(function () {
+  "use strict";
+
+  const esc = (s) =>
+    String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+  const STATIC_ITEMS = [
+    // Pages & Views
+    { group: "Pages", icon: "✦", title: "Life Hub Overview", subtitle: "Home dashboard across finance, life & health", view: "complete_overview", kw: "home overview dashboard hub main" },
+    { group: "Pages", icon: "☀", title: "My Day", subtitle: "Today's schedule, bills, meds & tasks", view: "my_day", kw: "today my day agenda" },
+    { group: "Pages", icon: "✉", title: "Mail", subtitle: "Multi-account IMAP/SMTP inbox", view: "email", kw: "email mail inbox compose send" },
+    { group: "Pages", icon: "✓", title: "Daily Check-In", subtitle: "Sleep, meds, shifts, mood & review", view: "daily_checkin", kw: "checkin daily check in sleep mood" },
+    { group: "Pages", icon: "📅", title: "Calendar", subtitle: "Monthly schedule, bills & feeds", view: "calendar", kw: "calendar month events ics" },
+    { group: "Pages", icon: "☑", title: "Reminders & Tasks", subtitle: "To-dos, due dates & lists", view: "reminders", kw: "reminders tasks todo checklist" },
+    { group: "Pages", icon: "🗓", title: "Planner", subtitle: "Weekly time blocks & planning", view: "planner", kw: "planner week schedule blocks" },
+    { group: "Pages", icon: "✎", title: "Notes", subtitle: "Full-screen rich notes & folders", view: "notes", kw: "notes memos journal folders" },
+    { group: "Pages", icon: "🔁", title: "Routines", subtitle: "Daily habits, chores & timers", view: "routines", kw: "routines habits chores timers" },
+    { group: "Pages", icon: "🛒", title: "Shopping List", subtitle: "Groceries, aisles & checklists", view: "shopping", kw: "shopping grocery list" },
+    { group: "Pages", icon: "◈", title: "Finance Dashboard", subtitle: "Net worth, cashflow & spending", view: "overview", kw: "finance money dashboard net worth" },
+    { group: "Pages", icon: "⇄", title: "Transactions", subtitle: "Ledger, search, CSV/OFX import & bank sync", view: "transactions", kw: "transactions ledger csv ofx import plaid" },
+    { group: "Pages", icon: "▤", title: "Accounts", subtitle: "Checking, savings, cards, loans & balances", view: "accounts", kw: "accounts checking savings credit card loan" },
+    { group: "Pages", icon: "↻", title: "Bills & Subscriptions", subtitle: "Recurring bills, auto-pay & due dates", view: "subscriptions", kw: "bills subscriptions recurring autopay" },
+    { group: "Pages", icon: "🛰️", title: "Smart Detectors", subtitle: "Recurring bills, duplicates, fees & auto-categorize", view: "smart_detectors", kw: "smart detectors duplicates recurring fee hike" },
+    { group: "Pages", icon: "◎", title: "Goals", subtitle: "Savings targets & payoff progress", view: "goals", kw: "goals savings target emergency" },
+    { group: "Pages", icon: "🗺️", title: "Financial Plans", subtitle: "Long-term debt, school, car & savings plans", view: "financial_plans", kw: "financial plans roadmap debt payoff" },
+    { group: "Pages", icon: "★", title: "Credit Monitoring", subtitle: "Scores, utilization & alerts", view: "credit", kw: "credit score fico utilization" },
+    { group: "Pages", icon: "📈", title: "Investments & IRAs", subtitle: "Stocks, ETFs, Roth & brokerage", view: "investments", kw: "investments stocks ira roth crypto" },
+    { group: "Pages", icon: "🏦", title: "401(k)", subtitle: "Retirement holdings & contributions", view: "k401", kw: "401k retirement holdings" },
+    { group: "Pages", icon: "💼", title: "Jobs & Paystubs", subtitle: "Employment, paystubs & wages", view: "jobs", kw: "jobs work paystubs wages" },
+    { group: "Pages", icon: "⏰", title: "Work Schedule & PTO", subtitle: "Shifts, overtime & time off", view: "work_schedule", kw: "work schedule shifts pto time off" },
+    { group: "Pages", icon: "⚡", title: "Gig Work / Spark", subtitle: "Spark, DoorDash, mileage & tips", view: "spark", kw: "spark gig walmart doordash mileage" },
+    { group: "Pages", icon: "§", title: "Tax Center", subtitle: "YTD taxes, W-2, 1099 & deductions", view: "tax_center", kw: "tax taxes w2 1099 deductions irs" },
+    { group: "Pages", icon: "🎓", title: "School & Semesters", subtitle: "Classes, syllabus importer & assignments", view: "school", kw: "school college classes syllabus assignments semester" },
+    { group: "Pages", icon: "🚗", title: "Vehicles", subtitle: "Odometer, maintenance & records", view: "vehicles", kw: "vehicles cars maintenance oil gas" },
+    { group: "Pages", icon: "◷", title: "Upkeep & Appointments", subtitle: "Home tasks & scheduled appointments", view: "appointments", kw: "appointments upkeep dentist doctor home" },
+    { group: "Pages", icon: "♥", title: "Health & Wellness", subtitle: "Sleep, vitals, mood & logs", view: "wellness", kw: "wellness health sleep vitals mood" },
+    { group: "Pages", icon: "💊", title: "Medications", subtitle: "Doses, schedules, refills & custom plans", view: "medications", kw: "medications meds pills prescriptions refills" },
+    { group: "Pages", icon: "💪", title: "Workouts", subtitle: "Workout plans, CSV/PDF guide & logs", view: "workouts", kw: "workouts gym strength pdf plan" },
+    { group: "Pages", icon: "🏃", title: "Running", subtitle: "Runs, shoes, PBs & Social compare", view: "running", kw: "running runs shoes garmin social" },
+    { group: "Pages", icon: "🥏", title: "Disc Golf", subtitle: "Rounds, bag, minis/gear, courses & Social", view: "disc_golf", kw: "disc golf bag discs mini marker rounds udisc social" },
+    { group: "Pages", icon: "🌸", title: "Cycle Tracker", subtitle: "Period, ovulation & symptom tracking", view: "cycle_tracker", kw: "cycle period tracker ovulation" },
+    { group: "Pages", icon: "🥗", title: "Diet Tracker", subtitle: "Meals, calories & macros", view: "diet_tracker", kw: "diet food nutrition calories macros" },
+    { group: "Pages", icon: "🗄", title: "File Cabinet", subtitle: "Documents, scans, PDFs & drawers", view: "file_cabinet", kw: "file cabinet scans pdf documents receipts" },
+    { group: "Pages", icon: "🔑", title: "Passwords", subtitle: "Encrypted password manager", view: "passwords", kw: "passwords logins credentials" },
+    { group: "Pages", icon: "💽", title: "My Data & Storage", subtitle: "DB breakdown, cache & sync quota", view: "storage", kw: "storage data quota disk size" },
+    { group: "Pages", icon: "📊", title: "Analytics", subtitle: "Deep charts & cross-module insights", view: "analytics", kw: "analytics charts graphs reports" },
+    { group: "Pages", icon: "✨", title: "Year Wrapped", subtitle: "Annual replay across your life data", view: "wrapped", kw: "wrapped replay spotify annual year" },
+
+    // Deep Settings tabs
+    { group: "Settings", icon: "🎨", title: "Settings → Themes & Layouts", subtitle: "Themes, sidebar/topbar/dock layouts, search bar toggle", view: "settings", settingsTab: "themes", kw: "themes layouts sidebar topbar dock colors font search bar hide search" },
+    { group: "Settings", icon: "◫", title: "Settings → Sections & Modules", subtitle: "Enable/disable modules & customize sidebar", view: "settings", settingsTab: "sections", kw: "sections modules hide sidebar customize" },
+    { group: "Settings", icon: "🔔", title: "Settings → Notifications & Autostart", subtitle: "Alerts, quiet hours, Off / Background / Full App startup", view: "settings", settingsTab: "notifications", kw: "notifications autostart background startup login alerts" },
+    { group: "Settings", icon: "🧩", title: "Settings → Widgets", subtitle: "KDE Plasma 6 suite (incl. Bottom Bar Strip) & Rainmeter skins", view: "settings", settingsTab: "widgets", kw: "widgets kde plasma bottom bar strip taskbar rainmeter windows skin" },
+    { group: "Settings", icon: "🏦", title: "Settings → Bank Sync (Plaid)", subtitle: "Connect banks, live balance & auto-sync", view: "settings", settingsTab: "bank_sync", kw: "plaid bank sync connect checking" },
+    { group: "Settings", icon: "⇪", title: "Settings → Imports", subtitle: "CSV/OFX/QFX/JSON import, logs & batch delete", view: "settings", settingsTab: "imports", kw: "imports csv ofx qfx delete import clean merchants bhfcu" },
+    { group: "Settings", icon: "💳", title: "Settings → Finance, Subs & Credit", subtitle: "Smart detectors, auto-recognize loans & quick-pay links", view: "settings", settingsTab: "finance", kw: "smart detectors auto recognize loan quick pay credit" },
+    { group: "Settings", icon: "✉", title: "Settings → Mail", subtitle: "IMAP/SMTP accounts, auto-load images & offline cache", view: "settings", settingsTab: "mail", kw: "mail email imap smtp images cache" },
+    { group: "Settings", icon: "👥", title: "Settings → Household & Shared", subtitle: "Local members, linked accounts & privacy", view: "settings", settingsTab: "joint", kw: "household joint family linked members" },
+    { group: "Settings", icon: "🔄", title: "Settings → Sync & Cloud (E2EE)", subtitle: "Zero-knowledge sync server & mobile PWA", view: "settings", settingsTab: "sync", kw: "sync cloud e2ee server mobile pwa" },
+    { group: "Settings", icon: "💾", title: "Settings → Backups", subtitle: "Automatic & manual SQLite/JSON backups", view: "settings", settingsTab: "backups", kw: "backups restore export json sqlite" },
+    { group: "Settings", icon: "📋", title: "Settings → Rules & Data", subtitle: "Auto-categorize rules, import history & cleanup", view: "settings", settingsTab: "rules", kw: "rules auto categorize clean merchants import logs" },
+    { group: "Settings", icon: "🔄", title: "Settings → Updates", subtitle: "Main/Beta/Alpha updater & auto-update", view: "settings", settingsTab: "updates", kw: "updates updater version beta alpha auto update" },
+    { group: "Settings", icon: "🛠", title: "Settings → Developer Mode", subtitle: "SQL Studio, simulations, sample packs & hidden tabs", view: "settings", settingsTab: "developer", kw: "developer dev mode sql studio anger hunter simulate" },
+    { group: "Settings", icon: "ℹ", title: "Settings → About & Guided Setup", subtitle: "Full feature catalog & setup wizards", view: "settings", settingsTab: "about", kw: "about catalog help wizard setup" },
+  ];
+
+  let activeIdx = 0;
+  let currentItems = [];
+  let fetchTimer = null;
+  let abortCtrl = null;
+  let onNavigateCb = null;
+  let isEnabledCb = () => true;
+
+  function matchStatic(q) {
+    const low = q.toLowerCase();
+    const tokens = low.split(/\s+/).filter(Boolean);
+    const scored = [];
+    for (const it of STATIC_ITEMS) {
+      const hay = `${it.title} ${it.subtitle} ${it.kw || ""} ${it.group}`.toLowerCase();
+      if (!tokens.every((t) => hay.includes(t))) continue;
+      let sc = 0;
+      const tLow = it.title.toLowerCase();
+      if (tLow === low) sc += 100;
+      else if (tLow.startsWith(low)) sc += 50;
+      else if (tLow.includes(low)) sc += 25;
+      else sc += 10;
+      if (it.group === "Pages") sc += 4;
+      scored.push({ sc, it });
+    }
+    scored.sort((a, b) => b.sc - a.sc);
+    return scored.slice(0, 10).map((x) => x.it);
+  }
+
+  function renderResultsHtml(items, query, loading) {
+    if (!query) {
+      return `<div class="gs-empty">Type to search pages, settings, transactions, bills, notes, meds, discs, courses, reminders &amp; more…<br/><span class="muted">Tip: press <kbd>Ctrl</kbd>+<kbd>K</kbd> anytime • <kbd>Esc</kbd> to close</span></div>`;
+    }
+    if (!items.length && loading) {
+      return `<div class="gs-empty">Searching everything for “${esc(query)}”…</div>`;
+    }
+    if (!items.length) {
+      return `<div class="gs-empty">No matches for “${esc(query)}”.</div>`;
+    }
+    let lastGrp = "";
+    let html = "";
+    items.forEach((it, idx) => {
+      if (it.group !== lastGrp) {
+        lastGrp = it.group;
+        html += `<div class="gs-group">${esc(it.group)}</div>`;
+      }
+      html += `<button type="button" class="gs-item${idx === activeIdx ? " active" : ""}" data-gs-idx="${idx}">
+        <span class="gs-ico">${esc(it.icon || "•")}</span>
+        <span class="gs-text">
+          <span class="gs-title">${esc(it.title)}</span>
+          ${it.subtitle ? `<span class="gs-sub">${esc(it.subtitle)}</span>` : ""}
+        </span>
+        ${it.badge ? `<span class="badge badge-neutral" style="font-size:9.5px">${esc(it.badge)}</span>` : ""}
+      </button>`;
+    });
+    if (loading) {
+      html += `<div class="gs-foot">Scanning live records…</div>`;
+    }
+    return html;
+  }
+
+  function openItem(it) {
+    if (!it) return;
+    closeAll();
+    if (typeof onNavigateCb === "function") onNavigateCb(it);
+  }
+
+  function closeAll() {
+    document.querySelectorAll(".gs-results").forEach((el) => el.classList.add("hidden"));
+    const modal = document.getElementById("gs-modal-backdrop");
+    if (modal) modal.classList.add("hidden");
+  }
+
+  function runSearch(q, targetEl, apiFn) {
+    const trimmed = String(q || "").trim();
+    if (fetchTimer) clearTimeout(fetchTimer);
+    if (abortCtrl) {
+      try { abortCtrl.abort(); } catch {}
+      abortCtrl = null;
+    }
+
+    const staticHits = trimmed ? matchStatic(trimmed) : [];
+    activeIdx = 0;
+    currentItems = staticHits;
+    targetEl.innerHTML = renderResultsHtml(currentItems, trimmed, Boolean(trimmed));
+    targetEl.classList.remove("hidden");
+    bindResultClicks(targetEl);
+
+    if (!trimmed || trimmed.length < 2 || typeof apiFn !== "function") return;
+
+    fetchTimer = setTimeout(async () => {
+      try {
+        abortCtrl = new AbortController();
+        const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}`, { signal: abortCtrl.signal });
+        if (!res.ok) return;
+        const data = await res.json();
+        const merged = [...staticHits, ...(data.results || [])];
+        currentItems = merged;
+        if (activeIdx >= currentItems.length) activeIdx = 0;
+        targetEl.innerHTML = renderResultsHtml(currentItems, trimmed, false);
+        bindResultClicks(targetEl);
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        targetEl.innerHTML = renderResultsHtml(currentItems, trimmed, false);
+        bindResultClicks(targetEl);
+      }
+    }, 140);
+  }
+
+  function bindResultClicks(container) {
+    container.querySelectorAll("[data-gs-idx]").forEach((btn) => {
+      btn.onmousedown = (e) => {
+        e.preventDefault();
+        openItem(currentItems[Number(btn.dataset.gsIdx)]);
+      };
+    });
+  }
+
+  function handleKey(e, inputEl, resultsEl) {
+    if (e.key === "Escape") {
+      inputEl.value = "";
+      closeAll();
+      inputEl.blur();
+      return;
+    }
+    if (!currentItems.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      activeIdx = (activeIdx + 1) % currentItems.length;
+      resultsEl.querySelectorAll(".gs-item").forEach((el, i) => {
+        el.classList.toggle("active", i === activeIdx);
+        if (i === activeIdx) el.scrollIntoView({ block: "nearest" });
+      });
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      activeIdx = (activeIdx - 1 + currentItems.length) % currentItems.length;
+      resultsEl.querySelectorAll(".gs-item").forEach((el, i) => {
+        el.classList.toggle("active", i === activeIdx);
+        if (i === activeIdx) el.scrollIntoView({ block: "nearest" });
+      });
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      openItem(currentItems[activeIdx]);
+      inputEl.blur();
+    }
+  }
+
+  function openModalPalette(apiFn) {
+    if (!isEnabledCb()) return;
+    let bd = document.getElementById("gs-modal-backdrop");
+    if (!bd) {
+      bd = document.createElement("div");
+      bd.id = "gs-modal-backdrop";
+      bd.className = "gs-modal-backdrop hidden";
+      bd.innerHTML = `<div class="gs-modal">
+        <div class="gs-modal-head">
+          <span class="gs-search-ico">🔍</span>
+          <input type="search" id="gs-modal-input" placeholder="Search everything — pages, settings, transactions, bills, notes, meds…" autocomplete="off" />
+          <button type="button" class="icon-btn" id="gs-modal-close" aria-label="Close">✕</button>
+        </div>
+        <div class="gs-results gs-modal-results" id="gs-modal-results"></div>
+      </div>`;
+      document.body.appendChild(bd);
+      bd.onclick = (ev) => { if (ev.target === bd) closeAll(); };
+      bd.querySelector("#gs-modal-close").onclick = closeAll;
+      const mi = bd.querySelector("#gs-modal-input");
+      const mr = bd.querySelector("#gs-modal-results");
+      mi.oninput = () => runSearch(mi.value, mr, apiFn);
+      mi.onkeydown = (e) => handleKey(e, mi, mr);
+    }
+    bd.classList.remove("hidden");
+    const mi = bd.querySelector("#gs-modal-input");
+    const mr = bd.querySelector("#gs-modal-results");
+    mi.value = "";
+    runSearch("", mr, apiFn);
+    requestAnimationFrame(() => mi.focus());
+  }
+
+  function init(opts) {
+    onNavigateCb = opts && opts.onNavigate;
+    isEnabledCb = (opts && opts.isEnabled) || (() => true);
+    const apiFn = opts && opts.api;
+
+    const sbInp = document.getElementById("global-search-input");
+    const sbRes = document.getElementById("global-search-results");
+    if (sbInp && sbRes) {
+      sbInp.onfocus = () => {
+        if (!isEnabledCb()) return;
+        runSearch(sbInp.value, sbRes, apiFn);
+      };
+      sbInp.oninput = () => runSearch(sbInp.value, sbRes, apiFn);
+      sbInp.onkeydown = (e) => handleKey(e, sbInp, sbRes);
+      sbInp.onblur = () => setTimeout(() => sbRes.classList.add("hidden"), 150);
+    }
+
+    const tbBtn = document.getElementById("btn-topbar-search");
+    if (tbBtn) {
+      tbBtn.onclick = () => openModalPalette(apiFn);
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (!isEnabledCb()) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        const layout = document.documentElement.getAttribute("data-layout") || "sidebar";
+        const useSidebar = layout === "sidebar" && sbInp && sbInp.offsetParent !== null;
+        if (useSidebar) {
+          sbInp.focus();
+          sbInp.select();
+        } else {
+          openModalPalette(apiFn);
+        }
+      }
+    });
+  }
+
+  window.LifeLedgerGlobalSearch = { init, openPalette: openModalPalette, close: closeAll };
+})();

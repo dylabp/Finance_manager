@@ -6591,3 +6591,200 @@ html[data-layout="paper_ledger"] .table th { padding: 6px 8px; }
   gap: 12px;
   flex-wrap: wrap;
 }
+
+/* ---- Global Search Bar (Sidebar + Topbar + Ctrl+K Palette) ---- */
+.gs-sidebar-wrap {
+  position: relative;
+  padding: 0 12px 10px;
+}
+.gs-input-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  padding: 6px 8px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.gs-input-box:focus-within {
+  border-color: var(--accent, var(--green));
+  box-shadow: 0 0 0 2px rgba(0, 200, 5, 0.14);
+}
+.gs-input-box input {
+  flex: 1;
+  min-width: 0;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--text);
+  font-size: 12.5px;
+  padding: 0 !important;
+}
+.gs-search-ico {
+  font-size: 12px;
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+.gs-kbd {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.gs-results {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: calc(100% - 4px);
+  z-index: 900;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
+  max-height: 420px;
+  min-width: 280px;
+  overflow-y: auto;
+  padding: 6px;
+}
+.gs-group {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  padding: 7px 8px 3px;
+}
+.gs-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  border-radius: 8px;
+  padding: 7px 8px;
+  text-align: left;
+  cursor: pointer;
+}
+.gs-item:hover,
+.gs-item.active {
+  background: var(--surface-2);
+}
+.gs-ico {
+  width: 20px;
+  text-align: center;
+  flex-shrink: 0;
+  font-size: 13.5px;
+}
+.gs-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.gs-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gs-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gs-empty {
+  padding: 14px 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.5;
+}
+.gs-foot {
+  padding: 6px 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Topbar search button: hidden on full sidebar layout, shown on all other layouts */
+.gs-topbar-btn {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+html[data-layout="topbar"] .gs-topbar-btn,
+html[data-layout="dock"] .gs-topbar-btn,
+html[data-layout="focus"] .gs-topbar-btn,
+html[data-layout="compact_rail"] .gs-topbar-btn {
+  display: inline-flex;
+}
+html[data-layout="compact_rail"] .gs-sidebar-wrap,
+html[data-layout="topbar"] .gs-sidebar-wrap,
+html[data-layout="dock"] .gs-sidebar-wrap,
+html[data-layout="focus"] .gs-sidebar-wrap {
+  display: none;
+}
+
+/* Master toggle: Settings -> Themes & Layouts -> Show Global Search Bar */
+html[data-show-global-search="false"] .gs-sidebar-wrap,
+html[data-show-global-search="false"] .gs-topbar-btn {
+  display: none !important;
+}
+
+/* Centered Ctrl+K Palette */
+.gs-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(5, 8, 14, 0.62);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 10vh;
+}
+.gs-modal {
+  width: min(620px, calc(100vw - 28px));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+.gs-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.gs-modal-head input {
+  flex: 1;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--text);
+  font-size: 14.5px;
+  padding: 2px 0 !important;
+}
+.gs-modal-results {
+  position: static;
+  box-shadow: none;
+  border: none;
+  border-radius: 0;
+  max-height: min(62vh, 480px);
+  min-width: 0;
+}
