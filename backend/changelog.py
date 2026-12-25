@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.13",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Critical Fix v7.10.13 — Block Blank Sync Overwrites + 1-Click Revision Rollback & Promote",
+        "highlights": [
+            "**Blocked blank overwrites:** Added real user-row detection (`_countSnapshotUserRows` / `_countMobileUserRows`) inside `pushEncryptedSnapshot()` and `pushLocalToServer()`. A blank/fresh device (0 real non-demo records) can no longer overwrite a populated server snapshot during auto-sync or manual push.",
+            "**Safe fresh-laptop sign-in:** `runSmartSync()` now detects a blank local DB (`localUserRows === 0` vs `remoteUserRows > 0`) and performs a clean initial pull instead of merging blank local defaults or pushing back.",
+            "**1-Click Revision & Cloud Backup Rollback:** Added **⏮ Restore** buttons right next to `⇩ Enc JSON` in **My Data & Storage** (revisions AND encrypted cloud backups), upgraded **Sync & Cloud → Revision History**, and added **⏮ Restore Older Sync Revision** on Mobile PWA.",
+            "**Preview & Promote to Latest:** Restoring an older revision decrypts client-side, previews exact record counts (accounts, transactions, bills, notes, reminders, meds, school, discs, rounds, runs, goals, safe, passwords), saves a local safety backup, and offers **Promote to Latest (`r{latest+1}`)** so all devices stay recovered instead of pulling the blank snapshot back.",
+            "Fixed Mobile PWA `cloudRevsCount` reading `rvs.blobs` instead of `rvs.revisions`.",
+        ],
+    },
+    {
         "version": "7.10.12",
         "date": "2026-12-25",
         "channel": "release",

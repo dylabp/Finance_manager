@@ -6708,7 +6708,7 @@ window.PulseViews = (function () {
             <div style="font-weight:700;font-size:13px;margin-bottom:6px">Encrypted Sync Revisions (${revisions.length})</div>
             <div class="table-wrap mb-16" style="max-height:220px;overflow:auto">
               <table>
-                <thead><tr><th>Rev</th><th>Device</th><th>Schema / Epoch</th><th class="right">Size</th><th>Created</th><th class="right">Download</th></tr></thead>
+                <thead><tr><th>Rev</th><th>Device</th><th>Schema / Epoch</th><th class="right">Size</th><th>Created</th><th class="right">Actions</th></tr></thead>
                 <tbody>
                   ${revisions.length
                     ? revisions.map((r) => `<tr>
@@ -6717,7 +6717,10 @@ window.PulseViews = (function () {
                         <td class="muted num">v${esc(r.schema_version || "?")} / e${esc(r.key_epoch || 1)}</td>
                         <td class="right num">${fmtB(r.size_bytes)}</td>
                         <td class="muted num" style="font-size:11.5px">${esc((r.created_at || "").replace("T", " ").slice(0, 19))}</td>
-                        <td class="right"><button type="button" class="link-btn" data-stor-dl-rev="${esc(r.rev)}">⇩ Enc JSON</button></td>
+                        <td class="right" style="white-space:nowrap">
+                          <button type="button" class="btn btn-primary btn-sm" style="padding:2px 8px;font-size:11px;margin-right:6px" data-stor-restore-rev="${esc(r.rev)}">⏮ Restore</button>
+                          <button type="button" class="link-btn" data-stor-dl-rev="${esc(r.rev)}">⇩ Enc JSON</button>
+                        </td>
                       </tr>`).join("")
                     : `<tr><td colspan="6" class="muted" style="text-align:center;padding:10px">No sync revisions uploaded yet.</td></tr>`}
                 </tbody>
@@ -6737,6 +6740,7 @@ window.PulseViews = (function () {
                         <td class="right num">${fmtB(b.size_bytes)}</td>
                         <td class="muted num" style="font-size:11.5px">${esc((b.created_at || "").replace("T", " ").slice(0, 19))}</td>
                         <td class="right" style="white-space:nowrap">
+                          <button type="button" class="btn btn-primary btn-sm" style="padding:2px 8px;font-size:11px;margin-right:6px" data-stor-restore-syncbak="${esc(b.id)}">⏮ Restore</button>
                           <button type="button" class="link-btn" data-stor-dl-syncbak="${esc(b.id)}">⇩ Enc</button>
                           <button type="button" class="link-btn danger" style="margin-left:8px" data-stor-del-syncbak="${esc(b.id)}">Delete</button>
                         </td>
@@ -7577,8 +7581,8 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.12",
-                  serverVersion: "5.7.20",
+                  appVersion: diag.app_version || "7.10.13",
+                  serverVersion: "5.7.21",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
                   search: (state && state.aboutSearch) || "",

@@ -9609,6 +9609,9 @@
       } catch (err) { toast(err.message, true); }
       finally { storSyncRef.disabled = false; }
     };
+    document.querySelectorAll("[data-stor-restore-rev]").forEach((btn) => {
+      btn.onclick = () => openRevisionRestoreModal(Number(btn.dataset.storRestoreRev), "revision");
+    });
     document.querySelectorAll("[data-stor-dl-rev]").forEach((btn) => {
       btn.onclick = async () => {
         const rev = btn.dataset.storDlRev;
@@ -9619,6 +9622,9 @@
           toast(`Downloaded encrypted revision r${rev}.`);
         } catch (err) { toast(err.message, true); }
       };
+    });
+    document.querySelectorAll("[data-stor-restore-syncbak]").forEach((btn) => {
+      btn.onclick = () => openRevisionRestoreModal(Number(btn.dataset.storRestoreSyncbak), "backup");
     });
     document.querySelectorAll("[data-stor-dl-syncbak]").forEach((btn) => {
       btn.onclick = async () => {
@@ -17404,7 +17410,136 @@
     } catch {}
   }
 
-  async function pushEncryptedSnapshot({ baseRevOverride = null, silent = false } = {}) {
+  const _SYNC_USER_DATA_TABLES = [
+    "accounts", "transactions", "subscriptions", "goals", "holdings", "k401_holdings",
+    "paystubs", "work_shifts", "spark_entries", "notes", "reminders", "routines",
+    "shopping_items", "assignments", "school_courses", "vehicles", "appointments",
+    "medications", "wellness_daily", "wellness_workouts", "runs", "disc_golf_discs",
+    "disc_golf_rounds", "diet_entries", "cycle_entries", "financial_plans",
+    "safe_items", "password_items", "cabinet_items",
+  ];
+  function _countSnapshotUserRows(snap) {
+    const tables = (snap && snap.tables) || {};
+    let total = 0;
+    _SYNC_USER_DATA_TABLES.forEach((tn) => {
+      const arr = Array.isArray(tables[tn]) ? tables[tn] : [];
+      total += arr.filter((r) => !r || Number(r.is_demo || 0) !== 1).length;
+    });
+    return total;
+  }
+  function _summarizeSnapshotCounts(snap) {
+    const t = (snap && snap.tables) || {};
+    const c = (k) => (Array.isArray(t[k]) ? t[k].filter((r) => !r || Number(r.is_demo || 0) !== 1).length : 0);
+    return {
+      total: _countSnapshotUserRows(snap),
+      accounts: c("accounts"),
+      transactions: c("transactions"),
+      subscriptions: c("subscriptions"),
+      goals: c("goals"),
+      notes: c("notes"),
+      reminders: c("reminders"),
+      medications: c("medications"),
+      assignments: c("assignments"),
+      discs: c("disc_golf_discs"),
+      rounds: c("disc_golf_rounds"),
+      runs: c("runs"),
+      passwords: c("password_items"),
+      safe: c("safe_items"),
+    };
+  }
+
+  async function openRevisionRestoreModal(idOrRev, kind = "revision") {
+    if (!window.PulseSyncCrypto || !window.PulseSyncCrypto.isUnlocked()) {
+      openQuickUnlockSyncModal(() => openRevisionRestoreModal(idOrRev, kind));
+      return;
+    }
+    try {
+      const path = kind === "backup" ? `/sync/v1/backups/${encodeURIComponent(idOrRev)}` : `/sync/v1/blobs/${encodeURIComponent(idOrRev)}`;
+      const [res, latestRes, locSnap] = await Promise.all([
+        syncRelay("GET", path),
+        syncRelay("GET", "/sync/v1/blobs/latest").catch(() => null),
+        api("/api/sync/export-snapshot").catch(() => null),
+      ]);
+      if (!res.ok) throw new Error((res.data && res.data.error) || `HTTP ${res.status}`);
+      const blob = res.data.blob || res.data.backup || res.data;
+      if (!blob || !blob.ciphertext) throw new Error("Server did not return an encrypted snapshot payload.");
+      const uid = state.sync.me ? state.sync.me.user_id : state.sync.config.user_id;
+      const dec = await window.PulseSyncCrypto.decryptBlob(blob, {
+        user_id: uid,
+        blob_type: kind === "backup" ? "backup" : "snapshot",
+        key_epoch: blob.key_epoch,
+      });
+      const rSum = _summarizeSnapshotCounts(dec);
+      const lSum = _summarizeSnapshotCounts(locSnap);
+      const serverLatestRev = Number((latestRes && latestRes.ok && latestRes.data && latestRes.data.latest_rev) || (state.sync.me && state.sync.me.latest_rev) || 0);
+      const label = kind === "backup" ? `Cloud Backup #${idOrRev}` : `Revision r${idOrRev}`;
+      const isOlder = kind === "backup" || Number(idOrRev) < serverLatestRev;
+      const html = `
+        <div style="font-size:13px;line-height:1.5">
+          <div class="vault-security-banner ${rSum.total === 0 ? "warn" : "secure"}" style="margin-bottom:12px">
+            <strong>${esc(label)}</strong> decrypted locally — <strong>${rSum.total}</strong> real record(s) found
+            (this device currently has <strong>${lSum.total}</strong>).
+            ${rSum.total === 0 ? "<br/>⚠ This snapshot looks BLANK — make sure you picked an older revision with your data!" : ""}
+          </div>
+          <div class="grid g-3 mb-12" style="gap:8px;font-size:12px">
+            <div class="kpi-card" style="padding:8px 10px"><div class="kpi-label">Accounts</div><div class="kpi-value num" style="font-size:16px">${rSum.accounts}</div></div>
+            <div class="kpi-card" style="padding:8px 10px"><div class="kpi-label">Transactions</div><div class="kpi-value num" style="font-size:16px">${rSum.transactions}</div></div>
+            <div class="kpi-card" style="padding:8px 10px"><div class="kpi-label">Bills / Subs</div><div class="kpi-value num" style="font-size:16px">${rSum.subscriptions}</div></div>
+            <div class="kpi-card" style="padding:8px 10px"><div class="kpi-label">Notes</div><div class="kpi-value num" style="font-size:16px">${rSum.notes}</div></div>
+            <div class="kpi-card" style="padding:8px 10px"><div class="kpi-label">Reminders</div><div class="kpi-value num" style="font-size:16px">${rSum.reminders}</div></div>
+            <div class="kpi-card" style="padding:8px 10px"><div class="kpi-label">Meds / School</div><div class="kpi-value num" style="font-size:16px">${rSum.medications} / ${rSum.assignments}</div></div>
+            <div class="kpi-card" style="padding:8px 10px"><div class="kpi-label">Discs / Rounds</div><div class="kpi-value num" style="font-size:16px">${rSum.discs} / ${rSum.rounds}</div></div>
+            <div class="kpi-card" style="padding:8px 10px"><div class="kpi-label">Runs / Goals</div><div class="kpi-value num" style="font-size:16px">${rSum.runs} / ${rSum.goals}</div></div>
+            <div class="kpi-card" style="padding:8px 10px"><div class="kpi-label">Safe / Passwords</div><div class="kpi-value num" style="font-size:16px">${rSum.safe} / ${rSum.passwords}</div></div>
+          </div>
+          <label class="checkbox-row mb-12" style="font-weight:600;font-size:12.5px">
+            <input type="checkbox" id="chk-rev-promote" ${isOlder && rSum.total > 0 ? "checked" : ""} />
+            Also push this restored snapshot as the new latest revision (<strong>r${serverLatestRev + 1}</strong>) so other devices get it too and don't pull the blank snapshot back!
+          </label>
+          <div class="muted mb-12" style="font-size:11.5px">An automatic safety backup of your current local DB is saved to <code>data/backups/</code> before restoring.</div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-rev-cancel">Cancel</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-rev-confirm">⏮ Restore ${esc(label)}</button>
+          </div>
+        </div>
+      `;
+      openModal(`Preview & Restore ${label}`, html, false, { skipAutoMode: true });
+      document.getElementById("btn-rev-cancel").onclick = closeModal;
+      document.getElementById("btn-rev-confirm").onclick = async () => {
+        const promote = Boolean(document.getElementById("chk-rev-promote")?.checked);
+        const btn = document.getElementById("btn-rev-confirm");
+        btn.disabled = true;
+        btn.textContent = "Restoring…";
+        try {
+          const applied = await api("/api/sync/apply-snapshot", { method: "POST", body: JSON.stringify({ snapshot: dec }) });
+          await applyRemotePlaidBundleIfEnabled(dec);
+          if (promote) {
+            await pushEncryptedSnapshot({ baseRevOverride: serverLatestRev, silent: true, allowBlankOverwrite: true });
+            toast(`Restored ${label} & promoted to r${serverLatestRev + 1}! (Backup: ${applied.backup_file || "saved"}) ✓`);
+          } else {
+            const newRev = kind === "backup" ? serverLatestRev : Number(idOrRev);
+            state.sync.config = await api("/api/sync/config", {
+              method: "POST",
+              body: JSON.stringify({ last_rev: newRev, last_sync_at: new Date().toISOString().slice(0, 19), last_sync_status: `Restored ${label} locally (backup: ${applied.backup_file || "saved"})` }),
+            });
+            toast(`Restored ${label} locally! (Backup: ${applied.backup_file || "saved"})`);
+          }
+          closeModal();
+          await loadMeta();
+          await loadSyncState({ includeRemote: true, rerender: true });
+          if (state.view !== "settings") renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+          btn.disabled = false;
+          btn.textContent = `⏮ Restore ${label}`;
+        }
+      };
+    } catch (err) {
+      toast(err.message || "Could not decrypt/load revision.", true);
+    }
+  }
+
+  async function pushEncryptedSnapshot({ baseRevOverride = null, silent = false, allowBlankOverwrite = false } = {}) {
     if (!window.PulseSyncCrypto || !window.PulseSyncCrypto.isUnlocked()) {
       if (!silent) toast("Unlock your sync encryption key first.", true);
       return;
@@ -17417,6 +17552,35 @@
       const uid = state.sync.me ? state.sync.me.user_id : cfg.user_id;
       const baseRev = baseRevOverride !== null ? Number(baseRevOverride) : Number(cfg.last_rev || 0);
       const snapshot = await api("/api/sync/export-snapshot");
+      const localUserRows = _countSnapshotUserRows(snapshot);
+
+      // SAFETY GUARD: Never overwrite a populated server snapshot with a blank/fresh local database!
+      if (!allowBlankOverwrite && localUserRows === 0) {
+        try {
+          const chkLatest = await syncRelay("GET", "/sync/v1/blobs/latest");
+          if (chkLatest.ok && chkLatest.data && chkLatest.data.blob && Number(chkLatest.data.latest_rev || 0) > 0) {
+            let remoteRows = 0;
+            try {
+              const rDec = await window.PulseSyncCrypto.decryptBlob(chkLatest.data.blob, { user_id: uid, blob_type: "snapshot", key_epoch: chkLatest.data.blob.key_epoch });
+              remoteRows = _countSnapshotUserRows(rDec);
+            } catch {
+              remoteRows = Number(chkLatest.data.blob.size_bytes || 0) > 2048 ? 1 : 0;
+            }
+            if (remoteRows > 0) {
+              const msg = `⛔ Blocked blank overwrite: this device has 0 user records while the server (r${chkLatest.data.latest_rev}) has ${remoteRows}+ record(s). Pull your data instead!`;
+              state.sync.lastError = msg;
+              state.sync.busy = false;
+              updateSidebarSyncBtn();
+              if (!silent) {
+                const pullInstead = confirm(`${msg}\n\nClick OK to PULL your server data onto this laptop now (recommended).\nClick Cancel to abort.`);
+                if (pullInstead) await pullEncryptedSnapshot(null);
+              }
+              return;
+            }
+          }
+        } catch {}
+      }
+
       await attachPlaidBundleIfEnabled(snapshot);
       const keyEpoch = Number((state.sync.keystore && state.sync.keystore.key_epoch) || 1);
       const enc = await window.PulseSyncCrypto.encryptBlob(snapshot, {
@@ -17647,6 +17811,20 @@
           api("/api/sync/export-snapshot"),
           window.PulseSyncCrypto.decryptBlob(latestRes.data.blob, { user_id: uid, blob_type: "snapshot", key_epoch: latestRes.data.blob.key_epoch }),
         ]);
+        const localUserRows = _countSnapshotUserRows(localSnap);
+        const remoteUserRows = _countSnapshotUserRows(remoteSnap);
+        // Fresh/blank laptop signing in to an existing populated account: pull cleanly, NEVER merge blank defaults or push back!
+        if (localUserRows === 0 && remoteUserRows > 0) {
+          const applied = await api("/api/sync/apply-snapshot", { method: "POST", body: JSON.stringify({ snapshot: remoteSnap }) });
+          await applyRemotePlaidBundleIfEnabled(remoteSnap);
+          pushDesktopSyncLog({ remoteRev, localRev, action: "fresh_pull", backup_file: applied && applied.backup_file, summary: `Pulled ${remoteUserRows} record(s) to blank device` });
+          state.sync.config = await api("/api/sync/config", { method: "POST", body: JSON.stringify({ last_rev: remoteRev, last_sync_at: new Date().toISOString().slice(0, 19), last_sync_status: `Initial pull rev ${remoteRev} (${remoteUserRows} records)` }) });
+          await loadMeta();
+          if (!silent) toast(`Pulled your ${remoteUserRows} cloud record(s) onto this device! ✓`);
+          await loadSyncState({ includeRemote: true, rerender: state.view === "settings" && state.settingsTab === "sync" });
+          if (state.view !== "settings") renderCurrentView();
+          return;
+        }
         const m = smartMergeDesktopSnapshots(localSnap, remoteSnap);
         // Save automatic pre-merge backup via existing apply-snapshot endpoint when applying!
         if (m.hasAmbiguous) {
@@ -18371,10 +18549,7 @@
     if (logBtn) logBtn.onclick = openDesktopSyncLogModal;
 
     document.querySelectorAll("[data-sync-restore-rev]").forEach((btn) => {
-      btn.onclick = () => {
-        const rev = Number(btn.dataset.syncRestoreRev);
-        if (confirm(`Restore encrypted revision rev ${rev}?\n\nAn automatic pre-sync backup of your local database will be saved first.`)) pullEncryptedSnapshot(rev);
-      };
+      btn.onclick = () => openRevisionRestoreModal(Number(btn.dataset.syncRestoreRev), "revision");
     });
 
     const bakForm = document.getElementById("sync-backup-upload-form");
@@ -18660,7 +18835,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.12";
+      s.src = "/ai_assistant.js?v=7.10.13";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
