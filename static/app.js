@@ -15535,6 +15535,9 @@
           state.sync.me = meRes.data;
           state.sync.config.user_role = meRes.data.role || state.sync.config.user_role;
           state.sync.config.user_status = meRes.data.status || state.sync.config.user_status;
+          if (meRes.data.role_name !== undefined) state.sync.config.role_name = meRes.data.role_name;
+          if (Array.isArray(meRes.data.permissions)) state.sync.config.permissions = meRes.data.permissions;
+          updateChrome();
           const [ksRes, blobsRes, bakRes, devRes] = await Promise.all([
             syncRelay("GET", "/sync/v1/keystore").catch(() => null),
             syncRelay("GET", "/sync/v1/blobs").catch(() => null),
@@ -20971,7 +20974,24 @@
             state.settingsTab = retStab;
             updateChrome();
             await renderCurrentView();
-            api("/api/sync/config").then((cfg) => { state.sync.config = cfg; updateSidebarSyncBtn(); }).catch(() => {});
+            api("/api/sync/config").then(async (cfg) => {
+      state.sync.config = cfg;
+      updateSidebarSyncBtn();
+      updateChrome();
+      if (cfg && cfg.has_token && cfg.server_url && !cfg.simulated) {
+        try {
+          const meRes = await syncRelay("GET", "/sync/v1/me");
+          if (meRes && meRes.ok && meRes.data) {
+            state.sync.me = meRes.data;
+            state.sync.config.user_role = meRes.data.role || state.sync.config.user_role;
+            state.sync.config.user_status = meRes.data.status || state.sync.config.user_status;
+            if (meRes.data.role_name !== undefined) state.sync.config.role_name = meRes.data.role_name;
+            if (Array.isArray(meRes.data.permissions)) state.sync.config.permissions = meRes.data.permissions;
+            updateChrome();
+          }
+        } catch {}
+      }
+    }).catch(() => {});
             toast("Exited simulation — real data, mail & sync restored ✓");
           } catch (err) {
             toast(err.message, true);
@@ -20996,7 +21016,24 @@
     await tryAutoUnlockVault();
     await tryAutoUnlockMail();
     updatePersonalHubSidebar();
-    api("/api/sync/config").then((cfg) => { state.sync.config = cfg; updateSidebarSyncBtn(); }).catch(() => {});
+    api("/api/sync/config").then(async (cfg) => {
+      state.sync.config = cfg;
+      updateSidebarSyncBtn();
+      updateChrome();
+      if (cfg && cfg.has_token && cfg.server_url && !cfg.simulated) {
+        try {
+          const meRes = await syncRelay("GET", "/sync/v1/me");
+          if (meRes && meRes.ok && meRes.data) {
+            state.sync.me = meRes.data;
+            state.sync.config.user_role = meRes.data.role || state.sync.config.user_role;
+            state.sync.config.user_status = meRes.data.status || state.sync.config.user_status;
+            if (meRes.data.role_name !== undefined) state.sync.config.role_name = meRes.data.role_name;
+            if (Array.isArray(meRes.data.permissions)) state.sync.config.permissions = meRes.data.permissions;
+            updateChrome();
+          }
+        } catch {}
+      }
+    }).catch(() => {});
     scheduleEmailPoll();
     // Watch for background Teller sync completions that need E2EE push to sync server
     setInterval(async () => {
