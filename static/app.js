@@ -10805,6 +10805,7 @@
       ["btn-auto-upd-main", "auto_update_main_enabled", "Auto-Update (main)"],
       ["btn-dev-auto-upd-beta", "dev_auto_update_beta_enabled", "Dev Auto-Update (Beta)"],
       ["btn-dev-auto-upd-alpha", "dev_auto_update_alpha_enabled", "Dev Auto-Update (ALPHA)"],
+      ["btn-dev-auto-restart", "dev_auto_restart_after_update", "Experimental Auto-Restart After Update"],
     ]) {
       const bEl = document.getElementById(btnId);
       if (bEl) {
@@ -10822,6 +10823,14 @@
           } catch (err) { toast(err.message, true); }
         };
       }
+    }
+    const resetRpBtn = document.getElementById("btn-reset-restart-prompt");
+    if (resetRpBtn) {
+      resetRpBtn.onclick = async () => {
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ update_restart_prompt_dismissed: "false" }) });
+        rerenderSettingsCached();
+        toast("Update restart popup re-enabled!");
+      };
     }
     const devLvBtn = document.getElementById("btn-dev-legacy-vault");
     if (devLvBtn) {
@@ -17815,6 +17824,87 @@
     sidebarSyncBtn.onclick = () => runSmartSync();
   }
 
+  let _updRestartSnoozeTimer = null;
+  let _updAutoRestartTimer = null;
+  function showUpdateRestartCornerPrompt(meta = {}) {
+    const s = (state.meta && state.meta.settings) || {};
+    const autoRestart = s.dev_auto_restart_after_update === "true";
+    const dismissed = s.update_restart_prompt_dismissed === "true";
+    if (!autoRestart && dismissed) return;
+    let box = document.getElementById("ll-upd-restart-toast");
+    if (box) box.remove();
+    if (_updAutoRestartTimer) { clearInterval(_updAutoRestartTimer); _updAutoRestartTimer = null; }
+    box = document.createElement("div");
+    box.id = "ll-upd-restart-toast";
+    box.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:9999;max-width:340px;width:calc(100vw - 36px);background:var(--surface,#161b22);border:1px solid var(--border,rgba(255,255,255,0.18));border-left:4px solid var(--green,#00c805);border-radius:12px;padding:14px;box-shadow:0 12px 32px rgba(0,0,0,0.45);display:flex;flex-direction:column;gap:10px;color:var(--text,#f8fafc);font-size:13px";
+    const verLabel = meta.tip_short ? `${meta.branch || "main"} @ ${meta.tip_short}` : (meta.branch || "latest");
+    if (autoRestart) {
+      let secs = 5;
+      box.innerHTML = `
+        <div><strong>🔄 Update Downloaded (${V.esc(verLabel)})</strong><div class="muted" style="font-size:12px;margin-top:2px" id="ll-ar-msg">Auto-restart is enabled — restarting in <strong>${secs}s</strong>…</div></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end">
+          <button type="button" class="btn btn-ghost btn-sm" id="ll-ar-cancel">Cancel</button>
+          <button type="button" class="btn btn-primary btn-sm" id="ll-ar-now">Restart Now</button>
+        </div>`;
+      document.body.appendChild(box);
+      _updAutoRestartTimer = setInterval(() => {
+        secs--;
+        const m = document.getElementById("ll-ar-msg");
+        if (m) m.innerHTML = `Auto-restart is enabled — restarting in <strong>${Math.max(0, secs)}s</strong>…`;
+        if (secs <= 0) {
+          clearInterval(_updAutoRestartTimer);
+          _updAutoRestartTimer = null;
+          box.remove();
+          triggerServerRestart();
+        }
+      }, 1000);
+      document.getElementById("ll-ar-cancel").onclick = () => {
+        clearInterval(_updAutoRestartTimer);
+        _updAutoRestartTimer = null;
+        box.remove();
+        toast("Auto-restart cancelled for this update.");
+      };
+      document.getElementById("ll-ar-now").onclick = () => {
+        clearInterval(_updAutoRestartTimer);
+        _updAutoRestartTimer = null;
+        box.remove();
+        triggerServerRestart();
+      };
+      return;
+    }
+    box.innerHTML = `
+      <div>
+        <strong>🔄 Update Ready to Apply</strong>
+        <div class="muted" style="font-size:12px;margin-top:2px">Downloaded <strong>${V.esc(verLabel)}</strong>. Restart LifeLedger to load the update?</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <button type="button" class="btn btn-primary btn-sm" id="ll-rp-now">↻ Restart Now</button>
+        <input type="number" min="1" max="1440" value="15" id="ll-rp-mins" aria-label="Minutes to wait" style="width:62px;padding:4px 6px;font-size:12px" />
+        <button type="button" class="btn btn-ghost btn-sm" id="ll-rp-wait">Wait (min)</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border-subtle,rgba(255,255,255,0.08));padding-top:6px">
+        <button type="button" class="link-btn" id="ll-rp-never" style="font-size:11.5px;color:var(--text-muted)">Don't ask again</button>
+        <button type="button" class="link-btn" id="ll-rp-close" style="font-size:11.5px">Dismiss</button>
+      </div>`;
+    document.body.appendChild(box);
+    document.getElementById("ll-rp-now").onclick = () => { box.remove(); triggerServerRestart(); };
+    document.getElementById("ll-rp-wait").onclick = () => {
+      const mins = Math.max(1, Math.min(1440, Number(document.getElementById("ll-rp-mins")?.value || 15)));
+      box.remove();
+      toast(`Will remind you to restart in ${mins} minute(s).`);
+      if (_updRestartSnoozeTimer) clearTimeout(_updRestartSnoozeTimer);
+      _updRestartSnoozeTimer = setTimeout(() => showUpdateRestartCornerPrompt(meta), mins * 60 * 1000);
+    };
+    document.getElementById("ll-rp-never").onclick = async () => {
+      box.remove();
+      try {
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ update_restart_prompt_dismissed: "true" }) });
+        toast("Update restart popup disabled (re-enable in Settings → Developer Mode).");
+      } catch {}
+    };
+    document.getElementById("ll-rp-close").onclick = () => box.remove();
+  }
+
   let _lastNotifiedUpdSha = "";
   async function checkStartupUpdatesPopup(opts = {}) {
     try {
@@ -17842,7 +17932,8 @@
             window.__llAutoApplying = false;
             return;
           }
-          toast(`Updated to ${info.tip_short} on ${info.branch}! Restart LifeLedger or refresh to load new backend.`);
+          toast(`Updated to ${info.tip_short} on ${info.branch}!`);
+          showUpdateRestartCornerPrompt(info);
           return;
         } catch (err) {
           toast(`Auto-update failed: ${(err && err.message) || "error"}`, true);
