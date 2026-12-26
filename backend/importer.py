@@ -1012,6 +1012,11 @@ def commit_import(
                 clean_existing_plaid_transactions(conn, dry_run=False)
         except Exception:
             pass
+        try:
+            from .subscriptions import reconcile_early_payments
+            reconcile_early_payments(conn)
+        except Exception:
+            pass
     return {
         "import_log_id": import_log_id,
         "imported": imported,

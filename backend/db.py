@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.2.57"
+APP_VERSION = "8.2.58"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -1342,6 +1342,10 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 frequency TEXT NOT NULL DEFAULT 'monthly',
                 custom_days INTEGER NOT NULL DEFAULT 30,
                 next_due_date TEXT NOT NULL,
+                due_day INTEGER,
+                due_date_confirmed INTEGER NOT NULL DEFAULT 0,
+                early_paid_date TEXT,
+                early_paid_for_due TEXT,
                 last_charged_date TEXT,
                 trial_end_date TEXT,
                 intro_amount REAL,
@@ -2210,6 +2214,14 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             conn.execute("ALTER TABLE subscriptions ADD COLUMN pay_url TEXT DEFAULT ''")
         if "pay_label" not in sub_cols:
             conn.execute("ALTER TABLE subscriptions ADD COLUMN pay_label TEXT DEFAULT ''")
+        if "due_day" not in sub_cols:
+            conn.execute("ALTER TABLE subscriptions ADD COLUMN due_day INTEGER")
+        if "due_date_confirmed" not in sub_cols:
+            conn.execute("ALTER TABLE subscriptions ADD COLUMN due_date_confirmed INTEGER NOT NULL DEFAULT 0")
+        if "early_paid_date" not in sub_cols:
+            conn.execute("ALTER TABLE subscriptions ADD COLUMN early_paid_date TEXT")
+        if "early_paid_for_due" not in sub_cols:
+            conn.execute("ALTER TABLE subscriptions ADD COLUMN early_paid_for_due TEXT")
         conn.execute(
             """CREATE TABLE IF NOT EXISTS dev_plans (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,

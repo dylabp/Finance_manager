@@ -6199,6 +6199,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(res)
                     return
 
+                if path == "/api/subscriptions/reconcile-early":
+                    from .subscriptions import reconcile_early_payments
+                    self._send_json(reconcile_early_payments(conn))
+                    return
+
                 m_ch = re.fullmatch(r"/api/subscriptions/(\d+)/charge", path)
                 if m_ch:
                     sid = int(m_ch.group(1))
@@ -6222,12 +6227,24 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if not name:
                         self._send_error("Subscription / bill name is required")
                         return
+                    next_due_s = (body.get("next_due_date") or dt.date.today().isoformat())[:10]
+                    raw_dd = body.get("due_day")
+                    due_day_val = _to_int(raw_dd) if raw_dd not in (None, "") else None
+                    if due_day_val is not None and not (1 <= due_day_val <= 31):
+                        due_day_val = None
+                    freq_val = body.get("frequency") or "monthly"
+                    if due_day_val is None and freq_val in ("monthly", "quarterly", "semiannual", "annual") and body.get("due_date_confirmed") in (True, 1, "1", "true", "on"):
+                        try:
+                            due_day_val = dt.date.fromisoformat(next_due_s).day
+                        except Exception:
+                            pass
+                    due_conf = 1 if (body.get("due_date_confirmed", True) in (True, 1, "1", "true", "on") or due_day_val is not None) else 0
                     cur = conn.execute(
                         """INSERT INTO subscriptions (
                             name, vendor, category, sub_type, amount, is_variable, split_count, charge_mode,
-                            frequency, custom_days, next_due_date, trial_end_date, intro_amount, reminder_days,
+                            frequency, custom_days, next_due_date, due_day, due_date_confirmed, trial_end_date, intro_amount, reminder_days,
                             account_id, tx_type, auto_deduct, status, cancel_url, color_hex, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             name,
                             (body.get("vendor") or "").strip(),
@@ -6237,9 +6254,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                             1 if body.get("is_variable") in (True, 1, "1", "true", "on") else 0,
                             max(1, _to_int(body.get("split_count"), 1) or 1),
                             body.get("charge_mode") or "full",
-                            body.get("frequency") or "monthly",
+                            freq_val,
                             max(1, _to_int(body.get("custom_days"), 30) or 30),
-                            (body.get("next_due_date") or dt.date.today().isoformat())[:10],
+                            next_due_s,
+                            due_day_val,
+                            due_conf,
                             (body.get("trial_end_date") or "").strip() or None,
                             _to_float(body.get("intro_amount")) if body.get("intro_amount") not in (None, "") else None,
                             max(0, _to_int(body.get("reminder_days"), 3) or 3),
@@ -8363,10 +8382,23 @@ class PulseHandler(BaseHTTPRequestHandler):
                 m = re.fullmatch(r"/api/subscriptions/(\d+)", path)
                 if m:
                     sid = int(m.group(1))
+                    old_sub = conn.execute("SELECT due_day, due_date_confirmed, next_due_date FROM subscriptions WHERE id = ?", (sid,)).fetchone()
+                    next_due_s = (body.get("next_due_date") or (old_sub["next_due_date"] if old_sub else None) or dt.date.today().isoformat())[:10]
+                    raw_dd = body.get("due_day") if "due_day" in body else (old_sub["due_day"] if old_sub else None)
+                    due_day_val = _to_int(raw_dd) if raw_dd not in (None, "") else None
+                    if due_day_val is not None and not (1 <= due_day_val <= 31):
+                        due_day_val = None
+                    freq_val = body.get("frequency") or "monthly"
+                    if due_day_val is None and freq_val in ("monthly", "quarterly", "semiannual", "annual") and body.get("due_date_confirmed") in (True, 1, "1", "true", "on"):
+                        try:
+                            due_day_val = dt.date.fromisoformat(next_due_s).day
+                        except Exception:
+                            pass
+                    due_conf = 1 if ("due_day" in body or "next_due_date" in body or body.get("due_date_confirmed") in (True, 1, "1", "true", "on") or due_day_val is not None) else (int(old_sub["due_date_confirmed"]) if old_sub else 0)
                     conn.execute(
                         """UPDATE subscriptions SET
                             name=?, vendor=?, category=?, sub_type=?, amount=?, is_variable=?, split_count=?,
-                            charge_mode=?, frequency=?, custom_days=?, next_due_date=?, trial_end_date=?,
+                            charge_mode=?, frequency=?, custom_days=?, next_due_date=?, due_day=?, due_date_confirmed=?, trial_end_date=?,
                             intro_amount=?, reminder_days=?, account_id=?, tx_type=?, auto_deduct=?,
                             status=?, cancel_url=?, color_hex=?, notes=?
                         WHERE id=?""",
@@ -8379,9 +8411,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                             1 if body.get("is_variable") in (True, 1, "1", "true", "on") else 0,
                             max(1, _to_int(body.get("split_count"), 1) or 1),
                             body.get("charge_mode") or "full",
-                            body.get("frequency") or "monthly",
+                            freq_val,
                             max(1, _to_int(body.get("custom_days"), 30) or 30),
-                            (body.get("next_due_date") or dt.date.today().isoformat())[:10],
+                            next_due_s,
+                            due_day_val,
+                            due_conf,
                             (body.get("trial_end_date") or "").strip() or None,
                             _to_float(body.get("intro_amount")) if body.get("intro_amount") not in (None, "") else None,
                             max(0, _to_int(body.get("reminder_days"), 3) or 3),

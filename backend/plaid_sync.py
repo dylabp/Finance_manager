@@ -854,6 +854,14 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
             imported or updated or removed_cnt or balances_updated
             or inv_res.get("holdings_synced") or inv_res.get("inv_transactions_imported") or inv_res.get("ira_contributions_added")
         )
+        early_matched = 0
+        if imported or updated:
+            try:
+                from .subscriptions import reconcile_early_payments
+                early_matched = int((reconcile_early_payments(c) or {}).get("matched_count") or 0)
+            except Exception:
+                pass
+        summary["early_payments_matched"] = early_matched
         _record_sync_meta("error" if errors and not changed else "ok", errors[0]["error"] if errors else "", summary, dirty_push=changed)
         return {"ok": True, **summary, "sync_needed": changed, "errors": errors}
     finally:

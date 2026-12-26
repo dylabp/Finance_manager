@@ -991,8 +991,8 @@ window.PulseViews = (function () {
           <div class="acc-card-ident">
             <button type="button" class="avatar icon-pick-btn" data-pick-icon="accounts:${a.id}" data-cur-icon="${esc(a.icon || "")}" title="Click to change account icon" style="cursor:pointer;border:none;font-size:18px;padding:0;display:flex;align-items:center;justify-content:center;flex-shrink:0">${formatIcon(a.icon, ACC_ICON[a.type] || "▤")}</button>
             <div>
-              <div class="acc-card-title">${esc(a.name)} ${a.mask ? `<span class="muted" style="font-weight:400">••${esc(a.mask)}</span>` : ""} ${a.teller_synced ? `<span class="badge ${a.teller_synced.status === "needs_relink" ? "badge-amber" : a.teller_synced.sync_enabled ? "badge-green" : "badge-neutral"}" style="font-size:9.5px;vertical-align:middle" title="${esc(`${a.teller_synced.bank_name}${a.teller_synced.last_synced_at ? " • Last synced " + a.teller_synced.last_synced_at.replace("T", " ").slice(0, 16) : ""}`)}">${a.teller_synced.status === "needs_relink" ? "⚠ Relink" : a.teller_synced.sync_enabled ? "🏦 Bank Sync" : "Sync Paused"}</span>` : ""} ${a.balance_locked ? `<span class="badge badge-amber" style="font-size:9.5px;vertical-align:middle" title="Balance manually edited — protected from automatic bank sync overwrites">🔒 Balance Locked</span>` : ""}</div>
-              <div class="list-sub">${esc(a.institution || a.type_label)} • ${esc(a.type_label)}</div>
+              <div class="acc-card-title">${esc(a.name)} ${a.mask ? `<span class="muted" style="font-weight:400">••${esc(a.mask)}</span>` : ""} ${a.teller_synced ? `<span class="badge ${a.teller_synced.status === "needs_relink" ? "badge-amber" : a.teller_synced.sync_enabled ? "badge-green" : "badge-neutral"}" style="font-size:9.5px;vertical-align:middle" title="${esc(`${a.teller_synced.bank_name}${a.teller_synced.last_synced_at ? " • Last synced " + a.teller_synced.last_synced_at.replace("T", " ").slice(0, 16) : ""}`)}">${a.teller_synced.status === "needs_relink" ? "⚠ Relink" : a.teller_synced.sync_enabled ? "🏦 Bank Sync" : "Sync Paused"}</span>` : ""} ${a.balance_locked ? `<span class="badge badge-amber" style="font-size:9.5px;vertical-align:middle" title="Balance manually edited — protected from automatic bank sync overwrites">🔒 Balance Locked</span>` : ""} ${a.is_liability && a.balance > 0 && !a.due_day && ["car_loan", "student_loan", "loan", "credit_card"].includes(a.type) ? `<button type="button" class="badge badge-amber" style="font-size:9.5px;border:none;cursor:pointer;vertical-align:middle" data-edit-acc="${a.id}" title="Set the monthly due day so early payments never shift your due date">+ Set due day</button>` : ""}</div>
+              <div class="list-sub">${esc(a.institution || a.type_label)} • ${esc(a.type_label)}${a.due_day ? ` • Due day ${a.due_day}` : ""}</div>
             </div>
           </div>
           <div class="num acc-card-bal ${a.is_liability && a.balance > 0 ? "neg" : ""}">${a.is_liability ? (a.balance > 0 ? "-" : "") : ""}${money(a.balance)}</div>
@@ -2316,7 +2316,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.57")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.58")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -9419,7 +9419,7 @@ window.PulseViews = (function () {
                         .map(
                           (sb) => `<div class="list-row">
                             <div style="min-width:0;flex:1">
-                              <div class="list-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(sb.name)}"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${esc(sb.color_hex || "#ec4899")};margin-right:6px"></span>${esc(sb.name)}</div>
+                              <div class="list-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(sb.name)}"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${esc(sb.color_hex || "#ec4899")};margin-right:6px"></span>${esc(sb.name)}${sb.is_paid_early ? ` <span class="badge badge-green" style="font-size:9px;padding:1px 5px">Paid early</span>` : ""}${sb.needs_due_date ? ` <span class="badge badge-amber" style="font-size:9px;padding:1px 5px">Set due date</span>` : ""}</div>
                               <div class="list-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sb.account_name)} • ${sb.auto_deduct ? "Auto-pay" : "Manual"}</div>
                             </div>
                             <div style="text-align:right;flex-shrink:0">
@@ -11840,15 +11840,27 @@ window.PulseViews = (function () {
       </div>
 
       ${
+        s.missing_due_count > 0
+          ? `<div class="card mb-16" style="padding:12px 16px;border-left:4px solid var(--amber);background:rgba(245,185,66,0.08);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+              <div style="min-width:0;flex:1 1 260px">
+                <strong style="font-size:13.5px">📅 ${s.missing_due_count} bill${s.missing_due_count === 1 ? "" : "s"} need a confirmed due date</strong>
+                <div class="muted" style="font-size:12px;margin-top:2px">Click <strong>Set due date</strong> on any highlighted row below. Once anchored, paying early marks it <strong>Paid early</strong> without changing your recurring due date.</div>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" data-sub-reconcile-early="1">↻ Check Early Payments</button>
+            </div>`
+          : ""
+      }
+      ${
         tab === "list"
           ? `
         <div class="card">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
               <div class="card-title">Subscriptions, Auto-Renewals &amp; Bills</div>
-              <div class="card-subtitle">Auto-pay items automatically create transactions &amp; update the linked account balance when due</div>
+              <div class="card-subtitle">Auto-pay items automatically create transactions &amp; update the linked account balance when due • Early payments stay anchored to your due day</div>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn btn-ghost btn-sm" data-sub-reconcile-early="1" title="Scan transactions for bills paid before their due date">↻ Check Early Payments</button>
               ${[
                 ["all", "All"],
                 ["active", "Active"],
@@ -11885,6 +11897,8 @@ window.PulseViews = (function () {
                           const dueBadge =
                             sb.status === "paused" || sb.status === "cancelled"
                               ? `<span class="muted">—</span>`
+                              : sb.needs_due_date
+                              ? `<button type="button" class="badge badge-amber" style="border:none;cursor:pointer" data-edit-sub="${sb.id}" title="Confirm the recurring due date so early payments don't shift it">📅 Set due date</button>`
                               : sb.days_until < 0
                               ? `<span class="badge badge-red">${Math.abs(sb.days_until)}d overdue</span>`
                               : sb.days_until === 0
@@ -11892,6 +11906,9 @@ window.PulseViews = (function () {
                               : sb.days_until <= 7
                               ? `<span class="badge badge-amber">in ${sb.days_until}d</span>`
                               : `<span class="muted num">${esc(sb.next_due_date)}</span>`;
+                          const earlyChip = sb.is_paid_early
+                            ? `<div style="margin-top:3px"><span class="badge badge-green" style="font-size:9.5px" title="Paid ${esc(sb.early_paid_date)} for ${esc(sb.early_paid_for_due)} — due date kept anchored">✓ Paid early (${sb.days_early}d)</span></div>`
+                            : "";
                           const stBadge =
                             sb.status === "trial"
                               ? `<span class="badge badge-amber">Trial${sb.trial_end_date ? ` → ${esc(sb.trial_end_date.slice(5))}` : ""}</span>`
@@ -11913,7 +11930,7 @@ window.PulseViews = (function () {
                             <td><span class="badge" style="background:${tc}22;color:${tc}">${esc((sb.sub_type || "sub").replace(/_/g, " "))}</span></td>
                             <td style="font-size:12.5px">${esc(sb.account_name)}</td>
                             <td class="muted" style="font-size:12.5px">${esc(sb.frequency_label)}</td>
-                            <td>${dueBadge}</td>
+                            <td>${dueBadge}${earlyChip}${sb.due_day ? `<div class="muted" style="font-size:10px">Day ${sb.due_day} anchored</div>` : ""}</td>
                             <td class="right num"><strong>${money(sb.effective_charge)}</strong>${sb.is_variable_avg ? `<div class="muted" style="font-size:10.5px"><span class="badge badge-amber" style="font-size:9px;padding:1px 5px">Avg</span> of ${sb.avg_sample_count} bill${sb.avg_sample_count === 1 ? "" : "s"}</div>` : sb.is_variable ? `<div class="muted" style="font-size:10.5px"><span class="badge badge-neutral" style="font-size:9px;padding:1px 5px">Var Est.</span></div>` : ""}${sb.charge_mode === "share" && sb.split_count > 1 ? `<div class="muted" style="font-size:10.5px">of ${money(sb.amount)}</div>` : ""}</td>
                             <td class="right num muted">${money(sb.monthly_cost)}</td>
                             <td>${stBadge}</td>

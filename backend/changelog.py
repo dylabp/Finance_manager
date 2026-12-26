@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.58",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.58 — Early Bill Payment Recognition & Anchored Due Dates",
+        "highlights": [
+            "**Anchored Due Dates That Never Drift (`backend/db.py`, `backend/subscriptions.py`):** Added `due_day`, `due_date_confirmed`, `early_paid_date`, and `early_paid_for_due` on `subscriptions`. Advancing monthly/quarterly/semiannual/annual bills now anchors to `due_day` (e.g. Feb 28 → Mar 31, and paying on the 17th for a 25th due date always advances to the 25th of next month).",
+            "**Automatic Early-Payment Detection (`backend/subscriptions.py`, `backend/importer.py`, `backend/plaid_sync.py`):** Added `reconcile_early_payments()` + `POST /api/subscriptions/reconcile-early`. Automatically matches bank/Plaid/imported payments made before a bill's due date (matching merchant/vendor + amount or linked account), links them as `Paid early (Xd)` without double-charging or creating duplicate transactions, and runs on auto-pay checks, imports, and Plaid sync.",
+            "**Prompt to Set Missing Due Dates (`static/smart_detectors.js`, `static/views.js`, `static/app.js`, `mobile/app.js`):** Accepting a recognized recurring bill in Smart Detectors now prompts for its anchored **Due Date & Due Day (1–31)**. Unconfirmed active bills and loans/credit cards without a `due_day` display clickable **Set due date** / **+ Set due day** prompts, and the Pay modal shows a live green **Paying early — due date stays anchored** banner.",
+        ],
+    },
+    {
         "version": "8.2.57",
         "date": "2026-12-26",
         "channel": "release",

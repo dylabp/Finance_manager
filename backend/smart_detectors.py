@@ -823,14 +823,22 @@ def accept_recurring_bill(conn: sqlite3.Connection, payload: dict[str, Any]) -> 
     amt = max(0.0, float(payload.get("amount") or 0))
     is_var = 1 if payload.get("is_variable") else 0
     next_due = str(payload.get("next_due_date") or dt.date.today().isoformat())[:10]
+    raw_dd = payload.get("due_day")
+    due_day = int(raw_dd) if str(raw_dd or "").isdigit() and 1 <= int(raw_dd) <= 31 else None
+    due_confirmed = 1 if payload.get("due_date_confirmed") in (True, 1, "1", "true", "on") or due_day else 0
+    if due_day is None and due_confirmed:
+        try:
+            due_day = dt.date.fromisoformat(next_due).day
+        except Exception:
+            due_day = None
     cat = str(payload.get("category") or "Phone & Subscriptions").strip()[:80]
     acc_id = int(payload["account_id"]) if str(payload.get("account_id") or "").isdigit() else None
     sub_type = "bill" if is_var else "subscription"
     cur = conn.execute(
         """INSERT INTO subscriptions
-           (name, vendor, category, sub_type, amount, is_variable, frequency, next_due_date, account_id, tx_type, auto_deduct, status, notes)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'expense', 0, 'active', ?)""",
-        (name, name, cat, sub_type, amt, is_var, freq, next_due, acc_id, "Added via Smart Detector"),
+           (name, vendor, category, sub_type, amount, is_variable, frequency, next_due_date, due_day, due_date_confirmed, account_id, tx_type, auto_deduct, status, notes)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'expense', 0, 'active', ?)""",
+        (name, name, cat, sub_type, amt, is_var, freq, next_due, due_day, due_confirmed, acc_id, "Added via Smart Detector"),
     )
     sub_id = int(cur.lastrowid)
     fp = str(payload.get("fingerprint") or "").strip()

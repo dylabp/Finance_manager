@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.57"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.58"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -5938,7 +5938,8 @@
             .join("")}
         </select>
       </div>
-      <div class="form-field"><label>Next Due Date</label><input type="date" name="next_due_date" value="${V.esc(s.next_due_date || todayISO())}" required /></div>
+      <div class="form-field"><label>Next Due Date</label><input type="date" name="next_due_date" id="sub-due-date-inp" value="${V.esc(s.next_due_date || todayISO())}" required /></div>
+      <div class="form-field"><label>Anchored Due Day (1–31)</label><input type="number" min="1" max="31" name="due_day" id="sub-due-day-inp" value="${V.esc(s.due_day ?? (s.next_due_date ? Number(String(s.next_due_date).slice(8, 10)) || "" : ""))}" placeholder="e.g. 25" /><div class="muted" style="font-size:10.5px;margin-top:3px">Paying early marks Paid early &amp; keeps this due date anchored.</div></div>
       <div class="form-field"><label>Pull From Account</label>
         <select name="account_id">
           <option value="">— Select account —</option>
@@ -6007,9 +6008,16 @@
         amtInp.required = !on;
       };
     }
+    const dueDInp = document.getElementById("sub-due-date-inp");
+    const dueDayInp = document.getElementById("sub-due-day-inp");
+    if (dueDInp && dueDayInp && !existing) {
+      dueDInp.onchange = () => {
+        if (dueDInp.value && dueDInp.value.length >= 10) dueDayInp.value = String(Number(dueDInp.value.slice(8, 10)) || "");
+      };
+    }
     document.getElementById("sub-form").onsubmit = async (e) => {
       e.preventDefault();
-      const payload = formToObj(e.target);
+      const payload = { ...formToObj(e.target), due_date_confirmed: true };
       try {
         if (existing) {
           await api(`/api/subscriptions/${existing.id}`, { method: "PUT", body: JSON.stringify(payload) });
@@ -6028,15 +6036,18 @@
 
   function openChargeSubModal(sub) {
     if (!sub) return;
+    const dueS = String(sub.next_due_date || todayISO()).slice(0, 10);
+    const anchorDay = sub.due_day || Number(dueS.slice(8, 10)) || "";
     const html = `<form id="charge-sub-form" class="form-grid">
       ${sub.is_variable ? `<div class="form-field full" style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.35);border-radius:8px;padding:8px 10px;font-size:12px">⚡ <strong>Variable Bill:</strong> Enter what this bill actually was.${sub.is_variable_avg ? ` Previous average: <strong>${V.money(sub.avg_amount)}</strong> (${sub.avg_sample_count} bill${sub.avg_sample_count === 1 ? "" : "s"}).` : " Future averages will update automatically after you log this bill."}</div>` : ""}
+      <div class="form-field full hidden" id="charge-early-banner" style="background:rgba(0,200,5,0.1);border:1px solid rgba(0,200,5,0.35);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--green)"></div>
       <div class="form-field"><label>${sub.is_variable ? "Actual Bill Amount ($)" : "Amount ($)"}</label><input type="number" step="0.01" min="0" name="amount" value="${sub.effective_charge}" required /></div>
-      <div class="form-field"><label>Charge Date</label><input type="date" name="charge_date" value="${todayISO()}" required /></div>
+      <div class="form-field"><label>Charge Date</label><input type="date" name="charge_date" id="charge-sub-date-inp" value="${todayISO()}" required /></div>
       <div class="form-field full adv-only"><label>Notes (optional)</label><input name="notes" placeholder="e.g. Variable utility reading, manual payment" /></div>
       <div class="form-field full adv-only">
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
           <input type="checkbox" name="advance_due" checked style="width:16px;height:16px;accent-color:var(--green)" />
-          <span>Advance next due date (${V.esc(sub.frequency_label)})</span>
+          <span>Advance next due date from scheduled due date${anchorDay ? ` (keeps day ${anchorDay})` : ""} (${V.esc(sub.frequency_label)})</span>
         </label>
       </div>
       <div class="modal-actions full">
@@ -6045,12 +6056,29 @@
       </div>
     </form>`;
     openModal(`Pay / Charge: ${sub.name}`, html);
+    const cdInp = document.getElementById("charge-sub-date-inp");
+    const earlyBan = document.getElementById("charge-early-banner");
+    const updateEarlyBanner = () => {
+      if (!cdInp || !earlyBan) return;
+      const cd = cdInp.value;
+      if (cd && dueS && cd < dueS) {
+        const diffDays = Math.round((new Date(dueS + "T12:00:00") - new Date(cd + "T12:00:00")) / 86400000);
+        earlyBan.innerHTML = `✓ <strong>Paying early (${diffDays}d before due ${V.esc(dueS)})</strong> — this payment will be marked <strong>Paid early</strong> and your due date stays anchored${anchorDay ? ` on day <strong>${anchorDay}</strong>` : ""}.`;
+        earlyBan.classList.remove("hidden");
+      } else {
+        earlyBan.classList.add("hidden");
+      }
+    };
+    if (cdInp) cdInp.onchange = updateEarlyBanner;
+    updateEarlyBanner();
     document.getElementById("charge-sub-form").onsubmit = async (e) => {
       e.preventDefault();
       try {
         const res = await api(`/api/subscriptions/${sub.id}/charge`, { method: "POST", body: JSON.stringify(formToObj(e.target)) });
         closeModal();
-        toast(`Posted ${V.money(res.amount)} for ${res.name}`);
+        toast(res.paid_early
+          ? `✓ Paid early (${res.days_early}d before due) — due date kept anchored (next: ${res.next_due_date})`
+          : `Posted ${V.money(res.amount)} for ${res.name}`);
         renderCurrentView();
       } catch (err) {
         toast(err.message, true);
@@ -18130,6 +18158,19 @@ Script.complete();`;
     if (subTabBtn) { state.subTab = subTabBtn.dataset.subTab; renderCurrentView(); return; }
     const subFiltBtn = e.target.closest("[data-sub-filter]");
     if (subFiltBtn) { state.subFilter = subFiltBtn.dataset.subFilter; renderCurrentView(); return; }
+    const reconcileEarlyBtn = e.target.closest("[data-sub-reconcile-early]");
+    if (reconcileEarlyBtn) {
+      reconcileEarlyBtn.disabled = true;
+      try {
+        const res = await api("/api/subscriptions/reconcile-early", { method: "POST" });
+        toast(res.matched_count > 0 ? `✓ Matched ${res.matched_count} early payment(s) — due dates kept anchored!` : "All bills checked — no new early payments found.");
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message || "Could not check early payments", true);
+        reconcileEarlyBtn.disabled = false;
+      }
+      return;
+    }
     const editSubBtn = e.target.closest("[data-edit-sub]");
     if (editSubBtn) {
       const sid = Number(editSubBtn.dataset.editSub);
@@ -21604,7 +21645,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.57";
+      s.src = "/ai_assistant.js?v=8.2.58";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

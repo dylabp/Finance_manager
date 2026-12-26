@@ -5,6 +5,7 @@ from __future__ import annotations
 import calendar
 import datetime as dt
 import hashlib
+import re
 import sqlite3
 from typing import Any
 
@@ -20,31 +21,222 @@ def _parse_date(s: str | None) -> dt.date:
         return dt.date.today()
 
 
-def _add_months(d: dt.date, months: int) -> dt.date:
+def _add_months(d: dt.date, months: int, anchor_day: int | None = None) -> dt.date:
     total = (d.month - 1) + months
     yr = d.year + total // 12
     mo = total % 12 + 1
-    day = min(d.day, calendar.monthrange(yr, mo)[1])
+    target_day = int(anchor_day) if anchor_day and 1 <= int(anchor_day) <= 31 else d.day
+    day = min(target_day, calendar.monthrange(yr, mo)[1])
     return dt.date(yr, mo, day)
 
 
-def advance_due_date(d: dt.date, frequency: str, custom_days: int = 30) -> dt.date:
+def advance_due_date(
+    d: dt.date,
+    frequency: str,
+    custom_days: int = 30,
+    anchor_day: int | None = None,
+) -> dt.date:
     f = (frequency or "monthly").lower()
     if f == "weekly":
         return d + dt.timedelta(days=7)
     if f == "biweekly":
         return d + dt.timedelta(days=14)
     if f == "monthly":
-        return _add_months(d, 1)
+        return _add_months(d, 1, anchor_day)
     if f == "quarterly":
-        return _add_months(d, 3)
+        return _add_months(d, 3, anchor_day)
     if f == "semiannual":
-        return _add_months(d, 6)
+        return _add_months(d, 6, anchor_day)
     if f == "annual":
-        return _add_months(d, 12)
+        return _add_months(d, 12, anchor_day)
     if f == "custom_days":
         return d + dt.timedelta(days=max(1, int(custom_days or 30)))
-    return _add_months(d, 1)
+    return _add_months(d, 1, anchor_day)
+
+
+def _bill_match_tokens(sub: dict[str, Any]) -> list[str]:
+    """Return distinctive lowercase substrings for matching early bank payments to a bill/loan."""
+    raws = [str(sub.get("vendor") or ""), str(sub.get("name") or "")]
+    stop = {"bank", "loan", "auto", "payment", "pay", "bill", "monthly", "subscription", "insurance", "card", "credit", "service", "withdrawal", "ach", "online", "transfer", "the", "and", "for"}
+    tokens: list[str] = []
+    for raw in raws:
+        clean = re.sub(r"[^a-z0-9\s]+", " ", raw.lower()).strip()
+        clean = re.sub(r"\s+", " ", clean)
+        if len(clean) >= 4 and clean not in tokens:
+            tokens.append(clean)
+        words = [w for w in clean.split() if len(w) >= 4 and w not in stop]
+        if len(words) >= 2:
+            phrase = " ".join(words[:2])
+            if phrase not in tokens:
+                tokens.append(phrase)
+        for w in words:
+            if len(w) >= 5 and w not in tokens:
+                tokens.append(w)
+    return tokens
+
+
+def _early_window_days(frequency: str, custom_days: int = 30) -> int:
+    f = (frequency or "monthly").lower()
+    if f == "weekly":
+        return 5
+    if f == "biweekly":
+        return 10
+    if f == "monthly":
+        return 25
+    if f == "quarterly":
+        return 35
+    if f in ("semiannual", "annual"):
+        return 45
+    if f == "custom_days":
+        return max(5, min(35, int(custom_days or 30) - 4))
+    return 25
+
+
+def _find_matching_early_payment(
+    conn: sqlite3.Connection,
+    sub: dict[str, Any],
+    due_date: dt.date,
+) -> dict[str, Any] | None:
+    """Find an unlinked transaction in the current billing cycle that paid this bill early or on time."""
+    sid = int(sub["id"])
+    tokens = _bill_match_tokens(sub)
+    if not tokens:
+        return None
+    freq = sub.get("frequency") or "monthly"
+    win = _early_window_days(freq, int(sub.get("custom_days") or 30))
+    win_start = (due_date - dt.timedelta(days=win)).isoformat()
+    win_end = due_date.isoformat()
+    exp_amt = _effective_charge_amount(sub, win_end)
+    is_var = bool(sub.get("is_variable"))
+    sub_acc_id = sub.get("account_id")
+
+    used_tx_ids = {
+        int(r[0])
+        for r in conn.execute(
+            "SELECT transaction_id FROM subscription_charges WHERE transaction_id IS NOT NULL"
+        ).fetchall()
+    }
+    tx_rows = conn.execute(
+        """SELECT id, date, amount, type, account_id, merchant, description
+           FROM transactions
+           WHERE date >= ? AND date <= ?
+             AND type IN ('expense', 'payment', 'withdrawal', 'transfer')
+             AND COALESCE(source, '') != 'subscription'
+           ORDER BY date DESC, id DESC""",
+        (win_start, win_end),
+    ).fetchall()
+
+    best: dict[str, Any] | None = None
+    best_score = 0
+    for r in tx_rows:
+        tid = int(r["id"])
+        if tid in used_tx_ids:
+            continue
+        t_amt = abs(float(r["amount"] or 0.0))
+        if t_amt <= 0:
+            continue
+        hay = re.sub(r"[^a-z0-9\s]+", " ", f"{r['merchant'] or ''} {r['description'] or ''}".lower())
+        hay = re.sub(r"\s+", " ", hay)
+        tok_hit = any(tok in hay for tok in tokens)
+        same_acc = bool(sub_acc_id and r["account_id"] is not None and int(r["account_id"]) == int(sub_acc_id))
+        amt_tol = max(2.0, exp_amt * 0.12) if exp_amt > 0 else 0.05
+        amt_close = exp_amt > 0 and abs(t_amt - exp_amt) <= amt_tol
+        amt_exact = exp_amt > 0 and abs(t_amt - exp_amt) <= 0.05
+
+        score = 0
+        if tok_hit and (is_var or amt_close):
+            score = 3 + (1 if amt_exact else 0) + (1 if same_acc else 0)
+        elif same_acc and amt_exact and exp_amt > 0:
+            score = 2
+        if score > best_score:
+            best_score = score
+            best = dict(r)
+    return best
+
+
+def reconcile_early_payments(
+    conn: sqlite3.Connection,
+    as_of_date: dt.date | None = None,
+) -> dict[str, Any]:
+    """Detect real bank/imported payments made BEFORE a bill's due date.
+    Marks the cycle as paid early and advances next_due_date from the ANCHORED due date (never shifting due_day)."""
+    today = as_of_date or dt.date.today()
+    horizon = (today + dt.timedelta(days=30)).isoformat()
+    rows = [
+        dict(r)
+        for r in conn.execute(
+            """SELECT * FROM subscriptions
+               WHERE status IN ('active', 'trial') AND next_due_date <= ?
+               ORDER BY next_due_date ASC, id ASC""",
+            (horizon,),
+        ).fetchall()
+    ]
+    matched: list[dict[str, Any]] = []
+    for sub in rows:
+        sid = int(sub["id"])
+        due = _parse_date(sub.get("next_due_date"))
+        due_s = due.isoformat()
+        # Skip if already reconciled for this exact anchored due date
+        if str(sub.get("early_paid_for_due") or "")[:10] == due_s:
+            continue
+        tx = _find_matching_early_payment(conn, sub, due)
+        if not tx:
+            continue
+        tx_date_s = str(tx["date"])[:10]
+        tx_d = _parse_date(tx_date_s)
+        days_early = (due - tx_d).days
+        if days_early < 0:
+            continue
+        amt = round(abs(float(tx["amount"] or 0.0)), 2)
+        src = "matched_early" if days_early > 0 else "matched"
+        note = (
+            f"Paid early ({days_early}d before due {due_s}) — due date kept anchored"
+            if days_early > 0
+            else f"Matched bank payment on due date ({due_s})"
+        )
+        exists = conn.execute(
+            "SELECT id FROM subscription_charges WHERE subscription_id = ? AND charge_date = ?",
+            (sid, tx_date_s),
+        ).fetchone()
+        if not exists:
+            conn.execute(
+                """INSERT INTO subscription_charges (
+                    subscription_id, transaction_id, account_id, charge_date, amount, status, source, notes
+                ) VALUES (?, ?, ?, ?, ?, 'posted', ?, ?)""",
+                (sid, int(tx["id"]), tx.get("account_id"), tx_date_s, amt, src, note),
+            )
+        anchor_day = int(sub["due_day"]) if sub.get("due_day") else due.day
+        next_due = advance_due_date(due, sub.get("frequency") or "monthly", int(sub.get("custom_days") or 30), anchor_day=anchor_day)
+        new_status = "active" if sub["status"] == "trial" and (not sub.get("trial_end_date") or tx_date_s >= str(sub["trial_end_date"])[:10]) else sub["status"]
+        conn.execute(
+            """UPDATE subscriptions
+               SET next_due_date = ?, due_day = COALESCE(due_day, ?),
+                   last_charged_date = ?, early_paid_date = ?, early_paid_for_due = ?, status = ?
+               WHERE id = ?""",
+            (
+                next_due.isoformat(),
+                anchor_day if (sub.get("frequency") or "monthly").lower() in ("monthly", "quarterly", "semiannual", "annual") else None,
+                tx_date_s,
+                tx_date_s if days_early > 0 else sub.get("early_paid_date"),
+                due_s if days_early > 0 else sub.get("early_paid_for_due"),
+                new_status,
+                sid,
+            ),
+        )
+        matched.append({
+            "subscription_id": sid,
+            "name": sub["name"],
+            "transaction_id": int(tx["id"]),
+            "paid_date": tx_date_s,
+            "covered_due_date": due_s,
+            "next_due_date": next_due.isoformat(),
+            "days_early": days_early,
+            "paid_early": days_early > 0,
+            "amount": amt,
+        })
+    if matched:
+        conn.commit()
+    return {"ok": True, "matched_count": len(matched), "items": matched}
 
 
 def monthly_equivalent(amount: float, frequency: str, custom_days: int = 30) -> float:
@@ -186,6 +378,8 @@ def process_due_subscriptions(
         return {"ok": True, "skipped": True, "reason": "Auto-pay processing is paused in Settings", "charged_count": 0, "total_amount": 0.0, "items": []}
 
     today = as_of_date or dt.date.today()
+    # Always recognize real payments made early before auto-posting so we never double-charge or shift due_day
+    early_res = reconcile_early_payments(conn, as_of_date=today)
     today_s = today.isoformat()
     rows = [
         dict(r)
@@ -217,7 +411,12 @@ def process_due_subscriptions(
                 charged_items.append({"subscription_id": sub["id"], "name": sub["name"], **res})
                 total_amt += res["amount"]
                 last_posted = due_s
-            due = advance_due_date(due, sub.get("frequency") or "monthly", int(sub.get("custom_days") or 30))
+            due = advance_due_date(
+                due,
+                sub.get("frequency") or "monthly",
+                int(sub.get("custom_days") or 30),
+                anchor_day=int(sub["due_day"]) if sub.get("due_day") else due.day,
+            )
             loops += 1
 
         conn.execute(
@@ -230,6 +429,8 @@ def process_due_subscriptions(
         "ok": True,
         "skipped": False,
         "charged_count": len(charged_items),
+        "early_matched_count": int(early_res.get("matched_count") or 0),
+        "early_items": early_res.get("items") or [],
         "total_amount": round(total_amt, 2),
         "items": charged_items,
     }
@@ -248,22 +449,64 @@ def charge_subscription_now(
         raise ValueError("Subscription not found.")
     sub = dict(row)
     c_date = (charge_date or dt.date.today().isoformat())[:10]
+    c_d = _parse_date(c_date)
+    due = _parse_date(sub.get("next_due_date"))
+    due_s = due.isoformat()
+    days_early = max(0, (due - c_d).days) if c_d < due else 0
+    paid_early = days_early > 0
+    anchor_day = int(sub["due_day"]) if sub.get("due_day") else due.day
     amt = round(float(custom_amount), 2) if custom_amount is not None else _effective_charge_amount(sub, c_date)
     if amt < 0:
         raise ValueError("Charge amount cannot be negative.")
-    res = _post_single_charge(conn, sub, c_date, amt, source="manual", note=note)
+    eff_note = note.strip()
+    if paid_early:
+        early_tag = f"Paid early ({days_early}d before due {due_s}) — due date kept anchored"
+        eff_note = f"{eff_note} • {early_tag}".strip(" •")
+    res = _post_single_charge(conn, sub, c_date, amt, source=("manual_early" if paid_early else "manual"), note=eff_note)
     if res is None:
         raise ValueError(f"Already logged a charge for '{sub['name']}' on {c_date}.")
 
+    next_due_s = due_s
     if advance_due:
-        next_due = advance_due_date(_parse_date(sub["next_due_date"]), sub.get("frequency") or "monthly", int(sub.get("custom_days") or 30))
+        # Always advance from the ANCHORED scheduled due date, NEVER from an early payment date!
+        next_due = advance_due_date(due, sub.get("frequency") or "monthly", int(sub.get("custom_days") or 30), anchor_day=anchor_day)
+        next_due_s = next_due.isoformat()
         new_status = "active" if sub["status"] == "trial" and (not sub.get("trial_end_date") or c_date >= str(sub["trial_end_date"])[:10]) else sub["status"]
         conn.execute(
-            "UPDATE subscriptions SET next_due_date = ?, last_charged_date = ?, status = ? WHERE id = ?",
-            (next_due.isoformat(), c_date, new_status, sub_id),
+            """UPDATE subscriptions
+               SET next_due_date = ?, due_day = COALESCE(due_day, ?), last_charged_date = ?,
+                   early_paid_date = ?, early_paid_for_due = ?, status = ?
+               WHERE id = ?""",
+            (
+                next_due_s,
+                anchor_day if (sub.get("frequency") or "monthly").lower() in ("monthly", "quarterly", "semiannual", "annual") else None,
+                c_date,
+                c_date if paid_early else sub.get("early_paid_date"),
+                due_s if paid_early else sub.get("early_paid_for_due"),
+                new_status,
+                sub_id,
+            ),
         )
     else:
-        conn.execute("UPDATE subscriptions SET last_charged_date = ? WHERE id = ?", (c_date, sub_id))
+        conn.execute(
+            """UPDATE subscriptions
+               SET last_charged_date = ?, early_paid_date = ?, early_paid_for_due = ?
+               WHERE id = ?""",
+            (
+                c_date,
+                c_date if paid_early else sub.get("early_paid_date"),
+                due_s if paid_early else sub.get("early_paid_for_due"),
+                sub_id,
+            ),
+        )
 
     conn.commit()
-    return {"ok": True, "name": sub["name"], **res}
+    return {
+        "ok": True,
+        "name": sub["name"],
+        "paid_early": paid_early,
+        "days_early": days_early,
+        "kept_due_day": anchor_day,
+        "next_due_date": next_due_s,
+        **res,
+    }

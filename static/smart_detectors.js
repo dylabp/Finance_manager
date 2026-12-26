@@ -356,12 +356,59 @@
         btn.onclick = async () => {
           const item = (r.recurring_bills || [])[Number(btn.dataset.sdAddSub)];
           if (!item) return;
-          try {
-            await api("/api/detectors/accept-subscription", { method: "POST", body: JSON.stringify(item) });
-            toast(`Added "${item.name}" to Bills & Subscriptions!`);
-            load();
-          } catch (err) {
-            toast(err.message, true);
+          const sugDate = String(item.next_due_date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+          const sugDay = Number(sugDate.slice(8, 10)) || "";
+          const backdrop = document.getElementById("modal-backdrop");
+          const titleEl = document.getElementById("modal-title");
+          const bodyEl = document.getElementById("modal-body");
+          if (backdrop && titleEl && bodyEl) {
+            titleEl.textContent = `Set Due Date — ${item.name}`;
+            bodyEl.innerHTML = `<form id="sd-due-confirm-form" class="form-grid">
+              <div class="form-field full" style="background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.3);border-radius:10px;padding:10px 12px;font-size:12.5px">
+                Recognized recurring bill: <strong>${esc(item.name)}</strong> (${money(item.amount || 0)} • ${esc(item.frequency || "monthly")}).<br/>
+                Set the real due date below — <strong>if you pay early, it will be marked Paid early and won't shift this due date.</strong>
+              </div>
+              <div class="form-field"><label>Next Due Date</label><input type="date" name="next_due_date" id="sd-due-date-inp" value="${esc(sugDate)}" required /></div>
+              <div class="form-field"><label>Anchored Due Day (1–31)</label><input type="number" min="1" max="31" name="due_day" id="sd-due-day-inp" value="${esc(sugDay)}" placeholder="e.g. 25" /></div>
+              <div class="modal-actions full">
+                <button type="button" class="btn btn-ghost" id="sd-due-cancel">Cancel</button>
+                <button type="submit" class="btn btn-primary">Confirm &amp; Track Bill</button>
+              </div>
+            </form>`;
+            backdrop.classList.remove("hidden");
+            const dInp = document.getElementById("sd-due-date-inp");
+            const ddInp = document.getElementById("sd-due-day-inp");
+            if (dInp && ddInp) {
+              dInp.onchange = () => {
+                if (dInp.value && dInp.value.length >= 10) ddInp.value = String(Number(dInp.value.slice(8, 10)) || "");
+              };
+            }
+            document.getElementById("sd-due-cancel").onclick = () => backdrop.classList.add("hidden");
+            document.getElementById("sd-due-confirm-form").onsubmit = async (ev) => {
+              ev.preventDefault();
+              const payload = {
+                ...item,
+                next_due_date: dInp ? dInp.value : sugDate,
+                due_day: ddInp && ddInp.value ? Number(ddInp.value) : null,
+                due_date_confirmed: true,
+              };
+              try {
+                await api("/api/detectors/accept-subscription", { method: "POST", body: JSON.stringify(payload) });
+                backdrop.classList.add("hidden");
+                toast(`Added "${item.name}" — due day anchored${payload.due_day ? ` on the ${payload.due_day}` : ""}!`);
+                load();
+              } catch (err) {
+                toast(err.message, true);
+              }
+            };
+          } else {
+            try {
+              await api("/api/detectors/accept-subscription", { method: "POST", body: JSON.stringify({ ...item, due_date_confirmed: false }) });
+              toast(`Added "${item.name}" — remember to confirm its due date in Subscriptions!`);
+              load();
+            } catch (err) {
+              toast(err.message, true);
+            }
           }
         };
       });

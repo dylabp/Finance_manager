@@ -4704,6 +4704,8 @@ def compute_subscriptions(conn: sqlite3.Connection) -> dict[str, Any]:
     auto_pay_count = 0
     trial_count = 0
     paused_count = 0
+    missing_due_count = 0
+    paid_early_count = 0
 
     cat_mo: dict[str, float] = defaultdict(float)
     type_mo: dict[str, float] = defaultdict(float)
@@ -4725,6 +4727,22 @@ def compute_subscriptions(conn: sqlite3.Connection) -> dict[str, Any]:
         yr_cost = round(mo_cost * 12.0, 2)
         nd = _parse_date(s.get("next_due_date"))
         days_until = (nd - today).days
+        early_pd = str(s.get("early_paid_date") or "")[:10]
+        early_for = str(s.get("early_paid_for_due") or "")[:10]
+        days_early = 0
+        is_paid_early = False
+        if early_pd and early_for:
+            try:
+                ep_d = _parse_date(early_pd)
+                ef_d = _parse_date(early_for)
+                if ep_d < ef_d and (today - ep_d).days <= 35:
+                    is_paid_early = True
+                    days_early = (ef_d - ep_d).days
+            except Exception:
+                pass
+        has_due_day = bool(s.get("due_day"))
+        is_confirmed = bool(s.get("due_date_confirmed"))
+        needs_due_date = s["status"] in ("active", "trial") and not is_confirmed
 
         acc = acc_map.get(s.get("account_id"))
         s.update({
@@ -4744,9 +4762,20 @@ def compute_subscriptions(conn: sqlite3.Connection) -> dict[str, Any]:
             "days_until": days_until,
             "is_overdue": s["status"] in ("active", "trial") and days_until < 0,
             "is_due_soon": s["status"] in ("active", "trial") and 0 <= days_until <= int(s.get("reminder_days") or 3),
+            "is_paid_early": is_paid_early,
+            "days_early": days_early,
+            "early_paid_date": early_pd or None,
+            "early_paid_for_due": early_for or None,
+            "due_day": int(s["due_day"]) if s.get("due_day") else None,
+            "due_date_confirmed": 1 if is_confirmed else 0,
+            "needs_due_date": needs_due_date,
             "charge_count": cnt_by_sub.get(s["id"], 0),
             "total_paid_ytd": round(paid_ytd_by_sub.get(s["id"], 0.0), 2),
         })
+        if needs_due_date:
+            missing_due_count += 1
+        if is_paid_early:
+            paid_early_count += 1
 
         if s["status"] == "active":
             active_count += 1
@@ -4827,6 +4856,8 @@ def compute_subscriptions(conn: sqlite3.Connection) -> dict[str, Any]:
             "due_30d_total": round(due_30d_total, 2),
             "auto_paid_ytd": round(auto_paid_ytd, 2),
             "paused_savings_mo": round(paused_savings_mo, 2),
+            "missing_due_count": missing_due_count,
+            "paid_early_count": paid_early_count,
         },
     }
 
