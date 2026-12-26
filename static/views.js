@@ -2349,7 +2349,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.81")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.82")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -5922,7 +5922,7 @@ window.PulseViews = (function () {
             <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_steps_enabled" ${settings.wellness_steps_enabled !== "false" ? "checked" : ""} /> 👣 Steps</label>
             <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_weight_enabled" ${settings.wellness_weight_enabled !== "false" ? "checked" : ""} /> ⚖️ Body / Weight</label>
             <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_mood_enabled" ${settings.wellness_mood_enabled !== "false" ? "checked" : ""} /> 🙂 Mind &amp; Mood</label>
-            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_supplements_enabled" ${settings.wellness_supplements_enabled !== "false" ? "checked" : ""} /> 🧪 Supplements (Bicarb, Creatine, Vitamins…)</label>
+            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_supplements_enabled" ${settings.wellness_supplements_enabled === "true" ? "checked" : ""} /> 🧪 Supplements (Bicarb, Creatine, Vitamins…)</label>
           </div>
         </div>
 
@@ -11174,7 +11174,7 @@ window.PulseViews = (function () {
     const stepsOn = st.wellness_steps_enabled !== "false";
     const weightOn = st.wellness_weight_enabled !== "false";
     const moodOn = st.wellness_mood_enabled !== "false";
-    const suppsOn = st.wellness_supplements_enabled !== "false";
+    const suppsOn = st.wellness_supplements_enabled === "true";
     const availMetrics = [
       weightOn && ["weight", "Weight"],
       sleepOn && ["sleep", "Sleep"],

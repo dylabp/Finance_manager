@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.82",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.82 — Supplements Off by Default, Quick-Log Weight, Mobile Global Search & Sidebar Fix",
+        "highlights": [
+            "Supplements Disabled by Default: Supplements is now OFF by default on both Desktop and Mobile and can be turned on anytime inside Wellness settings.",
+            "Desktop Sidebar Wellness Dropdown Fix: Clicking Health & Wellness in the desktop sidebar no longer automatically expands the Workouts & Running dropdown below it.",
+            "Mobile Settings Search Bar Fix: Isolated the Settings search input cleanly above sticky headers with native search keyboard hints and a clear button so it taps and filters reliably.",
+            "Mobile Wellness Quick-Log Weight & Units: Added a full-width Body Weight card with inline decimal input, lb/kg unit toggle and conversion, one-tap Log button, and Resting HR / Active Cal display (plus matching lb/kg, Resting HR, and Active Cal fields in the Daily Vitals sheet). Also fixed Apple Health imports to write directly into wellness_daily and wellness_workouts so imported data appears right away.",
+            "Mobile Header Search Spyglass: Added a compact search spyglass button next to the bell icon on mobile to search across transactions, accounts, bills, reminders, disc golf rounds/courses/discs, runs, workouts, meds, notes, and settings.",
+        ],
+    },
+    {
         "version": "8.2.81",
         "date": "2026-12-26",
         "channel": "release",
