@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.67",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.67 — Phone Pings Enabled by Default & Instant Reminder Auto-Sync",
+        "highlights": [
+            "Phone Pings ON by Default (When Enabled on Server): Added a one-time migration on both Desktop and Mobile that turns scheduled locked-screen phone pings ON by default for all new and existing accounts, even if previously off. Generic privacy-safe labels remain the default so no private details leave encryption unless you opt in. Turning phone pings off manually afterward is permanently remembered.",
+            "Instant Auto-Sync for New Reminders: Desktop now automatically builds and pushes updated phone-ping schedules covering medications, daily check-ins, timed and untimed reminders, upcoming bills, school assignments, and gig reminders whenever you save a reminder, change notification or privacy settings, or finish a sync (respecting the server's scheduler_enabled switch).",
+            "Mobile Immediate Ping Sync: Mobile now auto-syncs updated phone-ping schedules right after saving any local edit, in addition to boot and pull.",
+        ],
+    },
+    {
         "version": "8.2.66",
         "date": "2026-12-26",
         "channel": "release",

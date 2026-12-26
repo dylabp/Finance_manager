@@ -2343,7 +2343,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<span class="badge ${classicSettings ? "badge-amber" : "badge-green"}" title="Toggle in Settings → Developer Mode">${classicSettings ? "Classic Power-User" : "Simple Guided"}</span>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.66")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.67")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -3249,7 +3249,7 @@ window.PulseViews = (function () {
                 <label class="checkbox-row"><input type="checkbox" name="notif_vehicles" ${settings.notif_vehicles !== "false" ? "checked" : ""} /> Vehicle Maint.</label>
               </div>
               <div class="form-field full" style="margin-top:8px;padding:10px 12px;border:1px solid rgba(245,158,11,0.55);background:rgba(245,158,11,0.08);border-radius:10px">
-                <label class="checkbox-row" style="font-weight:700"><input type="checkbox" name="push_locked_broadcast_enabled" ${settings.push_locked_broadcast_enabled === "true" ? "checked" : ""} /> 🌙 Allow Sync Server to broadcast scheduled reminders when phone is locked/closed</label>
+                <label class="checkbox-row" style="font-weight:700"><input type="checkbox" name="push_locked_broadcast_enabled" ${settings.push_locked_broadcast_enabled !== "false" ? "checked" : ""} /> 🌙 Allow Sync Server to broadcast scheduled reminders when phone is locked/closed (ON by default if server enables it)</label>
                 <div class="muted" style="font-size:11.5px;margin-top:4px;line-height:1.45;color:var(--amber)">
                   <strong>⚠ Unencrypted Ping Data Warning:</strong> If enabled, only your reminder clock times, days, and chosen short labels <strong>(nothing else — zero balances, transactions, notes, or decryption keys)</strong> are stored <strong>unencrypted</strong> on your sync server so APNs/Web Push can wake your iPhone even after swiping the app closed.
                 </div>
@@ -7786,7 +7786,7 @@ window.PulseViews = (function () {
           ? (() => {
             const comm = state.lastData.community || null;
             const myProf = (comm && comm.my_profile) || {};
-            const bcastOn = settings.push_locked_broadcast_enabled === "true";
+            const bcastOn = settings.push_locked_broadcast_enabled !== "false";
             const bcastTitles = settings.push_locked_broadcast_titles === "true";
             const mailAutoImgs = settings.email_default_block_images === "false";
             const mailLocal = settings.mail_local_store === "true";

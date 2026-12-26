@@ -186,19 +186,202 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.66"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.67"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
 
   let _autoSyncTimer = null;
+  let _deskPushSchedTimer = null;
+  let _lastDeskPushSchedSig = "";
+  let _deskPushStatusCache = { at: 0, st: null };
+
+  async function buildDesktopPushSchedules() {
+    const s = (state.meta && state.meta.settings) || {};
+    const incTitles = s.push_locked_broadcast_titles === "true";
+    const tzOff = new Date().getTimezoneOffset();
+    const schedules = [];
+    const seen = new Set();
+    const add = (label, body, category, hhmm, days) => {
+      const t = String(hhmm || "").trim().slice(0, 5);
+      if (t.length !== 5 || t[2] !== ":") return;
+      const key = `${category}|${t}|${label}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      schedules.push({ label, body, category, hhmm: t, days, tz_offset_min: tzOff, enabled: true });
+    };
+    const td = new Date().toISOString().slice(0, 10);
+    // 1. Medications (highest priority)
+    const medRes = await api("/api/medications").catch(() => null);
+    if (medRes && Array.isArray(medRes.medications) && s.notif_meds !== "false") {
+      medRes.medications.filter((m) => m.is_active).forEach((m) => {
+        (m.times || []).forEach((sl) => {
+          const pad = String(sl || "").trim();
+          const hhmm = pad.length === 4 ? "0" + pad : pad;
+          if (/^\d{2}:\d{2}$/.test(hhmm)) {
+            add(
+              incTitles ? `Take ${m.name}` : "Medication Reminder",
+              incTitles ? String(m.dosage_display || "Scheduled dose") : "Time for a scheduled medication.",
+              "meds",
+              hhmm,
+              [0, 1, 2, 3, 4, 5, 6]
+            );
+          }
+        });
+      });
+    }
+    // 2. Daily Check-In
+    if (s.notif_checkin !== "false") {
+      add(
+        incTitles ? "Daily Check-In Reminder" : "LifeLedger Check-In",
+        incTitles ? "Review meds, bills, shifts & daily check-in." : "Open LifeLedger for your scheduled check-in.",
+        "checkin",
+        s.checkin_reminder_time || "20:00",
+        [0, 1, 2, 3, 4, 5, 6]
+      );
+    }
+    // 3. Open Reminders due today or overdue (and timed reminders)
+    if (s.notif_reminders !== "false") {
+      const remRes = await api("/api/reminders").catch(() => null);
+      const rems = Array.isArray(remRes) ? remRes : ((remRes && remRes.reminders) || []);
+      const dueR = rems.filter((r) => !Number(r.is_completed) && r.due_date && String(r.due_date).slice(0, 10) <= td);
+      const timed = dueR.filter((r) => r.due_time && /^\d{1,2}:\d{2}/.test(String(r.due_time)));
+      timed.slice(0, 6).forEach((r) => {
+        const rawT = String(r.due_time).trim().slice(0, 5);
+        const hhmm = rawT.length === 4 ? "0" + rawT : rawT;
+        add(
+          incTitles ? String(r.title || "Reminder").slice(0, 60) : "Reminder Due",
+          incTitles ? "Open LifeLedger to check off your reminder." : "You have a scheduled reminder due.",
+          "reminders",
+          hhmm,
+          [0, 1, 2, 3, 4, 5, 6]
+        );
+      });
+      const untimedCount = dueR.length - timed.length;
+      if (untimedCount > 0) {
+        add(
+          incTitles ? `${untimedCount} Reminder${untimedCount === 1 ? "" : "s"} Due` : "Reminders Due",
+          incTitles ? dueR.filter((r) => !r.due_time).slice(0, 2).map((r) => r.title || "Task").join(", ") : "You have open reminders due today.",
+          "reminders",
+          "09:00",
+          [0, 1, 2, 3, 4, 5, 6]
+        );
+      }
+    }
+    // 4. Bills & Subscriptions due within 1 day
+    if (s.notif_bills !== "false") {
+      const subRes = await api("/api/subscriptions").catch(() => null);
+      const subs = Array.isArray(subRes) ? subRes : ((subRes && subRes.subscriptions) || []);
+      const cut = new Date(); cut.setDate(cut.getDate() + 1);
+      const cutIso = cut.toISOString().slice(0, 10);
+      const dueB = subs.filter((b) => (b.status || "active") === "active" && b.active !== 0 && b.next_due_date && String(b.next_due_date).slice(0, 10) <= cutIso);
+      if (dueB.length) {
+        add(
+          incTitles ? `${dueB.length} Bill${dueB.length === 1 ? "" : "s"} Due Soon` : "Bills Due Reminder",
+          incTitles ? dueB.slice(0, 2).map((b) => b.name || "Bill").join(", ") : "Open LifeLedger to check upcoming bills.",
+          "bills",
+          "09:30",
+          [0, 1, 2, 3, 4, 5, 6]
+        );
+      }
+    }
+    // 5. School Assignments due within 1 day
+    if (s.notif_assignments !== "false") {
+      const asRes = await api("/api/assignments").catch(() => null);
+      const asList = Array.isArray(asRes) ? asRes : ((asRes && asRes.assignments) || []);
+      const cut = new Date(); cut.setDate(cut.getDate() + 1);
+      const cutIso = cut.toISOString().slice(0, 10);
+      const dueA = asList.filter((a) => !["completed", "done", "submitted", "graded"].includes(String(a.status || "").toLowerCase()) && a.due_date && String(a.due_date).slice(0, 10) <= cutIso);
+      if (dueA.length) {
+        add(
+          incTitles ? `${dueA.length} Assignment${dueA.length === 1 ? "" : "s"} Due` : "School Reminder",
+          incTitles ? dueA.slice(0, 2).map((a) => a.title || "Assignment").join(", ") : "Check upcoming school assignments.",
+          "school",
+          "10:00",
+          [0, 1, 2, 3, 4, 5, 6]
+        );
+      }
+    }
+    // 6. Gig / Spark earnings reminder
+    if (s.notif_gig !== "false") {
+      add(
+        incTitles ? "Gig / Spark Earnings Log" : "Earnings Log Reminder",
+        incTitles ? "Record weekly gig miles & earnings." : "Time to log your gig/job earnings.",
+        "gig",
+        s.spark_reminder_time || s.gig_reminder_time || "19:00",
+        [0]
+      );
+    }
+    return schedules.slice(0, 20);
+  }
+
+  async function syncDesktopPushSchedulesToServer({ silent = false } = {}) {
+    try {
+      const cfg = (state.sync && state.sync.config) || await api("/api/sync/config").catch(() => ({}));
+      if (!cfg || !cfg.has_token || !cfg.server_url) {
+        if (!silent) toast("Connect & sign in to your Sync Server first.", true);
+        return;
+      }
+      const s = (state.meta && state.meta.settings) || {};
+      if (s.push_locked_broadcast_enabled === "false") {
+        if (!silent) {
+          await syncRelay("DELETE", "/sync/v1/push/schedules");
+          _lastDeskPushSchedSig = "";
+          toast("Cleared unencrypted push schedule from server ✓");
+        }
+        return;
+      }
+      // Respect server-side push_scheduler_enabled switch
+      const now = Date.now();
+      let st = _deskPushStatusCache.st;
+      if (!st || now - _deskPushStatusCache.at > 60000) {
+        const sr = await syncRelay("GET", "/sync/v1/push/status").catch(() => null);
+        if (sr && sr.ok && sr.data) {
+          st = sr.data;
+          _deskPushStatusCache = { at: now, st };
+        }
+      }
+      if (st && st.scheduler_enabled === false) {
+        if (!silent) toast("Phone pings are currently disabled by your Sync Server admin.", true);
+        return;
+      }
+      const schedules = await buildDesktopPushSchedules();
+      const sig = JSON.stringify(schedules);
+      if (silent && sig === _lastDeskPushSchedSig) return;
+      const r = await syncRelay("PUT", "/sync/v1/push/schedules", { schedules });
+      if (r && r.ok) {
+        _lastDeskPushSchedSig = sig;
+        if (!silent) {
+          const d = r.data || {};
+          const lim = (d.limits && d.limits.push_max_schedules_per_user) || 20;
+          toast(`Synced ${(d.schedules || []).length}/${lim} locked-screen ping(s) to server ✓`);
+        }
+      } else if (!silent) {
+        toast((r && (r.error || (r.data && r.data.error))) || "Could not sync push schedule.", true);
+      }
+    } catch (err) {
+      if (!silent) toast(err.message, true);
+    }
+  }
+
+  function scheduleDesktopPushSchedSync(delayMs = 1200) {
+    if (_deskPushSchedTimer) clearTimeout(_deskPushSchedTimer);
+    _deskPushSchedTimer = setTimeout(() => {
+      syncDesktopPushSchedulesToServer({ silent: true }).catch(() => {});
+    }, delayMs);
+  }
+
   function scheduleAutoSyncIfEnabled(url, method) {
     const m = String(method || "GET").toUpperCase();
     if (!["POST", "PUT", "DELETE"].includes(m)) return;
     if (/^\/api\/(sync|system|updates|backups|dev)\//.test(url)) return;
     if (url === "/api/notifications/test" || url === "/api/vault/export-encrypted") return;
     const cfg = state.sync && state.sync.config;
-    if (!cfg || !cfg.has_token || !cfg.auto_sync) return;
+    if (!cfg || !cfg.has_token) return;
+    if (/^\/api\/(reminders|medications|subscriptions|assignments|work|routines|settings|spark)/.test(url)) {
+      scheduleDesktopPushSchedSync(1200);
+    }
+    if (!cfg.auto_sync) return;
     if (!window.PulseSyncCrypto || !window.PulseSyncCrypto.isUnlocked()) return;
     clearTimeout(_autoSyncTimer);
     _autoSyncTimer = setTimeout(() => {
@@ -12137,6 +12320,7 @@
           if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
           state.lastData.notifStatus = await api("/api/notifications/status").catch(() => state.lastData.notifStatus);
           toast("Notification settings saved!");
+          scheduleDesktopPushSchedSync(200);
           rerenderSettingsCached();
         } catch (err) {
           toast(err.message, true);
@@ -12149,68 +12333,7 @@
       deskPushSyncBtn.onclick = async () => {
         deskPushSyncBtn.disabled = true;
         try {
-          const cfg = await api("/api/sync/config").catch(() => ({}));
-          if (!cfg || !cfg.has_token || !cfg.server_url) {
-            toast("Connect & sign in to your Sync Server first.", true);
-            return;
-          }
-          const s = state.meta.settings || {};
-          if (s.push_locked_broadcast_enabled !== "true") {
-            await syncRelay("DELETE", "/sync/v1/push/schedules");
-            toast("Cleared unencrypted push schedule from server ✓");
-            return;
-          }
-          const incTitles = s.push_locked_broadcast_titles === "true";
-          const tzOff = new Date().getTimezoneOffset();
-          const schedules = [];
-          const add = (label, body, category, hhmm, days) => {
-            const t = String(hhmm || "").trim().slice(0, 5);
-            if (t.length === 5 && t[2] === ":") schedules.push({ label, body, category, hhmm: t, days, tz_offset_min: tzOff, enabled: true });
-          };
-          if (s.notif_checkin !== "false") {
-            add(
-              incTitles ? "Daily Check-In Reminder" : "LifeLedger Check-In",
-              incTitles ? "Review meds, bills, shifts & daily check-in." : "Open LifeLedger for your scheduled check-in.",
-              "checkin",
-              s.checkin_reminder_time || "20:00",
-              [0, 1, 2, 3, 4, 5, 6]
-            );
-          }
-          if (s.notif_gig !== "false") {
-            add(
-              incTitles ? "Gig / Spark Earnings Log" : "Earnings Log Reminder",
-              incTitles ? "Record weekly gig miles & earnings." : "Time to log your gig/job earnings.",
-              "gig",
-              s.spark_reminder_time || "19:00",
-              [0]
-            );
-          }
-          const medRes = await api("/api/medications").catch(() => null);
-          if (medRes && Array.isArray(medRes.medications)) {
-            medRes.medications.filter((m) => m.is_active).forEach((m) => {
-              (m.times || []).forEach((sl) => {
-                if (/^\d{2}:\d{2}$/.test(String(sl))) {
-                  add(
-                    incTitles ? `Take ${m.name}` : "Medication Reminder",
-                    incTitles ? String(m.dosage_display || "Scheduled dose") : "Time for a scheduled medication.",
-                    "meds",
-                    sl,
-                    [0, 1, 2, 3, 4, 5, 6]
-                  );
-                }
-              });
-            });
-          }
-          const r = await syncRelay("PUT", "/sync/v1/push/schedules", { schedules });
-          if (r && r.ok) {
-            const d = r.data || {};
-            const lim = (d.limits && d.limits.push_max_schedules_per_user) || 20;
-            toast(`Synced ${(d.schedules || []).length}/${lim} locked-screen ping(s) to server ✓`);
-          } else {
-            toast((r && (r.error || (r.data && r.data.error))) || "Could not sync push schedule.", true);
-          }
-        } catch (err) {
-          toast(err.message, true);
+          await syncDesktopPushSchedulesToServer({ silent: false });
         } finally {
           deskPushSyncBtn.disabled = false;
         }
@@ -12312,34 +12435,16 @@
       };
     }
     const privBcastEn = document.getElementById("chk-priv-bcast-en");
-    if (privBcastEn) privBcastEn.onchange = () => savePrivPref({ push_locked_broadcast_enabled: privBcastEn.checked ? "true" : "false" }, privBcastEn.checked ? "Locked-screen broadcast enabled (remember to sync schedule)." : "Locked-screen broadcast disabled.");
+    if (privBcastEn) privBcastEn.onchange = () => savePrivPref({ push_locked_broadcast_enabled: privBcastEn.checked ? "true" : "false" }, privBcastEn.checked ? "Locked-screen phone pings enabled — auto-syncing…" : "Locked-screen phone pings disabled.").then(() => scheduleDesktopPushSchedSync(100));
     const privBcastTitles = document.getElementById("sel-priv-bcast-titles");
-    if (privBcastTitles) privBcastTitles.onchange = () => savePrivPref({ push_locked_broadcast_titles: privBcastTitles.value });
+    if (privBcastTitles) privBcastTitles.onchange = () => savePrivPref({ push_locked_broadcast_titles: privBcastTitles.value }).then(() => scheduleDesktopPushSchedSync(100));
     const privPushSync = document.getElementById("btn-priv-push-sync");
     if (privPushSync) {
       privPushSync.onclick = async () => {
         privPushSync.disabled = true;
         try {
-          const cfg = await api("/api/sync/config").catch(() => ({}));
-          if (!cfg || !cfg.has_token || !cfg.server_url) { toast("Connect & sign in to your Sync Server first.", true); return; }
-          const s = state.meta.settings || {};
-          if (s.push_locked_broadcast_enabled !== "true") {
-            await syncRelay("DELETE", "/sync/v1/push/schedules");
-            toast("Cleared unencrypted push schedule from server ✓");
-            return;
-          }
-          const incTitles = s.push_locked_broadcast_titles === "true";
-          const tzOff = new Date().getTimezoneOffset();
-          const schedules = [];
-          const add = (label, body, category, hhmm, days) => {
-            const t = String(hhmm || "").trim().slice(0, 5);
-            if (t.length === 5 && t[2] === ":") schedules.push({ label, body, category, hhmm: t, days, tz_offset_min: tzOff, enabled: true });
-          };
-          if (s.notif_checkin !== "false") add(incTitles ? "Daily Check-In Reminder" : "LifeLedger Check-In", incTitles ? "Review meds, bills, shifts & daily check-in." : "Open LifeLedger for your scheduled check-in.", "checkin", s.checkin_reminder_time || "20:00", [0, 1, 2, 3, 4, 5, 6]);
-          if (s.notif_gig !== "false") add(incTitles ? "Gig / Spark Earnings Log" : "Earnings Log Reminder", incTitles ? "Record weekly gig miles & earnings." : "Time to log your gig/job earnings.", "gig", s.gig_reminder_time || "19:00", [0]);
-          await syncRelay("PUT", "/sync/v1/push/schedules", { schedules });
-          toast(`Synced ${schedules.length} reminder ping(s) to server ✓`);
-        } catch (err) { toast(err.message, true); } finally { privPushSync.disabled = false; }
+          await syncDesktopPushSchedulesToServer({ silent: false });
+        } finally { privPushSync.disabled = false; }
       };
     }
     const privMailImgs = document.getElementById("chk-priv-mail-imgs");
@@ -20641,6 +20746,7 @@ Script.complete();`;
         body: JSON.stringify({ last_rev: newRev, last_sync_at: ts, last_sync_status: `Pushed rev ${newRev} (${Math.round((res.data.size_bytes || 0) / 1024)} KB encrypted)` }),
       });
       if (!silent) toast(`Encrypted snapshot pushed (rev ${newRev})!`);
+      scheduleDesktopPushSchedSync(300);
       await loadSyncState({ includeRemote: true, rerender: state.view === "settings" && state.settingsTab === "sync" });
     } catch (err) {
       state.sync.lastError = err.message || String(err);
@@ -20699,6 +20805,7 @@ Script.complete();`;
       });
       await loadMeta();
       toast(`Synced down rev ${newRev}! Safety backup saved.`);
+      scheduleDesktopPushSchedSync(300);
       await loadSyncState({ includeRemote: true, rerender: state.view === "settings" && state.settingsTab === "sync" });
       if (state.view !== "settings") renderCurrentView();
     } catch (err) {
@@ -20858,6 +20965,7 @@ Script.complete();`;
           state.sync.config = await api("/api/sync/config", { method: "POST", body: JSON.stringify({ last_rev: remoteRev, last_sync_at: new Date().toISOString().slice(0, 19), last_sync_status: `Auto-merged rev ${remoteRev} (${m.summary})` }) });
         }
         if (!silent) toast(`Auto-merged (${m.summary})${m.importantOverrides.length ? " — logged & backed up" : " ✓"}`);
+        scheduleDesktopPushSchedSync(300);
         await loadSyncState({ includeRemote: true, rerender: state.view === "settings" && state.settingsTab === "sync" });
         if (state.view !== "settings") renderCurrentView();
       } else {
@@ -22075,7 +22183,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.66";
+      s.src = "/ai_assistant.js?v=8.2.67";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
