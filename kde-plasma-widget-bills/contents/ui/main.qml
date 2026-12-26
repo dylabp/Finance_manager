@@ -14,6 +14,7 @@ PlasmoidItem {
     property var upcomingBills: []
     property var medsDue: []
     property bool privacyMask: !plasmoid.configuration.showBalances
+    property var customSlots: []
 
     readonly property string apiBase: {
         var u = (plasmoid.configuration.serverUrl || "http://127.0.0.1:8742").trim();
@@ -45,6 +46,7 @@ PlasmoidItem {
                     root.billsWeekTotal = Number(d.bills_week_total || 0);
                     root.upcomingBills = d.upcoming_bills || [];
                     root.medsDue = d.meds_due || [];
+                    root.customSlots = Array.isArray(d.slots) ? d.slots.slice(0, 4) : [];
                 } catch (e) { root.online = false; }
             } else { root.online = false; }
         };
@@ -101,6 +103,24 @@ PlasmoidItem {
                 visible: root.online; Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                 ColumnLayout {
                     width: parent.width - 4; spacing: 8
+                    GridLayout {
+                        visible: root.customSlots.length > 0
+                        Layout.fillWidth: true
+                        columns: 2
+                        rowSpacing: 4; columnSpacing: 4
+                        Repeater {
+                            model: root.customSlots
+                            delegate: Rectangle {
+                                Layout.fillWidth: true; implicitHeight: csb.implicitHeight + 8; radius: 6
+                                color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.06)
+                                ColumnLayout {
+                                    id: csb; anchors.fill: parent; anchors.margins: 4; spacing: 0
+                                    PlasmaComponents3.Label { text: (modelData.short || "").toUpperCase(); opacity: 0.6; font.pointSize: Math.max(6, Kirigami.Theme.smallFont.pointSize - 1) }
+                                    PlasmaComponents3.Label { Layout.fillWidth: true; elide: Text.ElideRight; font.bold: true; text: (root.privacyMask && modelData.sensitive) ? "••••" : (modelData.value || "—") }
+                                }
+                            }
+                        }
+                    }
                     ColumnLayout {
                         visible: plasmoid.configuration.showMeds; Layout.fillWidth: true; spacing: 3
                         PlasmaComponents3.Label { text: "💊 Medications Due (" + root.medsDue.length + ")"; font.bold: true; font.pointSize: Kirigami.Theme.smallFont.pointSize }

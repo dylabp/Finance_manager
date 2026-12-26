@@ -24,6 +24,8 @@ PlasmoidItem {
     property bool checkinDone: false
     property int dueCount: 0
     property bool privacyMask: !plasmoid.configuration.showBalances
+    property string widgetTitle: "LifeLedger"
+    property var customSlots: []
 
     readonly property string apiBase: {
         var u = (plasmoid.configuration.serverUrl || "http://127.0.0.1:8742").trim();
@@ -76,6 +78,8 @@ PlasmoidItem {
                     root.tasksCount = (d.reminders_due || []).length;
                     root.checkinDone = !!d.checkin_done;
                     root.dueCount = Number(d.due_count || 0);
+                    root.widgetTitle = d.widget_title || "LifeLedger";
+                    root.customSlots = Array.isArray(d.slots) ? d.slots : [];
                     var sh = (d.todays_shifts || []);
                     if (sh.length > 0) {
                         var s0 = sh[0];
@@ -218,7 +222,7 @@ PlasmoidItem {
                     color: root.online ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.neutralTextColor
                 }
                 PlasmaComponents3.Label {
-                    text: "LifeLedger"
+                    text: root.widgetTitle
                     font.bold: true
                     font.pointSize: Kirigami.Theme.smallFont.pointSize
                 }
@@ -248,31 +252,44 @@ PlasmoidItem {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 6
 
+                    // Dynamic customizable slots (configured in LifeLedger Settings → Widgets)
+                    Repeater {
+                        model: root.customSlots
+                        Pill {
+                            required property var modelData
+                            labelText: modelData.short || modelData.label || ""
+                            valueText: (root.privacyMask && modelData.sensitive) ? "••••" : (modelData.value || "—")
+                            accentBorder: Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.32)
+                            clickable: true
+                            onClicked: Qt.openUrlExternally(root.apiBase)
+                        }
+                    }
+                    // Fallback pills if connected to older backend without slots
                     Pill {
-                        visible: plasmoid.configuration.showNetWorth
+                        visible: root.customSlots.length === 0 && plasmoid.configuration.showNetWorth
                         labelText: "NW"
                         valueText: root.fmt(root.netWorth, false)
                         accentBorder: Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.45)
                     }
                     Pill {
-                        visible: plasmoid.configuration.showCash
+                        visible: root.customSlots.length === 0 && plasmoid.configuration.showCash
                         labelText: "CASH"
                         valueText: root.fmt(root.liquidCash, false)
                         valueColor: Kirigami.Theme.positiveTextColor
                     }
                     Pill {
-                        visible: plasmoid.configuration.showDebt
+                        visible: root.customSlots.length === 0 && plasmoid.configuration.showDebt
                         labelText: "DEBT"
                         valueText: root.fmt(root.totalDebt, false)
                         valueColor: root.totalDebt > 0 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
                     }
                     Pill {
-                        visible: plasmoid.configuration.showCashflow
+                        visible: root.customSlots.length === 0 && plasmoid.configuration.showCashflow
                         labelText: "MO"
                         valueText: "+" + root.fmt(root.monthlyIncome, true) + " / -" + root.fmt(root.monthlyExpenses, true)
                     }
                     Pill {
-                        visible: plasmoid.configuration.showBills
+                        visible: root.customSlots.length === 0 && plasmoid.configuration.showBills
                         labelText: "BILLS"
                         valueText: root.billsCount > 0 ? (root.billsCount + " (" + root.fmt(root.billsWeekTotal, true) + ")") : "0"
                         valueColor: root.billsCount > 0 ? Kirigami.Theme.neutralTextColor : Kirigami.Theme.textColor
@@ -280,7 +297,7 @@ PlasmoidItem {
                         onClicked: Qt.openUrlExternally(root.apiBase)
                     }
                     Pill {
-                        visible: plasmoid.configuration.showMeds
+                        visible: root.customSlots.length === 0 && plasmoid.configuration.showMeds
                         labelText: "MEDS"
                         valueText: root.medsCount > 0 ? (root.medsCount + " due") : "All taken"
                         valueColor: root.medsCount > 0 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.positiveTextColor
@@ -288,7 +305,7 @@ PlasmoidItem {
                         onClicked: Qt.openUrlExternally(root.apiBase)
                     }
                     Pill {
-                        visible: plasmoid.configuration.showTasks
+                        visible: root.customSlots.length === 0 && plasmoid.configuration.showTasks
                         labelText: "TASKS"
                         valueText: root.tasksCount > 0 ? (root.tasksCount + " due") : "Clear"
                         valueColor: root.tasksCount > 0 ? Kirigami.Theme.neutralTextColor : Kirigami.Theme.positiveTextColor
@@ -296,12 +313,12 @@ PlasmoidItem {
                         onClicked: Qt.openUrlExternally(root.apiBase)
                     }
                     Pill {
-                        visible: plasmoid.configuration.showShift && root.shiftLabel !== ""
+                        visible: root.customSlots.length === 0 && plasmoid.configuration.showShift && root.shiftLabel !== ""
                         labelText: "SHIFT"
                         valueText: root.shiftLabel
                     }
                     Pill {
-                        visible: plasmoid.configuration.showCheckin
+                        visible: root.customSlots.length === 0 && plasmoid.configuration.showCheckin
                         labelText: "CHECK-IN"
                         valueText: root.checkinDone ? "✓ Done" : "Pending"
                         valueColor: root.checkinDone ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.neutralTextColor

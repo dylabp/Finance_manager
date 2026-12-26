@@ -26,6 +26,8 @@ PlasmoidItem {
     property var medsDue: []
     property var remindersDue: []
     property var todaysShifts: []
+    property string widgetTitle: "LifeLedger"
+    property var customSlots: []
 
     property bool privacyMask: !plasmoid.configuration.showBalances
 
@@ -104,6 +106,8 @@ PlasmoidItem {
                     root.medsDue = d.meds_due || [];
                     root.remindersDue = d.reminders_due || [];
                     root.todaysShifts = d.todays_shifts || [];
+                    root.widgetTitle = d.widget_title || "LifeLedger";
+                    root.customSlots = Array.isArray(d.slots) ? d.slots : [];
                 } catch (e) {
                     root.online = false;
                     root.lastError = "Invalid JSON response";
@@ -363,9 +367,50 @@ PlasmoidItem {
                     width: parent.width - Kirigami.Units.smallSpacing
                     spacing: Kirigami.Units.smallSpacing * 1.5
 
-                    // KPI Grid
+                    // Custom Configurable Slots Grid (Settings → Widgets)
                     GridLayout {
-                        visible: plasmoid.configuration.showNetWorth
+                        visible: root.customSlots.length > 0
+                        Layout.fillWidth: true
+                        columns: 2
+                        rowSpacing: Kirigami.Units.smallSpacing
+                        columnSpacing: Kirigami.Units.smallSpacing
+
+                        Repeater {
+                            model: root.customSlots
+                            Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                implicitHeight: csCol.implicitHeight + 12
+                                radius: 8
+                                color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.06)
+                                border.width: 1
+                                border.color: Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.18)
+
+                                ColumnLayout {
+                                    id: csCol
+                                    anchors.fill: parent
+                                    anchors.margins: 7
+                                    spacing: 1
+                                    PlasmaComponents3.Label {
+                                        text: (modelData.label || modelData.short || "").toUpperCase()
+                                        font.pointSize: Math.max(7, Kirigami.Theme.smallFont.pointSize - 1)
+                                        opacity: 0.65
+                                    }
+                                    PlasmaComponents3.Label {
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                        text: (root.privacyMask && modelData.sensitive) ? "••••" : (modelData.value || "—")
+                                        font.bold: true
+                                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Fallback KPI Grid (when connected to an older backend)
+                    GridLayout {
+                        visible: root.customSlots.length === 0 && plasmoid.configuration.showNetWorth
                         Layout.fillWidth: true
                         columns: 2
                         rowSpacing: Kirigami.Units.smallSpacing

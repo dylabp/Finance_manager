@@ -13,6 +13,7 @@ PlasmoidItem {
     property int assignmentsDueWeek: 0
     property var todaysShifts: []
     property var remindersDue: []
+    property var customSlots: []
 
     readonly property string apiBase: {
         var u = (plasmoid.configuration.serverUrl || "http://127.0.0.1:8742").trim();
@@ -37,6 +38,7 @@ PlasmoidItem {
                     root.assignmentsDueWeek = Number(d.assignments_due_week || 0);
                     root.todaysShifts = d.todays_shifts || [];
                     root.remindersDue = d.reminders_due || [];
+                    root.customSlots = Array.isArray(d.slots) ? d.slots.slice(0, 4) : [];
                 } catch (e) { root.online = false; }
             } else { root.online = false; }
         };
@@ -104,6 +106,24 @@ PlasmoidItem {
                 visible: root.online; Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                 ColumnLayout {
                     width: parent.width - 4; spacing: 8
+                    GridLayout {
+                        visible: root.customSlots.length > 0
+                        Layout.fillWidth: true
+                        columns: 2
+                        rowSpacing: 4; columnSpacing: 4
+                        Repeater {
+                            model: root.customSlots
+                            delegate: Rectangle {
+                                Layout.fillWidth: true; implicitHeight: cst.implicitHeight + 8; radius: 6
+                                color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.06)
+                                ColumnLayout {
+                                    id: cst; anchors.fill: parent; anchors.margins: 4; spacing: 0
+                                    PlasmaComponents3.Label { text: (modelData.short || "").toUpperCase(); opacity: 0.6; font.pointSize: Math.max(6, Kirigami.Theme.smallFont.pointSize - 1) }
+                                    PlasmaComponents3.Label { Layout.fillWidth: true; elide: Text.ElideRight; font.bold: true; text: modelData.value || "—" }
+                                }
+                            }
+                        }
+                    }
                     Rectangle {
                         visible: plasmoid.configuration.showCheckin
                         Layout.fillWidth: true; implicitHeight: ciR.implicitHeight + 10; radius: 6

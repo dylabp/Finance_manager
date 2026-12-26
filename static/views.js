@@ -6109,28 +6109,96 @@ window.PulseViews = (function () {
           : tab === "widgets"
           ? (() => {
             const ns = state.lastData.notifStatus || {};
-            const kde = ns.kde_widget || {};
+            const wi = state.lastData.widgetsInfo || {};
+            const kde = wi.kde_widget || ns.kde_widget || {};
             const kdeList = kde.widgets || [];
-            const rm = ns.rainmeter || {};
+            const rm = wi.rainmeter || ns.rainmeter || {};
             const rmSkins = rm.skins || [];
+            const wCfg = wi.config || { preset: "all_around", title: "LifeLedger", hide_balances: false, slots: ["net_worth", "liquid_cash", "checkin_status", "bills_week", "meds_due", "tasks_due", "run_week_mi", "dg_last_round", "shift_today"] };
+            const wCatalog = Array.isArray(wi.catalog) ? wi.catalog : [];
+            const wPresets = wi.presets || {};
+            const wFields = (wi.summary && wi.summary.fields) || {};
+            const groups = [...new Set(wCatalog.map((f) => f.group))];
             const apiFull = `${window.location.origin}/api/widget/summary`;
+            const mkSlotOpts = (selKey) => groups.map((g) => `<optgroup label="${esc(g)}">${wCatalog.filter((f) => f.group === g).map((f) => `<option value="${esc(f.key)}" ${f.key === selKey ? "selected" : ""}>${esc(f.label)} (${esc((wFields[f.key] && wFields[f.key].value) || "—")})</option>`).join("")}</optgroup>`).join("");
+            const slotLabels = ["Slot 1 (Card / Strip #1)", "Slot 2 (Card / Strip #2)", "Slot 3 (Card / Strip #3)", "Slot 4 (Card / Strip #4)", "Slot 5 (Row / Strip #5)", "Slot 6 (Row / Strip #6)", "Slot 7 (Row / Strip #7)", "Slot 8 (Row / Strip #8)", "Slot 9 (Row / Strip #9)"];
             return `
         <div class="card mb-16">
           <div class="card-header">
             <div>
-              <div class="card-title">🧩 Desktop &amp; Taskbar Widgets</div>
-              <div class="card-subtitle">Live panels, secondary-monitor bottom strips &amp; desktop cards powered by your local LifeLedger backend</div>
+              <div class="card-title">🎛 Customize Widget Data Fields (All Platforms)</div>
+              <div class="card-subtitle">Pick any combination of Finance, Running, Disc Golf, Wellness, School &amp; Work fields — updates <strong>Linux KDE Plasma 6</strong>, <strong>Windows Rainmeter</strong>, and your <strong>iPhone Scriptable</strong> script together.</div>
             </div>
-            <span class="badge badge-green">Local API Ready</span>
+            <span class="badge badge-green">Live Sync</span>
           </div>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">
-            <div class="muted" style="font-size:11.5px">Live Widget Endpoint: <code id="widget-api-url-txt">${esc(apiFull)}</code></div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-widget-copy-url">📋 Copy API URL</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="notifications">Startup Mode / Autostart →</button>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">
+            ${Object.entries(wPresets).map(([pid, p]) => `<button type="button" class="btn ${wCfg.preset === pid ? "btn-primary" : "btn-ghost"} btn-sm" data-w-preset="${esc(pid)}">${esc(p.name)}</button>`).join("")}
+          </div>
+          <form id="widget-fields-form">
+            <div class="grid g-2" style="gap:10px;margin-bottom:12px">
+              <div class="form-field">
+                <label>Widget Title</label>
+                <input type="text" id="w-cfg-title" value="${esc(wCfg.title || "LifeLedger")}" maxlength="48" placeholder="LifeLedger" />
+              </div>
+              <div class="form-field" style="display:flex;align-items:flex-end">
+                <label class="checkbox-row"><input type="checkbox" id="w-cfg-hide-bal" ${wCfg.hide_balances ? "checked" : ""} /> Hide sensitive dollar amounts (<code>••••</code>)</label>
+              </div>
+            </div>
+            <div class="grid g-3" style="gap:8px;margin-bottom:12px">
+              ${slotLabels.map((lbl, idx) => {
+                const curKey = (wCfg.slots && wCfg.slots[idx]) || "";
+                const curVal = (wFields[curKey] && wFields[curKey].value) || "—";
+                return `
+                  <div class="form-field">
+                    <label style="display:flex;justify-content:space-between;gap:6px"><span>${esc(lbl)}</span><code style="font-size:10px">${esc(wCfg.hide_balances && wFields[curKey] && wFields[curKey].sensitive ? "••••" : curVal)}</code></label>
+                    <select class="w-slot-sel" data-w-slot="${idx}">${mkSlotOpts(curKey)}</select>
+                  </div>`;
+              }).join("")}
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">
+              <div class="muted" style="font-size:11.5px">Live Widget Endpoint: <code id="widget-api-url-txt">${esc(apiFull)}</code></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-widget-copy-url">📋 Copy API URL</button>
+                <button type="submit" class="btn btn-primary btn-sm" id="btn-widget-save-cfg">💾 Save Widget Fields</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="notifications">Autostart →</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">📱 iPhone &amp; iPad Home Screen Widget (Scriptable)</div>
+              <div class="card-subtitle">Uses your exact custom fields above in the free iOS <strong>Scriptable</strong> app (no Apple Developer account required). Includes a snapshot fallback if your PC is asleep.</div>
+            </div>
+            <span class="badge badge-blue">iOS / iPadOS</span>
+          </div>
+          <div class="grid g-2" style="gap:10px;margin-bottom:10px">
+            <div class="form-field">
+              <label>Widget Size</label>
+              <select id="ios-w-size">
+                <option value="small">Small (4 slots)</option>
+                <option value="medium" selected>Medium (6 slots)</option>
+                <option value="large">Large (All 9 slots)</option>
+                <option value="lock">Lock Screen (2 slots)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>LAN Desktop URL (optional live refresh)</label>
+              <input type="text" id="ios-w-url" value="${esc(window.location.origin)}" placeholder="http://192.168.1.50:8742" />
             </div>
           </div>
-          <div class="muted mt-8" style="font-size:11.5px">Tip: Enable <strong>Background Only</strong> or <strong>Full App Window</strong> autostart in <strong>Settings → Notifications</strong> so widgets stay live right after login.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-ios-w-copy">📋 Copy iPhone Widget Script</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-ios-w-dl">⬇ Download LifeLedgerWidget.js</button>
+          </div>
+          <div class="muted" style="font-size:11.5px;line-height:1.45">
+            1. Install <strong>Scriptable</strong> from the App Store (free) → tap <strong>+</strong> → paste the script → name it <code>LifeLedger</code>.<br/>
+            2. Long-press your iPhone Home Screen → <strong>+</strong> → <strong>Scriptable</strong> → pick Small / Medium / Large.<br/>
+            3. Long-press the widget → <strong>Edit Widget</strong> → choose Script: <strong>LifeLedger</strong>.<br/>
+            <em>Privacy note: Zero-knowledge sync servers cannot decrypt your data, so live refresh uses your optional local LAN Desktop URL, with the embedded snapshot as automatic fallback.</em>
+          </div>
         </div>
 
         <div class="card mb-16">
@@ -7639,7 +7707,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.50",
+                  appVersion: diag.app_version || "7.10.51",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),

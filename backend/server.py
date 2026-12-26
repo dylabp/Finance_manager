@@ -196,11 +196,15 @@ from .app_icons import apply_app_icon, get_active_icon_paths, get_icon_library
 from .bug_reports import create_local_bug_report, delete_local_bug_report, list_local_bug_reports
 from .search import search_everything
 from .kde_widget import (
+    WIDGET_FIELD_CATALOG,
+    WIDGET_PRESETS,
     build_rainmeter_zip_bytes,
     compute_widget_summary,
     get_kde_widget_status,
     get_rainmeter_status,
+    get_widget_config,
     install_kde_widget,
+    save_widget_config,
     install_rainmeter_widget,
     uninstall_kde_widget,
     uninstall_rainmeter_widget,
@@ -1093,6 +1097,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({
                         "kde_widget": get_kde_widget_status(),
                         "rainmeter": get_rainmeter_status(),
+                        "config": get_widget_config(conn),
+                        "catalog": WIDGET_FIELD_CATALOG,
+                        "presets": WIDGET_PRESETS,
+                        "summary": compute_widget_summary(conn),
                     })
                     return
 
@@ -2952,6 +2960,14 @@ class PulseHandler(BaseHTTPRequestHandler):
                         else:
                             en = body.get("enabled") in (True, 1, "1", "true", "on")
                             self._send_json(set_autostart(en))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/system/widgets/config":
+                    try:
+                        saved = save_widget_config(conn, body if isinstance(body, dict) else {})
+                        self._send_json({"ok": True, "config": saved, "summary": compute_widget_summary(conn)})
                     except Exception as exc:
                         self._send_error(str(exc), 400)
                     return

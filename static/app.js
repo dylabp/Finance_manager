@@ -1496,7 +1496,7 @@
           content.innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
           bindSettingsEvents();
         }
-        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, depsRes, ldRes, notifRes, iconsRes, syncCfgRes, emailStatRes, locksRes, jointRes, bugsRes, appIconRes] = await Promise.all([
+        const [settings, rulesRes, budgetsRes, logsRes, diagRes, catsRes, backupsRes, gitRes, depsRes, ldRes, notifRes, iconsRes, syncCfgRes, emailStatRes, locksRes, jointRes, bugsRes, appIconRes, widgetsRes] = await Promise.all([
           api("/api/settings"),
           api("/api/rules"),
           api("/api/budgets"),
@@ -1515,6 +1515,7 @@
           api("/api/joint").catch(() => null),
           api("/api/bug-reports").catch(() => null),
           api("/api/app-icon/library").catch(() => null),
+          api("/api/system/widgets").catch(() => null),
         ]);
         if (_mySeq !== _renderSeq || state.view !== "settings") return;
         if (emailStatRes) {
@@ -1532,6 +1533,7 @@
         if (notifRes) state.lastData.notifStatus = notifRes;
         if (bugsRes) state.lastData.bugReports = bugsRes.reports || [];
         if (appIconRes) state.lastData.appIconLib = appIconRes;
+        if (widgetsRes) state.lastData.widgetsInfo = widgetsRes;
         if (syncCfgRes) {
           state.sync.config = syncCfgRes;
           updateSidebarSyncBtn();
@@ -10922,6 +10924,138 @@
         catch { toast(txt); }
       };
     }
+    const buildIosScript = (wi, size, lanUrl) => {
+      const sum = (wi && wi.summary) || {};
+      const cfg = (wi && wi.config) || {};
+      const slots = Array.isArray(sum.slots) ? sum.slots.map((sl) => ({ short: sl.short || sl.label, label: sl.label, value: (cfg.hide_balances && sl.sensitive) ? "••••" : (sl.value || "—"), sensitive: Boolean(sl.sensitive) })) : [];
+      const title = String(cfg.title || "LifeLedger");
+      const maxSlots = size === "lock" ? 2 : size === "small" ? 4 : size === "medium" ? 6 : 9;
+      return `// Variables used by Scriptable.
+// icon-color: green; icon-glyph: th-large;
+// LifeLedger Custom iOS Widget (${size}) — generated from Settings -> Widgets
+const API_URL = ${JSON.stringify(String(lanUrl || "").replace(/\/+$/, "") + "/api/widget/summary")};
+const MAX_SLOTS = ${maxSlots};
+const WIDGET_SIZE = ${JSON.stringify(size)};
+const FALLBACK = ${JSON.stringify({ title, updated_at: sum.updated_at || "", slots })};
+
+async function loadData() {
+  if (!API_URL.startsWith("http")) return FALLBACK;
+  try {
+    const req = new Request(API_URL);
+    req.timeoutInterval = 3;
+    const j = await req.loadJSON();
+    if (j && Array.isArray(j.slots)) return { title: j.widget_title || FALLBACK.title, updated_at: j.updated_at || "", slots: j.slots };
+  } catch (e) {}
+  return FALLBACK;
+}
+
+const data = await loadData();
+const items = (data.slots || []).slice(0, MAX_SLOTS);
+const w = new ListWidget();
+w.backgroundColor = new Color("#0f141c");
+w.setPadding(12, 14, 12, 14);
+const hdr = w.addStack();
+hdr.centerAlignContent();
+const t = hdr.addText(data.title || "LifeLedger");
+t.textColor = new Color("#4ade80");
+t.font = Font.boldSystemFont(WIDGET_SIZE === "small" ? 12 : 14);
+hdr.addSpacer();
+const u = hdr.addText(data.updated_at || "");
+u.textColor = new Color("#94a3b8");
+u.font = Font.systemFont(9);
+w.addSpacer(8);
+
+if (WIDGET_SIZE === "lock") {
+  for (const it of items) {
+    const row = w.addText((it.short || it.label) + ": " + (it.value || "—"));
+    row.font = Font.boldSystemFont(11);
+    row.textColor = Color.white();
+  }
+} else {
+  const cols = WIDGET_SIZE === "small" ? 1 : 2;
+  for (let i = 0; i < items.length; i += cols) {
+    const r = w.addStack();
+    r.spacing = 8;
+    for (let c = 0; c < cols; c++) {
+      const it = items[i + c];
+      if (!it) { r.addSpacer(); continue; }
+      const box = r.addStack();
+      box.layoutVertically();
+      box.backgroundColor = new Color("#1a2230");
+      box.cornerRadius = 8;
+      box.setPadding(6, 8, 6, 8);
+      const lbl = box.addText((it.short || it.label || "").toUpperCase());
+      lbl.textColor = new Color("#94a3b8");
+      lbl.font = Font.boldSystemFont(8);
+      const val = box.addText(String(it.value || "—"));
+      val.textColor = Color.white();
+      val.font = Font.boldSystemFont(WIDGET_SIZE === "small" ? 12 : 13);
+      val.lineLimit = 1;
+      if (cols === 2) r.addSpacer(0);
+    }
+    w.addSpacer(6);
+  }
+}
+if (config.runsInWidget) { Script.setWidget(w); } else { await w.presentMedium(); }
+Script.complete();`;
+    };
+    document.querySelectorAll("[data-w-preset]").forEach((btn) => {
+      btn.onclick = async () => {
+        const pid = btn.dataset.wPreset;
+        btn.disabled = true;
+        try {
+          const res = await api("/api/system/widgets/config", { method: "POST", body: JSON.stringify({ preset: pid, hide_balances: Boolean(document.getElementById("w-cfg-hide-bal")?.checked) }) });
+          const fresh = await api("/api/system/widgets").catch(() => null);
+          if (fresh) state.lastData.widgetsInfo = fresh;
+          else if (state.lastData.widgetsInfo) { state.lastData.widgetsInfo.config = res.config; state.lastData.widgetsInfo.summary = res.summary; }
+          rerenderSettingsCached();
+          toast(`Applied "${pid.replace(/_/g, " ")}" preset across all widgets!`);
+        } catch (err) { toast(err.message || "Could not apply preset.", true); }
+        finally { btn.disabled = false; }
+      };
+    });
+    const wForm = document.getElementById("widget-fields-form");
+    if (wForm) {
+      wForm.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const slots = [...wForm.querySelectorAll("select.w-slot-sel")].sort((a, b) => Number(a.dataset.wSlot) - Number(b.dataset.wSlot)).map((s) => s.value);
+        const title = document.getElementById("w-cfg-title")?.value?.trim() || "LifeLedger";
+        const hide_balances = Boolean(document.getElementById("w-cfg-hide-bal")?.checked);
+        try {
+          const res = await api("/api/system/widgets/config", { method: "POST", body: JSON.stringify({ preset: "custom", title, hide_balances, slots }) });
+          const fresh = await api("/api/system/widgets").catch(() => null);
+          if (fresh) state.lastData.widgetsInfo = fresh;
+          else if (state.lastData.widgetsInfo) { state.lastData.widgetsInfo.config = res.config; state.lastData.widgetsInfo.summary = res.summary; }
+          rerenderSettingsCached();
+          toast("Saved custom widget fields! KDE, Rainmeter & iPhone script updated.");
+        } catch (err) { toast(err.message || "Could not save widget fields.", true); }
+      };
+    }
+    const iosCopyBtn = document.getElementById("btn-ios-w-copy");
+    if (iosCopyBtn) {
+      iosCopyBtn.onclick = async () => {
+        const size = document.getElementById("ios-w-size")?.value || "medium";
+        const lanUrl = document.getElementById("ios-w-url")?.value?.trim() || window.location.origin;
+        const code = buildIosScript(state.lastData.widgetsInfo || {}, size, lanUrl);
+        try { await navigator.clipboard.writeText(code); toast("Copied iPhone Scriptable widget script!"); }
+        catch { toast("Clipboard blocked — use Download .js instead.", true); }
+      };
+    }
+    const iosDlBtn = document.getElementById("btn-ios-w-dl");
+    if (iosDlBtn) {
+      iosDlBtn.onclick = () => {
+        const size = document.getElementById("ios-w-size")?.value || "medium";
+        const lanUrl = document.getElementById("ios-w-url")?.value?.trim() || window.location.origin;
+        const code = buildIosScript(state.lastData.widgetsInfo || {}, size, lanUrl);
+        const blob = new Blob([code], { type: "text/javascript;charset=utf-8" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "LifeLedgerWidget.js";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        toast("Downloaded LifeLedgerWidget.js!");
+      };
+    }
     document.querySelectorAll("[data-kde-install]").forEach((btn) => {
       btn.onclick = async () => {
         const wid = btn.dataset.kdeInstall || "all";
@@ -19565,7 +19699,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.50";
+      s.src = "/ai_assistant.js?v=7.10.51";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

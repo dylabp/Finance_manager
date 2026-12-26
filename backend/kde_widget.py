@@ -29,6 +29,132 @@ from .db import APP_VERSION, PROJECT_ROOT
 
 WIDGET_ID = "com.lifeledger.widget"
 
+# Universal customizable widget field catalog shared across Linux KDE Plasma 6,
+# Windows Rainmeter, and iPhone/iPad Scriptable widgets.
+WIDGET_FIELD_CATALOG: list[dict[str, Any]] = [
+    # Finance
+    {"key": "net_worth", "label": "Net Worth", "short": "NW", "group": "Finance", "sensitive": True},
+    {"key": "liquid_cash", "label": "Liquid Cash", "short": "CASH", "group": "Finance", "sensitive": True},
+    {"key": "total_debt", "label": "Total Debt", "short": "DEBT", "group": "Finance", "sensitive": True},
+    {"key": "cashflow", "label": "Monthly Cashflow", "short": "MO", "group": "Finance", "sensitive": True},
+    {"key": "bills_week", "label": "Bills (7d)", "short": "BILLS", "group": "Finance", "sensitive": True},
+    {"key": "goals_progress", "label": "Goals Saved", "short": "GOALS", "group": "Finance", "sensitive": True},
+    # Running & Fitness
+    {"key": "run_week_mi", "label": "Running (7d)", "short": "RUN 7D", "group": "Running", "sensitive": False},
+    {"key": "run_month_mi", "label": "Running (Month)", "short": "RUN MO", "group": "Running", "sensitive": False},
+    {"key": "run_last", "label": "Last Run", "short": "LAST RUN", "group": "Running", "sensitive": False},
+    {"key": "run_streak", "label": "Run Streak", "short": "STREAK", "group": "Running", "sensitive": False},
+    {"key": "run_shoe_top", "label": "Top Shoe Miles", "short": "SHOE", "group": "Running", "sensitive": False},
+    # Disc Golf
+    {"key": "dg_rounds_month", "label": "DG Rounds (30d)", "short": "DG 30D", "group": "Disc Golf", "sensitive": False},
+    {"key": "dg_last_round", "label": "Last DG Round", "short": "LAST DG", "group": "Disc Golf", "sensitive": False},
+    {"key": "dg_best_round", "label": "Best DG Round", "short": "BEST DG", "group": "Disc Golf", "sensitive": False},
+    {"key": "dg_bag_count", "label": "Discs in Bag", "short": "BAG", "group": "Disc Golf", "sensitive": False},
+    # Wellness & Health
+    {"key": "meds_due", "label": "Meds Due", "short": "MEDS", "group": "Wellness", "sensitive": False},
+    {"key": "sleep_last", "label": "Sleep (Latest)", "short": "SLEEP", "group": "Wellness", "sensitive": False},
+    {"key": "hydration_today", "label": "Water Today", "short": "WATER", "group": "Wellness", "sensitive": False},
+    {"key": "steps_today", "label": "Steps Today", "short": "STEPS", "group": "Wellness", "sensitive": False},
+    {"key": "mood_today", "label": "Mood Today", "short": "MOOD", "group": "Wellness", "sensitive": False},
+    {"key": "checkin_status", "label": "Daily Check-In", "short": "CHECK-IN", "group": "Wellness", "sensitive": False},
+    # Tasks, School & Work
+    {"key": "tasks_due", "label": "Tasks Due", "short": "TASKS", "group": "Tasks & Work", "sensitive": False},
+    {"key": "assignments_due", "label": "Homework (7d)", "short": "SCHOOL", "group": "Tasks & Work", "sensitive": False},
+    {"key": "shift_today", "label": "Shift Today", "short": "SHIFT", "group": "Tasks & Work", "sensitive": False},
+    {"key": "spark_week", "label": "Gig Pay (7d)", "short": "GIG 7D", "group": "Tasks & Work", "sensitive": True},
+    {"key": "due_total", "label": "Total Due Today", "short": "DUE", "group": "Tasks & Work", "sensitive": False},
+]
+
+_FIELD_BY_KEY = {f["key"]: f for f in WIDGET_FIELD_CATALOG}
+
+WIDGET_PRESETS: dict[str, dict[str, Any]] = {
+    "all_around": {
+        "name": "All-Around",
+        "title": "LifeLedger",
+        "slots": ["net_worth", "liquid_cash", "checkin_status", "bills_week", "meds_due", "tasks_due", "run_week_mi", "dg_last_round", "shift_today"],
+    },
+    "finances": {
+        "name": "Finances",
+        "title": "LifeLedger Money",
+        "slots": ["net_worth", "liquid_cash", "total_debt", "cashflow", "bills_week", "goals_progress", "tasks_due", "shift_today", "checkin_status"],
+    },
+    "running": {
+        "name": "Running & Fitness",
+        "title": "LifeLedger Running",
+        "slots": ["run_week_mi", "run_month_mi", "run_last", "run_streak", "run_shoe_top", "sleep_last", "hydration_today", "steps_today", "checkin_status"],
+    },
+    "disc_golf": {
+        "name": "Disc Golf",
+        "title": "LifeLedger Disc Golf",
+        "slots": ["dg_rounds_month", "dg_last_round", "dg_best_round", "dg_bag_count", "run_week_mi", "hydration_today", "tasks_due", "shift_today", "checkin_status"],
+    },
+    "wellness": {
+        "name": "Health & Wellness",
+        "title": "LifeLedger Wellness",
+        "slots": ["meds_due", "sleep_last", "hydration_today", "steps_today", "mood_today", "checkin_status", "run_week_mi", "tasks_due", "assignments_due"],
+    },
+    "student_work": {
+        "name": "School & Work",
+        "title": "LifeLedger Daily",
+        "slots": ["assignments_due", "tasks_due", "shift_today", "checkin_status", "mood_today", "meds_due", "bills_week", "liquid_cash", "spark_week"],
+    },
+}
+
+DEFAULT_WIDGET_SLOTS = list(WIDGET_PRESETS["all_around"]["slots"])
+
+
+def get_widget_config(conn: sqlite3.Connection) -> dict[str, Any]:
+    """Read saved customizable widget slot configuration from SQLite settings."""
+    rows = conn.execute(
+        "SELECT key, value FROM settings WHERE key LIKE 'widget_%'"
+    ).fetchall()
+    s = {str(r["key"]): str(r["value"]) for r in rows}
+    preset = s.get("widget_preset", "all_around")
+    if preset != "custom" and preset not in WIDGET_PRESETS:
+        preset = "all_around"
+    slots: list[str] = []
+    for i in range(1, 10):
+        raw = s.get(f"widget_slot_{i}", DEFAULT_WIDGET_SLOTS[i - 1])
+        slots.append(raw if raw in _FIELD_BY_KEY else DEFAULT_WIDGET_SLOTS[i - 1])
+    return {
+        "preset": preset,
+        "title": (s.get("widget_title") or "LifeLedger").strip() or "LifeLedger",
+        "hide_balances": s.get("widget_hide_balances", "false") == "true",
+        "slots": slots,
+    }
+
+
+def save_widget_config(conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[str, Any]:
+    """Persist widget preset, title, privacy flag, and 9 customizable field slots."""
+    preset = str(payload.get("preset") or "").strip()
+    if preset in WIDGET_PRESETS and "slots" not in payload:
+        slots = list(WIDGET_PRESETS[preset]["slots"])
+        title = str(payload.get("title") or WIDGET_PRESETS[preset]["title"]).strip()[:48] or "LifeLedger"
+    else:
+        raw_slots = payload.get("slots") if isinstance(payload.get("slots"), list) else []
+        slots = []
+        for i in range(9):
+            k = str(raw_slots[i]).strip() if i < len(raw_slots) else DEFAULT_WIDGET_SLOTS[i]
+            slots.append(k if k in _FIELD_BY_KEY else DEFAULT_WIDGET_SLOTS[i])
+        if preset not in WIDGET_PRESETS:
+            preset = "custom"
+        title = str(payload.get("title") or "LifeLedger").strip()[:48] or "LifeLedger"
+    hide_bal = bool(payload.get("hide_balances"))
+    pairs = [
+        ("widget_preset", preset),
+        ("widget_title", title),
+        ("widget_hide_balances", "true" if hide_bal else "false"),
+    ]
+    for i, k in enumerate(slots, start=1):
+        pairs.append((f"widget_slot_{i}", k))
+    for k, v in pairs:
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (k, v),
+        )
+    conn.commit()
+    return get_widget_config(conn)
+
 KDE_WIDGETS: list[dict[str, str]] = [
     {
         "id": "com.lifeledger.widget",
@@ -472,6 +598,110 @@ def compute_widget_summary(conn: sqlite3.Connection) -> dict[str, Any]:
 
     due_count = len(meds_due) + sum(1 for r in reminders_due if r["due_date"]) + len([b for b in upcoming_bills if b["due_date"] <= today_iso])
 
+    # ---- Optional domain stats (Running, Disc Golf, Wellness, Goals, Spark) ----
+    week_ago_iso = (today - dt.timedelta(days=6)).isoformat()
+    month_ago_iso = (today - dt.timedelta(days=29)).isoformat()
+
+    run_week_mi = 0.0
+    run_month_mi = 0.0
+    run_last_str = "None"
+    run_streak = 0
+    run_shoe_str = "None"
+    try:
+        rw = conn.execute("SELECT COALESCE(SUM(distance_mi), 0) FROM runs WHERE date >= ? AND date <= ?", (week_ago_iso, today_iso)).fetchone()
+        run_week_mi = round(float(rw[0] or 0), 2)
+        rm_r = conn.execute("SELECT COALESCE(SUM(distance_mi), 0) FROM runs WHERE date >= ? AND date <= ?", (month_start_iso, today_iso)).fetchone()
+        run_month_mi = round(float(rm_r[0] or 0), 2)
+        lr = conn.execute("SELECT date, distance_mi, duration_sec, pace_sec_per_mi FROM runs ORDER BY date DESC, id DESC LIMIT 1").fetchone()
+        if lr:
+            dmi = float(lr["distance_mi"] or 0)
+            psec = int(lr["pace_sec_per_mi"] or 0)
+            pace_txt = f" @{psec // 60}:{psec % 60:02d}" if psec > 0 else ""
+            run_last_str = f"{dmi:.1f} mi{pace_txt}"
+        run_dates = {str(r[0]) for r in conn.execute("SELECT DISTINCT date FROM runs WHERE date >= ? ORDER BY date DESC", ((today - dt.timedelta(days=90)).isoformat(),)).fetchall()}
+        cur_d = today if today_iso in run_dates else (today - dt.timedelta(days=1))
+        while cur_d.isoformat() in run_dates:
+            run_streak += 1
+            cur_d -= dt.timedelta(days=1)
+        sh = conn.execute(
+            """SELECT s.name, COALESCE(s.initial_miles, 0) + COALESCE(SUM(r.distance_mi), 0) AS total_mi, COALESCE(s.max_miles, 400) AS max_mi
+               FROM running_shoes s LEFT JOIN runs r ON r.shoe_id = s.id
+               WHERE COALESCE(LOWER(s.status), 'active') != 'retired'
+               GROUP BY s.id ORDER BY total_mi DESC LIMIT 1"""
+        ).fetchone()
+        if sh:
+            run_shoe_str = f"{str(sh['name'] or 'Shoe')[:14]} {float(sh['total_mi'] or 0):.0f}mi"
+    except Exception:
+        pass
+
+    dg_rounds_30 = 0
+    dg_last_str = "None"
+    dg_best_str = "None"
+    dg_bag_cnt = 0
+    try:
+        dg_rounds_30 = int(conn.execute("SELECT COUNT(*) FROM disc_golf_rounds WHERE date >= ? AND COALESCE(exclude_from_stats, 0) = 0", (month_ago_iso,)).fetchone()[0] or 0)
+        dg_bag_cnt = int(conn.execute("SELECT COUNT(*) FROM disc_golf_discs WHERE COALESCE(LOWER(status), 'in_bag') IN ('in_bag', 'bag', 'active')").fetchone()[0] or 0)
+        dl = conn.execute(
+            """SELECT r.course_name, r.course_par, s.total_score
+               FROM disc_golf_rounds r
+               JOIN disc_golf_scores s ON s.round_id = r.id AND COALESCE(s.is_me, 0) = 1
+               WHERE COALESCE(r.exclude_from_stats, 0) = 0
+               ORDER BY r.date DESC, r.id DESC LIMIT 1"""
+        ).fetchone()
+        if dl:
+            diff = int(dl["total_score"] or 0) - int(dl["course_par"] or 54)
+            diff_s = "E" if diff == 0 else (f"+{diff}" if diff > 0 else str(diff))
+            dg_last_str = f"{diff_s} ({str(dl['course_name'] or '')[:10]})".strip()
+        dbest = conn.execute(
+            """SELECT MIN(s.total_score - r.course_par) AS best_diff
+               FROM disc_golf_rounds r
+               JOIN disc_golf_scores s ON s.round_id = r.id AND COALESCE(s.is_me, 0) = 1
+               WHERE COALESCE(r.exclude_from_stats, 0) = 0 AND r.course_par > 0"""
+        ).fetchone()
+        if dbest and dbest["best_diff"] is not None:
+            bd = int(dbest["best_diff"])
+            dg_best_str = "E" if bd == 0 else (f"+{bd}" if bd > 0 else str(bd))
+    except Exception:
+        pass
+
+    sleep_str = "—"
+    water_str = "—"
+    steps_str = "—"
+    try:
+        wd = conn.execute("SELECT sleep_hours, water_oz, steps FROM wellness_daily WHERE date = ? LIMIT 1", (today_iso,)).fetchone()
+        if wd:
+            if wd["sleep_hours"]:
+                sleep_str = f"{float(wd['sleep_hours']):.1f}h"
+            if wd["water_oz"]:
+                water_str = f"{int(round(float(wd['water_oz'])))} oz"
+            if wd["steps"]:
+                steps_str = f"{int(wd['steps']):,}"
+        if sleep_str == "—":
+            wprev = conn.execute("SELECT sleep_hours FROM wellness_daily WHERE sleep_hours > 0 ORDER BY date DESC LIMIT 1").fetchone()
+            if wprev and wprev["sleep_hours"]:
+                sleep_str = f"{float(wprev['sleep_hours']):.1f}h"
+    except Exception:
+        pass
+
+    goals_str = "None"
+    try:
+        gr = conn.execute("SELECT COALESCE(SUM(current_amount), 0) AS cur, COALESCE(SUM(target_amount), 0) AS tgt FROM goals").fetchone()
+        if gr and float(gr["tgt"] or 0) > 0:
+            pct = int(round((float(gr["cur"] or 0) / float(gr["tgt"])) * 100))
+            goals_str = f"{pct}% ({_fmt_money(float(gr['cur'] or 0), True)})"
+    except Exception:
+        pass
+
+    spark_week_str = "$0"
+    try:
+        sr = conn.execute(
+            "SELECT COALESCE(SUM(COALESCE(base_pay, 0) + COALESCE(tips, 0) + COALESCE(incentives, 0)), 0) FROM spark_entries WHERE week_end >= ?",
+            (week_ago_iso,),
+        ).fetchone()
+        spark_week_str = _fmt_money(float(sr[0] or 0), True)
+    except Exception:
+        pass
+
     # Pre-formatted strings kept in stable order for Rainmeter WebParser skins
     updated_str = dt.datetime.now().strftime("%H:%M:%S")
     bills_sum = f"{len(upcoming_bills)} ({_fmt_money(bills_week_total, True)})" if upcoming_bills else "None"
@@ -483,8 +713,70 @@ def compute_widget_summary(conn: sqlite3.Connection) -> dict[str, Any]:
         else "None"
     )
     checkin_sum = "Done" if checkin_done else "Pending"
+    mood_str = str((ci_row["mood_label"] if ci_row else "") or "—")
 
-    return {
+    wcfg = get_widget_config(conn)
+    hide_bal = bool(wcfg["hide_balances"])
+    mask = lambda txt: "••••" if hide_bal else txt
+
+    field_values: dict[str, str] = {
+        "net_worth": mask(_fmt_money(net_worth)),
+        "liquid_cash": mask(_fmt_money(liquid_cash)),
+        "total_debt": mask(_fmt_money(total_debt)),
+        "cashflow": mask(f"+{_fmt_money(monthly_income, True)} / -{_fmt_money(monthly_expenses, True)}"),
+        "bills_week": mask(bills_sum) if upcoming_bills else "None",
+        "goals_progress": mask(goals_str) if goals_str != "None" else "None",
+        "run_week_mi": f"{run_week_mi:.1f} mi",
+        "run_month_mi": f"{run_month_mi:.1f} mi",
+        "run_last": run_last_str,
+        "run_streak": f"{run_streak}d",
+        "run_shoe_top": run_shoe_str,
+        "dg_rounds_month": f"{dg_rounds_30} rnd",
+        "dg_last_round": dg_last_str,
+        "dg_best_round": dg_best_str,
+        "dg_bag_count": f"{dg_bag_cnt} discs",
+        "meds_due": meds_sum,
+        "sleep_last": sleep_str,
+        "hydration_today": water_str,
+        "steps_today": steps_str,
+        "mood_today": mood_str,
+        "checkin_status": checkin_sum,
+        "tasks_due": tasks_sum,
+        "assignments_due": f"{asgn_count} due" if asgn_count else "Clear",
+        "shift_today": shift_sum,
+        "spark_week": mask(spark_week_str),
+        "due_total": f"{due_count} due" if due_count else "All clear",
+    }
+
+    fields_map: dict[str, dict[str, Any]] = {}
+    for fdef in WIDGET_FIELD_CATALOG:
+        k = fdef["key"]
+        fields_map[k] = {
+            "key": k,
+            "label": fdef["label"],
+            "short": fdef["short"],
+            "group": fdef["group"],
+            "sensitive": bool(fdef["sensitive"]),
+            "value": field_values.get(k, "—"),
+        }
+
+    resolved_slots: list[dict[str, Any]] = []
+    flat_slots: dict[str, str] = {}
+    for idx, skey in enumerate(wcfg["slots"], start=1):
+        fd = fields_map.get(skey) or fields_map["net_worth"]
+        resolved_slots.append({
+            "slot": idx,
+            "key": fd["key"],
+            "label": fd["label"],
+            "short": fd["short"],
+            "group": fd["group"],
+            "sensitive": fd["sensitive"],
+            "value": fd["value"],
+        })
+        flat_slots[f"slot{idx}_label"] = str(fd["short"])
+        flat_slots[f"slot{idx}_value"] = str(fd["value"]).replace('"', "'")
+
+    out: dict[str, Any] = {
         "ok": True,
         "app": "LifeLedger",
         "version": APP_VERSION,
@@ -499,6 +791,10 @@ def compute_widget_summary(conn: sqlite3.Connection) -> dict[str, Any]:
         "tasks_summary": tasks_sum,
         "shift_summary": shift_sum,
         "checkin_summary": checkin_sum,
+        "widget_title": wcfg["title"].replace('"', "'"),
+        "widget_preset": wcfg["preset"],
+        "widget_hide_balances": hide_bal,
+        **flat_slots,
         "net_worth": net_worth,
         "liquid_cash": liquid_cash,
         "total_debt": total_debt,
@@ -513,4 +809,7 @@ def compute_widget_summary(conn: sqlite3.Connection) -> dict[str, Any]:
         "meds_due": meds_due[:6],
         "reminders_due": reminders_due,
         "todays_shifts": todays_shifts,
+        "slots": resolved_slots,
+        "fields": fields_map,
     }
+    return out

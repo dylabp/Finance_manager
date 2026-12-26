@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.51",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.51 — Customizable Widget Data Fields Across Linux KDE, Windows Rainmeter & iPhone (Scriptable)",
+        "highlights": [
+            "**Universal Widget Field Engine (`backend/kde_widget.py`, `backend/server.py`):** Added **26 live data fields** across **Finance**, **Running**, **Disc Golf**, **Wellness**, **Tasks & Work** plus **6 one-click presets** (*All-Around*, *Finances*, *Running & Fitness*, *Disc Golf*, *Health & Wellness*, *School & Work*) persisted via `POST /api/system/widgets/config` (with custom widget title and `••••` sensitive-balance masking).",
+            "**All 4 Linux KDE Plasma 6 Widgets Upgraded (`v1.1.0`):** `LifeLedger Dashboard`, `Bottom Bar Strip`, `Bills & Meds`, and `Reminders & Shifts` now render your exact custom `slots` and title dynamically (falling back cleanly if connected to an older server).",
+            "**Both Windows Rainmeter Skins Upgraded:** `LifeLedgerDashboard.ini` and `LifeLedgerBottomBar.ini` now parse `widget_title` and `slot1..slot9` dynamically so changing fields inside **Settings → Widgets** updates your Windows desktop and 2nd-monitor bottom bar immediately with zero file edits.",
+            "**New iPhone / iPad Home Screen Widget Builder (Scriptable):** Added inside both **Desktop `Settings → Widgets`** and **Mobile `Settings → iPhone Home Screen Widget`**. Generates ready-to-paste/download `LifeLedgerWidget.js` for **Small / Medium / Large / Lock Screen** using your chosen fields, optional LAN Desktop URL for live refresh, and embedded snapshot fallback.",
+        ],
+    },
+    {
         "version": "7.10.50",
         "date": "2026-12-25",
         "channel": "release",
