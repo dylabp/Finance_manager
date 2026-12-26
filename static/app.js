@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.36"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.37"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -21214,7 +21214,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.36";
+      s.src = "/ai_assistant.js?v=8.2.37";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -24321,6 +24321,15 @@ Script.complete();`;
       share_dg_courses: true, share_running: true, share_runs_detail: true, share_running_shoes: true,
       share_prs: true, share_wellness: true,
     });
+    // Auto-refresh stale server profile if partial rounds were previously uploaded or best/avg shifted
+    if (enabled && myProf.is_public && myProf.share_disc_golf && myProf.share_auto_publish !== false && (dgData.rounds || []).length > 0 && typeof window._llAutoPublishSocial === "function") {
+      const srvDg = (myProf.summary && myProf.summary.disc_golf) || {};
+      const liveDg = (myLiveSum && myLiveSum.disc_golf) || {};
+      const srvHasPart = Array.isArray(srvDg.recent_rounds) && srvDg.recent_rounds.some((x) => x && (x.is_partial || (Number(x.played_holes || 0) > 0 && Number(x.played_holes) < Number(x.holes_count || 18))));
+      if (srvHasPart || srvDg.best_diff !== liveDg.best_diff || srvDg.avg_diff !== liveDg.avg_diff || srvDg.rounds_count !== liveDg.rounds_count) {
+        window._llAutoPublishSocial(false);
+      }
+    }
 
     const validTabs = ["feed", "members", "boards", "friends", "privacy"];
     let activeTab = validTabs.includes(initialTab) ? initialTab : (preselectUserId ? "members" : "members");
@@ -24571,7 +24580,7 @@ Script.complete();`;
           const nameLbl = d.display_name || d.username;
           const dg = (d.summary && d.summary.disc_golf) || {};
           const bag = dg.bag || null;
-          const theirRounds = Array.isArray(dg.recent_rounds) ? dg.recent_rounds : [];
+          const theirRounds = (Array.isArray(dg.recent_rounds) ? dg.recent_rounds : []).filter((rd) => rd && !rd.is_partial && !(Number(rd.played_holes || 0) > 0 && Number(rd.played_holes) < Number(rd.holes_count || 18)));
           const theirCourses = Array.isArray(dg.course_stats) ? dg.course_stats : [];
           const rn = (d.summary && d.summary.running) || {};
           const theirRuns = Array.isArray(rn.recent_runs) ? rn.recent_runs : [];

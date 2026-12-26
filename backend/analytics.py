@@ -3250,6 +3250,8 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
             cm["to_pars"].append(int(me["to_par"]))
 
         for sc in sc_list:
+            if sc.get("is_partial"):
+                continue
             pn = sc["player_name"]
             pm = player_map.setdefault(pn, {"player": pn, "is_me": bool(sc["is_me"]), "rounds": 0, "wins": 0, "scores": [], "to_pars": [], "birdies": 0, "aces": 0})
             pm["rounds"] += 1

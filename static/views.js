@@ -2313,7 +2313,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.36")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.37")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -9830,14 +9830,18 @@ window.PulseViews = (function () {
             ${pending.map((tg) => {
               const scs = Array.isArray(tg.scores) ? tg.scores : [];
               const recSc = scs.find((x) => x.is_recipient) || scs[0];
-              const parTot = Number(tg.course_par || (Number(tg.holes_count || 18) * 3));
-              const diff = recSc && recSc.total_score ? (Number(recSc.total_score) - parTot) : null;
+              const parArrTg = tg.hole_pars ? String(tg.hole_pars).split(",").map((v) => parseInt(v.trim(), 10)).filter((n) => n > 0) : [];
+              const expTg = Math.max(Number(tg.holes_count || parArrTg.length || 18), parArrTg.length);
+              const playedTg = (recSc && recSc.hole_scores) ? String(recSc.hole_scores).split(",").map((v) => parseInt(v.trim(), 10)).filter((n) => n > 0).length : 0;
+              const isPartTg = Boolean(playedTg > 0 && playedTg < expTg);
+              const parTot = Number(tg.course_par || (expTg * 3));
+              const diff = (!isPartTg && recSc && recSc.total_score) ? (Number(recSc.total_score) - parTot) : null;
               return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle)">
                 <div style="min-width:0">
                   <div style="font-weight:700;font-size:13.5px">🥏 ${esc(tg.course_name)} <span class="muted" style="font-weight:500;font-size:12px">• ${esc(tg.layout || "Main 18")}</span></div>
                   <div class="muted" style="font-size:11.5px;margin-top:2px">
                     Tagged by <strong>@${esc(tg.from_username || "friend")}</strong> • ${esc(tg.date)} • ${tg.holes_count || 18}H (Par ${parTot})
-                    ${recSc ? ` • Your score: <strong>${recSc.total_score}</strong>${diff !== null ? ` (${parTxt(diff)})` : ""}` : ""}
+                    ${recSc ? ` • Your score: <strong>${recSc.total_score}</strong>${isPartTg ? ` <span class="badge badge-amber" style="font-size:9.5px">Partial</span>` : (diff !== null ? ` (${parTxt(diff)})` : "")}` : ""}
                     ${scs.length > 1 ? ` • ${scs.length} players` : ""}
                   </div>
                 </div>
@@ -10257,7 +10261,8 @@ window.PulseViews = (function () {
                   if (Number(r.is_scramble || 0) || (r.round_format && String(r.round_format).toLowerCase() !== "singles")) return;
                   const me = findMySolo(r.scores);
                   if (!me) return;
-                  const hc = Number(r.holes_count || 18);
+                  const parArrR = r.hole_pars ? String(r.hole_pars).split(",").map((v) => parseInt(v.trim(), 10)).filter((n) => n > 0) : [];
+                  const hc = Math.max(Number(r.holes_count || parArrR.length || 18), parArrR.length);
                   if (me.hole_scores) {
                     const played = String(me.hole_scores).split(",").map((v) => parseInt(v.trim(), 10)).filter((n) => n > 0).length;
                     if (played > 0 && played < hc) return;
@@ -10346,11 +10351,12 @@ window.PulseViews = (function () {
                         ${st.rounds.slice(0, 4).map((r) => {
                           const me = findMySolo(r.scores);
                           const shown = me || (r.scores || [])[0];
+                          const isPartR = Number(r.is_partial || 0) === 1 || r.is_partial === true;
                           const df = shown ? Number(shown.to_par != null ? shown.to_par : (Number(shown.total_score || 0) - Number(r.course_par || 54))) : 0;
                           const otherTag = (!me && shown && shown.player_name) ? ` <span class="muted" style="font-size:10.5px">(${esc(shown.player_name)})</span>` : "";
                           return `<button type="button" class="btn btn-ghost btn-sm" style="justify-content:space-between;width:100%;font-size:12px;padding:6px 10px" data-view-dg-round="${r.id}">
-                            <span>${esc(r.date)} • ${esc(r.layout || "Main 18")}${(r.scores || []).length > 1 ? ` • ${r.scores.length}p` : ""}${otherTag}</span>
-                            <strong class="num ${df <= 0 ? "pos" : "neg"}">${shown ? `${shown.total_score} (${parTxt(df)})` : "—"}</strong>
+                            <span>${esc(r.date)} • ${esc(r.layout || "Main 18")}${(r.scores || []).length > 1 ? ` • ${r.scores.length}p` : ""}${isPartR ? ` <span class="badge badge-amber" style="font-size:9px">Partial</span>` : ""}${otherTag}</span>
+                            <strong class="num ${isPartR ? "" : (df <= 0 ? "pos" : "neg")}">${shown ? (isPartR ? `${shown.total_score} (Partial)` : `${shown.total_score} (${parTxt(df)})`) : "—"}</strong>
                           </button>`;
                         }).join("")}
                       </div>` : `<div class="muted" style="font-size:12px">No rounds logged here yet.</div>`}

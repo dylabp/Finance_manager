@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.37",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.37 — Omit Partial Disc Golf Rounds from Social Hub, Stats & Leaderboards",
+        "highlights": [
+            "**Omit Incomplete / Partial Rounds from Social Hub (`static/community.js`, `static/app.js`, `mobile/app.js`):** Stopped incomplete rounds (such as stopping at hole 10 and getting scored against full 18-hole par as `-10` instead of `+14`) from appearing in **Social Hub** `recent_rounds`, `rounds_count`, `best_diff`, `avg_diff`, `course_stats`, and head-to-head comparisons. Added detection for `hole_pars.length`, `played_holes`, hole outcome count sums (`aces..fly_bogeys < expectedHoles`), and `to_par` vs `total_score - fullPar` mismatch (`>= 3`).",
+            "**Auto-Refresh Stale Social Profiles & Server Cleanup:** Opening **Social Hub** on Desktop or Mobile automatically detects and re-publishes stale server summaries containing old partial rounds or shifted `best_diff`/`avg_diff`/`rounds_count` (never from a blank device).",
+            "**Every Remaining Local Screen Fixed:** Filtered partial/scramble/excluded rounds out of **Desktop Backend leaderboard** (`backend/analytics.py`), **Mobile Analytics Disc Golf card** (`mobile/analytics.js`), **Mobile Home Overview KPIs** & **All Data Explorer**, **Desktop Courses Recent Rounds** (`⚠ Partial` badge), and **Pending Round Tags**.",
+        ],
+    },
+    {
         "version": "8.2.36",
         "date": "2026-12-25",
         "channel": "release",
