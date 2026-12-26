@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.37",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.37 — Fix Missing Topbar, Dock & Slide-Over Sidebar Across Desktop Layouts",
+        "highlights": [
+            "**Fixed Empty/Hidden Topbar & Floating Dock Layouts (`static/app.js`):** Navigation rendering previously checked exact equality `layout === 'topbar'` and `layout === 'dock'`, leaving **`topbar_centered`**, **`topbar_wide`**, **`topbar_compact`**, **`dock_top`**, and **`dock_minimal`** with completely blank/hidden navigation bars. Now uses `TOPBAR_LAYOUTS` and `DOCK_LAYOUTS` sets so every topbar and bottom dock layout populates and displays cleanly.",
+            "**Fixed Slide-Over Sidebar Drawer in `zen_narrow` & `theater` (`static/styles.css`, `static/app.js`):** Previously only `focus` had `.sidebar.open` overlay styling and drawer toggle logic, so pressing `☰` or `Ctrl+B` in `zen_narrow` or `theater` never showed the sidebar. All three drawer layouts now open cleanly as a fixed overlay drawer.",
+            "**Verified All 30 Desktop Layout Keys:** Balanced CSS braces (`1189/1189`) and verified every layout that hides `.sidebar` displays its matching topbar, bottom dock, launcher, or slide-over drawer.",
+        ],
+    },
+    {
         "version": "7.10.36",
         "date": "2026-12-25",
         "channel": "release",

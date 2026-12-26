@@ -3044,7 +3044,9 @@ html[data-layout="dock"] .content { padding-bottom: 98px; max-width: 1500px; }
 html[data-layout="focus"] .sidebar { display: none; }
 html[data-layout="focus"] .mobile-menu-btn { display: grid !important; }
 html[data-layout="focus"] .content { max-width: 1080px; padding-top: 28px; }
-html[data-layout="focus"] .sidebar.open {
+html[data-layout="focus"] .sidebar.open,
+html[data-layout="zen_narrow"] .sidebar.open,
+html[data-layout="theater"] .sidebar.open {
   display: flex !important;
   position: fixed;
   left: 0;
@@ -6260,11 +6262,11 @@ html[data-layout="dock_top"] .sidebar { display: none; }
 html[data-layout="dock_top"] .topbar-nav {
   display: flex !important; width: fit-content; max-width: 94vw; margin: 8px auto 0;
   border-radius: 999px; border: 1px solid var(--border); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
-  padding: 5px 12px;
+  padding: 5px 12px; overflow-x: auto; z-index: 40;
 }
 
 html[data-layout="dock_minimal"] .sidebar { display: none; }
-html[data-layout="dock_minimal"] .dock-bar { display: flex !important; padding: 6px 10px; }
+html[data-layout="dock_minimal"] .dock-bar { display: flex !important; padding: 6px 10px; z-index: 50; }
 html[data-layout="dock_minimal"] .content { max-width: 980px; margin: 0 auto; padding-bottom: 96px; }
 
 html[data-layout="bento_grid"] .card { border-radius: 20px; padding: 20px; }

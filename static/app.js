@@ -776,12 +776,16 @@
     root.style.setProperty("--ui-card-pad", `${cPad}px`);
 
     // Build Topbar Ribbon & Floating Dock & Simple Mode Home Grid
+    const TOPBAR_LAYOUTS = new Set(["topbar", "topbar_centered", "topbar_wide", "topbar_compact", "dock_top"]);
+    const DOCK_LAYOUTS = new Set(["dock", "dock_minimal"]);
+    const isTopbarLayout = TOPBAR_LAYOUTS.has(layout);
+    const isDockLayout = DOCK_LAYOUTS.has(layout);
     const dis = disabled || getDisabledSections();
     const navItems = (V.SIMPLE_APPS || []).filter((a) => !a.sec || !dis.has(a.sec));
     const topNav = document.getElementById("topbar-nav");
     if (topNav) {
-      topNav.classList.toggle("hidden", layout !== "topbar");
-      if (layout === "topbar") {
+      topNav.classList.toggle("hidden", !isTopbarLayout);
+      if (isTopbarLayout) {
         topNav.innerHTML = navItems.map((a) => {
           const isAct = a.view === state.view && (!a.settingsTab || a.settingsTab === state.settingsTab);
           return `<button type="button" class="topbar-nav-pill ${isAct ? "active" : ""}" data-alt-nav="${esc(a.view)}" ${a.settingsTab ? `data-alt-stab="${esc(a.settingsTab)}"` : ""}><span>${a.icon}</span><span>${esc(a.label)}</span></button>`;
@@ -800,8 +804,8 @@
     }
     const dockBar = document.getElementById("dock-bar");
     if (dockBar) {
-      dockBar.classList.toggle("hidden", layout !== "dock");
-      if (layout === "dock") {
+      dockBar.classList.toggle("hidden", !isDockLayout);
+      if (isDockLayout) {
         const dockItems = navItems.slice(0, 14).concat(navItems.filter((x) => x.label === "Themes" || x.label === "Settings"));
         const seen = new Set();
         const uniq = dockItems.filter((x) => { const k = `${x.view}:${x.settingsTab || ""}`; if (seen.has(k)) return false; seen.add(k); return true; });
@@ -16943,7 +16947,7 @@
   function initSidebarControls() {
     const toggleSidebar = () => {
       const layout = document.documentElement.getAttribute("data-layout") || "sidebar";
-      if (window.innerWidth <= 900 || layout === "focus") {
+      if (window.innerWidth <= 900 || layout === "focus" || layout === "zen_narrow" || layout === "theater") {
         document.getElementById("sidebar").classList.toggle("open");
       } else {
         const next = !document.documentElement.classList.contains("sidebar-collapsed");
@@ -19438,7 +19442,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.36";
+      s.src = "/ai_assistant.js?v=7.10.37";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
