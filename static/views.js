@@ -2292,7 +2292,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.19")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.20")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -14691,13 +14691,35 @@ window.PulseViews = (function () {
     return includeHidden ? mapped : mapped.filter((x) => !x.hidden);
   }
 
+  const HOME_OVERVIEW_CATALOG = [
+    { id: "net_worth", label: "Net Worth", view: "accounts" },
+    { id: "cash", label: "Cash", view: "accounts" },
+    { id: "debt", label: "Debt", view: "subscriptions" },
+    { id: "accounts", label: "Accounts", view: "accounts" },
+    { id: "checkin", label: "Check-In", view: "daily_checkin" },
+    { id: "sync", label: "Sync", view: "settings", settingsTab: "sync" },
+    { id: "categories", label: "Categories", view: "transactions" },
+    { id: "mail", label: "Mail", view: "email" },
+    { id: "household", label: "Household", view: "household" },
+  ];
+  const HOME_OVERVIEW_DEFAULT_FIELDS = ["net_worth", "cash", "debt", "checkin", "sync"];
+
+  function parseHomeOverviewFields(s) {
+    try {
+      const raw = s && s.home_overview_fields_json;
+      const arr = typeof raw === "string" ? JSON.parse(raw || "null") : raw;
+      if (Array.isArray(arr) && arr.length) return arr.map(String);
+    } catch {}
+    return [...HOME_OVERVIEW_DEFAULT_FIELDS];
+  }
+
   function renderSimpleLauncher(state, disabledSet) {
     const dis = disabledSet || new Set();
     const s = (state && state.meta && state.meta.settings) || {};
-    const mode = (state && state.mode) || "basic";
-    const layout = s.layout_mode || "simple";
     const editing = Boolean(state && state.homeEditMode);
     const custom = parseHomeCustom(s);
+    const ovEnabled = s.home_overview_enabled !== "false";
+    const ovFields = parseHomeOverviewFields(s);
     const isSrvStaff = Boolean(window.ServerAdminPanel && window.ServerAdminPanel.isStaff(state));
     const showWrapped = Boolean(window.LifeLedgerWrapped && typeof window.LifeLedgerWrapped.shouldShowTab === "function" && window.LifeLedgerWrapped.shouldShowTab(s));
     const isOptAllowed = (a) => {
@@ -14722,45 +14744,65 @@ window.PulseViews = (function () {
     const h = new Date().getHours();
     const greet = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 
-    // Lightweight telemetry pulled from live client state
+    // Lightweight telemetry pulled from live client state for the optional Overview strip
     const accs = (state && Array.isArray(state.accounts)) ? state.accounts : [];
-    let netWorth = 0;
+    let netWorth = 0, cashTot = 0, debtTot = 0;
     accs.forEach((ac) => {
       const bal = Number(ac.balance || 0);
       const isDebt = /credit|loan|mortgage|debt/i.test(String(ac.type || ""));
-      netWorth += isDebt ? -Math.abs(bal) : bal;
+      if (isDebt) { debtTot += Math.abs(bal); netWorth -= Math.abs(bal); }
+      else { cashTot += bal; netWorth += bal; }
     });
     const catCount = (state && state.meta && Array.isArray(state.meta.categories)) ? state.meta.categories.length : 0;
     const ciDone = Boolean(state && state.meta && state.meta.checkin_completed_today);
     const mailAccs = Number((state && state.meta && state.meta.email_telemetry && state.meta.email_telemetry.account_count) || 0);
-    const mailRamMb = Number((state && state.meta && state.meta.email_telemetry && state.meta.email_telemetry.ram_mb) || 0);
     const hhCount = (state && state.meta && Array.isArray(state.meta.joint_members)) ? state.meta.joint_members.length : 0;
     const syncRev = state && state.sync && state.sync.lastRev ? `r${state.sync.lastRev}` : (state && state.sync && state.sync.connected ? "Connected" : "Local");
-    const appVer = (state && state.meta && state.meta.app_version) || "—";
-    const taxFlash = Boolean(state && state.meta && state.meta.tax_season_flash);
 
-    const divOf = (a) => {
-      if (a.view === "settings" && a.settingsTab === "themes") return "System, Data & Help";
-      const found = SIMPLE_DIVISIONS.find((d) => d.views.includes(a.view));
-      return found ? found.label : "Other";
+    const ovValMap = {
+      net_worth: { val: money(netWorth), cls: netWorth >= 0 ? "pos" : "neg" },
+      cash: { val: money(cashTot), cls: "pos" },
+      debt: { val: money(debtTot), cls: debtTot > 0 ? "neg" : "" },
+      accounts: { val: String(accs.length), cls: "" },
+      checkin: { val: ciDone ? "✓ Done" : "Pending", cls: ciDone ? "pos" : "" },
+      sync: { val: esc(syncRev), cls: "" },
+      categories: { val: String(catCount), cls: "" },
+      mail: { val: `${mailAccs} acct${mailAccs === 1 ? "" : "s"}`, cls: "" },
+      household: { val: String(hhCount), cls: "" },
     };
-    const descOf = (a) => (a.settingsTab === "themes" ? "Colors, icons & layouts" : a.settingsTab === "general" ? "Preferences & modules" : (APP_SHORT_DESC[a.view] || "Open module"));
+    const activeOvItems = ovFields
+      .map((fid) => HOME_OVERVIEW_CATALOG.find((c) => c.id === fid))
+      .filter(Boolean);
+    const overviewHtml = (ovEnabled && activeOvItems.length) ? `
+      <div class="home-overview-strip" id="home-overview-strip">
+        ${activeOvItems.map((it) => {
+          const v = ovValMap[it.id] || { val: "—", cls: "" };
+          return `<button type="button" class="home-ov-card" data-home-ov-open="${esc(it.view)}" ${it.settingsTab ? `data-home-ov-stab="${esc(it.settingsTab)}"` : ""}>
+            <span class="home-ov-lbl">${esc(it.label)}</span>
+            <strong class="home-ov-val num ${v.cls}">${v.val}</strong>
+          </button>`;
+        }).join("")}
+      </div>` : "";
 
     const editToolbarHtml = editing ? `
       <div class="home-edit-bar">
         <div class="home-edit-bar-hint"><strong>Edit Mode:</strong> Drag icons to reorder · Tap <strong>×</strong> to hide · Tap icon or <strong>✎</strong> to personalize</div>
         <div class="home-edit-bar-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-home-ov-cfg">⚙ Overview</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-home-personalize">🎨 Personalize</button>
           ${hiddenCount > 0 ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-home-hidden">+ Hidden (${hiddenCount})</button>` : ""}
           <button type="button" class="btn btn-ghost btn-sm" id="btn-home-reset">↺ Reset</button>
           <button type="button" class="btn btn-primary btn-sm" id="btn-home-edit-done">✓ Done</button>
         </div>
       </div>` : "";
-    const editEnterBtn = !editing ? `<div class="home-edit-launcher-row"><button type="button" class="btn btn-ghost btn-sm home-edit-trigger" id="btn-home-edit-enter">✎ Edit Home${hiddenCount > 0 ? ` (${hiddenCount} hidden)` : ""}</button></div>` : "";
+    const editEnterBtn = !editing ? `<div class="home-edit-launcher-row">
+      <button type="button" class="btn btn-ghost btn-sm home-edit-trigger" id="btn-home-ov-cfg">⚙ Overview${ovEnabled ? "" : " (Off)"}</button>
+      <button type="button" class="btn btn-ghost btn-sm home-edit-trigger" id="btn-home-edit-enter">✎ Edit Home${hiddenCount > 0 ? ` (${hiddenCount} hidden)` : ""}</button>
+    </div>` : "";
 
-    const wrapTile = (a, innerHtml, isCardMode) => {
+    const wrapTile = (a, innerHtml) => {
       const canHide = a.key !== "settings";
-      return `<div class="home-tile-wrap${editing ? " home-editing" : ""}${isCardMode ? " is-card-mode" : ""}" data-home-key="${esc(a.key)}" ${editing ? 'draggable="true"' : ""} data-home-search="${esc((a.label + " " + a.defaultLabel + " " + a.view + " " + divOf(a) + " " + descOf(a)).toLowerCase())}">
+      return `<div class="home-tile-wrap${editing ? " home-editing" : ""}" data-home-key="${esc(a.key)}" ${editing ? 'draggable="true"' : ""}>
         ${editing && canHide ? `<button type="button" class="home-edit-x" data-home-hide="${esc(a.key)}" title="Hide ${esc(a.label)} from Home" aria-label="Hide ${esc(a.label)}">×</button>` : ""}
         ${editing ? `<button type="button" class="home-edit-pen" data-home-pers="${esc(a.key)}" title="Personalize ${esc(a.label)}" aria-label="Personalize ${esc(a.label)}">✎</button>` : ""}
         ${innerHtml}
@@ -14771,157 +14813,26 @@ window.PulseViews = (function () {
       <button type="button" class="simple-app-tile" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""} data-simple-key="${esc(a.key)}">
         <div class="simple-app-icon" style="background:${a.grad}">${renderAppIconContent(a.icon)}</div>
         <div class="simple-app-label">${esc(a.label)}</div>
-      </button>`, false);
+      </button>`);
 
-    // Helper: sort division items by user's custom order while keeping them in their division
-    const divItems = (div) => {
-      const wanted = new Set(div.views);
-      return apps.filter((a) => {
-        if (a.view === "settings" && a.settingsTab === "themes") return div.label === "System, Data & Help";
-        return wanted.has(a.view) && (!a.settingsTab || a.settingsTab === "general");
-      });
-    };
-
-    // --- 1. SIMPLE MODE: Calm iPhone-style core icons + collapsible More Apps ---
-    if (mode === "simple") {
-      const coreApps = apps.filter((a) => SIMPLE_CORE_VIEWS.has(a.view));
-      const moreApps = apps.filter((a) => !SIMPLE_CORE_VIEWS.has(a.view));
-      return `
-        <div class="home-mode-wrap home-mode-simple">
-          ${editToolbarHtml}
-          <div class="simple-hero">
-            <h2>${greet} 👋</h2>
-            <div class="muted home-hero-sub">${editing ? "Customize your home menu" : "Tap an app to open it"}</div>
-            ${editEnterBtn}
-          </div>
-          <div class="simple-grid simple-grid-core" data-home-grid="simple_core">${coreApps.map(renderIconTile).join("")}</div>
-          ${moreApps.length ? `
-            <details class="home-more-details" ${editing ? "open" : ""}>
-              <summary class="home-more-summary"><span>More Apps</span><span class="home-more-count">${moreApps.length}</span></summary>
-              <div class="simple-grid home-more-grid" data-home-grid="simple_more">${moreApps.map(renderIconTile).join("")}</div>
-            </details>` : ""}
-        </div>`;
-    }
-
-    // --- 2. BASIC MODE: Organized 6-division icon grid + friendly status pills ---
-    if (mode === "basic") {
-      const groupedHtml = SIMPLE_DIVISIONS.map((div) => {
-        const items = divItems(div);
-        if (!items.length) return "";
-        return `
-          <div class="home-division-block">
-            <div class="home-division-label">${esc(div.label)} <span class="home-div-cnt">${items.length}</span></div>
-            <div class="simple-grid" data-home-grid="${esc(div.label)}">${items.map(renderIconTile).join("")}</div>
-          </div>`;
-      }).join("");
-      return `
-        <div class="home-mode-wrap home-mode-basic">
-          ${editToolbarHtml}
-          <div class="simple-hero">
-            <h2>${greet} 👋</h2>
-            <div class="muted home-hero-sub">Organized launcher — pick a section or customize anytime</div>
-            <div class="home-status-pills">
-              <span class="home-status-pill ${ciDone ? "ok" : ""}">${ciDone ? "✓ Check-In Done" : "○ Check-In Pending"}</span>
-              <span class="home-status-pill">▤ ${accs.length} Account${accs.length === 1 ? "" : "s"}</span>
-              <span class="home-status-pill">✉ ${mailAccs} Mail</span>
-              ${taxFlash ? `<span class="home-status-pill warn">§ Tax Season Active</span>` : ""}
-            </div>
-            ${editEnterBtn}
-          </div>
-          ${groupedHtml}
-        </div>`;
-    }
-
-    // --- 3. ADVANCED MODE: Power card grid with search, descriptions & summary strip ---
-    if (mode === "advanced") {
-      const renderAdvCard = (a) => wrapTile(a, `
-        <button type="button" class="home-adv-card" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""} data-simple-key="${esc(a.key)}">
-          <div class="home-adv-ico" style="background:${a.grad}">${renderAppIconContent(a.icon)}</div>
-          <div class="home-adv-body">
-            <div class="home-adv-title">${esc(a.label)}</div>
-            <div class="home-adv-desc">${esc(descOf(a))}</div>
-          </div>
-          <span class="home-adv-tag">${esc(divOf(a).split(" ")[0])}</span>
-        </button>`, true);
-      const groupedHtml = SIMPLE_DIVISIONS.map((div) => {
-        const items = divItems(div);
-        if (!items.length) return "";
-        return `
-          <div class="home-division-block" data-home-div-block>
-            <div class="home-division-label">${esc(div.label)} <span class="home-div-cnt">${items.length}</span></div>
-            <div class="home-adv-grid" data-home-grid="${esc(div.label)}">${items.map(renderAdvCard).join("")}</div>
-          </div>`;
-      }).join("");
-      return `
-        <div class="home-mode-wrap home-mode-advanced">
-          ${editToolbarHtml}
-          <div class="home-adv-top">
-            <div>
-              <h2>${greet} — Power Launcher</h2>
-              <div class="muted home-hero-sub">${apps.length} modules ready · filter by name, category, or function</div>
-            </div>
-            <div class="home-filter-wrap" style="display:flex;gap:8px;align-items:center">
-              <input type="search" id="home-app-filter" placeholder="Filter apps & modules…" autocomplete="off" />
-              ${!editing ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-home-edit-enter">✎ Edit</button>` : ""}
-            </div>
-          </div>
-          <div class="home-kpi-strip">
-            <div class="home-mini-kpi"><span>Net Worth</span><strong class="num">${money(netWorth)}</strong></div>
-            <div class="home-mini-kpi"><span>Accounts</span><strong class="num">${accs.length}</strong></div>
-            <div class="home-mini-kpi"><span>Categories</span><strong class="num">${catCount}</strong></div>
-            <div class="home-mini-kpi"><span>Check-In</span><strong>${ciDone ? "✓ Done" : "Pending"}</strong></div>
-            <div class="home-mini-kpi"><span>Sync</span><strong>${esc(syncRev)}</strong></div>
-          </div>
-          ${groupedHtml}
-        </div>`;
-    }
-
-    // --- 4. ANALYST MODE: High-density Command Console with live telemetry & route IDs ---
-    const renderAnalystRow = (a) => wrapTile(a, `
-      <button type="button" class="home-an-tile" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""} data-simple-key="${esc(a.key)}">
-        <span class="home-an-ico" style="background:${a.grad}">${renderAppIconContent(a.icon)}</span>
-        <span class="home-an-main">
-          <span class="home-an-title">${esc(a.label)}</span>
-          <code class="home-an-route">#${esc(a.view)}${a.settingsTab ? `/${esc(a.settingsTab)}` : ""}</code>
-        </span>
-        <span class="home-an-div">${esc(divOf(a).split(" ")[0])}</span>
-      </button>`, true);
-    const groupedHtml = SIMPLE_DIVISIONS.map((div) => {
-      const items = divItems(div);
-      if (!items.length) return "";
-      return `
-        <div class="home-division-block" data-home-div-block>
-          <div class="home-an-div-hdr"><span>${esc(div.label)}</span><span>${items.length} ROUTES</span></div>
-          <div class="home-an-grid" data-home-grid="${esc(div.label)}">${items.map(renderAnalystRow).join("")}</div>
-        </div>`;
-    }).join("");
+    // Single clean iPhone-style Home Screen (mode switcher only changes data-holding screens)
+    const coreApps = apps.filter((a) => SIMPLE_CORE_VIEWS.has(a.view));
+    const moreApps = apps.filter((a) => !SIMPLE_CORE_VIEWS.has(a.view));
     return `
-      <div class="home-mode-wrap home-mode-analyst">
+      <div class="home-mode-wrap home-mode-simple">
         ${editToolbarHtml}
-        <div class="home-an-banner">
-          <div class="home-an-banner-top">
-            <div>
-              <div class="home-an-eyebrow">ANALYST COMMAND CONSOLE · v${esc(appVer)}</div>
-              <h2>Module &amp; Route Index</h2>
-            </div>
-            <div class="home-filter-wrap" style="display:flex;gap:8px;align-items:center">
-              <input type="search" id="home-app-filter" placeholder="Filter by label or #route…" autocomplete="off" />
-              ${!editing ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-home-edit-enter">✎ Edit</button>` : ""}
-            </div>
-          </div>
-          <div class="home-an-stats">
-            <div class="home-an-stat"><span>NET WORTH</span><strong class="num">${money(netWorth)}</strong></div>
-            <div class="home-an-stat"><span>ACCOUNTS</span><strong class="num">${accs.length}</strong></div>
-            <div class="home-an-stat"><span>CATEGORIES</span><strong class="num">${catCount}</strong></div>
-            <div class="home-an-stat"><span>MODULES</span><strong class="num">${apps.length}</strong></div>
-            <div class="home-an-stat"><span>LAYOUT</span><strong>${esc(layout)}</strong></div>
-            <div class="home-an-stat"><span>SYNC</span><strong>${esc(syncRev)}</strong></div>
-            <div class="home-an-stat"><span>MAIL RAM</span><strong class="num">${mailAccs ? `${mailRamMb.toFixed(1)} MB` : "Idle"}</strong></div>
-            <div class="home-an-stat"><span>HOUSEHOLD</span><strong class="num">${hhCount}</strong></div>
-          </div>
+        <div class="simple-hero">
+          <h2>${greet} 👋</h2>
+          <div class="muted home-hero-sub">${editing ? "Customize your home menu" : "Tap an app to open it"}</div>
+          ${editEnterBtn}
         </div>
-        ${groupedHtml}
-        <div class="home-an-foot">Shortcuts: <code>Ctrl+K</code> Global Search · <code>Ctrl+B</code> Toggle Sidebar · Mode: <code>data-mode="analyst"</code> · Layout: <code>data-layout="${esc(layout)}"</code></div>
+        ${overviewHtml}
+        <div class="simple-grid simple-grid-core" data-home-grid="simple_core">${coreApps.map(renderIconTile).join("")}</div>
+        ${moreApps.length ? `
+          <details class="home-more-details" ${editing ? "open" : ""}>
+            <summary class="home-more-summary"><span>More Apps</span><span class="home-more-count">${moreApps.length}</span></summary>
+            <div class="simple-grid home-more-grid" data-home-grid="simple_more">${moreApps.map(renderIconTile).join("")}</div>
+          </details>` : ""}
       </div>`;
   }
 
@@ -18135,6 +18046,8 @@ window.PulseViews = (function () {
     parseHomeCustom,
     renderAppIconContent,
     applyHomeCustomToApps,
+    HOME_OVERVIEW_CATALOG,
+    parseHomeOverviewFields,
     renderSimpleLauncher,
     setChartPrefs,
     renderModuleModeStrip,

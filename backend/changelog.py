@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.20",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.20 — Unified iPhone-Style Home Screen + Toggleable Configurable Overview Strip",
+        "highlights": [
+            "**Single Clean Home Screen (`static/views.js`, `static/styles.css`):** Simple/Basic/Advanced/Analyst modes no longer change the Home icon screen — Home always uses the calm iPhone-style icon grid (and the mode switcher is hidden while on Home, showing only on screens that hold data).",
+            "**Toggleable Configurable Home Overview (ON by default, Desktop & Mobile):** Added a clean Overview card strip right at the top of the Home icon screen with a **`⚙ Overview`** button (on Home & inside Edit Mode) to toggle it ON/OFF and choose which stats appear (Desktop: Net Worth, Cash, Debt, Accounts, Check-In, Sync, Categories, Mail, Household; Mobile: Net Worth, Cash, Debt, Check-In, Run 7d, Disc Golf, Reminders, Sync).",
+        ],
+    },
+    {
         "version": "8.2.19",
         "date": "2026-12-25",
         "channel": "release",

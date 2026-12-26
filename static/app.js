@@ -1088,9 +1088,60 @@
     };
   }
 
+  function openHomeOverviewConfigModal() {
+    const s = state.meta.settings || {};
+    const on = s.home_overview_enabled !== "false";
+    const active = new Set(V.parseHomeOverviewFields(s));
+    const cat = V.HOME_OVERVIEW_CATALOG || [];
+    openModal("⚙ Home Screen Overview", `
+      <label class="checkbox-row" style="font-weight:700;margin-bottom:12px">
+        <input type="checkbox" id="chk-home-ov-on" ${on ? "checked" : ""} />
+        Show Overview strip at top of Home screen
+      </label>
+      <div class="muted mb-8" style="font-size:12px">Pick which quick stats appear at the top of your Home icon menu:</div>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px">
+        ${cat.map((it) => `
+          <label class="checkbox-row" style="padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elevated);font-size:12.5px;margin:0">
+            <input type="checkbox" data-home-ov-field="${esc(it.id)}" ${active.has(it.id) ? "checked" : ""} />
+            ${esc(it.label)}
+          </label>`).join("")}
+      </div>
+      <div class="modal-actions mt-12">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-home-ov-save">Save</button>
+      </div>
+    `, true, { skipAutoMode: true });
+    document.getElementById("btn-home-ov-save").onclick = async () => {
+      const enabled = document.getElementById("chk-home-ov-on").checked;
+      const fields = [...document.querySelectorAll("[data-home-ov-field]")].filter((c) => c.checked).map((c) => c.dataset.homeOvField);
+      const patch = {
+        home_overview_enabled: enabled ? "true" : "false",
+        home_overview_fields_json: JSON.stringify(fields.length ? fields : ["net_worth", "cash", "debt"]),
+      };
+      Object.assign(state.meta.settings, patch);
+      if (state.lastData && state.lastData.settingsBundle && state.lastData.settingsBundle.settings) {
+        Object.assign(state.lastData.settingsBundle.settings, patch);
+      }
+      await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) }).catch(() => {});
+      document.getElementById("modal-backdrop").classList.add("hidden");
+      toast(enabled ? "Home Overview updated!" : "Home Overview hidden.");
+      rerenderDesktopLauncher();
+    };
+  }
+
   function bindDesktopHomeLauncherEvents(launcher, dis) {
     const enterBtn = launcher.querySelector("#btn-home-edit-enter");
     if (enterBtn) enterBtn.onclick = () => { state.homeEditMode = true; rerenderDesktopLauncher(); };
+    const ovBtn = launcher.querySelector("#btn-home-ov-cfg");
+    if (ovBtn) ovBtn.onclick = () => openHomeOverviewConfigModal();
+    launcher.querySelectorAll("[data-home-ov-open]").forEach((cb) => {
+      cb.onclick = () => {
+        state.simpleHome = false;
+        state.view = cb.dataset.homeOvOpen;
+        if (cb.dataset.homeOvStab) state.settingsTab = cb.dataset.homeOvStab;
+        renderCurrentView();
+      };
+    });
     const doneBtn = launcher.querySelector("#btn-home-edit-done");
     if (doneBtn) doneBtn.onclick = () => { state.homeEditMode = false; rerenderDesktopLauncher(); };
     const persBtn = launcher.querySelector("#btn-home-personalize");
@@ -20612,7 +20663,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.19";
+      s.src = "/ai_assistant.js?v=8.2.20";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

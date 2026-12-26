@@ -3131,7 +3131,9 @@ html[data-layout="simple_sidebar"][data-simple-home="true"] .content { display: 
 html[data-layout="simple"][data-simple-home="true"] .simple-launcher,
 html[data-layout="simple_sidebar"][data-simple-home="true"] .simple-launcher { display: block !important; }
 html[data-layout="simple"][data-simple-home="true"] .simple-home-btn,
-html[data-layout="simple_sidebar"][data-simple-home="true"] .simple-home-btn { display: none !important; }
+html[data-layout="simple_sidebar"][data-simple-home="true"] .simple-home-btn,
+html[data-layout="simple"][data-simple-home="true"] #mode-toggle,
+html[data-layout="simple_sidebar"][data-simple-home="true"] #mode-toggle { display: none !important; }
 html[data-layout="simple"][data-simple-home="false"] .simple-home-btn,
 html[data-layout="simple_sidebar"][data-simple-home="false"] .simple-home-btn { display: inline-flex !important; }
 html[data-layout="simple"][data-simple-home="false"] .simple-launcher,
@@ -7157,10 +7159,7 @@ html[data-mode="analyst"][data-layout="rail_right"] .sidebar,
 html[data-mode="analyst"][data-layout="dock_right"] .sidebar { border-left-color: rgba(56, 189, 248, 0.3); }
 
 /* Sidebar-free & simple_sidebar Home Launcher width adaptation */
-html[data-mode="simple"] .simple-launcher { max-width: 900px; }
-html[data-mode="basic"] .simple-launcher { max-width: 1060px; }
-html[data-mode="advanced"] .simple-launcher { max-width: 1280px; }
-html[data-mode="analyst"] .simple-launcher { max-width: none; padding: 14px 18px 64px; }
+html[data-mode] .simple-launcher { max-width: 960px; margin: 0 auto; }
 
 /* ---- Home Apps 4-Mode Visual Styles ---- */
 .home-mode-simple .simple-grid-core {
@@ -7973,4 +7972,47 @@ body.sidebar-collapsed .topbar-sync-btn {
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface-2);
+}
+
+/* Configurable Home Overview Strip (Desktop) */
+.home-overview-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 10px;
+  margin: 0 auto 22px;
+  max-width: 860px;
+}
+.home-ov-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated, var(--surface));
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.home-ov-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--green, #00c805);
+}
+.home-ov-lbl {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.home-ov-val {
+  font-size: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
