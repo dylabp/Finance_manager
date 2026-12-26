@@ -638,6 +638,13 @@ html, body {
   gap: 12px;
   padding: 11px 0;
   border-bottom: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+.list-row > div:first-child { min-width: 0; }
+.list-row .list-title,
+.list-row .list-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .list-row:last-child { border-bottom: 0; padding-bottom: 0; }

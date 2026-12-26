@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.2.54"
+APP_VERSION = "8.2.55"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -327,7 +327,8 @@ DEFAULT_SETTINGS = {
     "my_day_spark_schedule": "sunday",
     "mail_local_store": "false",
     "plaid_sync_keys_e2ee": "false",
-    "plaid_clean_descriptions": "false",
+    "plaid_clean_descriptions": "true",
+    "bank_desc_cleaner_v1_migrated": "false",
     "feature_sync_enabled": "true",
     "feature_lockdown_enabled": "true",
     "feature_vault_enabled": "false",
@@ -2532,6 +2533,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
     with get_conn() as conn:
         apply_minimal_defaults_migration(conn, is_new=is_new)
         apply_auto_offline_backup_migration(conn)
+        apply_bank_desc_cleaner_migration(conn)
     with get_conn() as conn:
         _dg_ai_row = conn.execute("SELECT value FROM settings WHERE key = 'dg_auto_import_courses'").fetchone()
         if _dg_ai_row is None or str(_dg_ai_row["value"]).strip().lower() not in ("0", "false", "no", "off"):
@@ -2673,6 +2675,31 @@ def apply_auto_offline_backup_migration(conn: sqlite3.Connection) -> dict[str, A
         )
     conn.commit()
     return {"applied": True, "auto_backup_enabled": True, "notice_pending": True}
+
+
+def apply_bank_desc_cleaner_migration(conn: sqlite3.Connection) -> dict[str, Any]:
+    """One-time migration enabling the bank/OFX/Plaid description parser ON by default for all accounts,
+    then automatically cleaning noisy existing transactions & subscriptions while it remains enabled."""
+    r = conn.execute("SELECT value FROM settings WHERE key = 'bank_desc_cleaner_v1_migrated'").fetchone()
+    migrated = False
+    if not r or str(r["value"]).strip().lower() != "true":
+        for k, v in (("plaid_clean_descriptions", "true"), ("bank_desc_cleaner_v1_migrated", "true")):
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (k, v),
+            )
+        conn.commit()
+        migrated = True
+    cur_en = conn.execute("SELECT value FROM settings WHERE key = 'plaid_clean_descriptions'").fetchone()
+    enabled = (cur_en is None) or str(cur_en["value"]).strip().lower() not in ("false", "0", "no", "off")
+    if not enabled:
+        return {"migrated": migrated, "cleaned": False}
+    try:
+        from .plaid_sync import clean_existing_plaid_transactions
+        res = clean_existing_plaid_transactions(conn, dry_run=False)
+        return {"migrated": migrated, "cleaned": True, "updated": res.get("updated", 0), "subscriptions_updated": res.get("subscriptions_updated", 0)}
+    except Exception:
+        return {"migrated": migrated, "cleaned": False}
 
 
 def get_settings(conn: sqlite3.Connection | None = None) -> dict[str, str]:

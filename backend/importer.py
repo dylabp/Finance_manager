@@ -1006,6 +1006,12 @@ def commit_import(
         from .transfer_matcher import match_transfers
         tm_res = match_transfers(conn, focus_ids=imported_ids)
         matched_transfers = int(tm_res.get("matched_pairs") or 0)
+        try:
+            from .plaid_sync import _plaid_clean_enabled, clean_existing_plaid_transactions
+            if _plaid_clean_enabled(conn):
+                clean_existing_plaid_transactions(conn, dry_run=False)
+        except Exception:
+            pass
     return {
         "import_log_id": import_log_id,
         "imported": imported,

@@ -518,12 +518,14 @@ def delete_plaid_enrollment(conn: sqlite3.Connection, enrollment_id: int) -> dic
 
 def _plaid_clean_enabled(conn: sqlite3.Connection | None) -> bool:
     if conn is None:
-        return False
+        return True
     try:
         r = conn.execute("SELECT value FROM settings WHERE key = 'plaid_clean_descriptions'").fetchone()
-        return bool(r and str(r[0] or "").strip().lower() in ("true", "1", "yes", "on"))
+        if r is None:
+            return True
+        return str(r[0] or "").strip().lower() not in ("false", "0", "no", "off")
     except Exception:
-        return False
+        return True
 
 
 def normalize_plaid_transaction(
@@ -582,18 +584,27 @@ def normalize_plaid_transaction(
 
 
 def clean_existing_plaid_transactions(conn: sqlite3.Connection, *, dry_run: bool = False) -> dict[str, Any]:
-    """Retroactively apply clean_plaid_description() to existing Plaid transactions without touching manual overrides."""
+    """Retroactively apply clean_plaid_description() to ALL noisy bank/Plaid/OFX transactions & subscriptions."""
     from .plaid_clean import clean_plaid_description
+    import re as _re_cl
+    _noisy_re = _re_cl.compile(
+        r"(\d{10,16}\[|\*[-+]?\d+(?:\.\d+)?\*|/\s*[A-Z]{2,}|\bDate\s+\d{1,4}[/-]\d{1,2}|\bCard\s+\d{1,4}\s*#|^\s*(?:withdrawal|deposit|ext\.?\s*withdrawal|electronic\s+(?:withdrawal|deposit)|ach\s+(?:debit|credit|withdrawal|deposit)|pos\s+(?:debit|purchase)|purchase\s+visa|recurring\s+(?:withdrawal|payment))\b)",
+        _re_cl.IGNORECASE,
+    )
     rows = conn.execute(
-        "SELECT id, description, merchant, notes, COALESCE(manual_override, 0) AS manual_override FROM transactions WHERE source = 'plaid'"
+        "SELECT id, source, description, merchant, notes, COALESCE(manual_override, 0) AS manual_override FROM transactions"
     ).fetchall()
     updated = 0
+    sub_updated = 0
     previews: list[dict[str, Any]] = []
     for r in rows:
         if int(r["manual_override"] or 0) == 1:
             continue
         raw_desc = str(r["description"] or "")
         raw_merch = str(r["merchant"] or "")
+        # Always clean Plaid rows; for CSV/OFX/other sources, only touch rows that clearly carry bank/OFX noise
+        if str(r["source"] or "").lower() != "plaid" and not (_noisy_re.search(raw_desc) or _noisy_re.search(raw_merch)):
+            continue
         parsed = clean_plaid_description(raw_desc, raw_merch)
         if not parsed["changed"]:
             continue
@@ -615,9 +626,29 @@ def clean_existing_plaid_transactions(conn: sqlite3.Connection, *, dry_run: bool
                 (parsed["description"], parsed["merchant"], new_notes[:1000], int(r["id"])),
             )
         updated += 1
-    if not dry_run and updated > 0:
+    # Also clean verbose OFX/bank-prefixed subscription & auto-bill names (e.g. "20261117000000[-7:MST]*-272.33*15**Withdrawal FIFTH THIRD BANK")
+    try:
+        sub_rows = conn.execute("SELECT id, name, notes FROM subscriptions").fetchall()
+        for sr in sub_rows:
+            raw_nm = str(sr["name"] or "")
+            if not _noisy_re.search(raw_nm):
+                continue
+            parsed = clean_plaid_description(raw_nm, "")
+            if not parsed["changed"] or not parsed["merchant"]:
+                continue
+            if len(previews) < 16:
+                previews.append({"id": f"sub:{sr['id']}", "before": raw_nm, "after_desc": parsed["merchant"], "after_merchant": parsed["merchant"]})
+            if not dry_run:
+                old_sn = str(sr["notes"] or "").strip()
+                raw_line = f"Raw: {raw_nm}"
+                new_sn = old_sn if "Raw:" in old_sn else (f"{old_sn}\n{raw_line}" if old_sn else raw_line)
+                conn.execute("UPDATE subscriptions SET name=?, notes=? WHERE id=?", (parsed["merchant"][:120], new_sn[:1000], int(sr["id"])))
+            sub_updated += 1
+    except Exception:
+        pass
+    if not dry_run and (updated > 0 or sub_updated > 0):
         conn.commit()
-    return {"ok": True, "scanned": len(rows), "updated": updated, "dry_run": dry_run, "previews": previews}
+    return {"ok": True, "scanned": len(rows), "updated": updated, "subscriptions_updated": sub_updated, "dry_run": dry_run, "previews": previews}
 
 
 def _dev_allow_overwrite_manual(conn: sqlite3.Connection) -> bool:

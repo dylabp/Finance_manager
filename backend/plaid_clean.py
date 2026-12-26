@@ -23,8 +23,16 @@ _PREFIX_SLASH_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Leading OFX/timestamp header: "20261215000000[-7:MST]*-71.41*42**..."
-_OFX_HEAD_RE = re.compile(r"^\s*\d{12,16}(?:\[[^\]]*\])?\*[-+]?\d+(?:\.\d+)?\*[\w-]*\*{1,2}\s*")
+# Leading OFX/timestamp header: "20261215000000[-7:MST]*-71.41*42**..." (or variations with spaces)
+_OFX_HEAD_RE = re.compile(r"^\s*\d{10,16}(?:\[[^\]]*\])?\s*\*\s*[-+]?\d+(?:\.\d+)?\s*\*\s*[\w-]*\s*\*{1,3}\s*")
+
+# Bare leading bank-action prefix when NO " / " separator is present
+_BARE_ACTION_RE = re.compile(
+    r"^\s*(?:(?:external|ext\.?|electronic|ach|pos|recurring|online|mobile|card|visa|consumer|debit|credit)\s+){0,3}"
+    r"(?:withdrawal|deposit|purchase|payment|transfer|refund|fee|debit|credit|autopay|auto-pay|bill\s+pay)\s+"
+    r"(?:(?:consumer|debit|credit|ach|pos|recurring|visa|cash\s+back|from|to|for)\s+){0,2}",
+    re.IGNORECASE,
+)
 
 # Trailing metadata chunks emitted by BHFCU and similar processors
 _DATE_TAIL_RE = re.compile(r"\s+\bDate\s+\d{1,4}[/-]\d{1,2}(?:[/-]\d{2,4})?\b.*$", re.IGNORECASE)
@@ -79,6 +87,18 @@ _BRAND_RULES: list[tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"\bCHATGPT\b|\bOPENAI\b", re.I), "OpenAI", ""),
     (re.compile(r"\bTARGET\b", re.I), "Target", ""),
     (re.compile(r"\bCOSTCO\b", re.I), "Costco", ""),
+    (re.compile(r"\bFIFTH\s+THIRD(?:\s+BANK)?\b", re.I), "Fifth Third Bank", ""),
+    (re.compile(r"\bCAPITAL\s+ONE\s+AUTO\b", re.I), "Capital One Auto", ""),
+    (re.compile(r"\bALLY\s+(?:AUTO|FINANCIAL|BANK)\b", re.I), "Ally Financial", ""),
+    (re.compile(r"\bHONDA\s+FIN(?:ANCIAL)?\b", re.I), "Honda Financial", ""),
+    (re.compile(r"\bTOYOTA\s+FIN(?:ANCIAL)?\b", re.I), "Toyota Financial", ""),
+    (re.compile(r"\bSANTANDER(?:\s+CONSUMER)?\b", re.I), "Santander Auto", ""),
+    (re.compile(r"\bCHASE\s+AUTO\b", re.I), "Chase Auto", ""),
+    (re.compile(r"\bWELLS\s+FARGO\s+AUTO\b", re.I), "Wells Fargo Auto", ""),
+    (re.compile(r"\bCARMAX\s+AUTO\b", re.I), "CarMax Auto", ""),
+    (re.compile(r"\bNAVY\s+FEDERAL\b", re.I), "Navy Federal", ""),
+    (re.compile(r"\bBLACK\s+HILLS\s+FEDERAL|\bBHFCU\b", re.I), "BHFCU", ""),
+    (re.compile(r"\bUSAA\b", re.I), "USAA", ""),
 ]
 
 _SMALL_WORDS = {"of", "the", "and", "at", "in", "on", "for", "to", "by"}
@@ -119,6 +139,11 @@ def clean_plaid_description(raw_name: str, raw_merchant: str = "") -> dict[str, 
     if m_pre:
         tx_prefix = m_pre.group(1).strip()
         working = m_pre.group(2).strip()
+    else:
+        stripped = _BARE_ACTION_RE.sub("", working).strip()
+        if stripped and stripped != working and len(stripped) >= 3:
+            tx_prefix = working[: len(working) - len(stripped)].strip()
+            working = stripped
 
     # Strip trailing Date/Card/Auth/Ref blocks
     working = _DATE_TAIL_RE.sub("", working).strip()

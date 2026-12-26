@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.55",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.55 — Auto-Clean OFX/Bank/Plaid Names Everywhere (ON by Default) & Card Overflow Fix",
+        "highlights": [
+            "**Upgraded OFX/QFX/BHFCU/Plaid Parser (`backend/plaid_clean.py`, `mobile/app.js`):** Strips bare leading bank-action prefixes even without `/` (e.g. `20261117000000[-7:MST]*-272.33*15**Withdrawal FIFTH THIRD BANK` → **`Fifth Third Bank`**), adds common auto/bank lenders (`Fifth Third Bank`, `Capital One Auto`, `Ally Financial`, `Honda Financial`, `Toyota Financial`, `Santander Auto`, `Chase Auto`, `Wells Fargo Auto`, `CarMax Auto`, `Navy Federal`, `BHFCU`, `USAA`), and always preserves original text inside Notes (`Raw: ...`).",
+            "**ON by Default for ALL Accounts (Existing + New) — Disablable in Settings (`backend/db.py`, `backend/plaid_sync.py`, `backend/importer.py`):** One-time migration (`bank_desc_cleaner_v1_migrated`) turns `plaid_clean_descriptions` ON by default, automatically cleans existing noisy **transactions (ALL sources: Plaid, CSV, OFX, QFX)** AND **subscriptions/auto-bills** on startup (skipping `manual_override = 1`), and runs automatically on every new bank import & Plaid sync. Unchecking in Settings keeps it OFF permanently.",
+            "**Fixed Subscriptions & Auto-Bills Overflow (`static/views.js`, `static/styles.css`):** Added `min-width: 0` + ellipsis truncation on `.list-row` titles/subtitles so long names can never overflow outside card borders.",
+        ],
+    },
+    {
         "version": "8.2.54",
         "date": "2026-12-26",
         "channel": "release",
