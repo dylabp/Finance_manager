@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.26",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.26 — Desktop Tee/Pin GPS Editor & Mobile Mark Tee Fix",
+        "highlights": [
+            "**Mobile `🏁 Mark Tee` Fix & Feedback:** Added clear **`Tee ✓` / `No Tee`** and **`Pin ✓` / `No Pin`** badges on the live GPS card, smart preset fallback matching by `name + layout` inside `_dgSavePinToPreset()` when `course_id` wasn't set, **auto-calculated hole distance** (`ft`/`m`) as soon as both Tee and Pin GPS are mapped, and upgraded the **`Manual`** button to a clean sheet accepting both **Tee** and **Active Pin** `lat,lng` coordinates.",
+            "**Desktop Course Tee & Pin GPS Editor:** Every hole row in **Course Presets → `⚙ Advanced (Holes)`** now includes **`🏁 Tee lat,lng`** + **`📡` Use GPS**, **`📍 Pin X lat,lng`** + **`📡` Use GPS**, **`Pin GPS ✓` / `Tee GPS ✓`** badges, and a 1-click **`↔ Calc`** button computing Haversine hole distance (`ft`/`m`) automatically — saved to `hole_pins_json` and synced/shared with Mobile & friends.",
+        ],
+    },
+    {
         "version": "7.10.25",
         "date": "2026-12-25",
         "channel": "release",

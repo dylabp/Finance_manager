@@ -19025,7 +19025,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.25";
+      s.src = "/ai_assistant.js?v=7.10.26";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -22384,7 +22384,15 @@
                   ${pinKeys.map((pk) => `<button type="button" class="btn ${pk === activeKey ? "btn-primary" : "btn-ghost"} btn-sm" style="padding:1px 7px;font-size:10.5px;min-height:22px" data-dcrs-setpin="${i}:${V.esc(pk)}">${V.esc(pk)}${pEntry.positions[pk].lat != null ? "📍" : ""}</button>`).join("")}
                   <button type="button" class="btn btn-ghost btn-sm" style="padding:1px 7px;font-size:10.5px;min-height:22px" data-dcrs-addpin="${i}">+ Pin</button>
                   ${pinKeys.length > 1 ? `<button type="button" class="link-btn danger" style="font-size:10.5px;margin-left:2px" data-dcrs-delpin="${i}:${V.esc(activeKey)}">×${V.esc(activeKey)}</button>` : ""}
-                  ${hasGps ? `<span class="badge badge-green" style="font-size:9px;margin-left:auto">GPS mapped ✓</span>` : `<span class="muted" style="font-size:10px;margin-left:auto">Map GPS on Mobile</span>`}
+                  ${hasGps ? `<span class="badge badge-green" style="font-size:9px;margin-left:auto">Pin GPS ✓</span>` : `<span class="muted" style="font-size:10px;margin-left:auto">No Pin GPS</span>`}
+                  ${pEntry.tee_lat != null && pEntry.tee_lng != null ? `<span class="badge badge-blue" style="font-size:9px">Tee GPS ✓</span>` : ""}
+                </div>
+                <div style="display:grid;grid-template-columns:1fr auto 1fr auto auto;gap:5px;align-items:center;padding-top:2px">
+                  <input value="${pEntry.tee_lat != null && pEntry.tee_lng != null ? `${pEntry.tee_lat},${pEntry.tee_lng}` : ""}" placeholder="🏁 Tee lat,lng" data-dcrs-tee-gps="${i}" style="padding:3px 6px;font-size:11px;font-family:var(--mono,monospace)" />
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;min-height:24px;font-size:10.5px" data-dcrs-use-gps="tee:${i}" title="Use my current GPS for Tee">📡</button>
+                  <input value="${activePos.lat != null && activePos.lng != null ? `${activePos.lat},${activePos.lng}` : ""}" placeholder="📍 Pin ${V.esc(activeKey)} lat,lng" data-dcrs-pin-gps="${i}" style="padding:3px 6px;font-size:11px;font-family:var(--mono,monospace)" />
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;min-height:24px;font-size:10.5px" data-dcrs-use-gps="pin:${i}" title="Use my current GPS for Pin ${V.esc(activeKey)}">📡</button>
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;min-height:24px;font-size:10.5px" data-dcrs-calc-dist="${i}" title="Auto-calc distance from Tee to Pin">↔ Calc</button>
                 </div>
               </div>`;
             }).join("")}
@@ -22549,6 +22557,73 @@
           delete pe.positions[pk];
           pe.active = Object.keys(pe.positions)[0];
           syncHoleFromActivePin(idx);
+          renderModal();
+        };
+      });
+      const parseLLDesk = (raw) => {
+        const parts = String(raw || "").split(",").map((x) => Number(x.trim()));
+        return (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) ? { lat: Math.round(parts[0] * 1e6) / 1e6, lng: Math.round(parts[1] * 1e6) / 1e6 } : null;
+      };
+      const havFtDesk = (lat1, lon1, lat2, lon2) => {
+        const R = 6371000;
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+        const m = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return distUnit === "m" ? Math.round(m) : Math.round(m * 3.28084);
+      };
+      document.querySelectorAll("[data-dcrs-tee-gps]").forEach((inp) => {
+        inp.onchange = () => {
+          const i = Number(inp.dataset.dcrsTeeGps);
+          const pe = ensureHolePinEntry(i);
+          const ll = parseLLDesk(inp.value);
+          pe.tee_lat = ll ? ll.lat : null;
+          pe.tee_lng = ll ? ll.lng : null;
+        };
+      });
+      document.querySelectorAll("[data-dcrs-pin-gps]").forEach((inp) => {
+        inp.onchange = () => {
+          const i = Number(inp.dataset.dcrsPinGps);
+          const pe = ensureHolePinEntry(i);
+          const ll = parseLLDesk(inp.value);
+          pe.positions[pe.active] = { ...(pe.positions[pe.active] || {}), lat: ll ? ll.lat : null, lng: ll ? ll.lng : null };
+        };
+      });
+      document.querySelectorAll("[data-dcrs-use-gps]").forEach((btn) => {
+        btn.onclick = () => {
+          if (!navigator.geolocation) { toast("Geolocation not supported on this browser/desktop.", true); return; }
+          const [kind, idxStr] = btn.dataset.dcrsUseGps.split(":");
+          const idx = Number(idxStr);
+          toast("📡 Getting GPS fix…");
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              syncFormMeta();
+              const pe = ensureHolePinEntry(idx);
+              const lat = Math.round(pos.coords.latitude * 1e6) / 1e6;
+              const lng = Math.round(pos.coords.longitude * 1e6) / 1e6;
+              if (kind === "tee") { pe.tee_lat = lat; pe.tee_lng = lng; toast(`Hole ${idx + 1} Tee GPS set!`); }
+              else { pe.positions[pe.active] = { ...(pe.positions[pe.active] || {}), lat, lng }; toast(`Hole ${idx + 1} Pin ${pe.active} GPS set!`); }
+              renderModal();
+            },
+            (err) => toast(err.message || "Could not get GPS fix — paste lat,lng from Google Maps instead.", true),
+            { enableHighAccuracy: true, timeout: 12000 }
+          );
+        };
+      });
+      document.querySelectorAll("[data-dcrs-calc-dist]").forEach((btn) => {
+        btn.onclick = () => {
+          syncFormMeta();
+          const i = Number(btn.dataset.dcrsCalcDist);
+          const pe = ensureHolePinEntry(i);
+          const pos = pe.positions[pe.active] || {};
+          if (pe.tee_lat == null || pe.tee_lng == null || pos.lat == null || pos.lng == null) {
+            toast("Set both Tee GPS and Pin GPS for this hole first.", true);
+            return;
+          }
+          const d = havFtDesk(pe.tee_lat, pe.tee_lng, pos.lat, pos.lng);
+          dists[i] = d;
+          pos.dist = d;
+          toast(`Hole ${i + 1} Pin ${pe.active}: ${d} ${distUnit}`);
           renderModal();
         };
       });
