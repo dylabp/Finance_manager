@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.73",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.73 — Streaming Apple Health XML Importer (Fixes 100+ MB Mobile Crashes)",
+        "highlights": [
+            "Fixed Mobile Crashes on Large Apple Health Exports: Replaced the full-file read with a 1 MB streaming chunk reader so importing 100 MB to 500+ MB export.xml files uses only a few MB of memory instead of crashing iOS Safari.",
+            "Live Progress Bar & Responsive UI: Added an in-place MB/percentage progress bar and sample counter while yielding between chunks so your phone stays responsive and frees memory continuously.",
+            "More Accurate Parsing & Unit Conversion: Handles any XML attribute order, skips older data beyond 180 days on the fly, imports Sleep duration (counting asleep intervals only, excluding InBed), converts kg to lb, mL/L to fl oz, and workout seconds/hours to minutes, catches accidentally selected export.zip files, deduplicates workouts, and marks imported data dirty so it syncs cleanly.",
+        ],
+    },
+    {
         "version": "8.2.72",
         "date": "2026-12-26",
         "channel": "release",
