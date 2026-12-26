@@ -2856,6 +2856,12 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
                 saved_me_names.add(_nm)
     except Exception:
         pass
+    # Also infer user's name(s) from solo rounds marked is_me=1 so Partner Synergy never lists "yourself"
+    for _sc in scores_all:
+        if _sc.get("is_me") and not _sc.get("is_team"):
+            _sn = str(_sc.get("player_name") or "").strip().lower()
+            if _sn and "+" not in _sn and "&" not in _sn:
+                saved_me_names.add(_sn)
 
     def _pick_me(sc_list: list[dict[str, Any]]) -> dict[str, Any] | None:
         if not sc_list:
@@ -2867,16 +2873,32 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
             hit = next((x for x in sc_list if str(x.get("player_name") or "").strip().lower() in saved_me_names), None)
             if hit:
                 return hit
+            hit = next((x for x in sc_list if any(str(m).strip().lower() in saved_me_names for m in (x.get("team_members") or []))), None)
+            if hit:
+                return hit
         # Only fall back to sc_list[0] for solo rounds; never silently claim a friend's score on a multi-player card!
         return sc_list[0] if len(sc_list) == 1 else None
 
-    # Round + player stats
+    # Round + player stats (keep solo & scramble cleanly separated!)
+    from .udisc import detect_team_members as _det_team
     my_scores: list[int] = []
     my_to_par: list[int] = []
     best_round_info: dict[str, Any] | None = None
     total_birdies = total_aces = total_holes = total_obs = 0
     total_doubles = total_triples = total_fly_bogeys = 0
     excluded_rounds_count = 0
+    # Scramble tracking
+    scr_scores: list[int] = []
+    scr_to_par: list[int] = []
+    scr_wins = scr_birdies = scr_aces = scr_cali_rounds = 0
+    scr_best: dict[str, Any] | None = None
+    scr_trend: list[dict[str, Any]] = []
+    scr_partner_map: dict[str, dict[str, Any]] = {}
+    scr_team_map: dict[str, dict[str, Any]] = {}
+    scr_drive_counts: dict[str, int] = defaultdict(int)
+    scr_app_counts: dict[str, int] = defaultdict(int)
+    scr_putt_counts: dict[str, int] = defaultdict(int)
+    scr_rounds_count = 0
     lifetime_dist = {"ace": 0, "eagle": 0, "birdie": 0, "par": 0, "bogey": 0, "double": 0, "triple": 0, "fly_bogey": 0}
     lifetime_throws_ft: list[int] = []
     lifetime_disc_stats: dict[str, list[int]] = defaultdict(list)
@@ -2895,6 +2917,24 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
         _par_arr_r = [int(x.strip()) if (x.strip().isdigit() and int(x.strip()) > 0) else 3 for x in str(rd.get("hole_pars") or "").split(",") if x.strip()]
         sc_list = scores_by_round.get(rid, [])
         for sc in sc_list:
+            # Parse team_members cleanly (and auto-detect if legacy import missed backfill)
+            try:
+                _tm = json.loads(sc.get("team_members_json") or "[]")
+                if not isinstance(_tm, list):
+                    _tm = []
+            except Exception:
+                _tm = []
+            if not _tm:
+                _det_m, _det_c = _det_team(sc.get("player_name") or "")
+                if _det_m:
+                    _tm = _det_m
+                    if _det_c:
+                        sc["is_cali"] = 1
+                    if len(_det_m) >= 2:
+                        sc["is_team"] = 1
+            sc["team_members"] = _tm
+            sc["is_team"] = bool(sc.get("is_team") or len(_tm) >= 2)
+            sc["is_cali"] = bool(sc.get("is_cali"))
             # Align score to exact played holes so partial rounds & 0/blank placeholders never skew to_par or trigger fake eagles!
             _raw_hs = str(sc.get("hole_scores") or "").strip()
             if _raw_hs:
@@ -2916,6 +2956,17 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
             else:
                 sc["to_par"] = int(sc["total_score"]) - par
         rd["scores"] = sc_list
+        rd_fmt = str(rd.get("round_format") or "singles")
+        is_scr = bool(int(rd.get("is_scramble") or 0) or rd_fmt != "singles" or any(sc.get("is_team") for sc in sc_list))
+        rd["is_scramble"] = is_scr
+        rd["round_format"] = rd_fmt if rd_fmt != "singles" or not is_scr else "scramble"
+        try:
+            _ts = json.loads(rd.get("team_stats_json") or "{}")
+            if not isinstance(_ts, dict):
+                _ts = {}
+        except Exception:
+            _ts = {}
+        rd["team_stats"] = _ts
         me = _pick_me(sc_list)
         rd["my_score"] = me["total_score"] if me else None
         rd["my_to_par"] = me["to_par"] if me else None
@@ -2924,6 +2975,73 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
         is_excluded = bool(int(rd.get("exclude_from_stats") or 0))
         if is_excluded:
             excluded_rounds_count += 1
+            continue
+
+        # Aggregate scramble/doubles rounds separately so solo PBs & solo averages stay honest!
+        if is_scr:
+            scr_rounds_count += 1
+            if me and not rd["is_partial"] and int(me["total_score"]) > 0:
+                scr_scores.append(int(me["total_score"]))
+                scr_to_par.append(int(me["to_par"]))
+                scr_birdies += int(me.get("birdies") or 0)
+                scr_aces += int(me.get("aces") or 0)
+                if me.get("is_cali"):
+                    scr_cali_rounds += 1
+                if winner_score is not None and me["total_score"] == winner_score and len(sc_list) > 1:
+                    scr_wins += 1
+                cand_tp = int(me["to_par"])
+                cand_sc = int(me["total_score"])
+                if scr_best is None or (cand_tp, cand_sc) < (scr_best["to_par"], scr_best["score"]):
+                    scr_best = {
+                        "round_id": rid,
+                        "date": rd["date"],
+                        "course_name": rd["course_name"],
+                        "layout": rd.get("layout") or "",
+                        "format": rd["round_format"],
+                        "team_name": me.get("player_name") or "Team",
+                        "score": cand_sc,
+                        "par": par,
+                        "to_par": cand_tp,
+                    }
+                scr_trend.append({
+                    "date": rd["date"],
+                    "label": _parse_date(rd["date"]).strftime("%b %d"),
+                    "value": cand_sc,
+                    "to_par": cand_tp,
+                    "course": rd["course_name"],
+                    "team": me.get("player_name") or "Team",
+                    "par": par,
+                })
+                # Credit individual partners (skipping "You" / saved_me_names)
+                for _m in (me.get("team_members") or []):
+                    _ml = str(_m).strip().lower()
+                    if not _ml or _ml == "you" or _ml in saved_me_names:
+                        continue
+                    _pt = scr_partner_map.setdefault(_m, {"name": _m, "rounds": 0, "wins": 0, "to_pars": [], "scores": []})
+                    _pt["rounds"] += 1
+                    _pt["to_pars"].append(cand_tp)
+                    _pt["scores"].append(cand_sc)
+                    if winner_score is not None and me["total_score"] == winner_score and len(sc_list) > 1:
+                        _pt["wins"] += 1
+            for sc in sc_list:
+                _tn = sc["player_name"]
+                _tm_e = scr_team_map.setdefault(_tn, {"team": _tn, "members": sc.get("team_members") or [], "rounds": 0, "wins": 0, "scores": [], "to_pars": [], "birdies": 0, "aces": 0})
+                _tm_e["rounds"] += 1
+                if winner_score is not None and sc["total_score"] == winner_score and len(sc_list) > 1:
+                    _tm_e["wins"] += 1
+                _tm_e["scores"].append(int(sc["total_score"]))
+                _tm_e["to_pars"].append(int(sc["to_par"]))
+                _tm_e["birdies"] += int(sc.get("birdies") or 0)
+                _tm_e["aces"] += int(sc.get("aces") or 0)
+            for _hv in ((_ts.get("holes") or {}).values() if isinstance(_ts.get("holes"), dict) else []):
+                if not isinstance(_hv, dict):
+                    continue
+                if _hv.get("drive"):
+                    scr_drive_counts[str(_hv["drive"]).strip()] += 1
+                if _hv.get("approach"):
+                    scr_app_counts[str(_hv["approach"]).strip()] += 1
+                if _hv.get("putt"):
+                    scr_putt_counts[str(_hv["putt"]).strip()] += 1
             continue
 
         if me and not rd["is_partial"] and int(me["total_score"]) > 0:
@@ -3149,7 +3267,7 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
     for rd in rounds:
         if int(rd.get("exclude_from_stats") or 0):
             continue
-        if rd.get("is_partial"):
+        if rd.get("is_partial") or rd.get("is_scramble"):
             continue
         sc_list = rd.get("scores") or []
         me = _pick_me(sc_list)
@@ -3383,6 +3501,50 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
         "backfilled_count": lifetime_backfilled,
     }
 
+    scr_trend.reverse()
+    scr_partners = sorted([
+        {
+            "name": v["name"],
+            "rounds": v["rounds"],
+            "wins": v["wins"],
+            "avg_to_par": round(sum(v["to_pars"]) / len(v["to_pars"]), 1),
+            "best_to_par": min(v["to_pars"]),
+            "avg_score": round(sum(v["scores"]) / len(v["scores"]), 1),
+        }
+        for v in scr_partner_map.values()
+    ], key=lambda x: (x["avg_to_par"], -x["rounds"]))
+    team_leaderboard = sorted([
+        {
+            "team": v["team"],
+            "members": v["members"],
+            "rounds": v["rounds"],
+            "wins": v["wins"],
+            "avg_score": round(sum(v["scores"]) / len(v["scores"]), 1),
+            "best_score": min(v["scores"]),
+            "avg_to_par": round(sum(v["to_pars"]) / len(v["to_pars"]), 1),
+            "birdies": v["birdies"],
+            "aces": v["aces"],
+        }
+        for v in scr_team_map.values()
+    ], key=lambda x: (x["avg_to_par"], -x["wins"]))
+    _d_tot = sum(scr_drive_counts.values())
+    _a_tot = sum(scr_app_counts.values())
+    _p_tot = sum(scr_putt_counts.values())
+    _all_attr_names = sorted(set(list(scr_drive_counts.keys()) + list(scr_app_counts.keys()) + list(scr_putt_counts.keys())))
+    scr_shot_usage = [
+        {
+            "player": nm,
+            "drives": scr_drive_counts.get(nm, 0),
+            "drive_pct": round(scr_drive_counts.get(nm, 0) / max(1, _d_tot) * 100, 1) if _d_tot else 0.0,
+            "approaches": scr_app_counts.get(nm, 0),
+            "approach_pct": round(scr_app_counts.get(nm, 0) / max(1, _a_tot) * 100, 1) if _a_tot else 0.0,
+            "putts": scr_putt_counts.get(nm, 0),
+            "putt_pct": round(scr_putt_counts.get(nm, 0) / max(1, _p_tot) * 100, 1) if _p_tot else 0.0,
+        }
+        for nm in _all_attr_names
+    ]
+    scr_shot_usage.sort(key=lambda x: (-x["drives"], -x["putts"], x["player"]))
+
     return {
         "discs": discs,
         "rounds": rounds,
@@ -3393,6 +3555,23 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
         "course_bests": course_bests,
         "personal_bests": personal_bests,
         "leaderboard": leaderboard,
+        "team_leaderboard": team_leaderboard,
+        "scramble": {
+            "rounds_played": scr_rounds_count,
+            "my_team_rounds": len(scr_scores),
+            "wins": scr_wins,
+            "cali_rounds": scr_cali_rounds,
+            "avg_score": round(sum(scr_scores) / len(scr_scores), 1) if scr_scores else 0,
+            "avg_to_par": round(sum(scr_to_par) / len(scr_to_par), 1) if scr_to_par else 0,
+            "best_round": scr_best,
+            "total_birdies": scr_birdies,
+            "total_aces": scr_aces,
+            "trend": scr_trend,
+            "partners": scr_partners,
+            "team_leaderboard": team_leaderboard,
+            "shot_usage": scr_shot_usage,
+            "attributed_holes": max(_d_tot, _a_tot, _p_tot),
+        },
         "hole_stats_by_course": hole_stats_by_course,
         "disc_distance_stats": disc_distance_stats,
         "lie_breakdown": lie_breakdown,
@@ -3410,6 +3589,8 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
         },
         "summary": {
             "rounds_played": len(rounds) - excluded_rounds_count,
+            "solo_rounds_played": len(rounds) - excluded_rounds_count - scr_rounds_count,
+            "scramble_rounds_played": scr_rounds_count,
             "rounds_total": len(rounds),
             "excluded_rounds_count": excluded_rounds_count,
             "total_holes": total_holes,

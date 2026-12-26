@@ -5117,22 +5117,35 @@ class PulseHandler(BaseHTTPRequestHandler):
                         holes_cnt = max(1, _to_int(rd.get("holes_count"), 18) or 18)
                         cpar = _to_int(rd.get("course_par"), holes_cnt * 3) or holes_cnt * 3
                         hpars = (rd.get("hole_pars") or "").strip()
+                        rd_fmt = str(rd.get("round_format") or "singles").strip() or "singles"
+                        is_scr = 1 if (rd.get("is_scramble") or rd_fmt != "singles") else 0
+                        ts_raw = rd.get("team_stats_json")
+                        ts_str = json.dumps(ts_raw) if isinstance(ts_raw, dict) else (str(ts_raw).strip() if ts_raw else "{}")
                         cur = conn.execute(
                             """INSERT INTO disc_golf_rounds (
-                                date, course_name, layout, holes_count, course_par, hole_pars, weather, wind, notes, is_demo
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
-                            (rdate, cname, layout, holes_cnt, cpar, hpars, (rd.get("weather") or "").strip(), (rd.get("wind") or "").strip(), (rd.get("notes") or "Imported from UDisc CSV").strip()),
+                                date, course_name, layout, holes_count, course_par, hole_pars,
+                                round_format, is_scramble, team_stats_json, weather, wind, notes, is_demo
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            (rdate, cname, layout, holes_cnt, cpar, hpars, rd_fmt, is_scr, ts_str, (rd.get("weather") or "").strip(), (rd.get("wind") or "").strip(), (rd.get("notes") or "Imported from UDisc CSV").strip()),
                         )
                         rid = cur.lastrowid
                         for sc in (rd.get("scores") or []):
                             pname = (sc.get("player_name") or "").strip()
                             if not pname:
                                 continue
-                            is_me = 1 if (me_player and pname.lower() == me_player) or (not me_player and sc.get("is_me")) else 0
+                            tm_list = sc.get("team_members")
+                            if isinstance(tm_list, list):
+                                tm_str = json.dumps([str(x).strip() for x in tm_list if str(x).strip()])
+                            else:
+                                tm_str = str(sc.get("team_members_json") or "[]").strip() or "[]"
+                            is_team_sc = 1 if (sc.get("is_team") or (isinstance(tm_list, list) and len(tm_list) >= 2)) else 0
+                            is_cali_sc = 1 if sc.get("is_cali") else 0
+                            is_me = 1 if (me_player and (pname.lower() == me_player or (isinstance(tm_list, list) and any(str(m).lower() == me_player for m in tm_list)))) or (not me_player and sc.get("is_me")) else 0
                             conn.execute(
                                 """INSERT INTO disc_golf_scores (
-                                    round_id, player_name, is_me, total_score, hole_scores, aces, birdies, pars, bogeys, ob_strokes, notes, is_demo
-                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                                    round_id, player_name, is_me, total_score, hole_scores, aces, birdies, pars, bogeys, ob_strokes,
+                                    team_members_json, is_team, is_cali, notes, is_demo
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                                 (
                                     rid, pname, is_me,
                                     _to_int(sc.get("total_score"), cpar) or cpar,
@@ -5142,6 +5155,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                                     _to_int(sc.get("pars"), 0) or 0,
                                     _to_int(sc.get("bogeys"), 0) or 0,
                                     _to_int(sc.get("ob_strokes"), 0) or 0,
+                                    tm_str, is_team_sc, is_cali_sc,
                                     (sc.get("notes") or "").strip(),
                                 ),
                             )
@@ -5523,11 +5537,17 @@ class PulseHandler(BaseHTTPRequestHandler):
                     sl_str = json.dumps(sl_raw) if isinstance(sl_raw, list) else (str(sl_raw).strip() if sl_raw else "[]")
                     ap_raw = body.get("active_pins_json")
                     ap_str = json.dumps(ap_raw) if isinstance(ap_raw, dict) else (str(ap_raw).strip() if ap_raw else "{}")
+                    rd_fmt = str(body.get("round_format") or "singles").strip() or "singles"
+                    is_scr = 1 if (body.get("is_scramble") or rd_fmt != "singles") else 0
+                    ts_raw = body.get("team_stats_json")
+                    ts_str = json.dumps(ts_raw) if isinstance(ts_raw, dict) else (str(ts_raw).strip() if ts_raw else "{}")
+                    from .udisc import detect_team_members
                     cur = conn.execute(
                         """INSERT INTO disc_golf_rounds (
                             date, course_name, layout, holes_count, course_par, hole_pars,
-                            shot_log_json, active_pins_json, weather, wind, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            shot_log_json, active_pins_json, round_format, is_scramble, team_stats_json,
+                            weather, wind, notes, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             body.get("date") or dt.date.today().isoformat(),
                             course,
@@ -5537,6 +5557,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                             hole_pars_str,
                             sl_str,
                             ap_str,
+                            rd_fmt,
+                            is_scr,
+                            ts_str,
                             (body.get("weather") or "").strip(),
                             (body.get("wind") or "").strip(),
                             (body.get("notes") or "").strip(),
@@ -5566,10 +5589,19 @@ class PulseHandler(BaseHTTPRequestHandler):
                             birdies = _to_int(sc.get("birdies"), 0) or 0
                             pars = _to_int(sc.get("pars"), 0) or 0
                             bogeys = _to_int(sc.get("bogeys"), 0) or 0
+                        tm_in = sc.get("team_members")
+                        if isinstance(tm_in, list) and tm_in:
+                            members = [str(x).strip() for x in tm_in if str(x).strip()]
+                            is_cali_sc = 1 if sc.get("is_cali") else 0
+                        else:
+                            members, det_cali = detect_team_members(pname)
+                            is_cali_sc = 1 if (sc.get("is_cali") or det_cali) else 0
+                        is_team_sc = 1 if (sc.get("is_team") or len(members) >= 2) else 0
                         conn.execute(
                             """INSERT INTO disc_golf_scores (
-                                round_id, player_name, is_me, total_score, hole_scores, aces, birdies, pars, bogeys, ob_strokes, notes, is_demo
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                                round_id, player_name, is_me, total_score, hole_scores, aces, birdies, pars, bogeys, ob_strokes,
+                                team_members_json, is_team, is_cali, notes, is_demo
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                             (
                                 rid,
                                 pname,
@@ -5581,6 +5613,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                                 pars,
                                 bogeys,
                                 _to_int(sc.get("ob_strokes"), 0) or 0,
+                                json.dumps(members),
+                                is_team_sc,
+                                is_cali_sc,
                                 (sc.get("notes") or "").strip(),
                             ),
                         )
@@ -8121,24 +8156,54 @@ class PulseHandler(BaseHTTPRequestHandler):
                         hole_pars_str = str(raw_pars).strip()
                         par_list = [max(1, _to_int(x, 3) or 3) for x in hole_pars_str.split(",") if x.strip()][:holes_cnt] if hole_pars_str else []
                     course_par = sum(par_list) if par_list else (_to_int(body.get("course_par"), holes_cnt * 3) or holes_cnt * 3)
-                    conn.execute(
-                        """UPDATE disc_golf_rounds SET
-                            date=?, course_name=?, layout=?, holes_count=?, course_par=?, hole_pars=?,
-                            weather=?, wind=?, notes=?
-                        WHERE id=?""",
-                        (
-                            body.get("date") or dt.date.today().isoformat(),
-                            course,
-                            (body.get("layout") or "Main 18").strip(),
-                            holes_cnt,
-                            course_par,
-                            hole_pars_str,
-                            (body.get("weather") or "").strip(),
-                            (body.get("wind") or "").strip(),
-                            (body.get("notes") or "").strip(),
-                            rid,
-                        ),
-                    )
+                    rd_fmt = str(body.get("round_format") or "singles").strip() or "singles"
+                    is_scr = 1 if (body.get("is_scramble") or rd_fmt != "singles") else 0
+                    ts_raw = body.get("team_stats_json")
+                    ts_str = json.dumps(ts_raw) if isinstance(ts_raw, dict) else (str(ts_raw).strip() if ts_raw is not None else None)
+                    from .udisc import detect_team_members
+                    if ts_str is not None:
+                        conn.execute(
+                            """UPDATE disc_golf_rounds SET
+                                date=?, course_name=?, layout=?, holes_count=?, course_par=?, hole_pars=?,
+                                round_format=?, is_scramble=?, team_stats_json=?, weather=?, wind=?, notes=?
+                            WHERE id=?""",
+                            (
+                                body.get("date") or dt.date.today().isoformat(),
+                                course,
+                                (body.get("layout") or "Main 18").strip(),
+                                holes_cnt,
+                                course_par,
+                                hole_pars_str,
+                                rd_fmt,
+                                is_scr,
+                                ts_str,
+                                (body.get("weather") or "").strip(),
+                                (body.get("wind") or "").strip(),
+                                (body.get("notes") or "").strip(),
+                                rid,
+                            ),
+                        )
+                    else:
+                        conn.execute(
+                            """UPDATE disc_golf_rounds SET
+                                date=?, course_name=?, layout=?, holes_count=?, course_par=?, hole_pars=?,
+                                round_format=?, is_scramble=?, weather=?, wind=?, notes=?
+                            WHERE id=?""",
+                            (
+                                body.get("date") or dt.date.today().isoformat(),
+                                course,
+                                (body.get("layout") or "Main 18").strip(),
+                                holes_cnt,
+                                course_par,
+                                hole_pars_str,
+                                rd_fmt,
+                                is_scr,
+                                (body.get("weather") or "").strip(),
+                                (body.get("wind") or "").strip(),
+                                (body.get("notes") or "").strip(),
+                                rid,
+                            ),
+                        )
                     conn.execute("DELETE FROM disc_golf_scores WHERE round_id=?", (rid,))
                     for sc in players:
                         pname = (sc.get("player_name") or "").strip()
@@ -8163,10 +8228,19 @@ class PulseHandler(BaseHTTPRequestHandler):
                             birdies = _to_int(sc.get("birdies"), 0) or 0
                             pars = _to_int(sc.get("pars"), 0) or 0
                             bogeys = _to_int(sc.get("bogeys"), 0) or 0
+                        tm_in = sc.get("team_members")
+                        if isinstance(tm_in, list) and tm_in:
+                            members = [str(x).strip() for x in tm_in if str(x).strip()]
+                            is_cali_sc = 1 if sc.get("is_cali") else 0
+                        else:
+                            members, det_cali = detect_team_members(pname)
+                            is_cali_sc = 1 if (sc.get("is_cali") or det_cali) else 0
+                        is_team_sc = 1 if (sc.get("is_team") or len(members) >= 2) else 0
                         conn.execute(
                             """INSERT INTO disc_golf_scores (
-                                round_id, player_name, is_me, total_score, hole_scores, aces, birdies, pars, bogeys, ob_strokes, notes, is_demo
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                                round_id, player_name, is_me, total_score, hole_scores, aces, birdies, pars, bogeys, ob_strokes,
+                                team_members_json, is_team, is_cali, notes, is_demo
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                             (
                                 rid,
                                 pname,
@@ -8178,6 +8252,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                                 pars,
                                 bogeys,
                                 _to_int(sc.get("ob_strokes"), 0) or 0,
+                                json.dumps(members),
+                                is_team_sc,
+                                is_cali_sc,
                                 (sc.get("notes") or "").strip(),
                             ),
                         )

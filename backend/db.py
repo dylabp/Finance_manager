@@ -13,8 +13,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.1.0"
-SCHEMA_VERSION = 29
+APP_VERSION = "8.2.0"
+SCHEMA_VERSION = 30
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1086,6 +1086,9 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 wind TEXT DEFAULT '',
                 notes TEXT DEFAULT '',
                 exclude_from_stats INTEGER NOT NULL DEFAULT 0,
+                round_format TEXT DEFAULT 'singles',
+                is_scramble INTEGER NOT NULL DEFAULT 0,
+                team_stats_json TEXT DEFAULT '{}',
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
             );
@@ -1102,6 +1105,9 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 pars INTEGER NOT NULL DEFAULT 0,
                 bogeys INTEGER NOT NULL DEFAULT 0,
                 ob_strokes INTEGER NOT NULL DEFAULT 0,
+                team_members_json TEXT DEFAULT '[]',
+                is_team INTEGER NOT NULL DEFAULT 0,
+                is_cali INTEGER NOT NULL DEFAULT 0,
                 notes TEXT DEFAULT '',
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 FOREIGN KEY (round_id) REFERENCES disc_golf_rounds(id) ON DELETE CASCADE
@@ -1437,6 +1443,25 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             conn.execute("ALTER TABLE disc_golf_rounds ADD COLUMN active_pins_json TEXT DEFAULT '{}'")
         if "exclude_from_stats" not in dg_cols:
             conn.execute("ALTER TABLE disc_golf_rounds ADD COLUMN exclude_from_stats INTEGER NOT NULL DEFAULT 0")
+        if "round_format" not in dg_cols:
+            conn.execute("ALTER TABLE disc_golf_rounds ADD COLUMN round_format TEXT DEFAULT 'singles'")
+        if "is_scramble" not in dg_cols:
+            conn.execute("ALTER TABLE disc_golf_rounds ADD COLUMN is_scramble INTEGER NOT NULL DEFAULT 0")
+        if "team_stats_json" not in dg_cols:
+            conn.execute("ALTER TABLE disc_golf_rounds ADD COLUMN team_stats_json TEXT DEFAULT '{}'")
+        dgs_cols = [r["name"] for r in conn.execute("PRAGMA table_info(disc_golf_scores)").fetchall()]
+        if "team_members_json" not in dgs_cols:
+            conn.execute("ALTER TABLE disc_golf_scores ADD COLUMN team_members_json TEXT DEFAULT '[]'")
+        if "is_team" not in dgs_cols:
+            conn.execute("ALTER TABLE disc_golf_scores ADD COLUMN is_team INTEGER NOT NULL DEFAULT 0")
+        if "is_cali" not in dgs_cols:
+            conn.execute("ALTER TABLE disc_golf_scores ADD COLUMN is_cali INTEGER NOT NULL DEFAULT 0")
+        # Idempotent backfill for existing UDisc scramble imports ("Player A + Player B")
+        try:
+            from .udisc import backfill_scramble_rounds
+            backfill_scramble_rounds(conn)
+        except Exception:
+            pass
         disc_cols = [r["name"] for r in conn.execute("PRAGMA table_info(disc_golf_discs)").fetchall()]
         if "category_override" not in disc_cols:
             conn.execute("ALTER TABLE disc_golf_discs ADD COLUMN category_override TEXT DEFAULT ''")

@@ -5534,6 +5534,7 @@
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <span class="muted" style="font-size:12px">${V.esc(rd.date)} • ${rd.holes_count} holes (Par ${rd.course_par})${rd.weather ? ` • ${V.esc(rd.weather)}` : ""}${rd.wind ? ` • Wind: ${V.esc(rd.wind)}` : ""}</span>
+              ${rd.is_scramble ? `<span class="badge badge-blue" style="font-size:10.5px">${({ scramble: "🤝 Scramble", alternate: "🔁 Alt Shot", worst_shot: "⚠ Worst Shot", best_score: "⭐ Best Score" }[rd.round_format] || "🤝 Scramble")}</span>` : ""}
               <button type="button" class="btn btn-ghost btn-sm" id="dg-det-exclude" title="Exclude skewed or bad imports from averages, PBs, and charts">${Number(rd.exclude_from_stats || 0) ? "↩ Count in Stats" : "🚫 Don't Count"}</button>
               <button type="button" class="btn btn-ghost btn-sm" id="dg-det-edit">Edit</button>
               ${(() => {
@@ -5676,6 +5677,34 @@
               </div>`;
             })()}
           ` : (isAdv && !hasHoles ? `<div class="card muted" style="font-size:12.5px">Switch this round to <strong>By Hole (Scorecard)</strong> in Edit to unlock hole-by-hole trajectories, bounce-back rates &amp; scoring distributions!</div>` : "")}
+          ${rd.is_scramble ? (() => {
+            const ts = rd.team_stats || (typeof rd.team_stats_json === "string" ? (() => { try { return JSON.parse(rd.team_stats_json || "{}"); } catch { return {}; } })() : (rd.team_stats_json || {}));
+            const hMap = (ts && ts.holes) || {};
+            const hKeys = Object.keys(hMap).sort((a, b) => Number(a) - Number(b));
+            if (!hKeys.length) return "";
+            const dCnt = {}, aCnt = {}, pCnt = {};
+            let dTot = 0, aTot = 0, pTot = 0;
+            hKeys.forEach((hk) => {
+              const hv = hMap[hk] || {};
+              if (hv.drive) { dCnt[hv.drive] = (dCnt[hv.drive] || 0) + 1; dTot++; }
+              if (hv.approach) { aCnt[hv.approach] = (aCnt[hv.approach] || 0) + 1; aTot++; }
+              if (hv.putt) { pCnt[hv.putt] = (pCnt[hv.putt] || 0) + 1; pTot++; }
+            });
+            const ppl = Array.from(new Set([...Object.keys(dCnt), ...Object.keys(aCnt), ...Object.keys(pCnt)])).sort();
+            return `<div class="card mt-12">
+              <div class="card-header"><div class="card-title">🤝 Scramble Attribution (UDisc-style)</div><span class="muted" style="font-size:11.5px">${hKeys.length} hole(s) attributed</span></div>
+              ${ppl.length ? `<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px">${ppl.map((nm) => {
+                const dp = dTot ? Math.round(((dCnt[nm] || 0) / dTot) * 100) : 0;
+                const ap = aTot ? Math.round(((aCnt[nm] || 0) / aTot) * 100) : 0;
+                const pp = pTot ? Math.round(((pCnt[nm] || 0) / pTot) * 100) : 0;
+                return `<div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px"><strong>${V.esc(nm)}</strong><span class="num muted">Dr ${dp}% (${dCnt[nm] || 0}) • App ${ap}% (${aCnt[nm] || 0}) • Putt ${pp}% (${pCnt[nm] || 0})</span></div><div class="hr-zone-track"><div class="hr-zone-fill" style="width:${dp}%;background:#00c805"></div></div></div>`;
+              }).join("")}</div>` : ""}
+              <div style="display:flex;gap:6px;flex-wrap:wrap">${hKeys.map((hk) => {
+                const hv = hMap[hk] || {};
+                return `<span class="badge badge-neutral" style="font-size:10.5px">H${V.esc(hk)}:${hv.drive ? ` Dr ${V.esc(hv.drive)}` : ""}${hv.approach ? ` • App ${V.esc(hv.approach)}` : ""}${hv.putt ? ` • Putt ${V.esc(hv.putt)}` : ""}${hv.cali_used ? " • Cali" : ""}${hv.tag ? ` • ${V.esc(hv.tag)}` : ""}</span>`;
+              }).join("")}</div>
+            </div>`;
+          })() : ""}
           ${rd.notes ? `<div style="padding:10px 12px;border-radius:8px;background:var(--surface-2);font-size:12.5px;margin-top:12px"><strong>Notes:</strong> ${V.esc(rd.notes)}</div>` : ""}
           ${(() => {
             const Comm = window.LifeLedgerCommunity;
@@ -6199,7 +6228,7 @@
                     <td class="muted">${V.esc(rd.layout)}</td>
                     <td class="right num">${rd.holes_count}h / P${rd.course_par}</td>
                     <td style="font-size:12px">${(rd.scores || []).map((sc) => `${V.esc(sc.player_name)} (${sc.total_score})`).join(", ")}</td>
-                    <td>${rd.is_duplicate ? `<span class="badge badge-amber">Duplicate</span>` : `<span class="badge badge-green">New</span>`}</td>
+                    <td>${rd.is_scramble ? `<span class="badge badge-blue" style="font-size:9.5px;margin-right:4px">🤝 Scramble</span>` : ""}${rd.is_duplicate ? `<span class="badge badge-amber">Duplicate</span>` : `<span class="badge badge-green">New</span>`}</td>
                   </tr>`).join("")}
                 </tbody>
               </table>
@@ -6386,9 +6415,24 @@
       date: (existing && existing.date) || todayISO(),
       holes_count: holesCount,
       course_par: (existing && existing.course_par) || holePars.reduce((a, b) => a + b, 0),
+      round_format: (existing && existing.round_format) || (existing && existing.is_scramble ? "scramble" : "singles"),
       weather: (existing && existing.weather) || "",
       wind: (existing && existing.wind) || "",
       notes: (existing && existing.notes) || "",
+    };
+    let teamStatsState = (() => {
+      try {
+        const raw = existing && (existing.team_stats || (typeof existing.team_stats_json === "string" ? JSON.parse(existing.team_stats_json || "{}") : existing.team_stats_json));
+        return raw && typeof raw === "object" ? { teams: Array.isArray(raw.teams) ? raw.teams : [], holes: (raw.holes && typeof raw.holes === "object") ? { ...raw.holes } : {} } : { teams: [], holes: {} };
+      } catch { return { teams: [], holes: {} }; }
+    })();
+    const getTeamMemberPool = () => {
+      const set = new Set();
+      playersState.forEach((p) => {
+        String(p.name || "").split(/\s*\+\s*|\s+&\s+|\s+\/\s+/).map((x) => x.trim()).filter((x) => x && x.length >= 2).forEach((x) => set.add(x));
+      });
+      ((state.lastData.disc_golf && state.lastData.disc_golf.saved_people) || []).forEach((p) => { if (p.name) set.add(p.name); });
+      return Array.from(set);
     };
 
     const captureCurrent = () => {
@@ -6398,10 +6442,17 @@
       formMeta.course_name = fd.course_name || "";
       formMeta.layout = fd.layout || "Main 18";
       formMeta.date = fd.date || todayISO();
+      formMeta.round_format = fd.round_format || formMeta.round_format || "singles";
       formMeta.weather = fd.weather || "";
       formMeta.wind = fd.wind || "";
       formMeta.notes = fd.notes || "";
       formMeta.course_par = Number(fd.course_par || holesCount * 3);
+      form.querySelectorAll("[data-dg-attr-h]").forEach((sel) => {
+        const hk = String(sel.dataset.dgAttrH);
+        const f = sel.dataset.dgAttrF;
+        if (!teamStatsState.holes[hk]) teamStatsState.holes[hk] = {};
+        teamStatsState.holes[hk][f] = sel.value || "";
+      });
       if (scoreMode === "quick") {
         const rows = Array.from(form.querySelectorAll(".dg-player-row"));
         if (rows.length) {
@@ -6566,6 +6617,11 @@
           <div class="form-field"><label>Course Name</label><input name="course_name" value="${V.esc(formMeta.course_name)}" placeholder="e.g. Creekside Park" required /></div>
           <div class="form-field"><label>Layout</label><input name="layout" value="${V.esc(formMeta.layout)}" /></div>
           <div class="form-field"><label>Date</label><input type="date" name="date" value="${V.esc(formMeta.date)}" required /></div>
+          <div class="form-field"><label>Round Format</label>
+            <select name="round_format" id="dg-round-format">
+              ${[["singles", "Singles (Individual)"], ["scramble", "🤝 Doubles / Scramble (Best Shot)"], ["alternate", "🔁 Alternate Shot"], ["worst_shot", "⚠ Worst Shot"], ["best_score", "⭐ Best Score"]].map(([v, l]) => `<option value="${v}" ${formMeta.round_format === v ? "selected" : ""}>${l}</option>`).join("")}
+            </select>
+          </div>
           <div class="form-field"><label>Holes / Course Par</label>
             <div style="display:flex;gap:8px">
               <input type="number" min="1" max="36" id="dg-holes-count" name="holes_count" value="${holesCount}" style="width:50%" />
@@ -6575,11 +6631,32 @@
           <div class="form-field"><label>Weather</label><input name="weather" value="${V.esc(formMeta.weather)}" placeholder="Sunny 68°F" /></div>
           <div class="form-field"><label>Wind</label><input name="wind" value="${V.esc(formMeta.wind)}" placeholder="Calm / 10 mph" /></div>
           <div class="form-field full keep-basic">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-              <label>Players &amp; Scores</label>
-              <button type="button" class="link-btn" id="btn-add-dg-player">+ Add Player</button>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px">
+              <label>${formMeta.round_format !== "singles" ? "Teams &amp; Scores (use \"A + B\" for pairs)" : "Players &amp; Scores"}</label>
+              <div style="display:flex;gap:10px">
+                ${formMeta.round_format !== "singles" ? `<button type="button" class="link-btn" id="btn-dg-quick-team">+ Quick Team (A + B)</button>` : ""}
+                <button type="button" class="link-btn" id="btn-add-dg-player">+ Add ${formMeta.round_format !== "singles" ? "Team" : "Player"}</button>
+              </div>
             </div>
             ${scoringBody}
+            ${formMeta.round_format !== "singles" ? (() => {
+              const pool = getTeamMemberPool();
+              return `<details class="mt-12" style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:8px 10px">
+                <summary class="link-btn" style="cursor:pointer;font-size:12px">🤝 Optional Hole-by-Hole Drive / Approach / Putt Attribution (UDisc-style)</summary>
+                <div class="table-wrap mt-8" style="max-height:220px;overflow:auto"><table>
+                  <thead><tr><th>Hole</th><th>Drive Used</th><th>Approach Used</th><th>Putt Made</th></tr></thead>
+                  <tbody>${holeNums.map((hn) => {
+                    const hv = (teamStatsState.holes && teamStatsState.holes[String(hn)]) || {};
+                    const opts = (selVal) => `<option value="">—</option>${pool.map((nm) => `<option value="${V.esc(nm)}" ${selVal === nm ? "selected" : ""}>${V.esc(nm)}</option>`).join("")}`;
+                    return `<tr><td><strong>H${hn}</strong></td>
+                      <td><select data-dg-attr-h="${hn}" data-dg-attr-f="drive" style="padding:3px 6px;font-size:11.5px">${opts(hv.drive || "")}</select></td>
+                      <td><select data-dg-attr-h="${hn}" data-dg-attr-f="approach" style="padding:3px 6px;font-size:11.5px">${opts(hv.approach || "")}</select></td>
+                      <td><select data-dg-attr-h="${hn}" data-dg-attr-f="putt" style="padding:3px 6px;font-size:11.5px">${opts(hv.putt || "")}</select></td>
+                    </tr>`;
+                  }).join("")}</tbody>
+                </table></div>
+              </details>`;
+            })() : ""}
           </div>
           <div class="form-field full"><label>Notes</label><input name="notes" value="${V.esc(formMeta.notes)}" placeholder="Best shots, disc notes, course conditions..." /></div>
           <div class="modal-actions full">
@@ -6591,6 +6668,18 @@
       openModal(existing ? "Edit Disc Golf Round" : "Log Multi-Player Disc Golf Round", html, true, { skipAutoMode: true });
 
       const form = document.getElementById("dg-round-form");
+      const fmtSel = document.getElementById("dg-round-format");
+      if (fmtSel) fmtSel.onchange = () => { captureCurrent(); formMeta.round_format = fmtSel.value || "singles"; renderRoundModal(); };
+      const qtBtn = document.getElementById("btn-dg-quick-team");
+      if (qtBtn) qtBtn.onclick = () => {
+        captureCurrent();
+        const pool = getTeamMemberPool();
+        const p1 = pool[0] || "You";
+        const p2 = pool.find((n) => n !== p1) || "Partner";
+        const tName = `${p1} + ${p2}`;
+        playersState.push({ name: tName, is_me: p1.toLowerCase() === "you", total_score: holePars.reduce((a, b) => a + b, 0), aces: 0, birdies: 0, pars: 0, bogeys: 0, ob_strokes: 0, hole_scores: [...holePars] });
+        renderRoundModal();
+      };
       const mCBtn = document.getElementById("btn-dg-modal-courses");
       if (mCBtn) mCBtn.onclick = () => openCourseManagerModal();
       const mPBtn = document.getElementById("btn-dg-modal-people");
@@ -6759,6 +6848,9 @@
           holes_count: holesCount,
           course_par: scoreMode === "holes" ? submitPars.reduce((a, b) => a + b, 0) : formMeta.course_par,
           hole_pars: scoreMode === "holes" ? submitPars.join(",") : "",
+          round_format: formMeta.round_format || "singles",
+          is_scramble: formMeta.round_format && formMeta.round_format !== "singles" ? 1 : 0,
+          team_stats_json: teamStatsState,
           weather: formMeta.weather.trim(),
           wind: formMeta.wind.trim(),
           notes: formMeta.notes.trim(),
@@ -16347,27 +16439,28 @@ Script.complete();`;
     const dgRepairBtn = e.target.closest("#btn-dg-repair-rounds");
     if (dgRepairBtn) {
       api("/api/disc-golf/rounds/repair", { method: "POST", body: JSON.stringify({ dry_run: true }) }).then((prev) => {
-        if (!prev || (!prev.fixed_rounds && !prev.fixed_scores)) {
+        if (!prev || (!prev.fixed_rounds && !prev.fixed_scores && !prev.scramble_rounds_tagged && !prev.scramble_scores_tagged)) {
           toast(`All ${prev ? prev.scanned_rounds : 0} round(s) look accurate — nothing to repair!`);
           return;
         }
+        const totalToFix = Math.max(prev.fixed_rounds || 0, prev.scramble_rounds_tagged || 0);
         const rowsHtml = (prev.previews || []).map((p) => `<div style="padding:7px 9px;border-radius:8px;background:var(--surface-2);font-size:12px">
           <strong>${V.esc(p.course_name)}</strong> <span class="muted">(${V.esc(p.date)}) • Score ${p.score}</span>
           <div class="muted" style="font-size:11px;margin-top:2px">${V.esc(p.reason)}</div>
-        </div>`).join("");
-        openModal(`🔧 Repair ${prev.fixed_rounds} Disc Golf Round(s)`, `
-          <div class="muted mb-12" style="font-size:12px">Recalculates exact <strong>played par</strong>, <strong>holes count</strong>, and <strong>birdies/pars/bogeys/aces</strong> from aligned hole scores — fixing partial rounds that showed skewed scores like <code>-11</code> or fake eagles from <code>0</code>/blank placeholders.</div>
+        </div>`).join("") + (prev.scramble_rounds_tagged ? `<div style="padding:7px 9px;border-radius:8px;background:rgba(59,130,246,0.12);font-size:12px"><strong>🤝 ${prev.scramble_rounds_tagged} scramble/doubles round(s)</strong> (${prev.scramble_scores_tagged || 0} team score row(s)) detected from <code>Player + Player</code> names and ready to tag!</div>` : "");
+        openModal(`🔧 Repair ${totalToFix} Disc Golf Round(s)`, `
+          <div class="muted mb-12" style="font-size:12px">Recalculates exact <strong>played par</strong>, <strong>holes count</strong>, and <strong>birdies/pars/bogeys/aces</strong> from aligned hole scores AND detects/tags legacy <strong>"Player + Player" scramble/doubles</strong> rounds so they don't skew solo PBs.</div>
           <div style="display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto">${rowsHtml}</div>
           <div class="modal-actions mt-12">
             <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
-            <button type="button" class="btn btn-primary" id="btn-dg-repair-apply">✓ Apply Repair to ${prev.fixed_rounds} Round(s)</button>
+            <button type="button" class="btn btn-primary" id="btn-dg-repair-apply">✓ Apply Repair to ${totalToFix} Round(s)</button>
           </div>
         `, true, { skipAutoMode: true });
         const appBtn = document.getElementById("btn-dg-repair-apply");
         if (appBtn) appBtn.onclick = async () => {
           const done = await api("/api/disc-golf/rounds/repair", { method: "POST", body: JSON.stringify({ dry_run: false }) });
           document.getElementById("modal-backdrop").classList.add('hidden');
-          toast(`🔧 Repaired ${done.fixed_rounds} round(s) and ${done.fixed_scores} score line(s)!`);
+          toast(`🔧 Repaired ${done.fixed_rounds} round(s), ${done.fixed_scores} score line(s), and tagged ${done.scramble_rounds_tagged || 0} scramble round(s)!`);
           renderCurrentView();
         };
       }).catch((err) => toast(err.message, true));
@@ -16381,6 +16474,12 @@ Script.complete();`;
         state.meta.settings = { ...(state.meta.settings || {}), [k]: v };
         toast("Disc Golf setting saved!");
       }).catch((err) => toast(err.message, true));
+      return;
+    }
+    const dgRf = e.target.closest("[data-dg-round-filter]");
+    if (dgRf) {
+      state.dgRoundFilter = dgRf.dataset.dgRoundFilter || "all";
+      renderCurrentView();
       return;
     }
     const dgTab = e.target.closest("[data-dg-tab]");

@@ -9985,12 +9985,24 @@ window.PulseViews = (function () {
         </div>
         `
           : tab === "rounds"
-          ? `
+          ? (() => {
+            const rf = state.dgRoundFilter || "all";
+            const allRds = data.rounds || [];
+            const scrCnt = allRds.filter((r) => r.is_scramble).length;
+            const soloCnt = allRds.length - scrCnt;
+            const visRds = rf === "scramble" ? allRds.filter((r) => r.is_scramble) : (rf === "solo" ? allRds.filter((r) => !r.is_scramble) : allRds);
+            const fmtLbl = (f) => ({ scramble: "🤝 Scramble", alternate: "🔁 Alt Shot", worst_shot: "⚠ Worst Shot", best_score: "⭐ Best Score" }[f] || "🤝 Scramble");
+            return `
         ${renderPendingRoundTags()}
+        ${scrCnt > 0 ? `<div class="filter-bar mb-12" style="gap:6px">
+          <button type="button" class="btn ${rf === "all" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="all">All Rounds (${allRds.length})</button>
+          <button type="button" class="btn ${rf === "solo" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="solo">Solo (${soloCnt})</button>
+          <button type="button" class="btn ${rf === "scramble" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="scramble">🤝 Scramble / Doubles (${scrCnt})</button>
+        </div>` : ""}
         <div class="grid g-2">
           ${
-            data.rounds.length
-              ? data.rounds
+            visRds.length
+              ? visRds
                   .map((rd) => {
                     const hasHoles = rd.scores.some((sc) => (sc.hole_scores || "").trim().length > 0);
                     const parList = (rd.hole_pars || "").split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => n > 0);
@@ -10056,7 +10068,7 @@ window.PulseViews = (function () {
                     return `<div class="card" style="${Number(rd.exclude_from_stats || 0) ? "opacity:0.65;border-style:dashed" : ""}">
                       <div class="card-header">
                         <div>
-                          <div class="card-title">${esc(rd.course_name)} <span class="muted" style="font-weight:400">• ${esc(rd.layout)}</span> ${hasHoles ? `<span class="badge badge-blue" style="font-size:10px;margin-left:4px">By Hole</span>` : ""}${rd.is_partial ? ` <span class="badge badge-amber" style="font-size:10px;margin-left:4px">Partial</span>` : ""}${Number(rd.exclude_from_stats || 0) ? ` <span class="badge badge-amber" style="font-size:10px;margin-left:4px">🚫 Excluded</span>` : ""}</div>
+                          <div class="card-title">${esc(rd.course_name)} <span class="muted" style="font-weight:400">• ${esc(rd.layout)}</span> ${rd.is_scramble ? `<span class="badge badge-blue" style="font-size:10px;margin-left:4px">${fmtLbl(rd.round_format)}</span>` : ""}${hasHoles ? `<span class="badge badge-neutral" style="font-size:10px;margin-left:4px">By Hole</span>` : ""}${rd.is_partial ? ` <span class="badge badge-amber" style="font-size:10px;margin-left:4px">Partial</span>` : ""}${Number(rd.exclude_from_stats || 0) ? ` <span class="badge badge-amber" style="font-size:10px;margin-left:4px">🚫 Excluded</span>` : ""}</div>
                           <div class="card-subtitle">${esc(rd.date)} • ${rd.holes_count} holes (Par ${rd.course_par})${rd.weather ? ` • ${esc(rd.weather)}` : ""}${rd.wind ? ` • Wind: ${esc(rd.wind)}` : ""}</div>
                         </div>
                         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -10077,7 +10089,7 @@ window.PulseViews = (function () {
                             ${rd.scores
                               .map(
                                 (sc, idx) => `<tr>
-                                  <td><strong>${idx === 0 && rd.scores.length > 1 ? "🏆 " : ""}${esc(sc.player_name)}</strong> ${sc.is_me ? `<span class="badge badge-green">You</span>` : ""}</td>
+                                  <td><strong>${idx === 0 && rd.scores.length > 1 ? "🏆 " : ""}${esc(sc.player_name)}</strong> ${sc.is_me ? `<span class="badge badge-green">You</span>` : ""}${sc.is_cali ? ` <span class="badge badge-amber" style="font-size:9px">Cali</span>` : ""}${(sc.team_members || []).length >= 2 ? `<div class="muted" style="font-size:10.5px">${sc.team_members.map((m) => esc(m)).join(" + ")}</div>` : ""}</td>
                                   <td class="right num"><strong>${sc.total_score}</strong></td>
                                   <td class="right num ${sc.to_par <= 0 ? "pos" : "neg"}"><strong>${parTxt(sc.to_par)}</strong></td>
                                   <td class="right num">${sc.aces || 0}</td>
@@ -10096,17 +10108,18 @@ window.PulseViews = (function () {
                     </div>`;
                   })
                   .join("")
-              : `<div class="card empty-state" style="grid-column:1/-1"><p>No rounds logged yet!</p><button class="btn btn-primary" data-action="add-dg-round">+ Log Your First Round</button></div>`
+              : `<div class="card empty-state" style="grid-column:1/-1"><p>${rf === "scramble" ? "No scramble rounds yet!" : "No rounds logged yet!"}</p><button class="btn btn-primary" data-action="add-dg-round">+ Log Your First Round</button></div>`
           }
         </div>
-        `
+        `;
+          })()
           : tab === "pbs"
           ? `
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
-              <div class="card-title">🏆 Disc Golf Personal Bests</div>
-              <div class="card-subtitle">Auto-calculated from all logged &amp; UDisc-imported rounds — click <strong>Override</strong> on any card to set a historic personal best manually</div>
+              <div class="card-title">🏆 Disc Golf Personal Bests (Solo Rounds)</div>
+              <div class="card-subtitle">Auto-calculated from solo rounds only (scramble/doubles excluded so team scores never skew solo PBs) — click <strong>Override</strong> to set manually</div>
             </div>
           </div>
           <div class="grid g-3" style="gap:12px">
@@ -10479,6 +10492,48 @@ window.PulseViews = (function () {
                     </tr>`).join("")}</tbody>
                   </table></div>
                 </div>` : ""}
+                ${(() => {
+                  const scr = data.scramble || {};
+                  if (!scr.rounds_played) return "";
+                  const partners = scr.partners || [];
+                  const usage = scr.shot_usage || [];
+                  const teams = scr.team_leaderboard || [];
+                  return `<div class="card mb-16">
+                    <div class="card-header">
+                      <div>
+                        <div class="card-title">🤝 Scramble &amp; Doubles Analytics</div>
+                        <div class="card-subtitle">Tracked separately from solo PBs &amp; solo averages • Partner synergy, team records &amp; drive usage</div>
+                      </div>
+                      <span class="badge badge-blue">${scr.rounds_played} round(s)</span>
+                    </div>
+                    <div class="grid g-4 mb-12">
+                      <div class="kpi-card"><div class="kpi-label">Scramble Rounds</div><div class="kpi-value num">${scr.rounds_played}</div><div class="kpi-meta">${scr.wins || 0} win(s)${scr.cali_rounds ? ` • ${scr.cali_rounds} Cali` : ""}</div></div>
+                      <div class="kpi-card"><div class="kpi-label">Best Team Round</div><div class="kpi-value num pos">${scr.best_round ? parTxt(scr.best_round.to_par) : "—"}</div><div class="kpi-meta">${scr.best_round ? `${scr.best_round.score} • ${esc(scr.best_round.team_name)} (${esc(scr.best_round.course_name)})` : "—"}</div></div>
+                      <div class="kpi-card"><div class="kpi-label">Team Avg +/-</div><div class="kpi-value num ${scr.avg_to_par <= 0 ? "pos" : ""}">${scr.my_team_rounds ? parTxt(scr.avg_to_par) : "—"}</div><div class="kpi-meta">Avg score: <strong>${scr.avg_score || "—"}</strong></div></div>
+                      <div class="kpi-card"><div class="kpi-label">Team Birdies / Aces</div><div class="kpi-value num">${scr.total_birdies || 0}</div><div class="kpi-meta">${scr.total_aces || 0} ace(s) • ${scr.attributed_holes || 0} tracked holes</div></div>
+                    </div>
+                    <div class="grid g-2">
+                      <div>
+                        <div style="font-size:12px;font-weight:700;margin-bottom:6px">Partner Synergy (Split from "A + B")</div>
+                        ${partners.length ? `<div class="table-wrap"><table>
+                          <thead><tr><th>Partner</th><th class="right">Rds</th><th class="right">Wins</th><th class="right">Avg +/-</th><th class="right">Best</th></tr></thead>
+                          <tbody>${partners.map((pt) => `<tr><td><strong>${esc(pt.name)}</strong></td><td class="right num">${pt.rounds}</td><td class="right num">${pt.wins}</td><td class="right num ${pt.avg_to_par <= 0 ? "pos" : ""}"><strong>${parTxt(pt.avg_to_par)}</strong></td><td class="right num pos">${parTxt(pt.best_to_par)}</td></tr>`).join("")}</tbody>
+                        </table></div>` : `<div class="muted" style="font-size:12px">No split partner rounds yet.</div>`}
+                      </div>
+                      <div>
+                        <div style="font-size:12px;font-weight:700;margin-bottom:6px">Drive / Approach / Putt Usage %</div>
+                        ${usage.length ? `<div style="display:flex;flex-direction:column;gap:8px">${usage.map((u) => `<div>
+                          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px"><strong>${esc(u.player)}</strong><span class="num muted">Dr ${u.drive_pct}% (${u.drives}) • App ${u.approach_pct}% • Putt ${u.putt_pct}% (${u.putts})</span></div>
+                          <div class="hr-zone-track"><div class="hr-zone-fill" style="width:${u.drive_pct}%;background:#00c805"></div></div>
+                        </div>`).join("")}</div>` : `<div class="muted" style="font-size:12px">Tag whose drive, approach, or putt your team took on each hole in Live Round Mode or Edit Round to see usage bars!</div>`}
+                      </div>
+                    </div>
+                    ${teams.length ? `<details class="mt-12"><summary class="link-btn" style="cursor:pointer">Team Leaderboard (${teams.length})</summary><div class="table-wrap mt-8"><table>
+                      <thead><tr><th>Team</th><th class="right">Rds</th><th class="right">Wins</th><th class="right">Avg +/-</th><th class="right">Best</th><th class="right">Birdies</th></tr></thead>
+                      <tbody>${teams.map((tm) => `<tr><td><strong>${esc(tm.team)}</strong></td><td class="right num">${tm.rounds}</td><td class="right num">${tm.wins}</td><td class="right num ${tm.avg_to_par <= 0 ? "pos" : ""}">${parTxt(tm.avg_to_par)}</td><td class="right num">${tm.best_score}</td><td class="right num">${tm.birdies}</td></tr>`).join("")}</tbody>
+                    </table></div></details>` : ""}
+                  </div>`;
+                })()}
                 <div class="card">
                   <div class="card-header"><div class="card-title">🛰 Rounds with Shot-by-Shot / GPS Data (${shotRounds.length})</div><span class="muted" style="font-size:11.5px">Open connected flight paths on satellite map</span></div>
                   ${shotRounds.length ? `<div class="table-wrap"><table>

@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.0",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.0 — Disc Golf Scramble / Doubles Mode, UDisc 'A + B' Auto-Detection & Partner Analytics",
+        "highlights": [
+            "**UDisc Scramble Imports & Existing Data Backfill (Schema `v30`, `93` core tables):** Added `round_format`, `is_scramble`, `team_stats_json` on `disc_golf_rounds` and `team_members_json`, `is_team`, `is_cali` on `disc_golf_scores`. Both Python (`backend/udisc.py`) and Mobile (`mobile/importers.js`) UDisc CSV parsers now auto-detect `Player A + Player B` (plus `&`, `/`, and `Cali` players) and `init_db()` / `Repair Imported Rounds` automatically backfill existing imported scramble rounds without losing data.",
+            "**Solo PB & Partner Integrity (`backend/analytics.py`):** Scramble/doubles rounds are tracked separately from solo PBs, best rounds, scoring averages, and hole distributions so team scores like `-12` never skew solo bests. Added `scramble` analytics with **Partner Synergy** (auto-splitting `A + B` and excluding yourself even without a saved profile), **Team Leaderboard**, and **Drive / Approach / Putt Usage %**.",
+            "**Built-In Scramble Mode on Desktop & Mobile PWA:** Supports **Singles**, **Doubles / Scramble**, **Alternate Shot**, **Worst Shot**, and **Best Score** with **Team Builder**, **Cali rule** toggle, hole-by-hole **Drive / Approach / Putt** attribution (`CTP` / `Parked` / `Long Putt` tags on mobile), live team Drive/Putt % bars, `All / Solo / Scramble` round filters, and dedicated **Scramble & Doubles** analytics cards.",
+        ],
+    },
+    {
         "version": "8.1.0",
         "date": "2026-12-25",
         "channel": "release",
