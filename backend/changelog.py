@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.60",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.60 — Auto-Recognize Spark, OnePay & Gig Direct Deposits",
+        "highlights": [
+            "**Automatic Spark / OnePay / Gig Deposit Recognition (`backend/gig_platforms.py`, `backend/db.py`):** Added `reconcile_gig_deposits()` (ON by default whenever Spark/Gig is enabled; skips cleanly if disabled). Automatically detects incoming **Walmart Spark**, **OnePay / One Finance**, **Branch**, **DDI**, **Direct Deposit / ACH Credit** into a OnePay/dedicated account, plus enabled gig platforms (**DoorDash**, **Instacart**, **Uber Eats**, **Uber**, **Lyft**, **Grubhub**, **Amazon Flex**, **Shipt**). Ignores expenses/purchases (like Walmart shopping), interest, refunds, and internal transfers.",
+            "**Everyday (Daily) or Weekly Logging with Zero Duplicates:** Supports `spark_deposit_mode` (`auto` = daily rows for OnePay/instant payouts & daily schedules, `daily` = 1 row per deposit, `weekly` = Mon–Sun roll-up). Deduplicates strictly via `synced_transaction_id` and `tx#<id>` markers, and auto-categorizes uncategorized deposits.",
+            "**Auto-Sync Hooks & Controls (`backend/plaid_sync.py`, `backend/importer.py`, `backend/server.py`, `static/views.js`, `static/app.js`, `mobile/app.js`):** Runs automatically after Plaid sync and CSV/OFX/QFX imports, adds `POST /api/spark/scan-deposits`, adds an **Auto-Recognize OnePay / Gig Deposits** control bar on the **Spark** page (`Auto-log` toggle, mode selector, dedicated account picker, **↻ Scan Deposits Now**), shows `Daily` / `Auto` badges, and adds Mobile **↻ Scan Deposits** parity.",
+        ],
+    },
+    {
         "version": "8.2.59",
         "date": "2026-12-26",
         "channel": "release",

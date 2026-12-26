@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.2.59"
+APP_VERSION = "8.2.60"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -134,6 +134,10 @@ DEFAULT_SETTINGS = {
     "emergency_fund_goal": "5000",
     "tax_savings_pct_spark": "22",
     "auto_log_spark_tx": "true",
+    "spark_auto_recognize_deposits": "true",
+    "spark_deposit_mode": "auto",
+    "spark_deposit_account_id": "",
+    "spark_deposit_keywords": "spark,onepay,one pay,walmart spark,branch,ddi,doordash,instacart,uber,lyft,grubhub,amazon flex,shipt",
     "auto_log_paystub_tx": "true",
     "auto_fetch_stock_prices": "true",
     "auto_process_subscriptions": "true",

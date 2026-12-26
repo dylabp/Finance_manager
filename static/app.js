@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.59"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.60"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -387,6 +387,25 @@
   document.addEventListener("change", (e) => {
     const f = e.target && e.target.closest && e.target.closest("#modal-body form");
     if (f) _saveFormDraft(f);
+    const t = e.target;
+    if (!t || !t.id) return;
+    if (t.id === "chk-spark-auto-dep") {
+      const val = t.checked ? "true" : "false";
+      if (state.meta && state.meta.settings) state.meta.settings.spark_auto_recognize_deposits = val;
+      api("/api/settings", { method: "POST", body: JSON.stringify({ spark_auto_recognize_deposits: val }) })
+        .then(() => toast(t.checked ? "Spark / OnePay deposit auto-recognition ON" : "Spark / OnePay deposit auto-recognition OFF"))
+        .catch((err) => toast(err.message || "Could not save setting", true));
+    } else if (t.id === "sel-spark-dep-mode") {
+      if (state.meta && state.meta.settings) state.meta.settings.spark_deposit_mode = t.value;
+      api("/api/settings", { method: "POST", body: JSON.stringify({ spark_deposit_mode: t.value }) })
+        .then(() => toast(`Deposit logging mode: ${t.value}`))
+        .catch((err) => toast(err.message || "Could not save setting", true));
+    } else if (t.id === "sel-spark-dep-acc") {
+      if (state.meta && state.meta.settings) state.meta.settings.spark_deposit_account_id = t.value;
+      api("/api/settings", { method: "POST", body: JSON.stringify({ spark_deposit_account_id: t.value }) })
+        .then(() => toast(t.value ? "Dedicated OnePay / Spark account saved!" : "Scanning all checking/cash accounts"))
+        .catch((err) => toast(err.message || "Could not save setting", true));
+    }
   }, true);
   document.addEventListener("submit", (e) => {
     const f = e.target && e.target.closest && e.target.closest("#modal-body form");
@@ -18164,6 +18183,21 @@ Script.complete();`;
     if (subTabBtn) { state.subTab = subTabBtn.dataset.subTab; renderCurrentView(); return; }
     const subFiltBtn = e.target.closest("[data-sub-filter]");
     if (subFiltBtn) { state.subFilter = subFiltBtn.dataset.subFilter; renderCurrentView(); return; }
+    const scanSparkBtn = e.target.closest("#btn-spark-scan-deps");
+    if (scanSparkBtn) {
+      scanSparkBtn.disabled = true;
+      try {
+        const res = await api("/api/spark/scan-deposits", { method: "POST", body: JSON.stringify({}) });
+        if (res && res.skipped) toast(res.reason || "Skipped scan", true);
+        else if (res && res.logged_count > 0) toast(`⚡ Auto-logged ${res.logged_count} Spark/gig deposit(s) (${V.money(res.total_amount)})!`);
+        else toast("All deposits checked — no new Spark/OnePay payouts found.");
+        renderCurrentView();
+      } catch (err) {
+        toast(err.message || "Could not scan deposits", true);
+        scanSparkBtn.disabled = false;
+      }
+      return;
+    }
     const reconcileEarlyBtn = e.target.closest("[data-sub-reconcile-early]");
     if (reconcileEarlyBtn) {
       reconcileEarlyBtn.disabled = true;
@@ -21651,7 +21685,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.59";
+      s.src = "/ai_assistant.js?v=8.2.60";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

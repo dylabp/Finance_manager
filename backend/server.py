@@ -4977,6 +4977,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(res, 200 if res.get("ok") else 404)
                     return
 
+                if path == "/api/spark/scan-deposits":
+                    from .gig_platforms import reconcile_gig_deposits
+                    dry = bool((body or {}).get("dry_run"))
+                    self._send_json(reconcile_gig_deposits(conn, dry_run=dry))
+                    return
+
                 if path == "/api/spark":
                     ws = body.get("week_start") or dt.date.today().isoformat()
                     we = body.get("week_end") or ws

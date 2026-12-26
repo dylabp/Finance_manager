@@ -1153,10 +1153,32 @@ window.PulseViews = (function () {
         </div>
       </div>
 
+      <div class="card mt-16" style="padding:12px 16px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+          <div style="min-width:0;flex:1 1 260px">
+            <div style="font-weight:700;font-size:13.5px">⚡ Auto-Recognize OnePay / Gig Deposits</div>
+            <div class="muted" style="font-size:11.5px">Automatically logs incoming Walmart Spark, OnePay, direct deposit, and enabled gig payouts into Spark History without duplicates.</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <label class="checkbox-row" style="font-size:12px;margin:0"><input type="checkbox" id="chk-spark-auto-dep" ${(!data.deposit_auto || data.deposit_auto.enabled) ? "checked" : ""} /> Auto-log</label>
+            <select id="sel-spark-dep-mode" style="padding:5px 8px;font-size:12px">
+              <option value="auto" ${(!data.deposit_auto || data.deposit_auto.mode === "auto") ? "selected" : ""}>Auto (Daily for OnePay)</option>
+              <option value="daily" ${data.deposit_auto && data.deposit_auto.mode === "daily" ? "selected" : ""}>Every Day (1 row/deposit)</option>
+              <option value="weekly" ${data.deposit_auto && data.deposit_auto.mode === "weekly" ? "selected" : ""}>Weekly (Mon–Sun)</option>
+            </select>
+            <select id="sel-spark-dep-acc" style="padding:5px 8px;font-size:12px;max-width:190px">
+              <option value="">Any Cash / Checking Account</option>
+              ${((data.deposit_auto && data.deposit_auto.accounts) || []).map((a) => `<option value="${a.id}" ${String(data.deposit_auto.account_id || "") === String(a.id) ? "selected" : ""}>${esc(a.name)}</option>`).join("")}
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-spark-scan-deps">↻ Scan Deposits Now</button>
+          </div>
+        </div>
+      </div>
+
       <div class="card mt-16">
         <div class="card-header">
           <div>
-            <div class="card-title">Weekly Spark History</div>
+            <div class="card-title">Spark &amp; Gig Earnings History</div>
             <div class="card-subtitle">IRS 2026 split rate applied automatically (72.5¢/mi Jan–Jun, 76.0¢/mi Jul–Dec)</div>
           </div>
           <button class="link-btn" data-nav="taxes">View full tax impact →</button>
@@ -1185,7 +1207,7 @@ window.PulseViews = (function () {
                   ? data.entries
                       .map(
                         (r) => `<tr>
-                          <td class="num"><strong>${esc(r.week_start)}</strong><div class="list-sub">to ${esc(r.week_end)}</div></td>
+                          <td class="num"><strong>${esc(r.week_start)}</strong>${r.week_start === r.week_end ? `<div class="list-sub"><span class="badge badge-blue" style="font-size:9px;padding:1px 5px">Daily</span>${r.synced_transaction_id ? ` <span class="badge badge-green" style="font-size:9px;padding:1px 5px">Auto</span>` : ""}</div>` : `<div class="list-sub">to ${esc(r.week_end)}${r.synced_transaction_id ? ` <span class="badge badge-green" style="font-size:9px;padding:1px 5px">Auto</span>` : ""}</div>`}</td>
                           <td class="right num">${money(r.base_pay)}</td>
                           <td class="right num pos">${money(r.tips)}</td>
                           <td class="right num">${money(r.incentives)}</td>
@@ -2316,7 +2338,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.59")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.60")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${

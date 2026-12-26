@@ -610,6 +610,13 @@ def compute_spark_analytics(conn: sqlite3.Connection, tax_year: int | None = Non
             "current_mileage_rate": get_mileage_rate_for_date(dt.date.today().isoformat(), settings),
         },
         "trend": trend,
+        "deposit_auto": {
+            "enabled": str(settings.get("spark_auto_recognize_deposits", "true")).lower() not in ("false", "0", "off", "no"),
+            "mode": str(settings.get("spark_deposit_mode") or "auto").lower(),
+            "account_id": str(settings.get("spark_deposit_account_id") or ""),
+            "keywords": str(settings.get("spark_deposit_keywords") or "spark,onepay,one pay,walmart spark,branch,ddi,doordash,instacart,uber,lyft,grubhub,amazon flex,shipt"),
+            "accounts": [dict(r) for r in conn.execute("SELECT id, name, institution, type FROM accounts WHERE is_active = 1 AND type NOT IN ('credit_card','car_loan','student_loan','loan','pay_in_4','mortgage') ORDER BY name ASC").fetchall()],
+        },
     }
 
 

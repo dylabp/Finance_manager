@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
+import sqlite3
 from typing import Any
 
 # Day indices follow JS/human convention: 0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat
@@ -139,3 +141,220 @@ def is_platform_due_on_date(platform: dict[str, Any], date_obj: dt.date) -> bool
         days = platform.get("custom_days") or []
         return wd in [int(d) for d in days]
     return False
+
+
+_PLATFORM_DEPOSIT_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
+    ("uber_eats", ("uber eats", "ubereats")),
+    ("doordash", ("doordash", "door dash", "dasher")),
+    ("instacart", ("instacart", "maplebear")),
+    ("amazon_flex", ("amazon flex", "amzn flex")),
+    ("grubhub", ("grubhub", "grub hub")),
+    ("shipt", ("shipt",)),
+    ("lyft", ("lyft",)),
+    ("uber", ("uber technologies", "uber bv", "uber trip", "uber")),
+    ("spark", ("walmart spark", "delivery drivers inc", "delivery drivers", "ddi ", "onepay", "one pay", "one finance", "branch app", "branch messenger", "spark driver", "spark payout", "spark")),
+]
+
+_GENERIC_DEPOSIT_WORDS = ("direct deposit", "ach deposit", "ach credit", "instant pay", "deposit", "payroll", "payout", "walmart", "ddi", "branch", "onepay", "one pay")
+
+
+def _parse_disabled_sections(settings: dict[str, str]) -> set[str]:
+    raw = str(settings.get("disabled_sections") or "")
+    return {x.strip().lower() for x in raw.split(",") if x.strip()}
+
+
+def _is_onepay_account(acc: dict[str, Any] | None) -> bool:
+    if not acc:
+        return False
+    hay = f"{acc.get('name') or ''} {acc.get('institution') or ''}".lower()
+    return any(k in hay for k in ("onepay", "one pay", "one finance", "spark", "branch"))
+
+
+def _match_deposit_platform(
+    tx: dict[str, Any],
+    acc: dict[str, Any] | None,
+    enabled_ids: set[str],
+    dedicated_acc_id: int | None,
+    extra_keywords: list[str],
+) -> tuple[str | None, bool]:
+    """Return (platform_id, is_onepay_or_instant) for a qualifying incoming deposit."""
+    hay = re.sub(r"\s+", " ", f"{tx.get('merchant') or ''} {tx.get('description') or ''} {tx.get('notes') or ''}".lower()).strip()
+    is_dedicated = bool(dedicated_acc_id and tx.get("account_id") is not None and int(tx["account_id"]) == int(dedicated_acc_id))
+    is_onepay_acc = _is_onepay_account(acc) or is_dedicated
+    is_instant_kw = any(k in hay for k in ("onepay", "one pay", "one finance", "branch", "instant"))
+
+    # Ignore clear non-gig deposits (e.g. interest, tax refund, cashback rewards, peer transfers)
+    if any(skip in hay for skip in ("interest paid", "interest earned", "dividend", "tax refund", "irs treas", "cash back", "cashback", "reward")):
+        return (None, False)
+
+    # 1. Explicit platform keyword match (only for enabled platforms, falling back to 'spark' if spark enabled)
+    for pid, kws in _PLATFORM_DEPOSIT_KEYWORDS:
+        if pid not in enabled_ids:
+            continue
+        if any(kw in hay for kw in kws):
+            return (pid, bool(is_onepay_acc or is_instant_kw or pid == "spark"))
+
+    # 2. Dedicated Spark/OnePay account with a direct deposit / ACH credit / generic deposit
+    if "spark" in enabled_ids and is_onepay_acc:
+        if any(gw in hay for gw in _GENERIC_DEPOSIT_WORDS) or is_dedicated:
+            return ("spark", True)
+
+    # 3. User-configured extra keywords
+    if "spark" in enabled_ids and extra_keywords:
+        if any(kw in hay for kw in extra_keywords if len(kw) >= 3):
+            return ("spark", bool(is_onepay_acc or is_instant_kw))
+
+    return (None, False)
+
+
+def reconcile_gig_deposits(
+    conn: sqlite3.Connection,
+    *,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Auto-recognize Spark / OnePay / gig direct deposits and log them into spark_entries without duplicates."""
+    from .db import get_settings
+
+    settings = get_settings(conn)
+    disabled = _parse_disabled_sections(settings)
+    if "spark" in disabled:
+        return {"ok": True, "skipped": True, "reason": "Spark / Gig module is disabled", "logged_count": 0, "total_amount": 0.0, "items": []}
+    enabled_raw = str(settings.get("spark_auto_recognize_deposits", "true")).strip().lower()
+    if enabled_raw in ("false", "0", "off", "no"):
+        return {"ok": True, "skipped": True, "reason": "Spark deposit auto-recognition is turned off", "logged_count": 0, "total_amount": 0.0, "items": []}
+
+    mode = str(settings.get("spark_deposit_mode") or "auto").strip().lower()
+    if mode not in ("auto", "daily", "weekly"):
+        mode = "auto"
+    raw_acc = str(settings.get("spark_deposit_account_id") or "").strip()
+    dedicated_acc_id = int(raw_acc) if raw_acc.isdigit() else None
+    raw_kws = str(settings.get("spark_deposit_keywords") or "")
+    extra_kws = [k.strip().lower() for k in raw_kws.split(",") if k.strip() and len(k.strip()) >= 3]
+
+    platforms = load_gig_platforms(settings)
+    enabled_platforms = {p["id"]: p for p in platforms if p.get("enabled")}
+    if not enabled_platforms:
+        return {"ok": True, "skipped": True, "reason": "No gig platforms enabled", "logged_count": 0, "total_amount": 0.0, "items": []}
+    enabled_ids = set(enabled_platforms.keys())
+
+    acc_map = {
+        int(r["id"]): dict(r)
+        for r in conn.execute("SELECT id, name, institution, type FROM accounts").fetchall()
+    }
+
+    existing_rows = conn.execute("SELECT id, platform, week_start, week_end, base_pay, synced_transaction_id, notes FROM spark_entries").fetchall()
+    seen_tx_ids: set[int] = set()
+    weekly_map: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for er in existing_rows:
+        if er["synced_transaction_id"] is not None:
+            try:
+                seen_tx_ids.add(int(er["synced_transaction_id"]))
+            except Exception:
+                pass
+        for m in re.findall(r"tx#(\d+)", str(er["notes"] or "")):
+            seen_tx_ids.add(int(m))
+        weekly_map[(str(er["platform"] or "spark"), str(er["week_start"] or "")[:10], str(er["week_end"] or "")[:10])] = dict(er)
+
+    tx_rows = conn.execute(
+        """SELECT id, date, amount, type, category, account_id, to_account_id, merchant, description, notes, source, COALESCE(manual_override, 0) AS manual_override
+           FROM transactions
+           WHERE type IN ('income', 'deposit')
+             AND amount > 0
+             AND to_account_id IS NULL
+             AND COALESCE(source, '') NOT IN ('spark', 'paystub')
+           ORDER BY date ASC, id ASC"""
+    ).fetchall()
+
+    logged: list[dict[str, Any]] = []
+    total_amt = 0.0
+    for r in tx_rows:
+        tx = dict(r)
+        tid = int(tx["id"])
+        if tid in seen_tx_ids:
+            continue
+        acc = acc_map.get(int(tx["account_id"])) if tx.get("account_id") is not None else None
+        # Skip non-cash/liability accounts
+        if acc and str(acc.get("type") or "").lower() in ("credit_card", "car_loan", "student_loan", "loan", "pay_in_4", "mortgage"):
+            continue
+        pid, is_onepay = _match_deposit_platform(tx, acc, enabled_ids, dedicated_acc_id, extra_kws)
+        if not pid:
+            continue
+        p_info = enabled_platforms.get(pid) or {"name": "Walmart Spark", "schedule": "weekly"}
+        tx_date_s = str(tx["date"] or "")[:10]
+        try:
+            tx_d = dt.date.fromisoformat(tx_date_s)
+        except Exception:
+            continue
+        amt = round(abs(float(tx["amount"] or 0.0)), 2)
+        if amt <= 0:
+            continue
+        if mode == "daily":
+            use_daily = True
+        elif mode == "weekly":
+            use_daily = False
+        else:
+            use_daily = bool(is_onepay or str(p_info.get("schedule") or "").lower() == "daily")
+
+        desc_lbl = str(tx.get("merchant") or tx.get("description") or "Deposit").strip()[:80]
+        tag = f"tx#{tid}"
+        note_line = f"Auto-recognized {p_info.get('name') or pid} deposit ({tag}): {desc_lbl}"
+        if use_daily:
+            w_start = tx_date_s
+            w_end = tx_date_s
+        else:
+            mon = tx_d - dt.timedelta(days=tx_d.weekday())
+            sun = mon + dt.timedelta(days=6)
+            w_start = mon.isoformat()
+            w_end = sun.isoformat()
+
+        if not dry_run:
+            if not use_daily and (pid, w_start, w_end) in weekly_map:
+                ex = weekly_map[(pid, w_start, w_end)]
+                new_base = round(float(ex["base_pay"] or 0.0) + amt, 2)
+                new_notes = f"{(ex.get('notes') or '').strip()}\n{note_line}".strip()
+                conn.execute(
+                    "UPDATE spark_entries SET base_pay = ?, notes = ?, deposit_account_id = COALESCE(deposit_account_id, ?) WHERE id = ?",
+                    (new_base, new_notes, tx.get("account_id"), int(ex["id"])),
+                )
+                ex["base_pay"] = new_base
+                ex["notes"] = new_notes
+            else:
+                cur = conn.execute(
+                    """INSERT INTO spark_entries (
+                        platform, week_start, week_end, base_pay, tips, incentives,
+                        mileage, hours_worked, trips_count, gas_expense, other_expenses,
+                        deposit_account_id, synced_transaction_id, notes, is_demo
+                    ) VALUES (?, ?, ?, ?, 0, 0, 0, 0, 0, 0, 0, ?, ?, ?, 0)""",
+                    (pid, w_start, w_end, amt, tx.get("account_id"), tid, note_line),
+                )
+                if not use_daily:
+                    weekly_map[(pid, w_start, w_end)] = {"id": cur.lastrowid, "base_pay": amt, "notes": note_line}
+            # Cleanly categorize uncategorized deposit if not manually overridden
+            if int(tx.get("manual_override") or 0) == 0 and str(tx.get("category") or "").strip().lower() in ("", "other", "uncategorized", "income", "deposit"):
+                cat_lbl = "Walmart Spark" if pid == "spark" else str(p_info.get("name") or "Gig Income")
+                conn.execute("UPDATE transactions SET category = ? WHERE id = ?", (cat_lbl, tid))
+
+        seen_tx_ids.add(tid)
+        total_amt += amt
+        logged.append({
+            "transaction_id": tid,
+            "platform": pid,
+            "platform_name": p_info.get("name") or pid,
+            "date": tx_date_s,
+            "week_start": w_start,
+            "week_end": w_end,
+            "mode": "daily" if use_daily else "weekly",
+            "amount": amt,
+            "merchant": desc_lbl,
+        })
+
+    if logged and not dry_run:
+        conn.commit()
+    return {
+        "ok": True,
+        "skipped": False,
+        "mode": mode,
+        "logged_count": len(logged),
+        "total_amount": round(total_amt, 2),
+        "items": logged,
+    }

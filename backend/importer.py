@@ -1017,6 +1017,11 @@ def commit_import(
             reconcile_early_payments(conn)
         except Exception:
             pass
+        try:
+            from .gig_platforms import reconcile_gig_deposits
+            reconcile_gig_deposits(conn)
+        except Exception:
+            pass
     return {
         "import_log_id": import_log_id,
         "imported": imported,
