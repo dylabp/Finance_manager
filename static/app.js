@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.62"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.63"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -19017,16 +19017,72 @@ Script.complete();`;
       onNavigate: (it) => {
         if (!it || !it.view) return;
         state.simpleHome = false;
-        if (it.view === "settings" && it.settingsTab) {
+        const viewMap = {
+          jobs: "paystubs",
+          appointments: "schedule",
+          workouts: "wellness",
+          analytics: "metrics",
+        };
+        const targetView = viewMap[it.view] || it.view;
+        state.view = targetView;
+        if (targetView === "settings" && it.settingsTab) {
           state.settingsTab = it.settingsTab;
         }
-        if (it.view === "disc_golf" && it.subtab) {
+        if (targetView === "disc_golf" && it.subtab) {
           state.dgTab = it.subtab;
         }
-        if (it.view === "running" && it.subtab) {
+        if (targetView === "running" && it.subtab) {
           state.runTab = it.subtab;
         }
-        navigate(it.view);
+        if (targetView === "schedule" && it.subtab) {
+          state.scheduleTab = it.subtab;
+        }
+        if (targetView === "wellness" && it.subtab) {
+          state.wellnessTab = it.subtab;
+        }
+        if (targetView === "notes" && it.id != null) {
+          state.activeNoteId = it.id;
+        }
+        if (targetView === "vehicles" && it.id != null) {
+          state.activeVehicleId = it.id;
+        }
+        if (it.group === "Transactions" && it.title) {
+          state.txSearch = it.title;
+        }
+        const sb = document.getElementById("sidebar");
+        if (sb) sb.classList.remove("open");
+        const focusMatch = () => {
+          try {
+            if (targetView === "disc_golf" && it.subtab === "courses" && it.id != null) {
+              const btn = document.querySelector(`[data-dg-course-edit="${it.id}"], [data-dg-course-drop="${it.id}"], [data-dg-course-map="${it.id}"]`);
+              const card = btn ? btn.closest(".card") : null;
+              if (card) {
+                card.scrollIntoView({ behavior: "smooth", block: "center" });
+                card.style.outline = "2px solid var(--green)";
+                card.style.outlineOffset = "2px";
+                setTimeout(() => { card.style.outline = ""; card.style.outlineOffset = ""; }, 2600);
+              }
+            } else if (targetView === "disc_golf" && it.subtab === "rounds" && it.id != null) {
+              const btn = document.querySelector(`[data-view-dg-round="${it.id}"]`);
+              if (btn) btn.click();
+            } else if (targetView === "disc_golf" && it.subtab === "bag" && it.id != null) {
+              const btn = document.querySelector(`[data-edit-disc="${it.id}"]`);
+              const card = btn ? btn.closest(".card") : null;
+              if (card) {
+                card.scrollIntoView({ behavior: "smooth", block: "center" });
+                card.style.outline = "2px solid var(--green)";
+                card.style.outlineOffset = "2px";
+                setTimeout(() => { card.style.outline = ""; card.style.outlineOffset = ""; }, 2600);
+              }
+            } else if (it.group === "People" && it.title) {
+              const inp = document.getElementById("dg-people-search") || document.querySelector("[data-dg-people-search]");
+              if (inp) { inp.value = it.title; inp.dispatchEvent(new Event("input", { bubbles: true })); }
+            }
+          } catch {}
+        };
+        Promise.resolve(renderCurrentView()).then(() => {
+          requestAnimationFrame(() => setTimeout(focusMatch, 80));
+        }).catch(() => {});
         if (it.id != null && it.group && it.group !== "Pages" && it.group !== "Settings") {
           toast(`Opened ${it.group} → ${it.title}`);
         }
@@ -21685,7 +21741,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.62";
+      s.src = "/ai_assistant.js?v=8.2.63";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

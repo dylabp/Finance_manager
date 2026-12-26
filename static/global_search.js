@@ -34,24 +34,24 @@
     { group: "Pages", icon: "★", title: "Credit Monitoring", subtitle: "Scores, utilization & alerts", view: "credit", kw: "credit score fico utilization" },
     { group: "Pages", icon: "📈", title: "Investments & IRAs", subtitle: "Stocks, ETFs, Roth & brokerage", view: "investments", kw: "investments stocks ira roth crypto" },
     { group: "Pages", icon: "🏦", title: "401(k)", subtitle: "Retirement holdings & contributions", view: "k401", kw: "401k retirement holdings" },
-    { group: "Pages", icon: "💼", title: "Jobs & Paystubs", subtitle: "Employment, paystubs & wages", view: "jobs", kw: "jobs work paystubs wages" },
+    { group: "Pages", icon: "💼", title: "Jobs & Paystubs", subtitle: "Employment, paystubs & wages", view: "paystubs", kw: "jobs work paystubs wages" },
     { group: "Pages", icon: "⏰", title: "Work Schedule & PTO", subtitle: "Shifts, overtime & time off", view: "work_schedule", kw: "work schedule shifts pto time off" },
     { group: "Pages", icon: "⚡", title: "Gig Work / Spark", subtitle: "Spark, DoorDash, mileage & tips", view: "spark", kw: "spark gig walmart doordash mileage" },
     { group: "Pages", icon: "§", title: "Tax Center", subtitle: "YTD taxes, W-2, 1099 & deductions", view: "tax_center", kw: "tax taxes w2 1099 deductions irs" },
     { group: "Pages", icon: "🎓", title: "School & Semesters", subtitle: "Classes, syllabus importer & assignments", view: "school", kw: "school college classes syllabus assignments semester" },
     { group: "Pages", icon: "🚗", title: "Vehicles", subtitle: "Odometer, maintenance & records", view: "vehicles", kw: "vehicles cars maintenance oil gas" },
-    { group: "Pages", icon: "◷", title: "Upkeep & Appointments", subtitle: "Home tasks & scheduled appointments", view: "appointments", kw: "appointments upkeep dentist doctor home" },
+    { group: "Pages", icon: "◷", title: "Upkeep & Appointments", subtitle: "Home tasks & scheduled appointments", view: "schedule", subtab: "appointments", kw: "appointments upkeep dentist doctor home" },
     { group: "Pages", icon: "♥", title: "Health & Wellness", subtitle: "Sleep, vitals, mood & logs", view: "wellness", kw: "wellness health sleep vitals mood" },
     { group: "Pages", icon: "💊", title: "Medications", subtitle: "Doses, schedules, titration/dose changes & refills", view: "medications", kw: "medications meds pills prescriptions refills titration dose change ramp taper glp-1 ssri side effect override" },
-    { group: "Pages", icon: "💪", title: "Workouts", subtitle: "Workout plans, CSV/PDF guide & logs", view: "workouts", kw: "workouts gym strength pdf plan" },
+    { group: "Pages", icon: "💪", title: "Workouts", subtitle: "Workout plans, CSV/PDF guide & logs", view: "wellness", subtab: "workouts", kw: "workouts gym strength pdf plan" },
     { group: "Pages", icon: "🏃", title: "Running", subtitle: "Runs, shoes, PBs & Social compare", view: "running", kw: "running runs shoes garmin social bulk link" },
     { group: "Pages", icon: "🥏", title: "Disc Golf", subtitle: "Rounds, scramble/doubles, bag, courses, GPS & Social", view: "disc_golf", kw: "disc golf bag discs mini marker rounds udisc social scramble doubles team 2v2 cali fly bogey triple bogey even 9 hole gps satellite map tee pin bulk link fuzzy" },
     { group: "Pages", icon: "🌸", title: "Cycle Tracker", subtitle: "Period, ovulation & symptom tracking", view: "cycle_tracker", kw: "cycle period tracker ovulation" },
     { group: "Pages", icon: "🥗", title: "Diet Tracker", subtitle: "Meals, calories & macros", view: "diet_tracker", kw: "diet food nutrition calories macros" },
     { group: "Pages", icon: "🗄", title: "File Cabinet", subtitle: "Documents, scans, PDFs & drawers", view: "file_cabinet", kw: "file cabinet scans pdf documents receipts" },
     { group: "Pages", icon: "🔑", title: "Passwords", subtitle: "Encrypted password manager", view: "passwords", kw: "passwords logins credentials" },
-    { group: "Pages", icon: "💽", title: "My Data & Storage", subtitle: "DB breakdown, cache & sync quota", view: "storage", kw: "storage data quota disk size" },
-    { group: "Pages", icon: "📊", title: "Analytics", subtitle: "Deep charts & cross-module insights", view: "analytics", kw: "analytics charts graphs reports" },
+    { group: "Pages", icon: "💽", title: "My Data & Storage", subtitle: "DB breakdown, cache & sync quota", view: "settings", settingsTab: "storage", kw: "storage data quota disk size" },
+    { group: "Pages", icon: "📊", title: "Analytics", subtitle: "Deep charts & cross-module insights", view: "metrics", kw: "analytics charts graphs reports" },
     { group: "Pages", icon: "✨", title: "Year Wrapped", subtitle: "Annual replay across your life data", view: "wrapped", kw: "wrapped replay spotify annual year" },
     { group: "Pages", icon: "≡", title: "Changelog", subtitle: "Every LifeLedger release, beta & milestone", view: "changelog", kw: "changelog release notes updates history version whats new" },
 
@@ -223,10 +223,16 @@
 
   function bindResultClicks(container) {
     container.querySelectorAll("[data-gs-idx]").forEach((btn) => {
-      btn.onmousedown = (e) => {
-        e.preventDefault();
+      let handled = false;
+      const fire = (e) => {
+        if (handled) return;
+        handled = true;
+        if (e) e.preventDefault();
         openItem(currentItems[Number(btn.dataset.gsIdx)]);
+        setTimeout(() => { handled = false; }, 300);
       };
+      btn.onmousedown = fire;
+      btn.onclick = fire;
     });
   }
 

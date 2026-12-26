@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.63",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.63 — Fix Everything Search Clicks & Direct Record Navigation",
+        "highlights": [
+            "Fixed dead search clicks: Replaced the missing navigate() call in Everything Search with full state navigation so clicking any result actually opens the destination page instead of silently closing.",
+            "Direct jump to matching records: Clicking a Disc Golf course or disc scrolls straight to it and highlights its card; clicking a round opens its details modal; clicking a note or vehicle selects it; clicking a transaction filters to it; clicking a person opens Disc Golf People.",
+            "Corrected mismatched search targets: Fixed links for Jobs & Paystubs, Appointments, Workouts, Storage, Analytics, Assignments, and People so every result lands on the exact right tab, plus added click fallback for trackpad taps.",
+        ],
+    },
+    {
         "version": "8.2.62",
         "date": "2026-12-26",
         "channel": "release",

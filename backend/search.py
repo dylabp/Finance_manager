@@ -195,7 +195,7 @@ def search_everything(conn: sqlite3.Connection, query: str, limit_per_group: int
            ORDER BY due_date ASC, id DESC LIMIT ?""",
         (pat, pat, pat, pat, lim),
     ):
-        add("School", "📝", r["title"] or "Assignment", f"{r['course_label'] or 'Class'} • Due {r['due_date'] or 'TBD'}", "school", badge=str(r["status"] or ""), rec_id=r["id"])
+        add("School", "📝", r["title"] or "Assignment", f"{r['course_label'] or 'Class'} • Due {r['due_date'] or 'TBD'}", "assignments", badge=str(r["status"] or ""), rec_id=r["id"])
 
     # 13. Vehicles & Maintenance
     for r in _safe_query(
@@ -224,7 +224,7 @@ def search_everything(conn: sqlite3.Connection, query: str, limit_per_group: int
            ORDER BY is_active DESC, name ASC LIMIT ?""",
         (pat, pat, pat, lim),
     ):
-        add("Work", "💼", r["name"] or "Job", f"{r['role'] or r['pay_type'] or ''}", "jobs", rec_id=r["id"])
+        add("Work", "💼", r["name"] or "Job", f"{r['role'] or r['pay_type'] or ''}", "paystubs", rec_id=r["id"])
 
     for r in _safe_query(
         conn,
@@ -253,7 +253,7 @@ def search_everything(conn: sqlite3.Connection, query: str, limit_per_group: int
            ORDER BY name ASC LIMIT ?""",
         (pat, pat, pat, lim),
     ):
-        add("People", "👤", r["name"] or "Person", r["nickname"] or r["default_notes"] or "", "disc_golf", subtab="social", rec_id=r["id"])
+        add("People", "👤", r["name"] or "Person", r["nickname"] or r["default_notes"] or "", "disc_golf", subtab="people", rec_id=r["id"])
 
     for r in _safe_query(
         conn,
@@ -262,7 +262,7 @@ def search_everything(conn: sqlite3.Connection, query: str, limit_per_group: int
            ORDER BY date DESC LIMIT ?""",
         (pat, pat, pat, pat, lim),
     ):
-        add("Appointments", "◷", r["title"] or "Appointment", f"{r['date'] or ''} {r['time'] or ''} • {r['location'] or r['category'] or ''}".strip(" •"), "appointments", rec_id=r["id"])
+        add("Appointments", "◷", r["title"] or "Appointment", f"{r['date'] or ''} {r['time'] or ''} • {r['location'] or r['category'] or ''}".strip(" •"), "schedule", subtab="appointments", rec_id=r["id"])
 
     # 17. File Cabinet metadata (never decrypts content)
     for r in _safe_query(
