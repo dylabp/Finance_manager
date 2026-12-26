@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.45",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Hotfix v7.10.45 — Fix Mobile Stuck on 'Loading LifeLedger…' (TDZ ReferenceError)",
+        "highlights": [
+            "**Fixed Startup Crash on Mobile (`/m/`):** In `v7.10.39`, `applyAppearancePrefs()` read `typeof state` before `const state` finished initializing (when called by `state.theme = applyTheme(...)`), throwing `ReferenceError: Cannot access 'state' before initialization` and leaving the mobile app stuck on **`Loading LifeLedger…`**. Wrapped the `state.mode` read safely in `try { ... } catch {}` just like `applyTheme()` already does.",
+            "**Verified Both Boot Paths in Node VM Runtime:** Confirmed both unauthenticated sign-in boot (`html_len=3060`) and authenticated cached boot (`m-hub-grid` rendered, `html_len=7520`) execute cleanly past the loading screen with zero errors.",
+        ],
+    },
+    {
         "version": "7.10.44",
         "date": "2026-12-25",
         "channel": "release",
