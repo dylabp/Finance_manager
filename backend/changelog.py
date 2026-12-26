@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.50",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.50 — Social Hub Overhaul: My Profile, Compare Hub & No Self/Dummy Follow",
+        "highlights": [
+            "**Fixed Self-Follow & Unclaimed Follow Bugs (Desktop & Mobile):** Your own profile is no longer listed as a followable card in Players directories, and unclaimed `👻` placeholder players never show a **+ Follow** button (they are marked **Unclaimed • Compare Only**).",
+            "**New `👤 My Profile` Tab (Desktop `openCommunityModal` & Mobile `openCommunitySheet` / `dg_social`):** Social Hub now opens directly to **My Profile** with avatar, visibility pill, follower/following counts, live Disc Golf/Running/Wellness KPIs, recent full rounds, quick **Publish Stats** / **Edit Privacy** actions, and quick **Compare** shortcuts against other players.",
+            "**Advanced Players Directory & Side-by-Side `⚔ Compare` Tab:** Added search, filter chips (`All`, `Accounts`, `👻 Unclaimed`, `Following`, `Disc Golf`, `Running`), sort selector (`Most Rounds`, `Best Score`, `Best Avg`, `Name`), and a dedicated Desktop side-by-side **Compare** picker with Disc Golf, shared courses, bag overlap, and Running stats.",
+        ],
+    },
+    {
         "version": "8.2.49",
         "date": "2026-12-26",
         "channel": "release",
