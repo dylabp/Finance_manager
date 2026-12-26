@@ -924,7 +924,7 @@ window.PulseViews = (function () {
       if (a.type === "credit_card" && a.credit_limit) {
         const u = Math.min(100, (a.balance / a.credit_limit) * 100);
         extra = `<div class="mt-12">
-          <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px">
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;font-size:11.5px;margin-bottom:4px">
             <span class="muted">Utilization ${u.toFixed(1)}%</span>
             <span class="muted">Limit ${money(a.credit_limit)}${a.apr ? ` • ${a.apr}% APR` : ""}</span>
           </div>
@@ -935,7 +935,7 @@ window.PulseViews = (function () {
         const paidI = a.installments_paid || 0;
         const p = Math.min(100, (paidI / totI) * 100);
         extra = `<div class="mt-12">
-          <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px">
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;font-size:11.5px;margin-bottom:4px">
             <span class="muted">${paidI}/${totI} installments paid ${a.next_due_date ? `• Next ${esc(a.next_due_date)}` : ""}</span>
             ${a.balance > 0 ? `<button class="link-btn" data-pay-installment="${a.id}">Pay next →</button>` : `<span class="badge badge-green">Paid off</span>`}
           </div>
@@ -961,7 +961,7 @@ window.PulseViews = (function () {
         if (a.original_amount) {
           const paidPct = Math.max(0, Math.min(100, ((a.original_amount - a.balance) / a.original_amount) * 100));
           extra = `${metaRow}<div class="mt-12">
-            <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px">
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;font-size:11.5px;margin-bottom:4px">
               <span class="muted">${paidPct.toFixed(1)}% paid off${a.apr ? ` • ${a.apr}% APR` : ""}</span>
               <span class="muted">${a.monthly_payment ? `${money(a.monthly_payment)}/mo${isDef ? " (later)" : ""}` : ""}</span>
             </div>
@@ -978,7 +978,7 @@ window.PulseViews = (function () {
         const isNeg = bal < 0;
         const isReached = bal >= tgt;
         extra = `<div class="mt-12">
-          <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px">
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;font-size:11.5px;margin-bottom:4px">
             <span class="${isNeg ? "neg" : isReached ? "pos" : "muted"}">${isNeg ? `Goal progress 0% (${money(bal)} — ${money(rem)} to go)` : isReached ? `✓ Goal reached! (${p.toFixed(0)}%)` : `Goal progress ${p.toFixed(0)}% (${money(rem)} to go)`}</span>
             <span class="muted">Target ${money(tgt)}</span>
           </div>
@@ -986,29 +986,29 @@ window.PulseViews = (function () {
         </div>`;
       }
 
-      return `<div class="card" style="padding:16px">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
-          <div style="display:flex;gap:11px;align-items:center">
-            <button type="button" class="avatar icon-pick-btn" data-pick-icon="accounts:${a.id}" data-cur-icon="${esc(a.icon || "")}" title="Click to change account icon" style="cursor:pointer;border:none;font-size:18px;padding:0;display:flex;align-items:center;justify-content:center">${formatIcon(a.icon, ACC_ICON[a.type] || "▤")}</button>
+      return `<div class="card acc-card">
+        <div class="acc-card-head">
+          <div class="acc-card-ident">
+            <button type="button" class="avatar icon-pick-btn" data-pick-icon="accounts:${a.id}" data-cur-icon="${esc(a.icon || "")}" title="Click to change account icon" style="cursor:pointer;border:none;font-size:18px;padding:0;display:flex;align-items:center;justify-content:center;flex-shrink:0">${formatIcon(a.icon, ACC_ICON[a.type] || "▤")}</button>
             <div>
-              <div style="font-weight:700;font-size:14px">${esc(a.name)} ${a.mask ? `<span class="muted" style="font-weight:400">••${esc(a.mask)}</span>` : ""} ${a.teller_synced ? `<span class="badge ${a.teller_synced.status === "needs_relink" ? "badge-amber" : a.teller_synced.sync_enabled ? "badge-green" : "badge-neutral"}" style="font-size:9.5px;vertical-align:middle" title="${esc(`${a.teller_synced.bank_name}${a.teller_synced.last_synced_at ? " • Last synced " + a.teller_synced.last_synced_at.replace("T", " ").slice(0, 16) : ""}`)}">${a.teller_synced.status === "needs_relink" ? "⚠ Relink" : a.teller_synced.sync_enabled ? "🏦 Bank Sync" : "Sync Paused"}</span>` : ""} ${a.balance_locked ? `<span class="badge badge-amber" style="font-size:9.5px;vertical-align:middle" title="Balance manually edited — protected from automatic bank sync overwrites">🔒 Balance Locked</span>` : ""}</div>
+              <div class="acc-card-title">${esc(a.name)} ${a.mask ? `<span class="muted" style="font-weight:400">••${esc(a.mask)}</span>` : ""} ${a.teller_synced ? `<span class="badge ${a.teller_synced.status === "needs_relink" ? "badge-amber" : a.teller_synced.sync_enabled ? "badge-green" : "badge-neutral"}" style="font-size:9.5px;vertical-align:middle" title="${esc(`${a.teller_synced.bank_name}${a.teller_synced.last_synced_at ? " • Last synced " + a.teller_synced.last_synced_at.replace("T", " ").slice(0, 16) : ""}`)}">${a.teller_synced.status === "needs_relink" ? "⚠ Relink" : a.teller_synced.sync_enabled ? "🏦 Bank Sync" : "Sync Paused"}</span>` : ""} ${a.balance_locked ? `<span class="badge badge-amber" style="font-size:9.5px;vertical-align:middle" title="Balance manually edited — protected from automatic bank sync overwrites">🔒 Balance Locked</span>` : ""}</div>
               <div class="list-sub">${esc(a.institution || a.type_label)} • ${esc(a.type_label)}</div>
             </div>
           </div>
-          <div style="text-align:right">
-            <div class="num ${a.is_liability && a.balance > 0 ? "neg" : ""}" style="font-size:18px;font-weight:700">${a.is_liability ? (a.balance > 0 ? "-" : "") : ""}${money(a.balance)}</div>
-            <div style="margin-top:4px;display:flex;gap:8px;justify-content:flex-end;align-items:center">
-              ${(state && state.meta && state.meta.settings && state.meta.settings.exp_quick_links_enabled === "true") ? `${a.pay_url ? `<a class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px;text-decoration:none" href="${safeHref(a.pay_url)}" target="_blank" rel="noopener noreferrer">↗ ${esc(a.pay_label || "Open App")}</a>` : ""}<button type="button" class="link-btn" data-ql-tbl="accounts" data-ql-id="${a.id}" data-ql-name="${esc(a.name)}" data-ql-url="${esc(a.pay_url || "")}" data-ql-lbl="${esc(a.pay_label || "")}" title="Set Pay / Bank App link">🔗</button>` : ""}
-              <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-acc-history="${a.id}" title="View balance history graph &amp; fix entries">📈 History</button>
-              <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-transfer-from="${a.id}" title="Transfer funds between accounts">⇄ Transfer</button>
-              ${a.is_liability && a.balance > 0 ? `<button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-make-payment="${a.id}">Pay</button>` : ""}
-              <button class="link-btn" data-edit-acc="${a.id}">Edit</button>
-              <button class="link-btn danger" data-del-acc="${a.id}">Del</button>
-            </div>
-          </div>
+          <div class="num acc-card-bal ${a.is_liability && a.balance > 0 ? "neg" : ""}">${a.is_liability ? (a.balance > 0 ? "-" : "") : ""}${money(a.balance)}</div>
         </div>
         ${extra}
-        ${a.notes ? `<div class="list-sub mt-12">${esc(a.notes)}</div>` : ""}
+        ${a.notes ? `<div class="list-sub">${esc(a.notes)}</div>` : ""}
+        <div class="acc-card-actions">
+          ${(state && state.meta && state.meta.settings && state.meta.settings.exp_quick_links_enabled === "true") ? `${a.pay_url ? `<a class="btn btn-ghost btn-sm" style="text-decoration:none" href="${safeHref(a.pay_url)}" target="_blank" rel="noopener noreferrer">↗ ${esc(a.pay_label || "Open App")}</a>` : ""}<button type="button" class="link-btn" data-ql-tbl="accounts" data-ql-id="${a.id}" data-ql-name="${esc(a.name)}" data-ql-url="${esc(a.pay_url || "")}" data-ql-lbl="${esc(a.pay_label || "")}" title="Set Pay / Bank App link">🔗</button>` : ""}
+          <button type="button" class="btn btn-ghost btn-sm" data-acc-history="${a.id}" title="View balance history graph &amp; fix entries">📈 History</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-transfer-from="${a.id}" title="Transfer funds between accounts">⇄ Transfer</button>
+          ${a.is_liability && a.balance > 0 ? `<button class="btn btn-primary btn-sm" data-make-payment="${a.id}">Pay</button>` : ""}
+          <span class="acc-edit-links">
+            <button class="link-btn" data-edit-acc="${a.id}">Edit</button>
+            <button class="link-btn danger" data-del-acc="${a.id}">Del</button>
+          </span>
+        </div>
       </div>`;
     };
 
@@ -1046,17 +1046,17 @@ window.PulseViews = (function () {
           <button class="btn btn-primary btn-sm" data-action="add-account">+ Add Account / Debt</button>
         </div>
       </div>
-      <div class="grid g-2 mb-16">
+      <div class="acc-grid mb-16">
         ${cash.length ? cash.map(cardRow).join("") : `<div class="card muted">No cash or deposit accounts added yet.</div>`}
       </div>
 
       <h3 style="font-size:15px;margin:18px 0 12px">Credit Cards, Pay in 4s &amp; Loans</h3>
-      <div class="grid g-2 mb-16">
+      <div class="acc-grid mb-16">
         ${debt.length ? debt.map(cardRow).join("") : `<div class="card muted">No debts, credit cards, Pay in 4s, or loans added yet.</div>`}
       </div>
 
       <h3 style="font-size:15px;margin:18px 0 12px">IRAs, Brokerages &amp; Retirement</h3>
-      <div class="grid g-2">
+      <div class="acc-grid">
         ${inv.length ? inv.map(cardRow).join("") : `<div class="card muted">No investment accounts yet.</div>`}
       </div>
     `;
@@ -1241,9 +1241,9 @@ window.PulseViews = (function () {
                         ? `${money(j.salary_annual)}/yr salary`
                         : `${money(j.hourly_rate)}/hr • ${j.overtime_multiplier || 1.5}× OT`;
                     return `<div class="card" style="padding:14px;background:var(--surface-2);border-color:${active ? j.color || "var(--green)" : "var(--border)"};cursor:pointer" data-select-job="${j.id}">
-                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
-                        <div>
-                          <div style="display:flex;align-items:center;gap:7px">
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+                        <div style="min-width:0;flex:1 1 140px">
+                          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
                             <span style="width:9px;height:9px;border-radius:50%;background:${esc(j.color || "#3b82f6")};display:inline-block"></span>
                             <strong style="font-size:14.5px">${esc(j.name)}</strong>
                             ${j.is_active ? "" : `<span class="badge badge-neutral">Inactive</span>`}
@@ -1256,7 +1256,7 @@ window.PulseViews = (function () {
                           <button class="link-btn danger" data-del-job="${j.id}">Del</button>
                         </div>
                       </div>
-                      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">
+                      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px 10px;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">
                         <div>
                           <div class="muted" style="font-size:11px">Pay Rate</div>
                           <div class="num" style="font-weight:700;font-size:13px">${rateText}</div>
@@ -1431,8 +1431,8 @@ window.PulseViews = (function () {
                   }
 
                   return `<div class="card" style="border-top:3px solid ${esc(col)}">
-                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
-                      <div style="display:flex;gap:12px;align-items:center">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+                      <div style="display:flex;gap:12px;align-items:center;min-width:0;flex:1 1 170px">
                         <div class="avatar" style="font-size:20px;width:44px;height:44px;background:var(--surface-2)">${esc(g.icon || "🎯")}</div>
                         <div>
                           <div style="font-weight:700;font-size:15.5px">${esc(g.name)}</div>
@@ -1447,7 +1447,7 @@ window.PulseViews = (function () {
                       </div>
                     </div>
 
-                    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:16px;margin-bottom:7px">
+                    <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 10px;margin-top:16px;margin-bottom:7px">
                       <div>
                         <span class="num" style="font-size:22px;font-weight:700">${money(g.current_amount)}</span>
                         <span class="muted num"> / ${money(g.target_amount)}</span>
@@ -2316,7 +2316,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.55")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.56")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -7818,7 +7818,7 @@ window.PulseViews = (function () {
     const activeNote = notes.find((n) => String(n.id) === String(activeId)) || notes[0] || null;
 
     return `
-      <div class="grid" style="grid-template-columns:220px minmax(260px, 340px) minmax(0, 1fr);align-items:start">
+      <div class="grid notes-layout">
         <!-- Folders Column -->
         <div class="card" style="padding:14px">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
@@ -8002,8 +8002,8 @@ window.PulseViews = (function () {
                   .map((v) => {
                     const isSel = activeV && v.id === activeV.id;
                     return `<div class="card" style="padding:14px;background:var(--surface-2);border-color:${isSel ? "var(--green)" : "var(--border)"};cursor:pointer" data-select-vehicle="${v.id}">
-                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
-                        <div>
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+                        <div style="min-width:0;flex:1 1 140px">
                           <div style="font-weight:700;font-size:15px">🚗 ${esc(v.name)}</div>
                           <div class="list-sub">${esc([v.year, v.make, v.model, v.trim].filter(Boolean).join(" ") || "Vehicle")}</div>
                         </div>
@@ -8014,7 +8014,7 @@ window.PulseViews = (function () {
                           <button class="link-btn danger" data-del-vehicle="${v.id}">Del</button>
                         </div>
                       </div>
-                      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:8px;border-top:1px solid var(--border);font-size:12px">
+                      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid var(--border);font-size:12px">
                         <span class="num"><strong>${Number(v.odometer).toLocaleString("en-US")}</strong> mi</span>
                         <div style="display:flex;gap:5px">
                           ${v.overdue_count > 0 ? `<span class="badge badge-red">${v.overdue_count} overdue</span>` : ""}
@@ -8078,9 +8078,9 @@ window.PulseViews = (function () {
                           m.days_left !== null ? (m.days_left <= 0 ? `${Math.abs(m.days_left)}d overdue` : `${m.days_left}d left (${m.next_due_date})`) : "",
                         ].filter(Boolean).join(" • ");
                         return `<div class="card" style="padding:14px;background:var(--surface-2);border-color:${m.status === "overdue" ? "var(--red)" : m.status === "due_soon" ? "var(--amber)" : "var(--border)"}">
-                          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
-                            <div>
-                              <div style="display:flex;align-items:center;gap:7px">
+                          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+                            <div style="min-width:0;flex:1 1 150px">
+                              <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
                                 <strong style="font-size:14px">${esc(m.name)}</strong>
                                 ${statusBadge(m.status)}
                               </div>
@@ -8238,8 +8238,8 @@ window.PulseViews = (function () {
                 ? upkeep
                     .map(
                       (u) => `<div class="card" style="padding:14px;background:var(--surface-2);border-color:${u.status === "overdue" ? "var(--red)" : u.status === "due_soon" ? "var(--amber)" : "var(--border)"}">
-                        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
-                          <div>
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+                          <div style="min-width:0;flex:1 1 150px">
                             <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
                               <strong style="font-size:14px">${esc(u.title)}</strong>
                               ${upBadge(u.status)}
@@ -10415,8 +10415,8 @@ window.PulseViews = (function () {
                   ${unsaved.map((u) => {
                     const st = buildStats(u.name);
                     return `<div class="card" style="opacity:0.9;border-style:dashed;display:flex;flex-direction:column;gap:8px">
-                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-                        <div><strong>${esc(u.name)}</strong> <span class="badge badge-neutral" style="font-size:9.5px">From History</span><div class="muted" style="font-size:11.5px">${st.count} round${st.count === 1 ? "" : "s"} • Best ${st.bestSc != null ? `${st.bestSc} (${parTxt(st.bestDiff)})` : "—"}</div></div>
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                        <div style="min-width:0;flex:1 1 160px"><strong>${esc(u.name)}</strong> <span class="badge badge-neutral" style="font-size:9.5px">From History</span><div class="muted" style="font-size:11.5px">${st.count} round${st.count === 1 ? "" : "s"} • Best ${st.bestSc != null ? `${st.bestSc} (${parTxt(st.bestDiff)})` : "—"}</div></div>
                         <button type="button" class="btn btn-ghost btn-sm" data-dg-course-save-from="${esc(u.name)}" data-dg-course-holes="${u.holes_count}" data-dg-course-par="${u.course_par}">+ Save Course</button>
                       </div>
                     </div>`;
@@ -10828,8 +10828,8 @@ window.PulseViews = (function () {
                 ? filteredDiscs
                     .map(
                       (d) => `<div class="card" style="padding:14px;background:var(--surface-2);border-left:4px solid ${esc(d.color_hex || "#3b82f6")}">
-                        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
-                          <div style="display:flex;align-items:flex-start;gap:10px;min-width:0">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px 10px;flex-wrap:wrap">
+                          <div style="display:flex;align-items:flex-start;gap:10px;min-width:0;flex:1 1 150px">
                             ${d.photo_data && String(d.photo_data).startsWith("data:image/") ? `<img src="${esc(d.photo_data)}" alt="${esc(d.name)}" style="width:52px;height:52px;object-fit:cover;border-radius:10px;border:1px solid var(--border);flex-shrink:0" />` : ""}
                             <div style="min-width:0">
                               <strong style="font-size:15px">${esc(d.name)}</strong>

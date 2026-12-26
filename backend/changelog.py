@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.56",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.56 — Non-Fullscreen Desktop Scaling, Accounts Cards & Responsive Topbar",
+        "highlights": [
+            "**Responsive Accounts & Debts Cards (`static/views.js`, `static/styles.css`):** Rebuilt account cards with dedicated `.acc-grid` (`auto-fit, minmax(min(340px, 100%), 1fr)`), clean `.acc-card-head` wrapping, and a dedicated `.acc-card-actions` footer row (`History`, `Transfer`, `Pay`, `Edit`, `Del`) so buttons and balances never overflow outside card borders.",
+            "**Prevent Topbar Clipping & Simple Mode Button Bloat (`static/styles.css`):** Added `overflow-x: clip` (preserving sticky headers), responsive wrapping on `.topbar`, `.topbar-left`, `.topbar-right`, `.card-header`, and `.mode-toggle`, and stopped `html[data-mode=\"simple\"]` from inflating `.btn-sm` and topbar buttons to 48px pills.",
+            "**Responsive Grids & Card Headers Across Menus (`static/styles.css`, `static/views.js`):** Added viewport caps to `data-custom-cols` (`3`/`4` → `2` → `1`), raised `data_grid` minimum card width (`230px` → `300px`), stepped `.g-3` down to 2 cols below `1120px` and `.g-2` to 1 col below `900px`, made **Notes** 3-column view responsive (`.notes-layout`), and added wrapping/`min-width: 0` on **Jobs**, **Goals**, **Vehicles**, **Maintenance**, **Upkeep**, **Disc Golf Courses**, and **My Bag** card headers.",
+        ],
+    },
+    {
         "version": "8.2.55",
         "date": "2026-12-26",
         "channel": "release",
