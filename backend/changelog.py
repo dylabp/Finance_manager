@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.88",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.88 — Fix Mobile iPhone Widgets & Apple Card Shortcut Balance Sync",
+        "highlights": [
+            "Fixed Mobile iPhone Widget Builder: Fixed a crash and sheet-argument bug that made the iPhone Widgets button appear to do nothing, switched widget totals to use the accurate cash and debt calculation, polished the layout, and added a 3-step Scriptable setup guide.",
+            "Shortcut Card Mapping & Running Balance Updates: Apple Pay / Wallet Shortcut transactions now match the card name to your real account on both Desktop and Mobile and update its running balance automatically (also fixing a missing description field on Desktop).",
+            "One-Tap Account Balance Shortcut: Added a new balance ingest option with setup guide in the Shortcuts Hub so you can update your Apple Card or any account balance in seconds and record a history snapshot.",
+        ],
+    },
+    {
         "version": "8.2.87",
         "date": "2026-12-26",
         "channel": "release",

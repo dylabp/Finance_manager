@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.87"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.88"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -21558,16 +21558,67 @@ Script.complete();`;
         const items = (r.data && r.data.items) || [];
         if (!items.length) { toast("Shortcut inbox is empty."); return; }
         const ackIds = [];
+        const scMatchAcc = (label) => {
+          const raw = String(label || "").trim().toLowerCase();
+          if (!raw) return null;
+          const accs = Array.isArray(state.accounts) ? state.accounts : [];
+          return accs.find((a) => String(a.name || "").trim().toLowerCase() === raw)
+            || accs.find((a) => raw.length >= 3 && String(a.name || "").toLowerCase().includes(raw))
+            || accs.find((a) => a.payment_match_code && String(a.payment_match_code).toLowerCase().split(/[,;|]/).some((c) => c.trim().length >= 3 && raw.includes(c.trim())))
+            || accs.find((a) => a.mask && String(a.mask).trim().length >= 4 && raw.includes(String(a.mask).trim().toLowerCase()))
+            || accs.find((a) => raw.length >= 3 && String(a.institution || "").toLowerCase().includes(raw))
+            || null;
+        };
+        let balUpdated = 0;
+        let txAdded = 0;
         for (const it of items) {
           const k = String(it.kind || "generic").toLowerCase();
           const p = it.payload || {};
           const dt = String(p.date || (p.timestamp ? String(p.timestamp).slice(0, 10) : "") || new Date().toISOString().slice(0, 10)).slice(0, 10);
           try {
             if (k === "transaction") {
-              let amt = Number(String(p.amount ?? 0).replace(/[^0-9.-]/g, "")) || 0;
-              const type = String(p.type || (amt > 0 && p.is_income ? "income" : "expense")).toLowerCase();
-              if (type === "expense" && amt > 0) amt = -Math.abs(amt);
-              await api("/api/transactions", { method: "POST", body: JSON.stringify({ date: dt, merchant: p.merchant || "Apple Pay", amount: amt, type, category: p.category || "Uncategorized", notes: p.notes || "iPhone Shortcut" }) });
+              const rawAmt = Number(String(p.amount ?? 0).replace(/[^0-9.-]/g, "")) || 0;
+              const amt = Math.abs(rawAmt);
+              let type = String(p.type || "").toLowerCase();
+              if (!["expense", "income", "payment", "refund", "deposit", "transfer"].includes(type)) {
+                type = (rawAmt > 0 && p.is_income) ? "income" : "expense";
+              }
+              const matchedAcc = scMatchAcc(p.card || p.account || p.account_name);
+              const merch = String(p.merchant || p.payee || p.name || "Apple Pay").trim();
+              const desc = String(p.description || merch).trim();
+              const noteParts = [p.notes || "iPhone Shortcut"];
+              if (p.card && !matchedAcc) noteParts.push(`Card: ${p.card}`);
+              await api("/api/transactions", {
+                method: "POST",
+                body: JSON.stringify({
+                  date: dt,
+                  account_id: matchedAcc ? Number(matchedAcc.id) : null,
+                  description: desc,
+                  merchant: merch,
+                  amount: amt,
+                  type,
+                  category: p.category || "Uncategorized",
+                  source: "ios_shortcut",
+                  update_balance: true,
+                  notes: noteParts.join(" • "),
+                }),
+              });
+              txAdded++;
+            } else if (k === "balance") {
+              const matchedAcc = scMatchAcc(p.card || p.account || p.account_name || p.name);
+              const nextBal = Number(String(p.balance ?? p.amount ?? "").replace(/[^0-9.-]/g, ""));
+              if (!matchedAcc || !Number.isFinite(nextBal)) {
+                throw new Error("Balance update needs matching account name/card and numeric balance.");
+              }
+              await api(`/api/accounts/${matchedAcc.id}`, {
+                method: "PUT",
+                body: JSON.stringify({
+                  balance: Math.round(nextBal * 100) / 100,
+                  balance_as_of_date: dt,
+                  notes: p.notes ? `${matchedAcc.notes ? matchedAcc.notes + "\n" : ""}${p.notes}`.slice(0, 500) : matchedAcc.notes,
+                }),
+              });
+              balUpdated++;
             } else if (k === "reminder") {
               await api("/api/reminders", { method: "POST", body: JSON.stringify({ title: p.title || "Shortcut Reminder", due_date: p.due_date || dt, priority: p.priority || "medium", notes: p.notes || "" }) });
             } else if (k === "workout") {
@@ -21582,7 +21633,12 @@ Script.complete();`;
         }
         if (ackIds.length) {
           await syncRelay("POST", "/sync/v1/shortcuts/inbox/ack", { ids: ackIds });
-          toast(`Imported & purged ${ackIds.length}/${items.length} Shortcut item(s)!`);
+          if (txAdded || balUpdated) {
+            const accRes = await api("/api/accounts").catch(() => null);
+            if (accRes && Array.isArray(accRes.accounts)) state.accounts = accRes.accounts;
+          }
+          const extras = [txAdded ? `${txAdded} tx` : "", balUpdated ? `${balUpdated} balance(s) updated` : ""].filter(Boolean).join(", ");
+          toast(`Imported & purged ${ackIds.length}/${items.length} Shortcut item(s)${extras ? ` (${extras})` : ""}!`);
         } else {
           toast("Could not import queued items — check console.", true);
         }
@@ -22287,7 +22343,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.87";
+      s.src = "/ai_assistant.js?v=8.2.88";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
