@@ -2313,7 +2313,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.37")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.38")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -9871,6 +9871,7 @@ window.PulseViews = (function () {
             <button class="subtab-btn ${tab === "settings" ? "active" : ""}" data-dg-tab="settings">⚙ Settings</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-dg-collab-open">🤝 Collab Room</button>
             <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-discgolf">⇪ Import</button>
             <button class="btn btn-ghost btn-sm" data-action="add-disc">+ Add Disc</button>
             <button class="btn btn-primary btn-sm" data-action="add-dg-round">+ Log Round</button>

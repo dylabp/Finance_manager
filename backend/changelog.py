@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.38",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.38 — Disc Golf Multiplayer Collaboration Rooms (Mobile & Desktop)",
+        "highlights": [
+            "**Disc Golf Collab Rooms (`mobile/app.js`, `static/app.js`, `static/views.js`):** Create or join a room (via invite or 6-char code) with other approved users on the same sync server. Each player picks **Classic (`+/-`)** or **🎯 Shot-by-Shot** independently, auto-syncs their live score & hole progress to the room leaderboard Strip, and when everyone finishes it saves as **one shared server round plus each player's own local copy** (deduplicated via `[Collab #CODE]`).",
+            "**Advanced Owner Option — Track Others & Compare (OFF by default always):** Optional room-owner setting lets every player also record the other players' scores during the round and shows a **Score Comparison Matrix** at the end highlighting any hole-by-hole mismatches (`Δ`).",
+        ],
+    },
+    {
         "version": "8.2.37",
         "date": "2026-12-25",
         "channel": "release",
