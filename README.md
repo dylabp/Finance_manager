@@ -1,9 +1,9 @@
-# LifeLedger (`v8.2.35`)
+# LifeLedger (`v8.2.36`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v8.2.35` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.37`, bundles Mobile PWA `v8.2.35` at `/m/`)
+**Current Version:** `v8.2.36` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.38`, bundles Mobile PWA `v8.2.36` at `/m/`)
 
 ---
 
@@ -148,7 +148,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v8.2.35` (Current)** — Fixed wrong **Disc Golf** best/avg scores across **Social Hub Comparisons**, **Leaderboards**, **Courses**, and **People H2H** on Desktop & Mobile (removed `|| scList[0]` friend fallback, excluded scrambles/teams/partial rounds, and separated non-18H from 18H solo stats) (`Life_Ledger_Server v6.0.37`).
+- **`v8.2.36` (Current)** — Removed the Mobile `.slice(0, 30)` cap on **Disc Golf → Rounds** so every round is visible locally, added **`⚠ Partial`** & **`🚫 Excluded`** filter chips on Desktop & Mobile, and badged `Scramble`/`Partial` rounds honestly in Social Hub (`Life_Ledger_Server v6.0.38`).
+- **`v8.2.35`** — Fixed wrong **Disc Golf** best/avg scores across **Social Hub Comparisons**, **Leaderboards**, **Courses**, and **People H2H** on Desktop & Mobile (removed `|| scList[0]` friend fallback, excluded scrambles/teams/partial rounds, and separated non-18H from 18H solo stats) (`Life_Ledger_Server v6.0.37`).
 - **`v8.2.34`** — Fixed **Link & Send N Rounds** (excludes self, real error/duplicate counts, `👤 Mark Me → "You"`), auto-replaces your name with **`You`** on UDisc CSV imports (solo & scrambles), and added **automatic Social Hub syncing** (`share_auto_publish`, live counts & `Sync Social Profile Now`) (`Life_Ledger_Server v6.0.36`).
 - **`v8.2.33`** — Fixed **Edit Home** UI freezes, stuck floating drag ghosts, premature pointer capture, leaked long-press timers, and drop save races on Desktop & Mobile (added global `blur`/`visibilitychange`/`scroll`/`Escape` cleanup) (`Life_Ledger_Server v6.0.35`).
 - **`v8.2.32`** — Massive **Social Hub** expansion on Desktop & Mobile (**📰 Feed**, **🌐 Members** with shared **Bags**, **Rounds**, **Runs**, **Shoes & PRs**, **🏆 Leaderboards**, **👥 Friends & Follow Requests**, **Reactions & Comments**, and **16 granular server-enforced privacy controls** + 1-click **Make Everything Private**) (`Life_Ledger_Server v6.0.34`).
@@ -251,7 +252,7 @@ Open the **Changelog** tab inside the app for the complete history.
 - `app.py` — Entry point (`--no-browser`, port binding, Windows `CREATE_NO_WINDOW`, auto-backup, Plaid/legacy bank sync & notification schedulers).
 - `run.bat`, `LifeLedger.vbs`, `run.sh`, `Create Shortcut (Windows).bat`, `install-shortcut.sh` — Cross-platform silent launchers & taskbar shortcut creators (`System.AppUserModel.ID = "com.lifeledger.app"`).
 - `backend/` — Pure Python stdlib modules (zero pip dependencies):
-  - `db.py` — `APP_VERSION = "8.2.35"`, `93` core SQLite tables + `5` lazy opt-in AI tables (WAL mode, Schema `v31` with `disc_golf_rounds` scramble fields, `medication_plans`, `medication_dose_changes`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
+  - `db.py` — `APP_VERSION = "8.2.36"`, `93` core SQLite tables + `5` lazy opt-in AI tables (WAL mode, Schema `v31` with `disc_golf_rounds` scramble fields, `medication_plans`, `medication_dose_changes`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
   - `server.py` — HTTP routing, JSON API, static serving, strict input validation.
   - `joint.py` — Household members (`add_member`, `update_member`, `delete_member`), `list_records_for_table`, ownership/split scopes, and `compute_joint_summary` (with enriched `record_label`).
   - `git_updater.py` & `updater.py` — Smart Windows Git path discovery, `install_git_cli()` (`winget`), multi-branch switching/rollback, Direct Cloud ZIP & drop-in ZIP updates.

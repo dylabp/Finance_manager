@@ -2313,7 +2313,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.35")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.36")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -10047,11 +10047,15 @@ window.PulseViews = (function () {
             const allRds = data.rounds || [];
             const scrCnt = allRds.filter((r) => r.is_scramble).length;
             const soloCnt = allRds.length - scrCnt;
+            const partCnt = allRds.filter((r) => Number(r.is_partial || 0)).length;
+            const exclCnt = allRds.filter((r) => Number(r.exclude_from_stats || 0)).length;
             const h18Cnt = allRds.filter((r) => Number(r.holes_count || 18) === 18).length;
             const non18Cnt = allRds.length - h18Cnt;
             const visRds = allRds.filter((r) => {
               if (rf === "scramble" && !r.is_scramble) return false;
               if (rf === "solo" && r.is_scramble) return false;
+              if (rf === "partial" && !Number(r.is_partial || 0)) return false;
+              if (rf === "excluded" && !Number(r.exclude_from_stats || 0)) return false;
               const is18 = Number(r.holes_count || 18) === 18;
               if (hf === "18" && !is18) return false;
               if (hf === "non18" && is18) return false;
@@ -10061,9 +10065,11 @@ window.PulseViews = (function () {
             return `
         ${renderPendingRoundTags()}
         <div class="filter-bar mb-12" style="gap:6px;flex-wrap:wrap">
-          ${scrCnt > 0 ? `<button type="button" class="btn ${rf === "all" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="all">All (${allRds.length})</button>
-          <button type="button" class="btn ${rf === "solo" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="solo">Solo (${soloCnt})</button>
+          ${(scrCnt > 0 || partCnt > 0 || exclCnt > 0) ? `<button type="button" class="btn ${rf === "all" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="all">All (${allRds.length})</button>` : ""}
+          ${scrCnt > 0 ? `<button type="button" class="btn ${rf === "solo" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="solo">Solo (${soloCnt})</button>
           <button type="button" class="btn ${rf === "scramble" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="scramble">🤝 Scramble (${scrCnt})</button>` : ""}
+          ${partCnt > 0 ? `<button type="button" class="btn ${rf === "partial" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="partial">⚠ Partial (${partCnt})</button>` : ""}
+          ${exclCnt > 0 ? `<button type="button" class="btn ${rf === "excluded" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="excluded">🚫 Excluded (${exclCnt})</button>` : ""}
           ${non18Cnt > 0 ? `<button type="button" class="btn ${hf === "all" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-hole-filter="all">All Lengths</button>
           <button type="button" class="btn ${hf === "18" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-hole-filter="18">18H (${h18Cnt})</button>
           <button type="button" class="btn ${hf === "non18" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-hole-filter="non18">9H / Other (${non18Cnt})</button>` : ""}

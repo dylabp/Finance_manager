@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.36",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.36 — Show All Mobile Rounds (No 30-Cap) & Add Partial/Excluded Round Filters",
+        "highlights": [
+            "**Removed Mobile 30-Round Limit (`mobile/app.js`):** Disc Golf **Rounds** on Mobile previously truncated the list with `.slice(0, 30)`, hiding older partial/excluded rounds locally even though Social Hub sent up to 50. Every round now renders on Mobile.",
+            "**`⚠ Partial` & `🚫 Excluded` Filters + Honest Badges (Desktop & Mobile):** Added quick filter chips on both **Disc Golf → Rounds** screens so you can immediately locate partial or excluded rounds to fix/exclude them. Mobile rows now show `⚠ Partial` and `(Partial)` instead of a bogus `score - par`, and Social Hub **Rounds** displays `Scramble` / `Partial` badges with `—` for partial `vs Par`.",
+        ],
+    },
+    {
         "version": "8.2.35",
         "date": "2026-12-25",
         "channel": "release",
