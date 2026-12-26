@@ -16278,7 +16278,51 @@ Script.complete();`;
     }
 
     // Disc Golf & Wellness sub-tabs / filters
-    async function refreshCommunityCache(rerender = false) {
+    async function approveAllPendingTagsGlobal(fromAuto = false) {
+    if (state._autoApproveRunning) return;
+    const list = [...((state.lastData.community && state.lastData.community.pendingRounds) || [])];
+    if (!list.length) return;
+    state._autoApproveRunning = true;
+    let ok = 0;
+    try {
+      const myProf = (state.lastData.community && state.lastData.community.my_profile) || {};
+      for (const tag of list) {
+        try {
+          const tid = Number(tag.id);
+          const scs = (Array.isArray(tag.scores) ? tag.scores : []).map((sc) => ({
+            player_name: sc.is_recipient ? (myProf.display_name || sc.player_name) : (sc.is_me ? (tag.from_username || sc.player_name) : sc.player_name),
+            is_me: sc.is_recipient ? 1 : 0,
+            total_score: Number(sc.total_score || 0),
+            hole_scores: sc.hole_scores || "",
+            aces: Number(sc.aces || 0), birdies: Number(sc.birdies || 0), pars: Number(sc.pars || 0),
+            bogeys: Number(sc.bogeys || 0), doubles: Number(sc.doubles || 0), triples: Number(sc.triples || 0),
+            fly_bogeys: Number(sc.fly_bogeys || 0), ob_strokes: Number(sc.ob_strokes || 0),
+            notes: sc.notes || "",
+          }));
+          await api("/api/disc-golf/rounds", {
+            method: "POST",
+            body: JSON.stringify({
+              date: tag.date, course_name: tag.course_name, layout: tag.layout || "Main 18",
+              holes_count: tag.holes_count || 18, course_par: tag.course_par || 54,
+              hole_pars: tag.hole_pars || "", active_pins_json: tag.active_pins_json || "{}",
+              shot_log_json: tag.shot_log_json || "[]", weather: tag.weather || "", wind: tag.wind || "",
+              notes: `${tag.notes ? tag.notes + " • " : ""}Approved from @${tag.from_username || "friend"}`,
+              scores: scs,
+            }),
+          });
+          await syncRelay("POST", `/sync/v1/community/rounds/${tid}/respond`, { action: "approve" });
+          ok++;
+        } catch {}
+      }
+      if (ok > 0) toast(fromAuto ? `⚡ Auto-approved ${ok} incoming match${ok === 1 ? "" : "es"}!` : `✓ Approved & synced ${ok} incoming match${ok === 1 ? "" : "es"}!`);
+      await refreshCommunityCache(true);
+    } finally {
+      state._autoApproveRunning = false;
+    }
+  }
+  window._llApproveAllPendingTags = approveAllPendingTagsGlobal;
+
+  async function refreshCommunityCache(rerender = false) {
       state._commLoading = true;
       try {
         const sr = await syncRelay("GET", "/sync/v1/community/status");
@@ -16298,6 +16342,10 @@ Script.complete();`;
             if (srr && srr.ok) sentRounds = (srr.data && srr.data.tags) || [];
           }
           state.lastData.community = { enabled: en, my_profile: (sr.data && sr.data.my_profile) || {}, members, pendingRounds, sentRounds };
+          const _autoOn = state.meta && state.meta.settings && (state.meta.settings.social_auto_approve_matches === "true" || state.meta.settings.social_auto_approve_matches === "1");
+          if (_autoOn && pendingRounds.length && !state._autoApproveRunning) {
+            setTimeout(() => { if (typeof window._llApproveAllPendingTags === "function") window._llApproveAllPendingTags(true); }, 80);
+          }
         }
       } catch {
         state.lastData.community = { error: true, enabled: false, members: [], pendingRounds: [], sentRounds: [] };
@@ -16307,46 +16355,87 @@ Script.complete();`;
       if (rerender) renderCurrentView();
     }
     window._llRefreshCommunity = refreshCommunityCache;
+    const approveSinglePendingTag = async (tag) => {
+      const tid = Number(tag.id);
+      const myProf = (state.lastData.community && state.lastData.community.my_profile) || {};
+      const scs = (Array.isArray(tag.scores) ? tag.scores : []).map((sc) => ({
+        player_name: sc.is_recipient ? (myProf.display_name || sc.player_name) : (sc.is_me ? (tag.from_username || sc.player_name) : sc.player_name),
+        is_me: sc.is_recipient ? 1 : 0,
+        total_score: Number(sc.total_score || 0),
+        hole_scores: sc.hole_scores || "",
+        aces: Number(sc.aces || 0),
+        birdies: Number(sc.birdies || 0),
+        pars: Number(sc.pars || 0),
+        bogeys: Number(sc.bogeys || 0),
+        doubles: Number(sc.doubles || 0),
+        triples: Number(sc.triples || 0),
+        fly_bogeys: Number(sc.fly_bogeys || 0),
+        ob_strokes: Number(sc.ob_strokes || 0),
+        notes: sc.notes || "",
+      }));
+      await api("/api/disc-golf/rounds", {
+        method: "POST",
+        body: JSON.stringify({
+          date: tag.date,
+          course_name: tag.course_name,
+          layout: tag.layout || "Main 18",
+          holes_count: tag.holes_count || 18,
+          course_par: tag.course_par || 54,
+          hole_pars: tag.hole_pars || "",
+          active_pins_json: tag.active_pins_json || "{}",
+          shot_log_json: tag.shot_log_json || "[]",
+          weather: tag.weather || "",
+          wind: tag.wind || "",
+          notes: `${tag.notes ? tag.notes + " • " : ""}Approved from @${tag.from_username || "friend"}`,
+          scores: scs,
+        }),
+      });
+      await syncRelay("POST", `/sync/v1/community/rounds/${tid}/respond`, { action: "approve" });
+    };
+    const approveAllPendingTags = async (fromAuto = false) => {
+      if (state._autoApproveRunning) return;
+      const list = [...((state.lastData.community && state.lastData.community.pendingRounds) || [])];
+      if (!list.length) return;
+      state._autoApproveRunning = true;
+      let ok = 0;
+      try {
+        for (const tg of list) {
+          try { await approveSinglePendingTag(tg); ok++; } catch {}
+        }
+        if (ok > 0) toast(fromAuto ? `⚡ Auto-approved ${ok} incoming match${ok === 1 ? "" : "es"}!` : `✓ Approved & synced ${ok} incoming match${ok === 1 ? "" : "es"}!`);
+        await refreshCommunityCache(true);
+      } finally {
+        state._autoApproveRunning = false;
+      }
+    };
+    window._llApproveAllPendingTags = approveAllPendingTags;
+    const dgApproveAll = e.target.closest("[data-dg-approve-all-tags]");
+    if (dgApproveAll) {
+      dgApproveAll.disabled = true;
+      approveAllPendingTags(false).catch((err) => { dgApproveAll.disabled = false; toast(err.message, true); });
+      return;
+    }
+    const dgDeclineAll = e.target.closest("[data-dg-decline-all-tags]");
+    if (dgDeclineAll) {
+      const list = [...((state.lastData.community && state.lastData.community.pendingRounds) || [])];
+      if (!list.length || !confirm(`Decline all ${list.length} pending incoming matches?`)) return;
+      dgDeclineAll.disabled = true;
+      (async () => {
+        for (const tg of list) {
+          try { await syncRelay("POST", `/sync/v1/community/rounds/${Number(tg.id)}/respond`, { action: "decline" }); } catch {}
+        }
+        toast(`Declined ${list.length} pending match${list.length === 1 ? "" : "es"}.`);
+        await refreshCommunityCache(true);
+      })().catch((err) => { dgDeclineAll.disabled = false; toast(err.message, true); });
+      return;
+    }
     const dgApproveTag = e.target.closest("[data-dg-approve-tag]");
     if (dgApproveTag) {
       const tid = Number(dgApproveTag.dataset.dgApproveTag);
       const tag = ((state.lastData.community && state.lastData.community.pendingRounds) || []).find((x) => Number(x.id) === tid);
       if (tag) {
         try {
-          const myProf = (state.lastData.community && state.lastData.community.my_profile) || {};
-          const scs = (Array.isArray(tag.scores) ? tag.scores : []).map((sc) => ({
-            player_name: sc.is_recipient ? (myProf.display_name || sc.player_name) : (sc.is_me ? (tag.from_username || sc.player_name) : sc.player_name),
-            is_me: sc.is_recipient ? 1 : 0,
-            total_score: Number(sc.total_score || 0),
-            hole_scores: sc.hole_scores || "",
-            aces: Number(sc.aces || 0),
-            birdies: Number(sc.birdies || 0),
-            pars: Number(sc.pars || 0),
-            bogeys: Number(sc.bogeys || 0),
-            doubles: Number(sc.doubles || 0),
-            triples: Number(sc.triples || 0),
-            fly_bogeys: Number(sc.fly_bogeys || 0),
-            ob_strokes: Number(sc.ob_strokes || 0),
-            notes: sc.notes || "",
-          }));
-          await api("/api/disc-golf/rounds", {
-            method: "POST",
-            body: JSON.stringify({
-              date: tag.date,
-              course_name: tag.course_name,
-              layout: tag.layout || "Main 18",
-              holes_count: tag.holes_count || 18,
-              course_par: tag.course_par || 54,
-              hole_pars: tag.hole_pars || "",
-              active_pins_json: tag.active_pins_json || "{}",
-              shot_log_json: tag.shot_log_json || "[]",
-              weather: tag.weather || "",
-              wind: tag.wind || "",
-              notes: `${tag.notes ? tag.notes + " • " : ""}Approved from @${tag.from_username || "friend"}`,
-              scores: scs,
-            }),
-          });
-          await syncRelay("POST", `/sync/v1/community/rounds/${tid}/respond`, { action: "approve" });
+          await approveSinglePendingTag(tag);
           toast(`✓ Approved & synced "${tag.course_name}" to your rounds!`);
           await refreshCommunityCache(true);
         } catch (err) { toast(err.message, true); }
@@ -20102,7 +20191,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.10";
+      s.src = "/ai_assistant.js?v=8.2.11";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -23385,6 +23474,50 @@ Script.complete();`;
     await renderBody(preselectUserId);
   }
 
+  async function approveAllPendingTagsGlobal(fromAuto = false) {
+    if (state._autoApproveRunning) return;
+    const list = [...((state.lastData.community && state.lastData.community.pendingRounds) || [])];
+    if (!list.length) return;
+    state._autoApproveRunning = true;
+    let ok = 0;
+    try {
+      const myProf = (state.lastData.community && state.lastData.community.my_profile) || {};
+      for (const tag of list) {
+        try {
+          const tid = Number(tag.id);
+          const scs = (Array.isArray(tag.scores) ? tag.scores : []).map((sc) => ({
+            player_name: sc.is_recipient ? (myProf.display_name || sc.player_name) : (sc.is_me ? (tag.from_username || sc.player_name) : sc.player_name),
+            is_me: sc.is_recipient ? 1 : 0,
+            total_score: Number(sc.total_score || 0),
+            hole_scores: sc.hole_scores || "",
+            aces: Number(sc.aces || 0), birdies: Number(sc.birdies || 0), pars: Number(sc.pars || 0),
+            bogeys: Number(sc.bogeys || 0), doubles: Number(sc.doubles || 0), triples: Number(sc.triples || 0),
+            fly_bogeys: Number(sc.fly_bogeys || 0), ob_strokes: Number(sc.ob_strokes || 0),
+            notes: sc.notes || "",
+          }));
+          await api("/api/disc-golf/rounds", {
+            method: "POST",
+            body: JSON.stringify({
+              date: tag.date, course_name: tag.course_name, layout: tag.layout || "Main 18",
+              holes_count: tag.holes_count || 18, course_par: tag.course_par || 54,
+              hole_pars: tag.hole_pars || "", active_pins_json: tag.active_pins_json || "{}",
+              shot_log_json: tag.shot_log_json || "[]", weather: tag.weather || "", wind: tag.wind || "",
+              notes: `${tag.notes ? tag.notes + " • " : ""}Approved from @${tag.from_username || "friend"}`,
+              scores: scs,
+            }),
+          });
+          await syncRelay("POST", `/sync/v1/community/rounds/${tid}/respond`, { action: "approve" });
+          ok++;
+        } catch {}
+      }
+      if (ok > 0) toast(fromAuto ? `⚡ Auto-approved ${ok} incoming match${ok === 1 ? "" : "es"}!` : `✓ Approved & synced ${ok} incoming match${ok === 1 ? "" : "es"}!`);
+      await refreshCommunityCache(true);
+    } finally {
+      state._autoApproveRunning = false;
+    }
+  }
+  window._llApproveAllPendingTags = approveAllPendingTagsGlobal;
+
   async function refreshCommunityCache(rerender = false) {
     state._commLoading = true;
     try {
@@ -23405,6 +23538,10 @@ Script.complete();`;
           if (srr && srr.ok) sentRounds = (srr.data && srr.data.tags) || [];
         }
         state.lastData.community = { enabled: en, my_profile: (sr.data && sr.data.my_profile) || {}, members, pendingRounds, sentRounds };
+        const _autoOn2 = state.meta && state.meta.settings && (state.meta.settings.social_auto_approve_matches === "true" || state.meta.settings.social_auto_approve_matches === "1");
+        if (_autoOn2 && pendingRounds.length && !state._autoApproveRunning && typeof window._llApproveAllPendingTags === "function") {
+          setTimeout(() => window._llApproveAllPendingTags(true), 80);
+        }
       }
     } catch {
       state.lastData.community = { error: true, enabled: false, members: [], pendingRounds: [], sentRounds: [] };

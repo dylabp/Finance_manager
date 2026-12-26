@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.11",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.11 — Social Bulk Approve All / Decline All & Opt-In Auto-Approve (Disc Golf & Running)",
+        "highlights": [
+            "**Bulk `✓ Approve All` / `Decline All` Buttons (Desktop & Mobile):** Added 1-click **`✓ Approve All (N)`** and **`Decline All`** (with confirmation) controls to the Pending Approvals banner whenever 2+ incoming matches/rounds are queued.",
+            "**Running Social Parity:** Incoming pending match approvals now load and display inside **Running → Social** on both Desktop and Mobile PWA (not just Disc Golf).",
+            "**Opt-In Auto-Approve Setting (`social_auto_approve_matches` — OFF by Default):** Toggleable in **Disc Golf → Settings** and **Running → Social** on both Desktop & Mobile. When enabled, incoming tagged matches from friends on your server are automatically approved & synced into your history without prompting (protected by an in-flight guard against duplicate imports).",
+        ],
+    },
+    {
         "version": "8.2.10",
         "date": "2026-12-25",
         "channel": "release",

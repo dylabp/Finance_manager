@@ -2282,7 +2282,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.10")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.11")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -9779,6 +9779,10 @@ window.PulseViews = (function () {
               <div class="card-title">📥 Pending Round Approvals <span class="badge badge-green">${pending.length}</span></div>
               <div class="card-subtitle">Friends tagged you in a round — nothing is added to your rounds until you approve it was you.</div>
             </div>
+            ${pending.length >= 2 ? `<div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary btn-sm" data-dg-approve-all-tags="1">✓ Approve All (${pending.length})</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-dg-decline-all-tags="1">Decline All</button>
+            </div>` : ""}
           </div>
           <div style="display:flex;flex-direction:column;gap:8px">
             ${pending.map((tg) => {
@@ -10636,6 +10640,7 @@ window.PulseViews = (function () {
                   ${row("dg_opt_add_stroke", "➕ Add +1 Stroke Shortcut", "Shows quick +1 penalty stroke button during live rounds.", false)}
                   ${row("dg_opt_mulligan", "🔁 Mulligan Logging", "Allow logging mulligans without adding strokes to your score.", false)}
                   ${row("dg_opt_provisional", "❓ Provisional Throw Logging", "Track provisional throws separately inside the shot timeline.", false)}
+                  ${row("social_auto_approve_matches", "⚡ Auto-Approve Incoming Social Matches", "OFF by default. Automatically approves &amp; syncs tagged rounds/matches from friends on your server without prompting.", false)}
                 </div>
               </div>
               <div class="card">
@@ -11512,13 +11517,23 @@ window.PulseViews = (function () {
                 const members = (comm && Array.isArray(comm.members)) ? comm.members.filter((m) => m.share_running) : [];
                 const myProf = (comm && comm.my_profile) || {};
                 const statusBadge = !comm ? `<span class="badge badge-neutral">Not Loaded</span>` : comm.error ? `<span class="badge badge-neutral">Offline / Sign In</span>` : !comm.enabled ? `<span class="badge badge-amber">Disabled on Server</span>` : myProf.is_public ? `<span class="badge badge-green">Your Profile: Public</span>` : `<span class="badge badge-neutral">Your Profile: Private</span>`;
-                return `<div class="card mb-16">
+                const pendingMatches = (comm && Array.isArray(comm.pendingRounds)) ? comm.pendingRounds : [];
+                const autoApprOn = Boolean(state.meta && state.meta.settings && (state.meta.settings.social_auto_approve_matches === "true" || state.meta.settings.social_auto_approve_matches === "1"));
+                const pendingBanner = pendingMatches.length ? `<div class="card mb-16" style="border:1px solid var(--green);background:rgba(0,200,5,0.06)">
+                  <div class="card-header" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
+                    <div><div class="card-title">📥 Pending Incoming Matches <span class="badge badge-green">${pendingMatches.length}</span></div><div class="card-subtitle">Approve tagged rounds/matches from friends on your server to sync them into your history.</div></div>
+                    ${pendingMatches.length >= 2 ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-primary btn-sm" data-dg-approve-all-tags="1">✓ Approve All (${pendingMatches.length})</button><button type="button" class="btn btn-ghost btn-sm" data-dg-decline-all-tags="1">Decline All</button></div>` : ""}
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:6px">${pendingMatches.map((tg) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:9px;background:var(--surface-2);font-size:12.5px"><div><strong>${esc(tg.course_name || "Match")}</strong> • From <strong>@${esc(tg.from_username || "friend")}</strong> • ${esc(tg.date || "")}</div><div style="display:flex;gap:6px"><button type="button" class="btn btn-primary btn-sm" data-dg-approve-tag="${tg.id}">✓ Approve</button><button type="button" class="btn btn-ghost btn-sm" data-dg-decline-tag="${tg.id}">Decline</button></div></div>`).join("")}</div>
+                </div>` : "";
+                return `${pendingBanner}<div class="card mb-16">
                   <div class="card-header" style="flex-wrap:wrap;gap:10px">
                     <div>
                       <div class="card-title">🌐 Running Social &amp; Compare ${statusBadge}</div>
                       <div class="card-subtitle">See opted-in members on your same sync server, link running buddies, and compare miles, runs &amp; pace.</div>
                     </div>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                      <label class="checkbox-row" style="font-size:11.5px;margin:0" title="OFF by default — auto-approve incoming friend matches without prompting"><input type="checkbox" data-dg-set-key="social_auto_approve_matches" ${autoApprOn ? "checked" : ""} /> ⚡ Auto-Approve Matches</label>
                       <button type="button" class="btn btn-ghost btn-sm" data-social-refresh="running">↻ Refresh</button>
                       <button type="button" class="btn btn-ghost btn-sm" data-action="manage-run-people">👥 Buddies</button>
                       <div style="display:flex;gap:6px;flex-wrap:wrap">
