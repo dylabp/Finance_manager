@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.45",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.45 — iOS-Safe Deferred Offline Backups & Clear Data-Risk Notification",
+        "highlights": [
+            "**iOS / iPadOS Safe Offline Backups (`mobile/app.js`):** Deferred auto-backups off the UI render path (`4s` on iOS/iPadOS), lowered the rolling ring on iOS to **2** snapshots (vs 5 elsewhere), and added a `navigator.storage.estimate()` free-space pre-check (`>= 2 MB` & `>= 3×` snapshot size) so WebKit never lags or runs out of quota.",
+            "**Automatic Pause + Clear Data-Risk Notification (Existing & New Accounts):** On any `QuotaExceededError`, low-storage condition, or non-standalone iOS Safari tab (7-day ITP wipe risk), auto-backup pauses gracefully and pushes an unmistakable warning + native notification (if granted) explaining that **without a local backup, any internet/server outage can cost unsynced data**, with 1-click **Export Backup** to Files / iCloud Drive.",
+        ],
+    },
+    {
         "version": "8.2.44",
         "date": "2026-12-26",
         "channel": "release",
