@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.36",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.36 — Mobile Show / Hide Entire Tabs Menu (All Tabs & Subtabs)",
+        "highlights": [
+            "**Surfaced `🚫 Show / Hide Entire Tabs` on Mobile:** The tab visibility picker (`openDisableTabsSheet`) is now right in **Settings**, at the top of **Features & Modules**, and in **Settings Search** (`tabs`, `hide`, `disable`, `remove`).",
+            "**Grouped All Tabs & Subtabs:** Added missing Disc Golf & Running subtabs (`dg_courses`, `dg_people`, `dg_analytics`, `dg_social`, `dg_settings`, `run_social`) to `ALL_MOBILE_TABS` and grouped every toggle cleanly (`Core & Daily`, `Money & Planning`, `Work, School & Life`, `Health & Wellness`, `Disc Golf`, `Running`, `Tools & Archive`).",
+            "**Respects Disabled Subtabs Everywhere:** Disc Golf and Running chip bars now hide any disabled subtabs immediately while keeping all saved data intact.",
+        ],
+    },
+    {
         "version": "7.10.35",
         "date": "2026-12-25",
         "channel": "release",
