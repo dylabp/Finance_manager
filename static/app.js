@@ -3764,7 +3764,15 @@
     const el = document.getElementById("dg-score-chart");
     if (!el || !data.trend) return;
     const s = data.summary;
-    const parTxt = (v) => (v === 0 ? "E" : v > 0 ? `+${v}` : `${v}`);
+    const parTxt = (v) => {
+      if (v === null || v === undefined || v === "") return "—";
+      const n = Number(v);
+      if (!Number.isFinite(n)) return String(v);
+      if (Math.abs(n) < 0.05) return "E";
+      const r = Number.isInteger(n) ? n : Math.round(n * 10) / 10;
+      if (Math.abs(r) < 0.05) return "E";
+      return r > 0 ? `+${r}` : `${r}`;
+    };
     const valEl = document.getElementById("dg-hero-val");
     const deltaEl = document.getElementById("dg-hero-delta");
     C.drawRobinhoodLine(el, {
@@ -3778,10 +3786,10 @@
         if (!valEl || !deltaEl) return;
         if (!pt) {
           valEl.textContent = `${s.avg_score || "—"} avg`;
-          deltaEl.innerHTML = `<span class="${s.avg_to_par <= 0 ? "pos" : "neg"}">${parTxt(s.avg_to_par)} avg to par</span><span class="rh-delta-label">Hover to inspect each round</span>`;
+          deltaEl.innerHTML = `<span class="${s.avg_to_par <= 0 ? "pos" : "neg"}">${parTxt(s.avg_to_par)} avg to par</span><span class="rh-delta-label">${s.non_18_rounds_count ? `${s.non_18_rounds_count} non-18h round(s) separate` : "Hover to inspect each round"}</span>`;
         } else {
           valEl.textContent = `${pt.value} (${parTxt(pt.to_par)})`;
-          deltaEl.innerHTML = `<span class="${pt.to_par <= 0 ? "pos" : "neg"}">${V.esc(pt.course)} • Par ${pt.par}</span><span class="rh-delta-label">${pt.date}</span>`;
+          deltaEl.innerHTML = `<span class="${pt.to_par <= 0 ? "pos" : "neg"}">${V.esc(pt.course)} • ${pt.holes_count || 18}H Par ${pt.par}</span><span class="rh-delta-label">${pt.date}</span>`;
         }
       },
     });
@@ -5482,7 +5490,15 @@
   function openDiscRoundDetailModal(rd) {
     if (!rd) return;
     let dMode = state.mode === "basic" ? "basic" : "advanced";
-    const parTxt = (v) => (v === 0 ? "E" : v > 0 ? `+${v}` : `${v}`);
+    const parTxt = (v) => {
+      if (v === null || v === undefined || v === "") return "—";
+      const n = Number(v);
+      if (!Number.isFinite(n)) return String(v);
+      if (Math.abs(n) < 0.05) return "E";
+      const r = Number.isInteger(n) ? n : Math.round(n * 10) / 10;
+      if (Math.abs(r) < 0.05) return "E";
+      return r > 0 ? `+${r}` : `${r}`;
+    };
     const parList = (rd.hole_pars || "").split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => n > 0);
     const hasHoles = (rd.scores || []).some((sc) => (sc.hole_scores || "").trim().length > 0);
     const hCount = Math.max(rd.holes_count || 0, ...rd.scores.map((sc) => (sc.hole_scores || "").split(",").filter((x) => x.trim()).length), 1);
@@ -16500,6 +16516,12 @@ Script.complete();`;
         state.meta.settings = { ...(state.meta.settings || {}), [k]: v };
         toast("Disc Golf setting saved!");
       }).catch((err) => toast(err.message, true));
+      return;
+    }
+    const dgHf = e.target.closest("[data-dg-hole-filter]");
+    if (dgHf) {
+      state.dgHoleFilter = dgHf.dataset.dgHoleFilter || "all";
+      renderCurrentView();
       return;
     }
     const dgRf = e.target.closest("[data-dg-round-filter]");

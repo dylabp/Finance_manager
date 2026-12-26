@@ -9662,7 +9662,15 @@ window.PulseViews = (function () {
       : bagFilter === "gear"
         ? data.discs.filter((d) => Boolean(d.is_gear))
         : data.discs.filter((d) => d.status === bagFilter);
-    const parTxt = (v) => (v === null || v === undefined ? "—" : v === 0 ? "E" : v > 0 ? `+${v}` : `${v}`);
+    const parTxt = (v) => {
+      if (v === null || v === undefined || v === "") return "—";
+      const n = Number(v);
+      if (!Number.isFinite(n)) return String(v);
+      if (Math.abs(n) < 0.05) return "E";
+      const r = Number.isInteger(n) ? n : Math.round(n * 10) / 10;
+      if (Math.abs(r) < 0.05) return "E";
+      return r > 0 ? `+${r}` : `${r}`;
+    };
     const hasGpsShots = (rd) => {
       try {
         const arr = typeof rd.shot_log_json === "string" ? JSON.parse(rd.shot_log_json || "[]") : (rd.shot_log_json || []);
@@ -9880,11 +9888,11 @@ window.PulseViews = (function () {
           <div class="card-hero">
             <div class="card-header" style="margin-bottom:4px;flex-wrap:wrap;gap:8px">
               <div>
-                <div class="rh-eyebrow">Score Trend (Lower = Better)</div>
+                <div class="rh-eyebrow">${s.stats_scope === "18h" ? "18-Hole Score Trend (Lower = Better)" : "Score Trend (Lower = Better)"}</div>
                 <div class="rh-value" id="dg-hero-val">${s.avg_score || "—"} avg</div>
                 <div class="rh-delta" id="dg-hero-delta">
                   <span class="${s.avg_to_par <= 0 ? "pos" : "neg"}">${parTxt(s.avg_to_par)} avg to par</span>
-                  <span class="rh-delta-label">Hover to inspect each round</span>
+                  <span class="rh-delta-label">${s.non_18_rounds_count ? `${s.non_18_rounds_count} non-18h round(s) tracked separately` : "Hover to inspect each round"}</span>
                 </div>
               </div>
               ${chartTypePills("chart_type_disc_golf", "line")}
@@ -9990,17 +9998,30 @@ window.PulseViews = (function () {
           : tab === "rounds"
           ? (() => {
             const rf = state.dgRoundFilter || "all";
+            const hf = state.dgHoleFilter || "all";
             const allRds = data.rounds || [];
             const scrCnt = allRds.filter((r) => r.is_scramble).length;
             const soloCnt = allRds.length - scrCnt;
-            const visRds = rf === "scramble" ? allRds.filter((r) => r.is_scramble) : (rf === "solo" ? allRds.filter((r) => !r.is_scramble) : allRds);
+            const h18Cnt = allRds.filter((r) => Number(r.holes_count || 18) === 18).length;
+            const non18Cnt = allRds.length - h18Cnt;
+            const visRds = allRds.filter((r) => {
+              if (rf === "scramble" && !r.is_scramble) return false;
+              if (rf === "solo" && r.is_scramble) return false;
+              const is18 = Number(r.holes_count || 18) === 18;
+              if (hf === "18" && !is18) return false;
+              if (hf === "non18" && is18) return false;
+              return true;
+            });
             const fmtLbl = (f) => ({ scramble: "🤝 Scramble", alternate: "🔁 Alt Shot", worst_shot: "⚠ Worst Shot", best_score: "⭐ Best Score" }[f] || "🤝 Scramble");
             return `
         ${renderPendingRoundTags()}
-        ${scrCnt > 0 ? `<div class="filter-bar mb-12" style="gap:6px">
-          <button type="button" class="btn ${rf === "all" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="all">All Rounds (${allRds.length})</button>
+        ${(scrCnt > 0 || non18Cnt > 0) ? `<div class="filter-bar mb-12" style="gap:6px;flex-wrap:wrap">
+          ${scrCnt > 0 ? `<button type="button" class="btn ${rf === "all" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="all">All (${allRds.length})</button>
           <button type="button" class="btn ${rf === "solo" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="solo">Solo (${soloCnt})</button>
-          <button type="button" class="btn ${rf === "scramble" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="scramble">🤝 Scramble / Doubles (${scrCnt})</button>
+          <button type="button" class="btn ${rf === "scramble" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="scramble">🤝 Scramble (${scrCnt})</button>` : ""}
+          ${non18Cnt > 0 ? `<button type="button" class="btn ${hf === "all" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-hole-filter="all">All Lengths</button>
+          <button type="button" class="btn ${hf === "18" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-hole-filter="18">18H (${h18Cnt})</button>
+          <button type="button" class="btn ${hf === "non18" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-hole-filter="non18">9H / Other (${non18Cnt})</button>` : ""}
         </div>` : ""}
         <div class="grid g-2">
           ${
@@ -10071,7 +10092,7 @@ window.PulseViews = (function () {
                     return `<div class="card" style="${Number(rd.exclude_from_stats || 0) ? "opacity:0.65;border-style:dashed" : ""}">
                       <div class="card-header">
                         <div>
-                          <div class="card-title">${esc(rd.course_name)} <span class="muted" style="font-weight:400">• ${esc(rd.layout)}</span> ${rd.is_scramble ? `<span class="badge badge-blue" style="font-size:10px;margin-left:4px">${fmtLbl(rd.round_format)}</span>` : ""}${hasHoles ? `<span class="badge badge-neutral" style="font-size:10px;margin-left:4px">By Hole</span>` : ""}${rd.is_partial ? ` <span class="badge badge-amber" style="font-size:10px;margin-left:4px">Partial</span>` : ""}${Number(rd.exclude_from_stats || 0) ? ` <span class="badge badge-amber" style="font-size:10px;margin-left:4px">🚫 Excluded</span>` : ""}</div>
+                          <div class="card-title">${esc(rd.course_name)} <span class="muted" style="font-weight:400">• ${esc(rd.layout)}</span> ${Number(rd.holes_count || 18) !== 18 ? `<span class="badge badge-neutral" style="font-size:10px;margin-left:4px">${rd.holes_count}H</span>` : ""}${rd.is_scramble ? `<span class="badge badge-blue" style="font-size:10px;margin-left:4px">${fmtLbl(rd.round_format)}</span>` : ""}${hasHoles ? `<span class="badge badge-neutral" style="font-size:10px;margin-left:4px">By Hole</span>` : ""}${rd.is_partial ? ` <span class="badge badge-amber" style="font-size:10px;margin-left:4px">Partial</span>` : ""}${Number(rd.exclude_from_stats || 0) ? ` <span class="badge badge-amber" style="font-size:10px;margin-left:4px">🚫 Excluded</span>` : ""}</div>
                           <div class="card-subtitle">${esc(rd.date)} • ${rd.holes_count} holes (Par ${rd.course_par})${rd.weather ? ` • ${esc(rd.weather)}` : ""}${rd.wind ? ` • Wind: ${esc(rd.wind)}` : ""}</div>
                         </div>
                         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -10252,7 +10273,7 @@ window.PulseViews = (function () {
                       <div class="grid g-3" style="gap:8px">
                         <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Rounds Played</div><div class="num" style="font-weight:800;font-size:15px">${st.count}</div></div>
                         <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Best</div><div class="num pos" style="font-weight:800;font-size:15px">${st.bestSc != null ? `${st.bestSc} (${parTxt(st.bestDiff)})` : "—"}</div></div>
-                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Avg Score</div><div class="num" style="font-weight:800;font-size:15px">${st.avgSc}${st.avgDiff !== null ? ` <span class="muted" style="font-size:11px">(${Number(st.avgDiff) > 0 ? "+" : ""}${st.avgDiff})</span>` : ""}</div></div>
+                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Avg Score</div><div class="num" style="font-weight:800;font-size:15px">${st.avgSc}${st.avgDiff !== null ? ` <span class="muted" style="font-size:11px">(${parTxt(st.avgDiff)})</span>` : ""}</div></div>
                       </div>
                       ${st.rounds.length ? `<div style="display:flex;flex-direction:column;gap:4px">
                         <div class="muted" style="font-size:11px;font-weight:700">Recent Rounds</div>
@@ -10389,7 +10410,7 @@ window.PulseViews = (function () {
                       <div class="grid g-3" style="gap:8px">
                         <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Rounds</div><div class="num" style="font-weight:800;font-size:15px">${st.count}</div></div>
                         <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">${p.is_me ? "Best vs Par" : "Them vs You"}</div><div class="num" style="font-weight:800;font-size:14px">${p.is_me ? (st.bestDiff != null ? parTxt(st.bestDiff) : "—") : (st.wins || st.losses || st.ties ? `${st.wins}-${st.losses}-${st.ties}` : "—")}</div></div>
-                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Avg vs Par</div><div class="num" style="font-weight:800;font-size:15px">${st.avgDiff !== null ? (Number(st.avgDiff) > 0 ? `+${st.avgDiff}` : st.avgDiff) : "—"}</div></div>
+                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Avg vs Par</div><div class="num" style="font-weight:800;font-size:15px">${st.avgDiff !== null ? parTxt(st.avgDiff) : "—"}</div></div>
                       </div>
                       ${st.rounds.length ? `<div style="display:flex;flex-direction:column;gap:4px">
                         <div class="muted" style="font-size:11px;font-weight:700">Recent Rounds ${p.is_me ? "" : "Together"}</div>
@@ -10455,7 +10476,7 @@ window.PulseViews = (function () {
                 </div>
                 <div class="grid g-2 mb-16">
                   <div class="card">
-                    <div class="card-header"><div class="card-title">📈 Score Trend (Counted Rounds)</div><span class="muted" style="font-size:11.5px">${s.rounds_played} counted${s.excluded_rounds_count ? ` • ${s.excluded_rounds_count} excluded` : ""}</span></div>
+                    <div class="card-header"><div class="card-title">📈 ${s.stats_scope === "18h" ? "18-Hole Score Trend" : "Score Trend (Counted Rounds)"}</div><span class="muted" style="font-size:11.5px">${s.stats_scope === "18h" ? `${s.standard_18_rounds_count} 18H` : `${s.rounds_played} counted`}${s.non_18_rounds_count ? ` • ${s.non_18_rounds_count} non-18H separate` : ""}${s.excluded_rounds_count ? ` • ${s.excluded_rounds_count} excluded` : ""}</span></div>
                     <div class="chart-box" style="height:220px"><canvas id="dg-score-chart"></canvas></div>
                   </div>
                   <div class="card">
@@ -10507,7 +10528,7 @@ window.PulseViews = (function () {
                     <tbody>${holeRows.map((h) => `<tr>
                       <td><strong>H${h.hole}</strong></td><td class="right num muted">${h.par}</td><td class="right num muted">${h.rounds}</td>
                       <td class="right num"><strong>${h.avg_score}</strong></td>
-                      <td class="right num ${h.avg_to_par <= 0 ? "pos" : "neg"}"><strong>${h.avg_to_par > 0 ? "+" : ""}${h.avg_to_par}</strong></td>
+                      <td class="right num ${h.avg_to_par <= 0 ? "pos" : "neg"}"><strong>${parTxt(h.avg_to_par)}</strong></td>
                       <td class="right num muted">${h.best} / ${h.worst}</td>
                       <td><div style="display:flex;height:8px;border-radius:99px;overflow:hidden;gap:1px" title="Birdie ${h.birdie_pct}% • Par ${h.par_pct}% • Bogey+ ${h.bogey_plus_pct}%">
                         ${h.birdie_pct ? `<div style="flex:${h.birdie_pct};background:#00c805"></div>` : ""}
@@ -10517,6 +10538,25 @@ window.PulseViews = (function () {
                     </tr>`).join("")}</tbody>
                   </table></div>
                 </div>` : ""}
+                ${(() => {
+                  const n18 = data.non_18 || {};
+                  if (!n18.rounds_played) return "";
+                  const lbls = (n18.by_holes || []).map((x) => `${x.count}× ${x.holes}H`).join(" • ");
+                  return `<div class="card mb-16">
+                    <div class="card-header">
+                      <div>
+                        <div class="card-title">⛳ 9-Hole &amp; Non-18 Layouts (${n18.rounds_played})</div>
+                        <div class="card-subtitle">Kept separate from 18-hole progression &amp; averages so shorter/longer courses never cause a fake dip • ${esc(lbls)}</div>
+                      </div>
+                      <span class="badge badge-neutral">${n18.rounds_played} round(s)</span>
+                    </div>
+                    <div class="grid g-3">
+                      <div class="kpi-card"><div class="kpi-label">Avg Score</div><div class="kpi-value num">${n18.avg_score || "—"}</div><div class="kpi-meta">${esc(lbls)}</div></div>
+                      <div class="kpi-card"><div class="kpi-label">Avg vs Par</div><div class="kpi-value num ${n18.avg_to_par <= 0 ? "pos" : ""}">${parTxt(n18.avg_to_par)}</div><div class="kpi-meta">Non-18H solo rounds</div></div>
+                      <div class="kpi-card"><div class="kpi-label">Best Non-18H</div><div class="kpi-value num pos">${n18.best_round_info ? parTxt(n18.best_round_info.to_par) : "—"}</div><div class="kpi-meta">${n18.best_round_info ? `${n18.best_round_info.score} (${n18.best_round_info.holes_count}H) • ${esc(n18.best_round_info.course_name)}` : "—"}</div></div>
+                    </div>
+                  </div>`;
+                })()}
                 ${(() => {
                   const scr = data.scramble || {};
                   if (!scr.rounds_played) return "";
@@ -12575,19 +12615,19 @@ window.PulseViews = (function () {
       const courseRows = (data.course_bests || []).map((c) => [
         `<strong>${esc(c.course_name || c.course || "Course")}</strong>`,
         c.rounds || c.count || 1,
-        c.best_to_par != null ? `${c.best_to_par > 0 ? "+" : ""}${c.best_to_par}` : "—",
-        c.avg_to_par != null ? `${Number(c.avg_to_par) > 0 ? "+" : ""}${Number(c.avg_to_par).toFixed(1)}` : "—",
+        c.best_to_par != null ? parTxt(c.best_to_par) : "—",
+        c.avg_to_par != null ? parTxt(Number(c.avg_to_par).toFixed(1)) : "—",
       ]);
       const lbRows = (data.leaderboard || []).map((p) => [
         `${p.is_me ? "<strong>★ " : ""}${esc(p.player || p.name || "Player")}${p.is_me ? "</strong>" : ""}`,
         p.rounds || 0,
         p.wins || 0,
-        p.avg_to_par != null ? `${Number(p.avg_to_par) > 0 ? "+" : ""}${Number(p.avg_to_par).toFixed(1)}` : "—",
+        p.avg_to_par != null ? parTxt(Number(p.avg_to_par).toFixed(1)) : "—",
       ]);
       const birdieHolePct = ((_n(s.total_birdies) / holes) * 100).toFixed(1);
       const obHolePct = ((_n(s.total_obs) / holes) * 100).toFixed(1);
       return wrap("Disc Golf", [
-        stat("Mean / Med To-Par", toPars.length ? `${_mean(toPars) > 0 ? "+" : ""}${_mean(toPars).toFixed(1)}` : "—", _mean(toPars) <= 0 ? "pos" : "", `Med ${_med(toPars).toFixed(1)} • σ ${_std(toPars).toFixed(1)}`),
+        stat("Mean / Med To-Par", toPars.length ? parTxt(_mean(toPars).toFixed(1)) : "—", _mean(toPars) <= 0 ? "pos" : "", `Med ${parTxt(_med(toPars).toFixed(1))} • σ ${_std(toPars).toFixed(1)}`),
         stat("Best / Avg Score", s.best_score ? `${s.best_score}` : "—", "pos", `Avg ${s.avg_score || "—"} (${rawScores.length} rds)`),
         stat("Score Spread", spread, "", `${s.unique_courses || 0} course(s)`),
         stat("Birdie Rate", `${(_n(s.total_birdies) / rds).toFixed(2)}/rd`, "pos", `${birdieHolePct}% of holes`),

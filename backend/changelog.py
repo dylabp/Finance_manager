@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.3",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.3 — Disc Golf 'E' (Even) Formatting Everywhere & Separate 9-Hole / Non-18 Stats",
+        "highlights": [
+            "**Consistent `E` (Even) Formatting Everywhere:** Upgraded `parTxt()` (Desktop), `fmtPar()` (Mobile), `fmtDiff()` (`community.js`), `_fmt_par()` (Backend), and Disc Golf Analytics/Leaderboard/Course/CSV formatters so `0`, `-0`, `0.0`, and `\"0.0\"` always render cleanly as **`E`** instead of `0`.",
+            "**Separate 18-Hole vs. 9-Hole / Non-18 Layouts (No More Fake Dips):** `compute_disc_golf()`, `community.js` `buildDiscGolfSummary()`, Desktop Overview/Analytics, and Mobile `dg_analytics`/`dg_pbs` now base progression charts, rolling form, averages, and best scores on **18-hole rounds** (gracefully falling back if you only have non-18 rounds). Added dedicated **9-Hole & Non-18 Layouts** summary cards and **`18H` / `9H / Other` / `All Lengths`** filter chips on both Desktop & Mobile Rounds tabs.",
+        ],
+    },
+    {
         "version": "8.2.2",
         "date": "2026-12-25",
         "channel": "release",
