@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.2.28"
+APP_VERSION = "8.2.29"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -643,6 +643,9 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 monthly_payment REAL,
                 due_day INTEGER,
                 original_amount REAL,
+                loan_subsidy_type TEXT DEFAULT '',
+                payment_start_date TEXT,
+                is_deferred INTEGER NOT NULL DEFAULT 0,
                 installments_total INTEGER,
                 installments_paid INTEGER,
                 next_due_date TEXT,
@@ -2190,6 +2193,12 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             conn.execute("ALTER TABLE accounts ADD COLUMN pay_url TEXT DEFAULT ''")
         if "pay_label" not in acc_cols:
             conn.execute("ALTER TABLE accounts ADD COLUMN pay_label TEXT DEFAULT ''")
+        if "loan_subsidy_type" not in acc_cols:
+            conn.execute("ALTER TABLE accounts ADD COLUMN loan_subsidy_type TEXT DEFAULT ''")
+        if "payment_start_date" not in acc_cols:
+            conn.execute("ALTER TABLE accounts ADD COLUMN payment_start_date TEXT")
+        if "is_deferred" not in acc_cols:
+            conn.execute("ALTER TABLE accounts ADD COLUMN is_deferred INTEGER NOT NULL DEFAULT 0")
         sub_cols = {r["name"] for r in conn.execute("PRAGMA table_info(subscriptions)").fetchall()}
         if "pay_url" not in sub_cols:
             conn.execute("ALTER TABLE subscriptions ADD COLUMN pay_url TEXT DEFAULT ''")

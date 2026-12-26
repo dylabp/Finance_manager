@@ -941,15 +941,35 @@ window.PulseViews = (function () {
           </div>
           <div class="progress-track"><div class="progress-fill blue" style="width:${p}%"></div></div>
         </div>`;
-      } else if (["student_loan", "car_loan", "loan"].includes(a.type) && a.original_amount) {
-        const paidPct = Math.max(0, Math.min(100, ((a.original_amount - a.balance) / a.original_amount) * 100));
-        extra = `<div class="mt-12">
-          <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px">
-            <span class="muted">${paidPct.toFixed(1)}% paid off${a.apr ? ` • ${a.apr}% APR` : ""}</span>
-            <span class="muted">${a.monthly_payment ? `${money(a.monthly_payment)}/mo` : ""}</span>
-          </div>
-          <div class="progress-track"><div class="progress-fill" style="width:${paidPct}%"></div></div>
-        </div>`;
+      } else if (["student_loan", "car_loan", "loan"].includes(a.type)) {
+        const subLbl = a.loan_subsidy_type === "subsidized"
+          ? `<span class="badge badge-green" style="font-size:9.5px">Subsidized</span>`
+          : (a.loan_subsidy_type === "unsubsidized" ? `<span class="badge badge-amber" style="font-size:9.5px">Unsubsidized</span>` : "");
+        const psd = a.payment_start_date ? String(a.payment_start_date) : "";
+        const isDef = Boolean(a.is_currently_deferred || Number(a.is_deferred) === 1 || (psd && psd > new Date().toISOString().slice(0, 10)));
+        const defBadge = isDef
+          ? `<span class="badge badge-blue" style="font-size:9.5px">${psd ? `Deferred until ${esc(psd)}` : "Deferred"}</span>`
+          : (psd ? `<span class="muted" style="font-size:10.5px">Started ${esc(psd)}</span>` : "");
+        const accrNote = isDef && a.loan_subsidy_type === "subsidized"
+          ? `<span class="muted" style="font-size:10.5px">0% interest while deferred</span>`
+          : (isDef && a.loan_subsidy_type === "unsubsidized" && Number(a.apr || 0) > 0
+            ? `<span class="muted" style="font-size:10.5px">Interest accrues (${esc(a.apr)}% APR)</span>`
+            : "");
+        const metaRow = (subLbl || defBadge || accrNote)
+          ? `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px">${subLbl}${defBadge}${accrNote}</div>`
+          : "";
+        if (a.original_amount) {
+          const paidPct = Math.max(0, Math.min(100, ((a.original_amount - a.balance) / a.original_amount) * 100));
+          extra = `${metaRow}<div class="mt-12">
+            <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px">
+              <span class="muted">${paidPct.toFixed(1)}% paid off${a.apr ? ` • ${a.apr}% APR` : ""}</span>
+              <span class="muted">${a.monthly_payment ? `${money(a.monthly_payment)}/mo${isDef ? " (later)" : ""}` : ""}</span>
+            </div>
+            <div class="progress-track"><div class="progress-fill" style="width:${paidPct}%"></div></div>
+          </div>`;
+        } else {
+          extra = metaRow;
+        }
       } else if (a.target_amount && Number(a.target_amount) > 0) {
         const bal = Number(a.balance || 0);
         const tgt = Number(a.target_amount);
@@ -979,6 +999,7 @@ window.PulseViews = (function () {
             <div class="num ${a.is_liability && a.balance > 0 ? "neg" : ""}" style="font-size:18px;font-weight:700">${a.is_liability ? (a.balance > 0 ? "-" : "") : ""}${money(a.balance)}</div>
             <div style="margin-top:4px;display:flex;gap:8px;justify-content:flex-end;align-items:center">
               ${(state && state.meta && state.meta.settings && state.meta.settings.exp_quick_links_enabled === "true") ? `${a.pay_url ? `<a class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px;text-decoration:none" href="${safeHref(a.pay_url)}" target="_blank" rel="noopener noreferrer">↗ ${esc(a.pay_label || "Open App")}</a>` : ""}<button type="button" class="link-btn" data-ql-tbl="accounts" data-ql-id="${a.id}" data-ql-name="${esc(a.name)}" data-ql-url="${esc(a.pay_url || "")}" data-ql-lbl="${esc(a.pay_label || "")}" title="Set Pay / Bank App link">🔗</button>` : ""}
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-acc-history="${a.id}" title="View balance history graph &amp; fix entries">📈 History</button>
               <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-transfer-from="${a.id}" title="Transfer funds between accounts">⇄ Transfer</button>
               ${a.is_liability && a.balance > 0 ? `<button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-make-payment="${a.id}">Pay</button>` : ""}
               <button class="link-btn" data-edit-acc="${a.id}">Edit</button>
@@ -1726,14 +1747,14 @@ window.PulseViews = (function () {
                     ${loans
                       .map(
                         (l) => `<tr>
-                          <td><strong>${esc(l.name)}</strong></td>
-                          <td class="secondary">${esc(l.institution || "—")}</td>
+                          <td><strong>${esc(l.name)}</strong>${l.loan_subsidy_type === "subsidized" ? ` <span class="badge badge-green" style="font-size:9px;margin-left:4px">Sub</span>` : (l.loan_subsidy_type === "unsubsidized" ? ` <span class="badge badge-amber" style="font-size:9px;margin-left:4px">Unsub</span>` : "")}</td>
+                          <td class="secondary">${esc(l.institution || "—")}${l.is_deferred ? `<div class="muted" style="font-size:10.5px">${l.payment_start_date ? `Starts ${esc(l.payment_start_date)}` : "Deferred"}</div>` : ""}</td>
                           <td class="right num">${l.apr}%</td>
                           <td class="right num neg"><strong>${money(l.current_balance)}</strong></td>
                           <td class="right num muted">${l.planned_future_disbursements > 0 ? `+${money(l.planned_future_disbursements)}` : "—"}</td>
                           <td class="right num"><strong>${money(l.projected_total)}</strong></td>
                           <td class="right num">${money(l.est_10yr_monthly)}/mo</td>
-                          <td class="right"><button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-make-payment="${l.id}">Pay</button></td>
+                          <td class="right"><button class="link-btn" style="margin-right:6px" data-acc-history="${l.id}">History</button><button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-make-payment="${l.id}">Pay</button></td>
                         </tr>`
                       )
                       .join("")}
@@ -2292,7 +2313,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.28")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.29")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -7032,6 +7053,21 @@ window.PulseViews = (function () {
           ? `
         <!-- ADVANCED & SERVER TAB -->
         <div class="grid g-2">
+          <div class="card" style="grid-column:1 / -1">
+            <div class="card-header">
+              <div>
+                <div class="card-title">📈 Fix Loan &amp; Balance History (No SQL Needed)</div>
+                <div class="card-subtitle">Made a typo when updating a loan or account balance? Edit dates/amounts visually so your payoff graphs stay accurate — no raw SQL required.</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+              <select id="adv-history-acc-sel" style="flex:1;min-width:220px;max-width:420px">
+                <option value="">Loading accounts…</option>
+              </select>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-adv-fix-history">📈 Open History Editor &amp; Graph →</button>
+            </div>
+            <div class="muted" style="font-size:11.5px;margin-top:8px">Tip: You can also click <strong>📈 History</strong> directly on any loan or account card in <strong>Accounts &amp; Debts</strong>.</div>
+          </div>
           <div class="card">
             <div class="card-header">
               <div>

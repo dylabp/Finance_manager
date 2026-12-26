@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.28"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.29"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -3047,6 +3047,27 @@
         <label id="acc-mod-pmt-lbl">Monthly Payment ($)</label>
         <input type="number" step="0.01" name="monthly_payment" value="${V.esc(a.monthly_payment ?? "")}" />
       </div>
+      <div class="form-field" data-acc-field="loan_subsidy_type">
+        <label>Loan Subsidy Type</label>
+        <select name="loan_subsidy_type">
+          <option value="" ${!a.loan_subsidy_type ? "selected" : ""}>Not specified</option>
+          <option value="subsidized" ${a.loan_subsidy_type === "subsidized" ? "selected" : ""}>Subsidized (no interest while deferred)</option>
+          <option value="unsubsidized" ${a.loan_subsidy_type === "unsubsidized" ? "selected" : ""}>Unsubsidized (interest accrues while deferred)</option>
+        </select>
+      </div>
+      <div class="form-field" data-acc-field="payment_start_date">
+        <label>First / Next Monthly Payment Date</label>
+        <input type="date" name="payment_start_date" id="acc-mod-pmt-start" value="${V.esc(a.payment_start_date || "")}" />
+        <div class="muted" style="font-size:10.5px;margin-top:3px">Leave blank if already paying. Set a future date if deferred / in grace period.</div>
+      </div>
+      <div class="form-field full" data-acc-field="is_deferred">
+        <label class="checkbox-row"><input type="checkbox" name="is_deferred" id="acc-mod-deferred" ${Number(a.is_deferred) === 1 || (a.payment_start_date && a.payment_start_date > new Date().toISOString().slice(0, 10)) ? "checked" : ""} /> ⏸ Deferred / In Grace Period (no monthly payment due yet)</label>
+      </div>
+      ${existing ? `<div class="form-field" data-acc-field="balance_as_of_date">
+        <label>Balance As-Of Date (for History Graph)</label>
+        <input type="date" name="balance_as_of_date" value="${new Date().toISOString().slice(0, 10)}" />
+        <div class="muted" style="font-size:10.5px;margin-top:3px">Saved to your balance history so graphs show loans going down over time.</div>
+      </div>` : ""}
       <div class="form-field" data-acc-field="due_day">
         <label>Due Day (1–31)</label>
         <input type="number" min="1" max="31" name="due_day" value="${V.esc(a.due_day ?? "")}" />
@@ -3106,6 +3127,10 @@
       setAccVis("apr", showAll || ((isCC || isLoan) && advOn));
       setAccVis("monthly_payment", showAll || isP4 || isLoan || (isCC && advOn));
       setAccVis("due_day", showAll || isCC || isLoan);
+      setAccVis("loan_subsidy_type", showAll || ty === "student_loan" || (isLoan && advOn));
+      setAccVis("payment_start_date", showAll || isLoan);
+      setAccVis("is_deferred", showAll || isLoan);
+      setAccVis("balance_as_of_date", showAll || Boolean(existing && (isLoan || advOn)));
       setAccVis("next_due_date", showAll || isP4);
       setAccVis("installments", showAll || isP4);
       setAccVis("target_amount", showAll || isSav);
@@ -3113,6 +3138,14 @@
     };
     typeSel.addEventListener("change", applyAccFieldVis);
     formEl.addEventListener("ll-modal-mode", applyAccFieldVis);
+    const pmtStartInp = document.getElementById("acc-mod-pmt-start");
+    const defChk = document.getElementById("acc-mod-deferred");
+    if (pmtStartInp && defChk) {
+      pmtStartInp.addEventListener("change", () => {
+        const td = new Date().toISOString().slice(0, 10);
+        if (pmtStartInp.value && pmtStartInp.value > td) defChk.checked = true;
+      });
+    }
     applyAccFieldVis();
     const balInp = formEl.querySelector('input[name="balance"]');
     const lockChk = document.getElementById("acc-mod-bal-lock");
@@ -3125,6 +3158,11 @@
       e.preventDefault();
       const payload = formToObj(e.target);
       delete payload.joint_assign;
+      const defWrap = formEl.querySelector('[data-acc-field="is_deferred"]');
+      if (defWrap && !defWrap.classList.contains("hidden")) {
+        const defBox = document.getElementById("acc-mod-deferred");
+        payload.is_deferred = defBox && defBox.checked ? 1 : 0;
+      }
       if (!devAll) {
         formEl.querySelectorAll("[data-acc-field].hidden input, [data-acc-field].hidden select").forEach((inp) => {
           if (inp.name) delete payload[inp.name];
@@ -3146,6 +3184,165 @@
         toast(err.message, true);
       }
     };
+  }
+
+  async function openAccountHistoryModal(accountId) {
+    let data;
+    try {
+      data = await api(`/api/accounts/${accountId}/history`);
+    } catch (err) {
+      return toast(err.message || "Could not load history", true);
+    }
+    const acc = data.account || {};
+    const snaps = Array.isArray(data.snapshots) ? data.snapshots : [];
+    const isLiab = ["credit_card", "pay_in_4", "student_loan", "car_loan", "auto_loan", "loan", "mortgage", "debt", "personal_loan"].includes(String(acc.type || "").toLowerCase());
+    const origAmt = Number(acc.original_amount || 0);
+    const curBal = Number(acc.balance || 0);
+    const subBadge = acc.loan_subsidy_type === "subsidized"
+      ? `<span class="badge badge-green">Subsidized</span>`
+      : (acc.loan_subsidy_type === "unsubsidized" ? `<span class="badge badge-amber">Unsubsidized</span>` : "");
+    const defBadge = (Number(acc.is_deferred) === 1 || (acc.payment_start_date && acc.payment_start_date > new Date().toISOString().slice(0, 10)))
+      ? `<span class="badge badge-blue">${acc.payment_start_date ? `Deferred until ${V.esc(acc.payment_start_date)}` : "Deferred"}</span>`
+      : "";
+    const firstBal = snaps.length ? Number(snaps[0].balance || 0) : curBal;
+    const lastBal = snaps.length ? Number(snaps[snaps.length - 1].balance || 0) : curBal;
+    const delta = lastBal - firstBal;
+    const pts = snaps.map((s) => ({
+      date: s.date,
+      label: s.date,
+      value: Number(s.balance || 0),
+    }));
+    const canBackfillOrig = isLiab && origAmt > 0 && !snaps.some((s) => Math.abs(Number(s.balance || 0) - origAmt) < 0.01);
+
+    openModal(`📈 Balance History — ${acc.name || "Account"}`, `
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+          <span class="badge badge-neutral">${V.esc(String(acc.type || "").replace(/_/g, " "))}</span>
+          ${subBadge}${defBadge}
+          <span class="muted" style="font-size:12px">Current: <strong>${V.money(curBal)}</strong>${origAmt > 0 ? ` • Original: ${V.money(origAmt)}` : ""}${snaps.length >= 2 ? ` • Change: <strong class="${isLiab ? (delta <= 0 ? "pos" : "neg") : (delta >= 0 ? "pos" : "neg")}">${V.money(delta, true)}</strong>` : ""}</span>
+        </div>
+        ${canBackfillOrig ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-hist-add-orig">+ Add Original Balance (${V.money(origAmt)})</button>` : ""}
+      </div>
+      <div class="card" style="padding:12px;margin-bottom:14px">
+        <div class="muted" style="font-size:11.5px;margin-bottom:6px">${isLiab ? "Loan / Debt balance over time (line going down = paying it off!)" : "Account balance over time"}</div>
+        <div style="height:190px"><canvas id="acc-hist-canvas"></canvas></div>
+      </div>
+      <div class="card" style="padding:12px;margin-bottom:14px">
+        <div style="font-weight:700;font-size:13px;margin-bottom:8px">+ Add or Backfill an Entry</div>
+        <form id="acc-hist-add-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+          <div class="form-field" style="margin:0;min-width:140px"><label style="font-size:11px">Date</label><input type="date" name="date" required value="${new Date().toISOString().slice(0, 10)}" /></div>
+          <div class="form-field" style="margin:0;min-width:140px"><label style="font-size:11px">Balance ($)</label><input type="number" step="0.01" name="balance" required placeholder="${curBal}" /></div>
+          <label class="checkbox-row" style="font-size:11.5px;margin:0 4px 6px"><input type="checkbox" name="sync_account_balance" /> Set as current if newest</label>
+          <button type="submit" class="btn btn-primary btn-sm">Add Entry</button>
+        </form>
+      </div>
+      <div style="font-weight:700;font-size:13px;margin-bottom:6px">Fix Past Entries (${snaps.length}) <span class="muted" style="font-weight:400;font-size:11.5px">— edit any wrong date or amount directly, no SQL needed</span></div>
+      <div class="table-wrap" style="max-height:260px;overflow-y:auto">
+        <table>
+          <thead><tr><th>Date</th><th>Balance ($)</th><th class="right">Actions</th></tr></thead>
+          <tbody>
+            ${snaps.length ? snaps.slice().reverse().map((s) => `
+              <tr data-snap-row="${s.id}">
+                <td><input type="date" class="snap-edit-date" data-snap-id="${s.id}" value="${V.esc(s.date)}" style="padding:4px 6px;font-size:12px" /></td>
+                <td><input type="number" step="0.01" class="snap-edit-bal" data-snap-id="${s.id}" value="${V.esc(s.balance)}" style="padding:4px 6px;font-size:12px;width:130px" /></td>
+                <td class="right" style="white-space:nowrap">
+                  <button type="button" class="btn btn-ghost btn-sm" data-snap-save="${s.id}">Save</button>
+                  <button type="button" class="link-btn danger" style="margin-left:6px" data-snap-del="${s.id}">Del</button>
+                </td>
+              </tr>
+            `).join("") : `<tr><td colspan="3" class="muted">No saved balance entries yet. Add one above or edit the loan balance!</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+      <div class="modal-actions" style="margin-top:12px">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button>
+      </div>
+    `, true);
+
+    requestAnimationFrame(() => {
+      const cvs = document.getElementById("acc-hist-canvas");
+      if (cvs && window.PulseCharts && typeof window.PulseCharts.drawRobinhoodLine === "function") {
+        window.PulseCharts.drawRobinhoodLine(cvs, pts, {
+          valueKey: "value",
+          height: 185,
+          showYAxis: true,
+          showPoints: true,
+          color: isLiab ? (delta <= 0 ? "#00c805" : "#ff5000") : (delta >= 0 ? "#00c805" : "#ff5000"),
+          seriesName: acc.name || "Balance",
+        });
+      }
+    });
+
+    const addOrigBtn = document.getElementById("btn-hist-add-orig");
+    if (addOrigBtn) {
+      addOrigBtn.onclick = () => {
+        const dInp = document.querySelector('#acc-hist-add-form input[name="date"]');
+        const bInp = document.querySelector('#acc-hist-add-form input[name="balance"]');
+        if (bInp) bInp.value = String(origAmt);
+        if (dInp) {
+          const oldest = snaps.length ? snaps[0].date : new Date().toISOString().slice(0, 10);
+          const dtObj = new Date(oldest + "T12:00:00");
+          dtObj.setMonth(dtObj.getMonth() - 1);
+          dInp.value = dtObj.toISOString().slice(0, 10);
+          dInp.focus();
+        }
+        toast("Set the date the loan started and click Add Entry!");
+      };
+    }
+
+    const addForm = document.getElementById("acc-hist-add-form");
+    if (addForm) {
+      addForm.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(addForm);
+        try {
+          await api(`/api/accounts/${accountId}/history`, {
+            method: "POST",
+            body: JSON.stringify({
+              date: String(fd.get("date") || ""),
+              balance: Number(fd.get("balance") || 0),
+              sync_account_balance: fd.get("sync_account_balance") === "on",
+            }),
+          });
+          toast("History entry saved!");
+          await openAccountHistoryModal(accountId);
+          if (state.view === "accounts" || state.view === "school") renderCurrentView();
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+
+    document.querySelectorAll("[data-snap-save]").forEach((btn) => {
+      btn.onclick = async () => {
+        const sid = btn.dataset.snapSave;
+        const dEl = document.querySelector(`.snap-edit-date[data-snap-id="${sid}"]`);
+        const bEl = document.querySelector(`.snap-edit-bal[data-snap-id="${sid}"]`);
+        try {
+          await api(`/api/accounts/history/${sid}`, {
+            method: "PUT",
+            body: JSON.stringify({
+              date: dEl ? dEl.value : "",
+              balance: Number(bEl ? bEl.value : 0),
+              sync_account_balance: true,
+            }),
+          });
+          toast("Entry updated!");
+          await openAccountHistoryModal(accountId);
+          if (state.view === "accounts" || state.view === "school") renderCurrentView();
+        } catch (err) { toast(err.message, true); }
+      };
+    });
+
+    document.querySelectorAll("[data-snap-del]").forEach((btn) => {
+      btn.onclick = async () => {
+        if (!confirm("Delete this balance history entry?")) return;
+        try {
+          await api(`/api/accounts/history/${btn.dataset.snapDel}`, { method: "DELETE" });
+          toast("Entry deleted.");
+          await openAccountHistoryModal(accountId);
+          if (state.view === "accounts" || state.view === "school") renderCurrentView();
+        } catch (err) { toast(err.message, true); }
+      };
+    });
   }
 
   function getDesktopGigPlatforms() {
@@ -13076,6 +13273,28 @@ Script.complete();`;
     if (state.settingsTab === "developer" && !(state.lastData.devDbTables || []).length) {
       loadDevTables();
     }
+    if (state.settingsTab === "advanced") {
+      const histSel = document.getElementById("adv-history-acc-sel");
+      const histBtn = document.getElementById("btn-adv-fix-history");
+      if (histSel) {
+        api("/api/accounts/history-all").then((res) => {
+          const list = (res && res.accounts) || [];
+          histSel.innerHTML = list.length
+            ? list.map((x) => {
+                const subTag = x.loan_subsidy_type ? ` • ${x.loan_subsidy_type}` : "";
+                return `<option value="${x.id}">${V.esc(x.name)} (${V.esc(String(x.type || "").replace(/_/g, " "))}${subTag} — ${x.snap_count || 0} entries, $${Number(x.balance || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})</option>`;
+              }).join("")
+            : `<option value="">No accounts yet</option>`;
+        }).catch(() => { histSel.innerHTML = `<option value="">Could not load accounts</option>`; });
+      }
+      if (histBtn && histSel) {
+        histBtn.onclick = () => {
+          const id = Number(histSel.value || 0);
+          if (!id) return toast("Pick an account or loan first.", true);
+          openAccountHistoryModal(id);
+        };
+      }
+    }
 
     const resetSetBtn = document.getElementById("btn-reset-settings");
     if (resetSetBtn) {
@@ -18077,6 +18296,11 @@ Script.complete();`;
       if (item) openAccountModal(item);
       return;
     }
+    const histAcc = e.target.closest("[data-acc-history]");
+    if (histAcc) {
+      openAccountHistoryModal(Number(histAcc.dataset.accHistory));
+      return;
+    }
     const trFrom = e.target.closest("[data-transfer-from]");
     if (trFrom) {
       openTransferModal(Number(trFrom.dataset.transferFrom));
@@ -20899,7 +21123,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.28";
+      s.src = "/ai_assistant.js?v=8.2.29";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

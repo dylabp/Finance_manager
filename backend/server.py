@@ -559,6 +559,34 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_metrics(conn, rng))
                     return
 
+                if path == "/api/accounts/history-all":
+                    rows = conn.execute(
+                        """SELECT a.id, a.name, a.type, a.balance, a.original_amount,
+                                  a.loan_subsidy_type, a.payment_start_date, a.is_deferred,
+                                  (SELECT COUNT(*) FROM balance_snapshots bs WHERE bs.account_id = a.id) AS snap_count,
+                                  (SELECT MIN(bs.date) FROM balance_snapshots bs WHERE bs.account_id = a.id) AS first_date,
+                                  (SELECT MAX(bs.date) FROM balance_snapshots bs WHERE bs.account_id = a.id) AS last_date
+                           FROM accounts a
+                           WHERE a.is_active = 1
+                           ORDER BY CASE WHEN a.type IN ('student_loan','car_loan','loan') THEN 0 ELSE 1 END, a.name ASC"""
+                    ).fetchall()
+                    self._send_json({"accounts": [dict(r) for r in rows]})
+                    return
+
+                m_acc_hist = re.fullmatch(r"/api/accounts/(\d+)/history", path)
+                if m_acc_hist:
+                    aid = int(m_acc_hist.group(1))
+                    acc_row = conn.execute("SELECT * FROM accounts WHERE id = ?", (aid,)).fetchone()
+                    if not acc_row:
+                        self._send_error("Account not found", 404)
+                        return
+                    snaps = conn.execute(
+                        "SELECT id, date, account_id, balance FROM balance_snapshots WHERE account_id = ? ORDER BY date ASC, id ASC",
+                        (aid,),
+                    ).fetchall()
+                    self._send_json({"account": dict(acc_row), "snapshots": [dict(r) for r in snaps]})
+                    return
+
                 if path == "/api/accounts":
                     res = fetch_accounts_summary(conn)
                     # Attach local-only Teller Bank Sync badge metadata (never synced/backed up)
@@ -3689,12 +3717,23 @@ class PulseHandler(BaseHTTPRequestHandler):
                     acc_type = body.get("type") or "checking"
                     bal = round(_to_float(body.get("balance")), 2)
                     bal_locked = 1 if body.get("balance_locked") in (True, 1, "1", "true", "on") else 0
+                    sub_ty = str(body.get("loan_subsidy_type") or "").strip().lower()
+                    if sub_ty not in ("", "subsidized", "unsubsidized"):
+                        sub_ty = ""
+                    pmt_start = str(body.get("payment_start_date") or "").strip() or None
+                    is_def = 1 if body.get("is_deferred") in (True, 1, "1", "true", "on") else (
+                        1 if (pmt_start and pmt_start > dt.date.today().isoformat()) else 0
+                    )
+                    as_of = str(body.get("balance_as_of_date") or "").strip() or None
+                    if as_of and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", as_of):
+                        as_of = None
                     cur = conn.execute(
                         """INSERT INTO accounts (
                             name, institution, type, balance, credit_limit, apr, monthly_payment,
-                            due_day, original_amount, installments_total, installments_paid,
+                            due_day, original_amount, loan_subsidy_type, payment_start_date, is_deferred,
+                            installments_total, installments_paid,
                             next_due_date, target_amount, mask, notes, balance_locked, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             name,
                             (body.get("institution") or "").strip(),
@@ -3705,6 +3744,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                             _to_float(body.get("monthly_payment")) if body.get("monthly_payment") not in (None, "") else None,
                             _to_int(body.get("due_day")),
                             _to_float(body.get("original_amount")) if body.get("original_amount") not in (None, "") else None,
+                            sub_ty,
+                            pmt_start,
+                            is_def,
                             _to_int(body.get("installments_total")),
                             _to_int(body.get("installments_paid")),
                             body.get("next_due_date") or None,
@@ -3714,9 +3756,34 @@ class PulseHandler(BaseHTTPRequestHandler):
                             bal_locked,
                         ),
                     )
-                    snapshot_account_balance(conn, cur.lastrowid, bal)
+                    snapshot_account_balance(conn, cur.lastrowid, bal, as_of)
                     conn.commit()
                     self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    return
+
+                m_acc_hist_post = re.fullmatch(r"/api/accounts/(\d+)/history", path)
+                if m_acc_hist_post:
+                    aid = int(m_acc_hist_post.group(1))
+                    acc_row = conn.execute("SELECT id, balance FROM accounts WHERE id = ?", (aid,)).fetchone()
+                    if not acc_row:
+                        self._send_error("Account not found", 404)
+                        return
+                    d_str = str(body.get("date") or "").strip()
+                    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d_str):
+                        self._send_error("Enter a valid date (YYYY-MM-DD).", 400)
+                        return
+                    bal_val = round(_to_float(body.get("balance")), 2)
+                    snapshot_account_balance(conn, aid, bal_val, d_str)
+                    if body.get("sync_account_balance") in (True, 1, "1", "true", "on"):
+                        latest = conn.execute(
+                            "SELECT balance FROM balance_snapshots WHERE account_id = ? ORDER BY date DESC, id DESC LIMIT 1",
+                            (aid,),
+                        ).fetchone()
+                        if latest:
+                            conn.execute("UPDATE accounts SET balance = ? WHERE id = ?", (round(float(latest["balance"]), 2), aid))
+                    conn.commit()
+                    row = conn.execute("SELECT id, date, account_id, balance FROM balance_snapshots WHERE account_id = ? AND date = ?", (aid, d_str)).fetchone()
+                    self._send_json({"ok": True, "snapshot": dict(row) if row else None}, 201)
                     return
 
                 if path == "/api/transfers":
@@ -7867,6 +7934,38 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True, "id": tid, "status": status})
                     return
 
+                m_hist_put = re.fullmatch(r"/api/accounts/history/(\d+)", path)
+                if m_hist_put:
+                    sid = int(m_hist_put.group(1))
+                    old_s = conn.execute("SELECT * FROM balance_snapshots WHERE id = ?", (sid,)).fetchone()
+                    if not old_s:
+                        self._send_error("History entry not found", 404)
+                        return
+                    d_str = str(body.get("date") if "date" in body else old_s["date"]).strip()
+                    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d_str):
+                        self._send_error("Enter a valid date (YYYY-MM-DD).", 400)
+                        return
+                    bal_val = round(_to_float(body.get("balance"), old_s["balance"]), 2)
+                    aid_s = int(old_s["account_id"])
+                    if d_str != old_s["date"]:
+                        clash = conn.execute(
+                            "SELECT id FROM balance_snapshots WHERE account_id = ? AND date = ? AND id != ?",
+                            (aid_s, d_str, sid),
+                        ).fetchone()
+                        if clash:
+                            conn.execute("DELETE FROM balance_snapshots WHERE id = ?", (int(clash["id"]),))
+                    conn.execute("UPDATE balance_snapshots SET date = ?, balance = ? WHERE id = ?", (d_str, bal_val, sid))
+                    if body.get("sync_account_balance") in (True, 1, "1", "true", "on"):
+                        latest = conn.execute(
+                            "SELECT balance FROM balance_snapshots WHERE account_id = ? ORDER BY date DESC, id DESC LIMIT 1",
+                            (aid_s,),
+                        ).fetchone()
+                        if latest:
+                            conn.execute("UPDATE accounts SET balance = ? WHERE id = ?", (round(float(latest["balance"]), 2), aid_s))
+                    conn.commit()
+                    self._send_json({"ok": True, "id": sid, "date": d_str, "balance": bal_val})
+                    return
+
                 m = re.fullmatch(r"/api/accounts/(\d+)", path)
                 if m:
                     aid = int(m.group(1))
@@ -7906,10 +8005,28 @@ class PulseHandler(BaseHTTPRequestHandler):
                             return old_d.get(key)
                         return (body.get(key) or "").strip()
 
+                    if "loan_subsidy_type" in body:
+                        sub_ty = str(body.get("loan_subsidy_type") or "").strip().lower()
+                        if sub_ty not in ("", "subsidized", "unsubsidized"):
+                            sub_ty = ""
+                    else:
+                        sub_ty = str(old_d.get("loan_subsidy_type") or "").strip().lower()
+                    pmt_start = (str(body.get("payment_start_date") or "").strip() or None) if "payment_start_date" in body else old_d.get("payment_start_date")
+                    if "is_deferred" in body:
+                        is_def = 1 if body.get("is_deferred") in (True, 1, "1", "true", "on") else 0
+                    elif "payment_start_date" in body:
+                        is_def = 1 if (pmt_start and pmt_start > dt.date.today().isoformat()) else 0
+                    else:
+                        is_def = int(old_d.get("is_deferred") or 0)
+                    as_of = str(body.get("balance_as_of_date") or "").strip() or None
+                    if as_of and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", as_of):
+                        as_of = None
+
                     conn.execute(
                         """UPDATE accounts SET
                             name=?, institution=?, type=?, balance=?, credit_limit=?, apr=?,
-                            monthly_payment=?, due_day=?, original_amount=?, installments_total=?,
+                            monthly_payment=?, due_day=?, original_amount=?, loan_subsidy_type=?,
+                            payment_start_date=?, is_deferred=?, installments_total=?,
                             installments_paid=?, next_due_date=?, target_amount=?, mask=?, notes=?,
                             balance_locked=?
                         WHERE id=?""",
@@ -7923,6 +8040,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                             _keep_flt("monthly_payment"),
                             _keep_int("due_day"),
                             _keep_flt("original_amount"),
+                            sub_ty,
+                            pmt_start,
+                            is_def,
                             _keep_int("installments_total"),
                             _keep_int("installments_paid"),
                             (body.get("next_due_date") or None) if "next_due_date" in body else old_d.get("next_due_date"),
@@ -7933,7 +8053,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             aid,
                         ),
                     )
-                    snapshot_account_balance(conn, aid, bal)
+                    snapshot_account_balance(conn, aid, bal, as_of)
                     conn.commit()
                     self._send_json({"ok": True, "balance_locked": bool(bal_locked), "auto_locked": bool(bal_changed and is_sync_linked and "balance_locked" not in body)})
                     return
@@ -9545,6 +9665,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 patterns = [
+                    (r"/api/accounts/history/(\d+)", "balance_snapshots"),
                     (r"/api/accounts/(\d+)", "accounts"),
                     (r"/api/anger/(\d+)", "anger_logs"),
                     (r"/api/hunter/(\d+)", "hunter_logs"),

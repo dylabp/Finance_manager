@@ -135,6 +135,11 @@ def fetch_accounts_summary(conn: sqlite3.Connection) -> dict[str, Any]:
         a["type_label"] = meta["label"]
         a["group"] = meta["group"]
         a["is_liability"] = meta["is_liability"]
+        psd = str(a.get("payment_start_date") or "").strip()
+        is_def_flag = bool(int(a.get("is_deferred") or 0))
+        a["is_deferred"] = 1 if is_def_flag else 0
+        a["loan_subsidy_type"] = str(a.get("loan_subsidy_type") or "").strip().lower()
+        a["is_currently_deferred"] = bool(is_def_flag or (psd and psd > dt.date.today().isoformat()))
 
         if meta["is_liability"]:
             debt_total += bal
@@ -1709,6 +1714,9 @@ def compute_school(conn: sqlite3.Connection) -> dict[str, Any]:
                 "projected_total": round(proj, 2),
                 "apr": apr,
                 "est_10yr_monthly": round(est_pmt, 2),
+                "loan_subsidy_type": str(la.get("loan_subsidy_type") or "").strip().lower(),
+                "payment_start_date": str(la.get("payment_start_date") or "").strip(),
+                "is_deferred": bool(int(la.get("is_deferred") or 0) or (str(la.get("payment_start_date") or "").strip() > dt.date.today().isoformat())),
             }
         )
 

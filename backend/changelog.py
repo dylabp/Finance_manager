@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.29",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.29 — Loan Subsidized/Unsubsidized, Future Payment Start Dates & Balance History Graph/Fixer",
+        "highlights": [
+            "**Subsidized / Unsubsidized & Deferment Support (Desktop & Mobile):** Added `loan_subsidy_type` (`subsidized` / `unsubsidized`), `payment_start_date` (future monthly payment start date for deferred/grace loans), and `is_deferred` on `accounts` via safe additive SQLite migrations. Auto-checks deferred when choosing a future start date, shows clear badges on **Accounts & Debts**, **School → Linked Student & Private Loans**, and Mobile **Money**, and skips deferred loans in Mobile auto-payment matching.",
+            "**Payoff Balance History Graphs (`balance_snapshots`):** Editing a loan or account balance on **Desktop or Mobile** now supports an optional **Balance As-Of Date** and automatically saves snapshots so payoff graphs show balances going down over time.",
+            "**No-SQL History Fixer (Advanced Settings & Account Cards):** Added `GET /api/accounts/history-all`, `GET/POST /api/accounts/<id>/history`, and `PUT/DELETE /api/accounts/history/<id>`, plus an interactive **📈 History** graph modal (with 1-click **Add Original Balance** backfill) and a plain-English **Fix Loan & Balance History (No SQL Needed)** card inside **Settings → Advanced & Server**.",
+        ],
+    },
+    {
         "version": "8.2.28",
         "date": "2026-12-25",
         "channel": "release",
