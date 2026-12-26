@@ -9730,7 +9730,10 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" data-social-refresh="${sport}">↻ Refresh</button>
               <button type="button" class="btn btn-ghost btn-sm" data-action="${isDG ? "manage-dg-people" : "manage-run-people"}">👥 ${isDG ? "Teammates" : "Buddies"}</button>
-              <button type="button" class="btn btn-primary btn-sm" data-open-community="">🔒 Privacy &amp; Members</button>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="btn btn-ghost btn-sm" data-open-community="link">🔗 Link Players</button>
+                <button type="button" class="btn btn-primary btn-sm" data-open-community="privacy">🔒 My Privacy</button>
+              </div>
             </div>
           </div>
           ${!comm ? `<div class="muted" style="padding:10px 0;font-size:12.5px">Loading server members…</div>`
@@ -10347,7 +10350,8 @@ window.PulseViews = (function () {
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
                       <button type="button" class="btn btn-primary btn-sm" data-dg-bulk-link="">🔗 Bulk Link Imported Players</button>
-                      <button type="button" class="btn btn-ghost btn-sm" data-open-community="">🔒 Server Members</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-open-community="">🌐 Members &amp; Compare</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-open-community="privacy">🔒 My Privacy</button>
                       <button type="button" class="btn btn-ghost btn-sm" data-dg-person-new="1">+ New Person</button>
                     </div>
                   </div>
@@ -10594,7 +10598,7 @@ window.PulseViews = (function () {
                   <button type="button" class="btn btn-primary btn-sm" id="btn-dg-repair-rounds">🔧 Repair Imported / Partial Rounds</button>
                   <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-discgolf">⇪ Import UDisc CSV</button>
                   <button type="button" class="btn btn-ghost btn-sm" data-dg-course-shared-pull="1">☁ Shared Server Courses</button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-open-community="">🔒 Social Privacy &amp; Members</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-open-community="privacy">🔒 My Social Privacy</button>
                 </div>
               </div>`;
             })()
@@ -11466,7 +11470,10 @@ window.PulseViews = (function () {
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
                       <button type="button" class="btn btn-ghost btn-sm" data-social-refresh="running">↻ Refresh</button>
                       <button type="button" class="btn btn-ghost btn-sm" data-action="manage-run-people">👥 Buddies</button>
-                      <button type="button" class="btn btn-primary btn-sm" data-open-community="">🔒 Privacy &amp; Members</button>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="btn btn-ghost btn-sm" data-open-community="link">🔗 Link Players</button>
+                <button type="button" class="btn btn-primary btn-sm" data-open-community="privacy">🔒 My Privacy</button>
+              </div>
                     </div>
                   </div>
                   ${!comm ? `<div class="muted" style="padding:10px 0;font-size:12.5px">Loading server members…</div>`

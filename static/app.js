@@ -8777,7 +8777,7 @@
     }
     const openCommSetBtn = document.getElementById("btn-settings-open-community");
     if (openCommSetBtn) {
-      openCommSetBtn.onclick = () => openCommunityModal();
+      openCommSetBtn.onclick = () => openCommunityModal(null, "privacy");
     }
 
     const syncAllCalsBtn = document.getElementById("btn-settings-sync-cals");
@@ -10916,7 +10916,7 @@
       } catch (err) { toast(err.message, true); }
     };
     const privCommBtn = document.getElementById("btn-priv-open-community");
-    if (privCommBtn) privCommBtn.onclick = () => openCommunityModal();
+    if (privCommBtn) privCommBtn.onclick = () => openCommunityModal(null, "privacy");
     const privAuditBtn = document.getElementById("btn-priv-open-audit");
     if (privAuditBtn) privAuditBtn.onclick = () => {
       if (state.sync && state.sync.isAdmin) { state.view = "server_admin"; state.adminTab = "security"; render(); }
@@ -16519,8 +16519,10 @@ Script.complete();`;
     if (socRef) { refreshCommunityCache(true); return; }
     const openCommBtn = e.target.closest("[data-open-community]");
     if (openCommBtn) {
-      const uid = openCommBtn.dataset.openCommunity ? Number(openCommBtn.dataset.openCommunity) : null;
-      openCommunityModal(uid);
+      const raw = openCommBtn.dataset.openCommunity;
+      if (raw === "privacy") openCommunityModal(null, "privacy");
+      else if (raw === "link") openBulkLinkPlayersModal();
+      else openCommunityModal(raw ? Number(raw) : null, "members");
       return;
     }
     const dgBagF = e.target.closest("[data-dg-bag-filter]");
@@ -23099,7 +23101,7 @@ Script.complete();`;
     });
   }
 
-  async function openCommunityModal(preselectUserId = null) {
+  async function openCommunityModal(preselectUserId = null, initialTab = "members") {
     const Comm = window.LifeLedgerCommunity;
     if (!Comm) return toast("Community module not loaded.", true);
     let statusRes = null;
@@ -23107,6 +23109,7 @@ Script.complete();`;
     const sData = (statusRes && statusRes.data) || {};
     const enabled = Boolean(statusRes && statusRes.ok && sData.enabled);
     const myProf = sData.my_profile || { is_public: false, display_name: "", avatar_emoji: "👤", bio: "", share_disc_golf: false, share_running: false, share_wellness: false, summary: {} };
+    const isAdmin = Boolean(sData.is_admin || (state.lastData.sync && state.lastData.sync.user && state.lastData.sync.user.is_admin) || (state.meta && state.meta.sync_is_admin));
     let members = [];
     if (enabled) {
       try {
@@ -23116,14 +23119,16 @@ Script.complete();`;
     }
     const pplRes = await api("/api/people").catch(() => ({ people: [] }));
     const people = pplRes.people || [];
+    let activeTab = initialTab === "privacy" ? "privacy" : "members";
     let selectedDetail = null;
     const renderBody = async (activeUid = null) => {
       if (activeUid && enabled) {
+        activeTab = "members";
         try {
           const dr = await syncRelay("GET", `/sync/v1/community/members/${activeUid}`);
           if (dr && dr.ok) selectedDetail = (dr.data && dr.data.member) || null;
         } catch {}
-      } else if (!activeUid) {
+      } else if (activeUid === null) {
         selectedDetail = null;
       }
       const dgData = state.lastData.disc_golf || await api("/api/disc-golf").catch(() => ({}));
@@ -23137,50 +23142,65 @@ Script.complete();`;
         },
         { share_disc_golf: true, share_running: true, share_wellness: true }
       );
+      const tabBar = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+          <div class="subtabs">
+            <button type="button" class="subtab-btn ${activeTab === "members" ? "active" : ""}" id="comm-tab-members">🌐 Members &amp; Compare (${members.length})</button>
+            <button type="button" class="subtab-btn ${activeTab === "privacy" ? "active" : ""}" id="comm-tab-privacy">🔒 My Privacy Settings</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" id="comm-open-bulk-link">🔗 Link Imported Players</button>
+            ${isAdmin ? `<button type="button" class="btn btn-ghost btn-sm" id="comm-open-admin">🛡 Server Admin</button>` : ""}
+          </div>
+        </div>`;
+      const privacyView = `
+        <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:12px;padding:14px">
+          <div style="font-weight:700;font-size:14px;margin-bottom:4px">🔒 My Own Privacy &amp; Sharing</div>
+          <div class="muted" style="font-size:12px;margin-bottom:12px"><strong>Only affects your own account</strong> — other members control their own privacy independently. Private by default; finance, vault, notes, mail, meds &amp; cycle data are never shared.</div>
+          <form id="desk-comm-prof-form" style="display:flex;flex-direction:column;gap:9px;max-width:560px">
+            <label class="checkbox-row" style="font-weight:700"><input type="checkbox" name="is_public" ${myProf.is_public ? "checked" : ""} /> Show my profile to other members on this server</label>
+            <div style="display:grid;grid-template-columns:72px 1fr;gap:8px">
+              <div class="form-field"><label>Emoji</label><input name="avatar_emoji" maxlength="8" value="${V.esc(myProf.avatar_emoji || "👤")}" style="text-align:center" /></div>
+              <div class="form-field"><label>Display Name</label><input name="display_name" maxlength="48" value="${V.esc(myProf.display_name || "")}" placeholder="${V.esc(myProf.username || "Optional")}" /></div>
+            </div>
+            <div class="form-field"><label>Short Bio (optional)</label><input name="bio" maxlength="140" value="${V.esc(myProf.bio || "")}" placeholder="e.g. Local disc golfer &amp; runner" /></div>
+            <label class="checkbox-row"><input type="checkbox" name="share_disc_golf" ${myProf.share_disc_golf ? "checked" : ""} /> 🥏 Share Disc Golf rounds &amp; stats (last 30)</label>
+            <label class="checkbox-row"><input type="checkbox" name="share_running" ${myProf.share_running ? "checked" : ""} /> 🏃 Share Running totals &amp; recent runs (last 20)</label>
+            <label class="checkbox-row"><input type="checkbox" name="share_wellness" ${myProf.share_wellness ? "checked" : ""} /> 💪 Share Workout counts &amp; streak only</label>
+            <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap">
+              <button type="submit" class="btn btn-primary btn-sm">Save My Privacy Settings</button>
+              ${isAdmin ? `<button type="button" class="btn btn-ghost btn-sm" id="comm-priv-admin-note">🛡 Manage Server-Wide Settings in Admin Panel</button>` : ""}
+            </div>
+          </form>
+        </div>`;
+      const membersView = `
+        <div style="display:flex;flex-direction:column;gap:8px;max-height:290px;overflow-y:auto">
+          ${members.length ? members.map((m) => {
+            const lbl = m.display_name || m.username;
+            const dg = m.summary && m.summary.disc_golf;
+            const rn = m.summary && m.summary.running;
+            const linked = Comm.getLinkedPlayersForUser(m.user_id);
+            return `<div style="padding:10px 12px;border:1px solid ${selectedDetail && selectedDetail.user_id === m.user_id ? "var(--green)" : "var(--border-subtle)"};border-radius:10px;background:var(--surface-2);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <div>
+                <div style="font-weight:700;font-size:13.5px">${V.esc(m.avatar_emoji || "👤")} ${V.esc(lbl)} <span class="muted" style="font-size:11.5px">@${V.esc(m.username)}</span></div>
+                <div class="muted" style="font-size:11.5px">${[dg ? `🥏 ${dg.rounds_count || 0} rds` : "", rn ? `🏃 ${rn.total_miles || 0} mi` : "", linked.length ? `Linked: ${V.esc(linked.slice(0, 3).join(", "))}${linked.length > 3 ? ` +${linked.length - 3}` : ""}` : "Not linked to a local player yet"].filter(Boolean).join(" • ")}</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="btn btn-ghost btn-sm" data-comm-link-member="${V.esc(lbl)}">🔗 Link Names</button>
+                <button type="button" class="btn btn-primary btn-sm" data-comm-view="${m.user_id}">Compare</button>
+              </div>
+            </div>`;
+          }).join("") : `<div class="muted" style="font-size:12.5px;padding:12px">No public members yet. Switch to <strong>My Privacy Settings</strong> to publish your profile, or ask friends to opt in!</div>`}
+        </div>`;
       const html = !statusRes || !statusRes.ok
         ? `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div>Sign in to a <strong>LifeLedger Sync Server</strong> in <strong>Settings → Cloud Sync</strong> to browse other members on the same server.</div></div>
            <div class="modal-actions"><button type="button" class="btn btn-primary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button></div>`
         : !enabled
           ? `<div class="vault-security-banner warn" style="margin-top:0"><span>🔒</span><div><strong>Member Profiles are currently disabled on this sync server.</strong><br/>Ask your server admin to enable <strong>Allow opt-in Member Profiles &amp; Compare</strong> in the Sync Server Admin Console.</div></div>
-             <div class="modal-actions"><button type="button" class="btn btn-primary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button></div>`
-          : `
-          <div class="grid g-2" style="gap:14px;align-items:start">
-            <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:12px;padding:12px">
-              <div style="font-weight:700;font-size:13.5px;margin-bottom:4px">🔒 My Privacy &amp; Sharing</div>
-              <div class="muted" style="font-size:11.5px;margin-bottom:10px">Private by default. Only checked categories are published — finance, vault, notes, mail, meds &amp; cycle data are never shared.</div>
-              <form id="desk-comm-prof-form" style="display:flex;flex-direction:column;gap:8px">
-                <label class="checkbox-row" style="font-weight:700"><input type="checkbox" name="is_public" ${myProf.is_public ? "checked" : ""} /> Show my profile to other members on this server</label>
-                <div style="display:grid;grid-template-columns:64px 1fr;gap:8px">
-                  <div class="form-field"><label>Emoji</label><input name="avatar_emoji" maxlength="8" value="${V.esc(myProf.avatar_emoji || "👤")}" style="text-align:center" /></div>
-                  <div class="form-field"><label>Display Name</label><input name="display_name" maxlength="48" value="${V.esc(myProf.display_name || "")}" placeholder="${V.esc(myProf.username || "Optional")}" /></div>
-                </div>
-                <div class="form-field"><label>Short Bio (optional)</label><input name="bio" maxlength="140" value="${V.esc(myProf.bio || "")}" placeholder="e.g. Local disc golfer &amp; runner" /></div>
-                <label class="checkbox-row"><input type="checkbox" name="share_disc_golf" ${myProf.share_disc_golf ? "checked" : ""} /> 🥏 Share Disc Golf rounds &amp; stats (last 30)</label>
-                <label class="checkbox-row"><input type="checkbox" name="share_running" ${myProf.share_running ? "checked" : ""} /> 🏃 Share Running totals &amp; recent runs (last 20)</label>
-                <label class="checkbox-row"><input type="checkbox" name="share_wellness" ${myProf.share_wellness ? "checked" : ""} /> 💪 Share Workout counts &amp; streak only</label>
-                <button type="submit" class="btn btn-primary btn-sm">Save &amp; Publish Privacy Settings</button>
-              </form>
-            </div>
-            <div style="display:flex;flex-direction:column;gap:10px">
-              <div style="font-weight:700;font-size:13.5px">🌐 Public Members (${members.length})</div>
-              <div style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto">
-                ${members.length ? members.map((m) => {
-                  const lbl = m.display_name || m.username;
-                  const dg = m.summary && m.summary.disc_golf;
-                  const rn = m.summary && m.summary.running;
-                  const linked = Comm.getLinkedPlayersForUser(m.user_id);
-                  return `<div style="padding:9px 10px;border:1px solid ${selectedDetail && selectedDetail.user_id === m.user_id ? "var(--green)" : "var(--border-subtle)"};border-radius:10px;background:var(--surface-2);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                    <div>
-                      <div style="font-weight:700;font-size:13px">${V.esc(m.avatar_emoji || "👤")} ${V.esc(lbl)} <span class="muted" style="font-size:11px">@${V.esc(m.username)}</span></div>
-                      <div class="muted" style="font-size:11px">${[dg ? `🥏 ${dg.rounds_count || 0} rds` : "", rn ? `🏃 ${rn.total_miles || 0} mi` : "", linked.length ? `Linked: ${V.esc(linked.join(", "))}` : ""].filter(Boolean).join(" • ") || "Public profile"}</div>
-                    </div>
-                    <button type="button" class="btn btn-ghost btn-sm" data-comm-view="${m.user_id}">View &amp; Compare</button>
-                  </div>`;
-                }).join("") : `<div class="muted" style="font-size:12px">No public members yet. Enable your profile on the left to appear here!</div>`}
-              </div>
-            </div>
-          </div>
-          ${selectedDetail ? (() => {
+             <div class="modal-actions">${isAdmin ? `<button type="button" class="btn btn-ghost" id="comm-open-admin">🛡 Open Server Admin</button>` : ""}<button type="button" class="btn btn-primary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button></div>`
+          : `${tabBar}${activeTab === "privacy" ? privacyView : membersView}`;
+      const modalTitle = activeTab === "privacy" ? "🔒 My Social Privacy Settings" : "🌐 Server Members & Compare";
+      const detHtml = (enabled && activeTab === "members" && selectedDetail) ? (() => {
             const nameLbl = selectedDetail.display_name || selectedDetail.username;
             const dgCmp = selectedDetail.share_disc_golf ? Comm.compareDiscGolf(myLiveSum, selectedDetail.summary) : null;
             const rnCmp = selectedDetail.share_running ? Comm.compareRunning(myLiveSum, selectedDetail.summary) : null;
@@ -23228,8 +23248,19 @@ Script.complete();`;
                 <div class="muted" style="font-size:12px">💪 Workouts: <strong>${selectedDetail.summary.wellness.workouts_30d || 0}</strong> (30d) • <strong>${selectedDetail.summary.wellness.workouts_total || 0}</strong> total • <strong>${selectedDetail.summary.wellness.active_streak_days || 0}d</strong> streak</div>
               ` : ""}
             </div>`;
-          })() : ""}`;
-      openModal("🌐 Server Members & Compare", html, true, { skipAutoMode: true, skipDraft: true });
+          })() : "";
+      openModal(modalTitle, `${html}${detHtml}`, true, { skipAutoMode: true, skipDraft: true });
+      const tMem = document.getElementById("comm-tab-members");
+      if (tMem) tMem.onclick = () => { activeTab = "members"; renderBody(selectedDetail ? selectedDetail.user_id : undefined); };
+      const tPriv = document.getElementById("comm-tab-privacy");
+      if (tPriv) tPriv.onclick = () => { activeTab = "privacy"; renderBody(undefined); };
+      const oBulk = document.getElementById("comm-open-bulk-link");
+      if (oBulk) oBulk.onclick = () => openBulkLinkPlayersModal();
+      const oAdm = document.getElementById("comm-open-admin") || document.getElementById("comm-priv-admin-note");
+      if (oAdm) oAdm.onclick = () => { closeModal(); state.view = "server_admin"; renderCurrentView(); };
+      document.querySelectorAll("[data-comm-link-member]").forEach((b) => {
+        b.onclick = () => openBulkLinkPlayersModal(b.dataset.commLinkMember || "");
+      });
       const pf = document.getElementById("desk-comm-prof-form");
       if (pf) {
         pf.onsubmit = async (ev) => {
@@ -23254,7 +23285,7 @@ Script.complete();`;
             const sv = await syncRelay("PUT", "/sync/v1/community/profile", { ...opts, summary });
             if (!sv || !sv.ok) throw new Error((sv && sv.data && sv.data.error) || "Could not save privacy settings.");
             toast(opts.is_public ? "Public summary published ✓" : "Profile set to private & shared data wiped ✓");
-            await openCommunityModal(selectedDetail ? selectedDetail.user_id : null);
+            await openCommunityModal(selectedDetail ? selectedDetail.user_id : null, "privacy");
           } catch (err) { toast(err.message, true); }
         };
       }
@@ -23557,7 +23588,7 @@ Script.complete();`;
         <div class="muted" style="font-size:12.5px">Save teammates once — their rounds, H2H record &amp; social links live on the <strong>People</strong> tab.</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn btn-primary btn-sm" id="btn-ppl-bulk-link">🔗 Bulk Link Imported</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-ppl-open-comm">🌐 Server Members &amp; Link</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-ppl-open-comm">🌐 Browse Members</button>
         </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto;margin-bottom:14px">
@@ -23599,7 +23630,7 @@ Script.complete();`;
     const blBtn = document.getElementById("btn-ppl-bulk-link");
     if (blBtn) blBtn.onclick = () => openBulkLinkPlayersModal();
     const commBtn = document.getElementById("btn-ppl-open-comm");
-    if (commBtn) commBtn.onclick = () => openCommunityModal();
+    if (commBtn) commBtn.onclick = () => openCommunityModal(null, "members");
     const cancelBtn = document.getElementById("btn-ppl-cancel-edit");
     if (cancelBtn) cancelBtn.onclick = () => openPeopleManagerModal(defaultSport, null);
     document.querySelectorAll("[data-edit-ppl-id]").forEach((b) => {

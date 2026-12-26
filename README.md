@@ -1,9 +1,9 @@
-# LifeLedger (`v8.2.1`)
+# LifeLedger (`v8.2.2`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v8.2.1` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v30`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.3`, bundles Mobile PWA `v8.2.1` at `/m/`)
+**Current Version:** `v8.2.2` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v30`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.4`, bundles Mobile PWA `v8.2.2` at `/m/`)
 
 ---
 
@@ -148,7 +148,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v8.2.1` (Current)** — Fuzzy bulk social account linking (`community.js`, Desktop & Mobile PWA): matches case, spaces, accents, typos & scramble pairs (`Dylan + Tristan`) across all imported & existing rounds, with 1-click **Link & Send** approval workflow (`Life_Ledger_Server v6.0.3`).
+- **`v8.2.2` (Current)** — Revamped Social UX (Desktop & Mobile PWA): cleanly separated **Members & Compare**, **My Privacy Settings** (own account only), **Link Imported Players**, and admin-only **Server Admin** button (`Life_Ledger_Server v6.0.4`).
+- **`v8.2.1`** — Fuzzy bulk social account linking (`community.js`, Desktop & Mobile PWA): matches case, spaces, accents, typos & scramble pairs (`Dylan + Tristan`) across all imported & existing rounds, with 1-click **Link & Send** approval workflow (`Life_Ledger_Server v6.0.3`).
 - **`v8.2.0`** — Disc Golf Scramble / Doubles mode & UDisc `Player + Player` auto-detection/backfill: formats (Scramble, Alt Shot, Worst Shot, Best Score), Team Builder, Cali rule, hole-by-hole Drive/Approach/Putt attribution, solo PB separation, partner synergy & usage % analytics on Desktop & Mobile PWA (Schema `v30`, `Life_Ledger_Server v6.0.2`).
 - **`v8.1.0`** — Advanced medication dose changes & titration engine: `medication_dose_changes`, SVG dose curves, live step override, `∞ Ongoing` maintenance holds, 14-day upcoming changes banner, GLP-1/SSRI templates, plan-aware runout, spacing notes, side-effect ratings, full Mobile PWA parity (`93` core tables, Schema `v29`, `Life_Ledger_Server v6.0.1`).
 - **`v8.0.0`** — Major security, data-safety & efficiency audit release: DNS-rebinding/CSRF protection, sandboxed email print & strict HTML sanitizer, token-exfil guards, safe partial backup restore, dead legacy `sync_server/` removed, `92` core + `5` AI tables, Schema `v28` (`Life_Ledger_Server v6.0.0`).
@@ -217,7 +218,7 @@ Open the **Changelog** tab inside the app for the complete history.
 - `app.py` — Entry point (`--no-browser`, port binding, Windows `CREATE_NO_WINDOW`, auto-backup, Plaid/legacy bank sync & notification schedulers).
 - `run.bat`, `LifeLedger.vbs`, `run.sh`, `Create Shortcut (Windows).bat`, `install-shortcut.sh` — Cross-platform silent launchers & taskbar shortcut creators (`System.AppUserModel.ID = "com.lifeledger.app"`).
 - `backend/` — Pure Python stdlib modules (zero pip dependencies):
-  - `db.py` — `APP_VERSION = "8.2.1"`, `93` core SQLite tables + `5` lazy opt-in AI tables (WAL mode, Schema `v30` with `disc_golf_rounds` scramble fields, `medication_plans`, `medication_dose_changes`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
+  - `db.py` — `APP_VERSION = "8.2.2"`, `93` core SQLite tables + `5` lazy opt-in AI tables (WAL mode, Schema `v30` with `disc_golf_rounds` scramble fields, `medication_plans`, `medication_dose_changes`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
   - `server.py` — HTTP routing, JSON API, static serving, strict input validation.
   - `joint.py` — Household members (`add_member`, `update_member`, `delete_member`), `list_records_for_table`, ownership/split scopes, and `compute_joint_summary` (with enriched `record_label`).
   - `git_updater.py` & `updater.py` — Smart Windows Git path discovery, `install_git_cli()` (`winget`), multi-branch switching/rollback, Direct Cloud ZIP & drop-in ZIP updates.

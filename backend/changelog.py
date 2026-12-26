@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.2",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.2 — Revamp Social Linking, Members Directory & My Privacy Separation",
+        "highlights": [
+            "**Clean 3-Way Separation (Desktop & Mobile PWA):** Split the combined community modal/sheet into focused views — **🌐 Members & Compare** (browse & compare only, with `🔗 Link Names` per member), **🔒 My Privacy Settings** (explicitly labeled *only affects your own account*, never mixed alongside other members), and **🔗 Link Imported Players** (fuzzy bulk player-to-account linking). Admin-only server-wide controls stay separated behind a **`🛡 Server Admin`** button.",
+            "**Accurate Entry-Point Routing:** Every **Link Players** button now opens the bulk player linker directly; **Settings → Privacy** & **My Privacy** buttons open straight to your own privacy controls; **Members & Compare** opens straight to the member list.",
+        ],
+    },
+    {
         "version": "8.2.1",
         "date": "2026-12-25",
         "channel": "release",
