@@ -840,6 +840,20 @@
             renderCurrentView();
           };
         });
+        const homeFilter = launcher.querySelector("#home-app-filter");
+        if (homeFilter) {
+          homeFilter.addEventListener("input", () => {
+            const q = String(homeFilter.value || "").trim().toLowerCase();
+            launcher.querySelectorAll("[data-home-search]").forEach((el) => {
+              const hay = el.getAttribute("data-home-search") || "";
+              el.style.display = (!q || hay.includes(q)) ? "" : "none";
+            });
+            launcher.querySelectorAll("[data-home-div-block]").forEach((blk) => {
+              const anyVis = [...blk.querySelectorAll("[data-home-search]")].some((el) => el.style.display !== "none");
+              blk.style.display = anyVis ? "" : "none";
+            });
+          });
+        }
       }
     }
   }
@@ -1327,7 +1341,13 @@
     const inSimpleHome = ["simple", "simple_sidebar"].includes(state.meta.settings.layout_mode || "simple") && state.simpleHome;
     const title = inSimpleHome ? "Home Apps" : (typeof tDef[0] === "function" ? tDef[0]() : tDef[0]);
     document.getElementById("page-title").textContent = title;
-    document.getElementById("page-subtitle").textContent = inSimpleHome ? "Tap any big app tile to open it" : tDef[1]();
+    const homeSubs = {
+      simple: "Tap an app to open it",
+      basic: "Organized launcher — pick a section to get started",
+      advanced: "Power launcher — search, summary & direct module access",
+      analyst: "Command console — live telemetry, route IDs & quick launch",
+    };
+    document.getElementById("page-subtitle").textContent = inSimpleHome ? (homeSubs[state.mode] || homeSubs.basic) : tDef[1]();
     document.getElementById("nav-job-label").textContent = "Jobs & Paystubs";
     applySidebarCustomStyling(state.meta.settings);
     applyThemeAndLayout(state.meta.settings, disabled);
@@ -1901,8 +1921,80 @@
       content.innerHTML = `<div class="card"><div class="neg"><strong>Error loading view:</strong> ${V.esc(err.message)}</div></div>`;
     } finally {
       injectDesktopWizardBanner(content);
+      injectModeContextBar(content);
       bindDirectContentButtons();
     }
+  }
+
+  function injectModeContextBar(content) {
+    if (!content) return;
+    const prev = content.querySelector(".ll-mode-ctx-bar");
+    if (prev) prev.remove();
+    const mode = state.mode || "basic";
+    if (mode !== "advanced" && mode !== "analyst") return;
+    const cards = content.querySelectorAll(".card").length;
+    const kpis = content.querySelectorAll(".kpi-card, .kpi").length;
+    const charts = content.querySelectorAll("canvas").length;
+    const tables = [...content.querySelectorAll("table")];
+    const rows = tables.reduce((sum, t) => sum + t.querySelectorAll("tbody tr").length, 0);
+    const detailsEls = [...content.querySelectorAll("details")];
+    const layout = (state.meta && state.meta.settings && state.meta.settings.layout_mode) || "simple";
+    const bar = document.createElement("div");
+    bar.className = `ll-mode-ctx-bar ${mode === "analyst" ? "ll-mode-analyst" : "ll-mode-adv"}`;
+    const isAn = mode === "analyst";
+    const chips = [
+      isAn ? `<span class="ll-mode-chip">#${esc(state.view)}</span>` : "",
+      isAn ? `<span class="ll-mode-chip">layout:${esc(layout)}</span>` : "",
+      `<span class="ll-mode-chip">${cards} card${cards === 1 ? "" : "s"}</span>`,
+      kpis ? `<span class="ll-mode-chip">${kpis} KPI${kpis === 1 ? "" : "s"}</span>` : "",
+      charts ? `<span class="ll-mode-chip">${charts} chart${charts === 1 ? "" : "s"}</span>` : "",
+      tables.length ? `<span class="ll-mode-chip">${tables.length} table${tables.length === 1 ? "" : "s"} · ${rows} row${rows === 1 ? "" : "s"}</span>` : "",
+    ].filter(Boolean).join("");
+    bar.innerHTML = `
+      <div class="ll-mode-ctx-left">
+        <span class="ll-mode-badge">${isAn ? "🔬 Analyst" : "⚡ Advanced"}</span>
+        ${chips}
+      </div>
+      <div class="ll-mode-ctx-right">
+        ${detailsEls.length ? `<button type="button" class="ll-mode-btn" data-mode-act="toggle-details">${detailsEls.some((d) => !d.open) ? "⊞ Expand All" : "⊟ Collapse All"}</button>` : ""}
+        ${isAn && tables.length ? `<button type="button" class="ll-mode-btn" data-mode-act="csv-export">↓ Export CSV</button>` : ""}
+        <button type="button" class="ll-mode-btn" data-mode-act="refresh">↻ Refresh</button>
+      </div>`;
+    const firstChild = content.firstChild;
+    if (firstChild) content.insertBefore(bar, firstChild);
+    else content.appendChild(bar);
+    bar.querySelectorAll("[data-mode-act]").forEach((btn) => {
+      btn.onclick = () => {
+        const act = btn.dataset.modeAct;
+        if (act === "refresh") {
+          renderCurrentView();
+        } else if (act === "toggle-details") {
+          const allDet = [...content.querySelectorAll("details")];
+          const shouldOpen = allDet.some((d) => !d.open);
+          allDet.forEach((d) => { d.open = shouldOpen; });
+          btn.textContent = shouldOpen ? "⊟ Collapse All" : "⊞ Expand All";
+        } else if (act === "csv-export") {
+          const tbl = content.querySelector("table");
+          if (!tbl) return toast("No table found on this view.", true);
+          const csvLines = [...tbl.querySelectorAll("tr")].map((tr) =>
+            [...tr.querySelectorAll("th,td")].map((cell) => {
+              const txt = String(cell.innerText || cell.textContent || "").replace(/\s+/g, " ").trim();
+              return `"${txt.replace(/"/g, '""')}"`;
+            }).join(",")
+          );
+          const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `lifeledger-${state.view || "view"}-${new Date().toISOString().slice(0, 10)}.csv`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          toast(`Exported ${csvLines.length} rows to CSV ✓`);
+        }
+      };
+    });
   }
 
   /* ---------- Interactive Robinhood Charts ---------- */
@@ -19473,7 +19565,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.48";
+      s.src = "/ai_assistant.js?v=7.10.49";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

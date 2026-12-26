@@ -7639,7 +7639,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.48",
+                  appVersion: diag.app_version || "7.10.49",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
@@ -14342,9 +14342,62 @@ window.PulseViews = (function () {
     { label: "System, Data & Help", views: ["household", "server_admin", "my_data", "settings", "ai_assistant", "dev_plans", "everything", "help"] },
   ];
 
+  const SIMPLE_CORE_VIEWS = new Set([
+    "complete_overview", "my_day", "daily_checkin", "calendar", "reminders",
+    "email", "overview", "transactions", "subscriptions", "shopping",
+    "wellness", "medications", "running", "disc_golf", "notes", "settings",
+  ]);
+
+  const APP_SHORT_DESC = {
+    complete_overview: "Everything at a glance",
+    my_day: "Today's focus & schedule",
+    daily_checkin: "Mood, sleep & quick log",
+    calendar: "Events & bills calendar",
+    planner: "Timeblocks & week plan",
+    reminders: "Tasks & due dates",
+    routines: "Repeating habits",
+    shopping: "Groceries & lists",
+    email: "Inbox & mail client",
+    overview: "Net worth & cashflow",
+    transactions: "All spending & income",
+    subscriptions: "Recurring bills & subs",
+    smart_detectors: "Pattern & bill alerts",
+    accounts: "Bank & card balances",
+    goals: "Savings & targets",
+    financial_plans: "Multi-year roadmap",
+    credit: "Score & utilization",
+    investments: "Portfolio & positions",
+    k401: "Retirement tracking",
+    wrapped: "Annual life recap",
+    spark: "Gig shifts & mileage",
+    paystubs: "Paychecks & deductions",
+    tax_center: "Tax estimates & forms",
+    school: "Classes & GPA",
+    assignments: "Homework & deadlines",
+    vehicles: "Fuel, service & specs",
+    notes: "Docs & quick notes",
+    file_cabinet: "Encrypted file archive",
+    passwords: "Login vault",
+    disc_golf: "Bag, courses & rounds",
+    wellness: "Workouts & metrics",
+    medications: "Doses & schedule",
+    cycle_tracker: "Cycle logging",
+    diet_tracker: "Meals & macros",
+    running: "Runs, shoes & GPS",
+    household: "Shared members",
+    server_admin: "Sync server console",
+    my_data: "Backups & storage",
+    ai_assistant: "Local / API assistant",
+    dev_plans: "Feature roadmap",
+    everything: "All tables explorer",
+    help: "Guides & shortcuts",
+  };
+
   function renderSimpleLauncher(state, disabledSet) {
     const dis = disabledSet || new Set();
     const s = (state && state.meta && state.meta.settings) || {};
+    const mode = (state && state.mode) || "basic";
+    const layout = s.layout_mode || "simple";
     const isSrvStaff = Boolean(window.ServerAdminPanel && window.ServerAdminPanel.isStaff(state));
     const showWrapped = Boolean(window.LifeLedgerWrapped && typeof window.LifeLedgerWrapped.shouldShowTab === "function" && window.LifeLedgerWrapped.shouldShowTab(s));
     const isOptAllowed = (a) => {
@@ -14359,36 +14412,191 @@ window.PulseViews = (function () {
       return true;
     };
     const apps = SIMPLE_APPS.filter((a) => (!a.sec || !dis.has(a.sec)) && isOptAllowed(a));
+    if (s.dev_everything_tab_enabled === "true" && !dis.has("everything") && !apps.some((x) => x.view === "everything")) {
+      apps.push({ view: "everything", label: "Everything", icon: "∞", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)" });
+    }
     const h = new Date().getHours();
     const greet = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-    const renderTile = (a) => `
-      <button type="button" class="simple-app-tile" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""}>
-        <div class="simple-app-icon" style="background:${a.grad}">${a.icon}</div>
-        <div class="simple-app-label">${esc(a.label)}</div>
+
+    // Lightweight telemetry pulled from live client state
+    const accs = (state && Array.isArray(state.accounts)) ? state.accounts : [];
+    let netWorth = 0;
+    accs.forEach((ac) => {
+      const bal = Number(ac.balance || 0);
+      const isDebt = /credit|loan|mortgage|debt/i.test(String(ac.type || ""));
+      netWorth += isDebt ? -Math.abs(bal) : bal;
+    });
+    const catCount = (state && state.meta && Array.isArray(state.meta.categories)) ? state.meta.categories.length : 0;
+    const ciDone = Boolean(state && state.meta && state.meta.checkin_completed_today);
+    const mailAccs = Number((state && state.meta && state.meta.email_telemetry && state.meta.email_telemetry.account_count) || 0);
+    const mailRamMb = Number((state && state.meta && state.meta.email_telemetry && state.meta.email_telemetry.ram_mb) || 0);
+    const hhCount = (state && state.meta && Array.isArray(state.meta.joint_members)) ? state.meta.joint_members.length : 0;
+    const syncRev = state && state.sync && state.sync.lastRev ? `r${state.sync.lastRev}` : (state && state.sync && state.sync.connected ? "Connected" : "Local");
+    const appVer = (state && state.meta && state.meta.app_version) || "—";
+    const taxFlash = Boolean(state && state.meta && state.meta.tax_season_flash);
+
+    const divOf = (a) => {
+      if (a.view === "settings" && a.settingsTab === "themes") return "System, Data & Help";
+      const found = SIMPLE_DIVISIONS.find((d) => d.views.includes(a.view));
+      return found ? found.label : "Other";
+    };
+    const descOf = (a) => (a.settingsTab === "themes" ? "Colors, icons & layouts" : a.settingsTab === "general" ? "Preferences & modules" : (APP_SHORT_DESC[a.view] || "Open module"));
+
+    // --- 1. SIMPLE MODE: Calm iPhone-style core icons + collapsible More Apps ---
+    if (mode === "simple") {
+      const renderBigTile = (a) => `
+        <button type="button" class="simple-app-tile" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""}>
+          <div class="simple-app-icon" style="background:${a.grad}">${a.icon}</div>
+          <div class="simple-app-label">${esc(a.label)}</div>
+        </button>`;
+      const coreApps = apps.filter((a) => SIMPLE_CORE_VIEWS.has(a.view));
+      const moreApps = apps.filter((a) => !SIMPLE_CORE_VIEWS.has(a.view));
+      return `
+        <div class="home-mode-wrap home-mode-simple">
+          <div class="simple-hero">
+            <h2>${greet} 👋</h2>
+            <div class="muted home-hero-sub">Tap an app to open it</div>
+          </div>
+          <div class="simple-grid simple-grid-core">${coreApps.map(renderBigTile).join("")}</div>
+          ${moreApps.length ? `
+            <details class="home-more-details">
+              <summary class="home-more-summary"><span>More Apps</span><span class="home-more-count">${moreApps.length}</span></summary>
+              <div class="simple-grid home-more-grid">${moreApps.map(renderBigTile).join("")}</div>
+            </details>` : ""}
+        </div>`;
+    }
+
+    // --- 2. BASIC MODE: Organized 6-division icon grid + friendly status pills ---
+    if (mode === "basic") {
+      const renderTile = (a) => `
+        <button type="button" class="simple-app-tile" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""}>
+          <div class="simple-app-icon" style="background:${a.grad}">${a.icon}</div>
+          <div class="simple-app-label">${esc(a.label)}</div>
+        </button>`;
+      const groupedHtml = SIMPLE_DIVISIONS.map((div) => {
+        const items = div.views.map((vw) => apps.find((a) => a.view === vw && (!a.settingsTab || a.settingsTab === "general"))).filter(Boolean);
+        if (div.label === "System, Data & Help") {
+          const themesTile = apps.find((a) => a.view === "settings" && a.settingsTab === "themes");
+          if (themesTile) items.splice(1, 0, themesTile);
+        }
+        if (!items.length) return "";
+        return `
+          <div class="home-division-block">
+            <div class="home-division-label">${esc(div.label)} <span class="home-div-cnt">${items.length}</span></div>
+            <div class="simple-grid">${items.map(renderTile).join("")}</div>
+          </div>`;
+      }).join("");
+      return `
+        <div class="home-mode-wrap home-mode-basic">
+          <div class="simple-hero">
+            <h2>${greet} 👋</h2>
+            <div class="muted home-hero-sub">Organized launcher — pick a section or customize anytime</div>
+            <div class="home-status-pills">
+              <span class="home-status-pill ${ciDone ? "ok" : ""}">${ciDone ? "✓ Check-In Done" : "○ Check-In Pending"}</span>
+              <span class="home-status-pill">▤ ${accs.length} Account${accs.length === 1 ? "" : "s"}</span>
+              <span class="home-status-pill">✉ ${mailAccs} Mail</span>
+              ${taxFlash ? `<span class="home-status-pill warn">§ Tax Season Active</span>` : ""}
+            </div>
+          </div>
+          ${groupedHtml}
+        </div>`;
+    }
+
+    // --- 3. ADVANCED MODE: Power card grid with search, descriptions & summary strip ---
+    if (mode === "advanced") {
+      const renderAdvCard = (a) => `
+        <button type="button" class="home-adv-card" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""} data-home-search="${esc((a.label + " " + a.view + " " + divOf(a) + " " + descOf(a)).toLowerCase())}">
+          <div class="home-adv-ico" style="background:${a.grad}">${a.icon}</div>
+          <div class="home-adv-body">
+            <div class="home-adv-title">${esc(a.label)}</div>
+            <div class="home-adv-desc">${esc(descOf(a))}</div>
+          </div>
+          <span class="home-adv-tag">${esc(divOf(a).split(" ")[0])}</span>
+        </button>`;
+      const groupedHtml = SIMPLE_DIVISIONS.map((div) => {
+        const items = div.views.map((vw) => apps.find((a) => a.view === vw && (!a.settingsTab || a.settingsTab === "general"))).filter(Boolean);
+        if (div.label === "System, Data & Help") {
+          const themesTile = apps.find((a) => a.view === "settings" && a.settingsTab === "themes");
+          if (themesTile) items.splice(1, 0, themesTile);
+        }
+        if (!items.length) return "";
+        return `
+          <div class="home-division-block" data-home-div-block>
+            <div class="home-division-label">${esc(div.label)} <span class="home-div-cnt">${items.length}</span></div>
+            <div class="home-adv-grid">${items.map(renderAdvCard).join("")}</div>
+          </div>`;
+      }).join("");
+      return `
+        <div class="home-mode-wrap home-mode-advanced">
+          <div class="home-adv-top">
+            <div>
+              <h2>${greet} — Power Launcher</h2>
+              <div class="muted home-hero-sub">${apps.length} modules ready · filter by name, category, or function</div>
+            </div>
+            <div class="home-filter-wrap">
+              <input type="search" id="home-app-filter" placeholder="Filter apps & modules…" autocomplete="off" />
+            </div>
+          </div>
+          <div class="home-kpi-strip">
+            <div class="home-mini-kpi"><span>Net Worth</span><strong class="num">${money(netWorth)}</strong></div>
+            <div class="home-mini-kpi"><span>Accounts</span><strong class="num">${accs.length}</strong></div>
+            <div class="home-mini-kpi"><span>Categories</span><strong class="num">${catCount}</strong></div>
+            <div class="home-mini-kpi"><span>Check-In</span><strong>${ciDone ? "✓ Done" : "Pending"}</strong></div>
+            <div class="home-mini-kpi"><span>Sync</span><strong>${esc(syncRev)}</strong></div>
+          </div>
+          ${groupedHtml}
+        </div>`;
+    }
+
+    // --- 4. ANALYST MODE: High-density Command Console with live telemetry & route IDs ---
+    const renderAnalystRow = (a) => `
+      <button type="button" class="home-an-tile" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""} data-home-search="${esc((a.label + " " + a.view + " " + divOf(a) + " " + descOf(a)).toLowerCase())}">
+        <span class="home-an-ico" style="background:${a.grad}">${a.icon}</span>
+        <span class="home-an-main">
+          <span class="home-an-title">${esc(a.label)}</span>
+          <code class="home-an-route">#${esc(a.view)}${a.settingsTab ? `/${esc(a.settingsTab)}` : ""}</code>
+        </span>
+        <span class="home-an-div">${esc(divOf(a).split(" ")[0])}</span>
       </button>`;
     const groupedHtml = SIMPLE_DIVISIONS.map((div) => {
       const items = div.views.map((vw) => apps.find((a) => a.view === vw && (!a.settingsTab || a.settingsTab === "general"))).filter(Boolean);
       if (div.label === "System, Data & Help") {
         const themesTile = apps.find((a) => a.view === "settings" && a.settingsTab === "themes");
         if (themesTile) items.splice(1, 0, themesTile);
-        if (s.dev_everything_tab_enabled === "true" && !dis.has("everything") && !items.some((x) => x.view === "everything")) {
-          items.push({ view: "everything", label: "Everything", icon: "∞", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)" });
-        }
       }
       if (!items.length) return "";
       return `
-        <div style="margin-bottom:22px">
-          <div style="font-size:12px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-muted);margin:0 0 10px 4px">${esc(div.label)}</div>
-          <div class="simple-grid" style="margin-top:0">${items.map(renderTile).join("")}</div>
+        <div class="home-division-block" data-home-div-block>
+          <div class="home-an-div-hdr"><span>${esc(div.label)}</span><span>${items.length} ROUTES</span></div>
+          <div class="home-an-grid">${items.map(renderAnalystRow).join("")}</div>
         </div>`;
     }).join("");
     return `
-      <div class="simple-hero">
-        <h2>${greet} 👋</h2>
-        <div class="muted" style="font-size:14px">Tap an app icon to open it — customize anytime in <strong>Themes</strong> or <strong>Settings</strong></div>
-      </div>
-      ${groupedHtml}
-    `;
+      <div class="home-mode-wrap home-mode-analyst">
+        <div class="home-an-banner">
+          <div class="home-an-banner-top">
+            <div>
+              <div class="home-an-eyebrow">ANALYST COMMAND CONSOLE · v${esc(appVer)}</div>
+              <h2>Module &amp; Route Index</h2>
+            </div>
+            <div class="home-filter-wrap">
+              <input type="search" id="home-app-filter" placeholder="Filter by label or #route…" autocomplete="off" />
+            </div>
+          </div>
+          <div class="home-an-stats">
+            <div class="home-an-stat"><span>NET WORTH</span><strong class="num">${money(netWorth)}</strong></div>
+            <div class="home-an-stat"><span>ACCOUNTS</span><strong class="num">${accs.length}</strong></div>
+            <div class="home-an-stat"><span>CATEGORIES</span><strong class="num">${catCount}</strong></div>
+            <div class="home-an-stat"><span>MODULES</span><strong class="num">${apps.length}</strong></div>
+            <div class="home-an-stat"><span>LAYOUT</span><strong>${esc(layout)}</strong></div>
+            <div class="home-an-stat"><span>SYNC</span><strong>${esc(syncRev)}</strong></div>
+            <div class="home-an-stat"><span>MAIL RAM</span><strong class="num">${mailAccs ? `${mailRamMb.toFixed(1)} MB` : "Idle"}</strong></div>
+            <div class="home-an-stat"><span>HOUSEHOLD</span><strong class="num">${hhCount}</strong></div>
+          </div>
+        </div>
+        ${groupedHtml}
+        <div class="home-an-foot">Shortcuts: <code>Ctrl+K</code> Global Search · <code>Ctrl+B</code> Toggle Sidebar · Mode: <code>data-mode="analyst"</code> · Layout: <code>data-layout="${esc(layout)}"</code></div>
+      </div>`;
   }
 
   /* =====================================================

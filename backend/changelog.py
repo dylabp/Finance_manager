@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.49",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.49 — Universal 4-Mode System (Simple / Basic / Advanced / Analyst) Across Home, All 32 Layouts & Every Page",
+        "highlights": [
+            "**4 Distinct Home Apps Launchers (`static/views.js`, `static/styles.css`, `static/app.js`):** **Simple** shows calm oversized `76px` core squircle icons with a collapsible **More Apps** drawer; **Basic** shows the 6-division icon grid with quick status pills (Check-In, Accounts, Mail, Tax Season); **Advanced** switches to a filterable power card grid (`#home-app-filter`) with descriptions, category tags & KPI strip; **Analyst** switches to a high-density Command Console with live system telemetry (`Net Worth`, `Accounts`, `Categories`, `Sync`, `Mail RAM`, `Household`, `Layout`) and `#route` IDs.",
+            "**All 32 Desktop Layouts Differentiate All 4 Modes (`static/styles.css`):** Added cohesive `html[data-mode=\"simple\"|\"basic\"|\"advanced\"|\"analyst\"]` rules covering typography, padding, card density, tables, KPI accents, topbar border signifiers, mode-button accents, sidebar/rail/dock/topbar chrome scaling, and container widths across every desktop layout (including `simple`, `simple_sidebar`, `focus`, `zen_narrow`, `bento_grid`, `command_center`, `magazine`, `newspaper`, `split_wide`, `theater`, `kiosk_cards`, `paper_ledger`, `glass_shell`, `sharp_brutalist`, `pill_soft`, and `terminal_desk`).",
+            "**Every Desktop Page Enhanced (`injectModeContextBar`):** Automatically attaches a compact **⚡ Advanced** summary/actions bar or **🔬 Analyst** telemetry ribbon (`#view`, `layout`, card/KPI/chart/table/row counts, **`⊞ Expand/Collapse All`**, **`↓ Export CSV`**, **`↻ Refresh`**) on every page in `advanced`/`analyst` while keeping `simple` and `basic` calm and uncluttered.",
+        ],
+    },
+    {
         "version": "7.10.48",
         "date": "2026-12-25",
         "channel": "release",
