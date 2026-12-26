@@ -5509,7 +5509,21 @@
               const discRows = (sa && sa.by_disc) || [];
               const lieRows = (sa && sa.by_lie) || [];
               return `<div class="telemetry-panel" style="margin-top:12px">
-                <div class="telemetry-title" style="margin-bottom:8px">🎯 Shot-by-Shot &amp; Distance Analytics (${rawShots.length} shots)</div>
+                <div class="telemetry-title" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                  <span>🎯 Shot-by-Shot &amp; Distance Analytics (${rawShots.length} shots)</span>
+                  ${(() => {
+                    const seenH = new Set();
+                    let miss = 0;
+                    rawShots.forEach((s) => {
+                      if (!s || s.is_mulligan || s.ignore_missing) return;
+                      const h = Number(s.hole || 0);
+                      if (!h || seenH.has(h)) return;
+                      seenH.add(h);
+                      if (s.lat != null && s.lng != null && !(Number(s.dist_ft) > 0)) miss++;
+                    });
+                    return miss ? `<span style="display:flex;gap:6px;align-items:center"><span class="badge badge-amber" style="font-size:10px">⚠ ${miss} tee shot(s) missing Tee GPS</span><button type="button" class="btn btn-ghost btn-sm" id="dg-det-ign-miss" style="font-size:11px;padding:2px 8px">Ignore</button></span>` : "";
+                  })()}
+                </div>
                 <div class="analyst-stat-grid mb-12">
                   <div class="analyst-stat"><div class="k">Total Distance</div><div class="v">${totFt ? `${totFt.toLocaleString()} ft` : "—"}</div></div>
                   <div class="analyst-stat"><div class="k">Avg Throw</div><div class="v">${avgFt ? `${avgFt} ft` : "—"}</div></div>
@@ -5523,7 +5537,10 @@
                 ${lieRows.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">${lieRows.map((lr) => `<span class="badge badge-neutral">${V.esc(lr.lie)}: ${lr.count}</span>`).join("")}</div>` : ""}
                 <details><summary class="link-btn" style="cursor:pointer">View Shot-by-Shot Timeline (${rawShots.length})</summary>
                   <div style="display:flex;flex-direction:column;gap:4px;margin-top:8px;max-height:220px;overflow-y:auto">
-                    ${rawShots.map((sh) => `<div style="font-size:12px;padding:4px 8px;background:var(--surface-2);border-radius:7px"><strong>H${sh.hole}${actPins[String(sh.hole)] ? ` (Pin ${V.esc(actPins[String(sh.hole)])})` : ""} • #${sh.stroke || 1}</strong> ${V.esc(sh.lie || "Throw")}${sh.disc_name ? ` • 🥏 ${V.esc(sh.disc_name)}` : ""}${sh.dist_ft ? ` • <strong>${sh.dist_ft} ft</strong>` : ""}${sh.tag ? ` <span class="badge badge-amber" style="font-size:9px">${V.esc(sh.tag)}</span>` : ""}</div>`).join("")}
+                    ${rawShots.map((sh) => {
+                      const isMiss = !sh.is_mulligan && !sh.ignore_missing && Number(sh.stroke || 1) === 1 && sh.lat != null && !(Number(sh.dist_ft) > 0);
+                      return `<div style="font-size:12px;padding:4px 8px;background:var(--surface-2);border-radius:7px"><strong>H${sh.hole}${actPins[String(sh.hole)] ? ` (Pin ${V.esc(actPins[String(sh.hole)])})` : ""} • #${sh.stroke || 1}</strong> ${V.esc(sh.lie || "Throw")}${sh.disc_name ? ` • 🥏 ${V.esc(sh.disc_name)}` : ""}${sh.dist_ft ? ` • <strong>${sh.dist_ft} ft</strong>${sh.backfilled_from_tee ? ` <span class="badge badge-green" style="font-size:9px">Backfilled</span>` : ""}` : ""}${isMiss ? ` <span class="badge badge-amber" style="font-size:9px">No tee dist</span>` : ""}${sh.tag ? ` <span class="badge badge-amber" style="font-size:9px">${V.esc(sh.tag)}</span>` : ""}</div>`;
+                    }).join("")}
                   </div>
                 </details>
               </div>`;
@@ -5556,6 +5573,16 @@
       document.getElementById("dg-det-edit").onclick = () => openDiscRoundModal(rd);
       const detOpenComm = document.getElementById("dg-det-open-comm");
       if (detOpenComm) detOpenComm.onclick = () => openCommunityModal();
+      const detIgnMiss = document.getElementById("dg-det-ign-miss");
+      if (detIgnMiss) detIgnMiss.onclick = async () => {
+        try {
+          const res = await api(`/api/disc-golf/rounds/${rd.id}/shots/ignore-missing`, { method: "POST", body: "{}" });
+          rd.shot_log_json = (res && res.shot_log_json) || rd.shot_log_json;
+          toast("Ignored missing Tee GPS warning for this round.");
+          renderView();
+          renderCurrentView();
+        } catch (err) { toast(err.message, true); }
+      };
       document.querySelectorAll("[data-dg-tag-uid]").forEach((btn) => {
         btn.onclick = async () => {
           const toUid = Number(btn.dataset.dgTagUid);
@@ -19219,7 +19246,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.27";
+      s.src = "/ai_assistant.js?v=7.10.28";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -23017,8 +23044,9 @@
           notes: (init.notes || "").trim(),
         };
         if (editingCourse && editingCourse.id) {
-          await api(`/api/disc-golf/courses/${editingCourse.id}`, { method: "PUT", body: JSON.stringify(body) });
-          toast(`Updated "${body.name}" (${body.layout})!`);
+          const upd = await api(`/api/disc-golf/courses/${editingCourse.id}`, { method: "PUT", body: JSON.stringify(body) });
+          const bf = (upd && Number(upd.backfilled_shots || 0)) || 0;
+          toast(`Updated "${body.name}" (${body.layout})!${bf ? ` ✨ Backfilled ${bf} tee shot distance(s).` : ""}`);
         } else {
           await api("/api/disc-golf/courses", { method: "POST", body: JSON.stringify(body) });
           toast(`Saved "${body.name}" (${body.holes_count} holes • Par ${body.course_par})!`);

@@ -72,6 +72,70 @@ from .joint import (
     set_scope as joint_set_scope,
     update_member as joint_update_member,
 )
+def _backfill_rounds_tee_distances(conn, course_name: str, hole_pins_raw: str | dict) -> int:
+    """Retroactively fill missing shot #1 distances when a course hole gains tee_lat/tee_lng."""
+    import math
+    cname = str(course_name or "").strip().lower()
+    if not cname:
+        return 0
+    try:
+        hpins = json.loads(hole_pins_raw or "{}") if isinstance(hole_pins_raw, str) else (hole_pins_raw or {})
+    except Exception:
+        return 0
+    if not isinstance(hpins, dict) or not hpins:
+        return 0
+
+    def _hv_ft(lat1: float, lon1: float, lat2: float, lon2: float) -> int:
+        r_m = 6371000.0
+        p1, p2 = math.radians(lat1), math.radians(lat2)
+        dp = math.radians(lat2 - lat1)
+        dl = math.radians(lon2 - lon1)
+        a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        meters = r_m * 2 * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
+        return int(round(meters * 3.28084))
+
+    rows = conn.execute(
+        "SELECT id, shot_log_json FROM disc_golf_rounds WHERE lower(trim(course_name)) = ?",
+        (cname,),
+    ).fetchall()
+    fixed = 0
+    for r in rows:
+        try:
+            shots = json.loads(r["shot_log_json"] or "[]")
+        except Exception:
+            continue
+        if not isinstance(shots, list) or not shots:
+            continue
+        changed = False
+        seen_holes: set[int] = set()
+        for s in shots:
+            if not isinstance(s, dict) or s.get("is_mulligan") or s.get("ignore_missing"):
+                continue
+            h = int(s.get("hole") or 0)
+            if not h or h in seen_holes:
+                continue
+            seen_holes.add(h)
+            if s.get("lat") is None or s.get("lng") is None or float(s.get("dist_ft") or 0) > 0:
+                continue
+            hp = hpins.get(str(h))
+            if isinstance(hp, dict) and hp.get("tee_lat") is not None and hp.get("tee_lng") is not None:
+                try:
+                    ft = _hv_ft(float(hp["tee_lat"]), float(hp["tee_lng"]), float(s["lat"]), float(s["lng"]))
+                except (ValueError, TypeError):
+                    continue
+                if ft > 0:
+                    s["dist_ft"] = ft
+                    s["tee_lat"] = hp["tee_lat"]
+                    s["tee_lng"] = hp["tee_lng"]
+                    s["backfilled_from_tee"] = True
+                    s.pop("missing_tee_gps", None)
+                    changed = True
+                    fixed += 1
+        if changed:
+            conn.execute("UPDATE disc_golf_rounds SET shot_log_json=? WHERE id=?", (json.dumps(shots), r["id"]))
+    return fixed
+
+
 from .k401_import import parse_401k_import
 from .changelog import CHANGELOG
 from .ical import fetch_ics_url, normalize_feed_url, parse_ics_events
@@ -5235,6 +5299,27 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True, "id": row["id"] if row else None})
                     return
 
+                m_ig = re.fullmatch(r"/api/disc-golf/rounds/(\d+)/shots/ignore-missing", path)
+                if m_ig:
+                    rid = int(m_ig.group(1))
+                    row = conn.execute("SELECT shot_log_json FROM disc_golf_rounds WHERE id=?", (rid,)).fetchone()
+                    if not row:
+                        self._send_error("Round not found", 404)
+                        return
+                    try:
+                        shots = json.loads(row["shot_log_json"] or "[]")
+                    except Exception:
+                        shots = []
+                    if isinstance(shots, list):
+                        for s in shots:
+                            if isinstance(s, dict) and not s.get("is_mulligan"):
+                                if s.get("lat") is not None and s.get("lng") is not None and not (float(s.get("dist_ft") or 0) > 0):
+                                    s["ignore_missing"] = True
+                        conn.execute("UPDATE disc_golf_rounds SET shot_log_json=? WHERE id=?", (json.dumps(shots), rid))
+                        conn.commit()
+                    self._send_json({"ok": True, "shot_log_json": json.dumps(shots)})
+                    return
+
                 if path == "/api/disc-golf/rounds":
                     course = (body.get("course_name") or "").strip()
                     if not course:
@@ -7793,8 +7878,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                             cid,
                         ),
                     )
+                    backfilled_shots = _backfill_rounds_tee_distances(conn, name, hpins_str)
                     conn.commit()
-                    self._send_json({"ok": True})
+                    self._send_json({"ok": True, "backfilled_shots": backfilled_shots})
                     return
 
                 m = re.fullmatch(r"/api/categories/(\d+)", path)

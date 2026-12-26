@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.28",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.28 — Pre-Round Disc Picker, Dedicated Shots Tab & Retroactive Tee Backfill",
+        "highlights": [
+            "**Pre-Round Disc Picker (`Whole Bag` | `Pick Discs`):** Choose the exact discs you're bringing when starting a live Mobile round (default: whole bag). Unselected discs stay available anytime under **`+ More Discs`** so you're never locked out mid-round.",
+            "**Dedicated `🎯 Shots` Tab Inside Mobile Live Round:** Live rounds now feature a clean 3-tab bar (**`Score` | `🎯 Shots` | `Card`**). The `Shots` tab gives you a spacious quick-pick disc grid, lie pills (`Tee Shot`, `Fairway`, `Approach`, `Circle 1`, `Circle 2`, `Putt`), Tee/Pin GPS buttons, optional rule buttons, and a live Hole Shot Timeline.",
+            "**Recent Discs First (Opt-In Toggle):** Ask/toggle **`🕒 Recent discs first`** when starting a round or right inside the `Shots` tab — discs you throw bubble straight to the top across holes and rounds.",
+            "**Retroactive Tee Shot Backfill & Ignorable Missing-Data Flags (Desktop & Mobile):** Shot #1 entries with landing GPS but no Tee GPS are flagged **`⚠ No tee dist` / `Missing Tee GPS`** with 1-tap **`Ignore`**. Adding Tee GPS later (in Live Round, Manual GPS, Course Editor, or pulling a shared course) automatically **backfills past tee shot distances** via Haversine calculation and clears the warning.",
+        ],
+    },
+    {
         "version": "7.10.27",
         "date": "2026-12-25",
         "channel": "release",
