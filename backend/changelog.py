@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.40",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.40 — Minimal-First Defaults & Smart Unused-Module Auto-Disable",
+        "highlights": [
+            "**Minimal-First Defaults (`backend/db.py`, `mobile/app.js`):** New accounts (and future new optional features) now start with **only extremely basic core features** enabled (Desktop: Accounts, Transactions, Debts, My Day, Calendar, Reminders, Notes, Sync, Notifications; Mobile: Today, Home, Money, Tasks, More). Every other module & optional platform feature starts disabled until turned on via **Setup Presets** or **Master Control Center / Show-Hide Tabs**.",
+            "**Smart Existing-User Migration (`minimal_defaults_v1_done`, ZERO Data Deleted):** Automatically runs once on existing Desktop SQLite DBs & Mobile snapshots. Any non-essential module with **no real non-demo data AND no recorded interaction** is cleanly disabled (hidden), while every module you already have data in or interacted with stays enabled (and already-disabled choices are respected). Also skips auto-seeded `disc_golf_courses` so Disc Golf stays hidden unless you have rounds/discs.",
+            "**Lightweight Interaction Tracking & `🌱 Minimal` Preset:** Tracks visited modules (`interacted_modules` / `interacted_tabs`) so future migrations know what you use. Added a **`🌱 Minimal (Basics Only)`** preset button to both **Desktop Master Control Center** and **Mobile Show/Hide Tabs**.",
+        ],
+    },
+    {
         "version": "8.2.39",
         "date": "2026-12-25",
         "channel": "release",

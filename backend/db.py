@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.2.39"
+APP_VERSION = "8.2.40"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -353,12 +353,13 @@ DEFAULT_SETTINGS = {
     "cabinet_depth": "basic",
     "cabinet_wizard_done": "false",
     "cabinet_double_enc_enabled": "false",
-    "feature_joint_enabled": "true",
+    "feature_joint_enabled": "false",
     "household_mode": "local",
-    "feature_mail_enabled": "true",
-    "feature_hub_viewer_enabled": "true",
+    "feature_mail_enabled": "false",
+    "feature_hub_viewer_enabled": "false",
+    "feature_lockdown_enabled": "false",
     "feature_notifications_enabled": "true",
-    "feature_dev_mode_enabled": "true",
+    "feature_dev_mode_enabled": "false",
     "dev_show_all_form_fields": "false",
     "dev_sync_allow_overwrite_manual": "false",
     "dev_mobile_mail_enabled": "false",
@@ -393,7 +394,9 @@ DEFAULT_SETTINGS = {
     "hunter_custom_note": "Last seen heading toward Taco Bell (allegedly)",
     "gulp_easter_egg_enabled": "false",
     "dih_sucked_count": "0",
-    "disabled_sections": "",
+    "disabled_sections": "daily_checkin,planner,routines,shopping,metrics,subscriptions,credit,investments,k401,goals,spark,paystubs,work_schedule,taxes,school,assignments,vehicles,schedule,passwords,medications,wellness,running,disc_golf,everything",
+    "interacted_modules": "",
+    "minimal_defaults_v1_done": "false",
     "is_demo_active": "false",
     "has_started_fresh": "false",
     "currency": "USD",
@@ -2525,10 +2528,126 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         if not already_cleared:
             seed_demo_data()
     with get_conn() as conn:
+        apply_minimal_defaults_migration(conn, is_new=is_new)
+    with get_conn() as conn:
         _dg_ai_row = conn.execute("SELECT value FROM settings WHERE key = 'dg_auto_import_courses'").fetchone()
         if _dg_ai_row is None or str(_dg_ai_row["value"]).strip().lower() not in ("0", "false", "no", "off"):
             from .starter_courses import seed_starter_disc_golf_courses
             seed_starter_disc_golf_courses(conn)
+
+
+# Ultra-minimal core modules always ON by default for brand-new users.
+# Everything else starts disabled until enabled via Setup Presets, Master Control Center, or existing data/interactions.
+CORE_ESSENTIAL_SECTIONS = frozenset({"my_day", "calendar", "reminders", "notes"})
+NON_ESSENTIAL_SECTION_TABLES: dict[str, tuple[str, ...]] = {
+    "daily_checkin": ("daily_checkins",),
+    "planner": ("planner_blocks", "planner_daily"),
+    "routines": ("routines", "routine_logs"),
+    "shopping": ("shopping_items",),
+    "metrics": (),  # Analytics overlay; only auto-kept if explicitly interacted with
+    "subscriptions": ("subscriptions", "subscription_charges"),
+    "credit": ("credit_scores",),
+    "investments": ("holdings", "ira_contributions"),
+    "k401": ("four01k_contributions", "four01k_holdings"),
+    "goals": ("goals",),
+    "spark": ("spark_entries",),
+    "paystubs": ("paystubs", "jobs"),
+    "work_schedule": ("work_shifts", "work_time_off"),
+    "taxes": (),
+    "school": ("school_semesters", "school_courses", "school_items", "school_aid"),
+    "assignments": ("assignments",),
+    "vehicles": ("vehicles", "vehicle_maintenance", "vehicle_odometer_logs", "vehicle_records"),
+    "schedule": ("upkeep_items", "appointments"),
+    "passwords": ("vault_items",),
+    "medications": ("medications", "medication_logs", "supplements", "supplement_logs"),
+    "wellness": ("wellness_daily", "wellness_workouts", "workout_plans"),
+    "running": ("runs", "running_shoes"),
+    "disc_golf": ("disc_golf_rounds", "disc_golf_discs"),  # Excludes auto-seeded disc_golf_courses
+    "everything": (),
+}
+DEFAULT_NEW_USER_DISABLED_SECTIONS = tuple(NON_ESSENTIAL_SECTION_TABLES.keys())
+
+
+def _table_has_real_rows(conn: sqlite3.Connection, table_name: str) -> bool:
+    try:
+        cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table_name})").fetchall()}
+        if not cols:
+            return False
+        if "is_demo" in cols:
+            cnt = conn.execute(f"SELECT COUNT(*) FROM {table_name} WHERE COALESCE(is_demo, 0) = 0").fetchone()[0]
+        else:
+            cnt = conn.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()[0]
+        return int(cnt or 0) > 0
+    except Exception:
+        return False
+
+
+def apply_minimal_defaults_migration(conn: sqlite3.Connection, is_new: bool = False) -> dict[str, Any]:
+    """One-time minimal-first defaults migration (never deletes any data).
+
+    - Brand-new DBs start with only core essentials (Accounts, Transactions, Debts, My Day, Calendar, Reminders, Notes) enabled.
+    - Existing DBs keep any module that already has real non-demo data OR recorded interaction; all unused non-essential
+      modules are disabled (hidden) so the layout stays clean until turned back on in Master Control Center.
+    """
+    done_row = conn.execute("SELECT value FROM settings WHERE key = 'minimal_defaults_v1_done'").fetchone()
+    if done_row and str(done_row["value"]).strip().lower() == "true":
+        return {"applied": False, "reason": "already_done"}
+
+    def _get_s(k: str, dflt: str = "") -> str:
+        r = conn.execute("SELECT value FROM settings WHERE key = ?", (k,)).fetchone()
+        return str(r["value"]) if r and r["value"] is not None else dflt
+
+    def _set_s(k: str, v: str) -> None:
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (k, v),
+        )
+
+    if is_new:
+        _set_s("disabled_sections", ",".join(DEFAULT_NEW_USER_DISABLED_SECTIONS))
+        for fk in ("feature_joint_enabled", "feature_mail_enabled", "feature_hub_viewer_enabled", "feature_lockdown_enabled", "feature_dev_mode_enabled"):
+            _set_s(fk, "false")
+        _set_s("minimal_defaults_v1_done", "true")
+        conn.commit()
+        return {"applied": True, "mode": "new", "disabled_count": len(DEFAULT_NEW_USER_DISABLED_SECTIONS)}
+
+    cur_dis = {x.strip() for x in _get_s("disabled_sections", "").split(",") if x.strip()}
+    interacted = {x.strip() for x in _get_s("interacted_modules", "").split(",") if x.strip()}
+    newly_disabled: list[str] = []
+    kept_active: list[str] = []
+
+    for sec, tables in NON_ESSENTIAL_SECTION_TABLES.items():
+        if sec in cur_dis:
+            continue  # Honor already-disabled modules even if they have data
+        has_data = any(_table_has_real_rows(conn, t) for t in tables)
+        if has_data or sec in interacted:
+            kept_active.append(sec)
+        else:
+            cur_dis.add(sec)
+            newly_disabled.append(sec)
+
+    _set_s("disabled_sections", ",".join(sorted(cur_dis)))
+
+    # Optional platform features: disable if zero real usage (never delete data)
+    if not _table_has_real_rows(conn, "household_members") and _get_s("household_mode", "local") in ("", "local", "off"):
+        _set_s("feature_joint_enabled", "false")
+    if not _table_has_real_rows(conn, "email_accounts"):
+        _set_s("feature_mail_enabled", "false")
+    if not _table_has_real_rows(conn, "vault_config"):
+        _set_s("feature_lockdown_enabled", "false")
+    if "hub_viewer" not in interacted:
+        _set_s("feature_hub_viewer_enabled", "false")
+    if "dev_mode" not in interacted:
+        _set_s("feature_dev_mode_enabled", "false")
+
+    _set_s("minimal_defaults_v1_done", "true")
+    conn.commit()
+    return {
+        "applied": True,
+        "mode": "existing",
+        "newly_disabled": newly_disabled,
+        "kept_active": kept_active,
+    }
 
 
 def get_settings(conn: sqlite3.Connection | None = None) -> dict[str, str]:

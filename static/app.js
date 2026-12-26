@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.39"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.40"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2021,8 +2021,26 @@
     const c = document.getElementById("content");
     if (c && ev.target && c.contains(ev.target) && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) _contentInteractSeq++;
   }, true);
+  const _trackedInteractSet = new Set();
+  let _interactSaveTimer = null;
+  function _recordDesktopModuleInteraction(viewKey) {
+    if (!viewKey || !state.meta || !state.meta.settings) return;
+    if (!_trackedInteractSet.size && state.meta.settings.interacted_modules) {
+      String(state.meta.settings.interacted_modules).split(",").map((x) => x.trim()).filter(Boolean).forEach((x) => _trackedInteractSet.add(x));
+    }
+    if (_trackedInteractSet.has(viewKey)) return;
+    if (["complete_overview", "overview", "accounts", "transactions", "debts", "settings"].includes(viewKey)) return;
+    _trackedInteractSet.add(viewKey);
+    const val = Array.from(_trackedInteractSet).join(",");
+    state.meta.settings.interacted_modules = val;
+    if (_interactSaveTimer) clearTimeout(_interactSaveTimer);
+    _interactSaveTimer = setTimeout(() => {
+      api("/api/settings", { method: "PUT", body: JSON.stringify({ interacted_modules: val }) }).catch(() => {});
+    }, 1500);
+  }
   async function renderCurrentView() {
     window.__llCurrentView = state.view;
+    _recordDesktopModuleInteraction(state.view);
     const _mySeq = ++_renderSeq;
     const _myInteract = _contentInteractSeq;
     updateChrome();
@@ -9854,7 +9872,16 @@
         let keep = new Set(ALL_MASTER_SEC_KEYS);
         let feat = { ...allFeatOn };
         let label = "All features enabled ✓";
-        if (p === "finance") {
+        if (p === "minimal") {
+          keep = new Set(["my_day","calendar","reminders","notes"]);
+          feat = {
+            feature_sync_enabled: "true", feature_notifications_enabled: "true",
+            feature_lockdown_enabled: "false", feature_vault_enabled: "false",
+            feature_joint_enabled: "false", feature_mail_enabled: "false",
+            feature_hub_viewer_enabled: "false", feature_dev_mode_enabled: "false",
+          };
+          label = "Minimal preset applied — only core basics shown 🌱";
+        } else if (p === "finance") {
           keep = new Set(["my_day","metrics","subscriptions","credit","investments","k401","goals","paystubs","taxes"]);
           feat = { ...allFeatOn, feature_mail_enabled: "false", feature_hub_viewer_enabled: "false", feature_dev_mode_enabled: "false" };
           label = "Finance Only preset applied 💰";
@@ -21218,7 +21245,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.39";
+      s.src = "/ai_assistant.js?v=8.2.40";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

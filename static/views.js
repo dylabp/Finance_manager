@@ -2313,7 +2313,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.39")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.40")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -5690,19 +5690,24 @@ window.PulseViews = (function () {
             <button type="button" class="btn btn-primary btn-sm" id="btn-desktop-redo-setup">🧭 Redo Interface Setup</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
-            <button type="button" class="btn btn-primary btn-sm" data-master-preset="all">✦ Everything On</button>
+            <button type="button" class="btn btn-primary btn-sm" data-master-preset="minimal">🌱 Minimal (Basics Only)</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-master-preset="all">✦ Everything On</button>
             <button type="button" class="btn btn-ghost btn-sm" data-master-preset="finance">💰 Finance Only</button>
             <button type="button" class="btn btn-ghost btn-sm" data-master-preset="everyday">☀ Everyday Life</button>
             <button type="button" class="btn btn-ghost btn-sm" data-master-preset="student">🎓 Student + Finance</button>
             <button type="button" class="btn btn-ghost btn-sm" data-master-preset="private_local">🛡 Private Local Only</button>
           </div>
+          <div class="muted" style="font-size:11.5px;margin-bottom:10px">New users (and unused modules on existing accounts) start minimal with only core basics enabled. Turn on anything below anytime — <strong>zero data is ever deleted</strong>.</div>
           <form id="master-features-form" style="display:flex;flex-direction:column;gap:16px">
             ${masterGroups.map((grp) => `
               <div>
                 <div style="font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;opacity:0.78;margin-bottom:8px">${esc(grp.title)}</div>
                 <div class="grid g-2">
                   ${grp.items.map(([k, title, desc]) => {
-                    const enabled = grp.kind === "feature" ? settings[k] !== "false" : !disabledSet.has(k);
+                    const defaultOnFeat = new Set(["feature_sync_enabled", "feature_notifications_enabled"]);
+                    const enabled = grp.kind === "feature"
+                      ? (defaultOnFeat.has(k) ? settings[k] !== "false" : settings[k] === "true")
+                      : !disabledSet.has(k);
                     const cls = grp.kind === "feature" ? "master-feature-cb" : "master-sec-cb";
                     const attr = grp.kind === "feature" ? `data-master-key="${k}"` : `data-master-sec="${k}"`;
                     return `<label class="section-card-row ${enabled ? "" : "is-disabled"}" style="cursor:pointer;display:flex;gap:10px;align-items:flex-start">
