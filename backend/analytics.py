@@ -188,78 +188,181 @@ def fetch_accounts_summary(conn: sqlite3.Connection) -> dict[str, Any]:
 
 
 def build_net_worth_series(conn: sqlite3.Connection, range_key: str = "3M") -> list[dict[str, Any]]:
+    """Build rich, timeframe-responsive financial time series from snapshots + transaction history backfill."""
+    rk = (range_key or "3M").upper()
     today = dt.date.today()
-    start = _range_start_date(range_key, today)
-    acc_rows = {r["id"]: dict(r) for r in conn.execute("SELECT id, type, balance FROM accounts WHERE is_active = 1").fetchall()}
+    acc_rows = {
+        int(r["id"]): dict(r)
+        for r in conn.execute("SELECT id, type, balance FROM accounts WHERE is_active = 1").fetchall()
+    }
     if not acc_rows:
         return []
 
+    def _is_inv_type(t: str) -> bool:
+        return str(t or "").lower() in ("brokerage", "roth_ira", "traditional_ira", "401k", "investment", "ira", "crypto", "retirement", "hsa")
+
+    def _is_cash_type(t: str) -> bool:
+        return not is_liability_type(t) and not _is_inv_type(t)
+
+    # Determine start date (for ALL, inspect earliest transaction or snapshot)
+    start = _range_start_date(rk, today)
+    if rk == "ALL":
+        e_tx = conn.execute("SELECT MIN(date) FROM transactions WHERE date IS NOT NULL AND date != ''").fetchone()[0]
+        e_sn = conn.execute("SELECT MIN(date) FROM balance_snapshots WHERE date IS NOT NULL AND date != ''").fetchone()[0]
+        cands = [_parse_date(x) for x in (e_tx, e_sn) if x]
+        start = min(cands) if cands else (today - dt.timedelta(days=90))
+        if (today - start).days < 7:
+            start = today - dt.timedelta(days=7)
+
+    total_days = max(1, (today - start).days)
+    # Choose bucket step so charts stay crisp and responsive across every timeframe
+    if total_days <= 45:
+        step = 1
+    elif total_days <= 120:
+        step = 2
+    elif total_days <= 240:
+        step = 4
+    elif total_days <= 420:
+        step = 7
+    else:
+        step = max(7, total_days // 65)
+
+    # Load all snapshots (for dates with real snapshots)
     snap_rows = conn.execute(
-        "SELECT date, account_id, balance FROM balance_snapshots WHERE date >= ? ORDER BY date ASC",
-        ((start - dt.timedelta(days=30)).isoformat(),),
+        "SELECT date, account_id, balance FROM balance_snapshots ORDER BY date ASC"
     ).fetchall()
-
-    by_date: dict[str, dict[int, float]] = defaultdict(dict)
+    snaps_by_date: dict[str, dict[int, float]] = defaultdict(dict)
     for r in snap_rows:
-        if r["account_id"] in acc_rows:
-            by_date[r["date"]][r["account_id"]] = _safe_float(r["balance"])
+        aid = int(r["account_id"])
+        if aid in acc_rows and r["date"]:
+            snaps_by_date[str(r["date"])[:10]][aid] = _safe_float(r["balance"])
 
-    if not by_date:
-        # Fallback: single point with current net worth
-        nw = sum(
-            (-_safe_float(a["balance"]) if is_liability_type(a["type"]) else _safe_float(a["balance"]))
-            for a in acc_rows.values()
-        )
-        return [{"date": today.isoformat(), "label": today.strftime("%b %d"), "value": round(nw, 2), "assets": 0, "debt": 0}]
-
-    sorted_dates = sorted(by_date.keys())
-    latest_known: dict[int, float] = {}
-    series: list[dict[str, Any]] = []
-
-    for d_str in sorted_dates:
-        for aid, bal in by_date[d_str].items():
-            latest_known[aid] = bal
-        if d_str < start.isoformat():
+    # Load transactions to reconstruct historical balances when snapshots are sparse & populate income/spending
+    tx_rows = conn.execute(
+        "SELECT date, account_id, type, amount, COALESCE(is_transfer, 0) AS is_transfer "
+        "FROM transactions WHERE date >= ? AND date <= ? ORDER BY date DESC, id DESC",
+        (start.isoformat(), today.isoformat()),
+    ).fetchall()
+    inc_by_date: dict[str, float] = defaultdict(float)
+    spd_by_date: dict[str, float] = defaultdict(float)
+    delta_by_date_acc: dict[str, dict[int, float]] = defaultdict(lambda: defaultdict(float))
+    for r in tx_rows:
+        ds = str(r["date"] or "")[:10]
+        if not ds:
             continue
-        assets = 0.0
-        debt = 0.0
+        amt = abs(_safe_float(r["amount"]))
+        typ = str(r["type"] or "").lower()
+        is_tr = int(r["is_transfer"] or 0) == 1
+        if not is_tr:
+            if typ in INCOME_TYPES:
+                inc_by_date[ds] += amt
+            elif typ in SPENDING_TYPES:
+                spd_by_date[ds] += amt
+        aid = int(r["account_id"]) if r["account_id"] is not None else -1
+        if aid in acc_rows:
+            is_liab = is_liability_type(acc_rows[aid]["type"])
+            if is_liab:
+                # Charges increase debt; payments/refunds decrease debt
+                chg = amt if typ in ("expense", "charge", "fee", "interest") else (-amt if typ in ("payment", "refund", "income", "deposit") else 0.0)
+            else:
+                # Income/deposits increase asset; expenses/payments decrease asset
+                chg = amt if typ in ("income", "deposit", "refund", "interest", "dividend") else (-amt if typ in ("expense", "payment", "withdrawal", "fee") else 0.0)
+            delta_by_date_acc[ds][aid] += chg
+
+    # Walk BACKWARD from today's live balances day-by-day using transactions, snapping to real balance_snapshots whenever present
+    running_bal: dict[int, float] = {aid: _safe_float(a["balance"]) for aid, a in acc_rows.items()}
+    daily_state: dict[str, dict[str, float]] = {}
+    d_cur = today
+    used_snap = False
+    used_tx = bool(tx_rows)
+    while d_cur >= start:
+        ds = d_cur.isoformat()
+        if ds in snaps_by_date:
+            used_snap = True
+            for aid, sbal in snaps_by_date[ds].items():
+                running_bal[aid] = sbal
+        assets = debt = cash = inv = 0.0
         for aid, a in acc_rows.items():
-            val = latest_known.get(aid, _safe_float(a["balance"]))
+            val = running_bal[aid]
             if is_liability_type(a["type"]):
-                debt += val
+                debt += max(0.0, val)
             else:
                 assets += val
-        d_obj = _parse_date(d_str)
+                if _is_inv_type(a["type"]):
+                    inv += val
+                else:
+                    cash += val
+        daily_state[ds] = {
+            "assets": assets,
+            "debt": debt,
+            "cash": cash,
+            "investments": inv,
+            "value": assets - debt,
+        }
+        # Step backward to previous day by reversing today's transactions
+        for aid, chg in delta_by_date_acc.get(ds, {}).items():
+            running_bal[aid] -= chg
+        d_cur -= dt.timedelta(days=1)
+
+    # Aggregate into clean evenly-spaced buckets ending exactly on today
+    bucket_dates: list[dt.date] = []
+    d_it = start
+    while d_it < today:
+        bucket_dates.append(d_it)
+        d_it += dt.timedelta(days=step)
+    bucket_dates.append(today)
+
+    # Compute period cashflow per bucket
+    all_dates_asc = sorted(daily_state.keys())
+    series: list[dict[str, Any]] = []
+    cum_cf = 0.0
+    prev_cut = start - dt.timedelta(days=1)
+    for bd in bucket_dates:
+        ds = bd.isoformat()
+        st = daily_state.get(ds)
+        if not st and all_dates_asc:
+            # Find nearest prior/next date
+            near = next((x for x in reversed(all_dates_asc) if x <= ds), all_dates_asc[0])
+            st = daily_state[near]
+        b_inc = 0.0
+        b_spd = 0.0
+        cd = prev_cut + dt.timedelta(days=1)
+        while cd <= bd:
+            cds = cd.isoformat()
+            b_inc += inc_by_date.get(cds, 0.0)
+            b_spd += spd_by_date.get(cds, 0.0)
+            cd += dt.timedelta(days=1)
+        b_net = b_inc - b_spd
+        cum_cf += b_net
+        prev_cut = bd
         series.append(
             {
-                "date": d_str,
-                "label": d_obj.strftime("%b %d"),
-                "value": round(assets - debt, 2),
-                "assets": round(assets, 2),
-                "debt": round(debt, 2),
+                "date": ds,
+                "label": bd.strftime("%b %d") if total_days <= 370 else bd.strftime("%b '%y"),
+                "value": round(st["value"], 2),
+                "assets": round(st["assets"], 2),
+                "debt": round(st["debt"], 2),
+                "cash": round(st["cash"], 2),
+                "investments": round(st["investments"], 2),
+                "income": round(b_inc, 2),
+                "spending": round(b_spd, 2),
+                "net_cashflow": round(b_net, 2),
+                "cum_cashflow": round(cum_cf, 2),
+                "source": "hybrid" if (used_snap and used_tx) else ("tx" if used_tx else "snapshots"),
             }
         )
 
-    # Ensure today's live balance is always the last point
+    # Guarantee final point matches live account totals accurately
     curr_assets = sum(_safe_float(a["balance"]) for a in acc_rows.values() if not is_liability_type(a["type"]))
+    curr_inv = sum(_safe_float(a["balance"]) for a in acc_rows.values() if _is_inv_type(a["type"]))
+    curr_cash = curr_assets - curr_inv
     curr_debt = sum(_safe_float(a["balance"]) for a in acc_rows.values() if is_liability_type(a["type"]))
-    curr_nw = round(curr_assets - curr_debt, 2)
-    today_str = today.isoformat()
-    if not series or series[-1]["date"] != today_str:
-        series.append(
-            {
-                "date": today_str,
-                "label": today.strftime("%b %d"),
-                "value": curr_nw,
-                "assets": round(curr_assets, 2),
-                "debt": round(curr_debt, 2),
-            }
-        )
-    else:
-        series[-1]["value"] = curr_nw
+    if series:
         series[-1]["assets"] = round(curr_assets, 2)
+        series[-1]["cash"] = round(curr_cash, 2)
+        series[-1]["investments"] = round(curr_inv, 2)
         series[-1]["debt"] = round(curr_debt, 2)
-
+        series[-1]["value"] = round(curr_assets - curr_debt, 2)
     return series
 
 

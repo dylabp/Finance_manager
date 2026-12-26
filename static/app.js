@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.53"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.54"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2728,38 +2728,236 @@
     };
   }
 
+  const CHART_PREFS_KEY = "ll_chart_prefs_v1";
+  function _getChartPrefs(chartId, defaults) {
+    try {
+      const all = JSON.parse(localStorage.getItem(CHART_PREFS_KEY) || "{}");
+      return { ...(defaults || {}), ...(all[chartId] || {}) };
+    } catch { return { ...(defaults || {}) }; }
+  }
+  function _saveChartPrefs(chartId, patch) {
+    try {
+      const all = JSON.parse(localStorage.getItem(CHART_PREFS_KEY) || "{}");
+      all[chartId] = { ...(all[chartId] || {}), ...patch };
+      localStorage.setItem(CHART_PREFS_KEY, JSON.stringify(all));
+    } catch {}
+  }
+
+  const FIN_CHART_FIELDS = [
+    ["value", "Net Worth", "#00c805"],
+    ["assets", "Total Assets", "#3b82f6"],
+    ["debt", "Total Debt", "#ff5000"],
+    ["cash", "Cash & Bank", "#14b8a6"],
+    ["investments", "Investments & IRAs", "#a78bfa"],
+    ["income", "Income (Period)", "#00e676"],
+    ["spending", "Spending (Period)", "#ef4444"],
+    ["net_cashflow", "Net Cashflow", "#f5b942"],
+    ["cum_cashflow", "Cumulative Cashflow", "#38bdf8"],
+  ];
+  const FIN_CHART_OVERLAYS = [
+    ["none", "No Overlay"],
+    ["assets_debt", "Assets vs Debt"],
+    ["cash_inv", "Cash vs Investments"],
+    ["inc_spd", "Income vs Spending"],
+  ];
+
+  function _ensureChartToolbar(canvas, chartId, cfg, opts, onChange) {
+    if (!canvas || !canvas.parentElement) return null;
+    const host = canvas.parentElement.parentElement || canvas.parentElement;
+    let bar = host.querySelector(`.ll-chart-cfg-bar[data-cfg-for="${chartId}"]`);
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.className = "ll-chart-cfg-bar";
+      bar.dataset.cfgFor = chartId;
+      bar.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:11.5px";
+      host.insertBefore(bar, canvas.parentElement);
+    }
+    const fieldsHtml = (opts.fields || []).length > 1
+      ? `<select data-cc-field="${chartId}" style="padding:3px 7px;font-size:11.5px;border-radius:7px;max-width:170px">${opts.fields.map(([k, l]) => `<option value="${k}" ${cfg.field === k ? "selected" : ""}>${l}</option>`).join("")}</select>`
+      : "";
+    const ovHtml = (opts.overlays || []).length
+      ? `<select data-cc-ov="${chartId}" style="padding:3px 7px;font-size:11.5px;border-radius:7px;max-width:160px">${opts.overlays.map(([k, l]) => `<option value="${k}" ${cfg.overlay === k ? "selected" : ""}>${l}</option>`).join("")}</select>`
+      : "";
+    const styleBtns = ["area", "line", "bar"].map((st) =>
+      `<button type="button" class="btn ${cfg.style === st ? "btn-primary" : "btn-ghost"} btn-sm" data-cc-style="${st}" style="padding:2px 8px;font-size:11px;min-height:24px;text-transform:capitalize">${st}</button>`
+    ).join("");
+    bar.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${fieldsHtml}${ovHtml}</div><div style="display:flex;gap:4px;align-items:center">${styleBtns}<button type="button" class="btn ${cfg.grid ? "btn-ghost" : "btn-ghost"} btn-sm" data-cc-grid="${chartId}" style="padding:2px 7px;font-size:11px;min-height:24px;opacity:${cfg.grid ? "1" : "0.55"}" title="Toggle Y-axis & grid">Grid</button></div>`;
+    const fSel = bar.querySelector(`[data-cc-field="${chartId}"]`);
+    if (fSel) fSel.onchange = () => { _saveChartPrefs(chartId, { field: fSel.value, overlay: "none" }); onChange(); };
+    const oSel = bar.querySelector(`[data-cc-ov="${chartId}"]`);
+    if (oSel) oSel.onchange = () => { _saveChartPrefs(chartId, { overlay: oSel.value }); onChange(); };
+    bar.querySelectorAll("[data-cc-style]").forEach((b) => {
+      b.onclick = () => { _saveChartPrefs(chartId, { style: b.dataset.ccStyle }); onChange(); };
+    });
+    const gBtn = bar.querySelector(`[data-cc-grid="${chartId}"]`);
+    if (gBtn) gBtn.onclick = () => { _saveChartPrefs(chartId, { grid: !cfg.grid }); onChange(); };
+    return bar;
+  }
+
+  function _ensureChartStatsStrip(canvas, chartId, vals, fmtFn, sourceTag) {
+    if (!canvas || !canvas.parentElement) return;
+    const host = canvas.parentElement.parentElement || canvas.parentElement;
+    let strip = host.querySelector(`.ll-chart-stats-strip[data-stats-for="${chartId}"]`);
+    if (!strip) {
+      strip = document.createElement("div");
+      strip.className = "ll-chart-stats-strip";
+      strip.dataset.statsFor = chartId;
+      strip.style.cssText = "display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:11px;color:var(--text-muted);margin:6px 0 2px;padding:6px 10px;border-radius:8px;background:var(--surface-2)";
+      canvas.parentElement.insertAdjacentElement("afterend", strip);
+    }
+    const clean = (vals || []).map(Number).filter((n) => Number.isFinite(n));
+    if (!clean.length) { strip.innerHTML = ""; return; }
+    const mn = Math.min(...clean), mx = Math.max(...clean);
+    const av = clean.reduce((a, b) => a + b, 0) / clean.length;
+    const st = clean[0], en = clean[clean.length - 1];
+    strip.innerHTML = `
+      <span>Start: <strong class="num" style="color:var(--text)">${fmtFn(st)}</strong></span>
+      <span>Low: <strong class="num" style="color:var(--text)">${fmtFn(mn)}</strong></span>
+      <span>High: <strong class="num" style="color:var(--text)">${fmtFn(mx)}</strong></span>
+      <span>Avg: <strong class="num" style="color:var(--text)">${fmtFn(av)}</strong></span>
+      <span>End: <strong class="num" style="color:var(--text)">${fmtFn(en)}</strong></span>
+      ${sourceTag ? `<span style="margin-left:auto" class="badge badge-neutral" title="Chart data source">${V.esc(sourceTag)}</span>` : ""}
+    `;
+  }
+
+  function _drawRichFinanceHero(canvas, chartId, series, rangeLabel, valEl, deltaEl, eyebrowText, height) {
+    if (!canvas || !Array.isArray(series)) return;
+    const cfg = _getChartPrefs(chartId, { field: "value", overlay: "none", style: "area", grid: true });
+    const redraw = () => _drawRichFinanceHero(canvas, chartId, series, rangeLabel, valEl, deltaEl, eyebrowText, height);
+    _ensureChartToolbar(canvas, chartId, cfg, { fields: FIN_CHART_FIELDS, overlays: FIN_CHART_OVERLAYS }, redraw);
+    const srcRaw = (series[series.length - 1] && series[series.length - 1].source) || "";
+    const srcLabel = srcRaw === "hybrid" ? "Snapshots + Tx" : (srcRaw === "tx" ? "Tx History" : (srcRaw === "snapshots" ? "Snapshots" : ""));
+    const labels = series.map((p) => p.label || p.date || "");
+    const dates = series.map((p) => p.date || p.label || "");
+
+    const eyeEl = canvas.parentElement && canvas.parentElement.parentElement ? canvas.parentElement.parentElement.querySelector(".rh-eyebrow") : null;
+    if (eyeEl && eyebrowText) eyeEl.textContent = eyebrowText;
+
+    if (cfg.overlay && cfg.overlay !== "none") {
+      const ovDefs = {
+        assets_debt: [
+          { name: "Assets", key: "assets", color: "#00c805", fill: true },
+          { name: "Debt", key: "debt", color: "#ff5000", fill: false },
+        ],
+        cash_inv: [
+          { name: "Cash & Bank", key: "cash", color: "#14b8a6", fill: true },
+          { name: "Investments", key: "investments", color: "#a78bfa", fill: false },
+        ],
+        inc_spd: [
+          { name: "Income", key: "income", color: "#00c805", fill: true },
+          { name: "Spending", key: "spending", color: "#ff5000", fill: false },
+        ],
+      }[cfg.overlay] || [];
+      if (ovDefs.length) {
+        const sArr = ovDefs.map((d) => ({ name: d.name, color: d.color, fill: d.fill, values: series.map((p) => Number(p[d.key] || 0)) }));
+        const legHtml = ovDefs.map((d) => `<span style="color:${d.color};font-weight:700">● ${d.name}</span>`).join(" &nbsp; ");
+        if (deltaEl) deltaEl.innerHTML = `${legHtml} <span class="rh-delta-label">${rangeLabel} • Hover to compare</span>`;
+        if (valEl) {
+          const lastA = sArr[0].values[sArr[0].values.length - 1] || 0;
+          const lastB = sArr[1].values[sArr[1].values.length - 1] || 0;
+          valEl.textContent = `${V.money(lastA)} / ${V.money(lastB)}`;
+        }
+        if (cfg.style === "bar") {
+          C.drawBarChart(canvas, { height, labels, series: sArr, valueFormat: "money", showGrid: cfg.grid });
+        } else {
+          C.drawMultiLineChart(canvas, {
+            height, labels, dates,
+            series: cfg.style === "line" ? sArr.map((s) => ({ ...s, fill: false })) : sArr,
+            valueFormat: "money", showGrid: cfg.grid,
+            onHoverIndex: (idx) => {
+              if (!valEl || !deltaEl) return;
+              if (idx < 0) {
+                const lA = sArr[0].values[sArr[0].values.length - 1] || 0;
+                const lB = sArr[1].values[sArr[1].values.length - 1] || 0;
+                valEl.textContent = `${V.money(lA)} / ${V.money(lB)}`;
+                deltaEl.innerHTML = `${legHtml} <span class="rh-delta-label">${rangeLabel} • Hover to compare</span>`;
+              } else {
+                const vA = sArr[0].values[idx] || 0;
+                const vB = sArr[1].values[idx] || 0;
+                valEl.textContent = `${V.money(vA)} / ${V.money(vB)}`;
+                deltaEl.innerHTML = `<span style="color:${ovDefs[0].color}">${ovDefs[0].name}: ${V.money(vA)}</span> • <span style="color:${ovDefs[1].color}">${ovDefs[1].name}: ${V.money(vB)}</span> <span class="rh-delta-label">${dates[idx]}</span>`;
+              }
+            },
+          });
+        }
+        _ensureChartStatsStrip(canvas, chartId, sArr[0].values, (v) => V.money(v), `${ovDefs[0].name} • ${srcLabel || rangeLabel}`);
+        return;
+      }
+    }
+
+    const fMeta = FIN_CHART_FIELDS.find(([k]) => k === cfg.field) || FIN_CHART_FIELDS[0];
+    const [fKey, fLabel, fColor] = fMeta;
+    const isFlow = fKey === "income" || fKey === "spending" || fKey === "net_cashflow";
+    const vals = series.map((p) => Number(p[fKey] || 0));
+    const firstV = vals.length ? vals[0] : 0;
+    const lastV = vals.length ? vals[vals.length - 1] : 0;
+    const delta = isFlow ? vals.reduce((a, b) => a + b, 0) : (lastV - firstV);
+    const pct = (!isFlow && Math.abs(firstV) > 0.01) ? (delta / Math.abs(firstV)) * 100 : 0;
+    const headline = isFlow ? delta : lastV;
+    if (valEl) valEl.textContent = V.money(headline);
+    if (deltaEl) {
+      deltaEl.innerHTML = isFlow
+        ? `<span class="${delta >= 0 ? "pos" : "neg"}">${fLabel} (${rangeLabel} total)</span><span class="rh-delta-label">${series.length} bucket(s) • Hover to inspect</span>`
+        : `<span class="${delta >= 0 ? "pos" : "neg"}">${V.money(delta, true)} (${V.pct(pct, true)})</span><span class="rh-delta-label">${rangeLabel} • ${fLabel} • Hover to scrub</span>`;
+    }
+    C.drawRobinhoodLine(canvas, {
+      height,
+      points: series,
+      valueKey: fKey,
+      seriesName: fLabel,
+      color: fKey === "value" ? undefined : fColor,
+      chartType: cfg.style,
+      showYAxis: cfg.grid,
+      showGrid: cfg.grid,
+      invertTrend: fKey === "debt" || fKey === "spending",
+      onHover: (pt) => {
+        if (!valEl || !deltaEl) return;
+        if (!pt) {
+          valEl.textContent = V.money(headline);
+          deltaEl.innerHTML = isFlow
+            ? `<span class="${delta >= 0 ? "pos" : "neg"}">${fLabel} (${rangeLabel} total)</span><span class="rh-delta-label">${series.length} bucket(s) • Hover to inspect</span>`
+            : `<span class="${delta >= 0 ? "pos" : "neg"}">${V.money(delta, true)} (${V.pct(pct, true)})</span><span class="rh-delta-label">${rangeLabel} • ${fLabel} • Hover to scrub</span>`;
+        } else {
+          const pv = Number(pt[fKey] || 0);
+          const pd = pv - firstV;
+          const pp = Math.abs(firstV) > 0.01 ? (pd / Math.abs(firstV)) * 100 : 0;
+          valEl.textContent = V.money(pv);
+          deltaEl.innerHTML = isFlow
+            ? `<span class="${pv >= 0 ? "pos" : "neg"}">${fLabel}</span><span class="rh-delta-label">${pt.date || pt.label}</span>`
+            : `<span class="${pd >= 0 ? "pos" : "neg"}">${V.money(pd, true)} (${V.pct(pp, true)})</span><span class="rh-delta-label">${pt.date || pt.label}</span>`;
+        }
+      },
+    });
+    _ensureChartStatsStrip(canvas, chartId, vals, (v) => V.money(v), srcLabel ? `${srcLabel} • ${rangeLabel}` : rangeLabel);
+  }
+
   function drawCompleteOverviewCharts(data) {
     const el = document.getElementById("co-nw-chart");
     if (!el || !data.finance) return;
-    const nw = data.finance.net_worth;
-    C.drawRobinhoodLine(el, {
-      height: 195,
-      points: nw.series,
-      onHover: bindHeroHover(
-        document.getElementById("co-hero-val"),
-        document.getElementById("co-hero-delta"),
-        nw.current,
-        nw.delta,
-        nw.delta_pct,
-        `${data.range} • Hover to scrub`
-      ),
-    });
+    _drawRichFinanceHero(
+      el, "co_hero",
+      (data.finance.net_worth && data.finance.net_worth.series) || [],
+      data.range || "3M",
+      document.getElementById("co-hero-val"),
+      document.getElementById("co-hero-delta"),
+      null,
+      205
+    );
   }
 
   function drawOverviewCharts(data) {
-    const nw = data.net_worth;
-    C.drawRobinhoodLine(document.getElementById("hero-nw-chart"), {
-      height: 235,
-      points: nw.series,
-      onHover: bindHeroHover(
+    const el = document.getElementById("hero-nw-chart");
+    if (el && data.net_worth) {
+      _drawRichFinanceHero(
+        el, "fin_hero",
+        data.net_worth.series || [],
+        data.range || "3M",
         document.getElementById("hero-value"),
         document.getElementById("hero-delta"),
-        nw.current,
-        nw.delta,
-        nw.delta_pct,
-        `${data.range} • Hover chart to scrub`
-      ),
-    });
+        null,
+        245
+      );
+    }
 
     const wCanvas = document.getElementById("weekly-bars-chart");
     if (wCanvas && data.weekly_history) {
@@ -2776,24 +2974,18 @@
   }
 
   function drawMetricsCharts(m) {
-    const nw = m.net_worth_series;
-    const nwStart = nw.length ? nw[0].value : 0;
-    const nwEnd = nw.length ? nw[nw.length - 1].value : 0;
-    const nwDelta = nwEnd - nwStart;
-    const nwPct = Math.abs(nwStart) > 0.01 ? (nwDelta / Math.abs(nwStart)) * 100 : 0;
-
-    C.drawRobinhoodLine(document.getElementById("metrics-nw-chart"), {
-      height: 235,
-      points: nw,
-      onHover: bindHeroHover(
+    const el = document.getElementById("metrics-nw-chart");
+    if (el) {
+      _drawRichFinanceHero(
+        el, "metrics_hero",
+        m.net_worth_series || [],
+        `${m.range || "3M"} (${m.granularity || "auto"})`,
         document.getElementById("metrics-hero-val"),
         document.getElementById("metrics-hero-delta"),
-        nwEnd,
-        nwDelta,
-        nwPct,
-        `${m.range} • ${m.granularity} buckets`
-      ),
-    });
+        null,
+        245
+      );
+    }
 
     C.drawBarChart(document.getElementById("metrics-cashflow-bars"), {
       height: 220,
@@ -3749,9 +3941,14 @@
     const valEl = document.getElementById("inv-hero-val");
     const deltaEl = document.getElementById("inv-hero-delta");
     const ps = data.price_status || {};
+    const cfgInv = _getChartPrefs("inv_hero", { field: "value", overlay: "none", style: "area", grid: true });
+    _ensureChartToolbar(el, "inv_hero", cfgInv, { fields: [], overlays: [] }, () => drawInvestmentCharts(data));
     C.drawRobinhoodLine(el, {
       height: 215,
       points: pts,
+      chartType: cfgInv.style,
+      showYAxis: cfgInv.grid,
+      showGrid: cfgInv.grid,
       onHover: (pt, baseline) => {
         if (!valEl || !deltaEl) return;
         if (!pt) {
@@ -4683,13 +4880,20 @@
     };
     const valEl = document.getElementById("dg-hero-val");
     const deltaEl = document.getElementById("dg-hero-delta");
+    const dgFields = [["value", "Raw Score", "#a78bfa"], ["to_par", "Score vs Par", "#00c805"]];
+    const cfgDg = _getChartPrefs("dg_hero", { field: "to_par", overlay: "none", style: state.meta.settings.chart_type_disc_golf || "line", grid: true });
+    _ensureChartToolbar(el, "dg_hero", cfgDg, { fields: dgFields, overlays: [] }, () => drawDiscGolfCharts(data));
+    const fKeyDg = cfgDg.field === "value" ? "value" : "to_par";
     C.drawRobinhoodLine(el, {
       height: 210,
       points: data.trend,
-      color: "#a78bfa",
+      valueKey: fKeyDg,
+      color: fKeyDg === "to_par" ? "#00c805" : "#a78bfa",
       valueFormat: "integer",
-      showYAxis: true,
-      chartType: state.meta.settings.chart_type_disc_golf || "line",
+      showYAxis: cfgDg.grid,
+      showGrid: cfgDg.grid,
+      chartType: cfgDg.style,
+      invertTrend: true,
       onHover: (pt) => {
         if (!valEl || !deltaEl) return;
         if (!pt) {
@@ -21394,7 +21598,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.53";
+      s.src = "/ai_assistant.js?v=8.2.54";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

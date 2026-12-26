@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.54",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.54 — Rich Timeframe-Responsive Graphs & Customizable Chart Controls",
+        "highlights": [
+            "**Fixed Broken Timeframe Buttons on Finance Graphs (`backend/analytics.py`):** Rebuilt `build_net_worth_series()` to reconstruct daily/bucketed balance history backward from live account balances using real `transactions` (snapping to `balance_snapshots` whenever present). Every timeframe (`1W`, `1M`, `3M`, `6M`, `YTD`, `1Y`, `ALL`) now renders a real, distinct curve even without months of snapshots.",
+            "**Multi-Field & Overlay Chart Engine (`static/charts.js`, `static/app.js`):** Added `drawMultiLineChart()` and persistent per-chart customization toolbars (`ll_chart_prefs_v1`) on **Finance Dashboard**, **Life Hub**, **Metrics**, **Investments**, and **Disc Golf**. Choose fields (`Net Worth`, `Total Assets`, `Total Debt`, `Cash & Bank`, `Investments & IRAs`, `Income`, `Spending`, `Net Cashflow`, `Cumulative Cashflow`; `Raw Score` / `Score vs Par` on Disc Golf), overlays (`Assets vs Debt`, `Cash vs Investments`, `Income vs Spending`), chart style (`Area` / `Line` / `Bar`), and **Grid & Y-Axis** toggle.",
+            "**Range Stats Strip:** Displays live `Start`, `Low`, `High`, `Avg`, `End`, and data source (`Snapshots + Tx` / `Tx History` / `Snapshots`) directly beneath every hero chart.",
+        ],
+    },
+    {
         "version": "8.2.53",
         "date": "2026-12-26",
         "channel": "release",

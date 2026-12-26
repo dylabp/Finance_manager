@@ -906,10 +906,134 @@ window.PulseCharts = (function () {
     return `<svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}">${segs}${center}</svg>`;
   }
 
+  /**
+   * High-DPI multi-series comparison line/area chart with Y-axis, grid, legend & hover readout.
+   * opts: { height, labels, dates, series: [{ name, values, color, fill }], valueFormat, unit,
+   *         showGrid, smooth, showPoints, onHoverIndex }
+   */
+  function drawMultiLineChart(canvas, opts) {
+    if (!canvas) return;
+    opts = opts || {};
+    const labels = opts.labels || [];
+    const dates = opts.dates || labels;
+    const series = (opts.series || []).filter((s) => s && Array.isArray(s.values) && s.values.length);
+    const height = opts.height || 235;
+    const { ctx, width } = setupCanvas(canvas, height);
+    ctx.clearRect(0, 0, width, height);
+    if (!series.length || !labels.length) {
+      ctx.fillStyle = cssVar("--text-muted", "#656f78");
+      ctx.font = "13px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("No data yet for this period", width / 2, height / 2);
+      return;
+    }
+    const allVals = [];
+    series.forEach((s) => s.values.forEach((v) => { if (Number.isFinite(Number(v))) allVals.push(Number(v)); }));
+    let minV = allVals.length ? Math.min(...allVals) : 0;
+    let maxV = allVals.length ? Math.max(...allVals) : 10;
+    if (Math.abs(maxV - minV) < 0.01) { minV -= 5; maxV += 5; }
+    else { const m = (maxV - minV) * 0.12; minV -= m; maxV += m; }
+    const showGrid = opts.showGrid !== false;
+    const smooth = opts.smooth !== false;
+    const pad = { top: 20, bottom: 26, left: 60, right: 14 };
+    const plotW = width - pad.left - pad.right;
+    const plotH = height - pad.top - pad.bottom;
+    const n = labels.length;
+    const xOf = (i) => (n === 1 ? pad.left + plotW / 2 : pad.left + (i / (n - 1)) * plotW);
+    const yOf = (v) => pad.top + (1 - (v - minV) / (maxV - minV)) * plotH;
+    const gridCol = cssVar("--border-subtle", "#1a1f23");
+    const mutedText = cssVar("--text-muted", "#656f78");
+
+    function render(hi) {
+      ctx.clearRect(0, 0, width, height);
+      if (showGrid) {
+        ctx.strokeStyle = gridCol;
+        ctx.lineWidth = 1;
+        ctx.font = "10.5px Inter, sans-serif";
+        ctx.fillStyle = mutedText;
+        ctx.textAlign = "right";
+        for (let g = 0; g <= 4; g++) {
+          const val = minV + ((maxV - minV) * g) / 4;
+          const y = yOf(val);
+          ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(pad.left + plotW, y); ctx.stroke();
+          ctx.fillText(fmtValue(val, opts, true), pad.left - 8, y + 3.5);
+        }
+      }
+      // X-axis labels (up to 6 evenly spaced)
+      ctx.fillStyle = mutedText;
+      ctx.font = "10.5px Inter, sans-serif";
+      ctx.textAlign = "center";
+      const step = Math.max(1, Math.ceil(n / 6));
+      for (let i = 0; i < n; i += step) {
+        ctx.fillText(String(labels[i] || ""), xOf(i), height - 8);
+      }
+      if ((n - 1) % step !== 0) ctx.fillText(String(labels[n - 1] || ""), xOf(n - 1), height - 8);
+
+      series.forEach((s) => {
+        const pts = s.values.map((v, i) => [xOf(i), yOf(Number(v || 0))]);
+        const col = s.color || "#00c805";
+        if (s.fill && pts.length >= 2) {
+          ctx.beginPath();
+          tracePath(ctx, pts, smooth);
+          ctx.lineTo(pts[pts.length - 1][0], pad.top + plotH);
+          ctx.lineTo(pts[0][0], pad.top + plotH);
+          ctx.closePath();
+          const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
+          grad.addColorStop(0, `rgba(${hexToRgb(col)},0.18)`);
+          grad.addColorStop(1, `rgba(${hexToRgb(col)},0.01)`);
+          ctx.fillStyle = grad;
+          ctx.fill();
+        }
+        ctx.beginPath();
+        tracePath(ctx, pts, smooth);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.2;
+        ctx.lineJoin = "round";
+        ctx.stroke();
+        if (opts.showPoints && pts.length <= 40) {
+          ctx.fillStyle = col;
+          pts.forEach(([px, py]) => { ctx.beginPath(); ctx.arc(px, py, 2.5, 0, Math.PI * 2); ctx.fill(); });
+        }
+      });
+
+      if (hi != null && hi >= 0 && hi < n) {
+        const hx = xOf(hi);
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = cssVar("--border", "#334155");
+        ctx.beginPath(); ctx.moveTo(hx, pad.top); ctx.lineTo(hx, pad.top + plotH); ctx.stroke();
+        ctx.restore();
+        series.forEach((s) => {
+          const val = Number(s.values[hi] || 0);
+          const py = yOf(val);
+          ctx.fillStyle = s.color || "#00c805";
+          ctx.beginPath(); ctx.arc(hx, py, 4.5, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = cssVar("--bg", "#0b0f14");
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        });
+      }
+    }
+    render(null);
+    canvas.onmousemove = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const frac = Math.max(0, Math.min(1, (x - pad.left) / Math.max(1, plotW)));
+      const idx = Math.round(frac * (n - 1));
+      render(idx);
+      if (opts.onHoverIndex) opts.onHoverIndex(idx, dates[idx]);
+    };
+    canvas.onmouseleave = () => {
+      render(null);
+      if (opts.onHoverIndex) opts.onHoverIndex(-1, null);
+    };
+  }
+
   return {
     PALETTE,
     setGlobalPrefs,
     drawRobinhoodLine,
+    drawMultiLineChart,
     drawBarChart,
     renderDonutSVG,
     fmtMoney,
