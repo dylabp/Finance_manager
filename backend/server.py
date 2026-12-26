@@ -3747,8 +3747,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                             name, institution, type, balance, credit_limit, apr, monthly_payment,
                             due_day, original_amount, loan_subsidy_type, payment_start_date, is_deferred,
                             installments_total, installments_paid,
-                            next_due_date, target_amount, mask, notes, balance_locked, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            next_due_date, target_amount, mask, payment_match_code, notes, balance_locked, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             name,
                             (body.get("institution") or "").strip(),
@@ -3767,6 +3767,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             body.get("next_due_date") or None,
                             _to_float(body.get("target_amount")) if body.get("target_amount") not in (None, "") else None,
                             (body.get("mask") or "").strip(),
+                            (body.get("payment_match_code") or "").strip()[:160],
                             (body.get("notes") or "").strip(),
                             bal_locked,
                         ),
@@ -8201,7 +8202,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             name=?, institution=?, type=?, balance=?, credit_limit=?, apr=?,
                             monthly_payment=?, due_day=?, original_amount=?, loan_subsidy_type=?,
                             payment_start_date=?, is_deferred=?, installments_total=?,
-                            installments_paid=?, next_due_date=?, target_amount=?, mask=?, notes=?,
+                            installments_paid=?, next_due_date=?, target_amount=?, mask=?, payment_match_code=?, notes=?,
                             balance_locked=?
                         WHERE id=?""",
                         (
@@ -8222,6 +8223,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             (body.get("next_due_date") or None) if "next_due_date" in body else old_d.get("next_due_date"),
                             _keep_flt("target_amount"),
                             _keep_txt("mask"),
+                            _keep_txt("payment_match_code")[:160],
                             _keep_txt("notes"),
                             bal_locked,
                             aid,

@@ -5342,7 +5342,9 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
                     "due_date": sb["next_due_date"],
                     "needs_due_date": bool(sb.get("needs_due_date")),
                 })
-    for a in conn.execute("SELECT id, name, institution, type, balance, monthly_payment, due_day, next_due_date FROM accounts WHERE is_active = 1").fetchall():
+    acc_cols_md = {r["name"] for r in conn.execute("PRAGMA table_info(accounts)").fetchall()}
+    sel_pmc_md = "COALESCE(payment_match_code, '') AS payment_match_code" if "payment_match_code" in acc_cols_md else "'' AS payment_match_code"
+    for a in conn.execute(f"SELECT id, name, institution, type, balance, monthly_payment, due_day, next_due_date, mask, {sel_pmc_md} FROM accounts WHERE is_active = 1").fetchall():
         bal = _safe_float(a["balance"])
         if bal <= 0:
             continue

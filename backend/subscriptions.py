@@ -109,6 +109,22 @@ def _find_matching_early_payment(
     exp_amt = _effective_charge_amount(sub, win_end)
     is_var = bool(sub.get("is_variable"))
     sub_acc_id = sub.get("account_id")
+    extra_codes: list[str] = []
+    acc_mask = ""
+    if sub_acc_id:
+        try:
+            ar = conn.execute("SELECT name, institution, mask, COALESCE(payment_match_code, '') AS payment_match_code FROM accounts WHERE id = ?", (int(sub_acc_id),)).fetchone()
+            if ar:
+                for p in str(ar["payment_match_code"] or "").replace(";", ",").replace("|", ",").split(","):
+                    cp = re.sub(r"\s+", " ", p.strip().lower())
+                    if len(cp) >= 3 and cp not in extra_codes:
+                        extra_codes.append(cp)
+                acc_mask = str(ar["mask"] or "").strip().lower()
+                for tk in _bill_match_tokens({"name": ar["name"] or "", "vendor": ar["institution"] or ""}):
+                    if tk not in tokens:
+                        tokens.append(tk)
+        except Exception:
+            pass
 
     used_tx_ids = {
         int(r[0])
@@ -117,7 +133,7 @@ def _find_matching_early_payment(
         ).fetchall()
     }
     tx_rows = conn.execute(
-        """SELECT id, date, amount, type, source, account_id, merchant, description
+        """SELECT id, date, amount, type, source, account_id, to_account_id, linked_transaction_id, merchant, description
            FROM transactions
            WHERE date >= ? AND date <= ?
              AND type IN ('expense', 'payment', 'withdrawal', 'transfer')
@@ -125,6 +141,7 @@ def _find_matching_early_payment(
            ORDER BY date DESC, id DESC""",
         (win_start, win_end),
     ).fetchall()
+    tx_acc_map = {int(r["id"]): (int(r["account_id"]) if r["account_id"] is not None else -1) for r in tx_rows}
 
     best: dict[str, Any] | None = None
     best_score = 0
@@ -135,16 +152,28 @@ def _find_matching_early_payment(
         t_amt = abs(float(r["amount"] or 0.0))
         if t_amt <= 0:
             continue
-        hay = re.sub(r"[^a-z0-9\s]+", " ", f"{r['merchant'] or ''} {r['description'] or ''}".lower())
+        raw_hay = f"{r['merchant'] or ''} {r['description'] or ''}".lower()
+        hay = re.sub(r"[^a-z0-9\s]+", " ", raw_hay)
         hay = re.sub(r"\s+", " ", hay)
         tok_hit = any(tok in hay for tok in tokens)
+        code_hit = any(c in raw_hay for c in extra_codes)
+        mask_hit = len(acc_mask) >= 4 and acc_mask in raw_hay
         same_acc = bool(sub_acc_id and r["account_id"] is not None and int(r["account_id"]) == int(sub_acc_id))
+        dst_hit = bool(sub_acc_id and r["to_account_id"] is not None and int(r["to_account_id"]) == int(sub_acc_id))
+        link_id = int(r["linked_transaction_id"]) if r["linked_transaction_id"] is not None else -1
+        linked_hit = bool(sub_acc_id and link_id > 0 and tx_acc_map.get(link_id) == int(sub_acc_id))
         amt_tol = max(2.0, exp_amt * 0.12) if exp_amt > 0 else 0.05
         amt_close = exp_amt > 0 and abs(t_amt - exp_amt) <= amt_tol
         amt_exact = exp_amt > 0 and abs(t_amt - exp_amt) <= 0.05
 
         score = 0
-        if tok_hit and (is_var or amt_close):
+        if dst_hit or linked_hit:
+            score = 7
+        elif code_hit:
+            score = 6
+        elif mask_hit and (is_var or amt_close or "loan" in raw_hay or "payment" in raw_hay):
+            score = 5
+        elif tok_hit and (is_var or amt_close):
             score = 3 + (1 if amt_exact else 0) + (1 if same_acc else 0)
         elif same_acc and amt_exact and exp_amt > 0:
             score = 2
@@ -234,9 +263,118 @@ def reconcile_early_payments(
             "paid_early": days_early > 0,
             "amount": amt,
         })
+    rem_res = reconcile_payment_reminders(conn, as_of_date=today)
     if matched:
         conn.commit()
-    return {"ok": True, "matched_count": len(matched), "items": matched}
+    return {
+        "ok": True,
+        "matched_count": len(matched),
+        "items": matched,
+        "reminders_cleared": int(rem_res.get("cleared_count") or 0),
+    }
+
+
+def reconcile_payment_reminders(
+    conn: sqlite3.Connection,
+    as_of_date: dt.date | None = None,
+) -> dict[str, Any]:
+    """Auto-clear (or advance monthly) open Reminders that match a paid credit card / loan / Pay-in-4 bill."""
+    today = as_of_date or dt.date.today()
+    pay_kw = ("pay", "payment", "due", "bill", "autopay", "auto-pay", "auto pay", "min ", "minimum", "statement")
+    try:
+        acc_cols = {r["name"] for r in conn.execute("PRAGMA table_info(accounts)").fetchall()}
+        sel_pmc = "COALESCE(payment_match_code, '') AS payment_match_code" if "payment_match_code" in acc_cols else "'' AS payment_match_code"
+        liab_accs = [
+            dict(r)
+            for r in conn.execute(
+                f"""SELECT id, name, institution, type, balance, monthly_payment, due_day, next_due_date, mask, {sel_pmc}
+                    FROM accounts
+                    WHERE COALESCE(is_active, 1) = 1
+                      AND type IN ('credit_card', 'car_loan', 'student_loan', 'loan', 'pay_in_4', 'mortgage')"""
+            ).fetchall()
+        ]
+        open_rems = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, title, notes, due_date, repeat_rule FROM reminders WHERE COALESCE(is_completed, 0) = 0"
+            ).fetchall()
+        ]
+    except Exception:
+        return {"ok": True, "cleared_count": 0}
+    if not liab_accs or not open_rems:
+        return {"ok": True, "cleared_count": 0}
+
+    cleared = 0
+    for ad in liab_accs:
+        # Determine relevant cycle due date (use next_due_date, due_day in current month, or today)
+        due_d: dt.date | None = None
+        if ad.get("next_due_date"):
+            due_d = _parse_date(ad["next_due_date"])
+        elif ad.get("due_day"):
+            dd = max(1, min(31, int(ad["due_day"])))
+            max_d = calendar.monthrange(today.year, today.month)[1]
+            due_d = dt.date(today.year, today.month, min(dd, max_d))
+        else:
+            due_d = today
+        paid_tx = find_account_payment_in_cycle(conn, ad, due_d, window_days=25)
+        if not paid_tx:
+            continue
+        p_date = str(paid_tx.get("date") or today.isoformat())[:10]
+        p_amt = round(abs(float(paid_tx.get("amount") or 0.0)), 2)
+        acc_name_l = str(ad.get("name") or "").strip().lower()
+        match_codes = [
+            c.strip().lower()
+            for c in str(ad.get("payment_match_code") or "").replace(";", ",").replace("|", ",").split(",")
+            if len(c.strip()) >= 3
+        ]
+        mask_l = str(ad.get("mask") or "").strip().lower()
+        if len(mask_l) >= 4:
+            match_codes.append(mask_l)
+        name_toks = _bill_match_tokens({"name": acc_name_l, "vendor": ad.get("institution") or ""})
+
+        for rem in open_rems:
+            rem_due = str(rem.get("due_date") or "")[:10]
+            if rem_due and rem_due > (today + dt.timedelta(days=30)).isoformat():
+                continue
+            # Never clear a reminder already noted as cleared by this exact payment date/tx
+            notes_cur = str(rem.get("notes") or "")
+            if f"Auto-cleared: matched payment" in notes_cur and p_date in notes_cur:
+                continue
+            hay = f"{rem.get('title') or ''} {notes_cur}".lower()
+            if not any(pk in hay for pk in pay_kw):
+                continue
+            matched_acc = (
+                (len(acc_name_l) >= 4 and acc_name_l in hay)
+                or any(mc in hay for mc in match_codes)
+                or (len(name_toks) > 0 and any(nt in hay for nt in name_toks[:2]))
+            )
+            if not matched_acc:
+                continue
+            rr = str(rem.get("repeat_rule") or "").strip().lower()
+            clear_note = f"Auto-cleared: matched payment ${p_amt:.2f} on {p_date} ({ad['name']})"
+            new_notes = f"{notes_cur}\n{clear_note}".strip() if notes_cur else clear_note
+            if rr == "monthly" and rem_due:
+                try:
+                    rd_obj = _parse_date(rem_due)
+                    nxt_rem = advance_due_date(rd_obj, "monthly", anchor_day=int(ad["due_day"]) if ad.get("due_day") else rd_obj.day).isoformat()
+                    conn.execute(
+                        "UPDATE reminders SET due_date = ?, notes = ?, updated_at = datetime('now') WHERE id = ?",
+                        (nxt_rem, new_notes[:1000], int(rem["id"])),
+                    )
+                except Exception:
+                    conn.execute(
+                        "UPDATE reminders SET is_completed = 1, completed_at = datetime('now'), notes = ?, updated_at = datetime('now') WHERE id = ?",
+                        (new_notes[:1000], int(rem["id"])),
+                    )
+            else:
+                conn.execute(
+                    "UPDATE reminders SET is_completed = 1, completed_at = datetime('now'), notes = ?, updated_at = datetime('now') WHERE id = ?",
+                    (new_notes[:1000], int(rem["id"])),
+                )
+            cleared += 1
+    if cleared:
+        conn.commit()
+    return {"ok": True, "cleared_count": cleared}
 
 
 def monthly_equivalent(amount: float, frequency: str, custom_days: int = 30) -> float:
@@ -451,17 +589,24 @@ def find_account_payment_in_cycle(
         "name": account.get("name") or "",
         "vendor": account.get("institution") or "",
     })
+    match_codes = [
+        c.strip().lower()
+        for c in str(account.get("payment_match_code") or "").replace(";", ",").replace("|", ",").split(",")
+        if len(c.strip()) >= 3
+    ]
+    acc_mask = str(account.get("mask") or "").strip().lower()
     acc_type = str(account.get("type") or "").lower()
     is_auto_loan = acc_type == "car_loan"
 
     rows = conn.execute(
-        """SELECT id, date, amount, type, source, account_id, to_account_id, merchant, description, category
+        """SELECT id, date, amount, type, source, account_id, to_account_id, linked_transaction_id, is_transfer, merchant, description, category
            FROM transactions
            WHERE date >= ? AND date <= ?
-             AND type IN ('payment', 'expense', 'withdrawal', 'transfer', 'refund')
+             AND type IN ('payment', 'expense', 'withdrawal', 'transfer', 'refund', 'income', 'deposit')
            ORDER BY date DESC, id DESC""",
         (win_start, win_end),
     ).fetchall()
+    tx_acc_map = {int(r["id"]): (int(r["account_id"]) if r["account_id"] is not None else -1) for r in rows}
 
     best: dict[str, Any] | None = None
     best_score = 0
@@ -471,18 +616,31 @@ def find_account_payment_in_cycle(
             continue
         src_id = int(r["account_id"]) if r["account_id"] is not None else -1
         dst_id = int(r["to_account_id"]) if r["to_account_id"] is not None else -1
+        link_id = int(r["linked_transaction_id"]) if r["linked_transaction_id"] is not None else -1
+        linked_to_aid = link_id > 0 and tx_acc_map.get(link_id) == aid
         typ = str(r["type"] or "").lower()
-        hay = re.sub(r"[^a-z0-9\s]+", " ", f"{r['merchant'] or ''} {r['description'] or ''}".lower())
+        is_xfer = int(r["is_transfer"] or 0) == 1
+        # Skip plain income/deposit rows on non-liability accounts unless linked to `aid`
+        if typ in ("income", "deposit") and src_id != aid and not linked_to_aid:
+            continue
+        raw_hay = f"{r['merchant'] or ''} {r['description'] or ''}".lower()
+        hay = re.sub(r"[^a-z0-9\s]+", " ", raw_hay)
         cat_low = str(r["category"] or "").lower()
         amt_tol = max(2.0, exp_amt * 0.12) if exp_amt > 0 else 0.05
         amt_close = exp_amt > 0 and abs(t_amt - exp_amt) <= amt_tol
         amt_exact = exp_amt > 0 and abs(t_amt - exp_amt) <= 0.10
         tok_hit = any(tok in hay for tok in tokens)
+        code_hit = any(mc in raw_hay for mc in match_codes)
+        mask_hit = len(acc_mask) >= 4 and acc_mask in raw_hay
 
         score = 0
-        if dst_id == aid:
+        if dst_id == aid or linked_to_aid:
+            score = 7
+        elif code_hit:
             score = 6
-        elif src_id == aid and typ in ("payment", "refund"):
+        elif src_id == aid and (typ in ("payment", "refund") or is_xfer):
+            score = 6
+        elif mask_hit and (exp_amt <= 0 or amt_close or "loan" in raw_hay or "payment" in raw_hay or "card" in raw_hay):
             score = 5
         elif tok_hit and (exp_amt <= 0 or amt_close):
             score = 4 + (1 if amt_exact else 0)

@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.86"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.87"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -3606,6 +3606,11 @@
         <label>Due Day (1–31)</label>
         <input type="number" min="1" max="31" name="due_day" value="${V.esc(a.due_day ?? "")}" />
       </div>
+      <div class="form-field full" data-acc-field="payment_match_code">
+        <label>Auto-Pay / Loan # Match Code(s) <span class="muted" style="font-weight:400">(optional)</span></label>
+        <input type="text" name="payment_match_code" value="${V.esc(a.payment_match_code || "")}" maxlength="160" placeholder="e.g. 0220, Loan 0220" />
+        <div class="muted" style="font-size:10.5px;margin-top:3px">Comma-separated bank transfer codes your checking account uses (e.g. BHFCU <code>Loan 0220</code>). Automatically marks matching outflows as payments (even if the amount varies) and clears due reminders &amp; auto-pays.</div>
+      </div>
       <div class="form-field" data-acc-field="next_due_date">
         <label>Next Due Date (Pay in 4)</label>
         <input type="date" name="next_due_date" value="${V.esc(a.next_due_date || "")}" />
@@ -3661,6 +3666,7 @@
       setAccVis("apr", showAll || ((isCC || isLoan) && advOn));
       setAccVis("monthly_payment", showAll || isP4 || isLoan || (isCC && advOn));
       setAccVis("due_day", showAll || isCC || isLoan);
+      setAccVis("payment_match_code", showAll || isCC || isLoan || isP4);
       setAccVis("loan_subsidy_type", showAll || ty === "student_loan" || (isLoan && advOn));
       setAccVis("payment_start_date", showAll || isLoan);
       setAccVis("is_deferred", showAll || isLoan);
@@ -22281,7 +22287,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.86";
+      s.src = "/ai_assistant.js?v=8.2.87";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

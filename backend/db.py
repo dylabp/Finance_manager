@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.2.86"
+APP_VERSION = "8.2.87"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -2224,6 +2224,8 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             conn.execute("ALTER TABLE accounts ADD COLUMN payment_start_date TEXT")
         if "is_deferred" not in acc_cols:
             conn.execute("ALTER TABLE accounts ADD COLUMN is_deferred INTEGER NOT NULL DEFAULT 0")
+        if "payment_match_code" not in acc_cols:
+            conn.execute("ALTER TABLE accounts ADD COLUMN payment_match_code TEXT DEFAULT ''")
         sub_cols = {r["name"] for r in conn.execute("PRAGMA table_info(subscriptions)").fetchall()}
         if "pay_url" not in sub_cols:
             conn.execute("ALTER TABLE subscriptions ADD COLUMN pay_url TEXT DEFAULT ''")

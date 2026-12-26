@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.87",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.87 — Auto-Recognize Credit Card & Loan Auto-Pay Transfers (Loan # Match Codes)",
+        "highlights": [
+            "Recognize Transfer-Paired Card & Loan Payments: Transfer pairs between Checking/Savings and Credit Cards or Loans (like BHFCU Checking to Credit Card labeled Loan 0220) now automatically upgrade to recognized Payment entries linked to that liability account — including existing already-linked pairs.",
+            "Optional Auto-Pay / Loan # Match Code(s): Added a new optional field on Credit Card, Loan, and Pay in 4 accounts (Desktop & Mobile) so you can enter bank-specific transfer codes like 0220 or Loan 0220. Matches automatically even when the auto-pay amount varies.",
+            "Automatically Clears Reminders & Auto-Pays: When a payment hits a credit card or loan via transfer link, Loan # match code, or account mapping, LifeLedger automatically clears matching open payment reminders (advancing monthly repeating ones), reconciles matching auto-pay subscriptions, and removes paid bills from My Day.",
+        ],
+    },
+    {
         "version": "8.2.86",
         "date": "2026-12-26",
         "channel": "release",
