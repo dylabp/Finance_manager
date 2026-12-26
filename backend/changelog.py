@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.79",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.79 — Overhauled Satellite Pin & Tee Picker (Hole Strip, Pin Switcher, Clear & Undo)",
+        "highlights": [
+            "Fixed Hidden Hole Badge in Simple Mode: The Hole indicator in the Satellite Pin & Tee Picker previously used a neutral badge hidden by Simple Mode CSS, making Prev and Next look broken. It now always displays the course name, current hole (for example Hole 1 / 18), active pin, and tee-to-pin distance in every layout mode.",
+            "Hole Strip, Keyboard Cycling & Pin Switcher: Added a scrollable H1 to H18 hole strip with green and red mapped dots, left/right arrow keyboard shortcuts, and a pin selector bar (A, B, C, and add next pin) with alternate pins shown in purple on the map.",
+            "Separate Clear Tee, Clear Pin, Undo & Fit Controls: Added dedicated Clear Tee, Clear Pin, Clear Hole, Undo, and Fit buttons so you can fix or reset a misplaced pin without wiping the tee or other pins.",
+        ],
+    },
+    {
         "version": "8.2.78",
         "date": "2026-12-26",
         "channel": "release",
