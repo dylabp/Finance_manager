@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.34",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.34 — Fix 'Link & Send Rounds', Auto-Replace Your Name With 'You' & Social Auto-Sync",
+        "highlights": [
+            "**Fixed 'Link & Send N Rounds' (Desktop & Mobile):** Excluded your own account from the recipient dropdown (previously defaulted to yourself and failed silently), added live `Sending X/Y…` progress, surfaced real server errors & duplicate-pending counts instead of swallowing them into `sent 0`, added missing `doubles`/`triples`/`fly_bogeys` to Mobile round-tag payloads, and added a 1-click **`👤 Mark Me → \"You\"`** button.",
+            "**Auto-Replace Your Name With `'You'` on Import:** UDisc CSV imports on **Desktop & Mobile** now automatically replace your selected name and any saved `is_me = 1` aliases with **`You`** (including scramble teams like `Dylan + Tristan → You + Tristan`). Added retroactive `replace_with_you` support on `POST /api/people/set-me`.",
+            "**Automatic Social Hub Sync:** Added debounced background auto-publish (`share_auto_publish`, **ON by default** when your profile is public) on Desktop & Mobile — importing rounds, saving discs/runs/workouts, or syncing automatically keeps your shared Social profile current while strictly honoring every privacy toggle. Added live local counts and a **`🔄 Sync Social Profile Now`** button inside **My Privacy**.",
+        ],
+    },
+    {
         "version": "8.2.33",
         "date": "2026-12-25",
         "channel": "release",

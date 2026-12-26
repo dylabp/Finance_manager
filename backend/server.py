@@ -5146,11 +5146,29 @@ class PulseHandler(BaseHTTPRequestHandler):
                         for r in conn.execute("SELECT name FROM saved_people WHERE is_active = 1 AND is_me = 1").fetchall()
                         if str(r["name"] or "").strip()
                     }
-                    for sr in conn.execute("SELECT id, player_name, is_team FROM disc_golf_scores").fetchall():
+                    for sr in conn.execute("SELECT id, player_name, is_team, team_members_json FROM disc_golf_scores").fetchall():
+                        pn_raw = str(sr["player_name"] or "").strip()
+                        pn_low = pn_raw.lower()
+                        replace_you = bool(body.get("replace_with_you"))
                         if int(sr["is_team"] or 0):
+                            try:
+                                tm = json.loads(sr["team_members_json"] or "[]")
+                            except Exception:
+                                tm = []
+                            if isinstance(tm, list) and any(str(m).strip().lower() in me_set for m in tm):
+                                if replace_you:
+                                    new_tm = ["You" if str(m).strip().lower() in me_set else str(m).strip() for m in tm]
+                                    parts = [p.strip() for p in re.split(r"\s*[+&/]\s*", pn_raw) if p.strip()]
+                                    new_pn = " + ".join("You" if p.lower() in me_set else p for p in parts) if len(parts) >= 2 else pn_raw
+                                    conn.execute("UPDATE disc_golf_scores SET is_me = 1, player_name = ?, team_members_json = ? WHERE id = ?", (new_pn, json.dumps(new_tm), int(sr["id"])))
+                                else:
+                                    conn.execute("UPDATE disc_golf_scores SET is_me = 1 WHERE id = ?", (int(sr["id"]),))
                             continue
-                        is_match = 1 if str(sr["player_name"] or "").strip().lower() in me_set else 0
-                        conn.execute("UPDATE disc_golf_scores SET is_me = ? WHERE id = ?", (is_match, int(sr["id"])))
+                        is_match = 1 if pn_low in me_set or pn_low == "you" else 0
+                        if is_match and replace_you and pn_raw != "You":
+                            conn.execute("UPDATE disc_golf_scores SET is_me = 1, player_name = 'You' WHERE id = ?", (int(sr["id"]),))
+                        else:
+                            conn.execute("UPDATE disc_golf_scores SET is_me = ? WHERE id = ?", (is_match, int(sr["id"])))
                     conn.commit()
                     self._send_json({"ok": True, "me_name": target_name, "mode": mode, "me_names": sorted(me_set)})
                     return
@@ -5339,6 +5357,16 @@ class PulseHandler(BaseHTTPRequestHandler):
                         return
                     allow_dup = bool(body.get("allow_duplicates"))
                     me_player = (body.get("me_player") or "").strip().lower()
+                    me_aliases = {
+                        str(r["name"] or "").strip().lower()
+                        for r in conn.execute("SELECT name FROM saved_people WHERE is_active = 1 AND is_me = 1").fetchall()
+                        if str(r["name"] or "").strip()
+                    }
+                    if me_player:
+                        me_aliases.add(me_player)
+                    me_aliases.update({"you", "me"})
+                    def _is_me_tok(tok: str) -> bool:
+                        return tok.strip().lower() in me_aliases
                     existing_keys = {
                         (r["date"], (r["course_name"] or "").strip().lower(), (r["layout"] or "").strip().lower())
                         for r in conn.execute("SELECT date, course_name, layout FROM disc_golf_rounds").fetchall()
@@ -5395,12 +5423,23 @@ class PulseHandler(BaseHTTPRequestHandler):
                                 continue
                             tm_list = sc.get("team_members")
                             if isinstance(tm_list, list):
-                                tm_str = json.dumps([str(x).strip() for x in tm_list if str(x).strip()])
+                                clean_tm = [str(x).strip() for x in tm_list if str(x).strip()]
+                                replaced_tm = ["You" if _is_me_tok(m) else m for m in clean_tm]
+                                tm_hit = any(_is_me_tok(m) for m in clean_tm)
+                                tm_str = json.dumps(replaced_tm)
                             else:
+                                tm_hit = False
                                 tm_str = str(sc.get("team_members_json") or "[]").strip() or "[]"
                             is_team_sc = 1 if (sc.get("is_team") or (isinstance(tm_list, list) and len(tm_list) >= 2)) else 0
                             is_cali_sc = 1 if sc.get("is_cali") else 0
-                            is_me = 1 if (me_player and (pname.lower() == me_player or (isinstance(tm_list, list) and any(str(m).lower() == me_player for m in tm_list)))) or (not me_player and sc.get("is_me")) else 0
+                            solo_hit = _is_me_tok(pname)
+                            is_me = 1 if (solo_hit or tm_hit or (not me_player and sc.get("is_me"))) else 0
+                            if is_team_sc and tm_hit:
+                                parts = [p.strip() for p in re.split(r"\s*[+&/]\s*", pname) if p.strip()]
+                                if len(parts) >= 2:
+                                    pname = " + ".join("You" if _is_me_tok(p) else p for p in parts)
+                            elif solo_hit:
+                                pname = "You"
                             conn.execute(
                                 """INSERT INTO disc_golf_scores (
                                     round_id, player_name, is_me, total_score, hole_scores, aces, birdies, pars, bogeys, ob_strokes,

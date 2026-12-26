@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.33"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.34"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -7165,6 +7165,7 @@
             });
             closeModal();
             toast(`Imported ${res.imported_rounds} round(s)${res.skipped_duplicates ? ` (${res.skipped_duplicates} dup skipped)` : ""}!`);
+            if (typeof window._llAutoPublishSocial === "function") window._llAutoPublishSocial(false);
             state.dgTab = "rounds";
             renderCurrentView();
           } catch (err) {
@@ -17265,10 +17266,14 @@ Script.complete();`;
             if (pr && pr.ok) pendingRounds = (pr.data && pr.data.tags) || [];
             if (srr && srr.ok) sentRounds = (srr.data && srr.data.tags) || [];
           }
-          state.lastData.community = { enabled: en, my_profile: (sr.data && sr.data.my_profile) || {}, members, pendingRounds, sentRounds };
+          state.lastData.community = { enabled: en, my_user_id: Number((sr.data && sr.data.my_user_id) || 0), my_profile: (sr.data && sr.data.my_profile) || {}, members, pendingRounds, sentRounds };
           const _autoOn = state.meta && state.meta.settings && (state.meta.settings.social_auto_approve_matches === "true" || state.meta.settings.social_auto_approve_matches === "1");
           if (_autoOn && pendingRounds.length && !state._autoApproveRunning) {
             setTimeout(() => { if (typeof window._llApproveAllPendingTags === "function") window._llApproveAllPendingTags(true); }, 80);
+          }
+          // Silently auto-sync public summary if user opted into social sharing & auto-publish
+          if (en && state.lastData.community.my_profile && state.lastData.community.my_profile.is_public && state.lastData.community.my_profile.share_auto_publish !== false) {
+            if (typeof window._llAutoPublishSocial === "function") window._llAutoPublishSocial(false);
           }
         }
       } catch {
@@ -17279,6 +17284,39 @@ Script.complete();`;
       if (rerender) renderCurrentView();
     }
     window._llRefreshCommunity = refreshCommunityCache;
+    window._llAutoPublishSocial = (force = false) => {
+      if (window._llAutoPubTimer) clearTimeout(window._llAutoPubTimer);
+      window._llAutoPubTimer = setTimeout(async () => {
+        try {
+          const Comm = window.LifeLedgerCommunity;
+          if (!Comm || !(state.sync && state.sync.config && state.sync.config.has_token)) return;
+          const st = await syncRelay("GET", "/sync/v1/community/status").catch(() => null);
+          if (!st || !st.ok || !st.data || !st.data.enabled) return;
+          const mp = st.data.my_profile || {};
+          if (!mp.is_public || (!force && mp.share_auto_publish === false)) return;
+          const [dgData, rnData, wkData] = await Promise.all([
+            api("/api/disc-golf").catch(() => ({})),
+            api("/api/running").catch(() => ({})),
+            api("/api/workouts").catch(() => ({})),
+          ]);
+          const myDiscs = Array.isArray(dgData.discs) ? dgData.discs : ((dgData.bag && Array.isArray(dgData.bag.discs)) ? dgData.bag.discs : []);
+          const myShoes = Array.isArray(rnData.shoes) ? rnData.shoes : [];
+          const summary = Comm.buildPublicSummary({
+            disc_golf_rounds: dgData.rounds || [],
+            disc_golf_scores: dgData.scores || [],
+            disc_golf_discs: myDiscs,
+            runs: rnData.runs || [],
+            running_shoes: myShoes,
+            workouts: (wkData && wkData.workouts) || [],
+          }, mp);
+          await syncRelay("PUT", "/sync/v1/community/profile", { ...mp, summary }).catch(() => null);
+          if (state.lastData.community) {
+            state.lastData.community.my_profile = { ...mp, summary };
+          }
+          if (force) toast("Social profile synced ✓");
+        } catch {}
+      }, force ? 10 : 1200);
+    };
     const approveSinglePendingTag = async (tag) => {
       const tid = Number(tag.id);
       const myProf = (state.lastData.community && state.lastData.community.my_profile) || {};
@@ -21176,7 +21214,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.33";
+      s.src = "/ai_assistant.js?v=8.2.34";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -24513,10 +24551,13 @@ Script.complete();`;
                     <label class="checkbox-row"><input type="checkbox" name="share_prs" ${myProf.share_prs ? "checked" : ""} /> PRs, fastest 5K/10K &amp; aces log</label>
                     <label class="checkbox-row"><input type="checkbox" name="share_wellness" ${myProf.share_wellness ? "checked" : ""} /> Workout counts &amp; active streak</label>
                     <label class="checkbox-row"><input type="checkbox" name="show_on_leaderboards" ${myProf.show_on_leaderboards ? "checked" : ""} /> 🏆 Show me on Server Leaderboards</label>
+                    <label class="checkbox-row"><input type="checkbox" name="share_auto_publish" ${myProf.share_auto_publish !== false ? "checked" : ""} /> 🔄 Auto-sync my bag, rounds &amp; runs when updated</label>
+                    <div class="muted" style="font-size:11px;margin-top:6px">Ready locally: <strong>${myDiscs.length}</strong> discs • <strong>${(dgData.rounds || []).length}</strong> rounds • <strong>${(rnData.runs || []).length}</strong> runs • <strong>${myShoes.length}</strong> shoes</div>
                   </div>
                 </div>
               </div>
               <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-comm-sync-now">🔄 Sync Social Profile Now</button>
                 <button type="submit" class="btn btn-primary btn-sm">💾 Save &amp; Publish My Privacy Settings</button>
               </div>
             </form>
@@ -24746,6 +24787,10 @@ Script.complete();`;
         toast("Profile set to private & shared data wiped 🔒");
         await openCommunityModal(null, "privacy");
       };
+      const syncNowC = document.getElementById("btn-comm-sync-now");
+      if (syncNowC) syncNowC.onclick = async () => {
+        if (typeof window._llAutoPublishSocial === "function") window._llAutoPublishSocial(true);
+      };
       const pf = document.getElementById("desk-comm-prof-form");
       if (pf) pf.onsubmit = async (ev) => {
         ev.preventDefault();
@@ -24759,6 +24804,7 @@ Script.complete();`;
           hide_from_directory: f.hide_from_directory.checked,
           allow_follows: f.allow_follows.checked,
           allow_round_tags: f.allow_round_tags.checked,
+          share_auto_publish: f.share_auto_publish ? f.share_auto_publish.checked : true,
           share_disc_golf: f.share_disc_golf.checked,
           share_dg_bag: f.share_dg_bag.checked,
           share_dg_extras: f.share_dg_extras.checked,
@@ -25118,12 +25164,23 @@ Script.complete();`;
     const Comm = window.LifeLedgerCommunity;
     if (!Comm) { toast("Community helper not loaded.", true); return; }
     let members = ((state.lastData.community && state.lastData.community.members) || []);
+    let myUserId = Number((state.lastData.community && state.lastData.community.my_user_id) || (state.sync && state.sync.me && state.sync.me.id) || 0);
     try {
-      const sr = await syncRelay("GET", "/sync/v1/community/members");
+      const [stR, sr] = await Promise.all([
+        syncRelay("GET", "/sync/v1/community/status").catch(() => null),
+        syncRelay("GET", "/sync/v1/community/members").catch(() => null),
+      ]);
+      if (stR && stR.ok && stR.data && stR.data.my_user_id) myUserId = Number(stR.data.my_user_id);
       if (sr && sr.ok && sr.data && Array.isArray(sr.data.members)) members = sr.data.members;
     } catch {}
-    const dgRounds = ((state.lastData.disc_golf && state.lastData.disc_golf.rounds) || []);
-    const savedPeople = ((state.lastData.disc_golf && state.lastData.disc_golf.saved_people) || []);
+    const otherMembers = members.filter((m) => !myUserId || Number(m.user_id) !== myUserId);
+    let dgRounds = ((state.lastData.disc_golf && state.lastData.disc_golf.rounds) || []);
+    let savedPeople = ((state.lastData.disc_golf && state.lastData.disc_golf.saved_people) || []);
+    if (!dgRounds.length) {
+      const dgFresh = await api("/api/disc-golf").catch(() => ({}));
+      dgRounds = dgFresh.rounds || [];
+      savedPeople = dgFresh.saved_people || savedPeople;
+    }
     const countMap = new Map();
     const bump = (nm, rid) => {
       const raw = String(nm || "").trim();
@@ -25149,12 +25206,12 @@ Script.complete();`;
       Comm.findFuzzyMatches(q, allNames, 0.72).forEach((m) => selected.add(m.name));
     };
     autoSelectQuery(query);
-    let selUid = members.length ? Number(members[0].user_id) : 0;
+    let selUid = otherMembers.length ? Number(otherMembers[0].user_id) : 0;
     if (query) {
       const existingLk = Comm.getLinkedMember(query);
-      if (existingLk) selUid = Number(existingLk.user_id);
+      if (existingLk && (!myUserId || Number(existingLk.user_id) !== myUserId)) selUid = Number(existingLk.user_id);
       else {
-        const hitM = members.find((m) => Comm.nameSimilarity(query, m.username) >= 0.72 || Comm.nameSimilarity(query, m.display_name || "") >= 0.72);
+        const hitM = otherMembers.find((m) => Comm.nameSimilarity(query, m.username) >= 0.72 || Comm.nameSimilarity(query, m.display_name || "") >= 0.72);
         if (hitM) selUid = Number(hitM.user_id);
       }
     }
@@ -25176,9 +25233,9 @@ Script.complete();`;
           <div class="form-field">
             <label>Assign to Social Account</label>
             <select id="bl-member">
-              ${members.length
-                ? members.map((m) => `<option value="${m.user_id}" ${Number(m.user_id) === selUid ? "selected" : ""}>${V.esc(m.avatar_emoji || "👤")} @${V.esc(m.username)}${m.display_name ? ` — ${V.esc(m.display_name)}` : ""}</option>`).join("")
-                : `<option value="">(Sign in &amp; enable Member Profiles on server)</option>`}
+              ${otherMembers.length
+                ? otherMembers.map((m) => `<option value="${m.user_id}" ${Number(m.user_id) === selUid ? "selected" : ""}>${V.esc(m.avatar_emoji || "👤")} @${V.esc(m.username)}${m.display_name ? ` — ${V.esc(m.display_name)}` : ""}</option>`).join("")
+                : `<option value="">(No other social members found yet)</option>`}
             </select>
           </div>
         </div>
@@ -25208,8 +25265,9 @@ Script.complete();`;
         <div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
           <button type="button" class="btn btn-ghost" id="bl-close">Close</button>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-ghost" id="bl-link-and-send" ${!members.length || !selected.size || !matchingRoundsCount ? "disabled" : ""}>📤 Link &amp; Send ${matchingRoundsCount} Round(s)</button>
-            <button type="button" class="btn btn-primary" id="bl-link-only" ${!members.length || !selected.size ? "disabled" : ""}>🔗 Link ${selected.size} Variant(s)</button>
+            <button type="button" class="btn btn-ghost" id="bl-mark-me" ${!selected.size ? "disabled" : ""}>👤 This is Me → &ldquo;You&rdquo;</button>
+            <button type="button" class="btn btn-ghost" id="bl-link-and-send" ${!otherMembers.length || !selected.size || !matchingRoundsCount ? "disabled" : ""}>📤 Link &amp; Send ${matchingRoundsCount} Round(s)</button>
+            <button type="button" class="btn btn-primary" id="bl-link-only" ${!otherMembers.length || !selected.size ? "disabled" : ""}>🔗 Link ${selected.size} Variant(s)</button>
           </div>
         </div>
       `;
@@ -25240,9 +25298,13 @@ Script.complete();`;
       const closeB = document.getElementById("bl-close");
       if (closeB) closeB.onclick = () => closeModal();
       const doLink = async (andSend) => {
-        const member = members.find((m) => Number(m.user_id) === selUid);
+        const member = otherMembers.find((m) => Number(m.user_id) === selUid);
         const namesArr = Array.from(selected);
-        if (!member || !namesArr.length) return;
+        if (!member || !namesArr.length) return toast("Select a friend's social account and at least one player name.", true);
+        const lsBtn = document.getElementById("bl-link-and-send");
+        const loBtn = document.getElementById("bl-link-only");
+        if (lsBtn) lsBtn.disabled = true;
+        if (loBtn) loBtn.disabled = true;
         const cnt = Comm.linkPlayersBulk(namesArr, member);
         if (document.getElementById("bl-save-person")?.checked) {
           const primary = namesArr[0];
@@ -25252,13 +25314,17 @@ Script.complete();`;
           }
         }
         let sentCnt = 0;
+        let dupCnt = 0;
+        let lastErr = "";
         if (andSend) {
           const aliasCanon = new Set(namesArr.map((n) => Comm.canonicalName(n)));
           const matchRds = dgRounds.filter((r) => (r.scores || []).some((sc) => {
             const parts = Comm.splitTeamNames ? Comm.splitTeamNames(sc.player_name) : [sc.player_name];
             return parts.some((pt) => aliasCanon.has(Comm.canonicalName(pt)));
           }));
-          for (const rd of matchRds) {
+          for (let i = 0; i < matchRds.length; i++) {
+            const rd = matchRds[i];
+            if (lsBtn) lsBtn.textContent = `Sending ${i + 1}/${matchRds.length}…`;
             const hitSc = (rd.scores || []).find((sc) => {
               const parts = Comm.splitTeamNames ? Comm.splitTeamNames(sc.player_name) : [sc.player_name];
               return parts.some((pt) => aliasCanon.has(Comm.canonicalName(pt)));
@@ -25279,15 +25345,43 @@ Script.complete();`;
                 fly_bogeys: Number(sc.fly_bogeys || 0), ob_strokes: Number(sc.ob_strokes || 0), notes: sc.notes || "",
               })),
             };
-            const sr = await syncRelay("POST", "/sync/v1/community/rounds/tag", payload).catch(() => null);
-            if (sr && sr.ok) sentCnt++;
+            try {
+              const sr = await syncRelay("POST", "/sync/v1/community/rounds/tag", payload);
+              if (sr && sr.ok) sentCnt++;
+              else {
+                const em = (sr && ((sr.data && sr.data.error) || sr.error)) || "Rejected by server";
+                if (/already sent/i.test(em)) dupCnt++;
+                else lastErr = em;
+              }
+            } catch (err) {
+              const em = (err && err.message) || "Network error";
+              if (/already sent/i.test(em)) dupCnt++;
+              else lastErr = em;
+            }
           }
           if (typeof window._llRefreshCommunity === "function") window._llRefreshCommunity(true);
         }
         closeModal();
-        toast(andSend
-          ? `Linked ${cnt} variant(s) to @${member.username} & sent ${sentCnt} round(s) for approval!`
-          : `Linked ${cnt} name variant(s) to @${member.username}!`);
+        if (andSend) {
+          const parts = [`Linked ${cnt} variant(s) to @${member.username}`, `sent ${sentCnt} round(s)`];
+          if (dupCnt) parts.push(`${dupCnt} already pending`);
+          if (lastErr) parts.push(`error: ${lastErr}`);
+          toast(parts.join(" • "), Boolean(lastErr && !sentCnt && !dupCnt));
+        } else {
+          toast(`Linked ${cnt} name variant(s) to @${member.username}!`);
+        }
+        renderCurrentView();
+      };
+      const markMeBtn = document.getElementById("bl-mark-me");
+      if (markMeBtn) markMeBtn.onclick = async () => {
+        const namesArr = Array.from(selected);
+        if (!namesArr.length) return;
+        for (const nm of namesArr) {
+          await api("/api/people/set-me", { method: "POST", body: JSON.stringify({ name: nm, mode: "add", replace_with_you: true }) }).catch(() => null);
+        }
+        toast(`Renamed ${namesArr.length} name(s) to "You" & synced your stats ✓`);
+        closeModal();
+        if (typeof window._llAutoPublishSocial === "function") window._llAutoPublishSocial(false);
         renderCurrentView();
       };
       const lo = document.getElementById("bl-link-only");
