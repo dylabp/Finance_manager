@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.74",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.74 — Stops Repeated Gulp & Duplicate Server Alert Popups",
+        "highlights": [
+            "Fixed Persistent Gulp Banner Backlog: Dismissing a server alert on mobile now marks all older duplicate copies of that same alert as seen (even ones outside the latest 30 fetched) and clears Easter egg alerts on the server so old clicks stop trickling back to the top banner one by one.",
+            "Deduplicated Server Alerts & Notification Center: Mobile polling, unread badge count, and Notification Center now collapse duplicate server alerts, and Clear removes active Easter egg alerts from the server too.",
+            "Coalesced Rapid Taps on Mobile & Desktop: Tapping the Easter egg button rapidly updates the counter immediately while coalescing server alert sends during bursts and marking the sender's own alert ID seen so your own phone does not pop a second banner right afterward.",
+        ],
+    },
+    {
         "version": "8.2.73",
         "date": "2026-12-26",
         "channel": "release",
