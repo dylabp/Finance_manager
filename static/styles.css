@@ -3267,10 +3267,14 @@ html[data-layout="simple_sidebar"][data-simple-home="true"] #btn-sidebar-home-ap
   font-weight: 700;
 }
 .sidebar-home-apps-btn {
+  display: none;
   margin-bottom: 6px;
   border: 1px solid var(--border-subtle);
   background: var(--surface-2);
   font-weight: 650;
+}
+html[data-layout="simple_sidebar"] .sidebar-home-apps-btn {
+  display: flex;
 }
 .ll-clean-details {
   padding: 0 !important;

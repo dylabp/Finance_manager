@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.61",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.61 — Hide Sidebar Home Apps Button Outside Hybrid Mode",
+        "highlights": [
+            "**Clean Classic Sidebar (`static/styles.css`):** Hid `#btn-sidebar-home-apps` in classic sidebar-only mode and all non-hybrid layouts; it now displays exclusively in **Hybrid (`simple_sidebar`)** mode where Home Apps is actually part of the layout.",
+        ],
+    },
+    {
         "version": "8.2.60",
         "date": "2026-12-26",
         "channel": "release",
