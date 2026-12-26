@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.46",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.46 — Emergency Fix: Linux/Desktop Startup Crash (missing import threading)",
+        "highlights": [
+            "**Fixed Startup Crash (`backend/server.py`):** Added missing `import threading` used by the `v8.2.44`/`v8.2.45` boot offline backup timer (which threw `NameError: name 'threading' is not defined` inside `run_server()` and prevented the Desktop app from launching).",
+            "**Deferred Boot Backup by 2.5s:** Switched startup offline backup to a non-blocking `threading.Timer(2.5, ...)` so the HTTP server and UI always come up instantaneously first.",
+        ],
+    },
+    {
         "version": "8.2.45",
         "date": "2026-12-26",
         "channel": "release",

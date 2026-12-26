@@ -8,6 +8,7 @@ import io
 import json
 import mimetypes
 import re
+import threading
 import traceback
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -9901,12 +9902,14 @@ class PulseHandler(BaseHTTPRequestHandler):
 
 
 def run_server(host: str = "127.0.0.1", port: int = 8742) -> ThreadingHTTPServer:
-    # Quietly run due automatic offline backup on boot so users always have a local copy if server is down
+    # Quietly run due automatic offline backup shortly after boot so startup is instant
     def _boot_offline_backup() -> None:
         try:
             run_auto_backup(reason="startup", force=False)
         except Exception:
             pass
-    threading.Thread(target=_boot_offline_backup, daemon=True).start()
+    t = threading.Timer(2.5, _boot_offline_backup)
+    t.daemon = True
+    t.start()
     server = ThreadingHTTPServer((host, port), PulseHandler)
     return server
