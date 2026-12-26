@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.27"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.28"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -10448,6 +10448,74 @@
         updateDevTabsSidebar();
         rerenderSettingsCached();
       };
+    }
+    const devGulpChk = document.getElementById("chk-dev-gulp-enabled");
+    if (devGulpChk) {
+      devGulpChk.onchange = async () => {
+        const val = devGulpChk.checked ? "true" : "false";
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ gulp_easter_egg_enabled: val }) });
+        state.meta.settings.gulp_easter_egg_enabled = val;
+        if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) state.lastData.settingsBundle.settings.gulp_easter_egg_enabled = val;
+        toast(devGulpChk.checked ? "Suck Dick Easter egg enabled (Dev Settings only)." : "Suck Dick Easter egg disabled.");
+        rerenderSettingsCached();
+      };
+    }
+    const devOpenGulpBtn = document.getElementById("btn-dev-open-gulp");
+    if (devOpenGulpBtn) {
+      devOpenGulpBtn.onclick = () => openGulpEasterEggModal();
+    }
+    function openGulpEasterEggModal() {
+      const curCount = parseInt((state.meta.settings && state.meta.settings.dih_sucked_count) || "0", 10) || 0;
+      openModal("💦 Suck Dick (Easter Egg)", `
+        <div style="display:flex;flex-direction:column;align-items:center;gap:14px;padding:10px 4px;text-align:center">
+          <div class="muted" style="font-size:12px">Dih sucked counter</div>
+          <div id="gulp-modal-count" style="font-size:48px;font-weight:900;line-height:1">${curCount}</div>
+          <button type="button" class="btn btn-primary" id="btn-gulp-trigger" style="min-width:200px;font-size:15px;padding:12px 20px">💦 Suck Dick (+1)</button>
+          <div class="muted" id="gulp-modal-status" style="font-size:11.5px;min-height:18px">Sends &ldquo;*gulp gulp gulp*&rdquo; to all your devices.</div>
+        </div>
+      `);
+      const trigBtn = document.getElementById("btn-gulp-trigger");
+      const countEl = document.getElementById("gulp-modal-count");
+      const statusEl = document.getElementById("gulp-modal-status");
+      if (trigBtn) {
+        trigBtn.onclick = async () => {
+          trigBtn.disabled = true;
+          try {
+            const res = await api("/api/easter-egg/gulp", { method: "POST", body: "{}" });
+            const nextCount = Number(res.count || 0);
+            state.meta.settings.dih_sucked_count = String(nextCount);
+            if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) {
+              state.lastData.settingsBundle.settings.dih_sucked_count = String(nextCount);
+            }
+            if (countEl) countEl.textContent = String(nextCount);
+            const badgeEl = document.getElementById("dev-gulp-count-badge");
+            if (badgeEl) badgeEl.textContent = `Count: ${nextCount}`;
+            let deviceMsg = "Local notification sent.";
+            if (state.sync && state.sync.config && state.sync.config.has_token) {
+              try {
+                const relay = await syncRelay("POST", "/sync/v1/easter-egg/gulp", {});
+                if (relay && relay.ok !== false && (!relay.status || relay.status < 400)) {
+                  const subCnt = (relay.data && relay.data.push_subscriptions) || 0;
+                  deviceMsg = subCnt > 0
+                    ? `Sent "*gulp gulp gulp*" to all your devices (${subCnt} push sub${subCnt === 1 ? "" : "s"}).`
+                    : `Sent "*gulp gulp gulp*" to your account devices.`;
+                } else {
+                  deviceMsg = "Local notification sent (sync relay unavailable).";
+                }
+              } catch {
+                deviceMsg = "Local notification sent (sync relay offline).";
+              }
+            }
+            if (statusEl) statusEl.textContent = `*gulp gulp gulp* — ${deviceMsg}`;
+            toast("*gulp gulp gulp*");
+          } catch (err) {
+            if (statusEl) statusEl.textContent = err.message || "Could not send notification.";
+            toast(err.message || "Failed", true);
+          } finally {
+            trigBtn.disabled = false;
+          }
+        };
+      }
     }
     const devPullSampleBtn = document.getElementById("btn-dev-pull-sample");
     const devLoadPacksBtn = document.getElementById("btn-dev-load-packs");
@@ -20831,7 +20899,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.27";
+      s.src = "/ai_assistant.js?v=8.2.28";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

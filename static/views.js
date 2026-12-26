@@ -2292,7 +2292,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.27")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.28")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -7285,9 +7285,9 @@ window.PulseViews = (function () {
             <div style="background:rgba(167,139,250,0.09);border:1px solid rgba(167,139,250,0.38);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;flex-direction:column;gap:10px">
               <div>
                 <div style="font-weight:700;font-size:13px;color:#c4b5fd">🥚 Easter Egg Tabs (Always Disabled by Default)</div>
-                <div class="muted" style="font-size:11.5px">Optional Easter Egg features tucked behind Developer Mode. Toggle either one on to unlock it — both stay completely hidden and off by default for everyone else.</div>
+                <div class="muted" style="font-size:11.5px">Optional Easter Egg features tucked behind Developer Mode. Toggle any one on to unlock it — all stay completely hidden and off by default for everyone else.</div>
               </div>
-              <div class="grid g-2" style="gap:10px">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px">
                 <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
                   <label class="checkbox-row" style="font-size:12.5px;font-weight:700"><input type="checkbox" id="chk-dev-anger-enabled" ${settings.anger_mgmt_enabled === "true" ? "checked" : ""} /> 🧘 Enable Anger Management (Easter Egg)</label>
                   <div class="muted" style="font-size:11px">Optional Easter Egg feature with breathing timers, trigger log, reframe toolkit &amp; trends (always OFF unless toggled here).</div>
@@ -7297,6 +7297,11 @@ window.PulseViews = (function () {
                   <label class="checkbox-row" style="font-size:12.5px;font-weight:700"><input type="checkbox" id="chk-dev-hunter-enabled" ${settings.hunter_tracker_enabled === "true" ? "checked" : ""} /> 🕵️ Enable Hunter Tracker (Easter Egg)</label>
                   <div class="muted" style="font-size:11px">Optional Easter Egg tracker with Crash Outs (Disc Golf, Tarin, Bed Wars &amp; more), Late Tracker, ETA predictor, mood estimate &amp; full log.</div>
                   ${settings.hunter_tracker_enabled === "true" ? `<button type="button" class="btn btn-ghost btn-sm" data-nav="hunter" style="align-self:flex-start;border-color:rgba(245,158,11,0.5);color:var(--amber)">🕵️ Open Hunter Tab →</button>` : `<span class="badge badge-neutral" style="align-self:flex-start">Disabled</span>`}
+                </div>
+                <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
+                  <label class="checkbox-row" style="font-size:12.5px;font-weight:700"><input type="checkbox" id="chk-dev-gulp-enabled" ${settings.gulp_easter_egg_enabled === "true" ? "checked" : ""} /> 💦 Enable Suck Dick (Easter Egg)</label>
+                  <div class="muted" style="font-size:11px">Always OFF by default. Minimal module with a dih sucked counter and a button that sends &ldquo;*gulp gulp gulp*&rdquo; to all your devices.</div>
+                  ${settings.gulp_easter_egg_enabled === "true" ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-primary btn-sm" id="btn-dev-open-gulp">💦 Open Module →</button><span class="badge badge-neutral" id="dev-gulp-count-badge">Count: ${esc(settings.dih_sucked_count || "0")}</span></div>` : `<span class="badge badge-neutral" style="align-self:flex-start">Disabled</span>`}
                 </div>
               </div>
             </div>

@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.28",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.28 — Opt-In 'Suck Dick' Easter Egg Module (Dev Settings Only)",
+        "highlights": [
+            "**Strictly Disabled by Default (`gulp_easter_egg_enabled=\"false\"`):** Added an opt-in Easter Egg card tucked directly beside **Hunter Tracker** inside **Developer Settings** on Desktop & Mobile. Hidden everywhere else until explicitly enabled.",
+            "**Minimal Counter & Cross-Device Notification:** Displays a synced `dih_sucked_count` counter and one button that increments it and sends `\"*gulp gulp gulp*\"` via Desktop OS notification, Mobile notification, and the user-scoped server relay (`POST /sync/v1/easter-egg/gulp`, paired with `Life_Ledger_Server v6.0.30`). Zero schema changes.",
+        ],
+    },
+    {
         "version": "8.2.27",
         "date": "2026-12-25",
         "channel": "release",

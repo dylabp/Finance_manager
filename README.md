@@ -1,9 +1,9 @@
-# LifeLedger (`v8.2.27`)
+# LifeLedger (`v8.2.28`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v8.2.27` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.29`, bundles Mobile PWA `v8.2.27` at `/m/`)
+**Current Version:** `v8.2.28` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.30`, bundles Mobile PWA `v8.2.28` at `/m/`)
 
 ---
 
@@ -148,7 +148,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v8.2.27` (Current)** — **Edit Home** now lets you move apps between **Home Screen**, **More Apps**, and custom **Apple-style Folders/Groups** (`📁 + Group`, 2×2 mini-icon previews, drag-and-drop zones, and **Placement** dropdown in **Personalize**) on Desktop & Mobile (`Life_Ledger_Server v6.0.29`).
+- **`v8.2.28` (Current)** — Added strictly opt-in (always OFF by default) **Suck Dick** Easter Egg module right beside **Hunter Tracker** in **Dev Settings** on Desktop & Mobile with a `dih_sucked_count` counter and button sending `"*gulp gulp gulp*"` to your own devices (`Life_Ledger_Server v6.0.30`).
+- **`v8.2.27`** — **Edit Home** now lets you move apps between **Home Screen**, **More Apps**, and custom **Apple-style Folders/Groups** (`📁 + Group`, 2×2 mini-icon previews, drag-and-drop zones, and **Placement** dropdown in **Personalize**) on Desktop & Mobile (`Life_Ledger_Server v6.0.29`).
 - **`v8.2.26`** — Added **Changelog** to Desktop Home icon screen & Global Search (`Ctrl+K`), fixed stale `v3.8.0` subtitle, and added defensive highlight rendering (`Life_Ledger_Server v6.0.28`).
 - **`v8.2.25`** — Added **Force Restart Mobile Clients** button to Desktop **Server Admin → Updates** and Mobile **Server Admin** (Access & Relay Switches + Updates) (`Life_Ledger_Server v6.0.27`).
 - **`v8.2.24`** — Fuzzy **auto-assign imported courses by name** on UDisc CSV import + auto-seeded **8 verified starter courses** (Rapid City SD, Sioux Falls/Brandon SD, Casper WY) with real Hole 1 / park GPS pins (ON by default, disablable in **Disc Golf → Settings**) (`Life_Ledger_Server v6.0.26`).
@@ -243,7 +244,7 @@ Open the **Changelog** tab inside the app for the complete history.
 - `app.py` — Entry point (`--no-browser`, port binding, Windows `CREATE_NO_WINDOW`, auto-backup, Plaid/legacy bank sync & notification schedulers).
 - `run.bat`, `LifeLedger.vbs`, `run.sh`, `Create Shortcut (Windows).bat`, `install-shortcut.sh` — Cross-platform silent launchers & taskbar shortcut creators (`System.AppUserModel.ID = "com.lifeledger.app"`).
 - `backend/` — Pure Python stdlib modules (zero pip dependencies):
-  - `db.py` — `APP_VERSION = "8.2.27"`, `93` core SQLite tables + `5` lazy opt-in AI tables (WAL mode, Schema `v31` with `disc_golf_rounds` scramble fields, `medication_plans`, `medication_dose_changes`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
+  - `db.py` — `APP_VERSION = "8.2.28"`, `93` core SQLite tables + `5` lazy opt-in AI tables (WAL mode, Schema `v31` with `disc_golf_rounds` scramble fields, `medication_plans`, `medication_dose_changes`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
   - `server.py` — HTTP routing, JSON API, static serving, strict input validation.
   - `joint.py` — Household members (`add_member`, `update_member`, `delete_member`), `list_records_for_table`, ownership/split scopes, and `compute_joint_summary` (with enriched `record_label`).
   - `git_updater.py` & `updater.py` — Smart Windows Git path discovery, `install_git_cli()` (`winget`), multi-branch switching/rollback, Direct Cloud ZIP & drop-in ZIP updates.

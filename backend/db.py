@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.2.27"
+APP_VERSION = "8.2.28"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -391,6 +391,8 @@ DEFAULT_SETTINGS = {
     "hunter_tracker_enabled": "false",
     "hunter_current_status": "Definitely \"5 minutes away\"",
     "hunter_custom_note": "Last seen heading toward Taco Bell (allegedly)",
+    "gulp_easter_egg_enabled": "false",
+    "dih_sucked_count": "0",
     "disabled_sections": "",
     "is_demo_active": "false",
     "has_started_fresh": "false",

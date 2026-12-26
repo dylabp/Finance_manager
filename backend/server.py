@@ -2921,6 +2921,26 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(check_and_send_notifications(force=True))
                     return
 
+                if path == "/api/easter-egg/gulp":
+                    cur_settings = get_settings(conn)
+                    if str(cur_settings.get("gulp_easter_egg_enabled") or "false").lower() != "true":
+                        self._send_error("Easter egg module is disabled. Enable it in Developer Settings first.", 403)
+                        return
+                    try:
+                        prev_count = int(cur_settings.get("dih_sucked_count") or 0)
+                    except (TypeError, ValueError):
+                        prev_count = 0
+                    new_count = max(0, prev_count) + 1
+                    update_settings({"dih_sucked_count": str(new_count)})
+                    notif_res = send_desktop_notification("LifeLedger", "*gulp gulp gulp*")
+                    self._send_json({
+                        "ok": True,
+                        "count": new_count,
+                        "message": "*gulp gulp gulp*",
+                        "notification": notif_res,
+                    })
+                    return
+
                 if path == "/api/dev/sql":
                     if get_settings(conn).get("dev_everything_tab_enabled") != "true":
                         self._send_error("Developer SQL Runner is disabled. Enable 'Everything Tab & SQL' in Developer Mode.", 403)
