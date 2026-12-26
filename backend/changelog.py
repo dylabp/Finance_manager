@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.4",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.4 — Fix Mobile Live Round Tee & Pin GPS Saving (Missing markDirty ReferenceError)",
+        "highlights": [
+            "**Root-Cause Fix (`mobile/app.js`):** Defined missing `markDirty()` helper (previously threw `ReferenceError: markDirty is not defined` inside `_dgSavePinToPreset()` and `_dgBackfillTeeDistances()`, silently aborting **Mark Tee** on preset courses and breaking **Mark Pin** after writing to `localStorage`; also fixes Supplements & Hunter/Crash Out local saves).",
+            "**Reliable Tee & Pin GPS Persistence:** Added `DG_TEES_KEY` / `saveDgHoleTee()` / `getDgCourseTees()` localStorage fallback mirroring pin storage (so tee locations persist even on custom/non-preset courses), captured `targetIdx` at button-click time (switching holes while GPS acquires never overwrites the wrong hole), saved live round state before preset updates, disabled buttons while acquiring GPS, and added automatic coarse/cached GPS fallback when high-accuracy times out under heavy tree cover.",
+        ],
+    },
+    {
         "version": "8.2.3",
         "date": "2026-12-25",
         "channel": "release",
