@@ -1224,6 +1224,10 @@
     if (syncBtnSidebar) {
       syncBtnSidebar.classList.toggle("hidden", stAll.feature_sync_enabled === "false");
     }
+    const syncBtnTopbar = document.getElementById("btn-topbar-sync");
+    if (syncBtnTopbar) {
+      syncBtnTopbar.classList.toggle("hidden", stAll.feature_sync_enabled === "false");
+    }
     const hubNavBtn = document.getElementById("nav-personal-hub");
     if (hubNavBtn && stAll.feature_hub_viewer_enabled === "false") {
       hubNavBtn.classList.add("hidden");
@@ -16289,9 +16293,14 @@ Script.complete();`;
       for (const tag of list) {
         try {
           const tid = Number(tag.id);
-          const scs = (Array.isArray(tag.scores) ? tag.scores : []).map((sc) => ({
-            player_name: sc.is_recipient ? (myProf.display_name || sc.player_name) : (sc.is_me ? (tag.from_username || sc.player_name) : sc.player_name),
-            is_me: sc.is_recipient ? 1 : 0,
+          const rawScs = Array.isArray(tag.scores) ? tag.scores : [];
+          const _myCands = new Set([myProf.display_name, myProf.username, tag.recipient_player_name].filter(Boolean).map((x) => String(x).trim().toLowerCase()));
+          const _recIdx = rawScs.findIndex((x) => x.is_recipient) >= 0
+            ? rawScs.findIndex((x) => x.is_recipient)
+            : rawScs.findIndex((x) => !x.is_me && _myCands.has(String(x.player_name || "").trim().toLowerCase()));
+          const scs = rawScs.map((sc, idx) => ({
+            player_name: idx === _recIdx ? (myProf.display_name || sc.player_name) : (sc.is_me ? (tag.from_username || sc.player_name) : sc.player_name),
+            is_me: idx === _recIdx ? 1 : 0,
             total_score: Number(sc.total_score || 0),
             hole_scores: sc.hole_scores || "",
             aces: Number(sc.aces || 0), birdies: Number(sc.birdies || 0), pars: Number(sc.pars || 0),
@@ -16409,6 +16418,27 @@ Script.complete();`;
       }
     };
     window._llApproveAllPendingTags = approveAllPendingTags;
+    const mergeBtn = e.target.closest("[data-dg-person-merge-from]");
+    if (mergeBtn) {
+      const fromName = mergeBtn.dataset.dgPersonMergeFrom;
+      const intoName = mergeBtn.dataset.dgPersonMergeInto;
+      if (!fromName || !intoName) return;
+      if (!confirm(`Merge all rounds & scores from "${fromName}" into "${intoName}"?\n\nThis combines duplicate entries like "Tristan" and "Tristan Swezey" across all rounds (including scramble teams).`)) return;
+      api("/api/people/merge", { method: "POST", body: JSON.stringify({ from_name: fromName, into_name: intoName }) })
+        .then((res) => { toast(`Merged "${fromName}" → "${intoName}" (${res.updated_scores || 0} score row(s) updated)!`); renderCurrentView(); })
+        .catch((err) => toast(err.message, true));
+      return;
+    }
+    const setMeBtn = e.target.closest("[data-dg-person-set-me]");
+    if (setMeBtn) {
+      const targetName = setMeBtn.dataset.dgPersonSetMe;
+      if (!targetName) return;
+      if (!confirm(`Mark "${targetName}" as YOU across all solo Disc Golf rounds?\n\nAny other player currently marked as "You" will be unmarked.`)) return;
+      api("/api/people/set-me", { method: "POST", body: JSON.stringify({ name: targetName }) })
+        .then(() => { toast(`"${targetName}" is now marked as You!`); renderCurrentView(); })
+        .catch((err) => toast(err.message, true));
+      return;
+    }
     const dgApproveAll = e.target.closest("[data-dg-approve-all-tags]");
     if (dgApproveAll) {
       dgApproveAll.disabled = true;
@@ -18012,29 +18042,31 @@ Script.complete();`;
   }
 
   function updateSidebarSyncBtn() {
-    const dot = document.getElementById("sidebar-sync-dot");
-    const lbl = document.getElementById("sidebar-sync-label");
-    if (!dot || !lbl) return;
+    const dots = [document.getElementById("sidebar-sync-dot"), document.getElementById("topbar-sync-dot")].filter(Boolean);
+    const lbls = [document.getElementById("sidebar-sync-label"), document.getElementById("topbar-sync-label")].filter(Boolean);
+    if (!dots.length && !lbls.length) return;
     const sy = state.sync || {};
     const cfg = sy.config || {};
     const unlocked = Boolean(window.PulseSyncCrypto && window.PulseSyncCrypto.isUnlocked());
-    dot.className = "sync-dot";
+    let cls = "sync-dot off", txt = "Off";
     if (sy.busy) {
-      dot.classList.add("busy");
-      lbl.textContent = "Syncing";
+      cls = "sync-dot busy";
+      txt = "Syncing";
     } else if (sy.lastError && cfg.has_token) {
-      dot.classList.add("err");
-      lbl.textContent = "Error";
+      cls = "sync-dot err";
+      txt = "Error";
     } else if (!cfg.has_token || !cfg.server_url) {
-      dot.classList.add("off");
-      lbl.textContent = "Off";
+      cls = "sync-dot off";
+      txt = "Off";
     } else if (!unlocked) {
-      dot.classList.add("locked");
-      lbl.textContent = "Locked";
+      cls = "sync-dot locked";
+      txt = "Locked";
     } else {
-      dot.classList.add("ready");
-      lbl.textContent = cfg.last_rev ? `r${cfg.last_rev}` : "Ready";
+      cls = "sync-dot ready";
+      txt = cfg.last_rev ? `r${cfg.last_rev}` : "Ready";
     }
+    dots.forEach((d) => { d.className = cls; });
+    lbls.forEach((l) => { l.textContent = txt; });
   }
 
   async function loadSyncState({ includeRemote = true, rerender = false } = {}) {
@@ -20179,10 +20211,14 @@ Script.complete();`;
     }
   }
 
-  // Wire global sidebar Sync button
+  // Wire global sidebar & topbar Sync buttons
   const sidebarSyncBtn = document.getElementById("btn-sidebar-sync");
   if (sidebarSyncBtn) {
     sidebarSyncBtn.onclick = () => runSmartSync();
+  }
+  const topbarSyncBtn = document.getElementById("btn-topbar-sync");
+  if (topbarSyncBtn) {
+    topbarSyncBtn.onclick = () => runSmartSync();
   }
 
   let _aiModulePromise = null;
@@ -20191,7 +20227,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.12";
+      s.src = "/ai_assistant.js?v=8.2.13";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -23485,9 +23521,14 @@ Script.complete();`;
       for (const tag of list) {
         try {
           const tid = Number(tag.id);
-          const scs = (Array.isArray(tag.scores) ? tag.scores : []).map((sc) => ({
-            player_name: sc.is_recipient ? (myProf.display_name || sc.player_name) : (sc.is_me ? (tag.from_username || sc.player_name) : sc.player_name),
-            is_me: sc.is_recipient ? 1 : 0,
+          const rawScs = Array.isArray(tag.scores) ? tag.scores : [];
+          const _myCands = new Set([myProf.display_name, myProf.username, tag.recipient_player_name].filter(Boolean).map((x) => String(x).trim().toLowerCase()));
+          const _recIdx = rawScs.findIndex((x) => x.is_recipient) >= 0
+            ? rawScs.findIndex((x) => x.is_recipient)
+            : rawScs.findIndex((x) => !x.is_me && _myCands.has(String(x.player_name || "").trim().toLowerCase()));
+          const scs = rawScs.map((sc, idx) => ({
+            player_name: idx === _recIdx ? (myProf.display_name || sc.player_name) : (sc.is_me ? (tag.from_username || sc.player_name) : sc.player_name),
+            is_me: idx === _recIdx ? 1 : 0,
             total_score: Number(sc.total_score || 0),
             hole_scores: sc.hole_scores || "",
             aces: Number(sc.aces || 0), birdies: Number(sc.birdies || 0), pars: Number(sc.pars || 0),

@@ -4944,6 +4944,95 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"id": cur.lastrowid, "ok": True}, 201)
                     return
 
+                if path == "/api/people/merge":
+                    from_name = (body.get("from_name") or "").strip()
+                    into_name = (body.get("into_name") or "").strip()
+                    if not from_name or not into_name:
+                        self._send_error("Both from_name and into_name are required")
+                        return
+                    fl = from_name.lower()
+                    il = into_name.lower()
+                    if fl == il:
+                        self._send_json({"ok": True, "updated_scores": 0})
+                        return
+                    updated = 0
+                    for sr in conn.execute("SELECT id, player_name, team_members_json FROM disc_golf_scores").fetchall():
+                        pn = str(sr["player_name"] or "").strip()
+                        changed = False
+                        new_pn = pn
+                        if pn.lower() == fl:
+                            new_pn = into_name
+                            changed = True
+                        elif any(sep in pn for sep in ("+", "&", "/")):
+                            import re as _re
+                            parts = _re.split(r"\s*([+&/])\s*", pn)
+                            new_parts = [into_name if (i % 2 == 0 and p.strip().lower() == fl) else p for i, p in enumerate(parts)]
+                            cand = "".join(f" {p} " if i % 2 == 1 else p for i, p in enumerate(new_parts)).strip()
+                            if cand != pn:
+                                new_pn = cand
+                                changed = True
+                        tm_raw = sr["team_members_json"] or "[]"
+                        new_tm_raw = tm_raw
+                        try:
+                            tm = json.loads(tm_raw)
+                            if isinstance(tm, list) and any(str(x).strip().lower() == fl for x in tm):
+                                tm2 = []
+                                seen_tm: set[str] = set()
+                                for x in tm:
+                                    xn = into_name if str(x).strip().lower() == fl else str(x).strip()
+                                    if xn and xn.lower() not in seen_tm:
+                                        seen_tm.add(xn.lower())
+                                        tm2.append(xn)
+                                new_tm_raw = json.dumps(tm2)
+                                changed = True
+                        except Exception:
+                            pass
+                        if changed:
+                            conn.execute(
+                                "UPDATE disc_golf_scores SET player_name=?, team_members_json=? WHERE id=?",
+                                (new_pn, new_tm_raw, int(sr["id"])),
+                            )
+                            updated += 1
+                    # Deactivate duplicate saved_people row matching from_name if into_name exists or rename it
+                    has_into = conn.execute("SELECT id FROM saved_people WHERE LOWER(TRIM(name)) = ? AND is_active = 1", (il,)).fetchone()
+                    if has_into:
+                        conn.execute("UPDATE saved_people SET is_active = 0 WHERE LOWER(TRIM(name)) = ? AND is_active = 1", (fl,))
+                    else:
+                        conn.execute("UPDATE saved_people SET name = ? WHERE LOWER(TRIM(name)) = ? AND is_active = 1", (into_name, fl))
+                    conn.commit()
+                    self._send_json({"ok": True, "updated_scores": updated, "into_name": into_name})
+                    return
+
+                if path == "/api/people/set-me":
+                    target_name = (body.get("name") or "").strip()
+                    target_id = _to_int(body.get("id"))
+                    if target_id:
+                        row = conn.execute("SELECT id, name FROM saved_people WHERE id = ?", (target_id,)).fetchone()
+                        if row:
+                            target_name = str(row["name"] or "").strip()
+                    if not target_name:
+                        self._send_error("Person name or id is required")
+                        return
+                    tl = target_name.lower()
+                    conn.execute("UPDATE saved_people SET is_me = 0")
+                    existing = conn.execute("SELECT id FROM saved_people WHERE LOWER(TRIM(name)) = ? AND is_active = 1", (tl,)).fetchone()
+                    if existing:
+                        conn.execute("UPDATE saved_people SET is_me = 1 WHERE id = ?", (int(existing["id"]),))
+                    else:
+                        conn.execute(
+                            "INSERT INTO saved_people (name, nickname, sports_json, is_me, color_hex, default_notes, is_active) VALUES (?, '', '[\"disc_golf\",\"running\"]', 1, '#00c805', '', 1)",
+                            (target_name,),
+                        )
+                    # Fix is_me across solo disc_golf_scores rows so the wrong person is never stuck as "You"
+                    for sr in conn.execute("SELECT id, player_name, is_team FROM disc_golf_scores").fetchall():
+                        if int(sr["is_team"] or 0):
+                            continue
+                        is_match = 1 if str(sr["player_name"] or "").strip().lower() == tl else 0
+                        conn.execute("UPDATE disc_golf_scores SET is_me = ? WHERE id = ?", (is_match, int(sr["id"])))
+                    conn.commit()
+                    self._send_json({"ok": True, "me_name": target_name})
+                    return
+
                 if path == "/api/people":
                     name = (body.get("name") or "").strip()
                     if not name:

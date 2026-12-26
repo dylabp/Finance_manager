@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.13",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.13 — Persistent Sync Pill on All Desktop Layouts + Disc Golf People Merge & Safe `is_me` Tag Approval",
+        "highlights": [
+            "**Persistent Sync Status & Button on Every Desktop Layout (`static/index.html`, `static/styles.css`, `static/app.js`):** Added `#btn-topbar-sync` pill showing live state (`Off` / `Locked` / `Ready` / `r#` / `Syncing` / `Error`) and 1-click sync in **every** non-sidebar, collapsed-sidebar, compact-rail, simple-home, dock, topbar, zen, and narrow layout (auto-hidden only when the full sidebar sync button is already visible).",
+            "**1-Click Duplicate Player Merge (`POST /api/people/merge`):** People cards in **Disc Golf → People** detect first-name/fuzzy duplicates (e.g., `Tristan` ↔ `Tristan Swezey`) and offer a 1-click **`⇄ Merge → ...`** button that updates all solo scores, `A + B` scramble team names, `team_members_json`, and deactivates the duplicate `saved_people` row.",
+            "**1-Click `👤 Mark as Me` (`POST /api/people/set-me`):** Fixes cases where the wrong player was accidentally marked `You` by clearing `is_me` from everyone else and updating solo `disc_golf_scores.is_me` atomically across all rounds.",
+            "**Never Flip `is_me` on Tag Approval (Desktop & Mobile):** Fixed incoming round approval so if `is_recipient` is missing, it matches against your display name / username / `recipient_player_name` — **never** falling back to marking the sender (`sc.is_me === 1`) as `You`.",
+        ],
+    },
+    {
         "version": "8.2.12",
         "date": "2026-12-25",
         "channel": "release",
