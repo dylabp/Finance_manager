@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.39",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.39 — Fix Mobile Collab Rooms Auth Check",
+        "highlights": [
+            "**Fixed false \"Sign in to your sync server\" prompt in Mobile Collab Rooms (`mobile/app.js`):** Replaced `state.auth.has_token` with `state.auth.token` across Collab Room open, live score auto-push, and finish submission so already-signed-in Mobile users connect immediately.",
+        ],
+    },
+    {
         "version": "8.2.38",
         "date": "2026-12-25",
         "channel": "release",
