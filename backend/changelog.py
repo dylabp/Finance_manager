@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.85",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.85 — Fix Desktop Home Overview Cash Total Excluding Investments",
+        "highlights": [
+            "Fixed Desktop Home Cash Overview: The Cash card at the top of the desktop Home app grid now excludes investment, retirement (IRA, 401k), brokerage, and crypto accounts while still counting them in Net Worth, matching the Finance Dashboard and Mobile totals.",
+            "Accurate Liability & Active Account Filtering: Also ignores inactive accounts and properly classifies Pay in 4 and liability accounts using each account's group and liability flags.",
+        ],
+    },
+    {
         "version": "8.2.84",
         "date": "2026-12-26",
         "channel": "release",

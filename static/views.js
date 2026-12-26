@@ -2349,7 +2349,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.84")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.85")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -15247,12 +15247,18 @@ window.PulseViews = (function () {
     const greet = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 
     // Lightweight telemetry pulled from live client state for the optional Overview strip
-    const accs = (state && Array.isArray(state.accounts)) ? state.accounts : [];
+    const accs = (state && Array.isArray(state.accounts))
+      ? state.accounts.filter((ac) => ac && (ac.is_active === undefined || Number(ac.is_active) !== 0))
+      : [];
     let netWorth = 0, cashTot = 0, debtTot = 0;
     accs.forEach((ac) => {
       const bal = Number(ac.balance || 0);
-      const isDebt = /credit|loan|mortgage|debt/i.test(String(ac.type || ""));
+      const t = String(ac.type || "").toLowerCase();
+      const grp = String(ac.group || "").toLowerCase();
+      const isDebt = ac.is_liability === true || ac.is_liability === 1 || grp === "debt" || /credit|loan|mortgage|debt|pay_in_4|bnpl/i.test(t);
+      const isInv = !isDebt && (grp === "investments" || /^(roth_ira|traditional_ira|brokerage|401k|403b|529|crypto)$|ira|brokerage|401k|retire|invest|crypto/i.test(t));
       if (isDebt) { debtTot += Math.abs(bal); netWorth -= Math.abs(bal); }
+      else if (isInv) { netWorth += bal; }
       else { cashTot += bal; netWorth += bal; }
     });
     const catCount = (state && state.meta && Array.isArray(state.meta.categories)) ? state.meta.categories.length : 0;
@@ -15263,7 +15269,7 @@ window.PulseViews = (function () {
 
     const ovValMap = {
       net_worth: { val: money(netWorth), cls: netWorth >= 0 ? "pos" : "neg" },
-      cash: { val: money(cashTot), cls: "pos" },
+      cash: { val: money(cashTot), cls: cashTot >= 0 ? "pos" : "neg" },
       debt: { val: money(debtTot), cls: debtTot > 0 ? "neg" : "" },
       accounts: { val: String(accs.length), cls: "" },
       checkin: { val: ciDone ? "✓ Done" : "Pending", cls: ciDone ? "pos" : "" },
