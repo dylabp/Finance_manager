@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.2.63"
+APP_VERSION = "8.2.64"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -338,6 +338,8 @@ DEFAULT_SETTINGS = {
     "feature_vault_enabled": "false",
     "dev_legacy_vault_enabled": "false",
     "dev_auto_restart_after_update": "false",
+    "dev_mute_sync_offline_warning": "false",
+    "sync_offline_snooze_until": "0",
     "update_restart_prompt_dismissed": "false",
     "dev_ai_integration_enabled": "false",
     "dev_ai_allow_sensitive_access": "false",

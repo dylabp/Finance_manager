@@ -2338,7 +2338,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.63")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.64")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -7308,6 +7308,7 @@ window.PulseViews = (function () {
                 <button type="button" class="btn ${settings.dev_auto_update_beta_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-auto-upd-beta" data-next-val="${settings.dev_auto_update_beta_enabled === "true" ? "false" : "true"}">${settings.dev_auto_update_beta_enabled === "true" ? "⚠ Auto-Update Beta: ON" : "Auto-Update Beta: OFF"}</button>
                 <button type="button" class="btn ${settings.dev_auto_update_alpha_enabled === "true" ? "btn-danger" : "btn-ghost"} btn-sm" id="btn-dev-auto-upd-alpha" data-next-val="${settings.dev_auto_update_alpha_enabled === "true" ? "false" : "true"}">${settings.dev_auto_update_alpha_enabled === "true" ? "🔥 Auto-Update ALPHA: ON" : "Auto-Update ALPHA: OFF"}</button>
                 <button type="button" class="btn ${settings.dev_auto_restart_after_update === "true" ? "btn-danger" : "btn-ghost"} btn-sm" id="btn-dev-auto-restart" data-next-val="${settings.dev_auto_restart_after_update === "true" ? "false" : "true"}">${settings.dev_auto_restart_after_update === "true" ? "🧪 Auto-Restart After Update: ON" : "🧪 Auto-Restart After Update: OFF"}</button>
+                <button type="button" class="btn ${settings.dev_mute_sync_offline_warning === "true" ? "btn-danger" : "btn-ghost"} btn-sm" id="btn-dev-mute-offline" data-next-val="${settings.dev_mute_sync_offline_warning === "true" ? "false" : "true"}">${settings.dev_mute_sync_offline_warning === "true" ? "🔇 Mute Sync-Offline Alert (DEV): ON" : "Mute Sync-Offline Alert (DEV): OFF"}</button>
                 ${settings.update_restart_prompt_dismissed === "true" ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-reset-restart-prompt">↺ Re-Enable Restart Popup</button>` : ""}
               </div>
             </div>

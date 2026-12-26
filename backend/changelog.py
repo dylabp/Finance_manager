@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.64",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.64 — Clear Sync-Server Offline Warnings & Immediate Backup Prompts",
+        "highlights": [
+            "Clear Desktop & Mobile offline warnings: When a configured sync server is unresponsive or offline (excluding normal login/401 errors), LifeLedger clearly tells you to notify the server's owner or administrator and explains that device syncing, cloud backups, and long-term mobile use are not possible until it returns.",
+            "Stronger Mobile storage-risk alert: Mobile displays an urgent banner and pop-up sheet warning that iOS or mobile browsers can clear local storage without warning if the server stays unreachable, with a 1-tap Export Backup Now button right inside the alert.",
+            "Temporary snooze only (Dev-only permanent mute): Users can ignore the alert temporarily for 1 hour, 6 hours, 24 hours, or 3 days — it always reappears automatically. Permanent muting is locked strictly inside Developer Mode and defaults to OFF.",
+        ],
+    },
+    {
         "version": "8.2.63",
         "date": "2026-12-26",
         "channel": "release",

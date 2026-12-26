@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.63"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.64"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -13517,6 +13517,18 @@ Script.complete();`;
       };
     }
     const devEvBtn = document.getElementById("btn-dev-everything-tab");
+    const devMuteOffBtn = document.getElementById("btn-dev-mute-offline");
+    if (devMuteOffBtn) {
+      devMuteOffBtn.onclick = async () => {
+        const nv = devMuteOffBtn.dataset.nextVal === "true" ? "true" : "false";
+        if (state.meta && state.meta.settings) state.meta.settings.dev_mute_sync_offline_warning = nv;
+        await api("/api/settings", { method: "POST", body: JSON.stringify({ dev_mute_sync_offline_warning: nv, ...(nv === "false" ? { sync_offline_snooze_until: "0" } : {}) }) }).catch(() => {});
+        if (state.meta && state.meta.settings && nv === "false") state.meta.settings.sync_offline_snooze_until = "0";
+        updateSyncOfflineBanner();
+        toast(nv === "true" ? "DEV: Sync-offline warning permanently muted." : "Sync-offline warning re-enabled.");
+        renderCurrentView();
+      };
+    }
     if (devEvBtn) {
       devEvBtn.onclick = async () => {
         const nv = devEvBtn.dataset.nextVal || "true";
@@ -19485,7 +19497,94 @@ Script.complete();`;
     const payload = { method, path };
     if (body !== null && body !== undefined) payload.body = body;
     if (serverUrlOverride) payload.server_url = serverUrlOverride;
-    return api("/api/sync/relay", { method: "POST", body: JSON.stringify(payload) });
+    try {
+      const res = await api("/api/sync/relay", { method: "POST", body: JSON.stringify(payload) });
+      if (!serverUrlOverride) {
+        const st = Number((res && (res.status || res.http_status)) || 0);
+        const errTxt = String((res && res.error) || "").toLowerCase();
+        const isDown = Boolean(res && res.ok === false && (st >= 500 || (st === 0 && /unreachable|refused|timed? ?out|connect|network|resolve|failed to fetch|offline|reset by peer/.test(errTxt))));
+        if (isDown) _setSyncServerDown(true, (res && res.error) || "Sync server is unresponsive.");
+        else if (res && (res.ok || (st > 0 && st < 500))) _setSyncServerDown(false, "");
+      }
+      return res;
+    } catch (err) {
+      if (!serverUrlOverride) {
+        const em = String((err && err.message) || "").toLowerCase();
+        if (/unreachable|refused|timed? ?out|connect|network|resolve|failed to fetch|offline|502|503|504/.test(em)) {
+          _setSyncServerDown(true, (err && err.message) || "Sync server is unresponsive.");
+        }
+      }
+      throw err;
+    }
+  }
+
+  function _setSyncServerDown(down, detail) {
+    state.syncServerDown = Boolean(down);
+    state.syncServerDownDetail = down ? String(detail || "Server did not respond.") : "";
+    updateSyncOfflineBanner();
+  }
+
+  function updateSyncOfflineBanner() {
+    const el = document.getElementById("sync-offline-banner");
+    if (!el) return;
+    const settings = (state.meta && state.meta.settings) || {};
+    const srvUrl = String(settings.sync_server_url || (state.sync && state.sync.server_url) || "").trim();
+    const devMuted = settings.dev_mute_sync_offline_warning === "true";
+    const snoozeUntil = Number(settings.sync_offline_snooze_until || 0);
+    if (!state.syncServerDown || !srvUrl || devMuted || (snoozeUntil > 0 && Date.now() < snoozeUntil)) {
+      el.classList.add("hidden");
+      el.innerHTML = "";
+      return;
+    }
+    el.classList.remove("hidden");
+    el.innerHTML = `
+      <div style="min-width:0;flex:1 1 320px">
+        <div style="font-weight:800;font-size:13.5px;color:var(--red)">⚠ Sync Server Unresponsive / Offline</div>
+        <div style="font-size:12.5px;margin-top:3px">Could not reach <strong>${V.esc(srvUrl)}</strong>${state.syncServerDownDetail ? ` (${V.esc(state.syncServerDownDetail)})` : ""}. Please <strong>notify the server's owner or administrator</strong>.</div>
+        <div class="muted" style="font-size:12px;margin-top:2px">Until it is back online, <strong>data syncing between devices, cloud backups, and long-term mobile use are not possible</strong>. Saving a local backup now is recommended.</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-sync-off-backup">💾 Backup Now</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-off-retry">↻ Retry</button>
+        <select id="sel-sync-off-snooze" style="padding:4px 8px;font-size:11.5px;border-radius:8px;background:var(--surface);border:1px solid var(--border);color:var(--text)" title="Temporarily ignore this warning (never permanent outside Dev Settings)">
+          <option value="">Ignore for…</option>
+          <option value="3600000">1 hour</option>
+          <option value="21600000">6 hours</option>
+          <option value="86400000">24 hours</option>
+          <option value="259200000">3 days</option>
+        </select>
+      </div>`;
+    const bk = document.getElementById("btn-sync-off-backup");
+    if (bk) bk.onclick = async () => {
+      bk.disabled = true;
+      try {
+        await api("/api/backups/run", { method: "POST", body: JSON.stringify({ reason: "server-offline" }) });
+        toast("💾 Local backup saved safely!");
+      } catch (err) {
+        toast(err.message || "Backup failed", true);
+      } finally { bk.disabled = false; }
+    };
+    const rt = document.getElementById("btn-sync-off-retry");
+    if (rt) rt.onclick = async () => {
+      rt.disabled = true;
+      try {
+        const res = await syncRelay("GET", "/sync/v1/health");
+        if (res && res.ok) toast("✓ Sync server is back online!");
+        else toast("Sync server is still unresponsive.", true);
+      } catch {
+        toast("Sync server is still unresponsive.", true);
+      } finally { rt.disabled = false; }
+    };
+    const sn = document.getElementById("sel-sync-off-snooze");
+    if (sn) sn.onchange = async () => {
+      const ms = Number(sn.value || 0);
+      if (!ms) return;
+      const until = String(Date.now() + ms);
+      if (state.meta && state.meta.settings) state.meta.settings.sync_offline_snooze_until = until;
+      await api("/api/settings", { method: "POST", body: JSON.stringify({ sync_offline_snooze_until: until }) }).catch(() => {});
+      updateSyncOfflineBanner();
+      toast(`Warning ignored for ${sn.options[sn.selectedIndex].text} (re-appears automatically).`);
+    };
   }
 
   function _fmtQuotaBytes(n) {
@@ -21741,7 +21840,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.63";
+      s.src = "/ai_assistant.js?v=8.2.64";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
