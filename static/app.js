@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.68"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.69"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -9822,8 +9822,75 @@
   function bindSettingsEvents() {
     const toggleAdvBtn = document.getElementById("btn-toggle-adv-settings");
     if (toggleAdvBtn) {
-      toggleAdvBtn.onclick = () => { state.showAllSettings = !state.showAllSettings; renderCurrentView(); };
+      toggleAdvBtn.onclick = () => {
+        state.showAllSettings = !state.showAllSettings;
+        if (state.lastData && state.lastData.settingsBundle) {
+          rerenderSettingsCached();
+        } else {
+          renderCurrentView();
+        }
+        toast(state.showAllSettings ? "Showing all advanced settings tabs (including Developer Mode)." : "Advanced settings tabs hidden.");
+      };
     }
+    // Simple Guided inline hero quick toggles (Notifications, Sync, Backups)
+    const sNotifEn = document.getElementById("chk-simple-notif-en");
+    if (sNotifEn) sNotifEn.onchange = async () => {
+      try {
+        const val = sNotifEn.checked ? "true" : "false";
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ notif_enabled: val }) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        toast(sNotifEn.checked ? "Notifications enabled!" : "Notifications paused.");
+        rerenderSettingsCached();
+      } catch (err) { toast(err.message, true); }
+    };
+    const sPingEn = document.getElementById("chk-simple-ping-en");
+    if (sPingEn) sPingEn.onchange = async () => {
+      try {
+        const val = sPingEn.checked ? "true" : "false";
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ push_locked_broadcast_enabled: val }) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        scheduleDesktopPushSchedSync(150);
+        toast(sPingEn.checked ? "Phone pings enabled — auto-syncing…" : "Phone pings turned off.");
+        rerenderSettingsCached();
+      } catch (err) { toast(err.message, true); }
+    };
+    const sFocusLvl = document.getElementById("sel-simple-focus-lvl");
+    if (sFocusLvl) sFocusLvl.onchange = async () => {
+      try {
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ focus_level: sFocusLvl.value }) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        toast(`Focus Level set to ${sFocusLvl.value}.`);
+        rerenderSettingsCached();
+      } catch (err) { toast(err.message, true); }
+    };
+    const sAutoBak = document.getElementById("chk-simple-auto-bak");
+    if (sAutoBak) sAutoBak.onchange = async () => {
+      try {
+        const val = sAutoBak.checked ? "true" : "false";
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ auto_backup_enabled: val }) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        if (state.lastData.backups) state.lastData.backups.auto_backup_enabled = sAutoBak.checked;
+        toast(sAutoBak.checked ? "Automatic offline backups enabled!" : "Automatic offline backups disabled.");
+      } catch (err) { toast(err.message, true); }
+    };
+    const sSyncPings = document.getElementById("chk-simple-sync-pings");
+    if (sSyncPings) sSyncPings.onchange = async () => {
+      try {
+        const val = sSyncPings.checked ? "true" : "false";
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ push_locked_broadcast_enabled: val }) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        scheduleDesktopPushSchedSync(150);
+        toast(sSyncPings.checked ? "Phone pings auto-sync ON." : "Phone pings auto-sync OFF.");
+      } catch (err) { toast(err.message, true); }
+    };
+    const sAutoSync = document.getElementById("chk-simple-auto-sync");
+    if (sAutoSync) sAutoSync.onchange = async () => {
+      try {
+        state.sync.config = await api("/api/sync/config", { method: "POST", body: JSON.stringify({ auto_sync: sAutoSync.checked }) });
+        toast(sAutoSync.checked ? "Auto-sync enabled!" : "Auto-sync turned off.");
+        updateSidebarSyncBtn();
+      } catch (err) { toast(err.message, true); }
+    };
     // Deep live search filter for the grouped Settings sidebar (matches tab name, group, toggles, keywords & integrations)
     const setSearch = document.getElementById("settings-nav-search");
     const applySettingsFilter = () => {
@@ -22183,7 +22250,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.68";
+      s.src = "/ai_assistant.js?v=8.2.69";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

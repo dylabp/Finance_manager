@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.69",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.69 — Fix Show Advanced Settings, Restore Developer Mode & Polish Simple Guided Settings",
+        "highlights": [
+            "Restored Developer Mode Access: Removed the hidden gate that blocked Developer Mode even after clicking Show Advanced Settings (previously left off by minimal defaults, making Classic Power-User Settings unreachable). Added a direct Developer Mode shortcut in the Settings sidebar footer and made the Simple Guided / Classic Power-User header badge clickable.",
+            "Instant Show Advanced Settings Toggle: Clicking Show Advanced Settings now updates the Settings sidebar immediately from cache (no slow 19-API reload), shows the count of hidden tabs, highlights the expanded state, and displays a toast confirming the change.",
+            "Cleaner Simple Guided Settings: Removed the duplicate Plaid header and KPI strip on Bank Sync, added instant preference strips directly on Notifications (enabled, phone pings, focus level), Cloud Sync (auto-sync, phone pings), and Local Backups (auto-backup), and brought Local Backups and Privacy Center into the same Updates-style hero and collapsible drawer layout.",
+            "Fixed Lockdown Ledger Rendering Safety: Verified all 34 Settings tabs render cleanly with balanced collapsible drawers in both Simple Guided and Classic Power-User layouts.",
+        ],
+    },
+    {
         "version": "8.2.68",
         "date": "2026-12-26",
         "channel": "release",

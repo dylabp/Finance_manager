@@ -2244,7 +2244,6 @@ window.PulseViews = (function () {
       joint: settings.feature_joint_enabled !== "false",
       mail: settings.feature_mail_enabled !== "false",
       notifications: settings.feature_notifications_enabled !== "false",
-      developer: settings.feature_dev_mode_enabled !== "false",
     };
     if (tab in MASTER_TAB_GATES && !MASTER_TAB_GATES[tab]) {
       tab = "general";
@@ -2294,6 +2293,7 @@ window.PulseViews = (function () {
 
     const ADV_SETTINGS_TABS = new Set(["customize", "sidebar_style", "graphs", "lockdown", "rules", "advanced", "developer"]);
     const showAllSettings = (state && (state.mode === "advanced" || state.mode === "analyst" || state.showAllSettings)) || ADV_SETTINGS_TABS.has(tab);
+    const devModeVisible = true;
     const curSearchQ = (state && state.settingsSearch || "").trim();
     const visibleGroups = SETTINGS_GROUPS.map((grp) => ({
       ...grp,
@@ -2302,6 +2302,7 @@ window.PulseViews = (function () {
         return showAllSettings || Boolean(curSearchQ) || !ADV_SETTINGS_TABS.has(id);
       }),
     })).filter((grp) => grp.items.length > 0);
+    const hiddenAdvCount = SETTINGS_GROUPS.reduce((sum, grp) => sum + grp.items.filter(([id]) => ADV_SETTINGS_TABS.has(id) && (!(id in MASTER_TAB_GATES) || MASTER_TAB_GATES[id])).length, 0);
 
     const classicSettings = settings.dev_classic_settings_layout === "true";
     const keepClassicTab = tab === "storage" || tab === "developer" || tab === "about";
@@ -2329,8 +2330,13 @@ window.PulseViews = (function () {
           `).join("")}
           <div class="settings-nav-empty hidden" id="settings-nav-empty">No settings matched.</div>
           ${!(state && (state.mode === "advanced" || state.mode === "analyst")) ? `
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-adv-settings" style="width:100%;margin-top:10px;justify-content:center">
-              ${showAllSettings ? "Hide Advanced Settings" : "Show Advanced Settings →"}
+            <button type="button" class="btn ${showAllSettings ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-toggle-adv-settings" style="width:100%;margin-top:10px;justify-content:center">
+              ${showAllSettings ? "✓ Hide Advanced Settings" : `Show Advanced Settings (${hiddenAdvCount}) →`}
+            </button>
+          ` : ""}
+          ${devModeVisible && !showAllSettings ? `
+            <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="developer" style="width:100%;margin-top:6px;justify-content:center;font-size:11.5px;opacity:0.85">
+              🧪 Developer Mode
             </button>
           ` : ""}
         </aside>
@@ -2342,8 +2348,8 @@ window.PulseViews = (function () {
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-              ${!keepClassicTab ? `<span class="badge ${classicSettings ? "badge-amber" : "badge-green"}" title="Toggle in Settings → Developer Mode">${classicSettings ? "Classic Power-User" : "Simple Guided"}</span>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.68")} • Schema v${esc(diag.schema_version || 31)}</span>
+              ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.69")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -3188,12 +3194,19 @@ window.PulseViews = (function () {
               <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="widgets">Widgets →</button>
             </div>
           </div>
-          <div class="simple-summary-pills">
-            <span class="muted" style="font-size:11.5px">${esc(curFM[3])}</span>
+          <div class="upd-pref-strip">
+            <label class="checkbox-row"><input type="checkbox" id="chk-simple-notif-en" ${notifEnabled ? "checked" : ""} /> <strong>Notifications enabled</strong></label>
+            <label class="checkbox-row"><input type="checkbox" id="chk-simple-ping-en" ${settings.push_locked_broadcast_enabled !== "false" ? "checked" : ""} /> Phone pings</label>
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;margin-left:auto">
+              <span class="muted">Focus:</span>
+              <select id="sel-simple-focus-lvl" style="padding:3px 7px;font-size:12px;border-radius:7px">
+                ${FOCUS_META.map(([v, ico, lbl]) => `<option value="${v}" ${focusLvl === v ? "selected" : ""}>${ico} ${esc(lbl)} (Lv ${v})</option>`).join("")}
+              </select>
+            </label>
           </div>
         </div>
         <details class="simple-settings-adv">
-          <summary><span>⚙ Alert Rules, Quiet Hours &amp; History</span><span class="simple-adv-chevron">▾</span></summary>
+          <summary><span>⚙ Alert Categories, Quiet Hours, Autostart &amp; History</span><span class="simple-adv-chevron">▾</span></summary>
           <div class="simple-settings-adv-body">
         ` : ""}
         <div class="grid g-2 mb-16">
@@ -3379,21 +3392,21 @@ window.PulseViews = (function () {
                 </summary>
                 <div class="simple-settings-adv-body">
               ` : ""}
-              <div class="card mb-16" style="border-left:4px solid var(--green)">
-                <div class="card-header">
+              <div class="card mb-16" style="${classicSettings ? "border-left:4px solid var(--green)" : "padding:14px 16px"}">
+                ${classicSettings ? `<div class="card-header">
                   <div>
                     <div class="card-title">🏦 Free Automatic Bank Sync (Plaid) <span class="badge ${pMode === "direct" ? "badge-green" : "badge-blue"}">${pMode === "direct" ? "Mode A • Direct" : "Mode B • Easy Proxy"}</span></div>
                     <div class="card-subtitle">Each person gets <strong>10 free live US/Canada banks</strong> with their own free Plaid keys (<strong>$0/mo, no credit card, no cert files</strong>). 6 friends = 60 free banks total!</div>
                   </div>
-                  ${classicSettings ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-sync-now" ${pEnrs.length ? "" : "disabled"}>↻ Sync Now</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-sync-inv" ${pEnrs.length ? "" : "disabled"} title="Sync live stock/ETF holdings, prices &amp; IRA contributions">📊 Sync Holdings</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-connect-inv" title="Link Robinhood, Fidelity, Vanguard, Schwab, IRAs &amp; 401(k)s">📈 Link Brokerage / IRA</button>
                     <button type="button" class="btn btn-primary btn-sm" id="btn-plaid-connect">＋ Add a Bank</button>
-                  </div>` : ""}
-                </div>
-                ${pc.last_sync_error ? `<div class="vault-security-banner warn" style="margin:0 0 12px"><span>⚠</span><div>${esc(pc.last_sync_error)}</div></div>` : ""}
-                <div class="grid g-3 mb-12" style="gap:10px">
+                  </div>
+                </div>` : `<div style="font-size:13px;font-weight:700;margin-bottom:8px">Plaid Connection Keys</div>`}
+                ${classicSettings && pc.last_sync_error ? `<div class="vault-security-banner warn" style="margin:0 0 12px"><span>⚠</span><div>${esc(pc.last_sync_error)}</div></div>` : ""}
+                ${classicSettings ? `<div class="grid g-3 mb-12" style="gap:10px">` : `<div class="hidden" style="display:none">`}
                   <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Banks Connected</div><div class="kpi-value num" style="font-size:20px">${pEnrs.length}</div></div>
                   <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Accounts Syncing</div><div class="kpi-value num" style="font-size:20px">${Number(pc.enabled_account_count || 0)}</div></div>
                   <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Last Synced</div><div style="font-size:12.5px;font-weight:700;margin-top:4px">${pc.last_sync_at ? esc(pc.last_sync_at.replace("T", " ").slice(0, 16)) : "Never"}</div>${pSum && (pSum.imported || pSum.updated || pSum.matched_transfers) ? `<div class="muted" style="font-size:10.5px">+${pSum.imported || 0} new • ${pSum.updated || 0} updated • ${pSum.matched_transfers || 0} transfer(s)</div>` : ""}</div>
@@ -4551,9 +4564,10 @@ window.PulseViews = (function () {
           </div>
           ${sy.pendingMessage ? `<div class="vault-security-banner warn" style="margin:0"><span>⏳</span><div>${esc(sy.pendingMessage)}</div></div>` : ""}
           ${sy.lastError ? `<div class="vault-security-banner danger" style="margin:0"><span>⚠️</span><div>${esc(sy.lastError)}</div></div>` : ""}
-          <div class="simple-summary-pills">
-            <span class="badge ${cfg.auto_sync ? "badge-green" : "badge-neutral"}">Auto-Sync: ${cfg.auto_sync ? "ON" : "OFF"}</span>
-            ${signedIn ? `<span class="badge ${isSingleSync ? "badge-green" : "badge-amber"}">${isSingleSync ? "1-Password Mode" : "2-Password Mode"}</span>` : `<span class="muted" style="font-size:11.5px">Data is encrypted on your device with AES-256-GCM before upload.</span>`}
+          <div class="upd-pref-strip">
+            <label class="checkbox-row"><input type="checkbox" id="chk-simple-auto-sync" ${cfg.auto_sync ? "checked" : ""} ${!signedIn ? "disabled" : ""} /> <strong>Auto-sync changes</strong></label>
+            <label class="checkbox-row"><input type="checkbox" id="chk-simple-sync-pings" ${settings.push_locked_broadcast_enabled !== "false" ? "checked" : ""} /> Auto-sync phone pings</label>
+            ${signedIn ? `<span class="badge ${isSingleSync ? "badge-green" : "badge-amber"}">${isSingleSync ? "1-Password Mode" : "2-Password Mode"}</span>` : `<span class="muted" style="font-size:11.5px">Encrypted with AES-256-GCM before upload.</span>`}
             ${me ? `<span class="muted" style="font-size:11.5px;margin-left:auto">${fmtBytes(me.storage_bytes)} / ${fmtBytes(me.quota_bytes)} used</span>` : ""}
           </div>
         </div>
@@ -4969,7 +4983,39 @@ window.PulseViews = (function () {
             const enabled = bData.auto_backup_enabled !== undefined ? bData.auto_backup_enabled : (settings.auto_backup_enabled !== "false");
             const ivHrs = String(bData.auto_backup_interval_hours ?? settings.auto_backup_interval_hours ?? "24");
             const keepN = String(bData.auto_backup_keep_count ?? settings.auto_backup_keep_count ?? "10");
+            const lastBak = bList.length ? bList[0] : null;
             return `
+        ${!classicSettings ? `
+        <div class="card mb-16 upd-hero ${!bList.length ? "is-behind" : ""}">
+          <div class="upd-hero-top">
+            <div class="upd-hero-left">
+              <div class="upd-hero-ico">💾</div>
+              <div>
+                <div class="upd-hero-title">
+                  <span>Local Backups</span>
+                  <span class="badge ${bList.length ? "badge-green" : "badge-amber"}">${bList.length ? `${bList.length} Saved` : "No Backups Yet"}</span>
+                </div>
+                <div class="upd-hero-meta">
+                  <span>${lastBak ? `Latest: <strong>${esc(String(lastBak.created_at || "").replace("T", " ").slice(0, 16))}</strong>` : "Click Backup Now to save a local snapshot"}</span>
+                  <span>•</span>
+                  <span>Keep last <strong>${esc(keepN)}</strong></span>
+                </div>
+              </div>
+            </div>
+            <div class="upd-hero-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-run-backup-now">↻ Backup Now</button>
+              <a class="btn btn-ghost btn-sm" href="/api/export/backup.json">⇩ Export JSON</a>
+            </div>
+          </div>
+          <div class="upd-pref-strip">
+            <label class="checkbox-row"><input type="checkbox" id="chk-simple-auto-bak" ${enabled ? "checked" : ""} /> <strong>Automatic offline backups</strong></label>
+            <span class="muted" style="font-size:11.5px">Runs every <strong>${esc(ivHrs)}h</strong> automatically</span>
+          </div>
+        </div>
+        <details class="simple-settings-adv">
+          <summary><span>⚙ Backup Schedule, Restore &amp; Saved Snapshots (${bList.length})</span><span class="simple-adv-chevron">▾</span></summary>
+          <div class="simple-settings-adv-body">
+        ` : ""}
         <div class="grid g-2 mb-16">
           <div class="card">
             <div class="card-header">
@@ -4994,7 +5040,7 @@ window.PulseViews = (function () {
                 <div class="card-title">Automatic Backup Settings</div>
                 <div class="card-subtitle">Runs quietly on startup &amp; keeps your latest N snapshots</div>
               </div>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-run-backup-now">↻ Backup Now</button>
+              ${classicSettings ? `<button type="button" class="btn btn-primary btn-sm" id="btn-run-backup-now">↻ Backup Now</button>` : ""}
             </div>
             <form id="auto-backup-form" class="form-grid">
               <div class="form-field full">
@@ -5051,6 +5097,7 @@ window.PulseViews = (function () {
               </table></div>`
             : `<div class="empty-state">No saved local backups yet. Click <strong>↻ Backup Now</strong> above to create your first snapshot.</div>`}
         </div>
+        ${!classicSettings ? `</div></details>` : ""}
         `;
           })()
           : tab === "updates"
@@ -7806,6 +7853,37 @@ window.PulseViews = (function () {
               ? `<span class="badge badge-amber">Public Profile</span>`
               : `<span class="badge badge-green">Private</span>`;
             return `
+        ${!classicSettings ? `
+        <div class="card mb-16 upd-hero">
+          <div class="upd-hero-top">
+            <div class="upd-hero-left">
+              <div class="upd-hero-ico">🕵️</div>
+              <div>
+                <div class="upd-hero-title">
+                  <span>Privacy Center</span>
+                  ${commBadge}
+                </div>
+                <div class="upd-hero-meta">
+                  <span>Local-first SQLite &amp; Zero-Knowledge E2EE</span>
+                  <span>•</span>
+                  <span>Phone Pings: <strong>${bcastOn ? (bcastTitles ? "Titles Plain" : "Generic") : "Off"}</strong></span>
+                </div>
+              </div>
+            </div>
+            <div class="upd-hero-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-priv-open-community">Profile Privacy →</button>
+            </div>
+          </div>
+          <div class="simple-summary-pills">
+            <span class="badge ${bcastOn ? (bcastTitles ? "badge-red" : "badge-amber") : "badge-green"}">Push: ${bcastOn ? (bcastTitles ? "Titles" : "Generic") : "Off"}</span>
+            <span class="badge ${!brEn || brTel === "none" ? "badge-green" : "badge-neutral"}">Telemetry: ${!brEn ? "Off" : esc(brTel)}</span>
+            <span class="badge ${mailLocal ? "badge-amber" : "badge-green"}">Mail Cache: ${mailLocal ? "Disk" : "RAM Only"}</span>
+          </div>
+        </div>
+        <details class="simple-settings-adv">
+          <summary><span>⚙ Detailed Privacy, Tracking, Audit &amp; AI Controls</span><span class="simple-adv-chevron">▾</span></summary>
+          <div class="simple-settings-adv-body">
+        ` : ""}
         <div class="card mb-16">
           <div class="card-header">
             <div>
@@ -7827,7 +7905,7 @@ window.PulseViews = (function () {
               <div class="card-title">👥 Community &amp; Member Profile Visibility</div>
               <div class="card-subtitle">You stay <strong>100% private by default</strong>. Only optional Disc Golf, Running &amp; Workout summaries are ever shared if you opt in. Financial, vault, note, mail, medication &amp; cycle data are never shared.</div>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-priv-open-community">Manage Profile Privacy →</button>
+            ${classicSettings ? `<button type="button" class="btn btn-primary btn-sm" id="btn-priv-open-community">Manage Profile Privacy →</button>` : ""}
           </div>
         </div>
 
@@ -7932,7 +8010,8 @@ window.PulseViews = (function () {
             <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="sync">🔄 Sync &amp; Cloud (E2EE)</button>
             <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="storage">💽 My Data &amp; Storage</button>
           </div>
-        </div>`;
+        </div>
+        ${!classicSettings ? `</div></details>` : ""}`;
           })()
           : tab === "bug_reporter"
           ? (() => {
