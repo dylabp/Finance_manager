@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.48",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.48 — Dedicated Master Feature Whitelists Tab (Admin Panel)",
+        "highlights": [
+            "**Desktop Server Admin `Whitelists` Tab (`static/server_admin.js`):** Added a dedicated **🧾 Whitelists** tab inside **Server Admin** (gated by `manage_users`, `manage_roles`, or `delete_users`) with KPI cards (**Total Accounts**, **Hunter Sync Allowed**, **Shared Crash Outs**), **`Enable Hunter All`** / **`Clear Hunter All`** quick actions, and a live per-account matrix table toggling **Hunter Sync**, **Shared Plaid**, **Core Sync**, **Mobile**, and **Backups**.",
+            "**Immediate Enforcement:** Toggles save directly via `POST /sync/v1/admin/hunter-sync/whitelist` and `PUT /sync/v1/admin/users/<id>/permissions` with optimistic disable and automatic revert on error.",
+        ],
+    },
+    {
         "version": "7.10.47",
         "date": "2026-12-25",
         "channel": "release",

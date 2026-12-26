@@ -106,6 +106,7 @@ window.ServerAdminPanel = (function () {
     tabs.push({ id: "overview", label: "Overview & Limits", icon: "📊", show: true });
     if (hasPerm(state, ["manage_users", "manage_roles", "delete_users"])) {
       tabs.push({ id: "users", label: "Users & Roles", icon: "👥", show: true });
+      tabs.push({ id: "whitelists", label: "Whitelists", icon: "🧾", show: true });
     }
     if (hasPerm(state, ["manage_ip_bans", "manage_proxies"])) {
       tabs.push({ id: "access", label: "Access & Moderation", icon: "🚧", show: true });
@@ -169,6 +170,9 @@ window.ServerAdminPanel = (function () {
         if (hasPerm(state, ["manage_limits", "manage_updates", "view_database"])) {
           jobs.push(syncRelay("GET", "/sync/v1/admin/settings").then((r) => { if (r && r.ok && r.data.settings) state.sync.adminSettings = r.data.settings; }).catch(() => {}));
         }
+      } else if (active === "whitelists") {
+        jobs.push(syncRelay("GET", "/sync/v1/admin/users").then((r) => { if (r && r.ok) state.sync.adminUsers = r.data.users || []; }).catch(() => {}));
+        jobs.push(syncRelay("GET", "/sync/v1/admin/hunter-sync").then((r) => { if (r && r.ok) sa.hunterLogCount = Number(r.data.log_count || 0); }).catch(() => {}));
       } else if (active === "users") {
         jobs.push(syncRelay("GET", "/sync/v1/admin/users").then((r) => { if (r && r.ok) state.sync.adminUsers = r.data.users || []; }).catch(() => {}));
         if (hasPerm(state, ["manage_roles", "manage_users"])) {
@@ -850,6 +854,59 @@ window.ServerAdminPanel = (function () {
     `;
   }
 
+  function _renderWhitelists(state) {
+    const sa = ensureStore(state);
+    const users = (state.sync && state.sync.adminUsers) || [];
+    const hAllowed = users.filter((u) => u.can_hunter_sync === 1 || u.can_hunter_sync === true).length;
+    const hLogs = Number(sa.hunterLogCount || 0);
+    const mkChk = (uid, key, on) => `<input type="checkbox" data-sa-wl-uid="${esc(uid)}" data-sa-wl-key="${esc(key)}" ${on ? "checked" : ""} />`;
+    return `
+      <div class="grid g-3 mb-16">
+        <div class="kpi-card"><div class="kpi-label">Total Accounts</div><div class="kpi-value num">${users.length}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Hunter Sync Allowed</div><div class="kpi-value num" style="color:var(--green)">${hAllowed}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Shared Crash Outs</div><div class="kpi-value num">${hLogs}</div></div>
+      </div>
+      <div class="card mb-16">
+        <div class="card-header" style="flex-wrap:wrap;gap:10px">
+          <div>
+            <div class="card-title">🧾 Master Feature Whitelists</div>
+            <div class="card-subtitle">Control exactly which accounts can access shared cross-user features (like Hunter Crash Out Sync and Shared Plaid Key). Unchecked accounts receive HTTP 403.</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-sa-wl-h-all">Enable Hunter All</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-sa-wl-h-none">Clear Hunter All</button>
+          </div>
+        </div>
+        ${users.length ? `
+          <div class="table-wrap"><table class="data-table">
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Role</th>
+                <th style="text-align:center">💥 Hunter Sync</th>
+                <th style="text-align:center">🏦 Shared Plaid</th>
+                <th style="text-align:center">🔄 Sync</th>
+                <th style="text-align:center">📱 Mobile</th>
+                <th style="text-align:center">💾 Backup</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${users.map((u) => `<tr>
+                <td><strong>${esc(u.username)}</strong></td>
+                <td><span class="badge ${u.role === "admin" ? "badge-blue" : "badge-neutral"}">${esc(u.role || "user")}</span></td>
+                <td style="text-align:center">${mkChk(u.id, "can_hunter_sync", u.can_hunter_sync === 1 || u.can_hunter_sync === true)}</td>
+                <td style="text-align:center">${mkChk(u.id, "can_shared_plaid", u.can_shared_plaid === 1 || u.can_shared_plaid === true)}</td>
+                <td style="text-align:center">${mkChk(u.id, "can_sync", u.can_sync !== 0)}</td>
+                <td style="text-align:center">${mkChk(u.id, "can_mobile", u.can_mobile !== 0)}</td>
+                <td style="text-align:center">${mkChk(u.id, "can_backup", u.can_backup !== 0)}</td>
+              </tr>`).join("")}
+            </tbody>
+          </table></div>
+        ` : `<div class="empty-state">No accounts loaded yet — click ↻ Refresh Tab.</div>`}
+      </div>
+    `;
+  }
+
   function render(state) {
     if (!isStaff(state)) {
       return `<div class="card"><div class="empty-state">Sign in to a sync server account with Admin, Moderator, or custom role permissions to open this panel.</div></div>`;
@@ -861,6 +918,7 @@ window.ServerAdminPanel = (function () {
     let bodyHtml = "";
     if (active === "overview") bodyHtml = _renderOverview(state);
     else if (active === "users") bodyHtml = _renderUsers(state);
+    else if (active === "whitelists") bodyHtml = _renderWhitelists(state);
     else if (active === "access") bodyHtml = _renderAccess(state);
     else if (active === "database") bodyHtml = _renderDatabase(state);
     else if (active === "notifications") bodyHtml = _renderNotifications(state);
@@ -1092,6 +1150,45 @@ window.ServerAdminPanel = (function () {
         if (await _call("DELETE", `/sync/v1/admin/backups/${encodeURIComponent(b.dataset.saDelBak)}`, null, "Backup deleted.")) reload("database");
       };
     });
+
+    // Master Feature Whitelists
+    document.querySelectorAll("input[data-sa-wl-uid]").forEach((cb) => {
+      cb.onchange = async () => {
+        const uid = Number(cb.dataset.saWlUid);
+        const key = cb.dataset.saWlKey;
+        const val = cb.checked;
+        cb.disabled = true;
+        let ok = false;
+        if (key === "can_hunter_sync") {
+          ok = Boolean(await _call("POST", "/sync/v1/admin/hunter-sync/whitelist", { user_id: uid, allowed: val }, "Hunter Sync whitelist updated!"));
+        } else {
+          const payload = {};
+          payload[key] = val;
+          ok = Boolean(await _call("PUT", `/sync/v1/admin/users/${uid}/permissions`, payload, "Feature whitelist updated!"));
+        }
+        cb.disabled = false;
+        if (!ok) cb.checked = !val;
+        else reload("whitelists");
+      };
+    });
+    const wlAll = document.getElementById("btn-sa-wl-h-all");
+    if (wlAll) wlAll.onclick = async () => {
+      const users = (state.sync && state.sync.adminUsers) || [];
+      for (const u of users) {
+        await syncRelay("POST", "/sync/v1/admin/hunter-sync/whitelist", { user_id: Number(u.id), allowed: true }).catch(() => {});
+      }
+      toast("Enabled Hunter Sync for all accounts ✓");
+      reload("whitelists");
+    };
+    const wlNone = document.getElementById("btn-sa-wl-h-none");
+    if (wlNone) wlNone.onclick = async () => {
+      const users = (state.sync && state.sync.adminUsers) || [];
+      for (const u of users) {
+        await syncRelay("POST", "/sync/v1/admin/hunter-sync/whitelist", { user_id: Number(u.id), allowed: false }).catch(() => {});
+      }
+      toast("Cleared Hunter Sync whitelist.");
+      reload("whitelists");
+    };
 
     // Notifications & Push
     const nForm = document.getElementById("sa-notif-form");
