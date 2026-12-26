@@ -1,7 +1,7 @@
 // Zero-dependency Electron shell for LifeLedger.
 // Uses system Electron directly (e.g. /usr/lib/electron44/electron on CachyOS) — no npm install needed!
 
-const { app, BrowserWindow, shell, dialog, nativeImage } = require("electron");
+const { app, BrowserWindow, Menu, shell, dialog, nativeImage } = require("electron");
 const { spawn } = require("child_process");
 const http = require("http");
 const path = require("path");
@@ -70,14 +70,40 @@ async function waitForServer(url, maxMs = 15000) {
 
 function findPython() {
   if (process.platform === "win32") return "pythonw";
+  const cands = [
+    path.join(ROOT_DIR, ".venv", "bin", "python"),
+    "/opt/homebrew/bin/python3",
+    "/usr/local/bin/python3",
+    "/usr/bin/python3",
+  ];
+  for (const c of cands) {
+    try { if (fs.existsSync(c)) return c; } catch {}
+  }
   return "python3";
+}
+
+function resolveDataDir() {
+  if (process.env.LIFELEDGER_DATA_DIR) return path.resolve(process.env.LIFELEDGER_DATA_DIR);
+  if (process.platform === "darwin" && ROOT_DIR.includes(".app/Contents/")) {
+    return path.join(app.getPath("userData"), "data");
+  }
+  return path.join(ROOT_DIR, "data");
+}
+
+function buildMacMenu() {
+  if (process.platform !== "darwin") return;
+  const template = [
+    { role: "appMenu" },
+    { role: "editMenu" },
+    { role: "viewMenu" },
+    { role: "windowMenu" },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 function startBackendIfNeeded() {
   if (process.env.PULSE_APP_URL) return; // app.py launched us and already owns the server
-  const dataDir = process.env.LIFELEDGER_DATA_DIR
-    ? path.resolve(process.env.LIFELEDGER_DATA_DIR)
-    : path.join(ROOT_DIR, "data");
+  const dataDir = resolveDataDir();
   fs.mkdirSync(dataDir, { recursive: true });
   const logFd = fs.openSync(path.join(dataDir, "pulse-finance.log"), "a");
 
@@ -86,7 +112,7 @@ function startBackendIfNeeded() {
     cwd: ROOT_DIR,
     stdio: ["ignore", logFd, logFd],
     windowsHide: true,
-    env: { ...process.env, PULSE_NO_BROWSER: "1", PULSE_DESKTOP_APP: "1" },
+    env: { ...process.env, LIFELEDGER_DATA_DIR: dataDir, PULSE_NO_BROWSER: "1", PULSE_DESKTOP_APP: "1" },
   };
   const launchPy = (bin, allowFallback) => {
     const proc = spawn(
@@ -278,6 +304,13 @@ function createWindow(url) {
 }
 
 app.whenReady().then(async () => {
+  buildMacMenu();
+  if (process.platform === "darwin" && app.dock) {
+    try {
+      const ico = path.join(__dirname, "icon.png");
+      if (fs.existsSync(ico)) app.dock.setIcon(ico);
+    } catch {}
+  }
   let alreadyUp = await pingServer(TARGET_URL);
   if (!alreadyUp) {
     startBackendIfNeeded();
@@ -295,10 +328,19 @@ app.whenReady().then(async () => {
   createWindow(TARGET_URL);
 });
 
+app.on("activate", async () => {
+  if (BrowserWindow.getAllWindows().length === 0) {
+    if (await pingServer(TARGET_URL)) createWindow(TARGET_URL);
+    else { startBackendIfNeeded(); if (await waitForServer(TARGET_URL, 10000)) createWindow(TARGET_URL); }
+  }
+});
+
 app.on("window-all-closed", () => {
-  isQuitting = true;
-  stopBackend();
-  app.quit();
+  if (process.platform !== "darwin") {
+    isQuitting = true;
+    stopBackend();
+    app.quit();
+  }
 });
 
 app.on("before-quit", () => {

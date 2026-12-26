@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.14",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.14 — Native macOS Support (Apple Silicon & Intel .dmg / .zip + Electron macOS Fixes)",
+        "highlights": [
+            "**Native macOS Installers (`installers/build_macos_dmg.sh` + GitHub Actions):** Added automated CI builds on `macos-14` (`arm64` Apple Silicon) and `macos-15-intel` (`x64` Intel) producing drag-to-Applications **`.dmg`** and **`.zip`** app bundles with generated `AppIcon.icns`, updated `Info.plist`, and ad-hoc Apple Silicon signing.",
+            "**Electron macOS Polish (`electron/main.js`):** Added Homebrew/system `python3` detection (`/opt/homebrew/bin/python3`, `/usr/local/bin/python3`), writable `~/Library/Application Support/LifeLedger/data` default when launched from `/Applications/LifeLedger.app`, standard macOS menu (`Cmd+C`/`Cmd+V`/`Cmd+Z`/`Cmd+Q`), Dock icon, `activate` window reopen, and proper `window-all-closed` lifecycle on `darwin`.",
+        ],
+    },
+    {
         "version": "8.2.13",
         "date": "2026-12-25",
         "channel": "release",

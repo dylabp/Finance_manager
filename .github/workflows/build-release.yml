@@ -96,9 +96,37 @@ jobs:
           name: windows-installer
           path: dist/LifeLedger-Setup.exe
 
+  # Optional native macOS installers (Apple Silicon arm64 & Intel x64)
+  build-macos-installers:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            arch: arm64
+          - os: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build macOS .dmg & .zip (${{ matrix.arch }})
+        run: |
+          chmod +x installers/build_macos_dmg.sh
+          MAC_ARCH="${{ matrix.arch }}" ./installers/build_macos_dmg.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-installers-${{ matrix.arch }}
+          path: |
+            dist/LifeLedger-macOS-${{ matrix.arch }}.dmg
+            dist/LifeLedger-macOS-${{ matrix.arch }}.zip
+
   publish-release:
     if: always() && startsWith(github.ref, 'refs/tags/v') && needs.build-portable-zip.result == 'success'
-    needs: [build-portable-zip, build-linux-installers, build-windows-installer]
+    needs: [build-portable-zip, build-linux-installers, build-windows-installer, build-macos-installers]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -116,4 +144,8 @@ jobs:
             release-assets/LifeLedger-CachyOS-Arch-x86_64.AppImage
             release-assets/LifeLedger-CachyOS-Arch-x86_64.pkg.tar.zst
             release-assets/LifeLedger-Setup.exe
+            release-assets/LifeLedger-macOS-arm64.dmg
+            release-assets/LifeLedger-macOS-arm64.zip
+            release-assets/LifeLedger-macOS-x64.dmg
+            release-assets/LifeLedger-macOS-x64.zip
           generate_release_notes: true
