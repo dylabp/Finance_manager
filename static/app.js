@@ -16429,16 +16429,36 @@ Script.complete();`;
         .catch((err) => toast(err.message, true));
       return;
     }
+    const setMeAddBtn = e.target.closest("[data-dg-person-add-me]");
+    if (setMeAddBtn) {
+      const targetName = setMeAddBtn.dataset.dgPersonAddMe;
+      if (!targetName) return;
+      api("/api/people/set-me", { method: "POST", body: JSON.stringify({ name: targetName, mode: "add" }) })
+        .then((res) => { toast(`Added "${targetName}" as You! Active Me names: ${(res.me_names || [targetName]).join(", ")}`); renderCurrentView(); })
+        .catch((err) => toast(err.message, true));
+      return;
+    }
+    const unMeBtn = e.target.closest("[data-dg-person-unme]");
+    if (unMeBtn) {
+      const targetName = unMeBtn.dataset.dgPersonUnme;
+      if (!targetName) return;
+      api("/api/people/set-me", { method: "POST", body: JSON.stringify({ name: targetName, mode: "remove" }) })
+        .then(() => { toast(`Removed "${targetName}" from your Me names.`); renderCurrentView(); })
+        .catch((err) => toast(err.message, true));
+      return;
+    }
     const setMeBtn = e.target.closest("[data-dg-person-set-me]");
     if (setMeBtn) {
       const targetName = setMeBtn.dataset.dgPersonSetMe;
       if (!targetName) return;
-      if (!confirm(`Mark "${targetName}" as YOU across all solo Disc Golf rounds?\n\nAny other player currently marked as "You" will be unmarked.`)) return;
-      api("/api/people/set-me", { method: "POST", body: JSON.stringify({ name: targetName }) })
+      if (!confirm(`Make "${targetName}" the ONLY name marked as YOU across all solo Disc Golf rounds?\n\nTip: use "+ Also Me" instead if you want multiple names assigned to yourself!`)) return;
+      api("/api/people/set-me", { method: "POST", body: JSON.stringify({ name: targetName, mode: "replace" }) })
         .then(() => { toast(`"${targetName}" is now marked as You!`); renderCurrentView(); })
         .catch((err) => toast(err.message, true));
       return;
     }
+    const dgCleanupBtn = e.target.closest("[data-dg-cleanup-modal]");
+    if (dgCleanupBtn) { openDgCleanupModal(); return; }
     const dgApproveAll = e.target.closest("[data-dg-approve-all-tags]");
     if (dgApproveAll) {
       dgApproveAll.disabled = true;
@@ -20227,7 +20247,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.14";
+      s.src = "/ai_assistant.js?v=8.2.15";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -23592,6 +23612,67 @@ Script.complete();`;
     if (rerender) renderCurrentView();
   }
 
+  async function openDgCleanupModal() {
+    try {
+      const res = await api("/api/disc-golf/cleanup/scan");
+      const dupGroups = res.duplicate_round_groups || [];
+      const caseVars = res.case_variants || [];
+      const totalExtra = dupGroups.reduce((a, g) => a + Math.max(0, g.length - 1), 0);
+      openModal("🧹 Disc Golf Import Cleanup & Duplicate Finder", `
+        <div class="muted mb-12" style="font-size:12px">Scans imported rounds &amp; player names for duplicates or spacing/case differences. Nothing is deleted until you click an action.</div>
+        <div class="card mb-12" style="padding:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <strong>Duplicate Rounds (${totalExtra} extra found)</strong>
+            ${totalExtra > 0 ? `<button type="button" class="btn btn-primary btn-sm" id="btn-dg-del-all-dups">Delete All Extra Duplicates (${totalExtra})</button>` : `<span class="badge badge-green">Clean</span>`}
+          </div>
+          ${dupGroups.length ? dupGroups.map((g, gi) => `
+            <div style="padding:8px 10px;border-radius:9px;background:var(--surface-2);margin-bottom:6px;font-size:12px">
+              <strong>${V.esc(g[0].course_name)} • ${V.esc(g[0].date)} • ${g[0].holes_count}H</strong> <span class="muted">(${g.length} copies)</span>
+              <div style="display:flex;flex-direction:column;gap:4px;margin-top:6px">
+                ${g.map((rd, idx) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                  <span>${idx === 0 ? `<span class="badge badge-green" style="font-size:9px">Keep</span>` : `<span class="badge badge-amber" style="font-size:9px">Dup</span>`} #${rd.id} • ${(rd.scores || []).map((s) => `${V.esc(s.player_name)} (${s.total_score})`).join(", ")}</span>
+                  ${idx > 0 ? `<button type="button" class="link-btn danger" data-dg-del-dup-rid="${rd.id}">Delete</button>` : ""}
+                </div>`).join("")}
+              </div>
+            </div>`).join("") : `<div class="muted" style="font-size:12px">No duplicate rounds detected!</div>`}
+        </div>
+        <div class="card" style="padding:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+            <strong>Player Name Whitespace / Case Variants (${caseVars.length})</strong>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-dg-norm-names">Trim Extra Spaces</button>
+          </div>
+          ${caseVars.length ? caseVars.map((cv) => `<div style="font-size:12px;padding:4px 0"><code>${cv.variants.map((v) => V.esc(v)).join("</code> / <code>")}</code></div>`).join("") : `<div class="muted" style="font-size:12px">All player names look consistent!</div>`}
+        </div>
+        <div class="modal-actions mt-12"><button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button></div>
+      `, true, { skipAutoMode: true });
+      document.querySelectorAll("[data-dg-del-dup-rid]").forEach((b) => {
+        b.onclick = async () => {
+          const rid = Number(b.dataset.dgDelDupRid);
+          await api("/api/disc-golf/cleanup/apply", { method: "POST", body: JSON.stringify({ delete_round_ids: [rid] }) });
+          toast(`Deleted duplicate round #${rid}`);
+          await openDgCleanupModal();
+          renderCurrentView();
+        };
+      });
+      const delAllBtn = document.getElementById("btn-dg-del-all-dups");
+      if (delAllBtn) delAllBtn.onclick = async () => {
+        const ids = dupGroups.flatMap((g) => g.slice(1).map((r) => Number(r.id)));
+        if (!confirm(`Delete ${ids.length} duplicate round(s)? The newest copy in each group will be kept.`)) return;
+        await api("/api/disc-golf/cleanup/apply", { method: "POST", body: JSON.stringify({ delete_round_ids: ids }) });
+        toast(`Cleaned up ${ids.length} duplicate round(s)!`);
+        await openDgCleanupModal();
+        renderCurrentView();
+      };
+      const normBtn = document.getElementById("btn-dg-norm-names");
+      if (normBtn) normBtn.onclick = async () => {
+        const r = await api("/api/disc-golf/cleanup/apply", { method: "POST", body: JSON.stringify({ normalize_names: true }) });
+        toast(`Normalized ${r.normalized_names || 0} player name(s)!`);
+        await openDgCleanupModal();
+        renderCurrentView();
+      };
+    } catch (err) { toast(err.message, true); }
+  }
+
   async function openSharedCoursesModal() {
     try {
       const [localRes, sr] = await Promise.all([
@@ -23601,41 +23682,92 @@ Script.complete();`;
       const courses = localRes.courses || [];
       if (!sr || !sr.ok) throw new Error((sr && sr.data && sr.data.error) || "Community sharing disabled on server or not signed in.");
       const sharedList = (sr.data && sr.data.courses) || [];
-      openModal("☁ Shared Server Courses", `
-        <div class="muted mb-12" style="font-size:12px">Courses shared by friends on your sync server (includes rotating pins A/B/C/D/E, pars, distances &amp; mapped GPS). Pulling merges pins without wiping your local mappings.</div>
-        <div style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto">
-          ${sharedList.length ? sharedList.map((sc, i) => `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elevated)">
+      const countPins = (pinsJson) => {
+        let obj = {};
+        try { obj = typeof pinsJson === "string" ? JSON.parse(pinsJson || "{}") : (pinsJson || {}); } catch {}
+        let tees = 0, pins = 0;
+        Object.values(obj || {}).forEach((h) => {
+          if (!h || typeof h !== "object") return;
+          if (h.tee_lat != null && h.tee_lng != null) tees++;
+          Object.values(h.pins || {}).forEach((p) => { if (p && p.lat != null && p.lng != null) pins++; });
+        });
+        return { tees, pins };
+      };
+      const mergePinMaps = (aJson, bJson) => {
+        let a = {}, b = {};
+        try { a = typeof aJson === "string" ? JSON.parse(aJson || "{}") : (aJson || {}); } catch {}
+        try { b = typeof bJson === "string" ? JSON.parse(bJson || "{}") : (bJson || {}); } catch {}
+        const out = { ...a };
+        Object.entries(b || {}).forEach(([hk, hv]) => {
+          if (!hv || typeof hv !== "object") return;
+          const cur = out[hk] ? { ...out[hk], pins: { ...(out[hk].pins || {}) } } : { pins: {} };
+          if (hv.tee_lat != null && hv.tee_lng != null) { cur.tee_lat = hv.tee_lat; cur.tee_lng = hv.tee_lng; }
+          if (hv.active && !cur.active) cur.active = hv.active;
+          Object.entries(hv.pins || {}).forEach(([pk, pv]) => {
+            if (pv && pv.lat != null && pv.lng != null) cur.pins[pk] = pv;
+          });
+          out[hk] = cur;
+        });
+        return JSON.stringify(out);
+      };
+      openModal("☁ Shared Server Courses (Repo Sync)", `
+        <div class="muted mb-12" style="font-size:12px">Works like a GitHub repo for your group's courses — <strong>Merge Pins</strong> keeps your local pins and adds new ones; <strong>Overwrite Local</strong> replaces your local copy from the server; <strong>Push Overwrite</strong> replaces the server copy with yours. Rounds are never touched.</div>
+        <div style="display:flex;flex-direction:column;gap:8px;max-height:380px;overflow-y:auto">
+          ${sharedList.length ? sharedList.map((sc, i) => {
+            const match = courses.find((x) => String(x.name || "").trim().toLowerCase() === String(sc.name || "").trim().toLowerCase() && String(x.layout || "Main 18").trim().toLowerCase() === String(sc.layout || "Main 18").trim().toLowerCase());
+            const sg = countPins(sc.hole_pins_json);
+            const lg = match ? countPins(match.hole_pins_json) : null;
+            return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elevated)">
               <div>
                 <strong>${V.esc(sc.name)}</strong> <span class="badge badge-blue" style="font-size:9.5px">v${sc.version || 1}</span>
                 <div class="muted" style="font-size:11.5px">${V.esc(sc.layout || "Main 18")} • ${sc.holes_count || 18}H • Par ${sc.course_par || 54} • by ${V.esc(sc.updated_by_name || "Member")}</div>
+                <div class="muted" style="font-size:11px">Server: ${sg.tees} tees, ${sg.pins} pins${lg ? ` • Local: ${lg.tees} tees, ${lg.pins} pins` : " • Not saved locally"}</div>
               </div>
-              <button type="button" class="btn btn-primary btn-sm" data-pull-sc-idx="${i}">⬇ Sync</button>
-            </div>`).join("") : `<div class="empty-state">No shared courses yet — click <strong>☁ Share</strong> on any course!</div>`}
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                ${match ? `<button type="button" class="btn btn-primary btn-sm" data-pull-sc-idx="${i}" data-pull-sc-mode="merge">⤓ Merge Pins</button><button type="button" class="btn btn-ghost btn-sm" data-pull-sc-idx="${i}" data-pull-sc-mode="overwrite">↻ Overwrite Local</button><button type="button" class="btn btn-ghost btn-sm" data-push-ow-sc-idx="${i}" title="Replace server version with your local course">↑ Push Overwrite</button>` : `<button type="button" class="btn btn-primary btn-sm" data-pull-sc-idx="${i}" data-pull-sc-mode="overwrite">⬇ Download</button>`}
+              </div>
+            </div>`;
+          }).join("") : `<div class="empty-state">No shared courses yet — click <strong>☁ Share</strong> on any course!</div>`}
         </div>
         <div class="modal-actions mt-12"><button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button></div>
       `, true, { skipAutoMode: true });
       document.querySelectorAll("[data-pull-sc-idx]").forEach((pb) => {
         pb.onclick = async () => {
           const sc = sharedList[Number(pb.dataset.pullScIdx)];
+          const mode = pb.dataset.pullScMode || "merge";
           if (!sc) return;
           const match = courses.find((x) => String(x.name || "").trim().toLowerCase() === String(sc.name || "").trim().toLowerCase() && String(x.layout || "Main 18").trim().toLowerCase() === String(sc.layout || "Main 18").trim().toLowerCase());
+          if (match && mode === "overwrite" && !confirm(`Overwrite local "${sc.name}" (${sc.layout || "Main 18"}) with server v${sc.version || 1}?\n\nAll existing rounds stay untouched.`)) return;
           const payload = {
             name: sc.name, layout: sc.layout || "Main 18", pin_config: sc.pin_config || "",
             holes_count: sc.holes_count || 18, course_par: sc.course_par || 54,
             hole_pars: sc.hole_pars || "", hole_distances: sc.hole_distances || "",
             hole_labels: sc.hole_labels || "", hole_notes_json: sc.hole_notes_json || "{}",
-            hole_pins_json: sc.hole_pins_json || "{}", distance_unit: sc.distance_unit || "ft",
+            hole_pins_json: (match && mode === "merge") ? mergePinMaps(match.hole_pins_json, sc.hole_pins_json) : (sc.hole_pins_json || "{}"),
+            distance_unit: sc.distance_unit || "ft",
             location: sc.location || "", notes: sc.notes || "",
           };
           if (match) {
             await api(`/api/disc-golf/courses/${match.id}`, { method: "PUT", body: JSON.stringify(payload) });
-            toast(`Synced updates into "${sc.name}"!`);
+            toast(mode === "merge" ? `Merged new pins into "${sc.name}"!` : `Overwrote local "${sc.name}" from server v${sc.version || 1}!`);
           } else {
             await api("/api/disc-golf/courses", { method: "POST", body: JSON.stringify(payload) });
             toast(`Added shared course "${sc.name}"!`);
           }
           renderCurrentView();
+          openSharedCoursesModal();
+        };
+      });
+      document.querySelectorAll("[data-push-ow-sc-idx]").forEach((pb) => {
+        pb.onclick = async () => {
+          const sc = sharedList[Number(pb.dataset.pushOwScIdx)];
+          if (!sc) return;
+          const match = courses.find((x) => String(x.name || "").trim().toLowerCase() === String(sc.name || "").trim().toLowerCase() && String(x.layout || "Main 18").trim().toLowerCase() === String(sc.layout || "Main 18").trim().toLowerCase());
+          if (!match || !confirm(`Push your local "${match.name}" (${match.layout || "Main 18"}) and OVERWRITE server v${sc.version || 1}?`)) return;
+          const pr = await syncRelay("POST", "/sync/v1/community/courses", { ...match, replace_all: true });
+          if (!pr || !pr.ok) { toast((pr && pr.data && pr.data.error) || "Could not push course update.", true); return; }
+          toast(`☁ Pushed overwrite for "${match.name}" (v${(pr.data && pr.data.course && pr.data.course.version) || "?"})!`);
+          openSharedCoursesModal();
         };
       });
     } catch (err) { toast(err.message, true); }

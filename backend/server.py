@@ -1301,6 +1301,30 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"courses": rows})
                     return
 
+                if path == "/api/disc-golf/cleanup/scan":
+                    rds = [dict(r) for r in conn.execute("SELECT id, date, course_name, layout, holes_count, course_par FROM disc_golf_rounds ORDER BY date DESC, id DESC").fetchall()]
+                    scs_by_r: dict[int, list[dict[str, Any]]] = {}
+                    for sr in conn.execute("SELECT id, round_id, player_name, total_score, is_me, is_team FROM disc_golf_scores").fetchall():
+                        scs_by_r.setdefault(int(sr["round_id"]), []).append(dict(sr))
+                    groups: dict[tuple[str, str, int, tuple[int, ...]], list[dict[str, Any]]] = {}
+                    for r in rds:
+                        rsc = sorted(int(s.get("total_score") or 0) for s in scs_by_r.get(int(r["id"]), []))
+                        key = (str(r["date"] or "").strip(), str(r["course_name"] or "").strip().lower(), int(r["holes_count"] or 18), tuple(rsc))
+                        r_out = {**r, "scores": scs_by_r.get(int(r["id"]), [])}
+                        groups.setdefault(key, []).append(r_out)
+                    dup_groups = [g for g in groups.values() if len(g) >= 2]
+                    name_variants: dict[str, set[str]] = {}
+                    for s_list in scs_by_r.values():
+                        for s in s_list:
+                            raw_n = str(s.get("player_name") or "")
+                            if not raw_n.strip():
+                                continue
+                            norm_n = " ".join(raw_n.split()).lower()
+                            name_variants.setdefault(norm_n, set()).add(raw_n)
+                    case_dups = [{"canonical": k, "variants": sorted(v)} for k, v in name_variants.items() if len(v) >= 2]
+                    self._send_json({"ok": True, "duplicate_round_groups": dup_groups, "case_variants": case_dups})
+                    return
+
                 if path == "/api/dev/sql/schema":
                     st_m = get_settings(conn)
                     if str(st_m.get("dev_everything_tab_enabled") or "false").lower() != "true":
@@ -5006,6 +5030,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/people/set-me":
                     target_name = (body.get("name") or "").strip()
                     target_id = _to_int(body.get("id"))
+                    mode = str(body.get("mode") or "add").strip().lower()
                     if target_id:
                         row = conn.execute("SELECT id, name FROM saved_people WHERE id = ?", (target_id,)).fetchone()
                         if row:
@@ -5014,23 +5039,50 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_error("Person name or id is required")
                         return
                     tl = target_name.lower()
-                    conn.execute("UPDATE saved_people SET is_me = 0")
+                    if mode == "replace":
+                        conn.execute("UPDATE saved_people SET is_me = 0")
+                    next_val = 0 if mode == "remove" else 1
                     existing = conn.execute("SELECT id FROM saved_people WHERE LOWER(TRIM(name)) = ? AND is_active = 1", (tl,)).fetchone()
                     if existing:
-                        conn.execute("UPDATE saved_people SET is_me = 1 WHERE id = ?", (int(existing["id"]),))
-                    else:
+                        conn.execute("UPDATE saved_people SET is_me = ? WHERE id = ?", (next_val, int(existing["id"])))
+                    elif next_val == 1:
                         conn.execute(
                             "INSERT INTO saved_people (name, nickname, sports_json, is_me, color_hex, default_notes, is_active) VALUES (?, '', '[\"disc_golf\",\"running\"]', 1, '#00c805', '', 1)",
                             (target_name,),
                         )
-                    # Fix is_me across solo disc_golf_scores rows so the wrong person is never stuck as "You"
+                    # Keep solo disc_golf_scores.is_me aligned across ALL names currently marked is_me=1
+                    me_set = {
+                        str(r["name"] or "").strip().lower()
+                        for r in conn.execute("SELECT name FROM saved_people WHERE is_active = 1 AND is_me = 1").fetchall()
+                        if str(r["name"] or "").strip()
+                    }
                     for sr in conn.execute("SELECT id, player_name, is_team FROM disc_golf_scores").fetchall():
                         if int(sr["is_team"] or 0):
                             continue
-                        is_match = 1 if str(sr["player_name"] or "").strip().lower() == tl else 0
+                        is_match = 1 if str(sr["player_name"] or "").strip().lower() in me_set else 0
                         conn.execute("UPDATE disc_golf_scores SET is_me = ? WHERE id = ?", (is_match, int(sr["id"])))
                     conn.commit()
-                    self._send_json({"ok": True, "me_name": target_name})
+                    self._send_json({"ok": True, "me_name": target_name, "mode": mode, "me_names": sorted(me_set)})
+                    return
+
+                if path == "/api/disc-golf/cleanup/apply":
+                    del_ids = [int(x) for x in (body.get("delete_round_ids") or []) if str(x).isdigit()]
+                    deleted = 0
+                    for rid in del_ids:
+                        conn.execute("DELETE FROM disc_golf_scores WHERE round_id = ?", (rid,))
+                        rc = conn.execute("DELETE FROM disc_golf_rounds WHERE id = ?", (rid,)).rowcount
+                        if rc:
+                            deleted += 1
+                    normalized = 0
+                    if body.get("normalize_names"):
+                        for sr in conn.execute("SELECT id, player_name FROM disc_golf_scores").fetchall():
+                            raw_n = str(sr["player_name"] or "")
+                            clean_n = " ".join(raw_n.split())
+                            if clean_n != raw_n:
+                                conn.execute("UPDATE disc_golf_scores SET player_name = ? WHERE id = ?", (clean_n, int(sr["id"])))
+                                normalized += 1
+                    conn.commit()
+                    self._send_json({"ok": True, "deleted_rounds": deleted, "normalized_names": normalized})
                     return
 
                 if path == "/api/people":

@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.15",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.15 — Repo-Style Shared Course Overwrite/Merge, Scramble Team Credit, Multi-Me Aliases & Duplicate Round Cleanup",
+        "highlights": [
+            "**GitHub-Style Shared Server Courses (Desktop & Mobile):** Added tee/pin count comparison (`Server: X tees, Y pins • Local: X tees, Y pins`), **`⤓ Merge Pins`** (keeps local pins & adds new server pins/tees), **`↻ Overwrite Local`** (replaces local course without touching rounds), and **`↑ Push Overwrite`** (`replace_all: true` increments server version).",
+            "**Scramble / Doubles Team Credit (`scoreMatchesPerson`):** Team scores like `Tristan Swezey + Alex` now credit **both** people in **Disc Golf → People** sparklines, Recent Rounds (with a `Team` badge), Wins/Losses, and round counts.",
+            "**Multiple `Me` Names / Aliases (`POST /api/people/set-me`):** Supports `mode: \"add\" | \"remove\" | \"replace\"` so multiple aliases can all be assigned to you across solo `disc_golf_scores`, with **`+ Also Me`**, **`✓ You (Remove)`**, and **`Only Me`** buttons on People cards.",
+            "**Import Data Cleanup & Duplicate Finder (`GET /api/disc-golf/cleanup/scan`, `POST /api/disc-golf/cleanup/apply`):** New **`🧹 Cleanup & Dupes`** modal (in **Disc Golf → Rounds** & **Settings → Quick Tools**) previews duplicate rounds (same date, course, holes & scores) and player name spacing/case variants, with single delete, **Delete All Extra Duplicates**, and **Trim Extra Spaces**.",
+        ],
+    },
+    {
         "version": "8.2.14",
         "date": "2026-12-25",
         "channel": "release",

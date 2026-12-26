@@ -2292,7 +2292,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.14")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.15")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -10019,14 +10019,15 @@ window.PulseViews = (function () {
             const fmtLbl = (f) => ({ scramble: "🤝 Scramble", alternate: "🔁 Alt Shot", worst_shot: "⚠ Worst Shot", best_score: "⭐ Best Score" }[f] || "🤝 Scramble");
             return `
         ${renderPendingRoundTags()}
-        ${(scrCnt > 0 || non18Cnt > 0) ? `<div class="filter-bar mb-12" style="gap:6px;flex-wrap:wrap">
+        <div class="filter-bar mb-12" style="gap:6px;flex-wrap:wrap">
           ${scrCnt > 0 ? `<button type="button" class="btn ${rf === "all" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="all">All (${allRds.length})</button>
           <button type="button" class="btn ${rf === "solo" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="solo">Solo (${soloCnt})</button>
           <button type="button" class="btn ${rf === "scramble" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="scramble">🤝 Scramble (${scrCnt})</button>` : ""}
           ${non18Cnt > 0 ? `<button type="button" class="btn ${hf === "all" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-hole-filter="all">All Lengths</button>
           <button type="button" class="btn ${hf === "18" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-hole-filter="18">18H (${h18Cnt})</button>
           <button type="button" class="btn ${hf === "non18" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-hole-filter="non18">9H / Other (${non18Cnt})</button>` : ""}
-        </div>` : ""}
+          <button type="button" class="btn btn-ghost btn-sm" data-dg-cleanup-modal="1" style="margin-left:auto">🧹 Cleanup &amp; Dupes</button>
+        </div>
         <div class="grid g-2">
           ${
             visRds.length
@@ -10387,7 +10388,7 @@ window.PulseViews = (function () {
                     const lk = Comm ? Comm.getLinkedMember(p.name) : null;
                     const h2hTot = st.wins + st.losses + st.ties;
                     const pDiffs = [...st.rounds].reverse().map((r) => {
-                      const sc = (r.scores || []).find((x) => norm(x.player_name) === norm(p.name));
+                      const sc = (r.scores || []).find((x) => scoreMatchesPerson(x, p.name));
                       return sc ? Number(sc.to_par || 0) : null;
                     });
                     return `<div class="card" style="display:flex;flex-direction:column;gap:10px">
@@ -10419,17 +10420,20 @@ window.PulseViews = (function () {
                       ${st.rounds.length ? `<div style="display:flex;flex-direction:column;gap:4px">
                         <div class="muted" style="font-size:11px;font-weight:700">Recent Rounds ${p.is_me ? "" : "Together"}</div>
                         ${st.rounds.slice(0, 4).map((r) => {
-                          const sc = (r.scores || []).find((x) => norm(x.player_name) === norm(p.name));
+                          const sc = (r.scores || []).find((x) => scoreMatchesPerson(x, p.name));
                           const df = sc ? Number(sc.to_par || 0) : 0;
+                          const isTeamSc = sc && (sc.is_team || (Comm && Comm.splitTeamNames && Comm.splitTeamNames(sc.player_name).length >= 2));
                           return `<button type="button" class="btn btn-ghost btn-sm" style="justify-content:space-between;width:100%;font-size:12px;padding:6px 10px" data-view-dg-round="${r.id}">
-                            <span>${esc(r.date)} • ${esc(r.course_name)}</span>
+                            <span>${esc(r.date)} • ${esc(r.course_name)}${isTeamSc ? ` <span class="badge badge-blue" style="font-size:8.5px;margin-left:3px">Team</span>` : ""}</span>
                             <strong class="num ${df <= 0 ? "pos" : "neg"}">${sc ? `${sc.total_score} (${parTxt(df)})` : "—"}</strong>
                           </button>`;
                         }).join("")}
                       </div>` : `<div class="muted" style="font-size:12px">No rounds logged yet.</div>`}
                       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle)">
                         <button type="button" class="btn btn-primary btn-sm" data-dg-person-edit="${p.id}">Edit</button>
-                        ${!p.is_me ? `<button type="button" class="btn btn-ghost btn-sm" data-dg-person-set-me="${esc(p.name)}" title="Mark this player as YOU across all solo rounds">👤 Mark as Me</button>` : ""}
+                        ${p.is_me
+                          ? `<button type="button" class="btn btn-ghost btn-sm" data-dg-person-unme="${esc(p.name)}" title="Remove You/Me flag from this name">✓ You (Remove)</button>`
+                          : `<button type="button" class="btn btn-ghost btn-sm" data-dg-person-add-me="${esc(p.name)}" title="Add this name as ALSO you (supports multiple names)">+ Also Me</button><button type="button" class="btn btn-ghost btn-sm" data-dg-person-set-me="${esc(p.name)}" title="Make ONLY this player You across all solo rounds">Only Me</button>`}
                         ${!p.is_me ? (() => {
                           const otherNames = savedPeople.filter((x) => x.id !== p.id).map((x) => x.name);
                           const fm = Comm && Comm.findFuzzyMatches ? Comm.findFuzzyMatches(p.name, otherNames, 0.72) : [];
@@ -10662,6 +10666,7 @@ window.PulseViews = (function () {
                 <div class="card-header"><div class="card-title">Quick Tools</div></div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
                   <button type="button" class="btn btn-primary btn-sm" id="btn-dg-repair-rounds">🔧 Repair Imported / Partial Rounds</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-dg-cleanup-modal="1">🧹 Find Duplicate Rounds &amp; Cleanup</button>
                   <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-discgolf">⇪ Import UDisc CSV</button>
                   <button type="button" class="btn btn-ghost btn-sm" data-dg-course-shared-pull="1">☁ Shared Server Courses</button>
                   <button type="button" class="btn btn-ghost btn-sm" data-open-community="privacy">🔒 My Social Privacy</button>
