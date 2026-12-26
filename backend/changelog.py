@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.50",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Hotfix v7.10.50 — Fix Windows Installer (`LifeLedger-Setup.exe`) NSIS Build Error",
+        "highlights": [
+            "**Fixed `LifeLedger.nsi` Finish Page Crash (`Exec expects 1 parameters, got 2`):** Replaced quoted `MUI_FINISHPAGE_RUN_PARAMETERS` with a clean `MUI_FINISHPAGE_RUN_FUNCTION LaunchLifeLedger` so GitHub Actions builds and publishes **`LifeLedger-Setup.exe`** alongside the Ubuntu/CachyOS/Arch AppImages, `.deb`, `.pkg.tar.zst`, and portable ZIP.",
+        ],
+    },
+    {
         "version": "7.10.49",
         "date": "2026-12-25",
         "channel": "release",

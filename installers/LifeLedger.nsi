@@ -25,14 +25,18 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
-!ifdef HAS_ELECTRON_RUNTIME
-  !define MUI_FINISHPAGE_RUN "$INSTDIR\electron-runtime\electron.exe"
-  !define MUI_FINISHPAGE_RUN_PARAMETERS '"$INSTDIR\electron"'
-!else
-  !define MUI_FINISHPAGE_RUN "$INSTDIR\run.bat"
-!endif
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_FUNCTION LaunchLifeLedger
 !define MUI_FINISHPAGE_RUN_TEXT "Launch LifeLedger now"
 !insertmacro MUI_PAGE_FINISH
+
+Function LaunchLifeLedger
+  !ifdef HAS_ELECTRON_RUNTIME
+    Exec '"$INSTDIR\electron-runtime\electron.exe" "$INSTDIR\electron"'
+  !else
+    Exec '"$INSTDIR\run.bat"'
+  !endif
+FunctionEnd
 
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
