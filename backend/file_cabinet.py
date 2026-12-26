@@ -247,6 +247,9 @@ def get_item_blob(conn: sqlite3.Connection, item_id: int) -> dict[str, Any]:
 def save_security_config(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[str, Any]:
     enabled = 1 if body.get("double_enc_enabled") in (1, True, "1", "true", "on") else 0
     if not enabled:
+        enc_cnt = int(conn.execute("SELECT COUNT(*) FROM file_cabinet_items WHERE COALESCE(is_double_encrypted, 0) = 1").fetchone()[0] or 0)
+        if enc_cnt > 0 and body.get("force") not in (True, 1, "1", "true"):
+            raise ValueError(f"Cannot disable double encryption while {enc_cnt} double-encrypted item(s) still exist. Decrypt or remove them first (or confirm force override).")
         conn.execute(
             """INSERT INTO file_cabinet_security (id, double_enc_enabled, pass_salt, pass_iters, verify_iv, verify_ct, hint, updated_at)
                VALUES (1, 0, '', 310000, '', '', '', datetime('now'))

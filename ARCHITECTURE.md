@@ -1,7 +1,7 @@
 # LifeLedger — Architecture & Developer Handover Guide
 
 > Local-first personal finance & life hub (Desktop + Mobile PWA).
-> Companion sync server: **[Life_Ledger_Server](https://github.com/dylabp/Life_Ledger_Server)** (`v4.18.1`, bundles `mobile/` into `pwa/`).
+> Companion sync server: **[Life_Ledger_Server](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.0`, bundles `mobile/` into `pwa/`).
 
 ---
 

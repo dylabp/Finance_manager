@@ -83,12 +83,12 @@ def _write_raw_config(cfg: dict[str, Any]) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
-    tmp.replace(p)
     if os.name == "posix":
         try:
-            os.chmod(p, stat.S_IRUSR | stat.S_IWUSR)
+            os.chmod(tmp, stat.S_IRUSR | stat.S_IWUSR)
         except Exception:
             pass
+    tmp.replace(p)
 
 
 def get_plaid_config() -> dict[str, Any]:
@@ -262,8 +262,16 @@ class PlaidClient:
                 headers["X-Plaid-Secret"] = own_sec
                 headers["X-Plaid-Env"] = str(self.cfg.get("direct_env") or "production")
             sc = get_local_sync_config()
-            if sc.get("token"):
+            from urllib.parse import urlparse as _up
+            sc_orig = _up(str(sc.get("server_url") or "")).netloc.lower()
+            px_p = _up(base)
+            px_orig = px_p.netloc.lower()
+            if px_p.scheme.lower() != "https" and (px_p.hostname or "").lower() not in ("127.0.0.1", "localhost", "::1"):
+                raise PlaidError("Plaid proxy URL must use HTTPS (except localhost).", 400, "insecure_proxy")
+            if sc.get("token") and sc_orig and px_orig == sc_orig:
                 headers["Authorization"] = f"Bearer {sc['token']}"
+            elif sc.get("token") and sc_orig and px_orig != sc_orig:
+                raise PlaidError("Refusing to send sync credentials or bank keys to a different proxy origin.", 403, "origin_mismatch")
             req = urllib.request.Request(f"{base}/api/plaid-proxy{path}", data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
         else:
             cid = str(self.cfg.get("direct_client_id") or "").strip()

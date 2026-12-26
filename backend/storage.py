@@ -347,7 +347,7 @@ def prune_local_backups(keep_latest: int = 0) -> dict[str, Any]:
     if not bdir.exists() or not bdir.is_dir():
         return {"ok": True, "deleted_count": 0, "freed_bytes": 0, "message": "No local backup files found."}
     files = sorted(
-        [p for p in bdir.glob("*.json") if p.is_file()],
+        [p for p in bdir.glob("lifeledger-backup-*.json") if p.is_file()],
         key=lambda p: p.stat().st_mtime,
         reverse=True,
     )
@@ -395,7 +395,7 @@ def clear_garmin_tokens() -> dict[str, Any]:
 def _detect_git_branch() -> str:
     try:
         res = subprocess.run(
-            ["git", "-c", "safe.directory=*", "rev-parse", "--abbrev-ref", "HEAD"],
+            ["git", "-c", f"safe.directory={PROJECT_ROOT.resolve()}", "rev-parse", "--abbrev-ref", "HEAD"],
             cwd=str(PROJECT_ROOT),
             capture_output=True,
             text=True,
@@ -412,7 +412,7 @@ def _detect_git_branch() -> str:
 def _git_restore_sample_file(filename: str) -> bytes | None:
     try:
         res = subprocess.run(
-            ["git", "-c", "safe.directory=*", "show", f"HEAD:sample_data/{filename}"],
+            ["git", "-c", f"safe.directory={PROJECT_ROOT.resolve()}", "show", f"HEAD:sample_data/{filename}"],
             cwd=str(PROJECT_ROOT),
             capture_output=True,
             timeout=8,
@@ -433,9 +433,12 @@ def pull_sample_data_from_repo(branch_hint: str | None = None) -> dict[str, Any]
 
     branches: list[str] = []
     if branch_hint and branch_hint.strip():
-        branches.append(branch_hint.strip())
+        bh = branch_hint.strip()
+        if bh not in DEFAULT_REPO_BRANCHES:
+            raise ValueError(f"Refusing untrusted branch name '{bh}'. Allowed: {', '.join(DEFAULT_REPO_BRANCHES)}.")
+        branches.append(bh)
     detected = _detect_git_branch()
-    if detected and detected not in branches:
+    if detected and detected in DEFAULT_REPO_BRANCHES and detected not in branches:
         branches.append(detected)
     for b in DEFAULT_REPO_BRANCHES:
         if b not in branches:

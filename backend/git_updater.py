@@ -59,7 +59,7 @@ def _git(args: list[str], timeout: int = 20) -> subprocess.CompletedProcess[str]
     return subprocess.run(
         [
             git_bin,
-            "-c", "safe.directory=*",
+            "-c", f"safe.directory={PROJECT_ROOT.resolve()}",
             "-c", "core.fileMode=false",
             "-c", "core.autocrlf=false",
             *args,
@@ -625,10 +625,13 @@ def sync_from_github_zip(branch: str = "main", allow_beta: bool = False, allow_a
         raise ValueError("Invalid commit SHA for Cloud rollback.")
     url = REPO_SHA_ZIP_URL.format(sha=target_sha) if target_sha else REPO_ZIP_URL.format(branch=br)
     backup_file = _safe_backup(f"pre-ghzip-{(target_sha[:7] if target_sha else br).lower()}")
-    req = urllib.request.Request(url, headers={"User-Agent": "LifeLedger-Updater/6.18"})
+    req = urllib.request.Request(url, headers={"User-Agent": "LifeLedger-Updater/8.0"})
+    MAX_GH_ZIP = 25 * 1024 * 1024
     try:
         with urllib.request.urlopen(req, timeout=35) as resp:
-            zip_bytes = resp.read()
+            zip_bytes = resp.read(MAX_GH_ZIP + 1)
+        if len(zip_bytes) > MAX_GH_ZIP:
+            raise ValueError("GitHub update archive exceeds 25 MB safety limit.")
     except Exception as exc:
         raise RuntimeError(f"Could not download {target_sha[:7] if target_sha else br} from GitHub: {exc}")
 

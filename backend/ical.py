@@ -22,19 +22,54 @@ def normalize_feed_url(url: str) -> str:
     return u
 
 
+def _assert_public_ics_url(url: str) -> None:
+    import ipaddress, socket
+    from urllib.parse import urlparse
+    parsed = urlparse(url)
+    if parsed.scheme.lower() not in ("http", "https"):
+        raise ValueError("Calendar URL must use http://, https://, or webcal://.")
+    host = (parsed.hostname or "").strip().lower()
+    if not host or host in ("localhost", "127.0.0.1", "::1"):
+        raise ValueError("Calendar URL cannot point to localhost.")
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_multicast or ip_obj.is_reserved or ip_obj.is_unspecified:
+            raise ValueError("Calendar URL cannot point to a private/internal IP address.")
+        return
+    except ValueError as exc:
+        if "Calendar URL" in str(exc):
+            raise
+    infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme.lower() == "https" else 80), proto=socket.IPPROTO_TCP)
+    for info in infos:
+        ip_obj = ipaddress.ip_address(info[4][0])
+        if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_multicast or ip_obj.is_reserved or ip_obj.is_unspecified:
+            raise ValueError("Calendar URL resolved to a restricted private/internal IP address.")
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _assert_public_ics_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def fetch_ics_url(url: str, timeout: int = 18) -> str:
     norm = normalize_feed_url(url)
     if not (norm.lower().startswith("https://") or norm.lower().startswith("http://")):
         raise ValueError("Calendar URL must start with https://, http://, or webcal://")
+    _assert_public_ics_url(norm)
+    opener = urllib.request.build_opener(_SafeRedirectHandler())
     req = urllib.request.Request(
         norm,
         headers={
-            "User-Agent": "Mozilla/5.0 (compatible; DylanLifeHub/1.19)",
+            "User-Agent": "Mozilla/5.0 (compatible; LifeLedger/8.0)",
             "Accept": "text/calendar, text/plain, */*",
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        raw = resp.read()
+    MAX_ICS_BYTES = 10 * 1024 * 1024
+    with opener.open(req, timeout=timeout) as resp:
+        raw = resp.read(MAX_ICS_BYTES + 1)
+    if len(raw) > MAX_ICS_BYTES:
+        raise ValueError("Calendar feed exceeds 10 MB safety limit.")
     return raw.decode("utf-8", errors="replace")
 
 

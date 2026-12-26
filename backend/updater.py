@@ -43,8 +43,18 @@ def apply_update_zip_bytes(zip_bytes: bytes) -> dict[str, Any]:
         staged: list[tuple[Path, str, bytes]] = []
         skipped_protected: list[str] = []
         rel_names: set[str] = set()
+        MAX_ZIP_MEMBERS = 2500
+        MAX_FILE_BYTES = 25 * 1024 * 1024
+        MAX_TOTAL_BYTES = 150 * 1024 * 1024
+        if len(infos) > MAX_ZIP_MEMBERS:
+            raise ValueError(f"ZIP archive contains too many entries ({len(infos)} > {MAX_ZIP_MEMBERS}).")
+        extracted_bytes = 0
+        root_resolved = PROJECT_ROOT.resolve()
 
         for info in infos:
+            mode_attr = (info.external_attr >> 16) & 0o170000
+            if mode_attr == 0o120000:
+                continue
             raw_name = info.filename.replace("\\", "/")
             p = Path(raw_name)
             if p.is_absolute() or ".." in p.parts:
@@ -61,10 +71,20 @@ def apply_update_zip_bytes(zip_bytes: bytes) -> dict[str, Any]:
 
             rel_str = "/".join(parts)
             target = (PROJECT_ROOT / rel_str).resolve()
-            if not str(target).startswith(str(PROJECT_ROOT.resolve())):
+            if not target.is_relative_to(root_resolved):
                 raise ValueError(f"Refusing to write outside app directory: {rel_str}")
-
-            staged.append((target, rel_str, zf.read(info)))
+            cur_chk = root_resolved
+            for part in parts[:-1]:
+                cur_chk = cur_chk / part
+                if cur_chk.is_symlink():
+                    raise ValueError(f"Refusing to write through symlink directory: {rel_str}")
+            if int(info.file_size or 0) > MAX_FILE_BYTES or extracted_bytes + int(info.file_size or 0) > MAX_TOTAL_BYTES:
+                raise ValueError("ZIP package exceeds uncompressed safety limit.")
+            data = zf.read(info)
+            extracted_bytes += len(data)
+            if len(data) > MAX_FILE_BYTES or extracted_bytes > MAX_TOTAL_BYTES:
+                raise ValueError("ZIP package exceeded uncompressed safety limit.")
+            staged.append((target, rel_str, data))
             rel_names.add(rel_str)
 
         # Sanity check: make sure this is actually a valid update archive!

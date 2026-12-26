@@ -97,7 +97,7 @@ window.DevPlansView = (function () {
             <tbody>
               ${ui.issues.length ? ui.issues.map((it, idx) => `<tr>
                 <td><span class="badge ${it.repo === "server" ? "badge-amber" : "badge-blue"}">${it.repo === "server" ? "Server" : "App"}</span></td>
-                <td class="num"><a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">#${it.number}</a></td>
+                <td class="num"><a href="${/^https?:\/\//i.test(String(it.url || "")) ? esc(it.url) : "#"}" target="_blank" rel="noopener noreferrer">#${esc(it.number)}</a></td>
                 <td><strong>${esc(it.title)}</strong>${it.labels && it.labels.length ? `<div style="margin-top:2px">${it.labels.map((l) => `<span class="badge badge-neutral" style="font-size:9.5px;margin-right:3px">${esc(l)}</span>`).join("")}</div>` : ""}</td>
                 <td><span class="badge ${it.state === "open" ? "badge-green" : "badge-neutral"}">${esc(it.state)}</span></td>
                 <td class="right"><button type="button" class="link-btn" data-dp-import-gh="${idx}">＋ Import to Plans</button></td>
@@ -130,7 +130,7 @@ window.DevPlansView = (function () {
                         <strong>${esc(p.title)}</strong>
                         <span class="badge badge-neutral" style="font-size:9.5px">${esc(p.phase || "")}</span>
                         <span class="badge ${p.repo === "server" ? "badge-amber" : p.repo === "both" ? "badge-blue" : "badge-neutral"}" style="font-size:9.5px">${esc(p.repo)}</span>
-                        ${p.github_url ? `<a href="${esc(p.github_url)}" target="_blank" rel="noopener noreferrer" style="font-size:11px">GitHub #${esc(p.github_issue_num || "")} ↗</a>` : ""}
+                        ${p.github_url && /^https?:\/\//i.test(String(p.github_url)) ? `<a href="${esc(p.github_url)}" target="_blank" rel="noopener noreferrer" style="font-size:11px">GitHub #${esc(p.github_issue_num || "")} ↗</a>` : ""}
                       </div>
                       ${p.description ? `<div class="muted" style="font-size:12px;margin-top:4px;line-height:1.45">${esc(p.description)}</div>` : ""}
                     </div>

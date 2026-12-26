@@ -18280,7 +18280,7 @@ Script.complete();`;
     "shopping_items", "assignments", "school_courses", "vehicles", "appointments",
     "medications", "wellness_daily", "wellness_workouts", "runs", "disc_golf_discs",
     "disc_golf_rounds", "diet_entries", "cycle_entries", "financial_plans",
-    "safe_items", "password_items", "cabinet_items",
+    "safe_items", "password_items", "file_cabinet_items",
   ];
   function _countSnapshotUserRows(snap) {
     const tables = (snap && snap.tables) || {};
@@ -18418,8 +18418,8 @@ Script.complete();`;
       const snapshot = await api("/api/sync/export-snapshot");
       const localUserRows = _countSnapshotUserRows(snapshot);
 
-      // SAFETY GUARD: Never overwrite a populated server snapshot with a blank/fresh local database!
-      if (!allowBlankOverwrite && localUserRows === 0) {
+      // SAFETY GUARD: Never overwrite a populated server snapshot with a blank or drastically shrunk local database!
+      if (!allowBlankOverwrite) {
         try {
           const chkLatest = await syncRelay("GET", "/sync/v1/blobs/latest");
           if (chkLatest.ok && chkLatest.data && chkLatest.data.blob && Number(chkLatest.data.latest_rev || 0) > 0) {
@@ -18430,8 +18430,12 @@ Script.complete();`;
             } catch {
               remoteRows = Number(chkLatest.data.blob.size_bytes || 0) > 2048 ? 1 : 0;
             }
-            if (remoteRows > 0) {
-              const msg = `⛔ Blocked blank overwrite: this device has 0 user records while the server (r${chkLatest.data.latest_rev}) has ${remoteRows}+ record(s). Pull your data instead!`;
+            const isBlank = localUserRows === 0 && remoteRows > 0;
+            const isShrink = remoteRows >= 10 && localUserRows < Math.max(3, Math.floor(remoteRows * 0.25));
+            if (isBlank || isShrink) {
+              const msg = isBlank
+                ? `⛔ Blocked blank overwrite: this device has 0 user records while the server (r${chkLatest.data.latest_rev}) has ${remoteRows}+ record(s). Pull your data instead!`
+                : `⛔ Blocked shrink overwrite: this device has only ${localUserRows} record(s) vs ${remoteRows} on server (r${chkLatest.data.latest_rev}). Pull first to prevent data loss!`;
               state.sync.lastError = msg;
               state.sync.busy = false;
               updateSidebarSyncBtn();
@@ -18441,8 +18445,20 @@ Script.complete();`;
               }
               return;
             }
+          } else if (!chkLatest.ok && localUserRows === 0) {
+            state.sync.lastError = "Blocked push: could not verify server snapshot while this device has 0 records.";
+            state.sync.busy = false;
+            updateSidebarSyncBtn();
+            return;
           }
-        } catch {}
+        } catch (chkErr) {
+          if (localUserRows === 0) {
+            state.sync.lastError = `Blocked push: could not verify server snapshot (${chkErr.message || "offline"}).`;
+            state.sync.busy = false;
+            updateSidebarSyncBtn();
+            return;
+          }
+        }
       }
 
       await attachPlaidBundleIfEnabled(snapshot);
@@ -18456,15 +18472,22 @@ Script.complete();`;
       const res = await syncRelay("POST", "/sync/v1/blobs", {
         base_rev: baseRev,
         key_epoch: enc.key_epoch,
-        schema_version: Number(snapshot.schema_version || 19),
+        schema_version: Number(snapshot.schema_version || 28),
         iv: enc.iv,
         aad: enc.aad,
         ciphertext: enc.ciphertext,
         ciphertext_sha256: enc.ciphertext_sha256,
+        ...(allowBlankOverwrite ? { allow_shrink: true } : {}),
       });
       if (res.status === 409) {
         state.sync.busy = false;
         updateSidebarSyncBtn();
+        if (res.data && res.data.code === "shrink_blocked") {
+          const msg = res.data.error || "Server blocked a drastic shrink overwrite to protect your cloud data.";
+          state.sync.lastError = msg;
+          if (!silent) toast(msg, true);
+          return;
+        }
         if (baseRevOverride === null) {
           await runSmartSync({ silent });
           return;
@@ -18646,7 +18669,7 @@ Script.complete();`;
     if (autoResolved) parts.push(`${autoResolved} minor updated`);
     if (importantOverrides.length) parts.push(`${importantOverrides.length} important backed up`);
     return {
-      merged: { ...(remoteSnap || {}), schema_version: Math.max(Number(localSnap && localSnap.schema_version || 0), Number(remoteSnap && remoteSnap.schema_version || 0)) || 27, tables: mergedTables },
+      merged: { ...(remoteSnap || {}), schema_version: Math.max(Number(localSnap && localSnap.schema_version || 0), Number(remoteSnap && remoteSnap.schema_version || 0)) || 28, tables: mergedTables },
       addedFromRemote, addedFromLocal, autoResolved, localWon, importantOverrides, hasAmbiguous,
       summary: parts.length ? parts.join(" • ") : "Already in sync",
     };
@@ -19440,7 +19463,7 @@ Script.complete();`;
             label: (f.label || "").trim(),
             replace_oldest: Boolean(bakForm.elements.replace_oldest && bakForm.elements.replace_oldest.checked),
             key_epoch: enc.key_epoch,
-            schema_version: Number(snapshot.schema_version || 19),
+            schema_version: Number(snapshot.schema_version || 28),
             iv: enc.iv,
             aad: enc.aad,
             ciphertext: enc.ciphertext,
@@ -19699,7 +19722,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.51";
+      s.src = "/ai_assistant.js?v=8.0.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -21177,9 +21200,12 @@ Script.complete();`;
           const m = em.selectedMessage;
           const pw = window.open("", "_blank", "width=820,height=700");
           if (pw) {
-            pw.document.write(`<!doctype html><html><head><title>${V.esc(m.subject || "Email")}</title><style>body{font-family:system-ui,sans-serif;margin:24px;color:#111}hr{border:none;border-top:1px solid #ccc;margin:12px 0}</style></head><body><h2 style="margin:0 0 6px">${V.esc(m.subject || "(No subject)")}</h2><div style="font-size:12.5px;color:#444"><strong>From:</strong> ${V.esc(m.from || "")}<br><strong>To:</strong> ${V.esc(m.to || "")}<br><strong>Date:</strong> ${V.esc(m.date || "")}</div><hr>${m.body_html || `<pre style="white-space:pre-wrap">${V.esc(m.body_text || "")}</pre>`}</body></html>`);
+            const safeBody = m.body_html
+              ? `<iframe sandbox="" referrerpolicy="no-referrer" style="width:100%;min-height:520px;border:0" srcdoc="${V.esc(`<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:;"><style>body{font-family:system-ui,sans-serif;margin:0;color:#111}img{max-width:100%;height:auto}</style></head><body>${m.body_html}</body></html>`)}"></iframe>`
+              : `<pre style="white-space:pre-wrap">${V.esc(m.body_text || "")}</pre>`;
+            pw.document.write(`<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';"><title>${V.esc(m.subject || "Email")}</title><style>body{font-family:system-ui,sans-serif;margin:24px;color:#111}hr{border:none;border-top:1px solid #ccc;margin:12px 0}</style></head><body><h2 style="margin:0 0 6px">${V.esc(m.subject || "(No subject)")}</h2><div style="font-size:12.5px;color:#444"><strong>From:</strong> ${V.esc(m.from || "")}<br><strong>To:</strong> ${V.esc(m.to || "")}<br><strong>Date:</strong> ${V.esc(m.date || "")}</div><hr>${safeBody}</body></html>`);
             pw.document.close();
-            setTimeout(() => { try { pw.print(); } catch {} }, 250);
+            setTimeout(() => { try { pw.print(); } catch {} }, 350);
           } else {
             toast("Pop-up blocked — allow printing or download .eml instead.", true);
           }

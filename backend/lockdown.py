@@ -230,17 +230,18 @@ def unlock_lockdown(decrypted_payload: dict[str, Any], keep_enabled: bool = True
         raise ValueError("Invalid decrypted payload.")
     tables = decrypted_payload["tables"]
     restored = 0
+    allowed_tables = set(tables_for_scopes(DEFAULT_SCOPES))
 
     with get_conn() as conn:
         conn.execute("PRAGMA foreign_keys = OFF")
         try:
             for tbl, rows in tables.items():
-                if not isinstance(rows, list):
+                if tbl not in allowed_tables or not isinstance(rows, list):
                     continue
-                valid_cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({tbl})").fetchall()}
+                valid_cols = {r["name"] for r in conn.execute(f'PRAGMA table_info("{tbl}")').fetchall()}
                 if not valid_cols:
                     continue
-                conn.execute(f"DELETE FROM {tbl}")
+                conn.execute(f'DELETE FROM "{tbl}"')
                 for row in rows:
                     if not isinstance(row, dict):
                         continue
@@ -248,8 +249,8 @@ def unlock_lockdown(decrypted_payload: dict[str, Any], keep_enabled: bool = True
                     if not cols:
                         continue
                     ph = ", ".join(["?"] * len(cols))
-                    col_sql = ", ".join(cols)
-                    conn.execute(f"INSERT OR REPLACE INTO {tbl} ({col_sql}) VALUES ({ph})", [row[c] for c in cols])
+                    col_sql = ", ".join(f'"{c}"' for c in cols)
+                    conn.execute(f'INSERT OR REPLACE INTO "{tbl}" ({col_sql}) VALUES ({ph})', [row[c] for c in cols])
                     restored += 1
             conn.commit()
         finally:

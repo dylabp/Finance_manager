@@ -621,10 +621,12 @@
         const mime = String(it.mime_type || "").toLowerCase();
         const rawBytes = _b64ToBytes(dataUrl);
         if (_cabBlobUrl) { try { URL.revokeObjectURL(_cabBlobUrl); } catch {} }
-        _cabBlobUrl = URL.createObjectURL(new Blob([rawBytes], { type: it.mime_type || "application/octet-stream" }));
-        let mediaHtml = `<div class="muted" style="padding:18px;text-align:center">Preview not available for this file type (${esc(it.mime_type)}).</div>`;
-        if (mime.startsWith("image/")) mediaHtml = `<img src="${_cabBlobUrl}" alt="${esc(it.title)}" style="max-width:100%;max-height:66vh;border-radius:8px;display:block;margin:0 auto" />`;
-        else if (mime.includes("pdf")) mediaHtml = `<iframe src="${_cabBlobUrl}" style="width:100%;height:68vh;border:0;border-radius:8px;background:#fff"></iframe>`;
+        const SAFE_INLINE_MIMES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "application/pdf", "text/plain", "text/csv"]);
+        const blobMime = SAFE_INLINE_MIMES.has(mime) ? mime : "application/octet-stream";
+        _cabBlobUrl = URL.createObjectURL(new Blob([rawBytes], { type: blobMime }));
+        let mediaHtml = `<div class="muted" style="padding:18px;text-align:center">Preview disabled for this file type (${esc(it.mime_type || "unknown")}) — click Download to open safely.</div>`;
+        if (blobMime.startsWith("image/")) mediaHtml = `<img src="${_cabBlobUrl}" alt="${esc(it.title)}" style="max-width:100%;max-height:66vh;border-radius:8px;display:block;margin:0 auto" />`;
+        else if (blobMime === "application/pdf") mediaHtml = `<iframe src="${_cabBlobUrl}" sandbox="allow-same-origin" style="width:100%;height:68vh;border:0;border-radius:8px;background:#fff"></iframe>`;
         else if (mime.startsWith("text/") || mime.includes("csv") || mime.includes("json")) mediaHtml = `<pre style="white-space:pre-wrap;max-height:60vh;overflow:auto;font-size:12px;margin:0">${esc(new TextDecoder().decode(rawBytes))}</pre>`;
         const pane = document.getElementById("cab-inline-preview");
         const fullHtml = `<div style="display:flex;flex-direction:column;gap:10px">

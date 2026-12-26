@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.0.0",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Major Release v8.0.0 — Full Security Hardening, Data-Safety Audit & Efficiency Cleanup",
+        "highlights": [
+            "**Security Audit & Hardening (Zero Backdoors / Zero Hardcoded Secrets Verified):** Added local `Host` (DNS-rebinding) and `Origin` (cross-site CSRF) validation + `X-Frame-Options: DENY` / `Referrer-Policy: no-referrer` headers on `127.0.0.1:8742`; fixed same-origin Email Print XSS via sandboxed CSP `<iframe>` and replaced regex email sanitizers with a strict stdlib `HTMLParser` allowlist; added `Content-Security-Policy: sandbox` on served SVGs; blocked cross-origin sync Bearer token & bank-key exfiltration in `sync_local.py`, `plaid_sync.py`, and `teller_sync.py`; strictly allowlisted `branch_hint` in sample-data pull and `tbl` in `unlock_lockdown`; fixed macOS AppleScript escaping in `notifier.py`; added SSRF & 10 MB caps in `ical.py`; guarded `<!DOCTYPE`/`<!ENTITY` in `gps.py`; restricted Electron `origin` checks (`new URL().origin`) and `https?://` on `shell.openExternal`; added safe MIME allowlists + `URL.revokeObjectURL` on File Cabinet previews; allowlisted keys on Mobile theme JSON import; added `safeHref()` & chart tooltip SVG escaping; added `0600` pre-replace permissions on `plaid_local.json` and atomic `0600` auto-backups; gated `/api/dev/sql` behind `dev_everything_tab_enabled`; and added strict zip-bomb/symlink caps + `is_relative_to()` path checks in `updater.py`.",
+            "**Data Safety & Bug Fixes:** Fixed `restore_full_backup()` so partial/empty backups never wipe omitted tables; made `export_full_backup()` fail loudly instead of emitting `[]` on query error; excluded `mail_cache` from `BACKUP_TABLES`; aligned Desktop push blank/shrink guard with Mobile (`shrink_blocked`, fail-closed when local is blank); fixed `theme_sync` opt-out bypass on Mobile; fixed missing `file_cabinet_items` row-counter name; guarded File Cabinet double-encryption disable when encrypted items remain; fixed `/api/dev/sample-packs/apply` crash (`connect_db` undefined); added 3 missing modules to `mobile/sw.js` + fixed push URL/tab routing; refreshed `static/service-worker.js` to `v8.0.0` with all modules.",
+            "**Efficiency, Cleanup & Complete Version Alignment:** Removed dead legacy `sync_server/` directory from the desktop repo, untracked rebuilt `lifeledger-portable.zip` from git (still published on every GitHub Release) to halt `.git` bloat, added 7 SQLite performance indexes, aligned `SCHEMA_VERSION = 28`, updated `about_catalog.js` (`92` core + `5` lazy AI tables), `README.md`, `ARCHITECTURE.md`, Rainmeter skins (`1.1.0`), installer fallbacks, and paired with **`Life_Ledger_Server v6.0.0`**.",
+        ],
+    },
+    {
         "version": "7.10.51",
         "date": "2026-12-25",
         "channel": "release",

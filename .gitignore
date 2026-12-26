@@ -15,3 +15,8 @@ __pycache__/
 # lifeledger-portable.zip
 # .DS_Store
 # Thumbs.db
+
+# Built release artifacts (published via GitHub Actions Releases)
+lifeledger-portable.zip
+__pycache__/
+*.pyc

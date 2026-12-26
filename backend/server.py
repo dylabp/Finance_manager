@@ -356,8 +356,39 @@ class PulseHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
         self.wfile.write(body)
+
+    def _check_local_host_and_origin(self, require_same_origin: bool = False) -> bool:
+        """Block DNS-rebinding attacks (foreign Host header) and cross-site CSRF (foreign Origin)."""
+        host_hdr = (self.headers.get("Host") or "").strip().lower()
+        if host_hdr:
+            hostname = host_hdr.split("]", 1)[0].lstrip("[") if host_hdr.startswith("[") else host_hdr.rsplit(":", 1)[0]
+            try:
+                bound_host = str(self.server.server_address[0]).lower()
+            except Exception:
+                bound_host = "127.0.0.1"
+            allowed_hosts = {"127.0.0.1", "localhost", "::1"}
+            if bound_host not in ("0.0.0.0", "::", ""):
+                allowed_hosts.add(bound_host)
+            else:
+                allowed_hosts = None  # Explicit --host 0.0.0.0 LAN mode
+            if allowed_hosts is not None and hostname not in allowed_hosts:
+                self._send_error("Forbidden: invalid Host header.", 403)
+                return False
+        if require_same_origin:
+            origin = (self.headers.get("Origin") or "").strip().lower()
+            if origin and origin != "null":
+                try:
+                    o_host = urlparse(origin).netloc.lower()
+                except Exception:
+                    o_host = ""
+                if o_host != host_hdr:
+                    self._send_error("Forbidden: cross-origin state change blocked.", 403)
+                    return False
+        return True
 
     def _send_error(self, message: str, status: int = 400) -> None:
         self._send_json({"error": message}, status=status)
@@ -386,7 +417,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                 self._send_error("AI module is disabled. Opt in under Settings -> Developer Mode.", 403)
                 return
         file_path = (STATIC_DIR / rel).resolve()
-        if not str(file_path).startswith(str(STATIC_DIR.resolve())) or not file_path.is_file():
+        if not file_path.is_relative_to(STATIC_DIR.resolve()) or not file_path.is_file():
             # SPA fallback
             file_path = STATIC_DIR / "index.html"
         ctype, _ = mimetypes.guess_type(str(file_path))
@@ -402,6 +433,8 @@ class PulseHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self) -> None:
+        if not self._check_local_host_and_origin(require_same_origin=False):
+            return
         parsed = urlparse(self.path)
         path = parsed.path
         qs = {k: v[0] for k, v in parse_qs(parsed.query).items()}
@@ -434,7 +467,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(
                         {
                             "app_version": APP_VERSION,
-                            "schema_version": 25,
+                            "schema_version": 28,
                             "account_types": ACCOUNT_TYPES,
                             "categories": cat_names,
                             "category_objects": cat_rows,
@@ -766,13 +799,16 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if m_ic:
                     fp = (DATA_DIR / "custom_icons" / m_ic.group(1)).resolve()
                     ic_root = (DATA_DIR / "custom_icons").resolve()
-                    if not str(fp).startswith(str(ic_root)) or not fp.is_file():
+                    if not fp.is_relative_to(ic_root) or not fp.is_file():
                         self._send_error("Icon not found", 404)
                         return
                     mime_map = {".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
                     raw = fp.read_bytes()
                     self.send_response(200)
                     self.send_header("Content-Type", mime_map.get(fp.suffix.lower(), "application/octet-stream"))
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    if fp.suffix.lower() == ".svg":
+                        self.send_header("Content-Security-Policy", "sandbox; default-src 'none'")
                     self.send_header("Content-Length", str(len(raw)))
                     self.send_header("Cache-Control", "public, max-age=3600")
                     self.end_headers()
@@ -1079,6 +1115,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                     data = target.read_bytes()
                     self.send_response(200)
                     self.send_header("Content-Type", "image/svg+xml" if is_svg else "image/png")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    if is_svg:
+                        self.send_header("Content-Security-Policy", "sandbox; default-src 'none'")
                     self.send_header("Cache-Control", "no-store")
                     self.send_header("Content-Length", str(len(data)))
                     self.end_headers()
@@ -1207,7 +1246,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     bundle = {
                         "app": "LifeLedger",
                         "type": "encrypted_vault_backup",
-                        "schema_version": 25,
+                        "schema_version": 28,
                         "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
                         "vault_config": dict(cfg) if cfg else None,
                         "vault_items": items,
@@ -2301,6 +2340,8 @@ class PulseHandler(BaseHTTPRequestHandler):
             self._send_error(str(exc), 500)
 
     def do_POST(self) -> None:
+        if not self._check_local_host_and_origin(require_same_origin=True):
+            return
         parsed = urlparse(self.path)
         path = parsed.path
         try:
@@ -2842,6 +2883,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/dev/sql":
+                    if get_settings(conn).get("dev_everything_tab_enabled") != "true":
+                        self._send_error("Developer SQL Runner is disabled. Enable 'Everything Tab & SQL' in Developer Mode.", 403)
+                        return
                     import sqlite3 as _sq, time as _time
                     from .db import DB_PATH
                     sql = str(body.get("sql") or "").strip()
@@ -3331,18 +3375,17 @@ class PulseHandler(BaseHTTPRequestHandler):
                         return
                     # Take automatic pre-sample-pack backup before touching anything
                     try:
-                        from .db import create_backup
-                        create_backup(reason="pre-sample-pack")
+                        run_auto_backup(reason="pre-sample-pack", force=True)
                     except Exception:
                         pass
                     inserted = 0
-                    conn = connect_db()
-                    try:
-                        valid_tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+                    protected_tbls = {"settings", "vault_config", "vault_items", "vault_files", "plaid_enrollments", "teller_enrollments", "file_cabinet_security", "file_cabinet_items", "file_cabinet_blobs", "email_accounts", "mail_cache"}
+                    with get_conn() as _sp_conn:
+                        valid_tables = {r[0] for r in _sp_conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()} - protected_tbls
                         for tname, rows in pack_data["tables"].items():
                             if tname not in valid_tables or not isinstance(rows, list):
                                 continue
-                            cols = {r[1] for r in conn.execute(f"PRAGMA table_info({tname})").fetchall()}
+                            cols = {r[1] for r in _sp_conn.execute(f'PRAGMA table_info("{tname}")').fetchall()}
                             for row in rows:
                                 if not isinstance(row, dict):
                                     continue
@@ -3350,18 +3393,17 @@ class PulseHandler(BaseHTTPRequestHandler):
                                 if not filtered:
                                     continue
                                 keys = list(filtered.keys())
-                                qs = ",".join("?" for _ in keys)
+                                ph_q = ",".join("?" for _ in keys)
+                                col_q = ",".join(f'"{k}"' for k in keys)
                                 try:
-                                    conn.execute(
-                                        f"INSERT OR IGNORE INTO {tname} ({','.join(keys)}) VALUES ({qs})",
+                                    _sp_conn.execute(
+                                        f'INSERT OR IGNORE INTO "{tname}" ({col_q}) VALUES ({ph_q})',
                                         [filtered[k] for k in keys],
                                     )
                                     inserted += 1
                                 except Exception:
                                     pass
-                        conn.commit()
-                    finally:
-                        conn.close()
+                        _sp_conn.commit()
                     self._send_json({"ok": True, "pack": entry, "inserted": inserted, "message": f"Loaded '{entry['name']}' ({inserted} rows added; safety backup created)."})
                     return
 
@@ -7215,6 +7257,8 @@ class PulseHandler(BaseHTTPRequestHandler):
             self._send_error(str(exc), 400)
 
     def do_PUT(self) -> None:
+        if not self._check_local_host_and_origin(require_same_origin=True):
+            return
         parsed = urlparse(self.path)
         path = parsed.path
         try:
@@ -9085,6 +9129,8 @@ class PulseHandler(BaseHTTPRequestHandler):
             self._send_error(str(exc), 400)
 
     def do_DELETE(self) -> None:
+        if not self._check_local_host_and_origin(require_same_origin=True):
+            return
         parsed = urlparse(self.path)
         path = parsed.path
         try:

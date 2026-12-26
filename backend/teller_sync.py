@@ -329,11 +329,19 @@ class TellerClient:
         headers = {
             "Accept": "application/json",
             "X-Teller-Access-Token": access_token,
-            "User-Agent": "LifeLedger-Desktop/5.8.1",
+            "User-Agent": "LifeLedger-Desktop/8.0",
         }
         sc = get_local_sync_config()
-        if sc.get("token"):
+        from urllib.parse import urlparse as _up
+        sc_orig = _up(str(sc.get("server_url") or "")).netloc.lower()
+        px_p = _up(base_url)
+        px_orig = px_p.netloc.lower()
+        if px_p.scheme.lower() != "https" and (px_p.hostname or "").lower() not in ("127.0.0.1", "localhost", "::1"):
+            raise TellerError("Proxy Server URL must use HTTPS (except localhost).", 400, "insecure_proxy")
+        if sc.get("token") and sc_orig and px_orig == sc_orig:
             headers["Authorization"] = f"Bearer {sc['token']}"
+        elif sc.get("token") and sc_orig and px_orig != sc_orig:
+            raise TellerError("Refusing to forward credentials to a different proxy origin.", 403, "origin_mismatch")
         req = urllib.request.Request(url, method=method.upper(), headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:

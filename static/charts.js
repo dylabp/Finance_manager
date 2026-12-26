@@ -4,6 +4,13 @@
  */
 
 window.PulseCharts = (function () {
+  const esc = (s) =>
+    String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   const PALETTE = [
     "#00c805",
     "#3b82f6",
@@ -499,7 +506,7 @@ window.PulseCharts = (function () {
         if (opts.tooltipEl) {
           const p = points[dotGlobal];
           const extra = opts.tooltipExtra ? opts.tooltipExtra(p, dotGlobal) : "";
-          opts.tooltipEl.innerHTML = `<div style="font-weight:700;margin-bottom:2px">${p.label || p.date || ""}</div><div class="num" style="color:${strokeColor}">${fmtValue(visVals[dotLocal], opts, false)}</div>${extra ? `<div class="muted" style="font-size:11px;margin-top:2px">${extra}</div>` : ""}`;
+          opts.tooltipEl.innerHTML = `<div style="font-weight:700;margin-bottom:2px">${esc(p.label || p.date || "")}</div><div class="num" style="color:${strokeColor}">${fmtValue(visVals[dotLocal], opts, false)}</div>${extra ? `<div class="muted" style="font-size:11px;margin-top:2px">${extra}</div>` : ""}`;
           opts.tooltipEl.style.display = "block";
           opts.tooltipEl.style.left = Math.min(width - opts.tooltipEl.offsetWidth - 8, Math.max(8, dx - opts.tooltipEl.offsetWidth / 2)) + "px";
           opts.tooltipEl.style.top = "8px";
@@ -827,9 +834,9 @@ window.PulseCharts = (function () {
       if (opts.onHoverIndex) opts.onHoverIndex(globalIdx);
       if (tip) {
         const rows = series
-          .map((s) => `<div style="display:flex;justify-content:space-between;gap:14px"><span style="color:${(s.colors && s.colors[globalIdx]) || s.color}">● ${s.name}</span><strong class="num">${fmtValue(s.values[globalIdx], opts, false)}</strong></div>`)
+          .map((s) => `<div style="display:flex;justify-content:space-between;gap:14px"><span style="color:${(s.colors && s.colors[globalIdx]) || s.color}">● ${esc(s.name)}</span><strong class="num">${fmtValue(s.values[globalIdx], opts, false)}</strong></div>`)
           .join("");
-        tip.innerHTML = `<div style="font-weight:700;margin-bottom:4px">${labels[globalIdx]}</div>${rows}`;
+        tip.innerHTML = `<div style="font-weight:700;margin-bottom:4px">${esc(labels[globalIdx])}</div>${rows}`;
         tip.style.display = "block";
         const tx = Math.min(rect.width - tip.offsetWidth - 8, Math.max(8, x - tip.offsetWidth / 2));
         tip.style.left = tx + "px";
@@ -892,8 +899,8 @@ window.PulseCharts = (function () {
       .join("");
 
     const center = centerValue
-      ? `<text x="50%" y="46%" text-anchor="middle" fill="var(--text-muted)" font-size="10.5" font-weight="600">${centerLabel || ""}</text>
-         <text x="50%" y="58%" text-anchor="middle" fill="var(--text)" font-size="16" font-weight="700">${centerValue}</text>`
+      ? `<text x="50%" y="46%" text-anchor="middle" fill="var(--text-muted)" font-size="10.5" font-weight="600">${esc(centerLabel || "")}</text>
+         <text x="50%" y="58%" text-anchor="middle" fill="var(--text)" font-size="16" font-weight="700">${esc(centerValue)}</text>`
       : "";
 
     return `<svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}">${segs}${center}</svg>`;

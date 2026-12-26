@@ -210,7 +210,10 @@ def _safe_float(val: Any) -> float | None:
 
 def parse_gpx(content: str, filename: str = "run.gpx") -> dict[str, Any]:
     try:
-        root = ET.fromstring((content or "").lstrip("\ufeff"))
+        _raw_gpx = (content or "").lstrip("\ufeff")
+        if "<!DOCTYPE" in _raw_gpx.upper() or "<!ENTITY" in _raw_gpx.upper():
+            raise ValueError("Unsafe XML DTD/ENTITY declarations are not permitted.")
+        root = ET.fromstring(_raw_gpx)
     except ET.ParseError as exc:
         raise ValueError(f"Invalid GPX XML file: {exc}") from exc
     title = ""
@@ -252,7 +255,10 @@ def parse_gpx(content: str, filename: str = "run.gpx") -> dict[str, Any]:
 
 def parse_tcx(content: str, filename: str = "run.tcx") -> dict[str, Any]:
     try:
-        root = ET.fromstring((content or "").lstrip("\ufeff"))
+        _raw_gpx = (content or "").lstrip("\ufeff")
+        if "<!DOCTYPE" in _raw_gpx.upper() or "<!ENTITY" in _raw_gpx.upper():
+            raise ValueError("Unsafe XML DTD/ENTITY declarations are not permitted.")
+        root = ET.fromstring(_raw_gpx)
     except ET.ParseError as exc:
         raise ValueError(f"Invalid TCX XML file: {exc}") from exc
     title = ""

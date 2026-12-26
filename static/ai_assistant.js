@@ -486,7 +486,7 @@ window.LifeLedgerAI = (function () {
             <div class="muted" style="font-size:11px;margin:4px 0">${ol && ol.cli_installed ? esc(ol.cli_version || ol.cli_path) : esc(plan.note || "Click below to preview & install.")}</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <button type="button" class="btn btn-primary btn-xs" id="ai-btn-install-ollama">⬇ Install Ollama</button>
-              <a class="btn btn-ghost btn-xs" href="${esc(plan.download_url || "https://ollama.com/download")}" target="_blank" rel="noopener">Official Site ↗</a>
+              <a class="btn btn-ghost btn-xs" href="${/^https?:\/\//i.test(String(plan.download_url || "")) ? esc(plan.download_url) : "https://ollama.com/download"}" target="_blank" rel="noopener">Official Site ↗</a>
             </div>
           </div>
           <div style="background:var(--surface-2);border-radius:10px;padding:11px">

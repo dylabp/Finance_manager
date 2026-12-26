@@ -13,7 +13,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.10.51"
+APP_VERSION = "8.0.0"
+SCHEMA_VERSION = 28
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1994,6 +1995,20 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_mail_cache_acc_folder ON mail_cache(account_id, folder, date_iso DESC)")
+        # Performance indexes for high-volume join/lookup columns
+        for _ix_sql in (
+            "CREATE INDEX IF NOT EXISTS idx_balance_snaps_acc_date ON balance_snapshots(account_id, date)",
+            "CREATE INDEX IF NOT EXISTS idx_holding_price_sym_date ON holding_price_history(symbol, date)",
+            "CREATE INDEX IF NOT EXISTS idx_dg_scores_round ON disc_golf_scores(round_id)",
+            "CREATE INDEX IF NOT EXISTS idx_sub_charges_sub_date ON subscription_charges(subscription_id, date)",
+            "CREATE INDEX IF NOT EXISTS idx_med_logs_med_date ON medication_logs(med_id, date)",
+            "CREATE INDEX IF NOT EXISTS idx_routine_logs_rt_date ON routine_logs(routine_id, date)",
+            "CREATE INDEX IF NOT EXISTS idx_ai_messages_conv ON ai_messages(conversation_id)",
+        ):
+            try:
+                conn.execute(_ix_sql)
+            except Exception:
+                pass
 
         # Local-only Teller.io bank sync tables (EXCLUDED from BACKUP_TABLES & E2EE sync!)
         conn.execute(
@@ -2540,7 +2555,6 @@ BACKUP_TABLES = [
     "note_folders",
     "notes",
     "email_accounts",
-            "mail_cache",
     "routines",
     "routine_steps",
     "routine_logs",
@@ -2688,14 +2702,15 @@ def export_full_backup(include_cabinet: bool = False, include_cabinet_blobs: boo
             if include_cabinet_blobs:
                 export_list.extend(CABINET_BLOB_TABLES)
         for tbl in export_list:
-            try:
-                rows = conn.execute(f"SELECT * FROM {tbl}").fetchall()
-                tables[tbl] = [dict(r) for r in rows]
-            except Exception:
+            exists = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (tbl,)).fetchone()
+            if not exists:
                 tables[tbl] = []
+                continue
+            rows = conn.execute(f'SELECT * FROM "{tbl}"').fetchall()
+            tables[tbl] = [dict(r) for r in rows]
         return {
             "app": "LifeLedger",
-            "schema_version": 28,
+            "schema_version": SCHEMA_VERSION,
             "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
             "tables": tables,
         }
@@ -2709,10 +2724,12 @@ def restore_full_backup(payload: dict[str, Any]) -> dict[str, Any]:
     tables = payload["tables"]
     counts: dict[str, int] = {}
 
-    restore_list = list(BACKUP_TABLES)
+    restore_list = [t for t in BACKUP_TABLES if t in tables and isinstance(tables.get(t), list)]
     for opt_tbl in (*CABINET_META_TABLES, *CABINET_BLOB_TABLES):
         if opt_tbl in tables and isinstance(tables.get(opt_tbl), list):
             restore_list.append(opt_tbl)
+    if not restore_list:
+        raise ValueError("Backup contains no recognized data tables; refusing to overwrite existing data.")
 
     with get_conn() as conn:
         conn.execute("PRAGMA foreign_keys = OFF")

@@ -6,7 +6,14 @@ window.PulseViews = (function () {
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  const safeHref = (u) => {
+    const s = String(u ?? "").trim();
+    if (/^https?:\/\//i.test(s) || (s.startsWith("/") && !s.startsWith("//"))) return esc(s);
+    return "#";
+  };
 
   const money = (v, signed = false) => {
     const n = Number(v || 0);
@@ -961,7 +968,7 @@ window.PulseViews = (function () {
           <div style="text-align:right">
             <div class="num ${a.is_liability && a.balance > 0 ? "neg" : ""}" style="font-size:18px;font-weight:700">${a.is_liability ? (a.balance > 0 ? "-" : "") : ""}${money(a.balance)}</div>
             <div style="margin-top:4px;display:flex;gap:8px;justify-content:flex-end;align-items:center">
-              ${(state && state.meta && state.meta.settings && state.meta.settings.exp_quick_links_enabled === "true") ? `${a.pay_url ? `<a class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px;text-decoration:none" href="${esc(a.pay_url)}" target="_blank" rel="noopener noreferrer">↗ ${esc(a.pay_label || "Open App")}</a>` : ""}<button type="button" class="link-btn" data-ql-tbl="accounts" data-ql-id="${a.id}" data-ql-name="${esc(a.name)}" data-ql-url="${esc(a.pay_url || "")}" data-ql-lbl="${esc(a.pay_label || "")}" title="Set Pay / Bank App link">🔗</button>` : ""}
+              ${(state && state.meta && state.meta.settings && state.meta.settings.exp_quick_links_enabled === "true") ? `${a.pay_url ? `<a class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px;text-decoration:none" href="${safeHref(a.pay_url)}" target="_blank" rel="noopener noreferrer">↗ ${esc(a.pay_label || "Open App")}</a>` : ""}<button type="button" class="link-btn" data-ql-tbl="accounts" data-ql-id="${a.id}" data-ql-name="${esc(a.name)}" data-ql-url="${esc(a.pay_url || "")}" data-ql-lbl="${esc(a.pay_label || "")}" title="Set Pay / Bank App link">🔗</button>` : ""}
               <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:11px" data-transfer-from="${a.id}" title="Transfer funds between accounts">⇄ Transfer</button>
               ${a.is_liability && a.balance > 0 ? `<button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-make-payment="${a.id}">Pay</button>` : ""}
               <button class="link-btn" data-edit-acc="${a.id}">Edit</button>
@@ -2275,7 +2282,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "2.6.5")} • Schema v${esc(diag.schema_version || 20)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.0.0")} • Schema v${esc(diag.schema_version || 28)}</span>
           </div>
 
       ${
@@ -4539,7 +4546,7 @@ window.PulseViews = (function () {
               ${revisions.map((r) => `<tr>
                 <td><strong>rev ${esc(r.rev)}</strong></td>
                 <td class="muted num" style="font-size:11px">${esc((r.created_at || "").replace("T", " "))}</td>
-                <td class="muted num" style="font-size:11px">v${esc(r.schema_version || 19)}</td>
+                <td class="muted num" style="font-size:11px">v${esc(r.schema_version || 28)}</td>
                 <td class="right num">${fmtBytes(r.size_bytes)}</td>
                 <td class="right"><button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-sync-restore-rev="${esc(r.rev)}" ${!unlocked ? "disabled" : ""}>Restore</button></td>
               </tr>`).join("")}
@@ -7024,7 +7031,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "2.6.5")} (schema v${esc(diag.schema_version || 20)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "8.0.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -7136,7 +7143,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "2.6.5")} • Schema v${esc(diag.schema_version || 20)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "8.0.0")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -7707,9 +7714,9 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.51",
+                  appVersion: diag.app_version || "8.0.0",
                   serverVersion: "5.7.34",
-                  schemaVersion: String(diag.schema_version || 27),
+                  schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
                   search: (state && state.aboutSearch) || "",
                   getWizardDone: (id) => settings[`setup_done_${id}`] === "1" || settings[`setup_done_${id}`] === "true",
@@ -11603,7 +11610,7 @@ window.PulseViews = (function () {
                             <td>${stBadge}</td>
                             <td class="right" style="white-space:nowrap">
                               <button type="button" class="icon-pick-btn" data-pick-icon="subscriptions:${sb.id}" data-cur-icon="${esc(sb.icon || "")}" title="Change icon" style="margin-right:4px">${formatIcon(sb.icon, "↻")}</button>
-                              ${(state && state.meta && state.meta.settings && state.meta.settings.exp_quick_links_enabled === "true") ? `${sb.pay_url ? `<a class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:11px;margin-right:4px;text-decoration:none" href="${esc(sb.pay_url)}" target="_blank" rel="noopener noreferrer" title="${esc(sb.pay_label || "Open / Pay")}">↗</a>` : ""}<button type="button" class="link-btn" data-ql-tbl="subscriptions" data-ql-id="${sb.id}" data-ql-name="${esc(sb.name)}" data-ql-url="${esc(sb.pay_url || "")}" data-ql-lbl="${esc(sb.pay_label || "")}" title="Set Pay / Portal link" style="margin-right:4px">🔗</button>` : ""}
+                              ${(state && state.meta && state.meta.settings && state.meta.settings.exp_quick_links_enabled === "true") ? `${sb.pay_url ? `<a class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:11px;margin-right:4px;text-decoration:none" href="${safeHref(sb.pay_url)}" target="_blank" rel="noopener noreferrer" title="${esc(sb.pay_label || "Open / Pay")}">↗</a>` : ""}<button type="button" class="link-btn" data-ql-tbl="subscriptions" data-ql-id="${sb.id}" data-ql-name="${esc(sb.name)}" data-ql-url="${esc(sb.pay_url || "")}" data-ql-lbl="${esc(sb.pay_label || "")}" title="Set Pay / Portal link" style="margin-right:4px">🔗</button>` : ""}
                               ${sb.status === "active" || sb.status === "trial" ? `<button class="btn btn-ghost btn-sm" data-charge-sub="${sb.id}" title="Charge & log transaction now" style="margin-right:4px">Pay</button>` : ""}
                               <button class="link-btn" data-toggle-sub="${sb.id}" style="margin-right:6px">${sb.status === "paused" ? "Resume" : "Pause"}</button>
                               <button class="link-btn" data-edit-sub="${sb.id}" style="margin-right:6px">Edit</button>
@@ -15406,7 +15413,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "2.6.5";
+    const appVer = meta.app_version || "8.0.0";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -15588,7 +15595,7 @@ window.PulseViews = (function () {
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
               <h2 style="font-size:21px;font-weight:800;letter-spacing:-0.02em">LifeLedger — Help, Setup &amp; About</h2>
               <span class="badge badge-green">v${esc(appVer)}</span>
-              <span class="badge badge-neutral">Schema v19 • 53 tables</span>
+              <span class="badge badge-neutral">Schema v28 • 92 core tables</span>
             </div>
             <p class="muted" style="font-size:12.8px;margin-top:4px;max-width:740px">
               Everything important from the README — right inside the app, in plain English. Use the jump buttons on each card to configure Garmin, imports, shortcuts, backups, and updates without digging through files.

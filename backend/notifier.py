@@ -106,9 +106,9 @@ def send_desktop_notification(title: str, body: str, urgency: str = "normal") ->
                 if not delivered:
                     err_msg = (res.stderr or res.stdout or "").strip()[:160]
         elif sys.platform == "darwin" and shutil.which("osascript"):
-            t_esc = t.replace('"', '\\"')
-            b_esc = b.replace('"', '\\"')
-            res = subprocess.run(["osascript", "-e", f'display notification "{b_esc}" with title "{t_esc}"'], capture_output=True, text=True, timeout=5)
+            def _as_esc(s: str) -> str:
+                return s.replace("\\", "\\\\").replace('"', '\\"').replace("\r", " ").replace("\n", " ")
+            res = subprocess.run(["osascript", "-e", f'display notification "{_as_esc(b)}" with title "{_as_esc(t)}"'], capture_output=True, text=True, timeout=5)
             delivered = res.returncode == 0
     except Exception as exc:
         err_msg = str(exc)[:160]

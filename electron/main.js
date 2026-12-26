@@ -218,8 +218,15 @@ function createWindow(url) {
 
   // Open personal hub (*.pizzahouse.games or explicit LifeLedgerPersonalHub window) in a sandboxed app window
   const origin = new URL(url).origin;
+  const _isHttpUrl = (u) => {
+    try { const p = new URL(u).protocol; return p === "http:" || p === "https:"; } catch { return false; }
+  };
+  const _sameOrigin = (u) => {
+    try { return new URL(u).origin === origin; } catch { return false; }
+  };
   mainWindow.webContents.setWindowOpenHandler(({ url: navUrl, frameName }) => {
-    if (navUrl.startsWith(origin)) return { action: "allow" };
+    if (_sameOrigin(navUrl)) return { action: "allow" };
+    if (!_isHttpUrl(navUrl)) return { action: "deny" };
     let isPizza = false;
     try {
       const h = new URL(navUrl).hostname.toLowerCase();
@@ -233,9 +240,9 @@ function createWindow(url) {
     return { action: "deny" };
   });
   mainWindow.webContents.on("will-navigate", (e, navUrl) => {
-    if (!navUrl.startsWith(origin) && !navUrl.startsWith("data:") && !navUrl.startsWith("blob:")) {
+    if (!_sameOrigin(navUrl) && !navUrl.startsWith("data:") && !navUrl.startsWith("blob:")) {
       e.preventDefault();
-      shell.openExternal(navUrl);
+      if (_isHttpUrl(navUrl)) shell.openExternal(navUrl);
     }
   });
 

@@ -202,13 +202,19 @@ def relay_request(
 
     with _CFG_LOCK:
         cfg = _read_raw_config()
-        base_url = normalize_server_url(server_url_override) if server_url_override else str(cfg.get("server_url") or "")
+        cfg_url = str(cfg.get("server_url") or "")
+        base_url = normalize_server_url(server_url_override) if server_url_override else cfg_url
         token = str(cfg.get("token") or "")
 
     if not base_url:
         raise ValueError("No sync server URL configured yet.")
 
-    headers = {"Accept": "application/json", "User-Agent": "LifeLedger-SyncClient/2.3.A"}
+    # Never send the stored sync Bearer token to a different server origin!
+    override_differs = bool(server_url_override and cfg_url and base_url.rstrip("/").lower() != cfg_url.rstrip("/").lower())
+    if override_differs and base_path not in _PUBLIC_PATHS:
+        raise PermissionError("Refusing to forward stored sync Bearer token to a different server origin.")
+
+    headers = {"Accept": "application/json", "User-Agent": "LifeLedger-SyncClient/8.0"}
     data_bytes: bytes | None = None
     if body is not None and m in ("POST", "PUT"):
         if not isinstance(body, dict):
@@ -222,7 +228,7 @@ def relay_request(
                 req_body["device_id"] = cfg.get("device_id")
         data_bytes = json.dumps(req_body).encode("utf-8")
         if len(data_bytes) > _MAX_RELAY_BYTES:
-            raise ValueError("Encrypted payload exceeds 35 MB relay limit.")
+            raise ValueError(f"Encrypted payload exceeds {_MAX_RELAY_BYTES // (1024 * 1024)} MB relay limit.")
         headers["Content-Type"] = "application/json; charset=utf-8"
 
     if base_path not in _PUBLIC_PATHS and token:

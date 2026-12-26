@@ -348,28 +348,99 @@ def _add_safe_link_attrs(match: re.Match[str]) -> str:
     return f"<a{attrs}>"
 
 
+from html import escape as _ll_html_esc
+from html.parser import HTMLParser as _LLHTMLParser
+
+_LL_ALLOWED_TAGS = {
+    "a", "abbr", "b", "blockquote", "br", "caption", "code", "col", "colgroup",
+    "div", "em", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "i", "img", "li",
+    "ol", "p", "pre", "s", "small", "span", "strong", "sub", "sup", "table",
+    "tbody", "td", "tfoot", "th", "thead", "tr", "u", "ul",
+}
+_LL_VOID_TAGS = {"br", "hr", "img", "col"}
+_LL_DROP_TAGS = {"script", "style", "iframe", "object", "embed", "applet", "svg", "math", "template", "noscript", "head", "title"}
+_LL_ALLOWED_ATTRS = {
+    "a": {"href", "title"},
+    "img": {"src", "alt", "title", "width", "height"},
+    "td": {"colspan", "rowspan", "align"},
+    "th": {"colspan", "rowspan", "align"},
+    "col": {"span", "width"},
+    "*": {"style", "align", "valign", "dir"},
+}
+
+
+def _ll_safe_url(val: str, allow_data_img: bool = False) -> bool:
+    u = re.sub(r"[\x00-\x20]+", "", str(val or "")).lower()
+    if u.startswith(("https://", "http://", "mailto:", "#", "/")):
+        return True
+    if allow_data_img and u.startswith("data:image/") and not u.startswith("data:image/svg"):
+        return True
+    return False
+
+
+class _StrictEmailHTMLSanitizer(_LLHTMLParser):
+    def __init__(self, cid_map: dict[str, str] | None = None) -> None:
+        super().__init__(convert_charrefs=True)
+        self.out: list[str] = []
+        self._drop_depth = 0
+        self._cid_map = cid_map or {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        if t in _LL_DROP_TAGS:
+            self._drop_depth += 1
+            return
+        if self._drop_depth > 0 or t not in _LL_ALLOWED_TAGS:
+            return
+        allowed = _LL_ALLOWED_ATTRS.get(t, set()) | _LL_ALLOWED_ATTRS["*"]
+        parts: list[str] = []
+        for k, v in attrs:
+            ak = (k or "").lower()
+            if not ak or ak.startswith("on") or ak not in allowed:
+                continue
+            val = "" if v is None else str(v)
+            if ak == "src" and val.lower().startswith("cid:") and self._cid_map:
+                cid_key = val[4:].strip("<>").strip().lower()
+                if cid_key in self._cid_map:
+                    val = self._cid_map[cid_key]
+            if ak == "href" and not _ll_safe_url(val, allow_data_img=False):
+                continue
+            if ak == "src" and not _ll_safe_url(val, allow_data_img=True):
+                continue
+            if ak == "style":
+                vl = val.lower()
+                if any(bad in vl for bad in ("url(", "expression", "javascript:", "vbscript:", "@import", "behavior:")):
+                    continue
+            parts.append(f' {ak}="{_ll_html_esc(val, quote=True)}"')
+        if t == "a":
+            parts.append(' target="_blank" rel="noopener noreferrer"')
+        self.out.append(f"<{t}{''.join(parts)}>")
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in _LL_DROP_TAGS:
+            if self._drop_depth > 0:
+                self._drop_depth -= 1
+            return
+        if self._drop_depth > 0 or t not in _LL_ALLOWED_TAGS or t in _LL_VOID_TAGS:
+            return
+        self.out.append(f"</{t}>")
+
+    def handle_data(self, data: str) -> None:
+        if self._drop_depth == 0:
+            self.out.append(_ll_html_esc(data, quote=False))
+
+
 def _sanitize_html(html_str: str, cid_map: dict[str, str] | None = None) -> str:
     if not html_str:
         return ""
-    s = _SCRIPT_BAD_RE.sub("", html_str)
-    s = _VOID_BAD_RE.sub("", s)
-    s = _STYLE_TAG_RE.sub(_clean_style_block, s)
-    s = _EVENT_ATTR_RE.sub("", s)
-    s = _JS_URL_RE.sub(r'\1="#"', s)
-    # Remove any inline CSS expression/js url in style="..." attributes
-    s = _CSS_DANGER_RE.sub("", s)
-    # Resolve inline cid: images to base64 data URIs so receipts/logos render offline
-    if cid_map:
-        def _repl_cid(m: re.Match[str]) -> str:
-            key = m.group(2).strip("<>").strip().lower()
-            uri = cid_map.get(key)
-            if uri:
-                return f"{m.group(1)}{uri}{m.group(3)}"
-            return m.group(0)
-        s = _CID_SRC_RE.sub(_repl_cid, s)
-    # Ensure external links open safely in a new tab/browser with noopener noreferrer
-    s = _LINK_TAG_RE.sub(_add_safe_link_attrs, s)
-    return s
+    p = _StrictEmailHTMLSanitizer(cid_map=cid_map)
+    try:
+        p.feed(str(html_str)[:400_000])
+        p.close()
+    except Exception:
+        return _ll_html_esc(str(html_str)[:60_000], quote=False)
+    return "".join(p.out)
 
 
 def _html_to_text(html_str: str) -> str:

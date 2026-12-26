@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -100,7 +101,14 @@ def run_auto_backup(reason: str = "auto", force: bool = False) -> dict[str, Any]
 
     payload = export_full_backup()
     data = json.dumps(payload, indent=2).encode("utf-8")
-    out_path.write_bytes(data)
+    tmp_path = out_path.with_suffix(".tmp")
+    tmp_path.write_bytes(data)
+    if os.name == "posix":
+        try:
+            os.chmod(tmp_path, 0o600)
+        except OSError:
+            pass
+    tmp_path.replace(out_path)
 
     pruned = _prune_old_backups(bdir, keep_count)
     now_iso = dt.datetime.now().isoformat(timespec="seconds")
