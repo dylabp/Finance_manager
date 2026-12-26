@@ -2349,7 +2349,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.71")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.72")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -4815,14 +4815,16 @@ window.PulseViews = (function () {
           <div class="card-header" style="flex-wrap:wrap;gap:8px">
             <div>
               <div class="card-title">⚡ iPhone Shortcuts &amp; Apple Health Inbox</div>
-              <div class="card-subtitle">Pull queued Apple Health, Apple Pay, Siri Meds, Shift &amp; Gig items from your server and auto-purge them from the server after saving locally. (Manage tokens &amp; copy full setup guides in Mobile PWA → <strong>More → Advanced &amp; More → iPhone Shortcuts</strong>.)</div>
+              <div class="card-subtitle">Three easy ways to sync Apple Health: (1) One-time <code>export.xml</code> import, (2) Free nightly Apple Shortcut, or (3) Health Auto Export app. Full step-by-step instructions &amp; copy buttons live in <strong>Mobile → Settings → Shortcuts &amp; Apple Health</strong>.</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button type="button" class="btn btn-primary btn-sm" id="btn-sync-sc-pull">⬇ Pull Shortcut Inbox</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-sc-new-tok">＋ New Shortcut Token</button>
             </div>
           </div>
-          <div class="muted" style="font-size:11.5px">Endpoint pattern: <code>${esc((cfg.server_url || "https://your-server").replace(/\/+$/, ""))}/sync/v1/ingest/{health|transaction|medication|reminder|note|shift|gig|workout}</code> with header <code>X-Shortcut-Token</code>.</div>
+          <div class="muted" style="font-size:11.5px;line-height:1.5">
+            <strong>Quick setup:</strong> 1) Click <strong>＋ New Shortcut Token</strong> → 2) POST JSON to <code>${esc((cfg.server_url || "https://your-server").replace(/\/+$/, ""))}/sync/v1/ingest/{health|workout|transaction|medication|reminder|note|shift|gig}</code> with header <code>X-Shortcut-Token</code> → 3) Click <strong>⬇ Pull Shortcut Inbox</strong> to save &amp; auto-purge from the server.
+          </div>
         </div>` : ""}
 
         ${isStaff ? `

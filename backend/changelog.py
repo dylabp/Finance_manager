@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.72",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.72 — Clearer Apple Health Setup Guides & Live Test Button",
+        "highlights": [
+            "Clearer Apple Health Setup Overview: Rewrote Shortcuts & Apple Health with a side-by-side picker for the three options (2-minute one-time export.xml import, 5-minute free nightly Apple Shortcut, or hands-free Health Auto Export app) plus a live 3-step setup checklist.",
+            "Exact Step-by-Step Apple Shortcuts Instructions: Now specifies exact action names, Custom Date format (yyyy-MM-dd so dates are never hardcoded), exact lowercase JSON field reference table, separate Copy Key and Copy Value buttons for X-Shortcut-Token, a new Workouts guide, and a built-in Send Test Health Entry button when creating a token.",
+            "Troubleshooting FAQ & Fixed Desktop Path: Added a collapsible troubleshooting card covering empty Wellness views, 401 token errors, hardcoded dates, and unzipping export.zip, and updated Desktop's Sync card to point to Mobile → Settings → Shortcuts & Apple Health.",
+        ],
+    },
+    {
         "version": "8.2.71",
         "date": "2026-12-26",
         "channel": "release",
