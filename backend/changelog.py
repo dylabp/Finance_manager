@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.17",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.17 — Fix Random Windows Terminal/PowerShell Console Pop-Ups",
+        "highlights": [
+            "**Hidden Windows Toast Notifications (`backend/notifier.py`):** Added `CREATE_NO_WINDOW`, `STARTUPINFO(STARTF_USESHOWWINDOW, SW_HIDE)`, and `-WindowStyle Hidden` to Windows PowerShell toast notifications so background alerts (reminders, bills, events, check-in) never flash a terminal window.",
+            "**Hidden Background Subprocesses (`backend/ai_integration.py`, `backend/storage.py`, `backend/server.py`):** Added `CREATE_NO_WINDOW` (and `STARTUPINFO` for `ollama serve`) to quick CLI probes, `winget` installs, `git` branch/sample helpers, and Windows self-restart `Popen`.",
+        ],
+    },
+    {
         "version": "8.2.16",
         "date": "2026-12-25",
         "channel": "release",

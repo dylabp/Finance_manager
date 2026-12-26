@@ -2525,13 +2525,16 @@ class PulseHandler(BaseHTTPRequestHandler):
                             except Exception:
                                 pass
                         try:
-                            subprocess.Popen(
-                                cmd,
-                                cwd=str(PROJECT_ROOT),
-                                stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL,
-                                start_new_session=True,
-                            )
+                            import subprocess
+                            pkw: dict[str, Any] = {
+                                "cwd": str(PROJECT_ROOT),
+                                "stdout": subprocess.DEVNULL,
+                                "stderr": subprocess.DEVNULL,
+                                "start_new_session": True,
+                            }
+                            if os.name == "nt":
+                                pkw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+                            subprocess.Popen(cmd, **pkw)
                         except Exception:
                             pass
                         os._exit(0)

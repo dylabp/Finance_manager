@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
 import re
 import shutil
 import subprocess
@@ -394,12 +395,12 @@ def clear_garmin_tokens() -> dict[str, Any]:
 
 def _detect_git_branch() -> str:
     try:
+        kw: dict[str, Any] = {"cwd": str(PROJECT_ROOT), "capture_output": True, "text": True, "timeout": 5}
+        if os.name == "nt":
+            kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
         res = subprocess.run(
             ["git", "-c", f"safe.directory={PROJECT_ROOT.resolve()}", "rev-parse", "--abbrev-ref", "HEAD"],
-            cwd=str(PROJECT_ROOT),
-            capture_output=True,
-            text=True,
-            timeout=5,
+            **kw,
         )
         br = (res.stdout or "").strip()
         if res.returncode == 0 and br and br != "HEAD":
@@ -411,11 +412,12 @@ def _detect_git_branch() -> str:
 
 def _git_restore_sample_file(filename: str) -> bytes | None:
     try:
+        kw: dict[str, Any] = {"cwd": str(PROJECT_ROOT), "capture_output": True, "timeout": 8}
+        if os.name == "nt":
+            kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
         res = subprocess.run(
             ["git", "-c", f"safe.directory={PROJECT_ROOT.resolve()}", "show", f"HEAD:sample_data/{filename}"],
-            cwd=str(PROJECT_ROOT),
-            capture_output=True,
-            timeout=8,
+            **kw,
         )
         if res.returncode == 0 and res.stdout:
             return res.stdout

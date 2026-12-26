@@ -1,9 +1,9 @@
-# LifeLedger (`v8.2.16`)
+# LifeLedger (`v8.2.17`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v8.2.16` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.18`, bundles Mobile PWA `v8.2.16` at `/m/`)
+**Current Version:** `v8.2.17` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.19`, bundles Mobile PWA `v8.2.17` at `/m/`)
 
 ---
 
@@ -148,7 +148,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v8.2.16` (Current)** — Home Menu **Edit Mode** on Desktop & Mobile: click **`✎ Edit`** or long-press any icon to jiggle, drag-and-drop reorder, hide via top-right red **`×`** (with **`+ Hidden`** restore tray), and open **`🎨 Personalize`** to change names, emojis/custom images, and icon colors (`Life_Ledger_Server v6.0.18`).
+- **`v8.2.17` (Current)** — Fixed random Windows terminal/PowerShell console pop-ups by adding `CREATE_NO_WINDOW`, `STARTUPINFO` `SW_HIDE`, and `-WindowStyle Hidden` to Windows toast notifications, background CLI/git helpers, Ollama launcher, and self-restart (`Life_Ledger_Server v6.0.19`).
+- **`v8.2.16`** — Home Menu **Edit Mode** on Desktop & Mobile: click **`✎ Edit`** or long-press any icon to jiggle, drag-and-drop reorder, hide via top-right red **`×`** (with **`+ Hidden`** restore tray), and open **`🎨 Personalize`** to change names, emojis/custom images, and icon colors (`Life_Ledger_Server v6.0.18`).
 - **`v8.2.15`** — Repo-style Shared Server Courses (**Merge Pins**, **Overwrite Local**, **Push Overwrite** with `replace_all: true`), scramble team credit (`A + B` counts for both players), multi-**Me** aliases (`+ Also Me` / `✓ You (Remove)` / `Only Me`), and **`🧹 Cleanup & Dupes`** modal for duplicate rounds & spacing variants (`Life_Ledger_Server v6.0.17`).
 - **`v8.2.14`** — Native **macOS** support: `build_macos_dmg.sh` + GitHub Actions CI building Apple Silicon (`arm64`) & Intel (`x64`) `.dmg`/`.zip` apps, Homebrew `python3` detection, writable `Application Support` data dir, macOS Copy/Paste/Quit menu, and Dock `activate` reopen (`Life_Ledger_Server v6.0.16`).
 - **`v8.2.13`** — Persistent **Sync pill** visible on **all** Desktop layouts, 1-click **People Merge** (`Tristan` ↔ `Tristan Swezey`), 1-click **Mark as Me** (`POST /api/people/set-me`), and safe `is_me` recipient matching on tag approval (`Life_Ledger_Server v6.0.15`).
@@ -232,7 +233,7 @@ Open the **Changelog** tab inside the app for the complete history.
 - `app.py` — Entry point (`--no-browser`, port binding, Windows `CREATE_NO_WINDOW`, auto-backup, Plaid/legacy bank sync & notification schedulers).
 - `run.bat`, `LifeLedger.vbs`, `run.sh`, `Create Shortcut (Windows).bat`, `install-shortcut.sh` — Cross-platform silent launchers & taskbar shortcut creators (`System.AppUserModel.ID = "com.lifeledger.app"`).
 - `backend/` — Pure Python stdlib modules (zero pip dependencies):
-  - `db.py` — `APP_VERSION = "8.2.16"`, `93` core SQLite tables + `5` lazy opt-in AI tables (WAL mode, Schema `v31` with `disc_golf_rounds` scramble fields, `medication_plans`, `medication_dose_changes`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
+  - `db.py` — `APP_VERSION = "8.2.17"`, `93` core SQLite tables + `5` lazy opt-in AI tables (WAL mode, Schema `v31` with `disc_golf_rounds` scramble fields, `medication_plans`, `medication_dose_changes`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
   - `server.py` — HTTP routing, JSON API, static serving, strict input validation.
   - `joint.py` — Household members (`add_member`, `update_member`, `delete_member`), `list_records_for_table`, ownership/split scopes, and `compute_joint_summary` (with enriched `record_label`).
   - `git_updater.py` & `updater.py` — Smart Windows Git path discovery, `install_git_cli()` (`winget`), multi-branch switching/rollback, Direct Cloud ZIP & drop-in ZIP updates.

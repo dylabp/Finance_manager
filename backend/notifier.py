@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -101,7 +102,14 @@ def send_desktop_notification(title: str, body: str, urgency: str = "normal") ->
                     "$toast = [Windows.UI.Notifications.ToastNotification]::new($xml); "
                     f"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{APP_NAME}').Show($toast)"
                 )
-                res = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True, text=True, timeout=10)
+                run_kw: dict[str, Any] = {"capture_output": True, "text": True, "timeout": 10}
+                if os.name == "nt":
+                    run_kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+                    si = subprocess.STARTUPINFO()
+                    si.dwFlags |= getattr(subprocess, "STARTF_USESHOWWINDOW", 1)
+                    si.wShowWindow = 0
+                    run_kw["startupinfo"] = si
+                res = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps], **run_kw)
                 delivered = res.returncode == 0
                 if not delivered:
                     err_msg = (res.stderr or res.stdout or "").strip()[:160]

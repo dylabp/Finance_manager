@@ -682,13 +682,10 @@ LLM_CATALOG: list[dict[str, Any]] = [
 
 def _run_quick(cmd: list[str], timeout: float = 3.0) -> str:
     try:
-        res = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
+        kw: dict[str, Any] = {"capture_output": True, "text": True, "timeout": timeout, "check": False}
+        if os.name == "nt":
+            kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        res = subprocess.run(cmd, **kw)
         return (res.stdout or "").strip() if res.returncode == 0 else ""
     except Exception:
         return ""
@@ -1196,7 +1193,11 @@ def start_ollama_server() -> dict[str, Any]:
         "stdin": subprocess.DEVNULL,
     }
     if os.name == "nt":
-        kwargs["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= getattr(subprocess, "STARTF_USESHOWWINDOW", 1)
+        si.wShowWindow = 0
+        kwargs["startupinfo"] = si
     else:
         kwargs["start_new_session"] = True
     try:
@@ -1238,7 +1239,10 @@ def start_ollama_install(confirmed: bool = False) -> dict[str, Any]:
                 cmd = ["brew", "install", "ollama"]
             else:
                 cmd = ["sh", "-c", "curl -fsSL https://ollama.com/install.sh | sh"]
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=600, check=False)
+            run_kw: dict[str, Any] = {"capture_output": True, "text": True, "timeout": 600, "check": False}
+            if os.name == "nt":
+                run_kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+            res = subprocess.run(cmd, **run_kw)
             out = ((res.stdout or "") + "\n" + (res.stderr or "")).strip()[-4000:]
             with _JOB_LOCK:
                 _INSTALL_JOB["output"] = out or "(no output)"
