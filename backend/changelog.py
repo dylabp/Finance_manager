@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.51",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.51 — Merge \"You\" & Your Real Name in Player & Team Leaderboards",
+        "highlights": [
+            "**Unified Player Leaderboard (`backend/analytics.py`, `mobile/app.js`):** Merged `\"You\"` / `\"Me\"` / `is_me = 1` scores and your real saved name (e.g. `Dylan`) into **one single leaderboard row** (e.g. **`Dylan [You]`**) instead of showing separate `You (You)` and `Dylan (You)` entries. Also folds case/spacing variants (`tristan ` + `Tristan` → `Tristan`).",
+            "**Unified Scramble Team Leaderboard (`backend/analytics.py`):** Normalized `You` / `Me` / saved aliases to your preferred name inside team labels so `You + Tristan` and `Dylan + Tristan` combine into one row.",
+        ],
+    },
+    {
         "version": "8.2.50",
         "date": "2026-12-26",
         "channel": "release",

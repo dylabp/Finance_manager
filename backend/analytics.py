@@ -2871,12 +2871,54 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
                 saved_me_names.add(_nm)
     except Exception:
         pass
-    # Also infer user's name(s) from solo rounds marked is_me=1 so Partner Synergy never lists "yourself"
+    # Also infer user's name(s) from solo rounds marked is_me=1 so Partner Synergy & Leaderboards never duplicate "You" vs "Dylan"
+    preferred_me_name = ""
+    try:
+        for _pr in conn.execute("SELECT name FROM saved_people WHERE is_active=1 AND is_me=1 ORDER BY id ASC").fetchall():
+            _raw = str(_pr["name"] or "").strip()
+            if _raw and _raw.lower() not in ("you", "me"):
+                preferred_me_name = _raw
+                break
+    except Exception:
+        pass
     for _sc in scores_all:
         if _sc.get("is_me") and not _sc.get("is_team"):
-            _sn = str(_sc.get("player_name") or "").strip().lower()
+            _raw = str(_sc.get("player_name") or "").strip()
+            _sn = _raw.lower()
             if _sn and "+" not in _sn and "&" not in _sn:
                 saved_me_names.add(_sn)
+                if not preferred_me_name and _sn not in ("you", "me"):
+                    preferred_me_name = _raw
+    if not preferred_me_name:
+        preferred_me_name = "You"
+
+    import re as _re_lb
+    def _lb_canon(raw_name: str) -> str:
+        s = _re_lb.sub(r"[^a-z0-9\s]+", " ", str(raw_name or "").lower())
+        return " ".join(s.split())
+
+    saved_me_canon = {_lb_canon(n) for n in saved_me_names if _lb_canon(n)} | {"you", "me"}
+
+    def _lb_key_and_name(sc: dict[str, Any]) -> tuple[str, str, bool]:
+        raw = str(sc.get("player_name") or "").strip()
+        ck = _lb_canon(raw)
+        is_me_row = bool(sc.get("is_me")) or (ck in saved_me_canon)
+        if is_me_row and not sc.get("is_team"):
+            return ("__me__", preferred_me_name, True)
+        return (ck or raw.lower(), raw or "Player", is_me_row)
+
+    def _norm_team_label(raw_team: str) -> tuple[str, str]:
+        import re as _re_tm
+        raw = str(raw_team or "").strip()
+        parts = [p.strip() for p in _re_tm.split(r"\s*[+&/]\s*", raw) if p.strip()]
+        if len(parts) < 2:
+            ck = _lb_canon(raw)
+            if ck in saved_me_canon:
+                return ("__me__", preferred_me_name)
+            return (ck or raw.lower(), raw)
+        mapped = [preferred_me_name if _lb_canon(p) in saved_me_canon else p for p in parts]
+        key = " + ".join(sorted(_lb_canon(p) for p in mapped))
+        return (key, " + ".join(mapped))
 
     def _pick_me(sc_list: list[dict[str, Any]]) -> dict[str, Any] | None:
         if not sc_list:
@@ -3049,8 +3091,8 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
                     if winner_score is not None and me["total_score"] == winner_score and len(sc_list) > 1:
                         _pt["wins"] += 1
             for sc in sc_list:
-                _tn = sc["player_name"]
-                _tm_e = scr_team_map.setdefault(_tn, {"team": _tn, "members": sc.get("team_members") or [], "rounds": 0, "wins": 0, "scores": [], "to_pars": [], "birdies": 0, "aces": 0})
+                _tk, _tn = _norm_team_label(sc["player_name"])
+                _tm_e = scr_team_map.setdefault(_tk, {"team": _tn, "members": sc.get("team_members") or [], "rounds": 0, "wins": 0, "scores": [], "to_pars": [], "birdies": 0, "aces": 0})
                 _tm_e["rounds"] += 1
                 if winner_score is not None and sc["total_score"] == winner_score and len(sc_list) > 1:
                     _tm_e["wins"] += 1
@@ -3252,8 +3294,13 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
         for sc in sc_list:
             if sc.get("is_partial"):
                 continue
-            pn = sc["player_name"]
-            pm = player_map.setdefault(pn, {"player": pn, "is_me": bool(sc["is_me"]), "rounds": 0, "wins": 0, "scores": [], "to_pars": [], "birdies": 0, "aces": 0})
+            _pk, _pn, _pis_me = _lb_key_and_name(sc)
+            pm = player_map.setdefault(_pk, {"player": _pn, "is_me": _pis_me, "rounds": 0, "wins": 0, "scores": [], "to_pars": [], "birdies": 0, "aces": 0})
+            if _pis_me:
+                pm["is_me"] = True
+                pm["player"] = preferred_me_name
+            elif pm["player"].islower() and _pn[:1].isupper():
+                pm["player"] = _pn
             pm["rounds"] += 1
             if winner_score is not None and sc["total_score"] == winner_score and len(sc_list) > 1:
                 pm["wins"] += 1
