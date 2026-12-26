@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.1.0",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.1.0 — Advanced Medication Dose Changes, Titration Curves, Maintenance Holds & History",
+        "highlights": [
+            "**Planned Dose Changes & Titration Engine (Schema `v29`, `93` core tables):** Added `medication_dose_changes` table (backed up & lockdown-protected) plus additive fields for `medications.spacing_note`, `medication_plans.hold_final_step`, `medication_plans.override_med_dose`, `medication_logs.side_effect_note`, and `medication_logs.rating`.",
+            "**Desktop Medications Expansion (`static/views.js`, `static/app.js`, `backend/analytics.py`, `backend/server.py`):** Added `POST /api/medications/<id>/change-dose` (**Schedule Future Change** auto-creating a linked 2-step titration/taper plan, **Change Dose Right Now**, or **Multi-Step Ramp**), `GET /api/medications/<id>/history`, **SVG Dose Step-Ramp/Taper Curve**, **14-day Upcoming Dose Changes** banner, live active-step dose override on `Today's Doses`, `∞ Ongoing` final-step maintenance holds, **GLP-1 Weekly Escalation** & **SSRI Ramp & Hold** templates, per-step `pills_per_dose`, plan-aware `projected_runout_date`, `spacing_note` warnings, and **Dose Change & Titration Log** on the History tab.",
+            "**Full Mobile PWA Parity (`mobile/app.js`):** Bumped `LOCAL_SCHEMA_VERSION = 29`, added **↗ Dose** change sheet (Future / Now / Multi-Step Ramp), **Hist** sheet, **Upcoming Dose Changes (14d)** banner, live active-step dose override + `∞ Ongoing` badge, `spacing_note` input & warning chip, per-step `pills_per_dose`, `hold_final_step` / `override_med_dose` toggles, and **GLP-1** & **Ramp+Hold** templates; also fixed `nextId(\"medication_plans\")` bug when creating a new mobile plan.",
+        ],
+    },
+    {
         "version": "8.0.0",
         "date": "2026-12-25",
         "channel": "release",

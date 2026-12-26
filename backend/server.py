@@ -894,6 +894,18 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_diet_summary(conn, target_date=qs.get("date") or None))
                     return
 
+                m_mhist = re.fullmatch(r"/api/medications/(\d+)/history", path)
+                if m_mhist:
+                    mid = int(m_mhist.group(1))
+                    mrow = conn.execute("SELECT * FROM medications WHERE id = ?", (mid,)).fetchone()
+                    if not mrow:
+                        self._send_error("Medication not found", 404)
+                        return
+                    changes = [dict(r) for r in conn.execute("SELECT * FROM medication_dose_changes WHERE med_id = ? ORDER BY change_date DESC, id DESC", (mid,)).fetchall()]
+                    logs = [dict(r) for r in conn.execute("SELECT * FROM medication_logs WHERE med_id = ? ORDER BY log_date DESC, log_time DESC, id DESC LIMIT 120", (mid,)).fetchall()]
+                    self._send_json({"ok": True, "medication": dict(mrow), "changes": changes, "logs": logs})
+                    return
+
                 if path == "/api/medication-plans":
                     data = compute_medications(conn, target_date_str=qs.get("date") or None)
                     self._send_json({"plans": data.get("plans", []), "today": data.get("today")})
@@ -4242,6 +4254,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             "label": str(st.get("label") or f"Step {i + 1}").strip()[:80],
                             "duration_days": min(3650, dur),
                             "dosage": str(st.get("dosage") or "").strip()[:80],
+                            "pills_per_dose": max(0.0, _to_float(st.get("pills_per_dose")) if st.get("pills_per_dose") not in (None, "") else 1.0),
                             "times": t_list,
                             "with_food": bool(st.get("with_food")),
                             "instructions": str(st.get("instructions") or "").strip()[:300],
@@ -4251,8 +4264,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                         return
                     med_id_v = _to_int(body.get("med_id")) if body.get("med_id") not in (None, "", 0, "0") else None
                     cur = conn.execute(
-                        """INSERT INTO medication_plans (name, med_id, plan_type, start_date, steps_json, repeat_loop, notes, color_hex, is_active)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        """INSERT INTO medication_plans (name, med_id, plan_type, start_date, steps_json, repeat_loop, hold_final_step, override_med_dose, notes, color_hex, is_active)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                         (
                             name[:120],
                             med_id_v,
@@ -4260,6 +4273,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                             start_date,
                             json.dumps(clean_steps),
                             1 if body.get("repeat_loop") else 0,
+                            1 if body.get("hold_final_step") else 0,
+                            0 if body.get("override_med_dose") is False or str(body.get("override_med_dose")) == "0" else 1,
                             str(body.get("notes") or "").strip()[:500],
                             str(body.get("color_hex") or "#30d158").strip()[:16],
                             0 if body.get("is_active") is False or str(body.get("is_active")) == "0" else 1,
@@ -4291,8 +4306,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                             times_json, days_json, interval_hours, start_date, end_date,
                             color_hex, icon, prescriber, pharmacy, rx_number,
                             refill_qty, pills_remaining, refill_remind_at, take_with_food,
-                            purpose, side_effects, notes, is_active, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            purpose, side_effects, notes, spacing_note, is_active, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             name,
                             (body.get("med_type") or "prescription").strip(),
@@ -4317,11 +4332,87 @@ class PulseHandler(BaseHTTPRequestHandler):
                             (body.get("purpose") or "").strip(),
                             (body.get("side_effects") or "").strip(),
                             (body.get("notes") or "").strip(),
+                            str(body.get("spacing_note") or "").strip()[:240],
                             0 if body.get("is_active") in (False, 0, "0", "false") else 1,
                         ),
                     )
                     conn.commit()
                     self._send_json({"ok": True, "id": cur.lastrowid}, 201)
+                    return
+
+                m_mchg = re.fullmatch(r"/api/medications/(\d+)/change-dose", path)
+                if m_mchg:
+                    mid = int(m_mchg.group(1))
+                    mrow = conn.execute("SELECT * FROM medications WHERE id = ?", (mid,)).fetchone()
+                    if not mrow:
+                        self._send_error("Medication not found", 404)
+                        return
+                    m = dict(mrow)
+                    old_amt = m.get("dosage_amount")
+                    old_unit = str(m.get("dosage_unit") or "mg").strip()
+                    old_dose = f"{old_amt:g} {old_unit}".strip() if old_amt not in (None, "") else old_unit
+                    new_amt = _to_float(body.get("new_amount")) if body.get("new_amount") not in (None, "") else None
+                    new_unit = str(body.get("new_unit") or old_unit).strip()[:24]
+                    new_dose = str(body.get("new_dose") or (f"{new_amt:g} {new_unit}".strip() if new_amt is not None else "")).strip()[:80]
+                    if not new_dose:
+                        self._send_error("Enter a new dose amount.")
+                        return
+                    change_date = str(body.get("change_date") or dt.date.today().isoformat()).strip()[:10]
+                    reason = str(body.get("reason") or "titration").strip()[:40]
+                    prescriber = str(body.get("prescriber") or m.get("prescriber") or "").strip()[:120]
+                    notes = str(body.get("notes") or "").strip()[:400]
+                    today_iso = dt.date.today().isoformat()
+                    mode_cd = str(body.get("mode") or ("future" if change_date > today_iso else "now")).strip().lower()
+                    hold_ongoing = bool(body.get("hold_ongoing", True))
+                    created_plan_id = None
+
+                    if mode_cd == "future" and change_date > today_iso:
+                        days_until = max(1, (dt.date.fromisoformat(change_date) - dt.date.today()).days)
+                        try:
+                            base_times = json.loads(m.get("times_json") or '["08:00"]')
+                            if not isinstance(base_times, list) or not base_times:
+                                base_times = ["08:00"]
+                        except Exception:
+                            base_times = ["08:00"]
+                        is_up = (new_amt is not None and old_amt is not None and new_amt > float(old_amt))
+                        p_type = "titration" if is_up else ("taper" if (new_amt is not None and old_amt is not None and new_amt < float(old_amt)) else "custom")
+                        steps = [
+                            {"label": f"Current ({old_dose})", "duration_days": days_until, "dosage": old_dose, "pills_per_dose": 1, "times": base_times, "with_food": bool(m.get("take_with_food")), "instructions": "Continue current dose until scheduled change date."},
+                            {"label": f"New Dose ({new_dose})", "duration_days": max(1, int(body.get("new_duration_days") or 30)), "dosage": new_dose, "pills_per_dose": max(0.0, float(body.get("pills_per_dose") or 1)), "times": base_times, "with_food": bool(m.get("take_with_food")), "instructions": notes or f"Planned {reason} from {old_dose} → {new_dose}."},
+                        ]
+                        cur_p = conn.execute(
+                            """INSERT INTO medication_plans (name, med_id, plan_type, start_date, steps_json, repeat_loop, hold_final_step, override_med_dose, notes, color_hex, is_active)
+                               VALUES (?, ?, ?, ?, ?, 0, ?, 1, ?, ?, 1)""",
+                            (
+                                f"{m['name']}: {old_dose} → {new_dose}"[:120],
+                                mid,
+                                p_type,
+                                today_iso,
+                                json.dumps(steps),
+                                1 if hold_ongoing else 0,
+                                notes[:500],
+                                m.get("color_hex") or "#3b82f6",
+                            ),
+                        )
+                        created_plan_id = int(cur_p.lastrowid)
+                        st_lbl = "scheduled"
+                    else:
+                        upd_pills = m.get("pills_remaining")
+                        if body.get("pills_remaining") not in (None, ""):
+                            upd_pills = max(0.0, float(body.get("pills_remaining")))
+                        conn.execute(
+                            "UPDATE medications SET dosage_amount = ?, dosage_unit = ?, pills_remaining = ?, prescriber = ? WHERE id = ?",
+                            (new_amt if new_amt is not None else old_amt, new_unit, upd_pills, prescriber, mid),
+                        )
+                        st_lbl = "completed"
+
+                    cur_c = conn.execute(
+                        """INSERT INTO medication_dose_changes (med_id, change_date, old_dose, new_dose, reason, prescriber, notes, status)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (mid, change_date, old_dose, new_dose, reason, prescriber, notes, st_lbl),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "change_id": int(cur_c.lastrowid), "plan_id": created_plan_id, "status": st_lbl, "old_dose": old_dose, "new_dose": new_dose})
                     return
 
                 m_mlog = re.fullmatch(r"/api/medications/(\d+)/log", path)
@@ -4339,6 +4430,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                     slot = (body.get("scheduled_slot") or "").strip()
                     dose_txt = (body.get("dose_taken") or "").strip()
                     notes = (body.get("notes") or "").strip()
+                    side_effect_note = str(body.get("side_effect_note") or "").strip()[:300]
+                    rating_raw = body.get("rating")
+                    rating_val = max(1, min(5, _to_int(rating_raw, 0))) if rating_raw not in (None, "", 0, "0") else None
                     # Replace existing log for same (med, date, slot) if slot specified
                     if slot:
                         existing = conn.execute(
@@ -4348,8 +4442,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                         if existing:
                             prev_st = existing["status"]
                             conn.execute(
-                                "UPDATE medication_logs SET status=?, log_time=?, dose_taken=?, notes=? WHERE id=?",
-                                (status, lt, dose_txt, notes, existing["id"]),
+                                "UPDATE medication_logs SET status=?, log_time=?, dose_taken=?, notes=?, side_effect_note=?, rating=? WHERE id=?",
+                                (status, lt, dose_txt, notes, side_effect_note, rating_val, existing["id"]),
                             )
                             if mrow["pills_remaining"] is not None:
                                 rem = float(mrow["pills_remaining"])
@@ -4361,9 +4455,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                             self._send_json({"ok": True, "id": existing["id"], "status": status})
                             return
                     cur = conn.execute(
-                        """INSERT INTO medication_logs (med_id, log_date, log_time, scheduled_slot, status, dose_taken, notes)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                        (mid, ld, lt, slot, status, dose_txt, notes),
+                        """INSERT INTO medication_logs (med_id, log_date, log_time, scheduled_slot, status, dose_taken, notes, side_effect_note, rating)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (mid, ld, lt, slot, status, dose_txt, notes, side_effect_note, rating_val),
                     )
                     if status == "taken" and mrow["pills_remaining"] is not None:
                         rem = float(mrow["pills_remaining"])
@@ -8271,6 +8365,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                                 "label": str(st.get("label") or f"Step {i + 1}").strip()[:80],
                                 "duration_days": min(3650, dur),
                                 "dosage": str(st.get("dosage") or "").strip()[:80],
+                                "pills_per_dose": max(0.0, _to_float(st.get("pills_per_dose")) if st.get("pills_per_dose") not in (None, "") else 1.0),
                                 "times": t_list,
                                 "with_food": bool(st.get("with_food")),
                                 "instructions": str(st.get("instructions") or "").strip()[:300],
@@ -8287,9 +8382,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                     rep = cp["repeat_loop"]
                     if "repeat_loop" in body:
                         rep = 1 if body.get("repeat_loop") in (True, 1, "1", "true", "on") else 0
+                    hfs = int(cp.get("hold_final_step") or 0)
+                    if "hold_final_step" in body:
+                        hfs = 1 if body.get("hold_final_step") in (True, 1, "1", "true", "on") else 0
+                    omd = int(cp.get("override_med_dose") if cp.get("override_med_dose") is not None else 1)
+                    if "override_med_dose" in body:
+                        omd = 1 if body.get("override_med_dose") in (True, 1, "1", "true", "on") else 0
                     conn.execute(
                         """UPDATE medication_plans SET
-                            name=?, med_id=?, plan_type=?, start_date=?, steps_json=?, repeat_loop=?, notes=?, color_hex=?, is_active=?
+                            name=?, med_id=?, plan_type=?, start_date=?, steps_json=?, repeat_loop=?, hold_final_step=?, override_med_dose=?, notes=?, color_hex=?, is_active=?
                            WHERE id=?""",
                         (
                             str(body.get("name") or cp["name"]).strip()[:120],
@@ -8298,6 +8399,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                             str(body.get("start_date") or cp["start_date"]).strip()[:10],
                             s_json,
                             rep,
+                            hfs,
+                            omd,
                             str(body["notes"] if "notes" in body else cp["notes"]).strip()[:500],
                             str(body.get("color_hex") or cp["color_hex"]).strip()[:16],
                             is_act,
@@ -8333,7 +8436,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             times_json=?, days_json=?, interval_hours=?, start_date=?, end_date=?,
                             color_hex=?, icon=?, prescriber=?, pharmacy=?, rx_number=?,
                             refill_qty=?, pills_remaining=?, refill_remind_at=?, take_with_food=?,
-                            purpose=?, side_effects=?, notes=?, is_active=?
+                            purpose=?, side_effects=?, notes=?, spacing_note=?, is_active=?
                         WHERE id=?""",
                         (
                             (body.get("name") or cm["name"]).strip(),
@@ -8359,6 +8462,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             (body.get("purpose") if "purpose" in body else cm["purpose"]) or "",
                             (body.get("side_effects") if "side_effects" in body else cm["side_effects"]) or "",
                             (body.get("notes") if "notes" in body else cm["notes"]) or "",
+                            str(body.get("spacing_note") if "spacing_note" in body else (cm.get("spacing_note") or "")).strip()[:240],
                             0 if (body.get("is_active") if "is_active" in body else cm["is_active"]) in (False, 0, "0", "false") else 1,
                             mid,
                         ),

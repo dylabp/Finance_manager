@@ -5604,9 +5604,33 @@ def _compute_med_plan_state(
     except Exception:
         start_d = focus
     repeat_loop = bool(pr.get("repeat_loop"))
+    hold_final = bool(pr.get("hold_final_step"))
+    override_med = bool(pr.get("override_med_dose", 1))
     is_active = bool(pr.get("is_active", 1))
     total_days = sum(s["duration_days"] for s in steps)
     elapsed = (focus - start_d).days
+
+    def _parse_dose_num(txt: str) -> float | None:
+        import re as _re
+        m = _re.search(r"(\d+(?:\.\d+)?)", str(txt or ""))
+        if not m:
+            return None
+        try:
+            return float(m.group(1))
+        except Exception:
+            return None
+
+    for st in steps:
+        st["dose_num"] = _parse_dose_num(st.get("dosage") or st.get("label") or "")
+        try:
+            st["pills_per_dose"] = max(0.0, float(st.get("pills_per_dose") if st.get("pills_per_dose") not in (None, "") else 1))
+        except Exception:
+            st["pills_per_dose"] = 1.0
+    total_pills_needed = round(sum(
+        max(1, len(st.get("times") or ["08:00"])) * float(st.get("pills_per_dose") or 1.0) * int(st.get("duration_days") or 1)
+        for st in steps
+        if (st.get("dosage") or "").strip().lower() not in ("skip", "rest", "off", "0", "0 mg")
+    ), 1)
 
     status = "active"
     active_step = None
@@ -5644,8 +5668,18 @@ def _compute_med_plan_state(
                 cursor += st["duration_days"]
             pr = {**pr, "cycle_num": cycle_num}
         elif elapsed >= total_days:
-            status = "completed"
-            progress_pct = 100.0
+            if hold_final and steps:
+                status = "active"
+                step_idx = len(steps) - 1
+                active_step = steps[-1]
+                next_step = None
+                day_in_step = (elapsed - (total_days - steps[-1]["duration_days"])) + 1
+                days_left_in_step = 0
+                step_end_date = "ongoing"
+                progress_pct = 100.0
+            else:
+                status = "completed"
+                progress_pct = 100.0
         else:
             pos = elapsed
             progress_pct = round(((pos + 1) / total_days) * 100.0, 1)
@@ -5687,6 +5721,10 @@ def _compute_med_plan_state(
         "start_date": start_d.isoformat(),
         "end_date": end_date,
         "repeat_loop": repeat_loop,
+        "hold_final_step": hold_final,
+        "override_med_dose": override_med,
+        "total_pills_needed": total_pills_needed,
+        "end_date": "ongoing" if (hold_final and not repeat_loop) else end_date,
         "notes": pr.get("notes") or "",
         "color_hex": pr.get("color_hex") or "#30d158",
         "is_active": is_active,
@@ -5740,6 +5778,34 @@ def compute_medications(conn: sqlite3.Connection, target_date_str: str | None = 
     med_rows = conn.execute(
         "SELECT * FROM medications ORDER BY is_active DESC, schedule_type ASC, name ASC"
     ).fetchall()
+
+    # Load multi-step plans early so active linked plans can drive live doses, times & supply forecasts!
+    raw_plan_rows: list[dict[str, Any]] = []
+    try:
+        raw_plan_rows = [dict(r) for r in conn.execute("SELECT * FROM medication_plans ORDER BY is_active DESC, start_date DESC, id DESC").fetchall()]
+    except sqlite3.OperationalError:
+        raw_plan_rows = []
+    _mname_pre = {int(r["id"]): str(r["name"] or "") for r in med_rows}
+    _micon_pre = {int(r["id"]): str(r["icon"] or "💊") for r in med_rows}
+    computed_plans = [_compute_med_plan_state(pr, focus, _mname_pre, _micon_pre) for pr in raw_plan_rows]
+    active_plan_by_med: dict[int, dict[str, Any]] = {}
+    for cp in computed_plans:
+        mid_k = cp.get("med_id")
+        if mid_k and cp.get("status") == "active" and cp.get("override_med_dose", True) and int(mid_k) not in active_plan_by_med:
+            active_plan_by_med[int(mid_k)] = cp
+
+    # Load recent dose change history
+    dose_changes: list[dict[str, Any]] = []
+    try:
+        dc_rows = conn.execute(
+            """SELECT c.*, m.name AS med_name, m.icon AS med_icon
+               FROM medication_dose_changes c
+               JOIN medications m ON m.id = c.med_id
+               ORDER BY c.change_date DESC, c.id DESC LIMIT 40"""
+        ).fetchall()
+        dose_changes = [dict(r) for r in dc_rows]
+    except sqlite3.OperationalError:
+        dose_changes = []
 
     # Load last 30 days of logs (+ any focus_date logs)
     start_30 = (today - dt.timedelta(days=29)).isoformat()
@@ -5842,6 +5908,59 @@ def compute_medications(conn: sqlite3.Connection, target_date_str: str | None = 
             low_supply_count += 1
         m["days_supply"] = days_left
         m["is_low_supply"] = is_low
+        ap = active_plan_by_med.get(int(m["id"]))
+        if ap and ap.get("active_step"):
+            ast = ap["active_step"]
+            m["active_plan"] = {
+                "id": ap["id"],
+                "name": ap["name"],
+                "plan_type": ap["plan_type"],
+                "step_label": ast.get("label") or "",
+                "step_index": ap.get("step_index", 0),
+                "total_steps": len(ap.get("steps") or []),
+                "dosage": ast.get("dosage") or "",
+                "times": ast.get("times") or [],
+                "with_food": bool(ast.get("with_food")),
+                "instructions": ast.get("instructions") or "",
+                "day_in_step": ap.get("day_in_step", 1),
+                "days_left_in_step": ap.get("days_left_in_step", 0),
+                "step_end_date": ap.get("step_end_date") or "",
+                "hold_final_step": bool(ap.get("hold_final_step")),
+                "next_step": ap.get("next_step"),
+            }
+            if ast.get("dosage"):
+                m["base_dosage_display"] = m["dosage_display"]
+                m["dosage_display"] = ast["dosage"]
+            if ast.get("with_food"):
+                m["take_with_food"] = True
+            # Plan-aware supply forecast factoring in step transitions & pills_per_dose
+            if rem not in (None, "") and float(rem) > 0:
+                left_p = float(rem)
+                sim_days = 0
+                tl = ap.get("timeline") or []
+                for step_off in range(365):
+                    sd = today + dt.timedelta(days=step_off)
+                    sds = sd.isoformat()
+                    st_match = next((x for x in tl if x["start_date"] <= sds <= x["end_date"]), None)
+                    if not st_match and ap.get("hold_final_step") and tl:
+                        st_match = tl[-1]
+                    if st_match:
+                        if (st_match.get("dosage") or "").strip().lower() in ("skip", "rest", "off", "0", "0 mg"):
+                            daily_need = 0.0
+                        else:
+                            daily_need = max(1, len(st_match.get("times") or m["times"] or ["08:00"])) * max(0.0, float(st_match.get("pills_per_dose") or 1.0))
+                    else:
+                        daily_need = doses_per_day
+                    if left_p - daily_need < 0:
+                        break
+                    left_p -= daily_need
+                    sim_days += 1
+                m["days_supply"] = float(sim_days)
+                m["projected_runout_date"] = (today + dt.timedelta(days=sim_days)).isoformat()
+        elif days_left is not None:
+            m["projected_runout_date"] = (today + dt.timedelta(days=int(days_left))).isoformat()
+        else:
+            m["projected_runout_date"] = ""
 
         # Per-med 30-day adherence
         due_30 = 0
@@ -5862,8 +5981,11 @@ def compute_medications(conn: sqlite3.Connection, target_date_str: str | None = 
 
         medications.append(m)
 
-        # Build focus_date checklist slots
+        # Build focus_date checklist slots (active linked plan step can override dose, times & instructions!)
         slots_today = _is_due_on_date(m, focus)
+        ap_cur = m.get("active_plan")
+        if ap_cur and ap_cur.get("times"):
+            slots_today = [str(t).strip() for t in ap_cur["times"] if str(t).strip()] or slots_today
         for sl in slots_today:
             lg = slot_log_map.get((m["id"], focus_s, sl))
             due_today.append(
@@ -5876,15 +5998,25 @@ def compute_medications(conn: sqlite3.Connection, target_date_str: str | None = 
                     "color_hex": m["color_hex"] or "#0a84ff",
                     "icon": m["icon"] or "💊",
                     "take_with_food": m["take_with_food"],
+                    "spacing_note": m.get("spacing_note") or "",
                     "schedule_type": m["schedule_type"],
                     "scheduled_slot": sl,
                     "slot_label": _slot_label(sl),
                     "status": lg["status"] if lg else "pending",
                     "log_id": lg["id"] if lg else None,
                     "logged_time": lg["log_time"] if lg else "",
+                    "side_effect_note": lg.get("side_effect_note") or "" if lg else "",
+                    "rating": lg.get("rating") if lg else None,
                     "is_low_supply": is_low,
                     "pills_remaining": rem,
                     "purpose": m.get("purpose") or "",
+                    "plan_badge": f"Step {ap_cur['step_index'] + 1}/{ap_cur['total_steps']}: {ap_cur['step_label']}" if ap_cur else "",
+                    "plan_instructions": ap_cur.get("instructions") or "" if ap_cur else "",
+                    "next_step_preview": (
+                        f"{ap_cur['next_step']['label']} ({ap_cur['next_step'].get('dosage') or ''}) in {ap_cur['days_left_in_step']}d"
+                        if ap_cur and ap_cur.get("next_step") and 0 < int(ap_cur.get("days_left_in_step") or 0) <= 14
+                        else ""
+                    ),
                 }
             )
 
@@ -5949,16 +6081,36 @@ def compute_medications(conn: sqlite3.Connection, target_date_str: str | None = 
     prn_logs_30 = sum(1 for lg in all_logs if lg["schedule_type"] in ("as_needed", "one_time") and lg["status"] == "taken")
     one_time_count = sum(1 for m in medications if m["schedule_type"] == "one_time")
 
-    # Multi-step Medication Plans (tapers, courses, titration ramps, cycles)
-    med_name_map = {int(m["id"]): m["name"] for m in medications}
-    med_icon_map = {int(m["id"]): m.get("icon") or "💊" for m in medications}
-    plans: list[dict[str, Any]] = []
-    try:
-        plan_rows = [dict(r) for r in conn.execute("SELECT * FROM medication_plans ORDER BY is_active DESC, start_date DESC, id DESC").fetchall()]
-        for pr in plan_rows:
-            plans.append(_compute_med_plan_state(pr, focus, med_name_map, med_icon_map))
-    except sqlite3.OperationalError:
-        plans = []
+    # Multi-step Medication Plans + Upcoming 14-day Dose Change Alerts
+    plans = computed_plans
+    upcoming_changes: list[dict[str, Any]] = []
+    win_end = (today + dt.timedelta(days=14)).isoformat()
+    for p in plans:
+        if not p.get("is_active") or p.get("status") not in ("active", "upcoming"):
+            continue
+        tl = p.get("timeline") or []
+        for idx, st in enumerate(tl):
+            sd_str = st.get("start_date") or ""
+            if today_s < sd_str <= win_end:
+                prev_st = tl[idx - 1] if idx > 0 else None
+                days_away = (dt.date.fromisoformat(sd_str) - today).days
+                upcoming_changes.append({
+                    "plan_id": p["id"],
+                    "plan_name": p["name"],
+                    "med_id": p.get("med_id"),
+                    "med_name": p.get("med_name") or p["name"],
+                    "med_icon": p.get("med_icon") or "📋",
+                    "change_date": sd_str,
+                    "days_away": days_away,
+                    "from_dose": (prev_st.get("dosage") or prev_st.get("label") or "") if prev_st else "",
+                    "to_dose": st.get("dosage") or st.get("label") or "",
+                    "step_label": st.get("label") or "",
+                    "direction": (
+                        "up" if (prev_st and prev_st.get("dose_num") is not None and st.get("dose_num") is not None and st["dose_num"] > prev_st["dose_num"])
+                        else ("down" if (prev_st and prev_st.get("dose_num") is not None and st.get("dose_num") is not None and st["dose_num"] < prev_st["dose_num"]) else "step")
+                    ),
+                })
+    upcoming_changes.sort(key=lambda x: (x["days_away"], x["med_name"]))
 
     return {
         "today": today_s,
@@ -5966,6 +6118,8 @@ def compute_medications(conn: sqlite3.Connection, target_date_str: str | None = 
         "due_today": due_today,
         "medications": medications,
         "plans": plans,
+        "upcoming_changes": upcoming_changes,
+        "dose_changes": dose_changes,
         "recent_logs": all_logs[:60],
         "daily_series": daily_series,
         "stats": {

@@ -14334,6 +14334,20 @@ Script.complete();`;
 
     const addPlanBtn = document.getElementById("btn-med-plan-add");
     if (addPlanBtn) addPlanBtn.onclick = () => openMedicationPlanModal(null);
+    document.querySelectorAll("[data-med-change-dose]").forEach((b) => {
+      b.onclick = () => {
+        const meds = (state.lastData.medications && state.lastData.medications.medications) || [];
+        const med = meds.find((m) => String(m.id) === String(b.dataset.medChangeDose));
+        if (med) openMedDoseChangeModal(med);
+      };
+    });
+    document.querySelectorAll("[data-med-history]").forEach((b) => {
+      b.onclick = () => {
+        const meds = (state.lastData.medications && state.lastData.medications.medications) || [];
+        const med = meds.find((m) => String(m.id) === String(b.dataset.medHistory));
+        if (med) openMedHistoryModal(med);
+      };
+    });
     document.querySelectorAll("[data-plan-tpl]").forEach((b) => {
       b.onclick = () => {
         const t = b.dataset.planTpl;
@@ -14350,12 +14364,31 @@ Script.complete();`;
             ],
           },
           titration: {
-            name: "Dose Titration Ramp", plan_type: "titration", start_date: today, color_hex: "#3b82f6", repeat_loop: false,
+            name: "Dose Titration Ramp", plan_type: "titration", start_date: today, color_hex: "#3b82f6", repeat_loop: false, hold_final_step: true, override_med_dose: true,
             notes: "Gradually build up to maintenance dose.",
             steps: [
-              { label: "Week 1 — Starter", duration_days: 7, dosage: "25 mg", times: ["08:00"], with_food: true, instructions: "Start low and watch for side effects." },
-              { label: "Week 2 — Step Up", duration_days: 7, dosage: "50 mg", times: ["08:00"], with_food: true, instructions: "Increase if well tolerated." },
-              { label: "Maintenance", duration_days: 30, dosage: "100 mg", times: ["08:00"], with_food: true, instructions: "Continue full dose daily." },
+              { label: "Week 1 — Starter", duration_days: 7, dosage: "25 mg", pills_per_dose: 1, times: ["08:00"], with_food: true, instructions: "Start low and watch for side effects." },
+              { label: "Week 2 — Step Up", duration_days: 7, dosage: "50 mg", pills_per_dose: 1, times: ["08:00"], with_food: true, instructions: "Increase if well tolerated." },
+              { label: "Maintenance", duration_days: 30, dosage: "100 mg", pills_per_dose: 2, times: ["08:00"], with_food: true, instructions: "Continue full dose daily (held ongoing)." },
+            ],
+          },
+          glp1: {
+            name: "GLP-1 Monthly Titration (Ongoing)", plan_type: "titration", start_date: today, color_hex: "#8b5cf6", repeat_loop: false, hold_final_step: true, override_med_dose: true,
+            notes: "Example monthly ramp — adjust exact doses & dates to match your prescriber.",
+            steps: [
+              { label: "Month 1 — Starter", duration_days: 28, dosage: "2.5 mg", pills_per_dose: 1, times: ["08:00"], with_food: false, instructions: "4 weekly starter doses." },
+              { label: "Month 2 — Step Up", duration_days: 28, dosage: "5 mg", pills_per_dose: 1, times: ["08:00"], with_food: false, instructions: "Increase only if tolerated well." },
+              { label: "Month 3 — Step Up", duration_days: 28, dosage: "7.5 mg", pills_per_dose: 1, times: ["08:00"], with_food: false, instructions: "Monitor nausea & hydration." },
+              { label: "Maintenance (Ongoing)", duration_days: 28, dosage: "10 mg", pills_per_dose: 1, times: ["08:00"], with_food: false, instructions: "Ongoing maintenance dose." },
+            ],
+          },
+          ssri_hold: {
+            name: "SSRI Ramp-Up (Hold Final)", plan_type: "titration", start_date: today, color_hex: "#06b6d4", repeat_loop: false, hold_final_step: true, override_med_dose: true,
+            notes: "Gradual increase holding the target dose indefinitely.",
+            steps: [
+              { label: "Weeks 1–2 — Start", duration_days: 14, dosage: "25 mg", pills_per_dose: 0.5, times: ["08:00"], with_food: true, instructions: "Half tablet daily with breakfast." },
+              { label: "Weeks 3–4 — Middle", duration_days: 14, dosage: "50 mg", pills_per_dose: 1, times: ["08:00"], with_food: true, instructions: "Full tablet daily." },
+              { label: "Target (Ongoing)", duration_days: 30, dosage: "75 mg", pills_per_dose: 1.5, times: ["08:00"], with_food: true, instructions: "Held indefinitely until prescriber changes." },
             ],
           },
           course: {
@@ -14436,8 +14469,9 @@ Script.complete();`;
         </div>
         <div class="form-row-2" style="gap:8px;margin-bottom:6px">
           <div class="field"><label>Dose Amount</label><input type="text" data-ps-idx="${idx}" data-ps-f="dosage" value="${esc(st.dosage || "")}" placeholder="e.g. 20 mg, 2 tablets, Skip" /></div>
-          <div class="field"><label>Times (comma-sep)</label><input type="text" data-ps-idx="${idx}" data-ps-f="times" value="${esc((st.times || []).join(", "))}" placeholder="08:00, 20:00" /></div>
+          <div class="field"><label>Pills / Dose (Supply)</label><input type="number" step="0.25" min="0" max="20" data-ps-idx="${idx}" data-ps-f="pills_per_dose" value="${st.pills_per_dose !== undefined && st.pills_per_dose !== null ? Number(st.pills_per_dose) : 1}" /></div>
         </div>
+        <div class="field" style="margin-bottom:6px"><label>Times (comma-sep)</label><input type="text" data-ps-idx="${idx}" data-ps-f="times" value="${esc((st.times || []).join(", "))}" placeholder="08:00, 20:00" /></div>
         <div class="field" style="margin-bottom:6px"><label>Special Instructions</label><input type="text" data-ps-idx="${idx}" data-ps-f="instructions" value="${esc(st.instructions || "")}" placeholder="e.g. Take with food; then switch to Phase 2" /></div>
         <label class="checkbox-row" style="font-size:12px"><input type="checkbox" data-ps-idx="${idx}" data-ps-f="with_food" ${st.with_food ? "checked" : ""} /> 🍽 Take with food</label>
       </div>`).join("");
@@ -14466,6 +14500,10 @@ Script.complete();`;
           <label class="checkbox-row"><input type="checkbox" name="repeat_loop" ${plan?.repeat_loop ? "checked" : ""} /> Repeat steps continuously as a cycle</label>
           <div class="field"><label>Accent Color</label><input name="color_hex" type="color" value="${esc(plan?.color_hex || "#30d158")}" style="height:34px;padding:2px" /></div>
         </div>
+        <div class="form-row-2" style="align-items:center;margin-bottom:8px">
+          <label class="checkbox-row"><input type="checkbox" name="hold_final_step" ${plan?.hold_final_step ? "checked" : ""} /> ∞ Hold final step ongoing (maintenance dose)</label>
+          <label class="checkbox-row"><input type="checkbox" name="override_med_dose" ${plan?.override_med_dose === false ? "" : "checked"} /> Override linked med's live dose &amp; times</label>
+        </div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 6px">
           <strong style="font-size:13px">Plan Steps (in order)</strong>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-pstep-add">+ Add Step</button>
@@ -14489,6 +14527,7 @@ Script.complete();`;
         if (!steps[i]) return;
         if (f === "with_food") steps[i][f] = Boolean(inp.checked);
         else if (f === "duration_days") steps[i][f] = Math.max(1, Number(inp.value || 1));
+        else if (f === "pills_per_dose") steps[i][f] = Math.max(0, Number(inp.value === "" ? 1 : inp.value));
         else if (f === "times") steps[i][f] = String(inp.value || "").split(",").map((x) => x.trim()).filter(Boolean);
         else steps[i][f] = inp.value;
       });
@@ -14518,6 +14557,8 @@ Script.complete();`;
         start_date: String(fd.get("start_date") || localTodayStr()),
         med_id: fd.get("med_id") ? Number(fd.get("med_id")) : null,
         repeat_loop: Boolean(fd.get("repeat_loop")),
+        hold_final_step: Boolean(fd.get("hold_final_step")),
+        override_med_dose: Boolean(fd.get("override_med_dose")),
         color_hex: String(fd.get("color_hex") || "#30d158"),
         notes: String(fd.get("notes") || "").trim(),
         steps,
@@ -14533,6 +14574,147 @@ Script.complete();`;
     };
     const cancelBtn = document.querySelector("[data-close-modal]");
     if (cancelBtn) cancelBtn.onclick = () => closeModal();
+  }
+
+  function openMedDoseChangeModal(med) {
+    const today = localTodayStr();
+    const curDose = med.base_dosage_display || med.dosage_display || `${med.dosage_amount || ""} ${med.dosage_unit || "mg"}`.trim();
+    const unitDef = med.dosage_unit || "mg";
+    openModal(
+      `↗ Plan Dose Change — ${esc(med.name)}`,
+      `<form id="form-med-dose-chg">
+        <div class="muted" style="font-size:12px;margin-bottom:10px">Current saved dose: <strong>${esc(curDose || "Not set")}</strong>. Update immediately, schedule a single future increase/decrease, or open the full multi-step titration/taper builder.</div>
+        <div class="form-row-2" style="margin-bottom:8px">
+          <label class="checkbox-row"><input type="radio" name="cd_mode" value="future" checked /> <strong>Schedule Future Change</strong></label>
+          <label class="checkbox-row"><input type="radio" name="cd_mode" value="now" /> <strong>Change Dose Right Now</strong></label>
+        </div>
+        <div class="form-row-2">
+          <div class="field"><label>New Dose Amount *</label><input name="new_amount" type="number" step="any" required placeholder="e.g. 75" value="${med.dosage_amount !== null && med.dosage_amount !== undefined ? Number(med.dosage_amount) : ""}" /></div>
+          <div class="field"><label>Unit</label><input name="new_unit" type="text" value="${esc(unitDef)}" placeholder="mg, mcg, mL, pills" /></div>
+        </div>
+        <div class="form-row-2">
+          <div class="field"><label>Effective Date</label><input name="change_date" type="date" value="${(() => { const d = new Date(); d.setDate(d.getDate() + 14); return d.toISOString().slice(0, 10); })()}" /></div>
+          <div class="field"><label>Reason</label>
+            <select name="reason">
+              <option value="titration">Planned Titration (Increase)</option>
+              <option value="taper">Planned Taper (Decrease)</option>
+              <option value="prescriber">Prescriber Adjustment</option>
+              <option value="side_effects">Side Effects</option>
+              <option value="maintenance">Maintenance Dose</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="field"><label>Pills / Dose at New Step</label><input name="pills_per_dose" type="number" step="0.25" min="0" value="1" /></div>
+          <div class="field"><label>Prescriber</label><input name="prescriber" type="text" value="${esc(med.prescriber || "")}" placeholder="Dr. Name" /></div>
+        </div>
+        <div class="field" id="cd-pills-wrap" style="display:none"><label>Updated Pills Remaining (optional)</label><input name="pills_remaining" type="number" step="0.5" min="0" value="${med.pills_remaining !== null && med.pills_remaining !== undefined ? Number(med.pills_remaining) : ""}" /></div>
+        <label class="checkbox-row" style="margin:6px 0"><input type="checkbox" name="hold_ongoing" checked /> ∞ Hold new dose ongoing after effective date</label>
+        <div class="field"><label>Notes / Instructions</label><textarea name="notes" rows="2" placeholder="e.g. Increase if tolerating well; follow up in 4 weeks…"></textarea></div>
+        <div class="form-actions" style="margin-top:14px;justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-cd-multi">↗ Build Multi-Step Ramp Instead</button>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="btn btn-ghost" data-close-modal="1">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Dose Change</button>
+          </div>
+        </div>
+      </form>`,
+      false,
+      { skipAutoMode: true }
+    );
+    const form = document.getElementById("form-med-dose-chg");
+    if (!form) return;
+    form.querySelectorAll('input[name="cd_mode"]').forEach((r) => {
+      r.onchange = () => {
+        const isNow = form.querySelector('input[name="cd_mode"]:checked')?.value === "now";
+        const dtInp = form.querySelector('input[name="change_date"]');
+        const pw = document.getElementById("cd-pills-wrap");
+        if (dtInp && isNow) dtInp.value = today;
+        if (pw) pw.style.display = isNow ? "" : "none";
+      };
+    });
+    const multiBtn = document.getElementById("btn-cd-multi");
+    if (multiBtn) multiBtn.onclick = () => {
+      openMedicationPlanModal({
+        name: `${med.name} Ramp / Taper`,
+        med_id: med.id,
+        plan_type: "titration",
+        start_date: today,
+        color_hex: med.color_hex || "#3b82f6",
+        hold_final_step: true,
+        override_med_dose: true,
+        steps: [
+          { label: `Current (${curDose})`, duration_days: 14, dosage: curDose, pills_per_dose: 1, times: med.times || ["08:00"], with_food: Boolean(med.take_with_food), instructions: "Starting phase." },
+          { label: "Next Step", duration_days: 14, dosage: "", pills_per_dose: 1, times: med.times || ["08:00"], with_food: Boolean(med.take_with_food), instructions: "Step up/down dose." },
+        ],
+      }, true);
+    };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const mode_cd = String(fd.get("cd_mode") || "future");
+      const new_amount = fd.get("new_amount") !== "" ? Number(fd.get("new_amount")) : null;
+      const new_unit = String(fd.get("new_unit") || unitDef).trim();
+      const payload = {
+        mode: mode_cd,
+        new_amount,
+        new_unit,
+        new_dose: new_amount !== null ? `${new_amount} ${new_unit}` : "",
+        change_date: String(fd.get("change_date") || today),
+        reason: String(fd.get("reason") || "titration"),
+        prescriber: String(fd.get("prescriber") || ""),
+        pills_per_dose: Number(fd.get("pills_per_dose") || 1),
+        pills_remaining: fd.get("pills_remaining") !== "" ? Number(fd.get("pills_remaining")) : undefined,
+        hold_ongoing: Boolean(fd.get("hold_ongoing")),
+        notes: String(fd.get("notes") || "").trim(),
+      };
+      try {
+        const res = await api(`/api/medications/${med.id}/change-dose`, { method: "POST", body: JSON.stringify(payload) });
+        closeModal();
+        toast(res.status === "scheduled"
+          ? `Scheduled ${med.name}: ${res.old_dose} → ${res.new_dose} on ${payload.change_date}!`
+          : `Updated ${med.name}: ${res.old_dose} → ${res.new_dose}!`);
+        renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+    const cBtn = document.querySelector("[data-close-modal]");
+    if (cBtn) cBtn.onclick = () => closeModal();
+  }
+
+  async function openMedHistoryModal(med) {
+    try {
+      const h = await api(`/api/medications/${med.id}/history`);
+      const chgs = h.changes || [];
+      const lgs = h.logs || [];
+      openModal(
+        `📋 Dose History — ${esc(med.name)}`,
+        `<div>
+          <h4 style="font-size:13px;margin:0 0 8px">Dose Changes (${chgs.length})</h4>
+          ${chgs.length ? `<div class="table-wrap mb-16"><table>
+            <thead><tr><th>Date</th><th>Change</th><th>Reason</th><th>Status</th><th>Notes</th></tr></thead>
+            <tbody>${chgs.map((c) => `<tr>
+              <td class="num">${esc(c.change_date)}</td>
+              <td><span class="muted">${esc(c.old_dose || "—")}</span> → <strong>${esc(c.new_dose)}</strong></td>
+              <td><span class="badge badge-neutral">${esc(c.reason)}</span></td>
+              <td><span class="badge ${c.status === "scheduled" ? "badge-blue" : "badge-green"}">${esc(c.status)}</span></td>
+              <td class="muted">${esc(c.notes || c.prescriber || "—")}</td>
+            </tr>`).join("")}</tbody>
+          </table></div>` : `<div class="muted mb-16" style="font-size:12px">No dose changes recorded yet — click <strong>↗ Dose</strong> on the medication card to plan one!</div>`}
+          <h4 style="font-size:13px;margin:0 0 8px">Recent Dose Logs (${lgs.length})</h4>
+          ${lgs.length ? `<div class="table-wrap"><table>
+            <thead><tr><th>Date</th><th>Time</th><th>Status</th><th>Dose / Notes</th></tr></thead>
+            <tbody>${lgs.slice(0, 30).map((lg) => `<tr>
+              <td class="num">${esc(lg.log_date)}</td>
+              <td class="num muted">${esc(lg.log_time || "—")}</td>
+              <td><span class="badge ${lg.status === "taken" ? "badge-green" : "badge-red"}">${esc(lg.status)}</span></td>
+              <td class="muted">${esc(lg.dose_taken || lg.side_effect_note || lg.notes || "—")}</td>
+            </tr>`).join("")}</tbody>
+          </table></div>` : `<div class="muted" style="font-size:12px">No dose logs yet.</div>`}
+        </div>`,
+        true,
+        { skipAutoMode: true }
+      );
+    } catch (err) { toast(err.message, true); }
   }
 
   function bindPlannerEvents() {

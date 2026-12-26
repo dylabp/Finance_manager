@@ -51,7 +51,7 @@ LOCKDOWN_GROUPS: dict[str, dict[str, Any]] = {
             "disc_golf_discs", "disc_golf_courses", "disc_golf_rounds", "disc_golf_scores",
             "saved_people", "personal_best_overrides",
             "wellness_workouts", "wellness_daily", "running_shoes", "runs", "daily_checkins",
-            "medications", "medication_plans", "medication_logs",
+            "medications", "medication_plans", "medication_dose_changes", "medication_logs",
         ],
     },
     "calendar": {

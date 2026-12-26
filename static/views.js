@@ -14998,8 +14998,52 @@ window.PulseViews = (function () {
     const meds = data.medications || [];
     const plans = data.plans || [];
     const activePlans = plans.filter((p) => p.status === "active");
+    const upcomingChanges = data.upcoming_changes || [];
+    const doseChanges = data.dose_changes || [];
     const logs = data.recent_logs || [];
     const series = data.daily_series || [];
+
+    const renderDoseCurveSvg = (steps, color) => {
+      const pts = (steps || []).filter((s) => s.dose_num !== null && s.dose_num !== undefined && !Number.isNaN(Number(s.dose_num)));
+      if (pts.length < 2) return "";
+      const w = 360, h = 64, pad = 12;
+      const vals = pts.map((p) => Number(p.dose_num));
+      const minV = Math.min(...vals), maxV = Math.max(...vals);
+      const span = Math.max(0.001, maxV - minV);
+      const xOf = (i) => pad + (i / (pts.length - 1)) * (w - pad * 2);
+      const yOf = (v) => h - pad - ((v - minV) / span) * (h - pad * 2);
+      let dPath = `M ${xOf(0).toFixed(1)} ${yOf(vals[0]).toFixed(1)}`;
+      for (let i = 1; i < pts.length; i++) {
+        dPath += ` L ${xOf(i).toFixed(1)} ${yOf(vals[i - 1]).toFixed(1)} L ${xOf(i).toFixed(1)} ${yOf(vals[i]).toFixed(1)}`;
+      }
+      const c = esc(color || "#3b82f6");
+      const dots = pts.map((p, i) => `<circle cx="${xOf(i).toFixed(1)}" cy="${yOf(vals[i]).toFixed(1)}" r="3.5" fill="${c}" /><text x="${xOf(i).toFixed(1)}" y="${(yOf(vals[i]) - 6).toFixed(1)}" text-anchor="middle" fill="var(--text-secondary)" font-size="8.5">${esc(String(vals[i]))}</text>`).join("");
+      return `<div style="margin-bottom:10px;padding:6px 8px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border-subtle)"><svg viewBox="0 0 ${w} ${h}" style="width:100%;max-height:66px;display:block"><path d="${dPath}" fill="none" stroke="${c}" stroke-width="2.2" stroke-linejoin="round" />${dots}</svg></div>`;
+    };
+
+    const upcomingChangesBannerHtml = upcomingChanges.length ? `
+      <div class="card mb-16" style="border-left:4px solid #3b82f6">
+        <div class="card-header" style="margin-bottom:6px">
+          <div>
+            <div class="card-title">📈 Upcoming Dose Changes (Next 14 Days)</div>
+            <div class="card-subtitle">Planned increases, tapers &amp; step transitions linked to your medications</div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-med-tab="plans">View Plans ›</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          ${upcomingChanges.slice(0, 6).map((uc) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:7px 10px;border-radius:8px;background:var(--surface-2);font-size:12.5px">
+              <div>
+                <strong>${esc(uc.med_icon || "💊")} ${esc(uc.med_name)}</strong>
+                ${uc.from_dose ? ` — <span class="muted">${esc(uc.from_dose)}</span> → ` : " — "}
+                <strong>${esc(uc.to_dose)}</strong>
+                <span class="badge ${uc.direction === "up" ? "badge-blue" : uc.direction === "down" ? "badge-amber" : "badge-neutral"}" style="font-size:9.5px;margin-left:4px">${uc.direction === "up" ? "↗ Increase" : uc.direction === "down" ? "↘ Decrease" : "Step"}</span>
+              </div>
+              <span class="muted num">In ${uc.days_away} day${uc.days_away === 1 ? "" : "s"} (${esc(uc.change_date)})</span>
+            </div>
+          `).join("")}
+        </div>
+      </div>` : "";
 
     const activeSched = meds.filter((m) => m.is_active && ["daily", "weekly", "interval"].includes(m.schedule_type));
     const activePrn = meds.filter((m) => m.is_active && m.schedule_type === "as_needed");
@@ -15038,20 +15082,29 @@ window.PulseViews = (function () {
               <div class="muted" style="font-size:11.5px">${esc(m.dosage_display || m.form)} • ${esc(m.med_type)}</div>
             </div>
           </div>
-          <div style="display:flex;gap:6px;flex-shrink:0">
+          <div style="display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap">
             <button type="button" class="btn btn-primary btn-sm" style="padding:4px 9px;font-size:11px" data-med-quick-take="${m.id}">✓ Take</button>
+            <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 8px;font-size:11px" data-med-change-dose="${m.id}" title="Plan a dose increase, taper, or multi-step ramp">↗ Dose</button>
+            <button type="button" class="link-btn" data-med-history="${m.id}" title="Dose change history &amp; logs">History</button>
             <button type="button" class="link-btn" data-edit-med="${m.id}">Edit</button>
             <button type="button" class="link-btn danger" data-del-med="${m.id}">×</button>
           </div>
         </div>
+        ${m.active_plan ? `
+          <div style="padding:6px 9px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border-subtle);font-size:11.5px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+            <span><strong>▶ Plan Step ${m.active_plan.step_index + 1}/${m.active_plan.total_steps}:</strong> ${esc(m.active_plan.step_label)}${m.active_plan.hold_final_step && m.active_plan.step_index === m.active_plan.total_steps - 1 ? ` <span class="badge badge-blue" style="font-size:9px">∞ Ongoing</span>` : ""}</span>
+            ${m.active_plan.next_step ? `<span class="muted">Next: <strong>${esc(m.active_plan.next_step.dosage || m.active_plan.next_step.label)}</strong> in ${m.active_plan.days_left_in_step}d</span>` : ""}
+          </div>
+        ` : ""}
         <div style="font-size:12px;color:var(--text-secondary);display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           <span class="badge badge-neutral">${esc(schedLabel(m))}</span>
           ${m.take_with_food ? `<span class="badge badge-amber">🍽 With food</span>` : ""}
+          ${m.spacing_note ? `<span class="badge badge-amber">⚠ ${esc(m.spacing_note)}</span>` : ""}
           ${m.adherence_30d !== null && m.adherence_30d !== undefined ? `<span class="badge ${m.adherence_30d >= 85 ? "badge-green" : m.adherence_30d >= 60 ? "badge-amber" : "badge-red"}">${m.adherence_30d}% (30d)</span>` : ""}
         </div>
         ${(m.pills_remaining !== null && m.pills_remaining !== undefined) ? `
-          <div style="font-size:11.5px;display:flex;justify-content:space-between;align-items:center">
-            <span class="${m.is_low_supply ? "neg" : "muted"}">Supply: <strong>${m.pills_remaining}</strong> left${m.days_supply ? ` (~${m.days_supply} days)` : ""}</span>
+          <div style="font-size:11.5px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+            <span class="${m.is_low_supply ? "neg" : "muted"}">Supply: <strong>${m.pills_remaining}</strong> left${m.days_supply ? ` (~${m.days_supply}d${m.projected_runout_date ? ` · runs out ${esc(m.projected_runout_date)}` : ""})` : ""}</span>
             ${m.refill_qty ? `<span class="muted">Refill qty: ${m.refill_qty}</span>` : ""}
           </div>
         ` : ""}
@@ -15131,6 +15184,8 @@ window.PulseViews = (function () {
           <span class="muted" style="font-size:11.5px">Quick templates:</span>
           <button type="button" class="btn btn-ghost btn-sm" data-plan-tpl="taper">↘ Steroid Taper</button>
           <button type="button" class="btn btn-ghost btn-sm" data-plan-tpl="titration">↗ Titration Ramp</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-plan-tpl="glp1">↗ GLP-1 Monthly Ramp</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-plan-tpl="ssri_hold">↗ SSRI Ramp (Hold Final)</button>
           <button type="button" class="btn btn-ghost btn-sm" data-plan-tpl="course">⏱ Antibiotic Course</button>
           <button type="button" class="btn btn-ghost btn-sm" data-plan-tpl="cycle">↻ 5 On / 2 Off Cycle</button>
         </div>
@@ -15150,7 +15205,9 @@ window.PulseViews = (function () {
                   ${p.med_name ? `<span class="badge badge-neutral">Linked: ${esc(p.med_name)}</span>` : ""}
                 </div>
                 <div class="card-subtitle">
-                  Starts ${esc(p.start_date)}${p.repeat_loop ? ` • Repeats every ${p.total_days}d` : ` • Ends ${esc(p.end_date || p.start_date)} (${p.total_days}d total)`}
+                  Starts ${esc(p.start_date)}${p.repeat_loop ? ` • Repeats every ${p.total_days}d` : p.hold_final_step ? ` • Holds final step ongoing (∞)` : ` • Ends ${esc(p.end_date || p.start_date)} (${p.total_days}d total)`}
+                  ${p.total_pills_needed ? ` • ~${p.total_pills_needed} pills total` : ""}
+                  ${p.override_med_dose ? ` • Live dose override ON` : ""}
                   ${p.status === "upcoming" ? ` • Starts in ${p.days_left_in_step} day(s)` : ""}
                   ${p.status === "active" ? ` • ${p.progress_pct}% through ${p.repeat_loop ? "cycle" : "plan"}` : ""}
                 </div>
@@ -15162,9 +15219,10 @@ window.PulseViews = (function () {
                 <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red)" data-del-plan="${p.id}">Delete</button>
               </div>
             </div>
-            <div style="height:6px;border-radius:99px;background:var(--surface-3);overflow:hidden;margin-bottom:12px">
+            <div style="height:6px;border-radius:99px;background:var(--surface-3);overflow:hidden;margin-bottom:10px">
               <div style="height:100%;width:${Math.min(100, Math.max(0, Number(p.progress_pct || 0)))}%;background:${esc(p.color_hex || "var(--green)")};transition:width .25s"></div>
             </div>
+            ${renderDoseCurveSvg(p.steps, p.color_hex)}
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:8px">
               ${(p.timeline || []).map((st) => `
                 <div style="padding:9px 11px;border-radius:10px;border:1px solid ${st.is_current ? esc(p.color_hex || "var(--green)") : "var(--border-subtle)"};background:${st.is_current ? "var(--surface-2)" : "var(--surface-1)"};opacity:${st.is_done ? "0.62" : "1"}">
@@ -15187,7 +15245,7 @@ window.PulseViews = (function () {
       </div>` : `<div class="card empty-state">No custom medication plans yet. Pick a quick template above or click <strong>+ New Custom Plan</strong> to build a step-by-step taper, titration, course, or cycle!</div>`}
     `;
 
-    const todayHtml = activePlanBannerHtml + `
+    const todayHtml = upcomingChangesBannerHtml + activePlanBannerHtml + `
       <div class="card mb-16">
         <div class="card-header" style="flex-wrap:wrap;gap:8px">
           <div>
@@ -15209,12 +15267,15 @@ window.PulseViews = (function () {
                     <span>${esc(it.name)}</span>
                     ${it.dosage_display ? `<span class="badge badge-neutral" style="font-size:10px">${esc(it.dosage_display)}</span>` : ""}
                     ${it.take_with_food ? `<span class="badge badge-amber" style="font-size:9.5px">With food</span>` : ""}
+                    ${it.spacing_note ? `<span class="badge badge-amber" style="font-size:9.5px">⚠ ${esc(it.spacing_note)}</span>` : ""}
+                    ${it.plan_badge ? `<span class="badge badge-blue" style="font-size:9.5px">▶ ${esc(it.plan_badge)}</span>` : ""}
                     ${it.is_low_supply ? `<span class="badge badge-red" style="font-size:9.5px">Low (${it.pills_remaining} left)</span>` : ""}
                   </div>
                   <div class="muted" style="font-size:12px">
-                    ${esc(it.slot_label)}${it.purpose ? ` • ${esc(it.purpose)}` : ""}
+                    ${esc(it.slot_label)}${it.purpose ? ` • ${esc(it.purpose)}` : ""}${it.next_step_preview ? ` • <strong style="color:#60a5fa">↗ ${esc(it.next_step_preview)}</strong>` : ""}
                     ${it.status === "taken" ? ` • <strong class="pos">Taken ${it.logged_time ? "at " + esc(it.logged_time) : ""}</strong>` : it.status === "skipped" ? ` • <strong class="neg">Skipped</strong>` : ""}
                   </div>
+                  ${it.plan_instructions ? `<div style="font-size:11px;color:var(--text-secondary);margin-top:2px">📝 ${esc(it.plan_instructions)}</div>` : ""}
                 </div>
               </div>
               <div style="display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap">
@@ -15254,7 +15315,7 @@ window.PulseViews = (function () {
       ` : ""}
     `;
 
-    const allMedsHtml = `
+    const allMedsHtml = upcomingChangesBannerHtml + `
       ${lowMeds.length ? `
         <div class="vault-security-banner warn mb-16" style="margin-top:0">
           <span>⚠️</span>
@@ -15280,6 +15341,29 @@ window.PulseViews = (function () {
     `;
 
     const logHtml = `
+      ${doseChanges.length ? `
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">↗ Dose Change &amp; Titration Log (${doseChanges.length})</div>
+              <div class="card-subtitle">Scheduled and completed increases, tapers &amp; prescriber adjustments</div>
+            </div>
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Date</th><th>Medication</th><th>Change</th><th>Reason</th><th>Status</th><th>Notes</th></tr></thead>
+            <tbody>
+              ${doseChanges.map((dc) => `<tr>
+                <td class="num">${esc(dc.change_date)}</td>
+                <td><strong>${esc(dc.med_icon || "💊")} ${esc(dc.med_name || "")}</strong></td>
+                <td><span class="muted">${esc(dc.old_dose || "—")}</span> → <strong>${esc(dc.new_dose)}</strong></td>
+                <td><span class="badge badge-neutral">${esc(dc.reason || "titration")}</span></td>
+                <td><span class="badge ${dc.status === "scheduled" ? "badge-blue" : "badge-green"}">${esc(dc.status || "completed")}</span></td>
+                <td class="muted">${esc(dc.notes || dc.prescriber || "—")}</td>
+              </tr>`).join("")}
+            </tbody>
+          </table></div>
+        </div>
+      ` : ""}
       <div class="card">
         <div class="card-header">
           <div>

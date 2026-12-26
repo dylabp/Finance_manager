@@ -13,8 +13,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.0.0"
-SCHEMA_VERSION = 28
+APP_VERSION = "8.1.0"
+SCHEMA_VERSION = 29
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1600,12 +1600,40 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 start_date TEXT NOT NULL,
                 steps_json TEXT NOT NULL DEFAULT '[]',
                 repeat_loop INTEGER NOT NULL DEFAULT 0,
+                hold_final_step INTEGER NOT NULL DEFAULT 0,
+                override_med_dose INTEGER NOT NULL DEFAULT 1,
                 notes TEXT DEFAULT '',
                 color_hex TEXT DEFAULT '#30d158',
                 is_active INTEGER NOT NULL DEFAULT 1,
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
             )"""
         )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS medication_dose_changes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                med_id INTEGER NOT NULL,
+                change_date TEXT NOT NULL,
+                old_dose TEXT DEFAULT '',
+                new_dose TEXT NOT NULL,
+                reason TEXT NOT NULL DEFAULT 'titration',
+                prescriber TEXT DEFAULT '',
+                notes TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'completed',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (med_id) REFERENCES medications(id) ON DELETE CASCADE
+            )"""
+        )
+        # Safe additive Schema v29 migrations for advanced medication titration & dose tracking
+        for _tbl, _col, _defn in (
+            ("medications", "spacing_note", "TEXT DEFAULT ''"),
+            ("medication_plans", "hold_final_step", "INTEGER NOT NULL DEFAULT 0"),
+            ("medication_plans", "override_med_dose", "INTEGER NOT NULL DEFAULT 1"),
+            ("medication_logs", "side_effect_note", "TEXT DEFAULT ''"),
+            ("medication_logs", "rating", "INTEGER"),
+        ):
+            _ec = {r[1] for r in conn.execute(f"PRAGMA table_info({_tbl})").fetchall()}
+            if _col not in _ec:
+                conn.execute(f"ALTER TABLE {_tbl} ADD COLUMN {_col} {_defn}")
         conn.execute(
             """CREATE TABLE IF NOT EXISTS cycle_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2488,6 +2516,7 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "planner_blocks",
             "planner_daily",
             "medication_plans",
+    "medication_dose_changes",
             "medication_logs",
             "supplement_logs",
             "supplements",
@@ -2610,6 +2639,7 @@ BACKUP_TABLES = [
     "planner_daily",
     "medications",
     "medication_plans",
+    "medication_dose_changes",
     "medication_logs",
     "supplements",
     "supplement_logs",
