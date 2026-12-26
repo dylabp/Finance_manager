@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.26"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.27"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -997,6 +997,19 @@
           <button type="button" class="btn btn-ghost btn-sm" id="home-pers-grad-def">Default</button>
         </div>
       </div>
+      ${(() => {
+        const curCustom = V.parseHomeCustom(state.meta.settings);
+        const curZone = getDesktopAppZone(curCustom, targetKey, app.view);
+        const gOpts = (curCustom.groups || []).map((g) => `<option value="group:${esc(g.id)}" ${curZone === "group:" + g.id ? "selected" : ""}>📁 ${esc(g.name)}</option>`).join("");
+        return `<div class="field mb-12">
+          <label>Placement (Home Screen / More Apps / Folder)</label>
+          <select id="home-pers-zone">
+            <option value="home" ${curZone === "home" ? "selected" : ""}>🏠 Home Screen</option>
+            <option value="other" ${curZone === "other" ? "selected" : ""}>⊞ More Apps</option>
+            ${gOpts}
+          </select>
+        </div>`;
+      })()}
       ${app.sec ? `
         <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:8px;cursor:pointer">
           <input type="checkbox" id="home-pers-disable-mod" />
@@ -1073,6 +1086,8 @@
       else delete c.icons[targetKey];
       if (draftGrad && draftGrad !== app.defaultGrad) c.grads[targetKey] = draftGrad;
       else delete c.grads[targetKey];
+      const zoneSel = document.getElementById("home-pers-zone");
+      if (zoneSel && zoneSel.value) applyDesktopAppZone(c, targetKey, zoneSel.value);
       await saveHomeCustom(c);
       const disCb = document.getElementById("home-pers-disable-mod");
       if (disCb && disCb.checked && app.sec) {
@@ -1129,9 +1144,127 @@
     };
   }
 
+  function getDesktopAppZone(custom, key, viewName) {
+    for (const g of (custom.groups || [])) {
+      if ((g.keys || []).includes(key)) return `group:${g.id}`;
+    }
+    if ((custom.home_keys || []).includes(key)) return "home";
+    if ((custom.other_keys || []).includes(key)) return "other";
+    const coreSet = new Set(["complete_overview", "my_day", "daily_checkin", "calendar", "reminders", "email", "overview", "transactions", "subscriptions", "shopping", "wellness", "medications", "running", "disc_golf", "notes", "settings"]);
+    return coreSet.has(viewName || key) ? "home" : "other";
+  }
+
+  function applyDesktopAppZone(c, key, zone) {
+    c.home_keys = (c.home_keys || []).filter((k) => k !== key);
+    c.other_keys = (c.other_keys || []).filter((k) => k !== key);
+    c.groups = (c.groups || []).map((g) => ({ ...g, keys: (g.keys || []).filter((k) => k !== key) }));
+    if (zone === "home") c.home_keys.push(key);
+    else if (zone === "other") c.other_keys.push(key);
+    else if (zone && zone.startsWith("group:")) {
+      const gid = zone.slice(6);
+      const hit = c.groups.find((g) => g.id === gid);
+      if (hit && !hit.keys.includes(key)) hit.keys.push(key);
+    }
+  }
+
+  function openDesktopGroupModal(groupId, dis) {
+    const c = V.parseHomeCustom(state.meta.settings);
+    const grp = (c.groups || []).find((g) => g.id === groupId);
+    if (!grp) return;
+    const all = getDesktopHomeAppsList(dis).filter((x) => !x.hidden);
+    const gApps = grp.keys.map((k) => all.find((a) => a.key === k)).filter(Boolean);
+    openModal(`📁 ${grp.name}`, `
+      ${gApps.length ? `<div class="simple-grid" style="margin-bottom:8px">
+        ${gApps.map((a) => `<button type="button" class="simple-app-tile" data-grp-open-app="${esc(a.view)}" ${a.settingsTab ? `data-grp-open-stab="${esc(a.settingsTab)}"` : ""}>
+          <div class="simple-app-icon" style="background:${a.grad}">${V.renderAppIconContent(a.icon)}</div>
+          <div class="simple-app-label">${esc(a.label)}</div>
+        </button>`).join("")}
+      </div>` : `<div class="empty-state">No apps in this folder yet — tap <strong>Edit Home</strong> to drag apps inside!</div>`}
+      <div class="modal-actions mt-12">
+        <button type="button" class="btn btn-ghost" id="btn-grp-edit-home">✎ Edit Folder</button>
+        <button type="button" class="btn btn-primary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button>
+      </div>
+    `, true, { skipAutoMode: true });
+    document.querySelectorAll("[data-grp-open-app]").forEach((b) => {
+      b.onclick = () => {
+        document.getElementById("modal-backdrop").classList.add("hidden");
+        state.simpleHome = false;
+        state.view = b.dataset.grpOpenApp;
+        if (b.dataset.grpOpenStab) state.settingsTab = b.dataset.grpOpenStab;
+        renderCurrentView();
+      };
+    });
+    const eb = document.getElementById("btn-grp-edit-home");
+    if (eb) eb.onclick = () => {
+      document.getElementById("modal-backdrop").classList.add("hidden");
+      state.homeEditMode = true;
+      rerenderDesktopLauncher();
+    };
+  }
+
+  function openDesktopCreateGroupModal(existingId = null) {
+    const c = V.parseHomeCustom(state.meta.settings);
+    const ex = existingId ? (c.groups || []).find((g) => g.id === existingId) : null;
+    const suggestions = ["Daily", "Money", "Sports", "School", "Work", "Health", "Tools", "Media"];
+    openModal(ex ? `Rename Folder — ${ex.name}` : "📁 New Home Folder / Category", `
+      <div class="field mb-12">
+        <label>Folder Name</label>
+        <input type="text" id="home-grp-name-inp" value="${esc(ex ? ex.name : "")}" placeholder="e.g. Sports & Fitness" maxlength="24" autofocus />
+      </div>
+      ${!ex ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
+        ${suggestions.map((sg) => `<button type="button" class="btn btn-ghost btn-sm" data-grp-sugg="${sg}">${sg}</button>`).join("")}
+      </div>` : ""}
+      <div class="modal-actions mt-12">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-home-grp-save">${ex ? "Save Name" : "Create Folder"}</button>
+      </div>
+    `, true, { skipAutoMode: true });
+    document.querySelectorAll("[data-grp-sugg]").forEach((b) => {
+      b.onclick = () => { document.getElementById("home-grp-name-inp").value = b.dataset.grpSugg; };
+    });
+    document.getElementById("btn-home-grp-save").onclick = async () => {
+      const nm = (document.getElementById("home-grp-name-inp").value || "").trim();
+      if (!nm) { toast("Enter a folder name.", true); return; }
+      const cur = V.parseHomeCustom(state.meta.settings);
+      if (ex) {
+        const hit = (cur.groups || []).find((g) => g.id === existingId);
+        if (hit) hit.name = nm;
+      } else {
+        cur.groups = cur.groups || [];
+        cur.groups.push({ id: `g_${Date.now().toString(36)}`, name: nm, keys: [] });
+      }
+      await saveHomeCustom(cur);
+      document.getElementById("modal-backdrop").classList.add("hidden");
+      toast(ex ? `Renamed folder to "${nm}"!` : `Created folder "${nm}" — drag apps inside!`);
+      rerenderDesktopLauncher();
+    };
+  }
+
   function bindDesktopHomeLauncherEvents(launcher, dis) {
     const enterBtn = launcher.querySelector("#btn-home-edit-enter");
     if (enterBtn) enterBtn.onclick = () => { state.homeEditMode = true; rerenderDesktopLauncher(); };
+    const addGrpBtn = launcher.querySelector("#btn-home-add-group");
+    if (addGrpBtn) addGrpBtn.onclick = () => openDesktopCreateGroupModal(null);
+    launcher.querySelectorAll("[data-home-open-group]").forEach((b) => {
+      b.onclick = () => openDesktopGroupModal(b.dataset.homeOpenGroup, dis);
+    });
+    launcher.querySelectorAll("[data-home-rename-group]").forEach((b) => {
+      b.onclick = () => openDesktopCreateGroupModal(b.dataset.homeRenameGroup);
+    });
+    launcher.querySelectorAll("[data-home-del-group]").forEach((b) => {
+      b.onclick = async () => {
+        const gid = b.dataset.homeDelGroup;
+        const c = V.parseHomeCustom(state.meta.settings);
+        const grp = (c.groups || []).find((g) => g.id === gid);
+        if (!grp) return;
+        if (!confirm(`Delete folder "${grp.name}"?\n\nAll apps inside will move safely back to More Apps.`)) return;
+        grp.keys.forEach((k) => { if (!c.other_keys.includes(k)) c.other_keys.push(k); });
+        c.groups = (c.groups || []).filter((g) => g.id !== gid);
+        await saveHomeCustom(c);
+        toast(`Removed folder "${grp.name}" (apps moved to More Apps).`);
+        rerenderDesktopLauncher();
+      };
+    });
     const ovBtn = launcher.querySelector("#btn-home-ov-cfg");
     if (ovBtn) ovBtn.onclick = () => openHomeOverviewConfigModal();
     launcher.querySelectorAll("[data-home-ov-open]").forEach((cb) => {
@@ -1150,8 +1283,8 @@
     if (hidBtn) hidBtn.onclick = () => openHiddenHomeAppsModal(dis);
     const rstBtn = launcher.querySelector("#btn-home-reset");
     if (rstBtn) rstBtn.onclick = async () => {
-      if (!confirm("Reset Home icon order, hidden icons, custom names, and custom icons to defaults?")) return;
-      await saveHomeCustom({ order: [], hidden: [], labels: {}, icons: {}, grads: {} });
+      if (!confirm("Reset Home icon order, hidden icons, folders, custom names, and custom icons to defaults?")) return;
+      await saveHomeCustom({ order: [], hidden: [], labels: {}, icons: {}, grads: {}, home_keys: [], other_keys: [], groups: [] });
       toast("Home menu reset to defaults!");
       rerenderDesktopLauncher();
     };
@@ -1231,6 +1364,7 @@
         wrap.addEventListener("dragleave", () => wrap.classList.remove("home-drag-over"));
         wrap.addEventListener("drop", async (ev) => {
           ev.preventDefault();
+          ev.stopPropagation();
           wrap.classList.remove("home-drag-over");
           const fromKey = dragKey || (ev.dataTransfer && ev.dataTransfer.getData("text/plain")) || "";
           const toKey = wrap.dataset.homeKey || "";
@@ -1243,6 +1377,32 @@
           allOrdered.splice(tIdx, 0, moved);
           const c = V.parseHomeCustom(state.meta.settings);
           c.order = allOrdered;
+          const targetZoneEl = wrap.closest("[data-home-drop-zone]");
+          if (targetZoneEl && targetZoneEl.dataset.homeDropZone) {
+            applyDesktopAppZone(c, fromKey, targetZoneEl.dataset.homeDropZone);
+          }
+          await saveHomeCustom(c);
+          rerenderDesktopLauncher();
+        });
+      });
+      launcher.querySelectorAll("[data-home-drop-zone]").forEach((zoneEl) => {
+        zoneEl.addEventListener("dragover", (ev) => {
+          if (!dragKey) return;
+          ev.preventDefault();
+          launcher.querySelectorAll(".zone-drag-over").forEach((x) => { if (x !== zoneEl) x.classList.remove("zone-drag-over"); });
+          zoneEl.classList.add("zone-drag-over");
+        });
+        zoneEl.addEventListener("dragleave", (ev) => {
+          if (!zoneEl.contains(ev.relatedTarget)) zoneEl.classList.remove("zone-drag-over");
+        });
+        zoneEl.addEventListener("drop", async (ev) => {
+          ev.preventDefault();
+          zoneEl.classList.remove("zone-drag-over");
+          const fromKey = dragKey || (ev.dataTransfer && ev.dataTransfer.getData("text/plain")) || "";
+          const targetZone = zoneEl.dataset.homeDropZone;
+          if (!fromKey || !targetZone) return;
+          const c = V.parseHomeCustom(state.meta.settings);
+          applyDesktopAppZone(c, fromKey, targetZone);
           await saveHomeCustom(c);
           rerenderDesktopLauncher();
         });
@@ -20671,7 +20831,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.26";
+      s.src = "/ai_assistant.js?v=8.2.27";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

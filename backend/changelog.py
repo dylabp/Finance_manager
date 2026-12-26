@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.27",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.27 — Home/More Apps Switching & Apple-Style Folders/Groups in Edit Home",
+        "highlights": [
+            "**Move Apps Between Home Screen & More Apps (Desktop & Mobile):** In **Edit Home**, drag icons directly between **Home Screen**, **More Apps**, and custom **Folders**, or choose **Placement** right inside **🎨 Personalize**.",
+            "**Apple-Style Folders / Groups (`📁 + Group`):** Create, rename, and delete custom home categories/folders (quick chips: `Daily`, `Money`, `Sports`, `School`, `Work`, `Health`, `Tools`). Collapsed folders show a frosted 2×2 mini-icon preview; tapping opens the folder modal/sheet. Deleting a folder safely returns its apps to **More Apps**.",
+            "**Zero Schema Changes:** Stored inside `settings.home_launcher_custom_json` on Desktop and `localStorage` (`ll_m_home_hub_custom`) on Mobile.",
+        ],
+    },
+    {
         "version": "8.2.26",
         "date": "2026-12-25",
         "channel": "release",

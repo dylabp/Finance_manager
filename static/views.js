@@ -2292,7 +2292,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.26")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.27")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -14668,7 +14668,41 @@ window.PulseViews = (function () {
       labels: raw.labels && typeof raw.labels === "object" ? raw.labels : {},
       icons: raw.icons && typeof raw.icons === "object" ? raw.icons : {},
       grads: raw.grads && typeof raw.grads === "object" ? raw.grads : {},
+      home_keys: Array.isArray(raw.home_keys) ? raw.home_keys.map(String) : [],
+      other_keys: Array.isArray(raw.other_keys) ? raw.other_keys.map(String) : [],
+      groups: Array.isArray(raw.groups)
+        ? raw.groups.filter((g) => g && g.id && g.name).map((g) => ({
+            id: String(g.id),
+            name: String(g.name),
+            keys: Array.isArray(g.keys) ? g.keys.map(String) : [],
+          }))
+        : [],
     };
+  }
+
+  function partitionHomeApps(apps, custom) {
+    const c = custom || { home_keys: [], other_keys: [], groups: [] };
+    const homeSet = new Set(c.home_keys || []);
+    const otherSet = new Set(c.other_keys || []);
+    const inAnyGroup = new Set();
+    const groupsOut = (c.groups || []).map((g) => {
+      const gApps = [];
+      (g.keys || []).forEach((k) => {
+        const hit = apps.find((a) => a.key === k);
+        if (hit && !inAnyGroup.has(k)) { inAnyGroup.add(k); gApps.push(hit); }
+      });
+      return { id: g.id, name: g.name, apps: gApps };
+    });
+    const coreApps = [];
+    const moreApps = [];
+    apps.forEach((a) => {
+      if (inAnyGroup.has(a.key)) return;
+      if (homeSet.has(a.key)) coreApps.push(a);
+      else if (otherSet.has(a.key)) moreApps.push(a);
+      else if (SIMPLE_CORE_VIEWS.has(a.view)) coreApps.push(a);
+      else moreApps.push(a);
+    });
+    return { coreApps, moreApps, groups: groupsOut };
   }
 
   function renderAppIconContent(ic) {
@@ -14800,8 +14834,9 @@ window.PulseViews = (function () {
 
     const editToolbarHtml = editing ? `
       <div class="home-edit-bar">
-        <div class="home-edit-bar-hint"><strong>Edit Mode:</strong> Drag icons to reorder · Tap <strong>×</strong> to hide · Tap icon or <strong>✎</strong> to personalize</div>
+        <div class="home-edit-bar-hint"><strong>Edit Mode:</strong> Drag icons between Home, More Apps &amp; Folders · <strong>×</strong> hides · <strong>✎</strong> personalizes</div>
         <div class="home-edit-bar-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-home-add-group">📁 + Group</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-home-ov-cfg">⚙ Overview</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-home-personalize">🎨 Personalize</button>
           ${hiddenCount > 0 ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-home-hidden">+ Hidden (${hiddenCount})</button>` : ""}
@@ -14818,7 +14853,7 @@ window.PulseViews = (function () {
       const canHide = a.key !== "settings";
       return `<div class="home-tile-wrap${editing ? " home-editing" : ""}" data-home-key="${esc(a.key)}" ${editing ? 'draggable="true"' : ""}>
         ${editing && canHide ? `<button type="button" class="home-edit-x" data-home-hide="${esc(a.key)}" title="Hide ${esc(a.label)} from Home" aria-label="Hide ${esc(a.label)}">×</button>` : ""}
-        ${editing ? `<button type="button" class="home-edit-pen" data-home-pers="${esc(a.key)}" title="Personalize ${esc(a.label)}" aria-label="Personalize ${esc(a.label)}">✎</button>` : ""}
+        ${editing ? `<button type="button" class="home-edit-pen" data-home-pers="${esc(a.key)}" title="Personalize / Move ${esc(a.label)}" aria-label="Personalize ${esc(a.label)}">✎</button>` : ""}
         ${innerHtml}
       </div>`;
     };
@@ -14829,23 +14864,54 @@ window.PulseViews = (function () {
         <div class="simple-app-label">${esc(a.label)}</div>
       </button>`);
 
-    // Single clean iPhone-style Home Screen (mode switcher only changes data-holding screens)
-    const coreApps = apps.filter((a) => SIMPLE_CORE_VIEWS.has(a.view));
-    const moreApps = apps.filter((a) => !SIMPLE_CORE_VIEWS.has(a.view));
+    const renderFolderTile = (g) => {
+      const minis = g.apps.slice(0, 4).map((a) => `<span class="home-folder-mini" style="background:${a.grad}">${renderAppIconContent(a.icon)}</span>`).join("");
+      return `<div class="home-folder-wrap" data-home-drop-zone="group:${esc(g.id)}">
+        <button type="button" class="home-folder-tile" data-home-open-group="${esc(g.id)}">
+          <div class="home-folder-ico">${minis || `<span style="grid-column:1 / -1;grid-row:1 / -1;display:grid;place-items:center;font-size:20px;opacity:0.6">📁</span>`}</div>
+          <div class="simple-app-label">${esc(g.name)}</div>
+        </button>
+      </div>`;
+    };
+
+    // Single clean iPhone-style Home Screen with customizable Home / More Apps / Apple-style Folders
+    const { coreApps, moreApps, groups } = partitionHomeApps(apps, custom);
+    const editGroupsHtml = editing ? groups.map((g) => `
+      <div class="home-group-edit-card" data-home-drop-zone="group:${esc(g.id)}">
+        <div class="home-group-edit-hdr">
+          <div class="home-group-edit-title">📁 ${esc(g.name)} <span class="muted" style="font-weight:500;font-size:11.5px">(${g.apps.length})</span></div>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="btn btn-ghost btn-sm" data-home-rename-group="${esc(g.id)}">Rename</button>
+            <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red)" data-home-del-group="${esc(g.id)}">Delete Group</button>
+          </div>
+        </div>
+        ${g.apps.length ? `<div class="simple-grid" data-home-grid="group:${esc(g.id)}">${g.apps.map(renderIconTile).join("")}</div>` : `<div class="home-zone-empty">Drag apps here or pick this group in ✎ Personalize</div>`}
+      </div>`).join("") : "";
     return `
       <div class="home-mode-wrap home-mode-simple">
         ${editToolbarHtml}
         <div class="simple-hero">
           <h2>${greet} 👋</h2>
-          <div class="muted home-hero-sub">${editing ? "Customize your home menu" : "Tap an app to open it"}</div>
+          <div class="muted home-hero-sub">${editing ? "Drag apps between Home Screen, More Apps & Folders" : "Tap an app or folder to open it"}</div>
           ${editEnterBtn}
         </div>
         ${overviewHtml}
-        <div class="simple-grid simple-grid-core" data-home-grid="simple_core">${coreApps.map(renderIconTile).join("")}</div>
-        ${moreApps.length ? `
+        <div class="home-zone-box${editing ? " editing-zone" : ""}" data-home-drop-zone="home">
+          ${editing ? `<div class="home-zone-hdr"><span>Home Screen (${coreApps.length})</span><span>Drop here to pin to Home</span></div>` : ""}
+          <div class="simple-grid simple-grid-core" data-home-grid="simple_core">
+            ${coreApps.map(renderIconTile).join("")}
+            ${!editing ? groups.map(renderFolderTile).join("") : ""}
+          </div>
+          ${editing && !coreApps.length ? `<div class="home-zone-empty">Drag apps here to put them on your Home Screen</div>` : ""}
+        </div>
+        ${editGroupsHtml}
+        ${(moreApps.length || editing) ? `
           <details class="home-more-details" ${editing ? "open" : ""}>
             <summary class="home-more-summary"><span>More Apps</span><span class="home-more-count">${moreApps.length}</span></summary>
-            <div class="simple-grid home-more-grid" data-home-grid="simple_more">${moreApps.map(renderIconTile).join("")}</div>
+            <div class="home-zone-box${editing ? " editing-zone" : ""}" data-home-drop-zone="other">
+              ${editing ? `<div class="home-zone-hdr"><span>More Apps (${moreApps.length})</span><span>Drop here to move off main Home</span></div>` : ""}
+              ${moreApps.length ? `<div class="simple-grid home-more-grid" data-home-grid="simple_more">${moreApps.map(renderIconTile).join("")}</div>` : `<div class="home-zone-empty">Drag apps here to move them to More Apps</div>`}
+            </div>
           </details>` : ""}
       </div>`;
   }
@@ -18058,6 +18124,7 @@ window.PulseViews = (function () {
     SIMPLE_APPS,
     simpleAppKey,
     parseHomeCustom,
+    partitionHomeApps,
     renderAppIconContent,
     applyHomeCustomToApps,
     HOME_OVERVIEW_CATALOG,

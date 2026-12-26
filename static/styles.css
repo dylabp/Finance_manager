@@ -8016,3 +8016,109 @@ body.sidebar-collapsed .topbar-sync-btn {
   text-overflow: ellipsis;
   max-width: 100%;
 }
+
+/* Apple-Style Home Screen Folders / Groups & Drop Zones (Desktop) */
+.home-zone-box {
+  border-radius: 18px;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.home-zone-box.editing-zone {
+  padding: 12px;
+  border: 1.5px dashed color-mix(in srgb, var(--border) 90%, var(--green) 10%);
+  background: color-mix(in srgb, var(--surface-2) 32%, transparent);
+  margin-bottom: 14px;
+}
+.home-zone-box.editing-zone.zone-drag-over {
+  border-color: var(--green, #00c805);
+  background: color-mix(in srgb, var(--green, #00c805) 11%, transparent);
+}
+.home-zone-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+.home-zone-empty {
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 16px 10px;
+}
+.home-folder-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 6px;
+  border: none;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.25, 1.3);
+}
+.home-folder-tile:hover { transform: translateY(-4px) scale(1.05); }
+.home-folder-tile:active { transform: scale(0.94); }
+.home-folder-ico {
+  width: 68px;
+  height: 68px;
+  border-radius: 19px;
+  padding: 7px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 4px;
+  background: color-mix(in srgb, var(--surface-2) 76%, rgba(255, 255, 255, 0.14));
+  border: 1px solid color-mix(in srgb, var(--border) 80%, rgba(255, 255, 255, 0.2));
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.24), inset 0 1px 1px rgba(255, 255, 255, 0.2);
+}
+.home-folder-mini {
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: #fff;
+  overflow: hidden;
+}
+.home-folder-mini img { width: 72%; height: 72%; object-fit: contain; }
+.home-folder-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.home-folder-wrap.zone-drag-over .home-folder-ico {
+  border: 2px dashed var(--green, #00c805);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--green, #00c805) 24%, transparent);
+}
+.home-group-edit-card {
+  border-radius: 16px;
+  border: 1.5px dashed var(--border);
+  background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+  padding: 12px;
+  margin-bottom: 14px;
+}
+.home-group-edit-card.zone-drag-over {
+  border-color: var(--green, #00c805);
+  background: color-mix(in srgb, var(--green, #00c805) 12%, transparent);
+}
+.home-group-edit-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.home-group-edit-title {
+  font-size: 13.5px;
+  font-weight: 800;
+}
