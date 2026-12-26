@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.77",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.77 — Automatic Disc Golf Course, Tee & Pin Sync Across Accounts",
+        "highlights": [
+            "Automatic Tee, Pin & Course Push: Whenever you save a tee, pin, manual GPS coordinate, imported pin CSV, or course edit on Desktop or Mobile, it automatically merges to the server in the background without manual sharing.",
+            "Automatic Course Pull & Merge: Opening Disc Golf or completing a background sync automatically pulls and non-destructively merges new tees, pins, and course updates from the server across all social accounts (rate-limited every 3 minutes).",
+            "Consistent Pin Merging: Fixed pin-map merging on mobile and desktop to accept both pins and positions formats cleanly so no tee or alternate pin is ever lost between live rounds, course presets, and shared courses.",
+            "Server Admin Control: Added the Auto-sync Course Tees, Pins & Edits toggle inside Mobile Server Admin (ON by default).",
+        ],
+    },
+    {
         "version": "8.2.76",
         "date": "2026-12-26",
         "channel": "release",

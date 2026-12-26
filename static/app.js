@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.76"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.77"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2584,6 +2584,7 @@
         if (!state.lastData.community && !state._commLoading) {
           refreshCommunityCache(true);
         }
+        autoPullSharedCoursesDesk({ silent: true }).catch(() => {});
       } else if (state.view === "wellness") {
         const [data, wpData, suppData] = await Promise.all([
           api("/api/wellness"),
@@ -18222,6 +18223,13 @@ Script.complete();`;
                 distance_unit: distUnit,
               }),
             });
+            autoPushSharedCourseDesk({
+              ...crs,
+              holes_count: hc,
+              hole_distances: outDists.join(","),
+              hole_pins_json: JSON.stringify(hpObj),
+              distance_unit: distUnit,
+            });
             const bf = (upd && Number(upd.backfilled_shots || 0)) || 0;
             toast(`🛰 Saved Tees & Pins for "${crs.name}"!${bf ? ` ✨ Backfilled ${bf} tee shot(s).` : ""}`);
             renderCurrentView();
@@ -22273,7 +22281,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.76";
+      s.src = "/ai_assistant.js?v=8.2.77";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -26486,6 +26494,159 @@ Script.complete();`;
     } catch (err) { toast(err.message, true); }
   }
 
+  function _normDeskCourseName(nm) {
+    return String(nm || "").trim().toLowerCase()
+      .replace(/\b(disc\s*golf\s*course|disc\s*golf|dgc|course)\b/g, " ")
+      .replace(/[^a-z0-9]+/g, " ").trim();
+  }
+  function _normDeskPinsCanonical(raw) {
+    let obj = {};
+    try { obj = typeof raw === "string" ? JSON.parse(raw || "{}") : (raw || {}); } catch { return "{}"; }
+    if (!obj || typeof obj !== "object") return "{}";
+    const out = {};
+    Object.entries(obj).forEach(([hk, hv]) => {
+      if (!hv || typeof hv !== "object") return;
+      const entry = { ...hv };
+      const pMap = {};
+      ["pins", "positions"].forEach((k) => {
+        if (hv[k] && typeof hv[k] === "object") {
+          Object.entries(hv[k]).forEach(([pk, pv]) => {
+            if (pv && typeof pv === "object") pMap[String(pk)] = { ...(pMap[String(pk)] || {}), ...pv };
+          });
+        }
+      });
+      if (Object.keys(pMap).length) entry.pins = pMap;
+      delete entry.positions;
+      out[String(hk)] = entry;
+    });
+    return JSON.stringify(out);
+  }
+  function _countDeskPins(raw) {
+    let obj = {};
+    try { obj = typeof raw === "string" ? JSON.parse(raw || "{}") : (raw || {}); } catch { return 0; }
+    let cnt = 0;
+    Object.values(obj || {}).forEach((h) => {
+      if (!h || typeof h !== "object") return;
+      if (h.tee_lat != null && h.tee_lng != null) cnt++;
+      ["pins", "positions"].forEach((k) => {
+        if (h[k] && typeof h[k] === "object") Object.values(h[k]).forEach((p) => { if (p && p.lat != null && p.lng != null) cnt++; });
+      });
+    });
+    return cnt;
+  }
+  function _mergeDeskPinMaps(aRaw, bRaw) {
+    let a = {}, b = {};
+    try { a = JSON.parse(_normDeskPinsCanonical(aRaw)); } catch {}
+    try { b = JSON.parse(_normDeskPinsCanonical(bRaw)); } catch {}
+    const out = { ...a };
+    Object.entries(b || {}).forEach(([hk, hv]) => {
+      if (!hv || typeof hv !== "object") return;
+      const cur = out[hk] ? { ...out[hk], pins: { ...(out[hk].pins || {}) } } : { pins: {} };
+      if ((cur.tee_lat == null || cur.tee_lng == null) && hv.tee_lat != null && hv.tee_lng != null) { cur.tee_lat = hv.tee_lat; cur.tee_lng = hv.tee_lng; }
+      if (hv.active && !cur.active) cur.active = hv.active;
+      Object.entries(hv.pins || {}).forEach(([pk, pv]) => {
+        if (pv && pv.lat != null && pv.lng != null && (!cur.pins[pk] || cur.pins[pk].lat == null)) cur.pins[pk] = pv;
+      });
+      out[hk] = cur;
+    });
+    return JSON.stringify(out);
+  }
+  let _deskAutoSyncCoursesDisabled = false;
+  let _deskAutoPullCoursesAt = 0;
+  function autoPushSharedCourseDesk(courseObj) {
+    if (!courseObj || !courseObj.name || !(state.sync && state.sync.config && state.sync.config.has_token)) return;
+    if (_deskAutoSyncCoursesDisabled) return;
+    const payload = {
+      name: String(courseObj.name || "").trim(),
+      layout: String(courseObj.layout || "Main 18").trim(),
+      pin_config: String(courseObj.pin_config || "").trim(),
+      holes_count: Number(courseObj.holes_count || 18),
+      course_par: Number(courseObj.course_par || 54),
+      hole_pars: String(courseObj.hole_pars || ""),
+      hole_distances: String(courseObj.hole_distances || ""),
+      hole_labels: String(courseObj.hole_labels || ""),
+      hole_notes_json: typeof courseObj.hole_notes_json === "string" ? courseObj.hole_notes_json : JSON.stringify(courseObj.hole_notes_json || {}),
+      hole_pins_json: _normDeskPinsCanonical(courseObj.hole_pins_json),
+      distance_unit: String(courseObj.distance_unit || "ft"),
+      location: String(courseObj.location || ""),
+      notes: String(courseObj.notes || ""),
+      replace_all: false,
+      auto: true,
+    };
+    syncRelay("POST", "/sync/v1/community/courses", payload).then((r) => {
+      if (r && r.status === 403) _deskAutoSyncCoursesDisabled = true;
+    }).catch(() => {});
+  }
+  async function autoPullSharedCoursesDesk({ force = false, silent = true } = {}) {
+    if (!(state.sync && state.sync.config && state.sync.config.has_token)) return;
+    if (!force && (Date.now() - _deskAutoPullCoursesAt) < 180000) return;
+    if (!force && _deskAutoSyncCoursesDisabled) return;
+    _deskAutoPullCoursesAt = Date.now();
+    try {
+      const [localRes, sr] = await Promise.all([
+        api("/api/disc-golf/courses").catch(() => ({ courses: [] })),
+        syncRelay("GET", "/sync/v1/community/courses"),
+      ]);
+      if (!sr || !sr.ok || !sr.data || sr.data.enabled === false || sr.data.auto_sync_courses === false) {
+        if (sr && (sr.status === 403 || (sr.data && sr.data.auto_sync_courses === false))) _deskAutoSyncCoursesDisabled = true;
+        return;
+      }
+      _deskAutoSyncCoursesDisabled = false;
+      const localCourses = localRes.courses || [];
+      const sharedList = Array.isArray(sr.data.courses) ? sr.data.courses : [];
+      let changed = 0;
+      for (const sc of sharedList) {
+        if (!sc || !sc.name) continue;
+        const scNorm = _normDeskCourseName(sc.name);
+        const scLay = String(sc.layout || "Main 18").trim().toLowerCase();
+        const match = localCourses.find((x) => _normDeskCourseName(x.name) === scNorm && String(x.layout || "Main 18").trim().toLowerCase() === scLay)
+          || localCourses.find((x) => _normDeskCourseName(x.name) === scNorm && Number(x.holes_count || 18) === Number(sc.holes_count || 18));
+        const scPinsNorm = _normDeskPinsCanonical(sc.hole_pins_json);
+        if (!match) {
+          await api("/api/disc-golf/courses", {
+            method: "POST",
+            body: JSON.stringify({
+              name: sc.name, layout: sc.layout || "Main 18", pin_config: sc.pin_config || "",
+              holes_count: Number(sc.holes_count || 18), course_par: Number(sc.course_par || 54),
+              hole_pars: sc.hole_pars || "", hole_distances: sc.hole_distances || "",
+              hole_labels: sc.hole_labels || "", hole_notes_json: sc.hole_notes_json || "{}",
+              hole_pins_json: scPinsNorm, distance_unit: sc.distance_unit || "ft",
+              location: sc.location || "", notes: sc.notes || "",
+            }),
+          }).catch(() => {});
+          changed++;
+          continue;
+        }
+        const beforePins = _normDeskPinsCanonical(match.hole_pins_json);
+        const nextPins = _mergeDeskPinMaps(beforePins, scPinsNorm);
+        const pinGain = _countDeskPins(nextPins) > _countDeskPins(beforePins);
+        const metaGain = (!match.hole_distances && sc.hole_distances) || (!match.hole_labels && sc.hole_labels) || (!match.location && sc.location);
+        if (pinGain || metaGain) {
+          await api(`/api/disc-golf/courses/${match.id}`, {
+            method: "PUT",
+            body: JSON.stringify({
+              name: match.name, layout: match.layout || "Main 18", pin_config: match.pin_config || sc.pin_config || "",
+              holes_count: Number(match.holes_count || 18), course_par: Number(match.course_par || 54),
+              hole_pars: match.hole_pars || sc.hole_pars || "",
+              hole_distances: match.hole_distances || sc.hole_distances || "",
+              hole_labels: match.hole_labels || sc.hole_labels || "",
+              hole_notes_json: match.hole_notes_json && match.hole_notes_json !== "{}" ? match.hole_notes_json : (sc.hole_notes_json || "{}"),
+              hole_pins_json: nextPins,
+              distance_unit: match.distance_unit || sc.distance_unit || "ft",
+              location: match.location || sc.location || "",
+              notes: match.notes || sc.notes || "",
+            }),
+          }).catch(() => {});
+          changed++;
+        }
+      }
+      if (changed > 0) {
+        if (!silent) toast(`☁ Auto-synced ${changed} shared course update(s)!`);
+        if (state.view === "disc_golf") renderCurrentView();
+      }
+    } catch {}
+  }
+
   async function openSharedCoursesModal() {
     try {
       const [localRes, sr] = await Promise.all([
@@ -27457,10 +27618,12 @@ Script.complete();`;
         };
         if (editingCourse && editingCourse.id) {
           const upd = await api(`/api/disc-golf/courses/${editingCourse.id}`, { method: "PUT", body: JSON.stringify(body) });
+          autoPushSharedCourseDesk(body);
           const bf = (upd && Number(upd.backfilled_shots || 0)) || 0;
           toast(`Updated "${body.name}" (${body.layout})!${bf ? ` ✨ Backfilled ${bf} tee shot distance(s).` : ""}`);
         } else {
           await api("/api/disc-golf/courses", { method: "POST", body: JSON.stringify(body) });
+          autoPushSharedCourseDesk(body);
           toast(`Saved "${body.name}" (${body.holes_count} holes • Par ${body.course_par})!`);
         }
         await openCourseManagerModal(null, false);
