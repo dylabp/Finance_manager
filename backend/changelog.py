@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.84",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.84 — Priority Non-Destructive Sync After Apple Health Import & Diagnostics",
+        "highlights": [
+            "Automatic Priority Sync After Large Imports: Completing an Apple Health export.xml import (or rescuing legacy imported rows) now immediately enqueues the change, saves locally, and triggers a non-destructive push to the sync server (using smart merge on conflicts so existing data is never overwritten), showing the exact synced revision or error reason right inside the top HUD.",
+            "Wider 365-Day Scan & Multi-Line Tag Support: Widened XML scanning to the last 365 days (saving up to the latest 180 days) and supported newline or tab whitespace after Record and Workout tags.",
+            "Exact Zero-Import Diagnostics: If zero records match, the HUD now reports the newest tracked date seen and how many tags were scanned or skipped instead of showing a blank or misleading success message.",
+        ],
+    },
+    {
         "version": "8.2.83",
         "date": "2026-12-26",
         "channel": "release",
