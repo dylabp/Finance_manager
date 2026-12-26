@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.31",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.31 — Desktop Satellite Map Pin & Tee Picker",
+        "highlights": [
+            "**Zero-Dependency Satellite Map Picker (`static/dg_map_picker.js`):** Click **`🛰 Map`** on any hole row inside **Course Editor → `⚙ Advanced (Holes)`** to pop up an interactive **Satellite (Esri World Imagery)** / **Street (OpenStreetMap)** map right on Desktop — no API key or extra packages required.",
+            "**Click to Drop Tee & Pin + Live Distance Line:** Switch between **`🏁 Drop Tee`** and **`🎯 Drop Pin X`**, drag to pan, scroll to zoom, step through holes (`‹ Prev` / `Next ›`), search by park/address or paste `lat,lng`, or center on **`📡 My GPS`**. Displays faint markers for all other mapped holes, draws a dashed **Tee → Pin** line with live distance (`ft`/`m`), and auto-calculates hole distances on apply (saving the course triggers retroactive tee-shot distance backfill).",
+        ],
+    },
+    {
         "version": "7.10.30",
         "date": "2026-12-25",
         "channel": "release",

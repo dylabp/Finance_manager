@@ -19257,7 +19257,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.30";
+      s.src = "/ai_assistant.js?v=7.10.31";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -22713,11 +22713,12 @@
                   ${hasGps ? `<span class="badge badge-green" style="font-size:9px;margin-left:auto">Pin GPS ✓</span>` : `<span class="muted" style="font-size:10px;margin-left:auto">No Pin GPS</span>`}
                   ${pEntry.tee_lat != null && pEntry.tee_lng != null ? `<span class="badge badge-blue" style="font-size:9px">Tee GPS ✓</span>` : ""}
                 </div>
-                <div style="display:grid;grid-template-columns:1fr auto 1fr auto auto;gap:5px;align-items:center;padding-top:2px">
+                <div style="display:grid;grid-template-columns:1fr auto 1fr auto auto auto;gap:5px;align-items:center;padding-top:2px">
                   <input value="${pEntry.tee_lat != null && pEntry.tee_lng != null ? `${pEntry.tee_lat},${pEntry.tee_lng}` : ""}" placeholder="🏁 Tee lat,lng" data-dcrs-tee-gps="${i}" style="padding:3px 6px;font-size:11px;font-family:var(--mono,monospace)" />
                   <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;min-height:24px;font-size:10.5px" data-dcrs-use-gps="tee:${i}" title="Use my current GPS for Tee">📡</button>
                   <input value="${activePos.lat != null && activePos.lng != null ? `${activePos.lat},${activePos.lng}` : ""}" placeholder="📍 Pin ${V.esc(activeKey)} lat,lng" data-dcrs-pin-gps="${i}" style="padding:3px 6px;font-size:11px;font-family:var(--mono,monospace)" />
                   <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;min-height:24px;font-size:10.5px" data-dcrs-use-gps="pin:${i}" title="Use my current GPS for Pin ${V.esc(activeKey)}">📡</button>
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;min-height:24px;font-size:10.5px" data-dcrs-map-pick="${i}" title="Drop Tee/Pin on satellite map">🛰 Map</button>
                   <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;min-height:24px;font-size:10.5px" data-dcrs-calc-dist="${i}" title="Auto-calc distance from Tee to Pin">↔ Calc</button>
                 </div>
               </div>`;
@@ -22934,6 +22935,33 @@
             (err) => toast(err.message || "Could not get GPS fix — paste lat,lng from Google Maps instead.", true),
             { enableHighAccuracy: true, timeout: 12000 }
           );
+        };
+      });
+      document.querySelectorAll("[data-dcrs-map-pick]").forEach((btn) => {
+        btn.onclick = () => {
+          syncFormMeta();
+          if (!window.LifeLedgerMapPicker) { toast("Map picker failed to load.", true); return; }
+          const idx = Number(btn.dataset.dcrsMapPick);
+          window.LifeLedgerMapPicker.open({
+            courseName: (init && init.name) || "Course",
+            holesCount,
+            holeIdx: idx,
+            distUnit,
+            ensureHolePinEntry,
+            toast,
+            onApply: () => {
+              // Auto-calculate distances for every hole with both Tee & Pin GPS mapped
+              for (let k = 0; k < holesCount; k++) {
+                const pe = ensureHolePinEntry(k);
+                const pos = pe.positions[pe.active] || {};
+                if (pe.tee_lat != null && pe.tee_lng != null && pos.lat != null && pos.lng != null) {
+                  const d = havFtDesk(pe.tee_lat, pe.tee_lng, pos.lat, pos.lng);
+                  if (d > 0) { dists[k] = d; pos.dist = d; }
+                }
+              }
+              renderModal();
+            },
+          });
         };
       });
       document.querySelectorAll("[data-dcrs-calc-dist]").forEach((btn) => {
