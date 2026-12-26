@@ -5021,12 +5021,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_error("Disc name/mold is required")
                         return
                     from .db import auto_disc_category, normalize_disc_category
-                    sp_v = _to_float(body.get("speed"), 5)
-                    gl_v = _to_float(body.get("glide"), 4)
-                    tn_v = _to_float(body.get("turn"), 0)
-                    fd_v = _to_float(body.get("fade"), 1)
-                    sn_raw = body.get("stability_num")
-                    sn_v = _to_float(sn_raw) if sn_raw not in (None, "") else None
+                    _opt_f = lambda k: _to_float(body.get(k)) if body.get(k) not in (None, "") else None
+                    sp_v = _opt_f("speed")
+                    gl_v = _opt_f("glide")
+                    tn_v = _opt_f("turn")
+                    fd_v = _opt_f("fade")
+                    sn_v = _opt_f("stability_num")
                     cat_ov = normalize_disc_category(body.get("category_override"))
                     eff_cat = cat_ov or auto_disc_category(sp_v, gl_v, tn_v, fd_v)
                     stab_ov = (body.get("stability_override") or "").strip()
@@ -8639,12 +8639,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if m:
                     did = int(m.group(1))
                     from .db import auto_disc_category, normalize_disc_category
-                    sp_v = _to_float(body.get("speed"), 5)
-                    gl_v = _to_float(body.get("glide"), 4)
-                    tn_v = _to_float(body.get("turn"), 0)
-                    fd_v = _to_float(body.get("fade"), 1)
-                    sn_raw = body.get("stability_num")
-                    sn_v = _to_float(sn_raw) if sn_raw not in (None, "") else None
+                    _opt_f = lambda k: _to_float(body.get(k)) if body.get(k) not in (None, "") else None
+                    sp_v = _opt_f("speed")
+                    gl_v = _opt_f("glide")
+                    tn_v = _opt_f("turn")
+                    fd_v = _opt_f("fade")
+                    sn_v = _opt_f("stability_num")
                     cat_ov = normalize_disc_category(body.get("category_override"))
                     eff_cat = cat_ov or auto_disc_category(sp_v, gl_v, tn_v, fd_v)
                     stab_ov = (body.get("stability_override") or "").strip()

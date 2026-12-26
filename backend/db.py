@@ -13,8 +13,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.2.8"
-SCHEMA_VERSION = 30
+APP_VERSION = "8.2.9"
+SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -528,12 +528,16 @@ def normalize_disc_category(raw: str | None) -> str:
     return ""
 
 
-def auto_disc_category(speed: Any, glide: Any = 4, turn: Any = 0, fade: Any = 1) -> str:
-    """Derive standard disc golf type from flight numbers (Speed, Glide, Turn, Fade)."""
+def auto_disc_category(speed: Any, glide: Any = None, turn: Any = None, fade: Any = None) -> str:
+    """Derive standard disc golf type from flight numbers (Speed, Glide, Turn, Fade).
+    Returns 'disc' when speed is not listed.
+    """
+    if speed in (None, ""):
+        return "disc"
     try:
-        sp = float(speed if speed not in (None, "") else 5)
+        sp = float(speed)
     except (TypeError, ValueError):
-        sp = 5.0
+        return "disc"
     try:
         gl = float(glide if glide not in (None, "") else 4)
     except (TypeError, ValueError):
@@ -1056,10 +1060,10 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 plastic TEXT DEFAULT '',
                 category TEXT NOT NULL DEFAULT 'midrange',
                 weight_g INTEGER,
-                speed REAL NOT NULL DEFAULT 5,
-                glide REAL NOT NULL DEFAULT 5,
-                turn REAL NOT NULL DEFAULT 0,
-                fade REAL NOT NULL DEFAULT 1,
+                speed REAL,
+                glide REAL,
+                turn REAL,
+                fade REAL,
                 stability_num REAL,
                 color_hex TEXT DEFAULT '#3b82f6',
                 color_name TEXT DEFAULT '',
@@ -1471,11 +1475,51 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             conn.execute("ALTER TABLE disc_golf_discs ADD COLUMN stability_num REAL")
         if "photo_data" not in disc_cols:
             conn.execute("ALTER TABLE disc_golf_discs ADD COLUMN photo_data TEXT DEFAULT ''")
-        # Backfill existing discs from flight numbers unless a manual category_override is set
+        # Schema v31: make speed/glide/turn/fade nullable so discs without listed flight numbers can be saved cleanly
+        _dinfo = conn.execute("PRAGMA table_info(disc_golf_discs)").fetchall()
+        _needs_nullable_flight = any(
+            str(r["name"]) in ("speed", "glide", "turn", "fade") and int(r["notnull"] or 0) == 1
+            for r in _dinfo
+        )
+        if _needs_nullable_flight:
+            _col_names = [str(r["name"]) for r in _dinfo]
+            _cols_csv = ", ".join(f'"{c}"' for c in _col_names)
+            conn.execute(
+                """CREATE TABLE disc_golf_discs_new (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    brand TEXT DEFAULT '',
+                    plastic TEXT DEFAULT '',
+                    category TEXT NOT NULL DEFAULT 'disc',
+                    weight_g INTEGER,
+                    speed REAL,
+                    glide REAL,
+                    turn REAL,
+                    fade REAL,
+                    stability_num REAL,
+                    color_hex TEXT DEFAULT '#3b82f6',
+                    color_name TEXT DEFAULT '',
+                    category_override TEXT DEFAULT '',
+                    stability_override TEXT DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'in_bag',
+                    aces INTEGER NOT NULL DEFAULT 0,
+                    price REAL,
+                    notes TEXT DEFAULT '',
+                    photo_data TEXT DEFAULT '',
+                    is_demo INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+                )"""
+            )
+            _new_cols = {str(r["name"]) for r in conn.execute("PRAGMA table_info(disc_golf_discs_new)").fetchall()}
+            _shared = ", ".join(f'"{c}"' for c in _col_names if c in _new_cols)
+            conn.execute(f"INSERT INTO disc_golf_discs_new ({_shared}) SELECT {_shared} FROM disc_golf_discs")
+            conn.execute("DROP TABLE disc_golf_discs")
+            conn.execute("ALTER TABLE disc_golf_discs_new RENAME TO disc_golf_discs")
+        # Backfill existing discs from flight numbers unless a manual category_override is set or speed is unlisted
         for _drow in conn.execute(
             "SELECT id, category, category_override, speed, glide, turn, fade FROM disc_golf_discs"
         ).fetchall():
-            if not normalize_disc_category(_drow["category_override"]):
+            if not normalize_disc_category(_drow["category_override"]) and _drow["speed"] not in (None, ""):
                 _auto_cat = auto_disc_category(_drow["speed"], _drow["glide"], _drow["turn"], _drow["fade"])
                 if (_drow["category"] or "") != _auto_cat:
                     conn.execute("UPDATE disc_golf_discs SET category = ? WHERE id = ?", (_auto_cat, int(_drow["id"])))

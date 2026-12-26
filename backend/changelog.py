@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.9",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.9 — Allow Blank / Unlisted Flight Numbers & Weight in Disc Golf My Bag (Schema v31)",
+        "highlights": [
+            "**Schema `v31` Safe Migration (`backend/db.py`):** Rebuilds `disc_golf_discs` atomically (preserving 100% of existing discs & IDs) to make `speed`, `glide`, `turn`, and `fade` nullable so discs with missing/unlisted flight numbers save cleanly as `NULL` instead of forcing `5/4/0/1`.",
+            "**Desktop & Mobile Disc Forms (`static/app.js`, `mobile/app.js`, `backend/server.py`):** Leave flight numbers and weight optional (blank by default with `—` placeholders), accept partial flight numbers, and safely send/parse `null` on save. `autoDiscCategory()` returns `disc` (`Disc (Unlisted)`) when speed is blank instead of defaulting to `midrange`, and never overwrites existing manual categories.",
+            "**Clean Display & Analytics (`static/views.js`, `backend/analytics.py`, `backend/search.py`, `mobile/app.js`):** Unlisted discs display a subtle `No flight #s` badge (or `5 | 4 | — | —` for partial numbers), skip `stability` and `speed_buckets` counts so bag charts stay accurate, and omit `None/None/None/None` from global search subtitles.",
+        ],
+    },
+    {
         "version": "8.2.8",
         "date": "2026-12-25",
         "channel": "release",

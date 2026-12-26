@@ -132,8 +132,12 @@ def search_everything(conn: sqlite3.Connection, query: str, limit_per_group: int
            ORDER BY name ASC LIMIT ?""",
         (pat, pat, pat, pat, pat, lim),
     ):
-        flight = f"{r['speed']}/{r['glide']}/{r['turn']}/{r['fade']}"
-        add("Disc Golf", "🥏", r["name"] or "Disc", f"{r['brand'] or ''} {r['plastic'] or ''} • {flight}".strip(), "disc_golf", subtab="bag", badge=str(r["category"] or ""), rec_id=r["id"])
+        has_fl = any(r[k] is not None for k in ("speed", "glide", "turn", "fade"))
+        flight = "/".join("—" if r[k] is None else str(r[k]) for k in ("speed", "glide", "turn", "fade")) if has_fl else ""
+        sub_txt = f"{r['brand'] or ''} {r['plastic'] or ''}".strip()
+        if flight:
+            sub_txt = f"{sub_txt} • {flight}".strip(" •")
+        add("Disc Golf", "🥏", r["name"] or "Disc", sub_txt, "disc_golf", subtab="bag", badge=str(r["category"] or ""), rec_id=r["id"])
 
     # 9. Disc Golf Courses
     for r in _safe_query(

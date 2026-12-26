@@ -6105,9 +6105,12 @@
     umbrella: "Umbrella",
     stool: "Stool / Seat",
     accessory: "Other Accessory",
+    disc: "Disc (Unlisted)",
   };
-  function autoDiscCategory(speed, glide = 4, turn = 0, fade = 1) {
-    const sp = speed === "" || speed == null ? 5 : Number(speed);
+  function autoDiscCategory(speed, glide = null, turn = null, fade = null) {
+    if (speed === "" || speed == null) return "disc";
+    const sp = Number(speed);
+    if (!Number.isFinite(sp)) return "disc";
     const gl = glide === "" || glide == null ? 4 : Number(glide);
     const fd = fade === "" || fade == null ? 1 : Number(fade);
     if (sp >= 9) return "distance_driver";
@@ -6118,7 +6121,7 @@
   }
 
   function openDiscModal(existing = null) {
-    const d = existing || { category: "midrange", category_override: "", status: "in_bag", speed: 5, glide: 4, turn: -1, fade: 1, weight_g: 175, color_hex: "#3b82f6", aces: 0, photo_data: "" };
+    const d = existing || { category: "disc", category_override: "", status: "in_bag", speed: "", glide: "", turn: "", fade: "", weight_g: "", color_hex: "#3b82f6", aces: 0, photo_data: "" };
     const initAutoCat = autoDiscCategory(d.speed, d.glide, d.turn, d.fade);
     const curCatOv = (d.category_override || "").trim();
     const showAdvTypes = (state.mode === "advanced" || state.mode === "analyst" || DISC_CAT_ADVANCED.includes(curCatOv));
@@ -6135,7 +6138,7 @@
           <optgroup label="Minis &amp; Bag Gear">${DISC_CAT_GEAR.map((c) => `<option value="${c}" ${curCatOv === c ? "selected" : ""}>${DISC_CAT_LABELS[c]}</option>`).join("")}</optgroup>
         </select>
       </div>
-      <div class="form-field"><label>Weight (grams)</label><input type="number" name="weight_g" value="${V.esc(d.weight_g ?? 175)}" /></div>
+      <div class="form-field"><label>Weight (grams) <span class="muted" style="font-weight:400">(optional)</span></label><input type="number" name="weight_g" value="${V.esc(d.weight_g ?? "")}" placeholder="e.g. 175" /></div>
       <div class="form-field"><label>Status</label>
         <select name="status">
           ${["in_bag", "backup", "lost", "sold", "retired"].map((st) => `<option value="${st}" ${d.status === st ? "selected" : ""}>${st.replace(/_/g, " ")}</option>`).join("")}
@@ -6147,11 +6150,11 @@
           <label class="checkbox-row" style="font-size:11.5px;margin:0"><input type="checkbox" id="disc-has-5th" ${d.stability_num != null && d.stability_num !== "" ? "checked" : ""} /> Has 5th number (Stability)</label>
         </div>
         <div id="disc-flight-grid" style="display:grid;grid-template-columns:repeat(${d.stability_num != null && d.stability_num !== "" ? 5 : 4},minmax(0,1fr));gap:8px">
-          <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Speed</div><input type="number" step="0.5" name="speed" value="${d.speed}" placeholder="Speed" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
-          <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Glide</div><input type="number" step="0.5" name="glide" value="${d.glide}" placeholder="Glide" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
-          <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Turn</div><input type="text" inputmode="text" name="turn" value="${d.turn}" placeholder="-1" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
-          <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Fade</div><input type="text" inputmode="text" name="fade" value="${d.fade}" placeholder="2" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
-          <div id="disc-5th-wrap" class="${d.stability_num != null && d.stability_num !== "" ? "" : "hidden"}" style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Stab</div><input type="text" inputmode="text" name="stability_num" value="${V.esc(d.stability_num ?? "")}" placeholder="e.g. -0.5" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
+          <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Speed</div><input type="number" step="0.5" name="speed" value="${V.esc(d.speed ?? "")}" placeholder="—" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
+          <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Glide</div><input type="number" step="0.5" name="glide" value="${V.esc(d.glide ?? "")}" placeholder="—" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
+          <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Turn</div><input type="text" inputmode="text" name="turn" value="${V.esc(d.turn ?? "")}" placeholder="—" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
+          <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Fade</div><input type="text" inputmode="text" name="fade" value="${V.esc(d.fade ?? "")}" placeholder="—" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
+          <div id="disc-5th-wrap" class="${d.stability_num != null && d.stability_num !== "" ? "" : "hidden"}" style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Stab</div><input type="text" inputmode="text" name="stability_num" value="${V.esc(d.stability_num ?? "")}" placeholder="—" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
         </div>
       </div>
       <div class="form-field full" id="disc-stab-wrap">
@@ -6213,8 +6216,20 @@
       try {
         const raw = formToObj(e.target);
         const catOv = (raw.category_override || "").trim();
-        const stabNum = has5thChk && has5thChk.checked && raw.stability_num !== "" ? Number(raw.stability_num) : null;
-        const body = { ...raw, stability_num: stabNum, category_override: catOv, category: catOv || autoDiscCategory(raw.speed, raw.glide, raw.turn, raw.fade), photo_data: photoVal };
+        const _optNum = (v) => { const s = String(v ?? "").trim(); return s === "" || s === "-" ? null : Number(s); };
+        const stabNum = has5thChk && has5thChk.checked ? _optNum(raw.stability_num) : null;
+        const body = {
+          ...raw,
+          speed: _optNum(raw.speed),
+          glide: _optNum(raw.glide),
+          turn: _optNum(raw.turn),
+          fade: _optNum(raw.fade),
+          weight_g: _optNum(raw.weight_g),
+          stability_num: stabNum,
+          category_override: catOv,
+          category: catOv || autoDiscCategory(raw.speed, raw.glide, raw.turn, raw.fade),
+          photo_data: photoVal,
+        };
         if (existing) await api(`/api/disc-golf/discs/${existing.id}`, { method: "PUT", body: JSON.stringify(body) });
         else await api("/api/disc-golf/discs", { method: "POST", body: JSON.stringify(body) });
         closeModal();
@@ -20079,7 +20094,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.8";
+      s.src = "/ai_assistant.js?v=8.2.9";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

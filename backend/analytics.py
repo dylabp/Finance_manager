@@ -2811,13 +2811,18 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
         is_gear = eff_cat in ("mini_marker", "towel", "retriever", "grip_bag", "rangefinder", "umbrella", "stool", "accessory")
         d["is_gear"] = is_gear
 
-        net_stab = _safe_float(d["turn"]) + _safe_float(d["fade"])
-        if net_stab >= 2.0:
-            auto_stab = "Overstable"
-        elif net_stab <= -0.5:
-            auto_stab = "Understable"
+        has_tf = d.get("turn") not in (None, "") or d.get("fade") not in (None, "")
+        if has_tf:
+            net_stab = _safe_float(d.get("turn")) + _safe_float(d.get("fade"))
+            if net_stab >= 2.0:
+                auto_stab = "Overstable"
+            elif net_stab <= -0.5:
+                auto_stab = "Understable"
+            else:
+                auto_stab = "Stable / Neutral"
         else:
-            auto_stab = "Stable / Neutral"
+            net_stab = None
+            auto_stab = "Unlisted"
         ov = (d.get("stability_override") or "").strip()
         if ov in valid_overrides:
             stab = ov
@@ -2828,22 +2833,24 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
         d["auto_stability"] = auto_stab
         d["stability"] = stab
         d["stability_is_override"] = is_ov
-        d["net_stability"] = round(net_stab, 1)
+        d["net_stability"] = round(net_stab, 1) if net_stab is not None else None
         total_disc_aces += int(d.get("aces") or 0)
         if d["status"] == "in_bag":
             cat_counts[d["category"]] += 1
             total_bag_value += _safe_float(d.get("price"))
             if not is_gear:
-                stab_counts[stab] += 1
-                sp = _safe_float(d["speed"])
-                if sp <= 3:
-                    speed_buckets["1–3 (Putt/App)"] += 1
-                elif sp <= 6:
-                    speed_buckets["4–6 (Mid)"] += 1
-                elif sp <= 9:
-                    speed_buckets["7–9 (Fairway)"] += 1
-                else:
-                    speed_buckets["10+ (Distance)"] += 1
+                if stab in stab_counts:
+                    stab_counts[stab] += 1
+                if d.get("speed") not in (None, ""):
+                    sp = _safe_float(d["speed"])
+                    if sp <= 3:
+                        speed_buckets["1–3 (Putt/App)"] += 1
+                    elif sp <= 6:
+                        speed_buckets["4–6 (Mid)"] += 1
+                    elif sp <= 9:
+                        speed_buckets["7–9 (Fairway)"] += 1
+                    else:
+                        speed_buckets["10+ (Distance)"] += 1
                 if d.get("weight_g"):
                     weights.append(float(d["weight_g"]))
 
