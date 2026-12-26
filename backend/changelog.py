@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.47",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.47 — Shared Hunter Crash Out Counter Sync (Server Master Whitelist)",
+        "highlights": [
+            "**Desktop Hunter Tracker Shared Sync (`static/views.js`, `static/app.js`):** Added a **☁ Shared Crash Out Sync** card inside the **Crash Outs** tab with **`↻ Sync Shared`**, **`↑ Push Mine`**, and an **`Auto-push`** toggle (`hunter_shared_autosync`). Shows total shared count, open count, per-user contributor counts (`@username`), and recent shared entries — or a clear notice when not on the server's master whitelist.",
+            "**Mobile Hunter Tracker Shared Sync (`mobile/app.js`):** Added **`↻ Sync Shared`** and **`↑ Push Mine`** inside `openHunterSheet()` (`Crash Outs` tab), deduplicating pulled entries safely via `shared_uid`.",
+        ],
+    },
+    {
         "version": "7.10.46",
         "date": "2026-12-25",
         "channel": "release",

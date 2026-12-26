@@ -7639,7 +7639,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.46",
+                  appVersion: diag.app_version || "7.10.47",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
@@ -16900,6 +16900,38 @@ window.PulseViews = (function () {
           </div>
           <div class="muted" style="font-size:11px;margin-top:6px">Tap a topic to open a pre-filled Crash Out log with reason, intensity, duration &amp; quote said.</div>
         </div>
+
+        ${(() => {
+          const hs = (state && state.lastData && state.lastData.hunterShared) || null;
+          const allowed = hs ? Boolean(hs.allowed) : null;
+          const shLogs = (hs && Array.isArray(hs.logs)) ? hs.logs : [];
+          const shSum = (hs && hs.summary) || {};
+          const byUser = Object.entries(shSum.by_user || {});
+          const autoOn = settings.hunter_shared_autosync === "true";
+          return `<div class="card mb-16" style="border-left:4px solid var(--blue)">
+            <div class="card-header" style="margin-bottom:6px;flex-wrap:wrap;gap:8px">
+              <div class="card-title">☁ Shared Crash Out Sync ${allowed === true ? `<span class="badge badge-green">Whitelisted</span>` : allowed === false ? `<span class="badge badge-neutral">Not Whitelisted</span>` : `<span class="badge badge-neutral">Server Whitelist</span>`}</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                <label class="checkbox-row" style="font-size:11.5px;margin:0"><input type="checkbox" id="chk-hunter-shared-auto" ${autoOn ? "checked" : ""} /> Auto-push</label>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-hunter-shared-sync">↻ Sync Shared</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-hunter-shared-push">↑ Push Mine</button>
+              </div>
+            </div>
+            ${allowed === false
+              ? `<div class="muted" style="font-size:12px">Your account is not on the server's master Hunter Sync whitelist. Ask the server admin to enable <strong>Hunter Sync</strong> in User Permissions.</div>`
+              : hs && hs.error
+              ? `<div class="muted" style="font-size:12px;color:var(--red)">${esc(hs.error)}</div>`
+              : shLogs.length
+              ? `<div class="muted" style="font-size:12px;margin-bottom:6px">Shared total: <strong>${esc(shSum.total || shLogs.length)}</strong> • Open: <strong>${esc(shSum.unresolved || 0)}</strong>${byUser.length ? ` • By: ${byUser.map(([u, c]) => `@${esc(u)} (${c})`).join(", ")}` : ""}</div>
+                 <div style="display:flex;flex-direction:column;gap:5px;max-height:160px;overflow-y:auto">
+                   ${shLogs.slice(0, 12).map((r) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;padding:5px 8px;background:var(--surface-2);border-radius:8px">
+                     <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><strong>${esc(r.crashout_topic || "Other")}</strong> — ${esc(r.anger_reason || r.activity)} <span class="muted">(@${esc(r.created_by_username || "member")} • ${esc(r.log_date)})</span></span>
+                     <span class="badge ${Number(r.resolved) === 1 ? "badge-green" : "badge-red"}" style="font-size:9px;flex-shrink:0">${Number(r.resolved) === 1 ? "Resolved" : `${esc(r.chaos_level || 7)}/10`}</span>
+                   </div>`).join("")}
+                 </div>`
+              : `<div class="muted" style="font-size:12px">Click <strong>↻ Sync Shared</strong> to check the server master whitelist and pull shared crash outs between allowed accounts.</div>`}
+          </div>`;
+        })()}
 
         <div class="grid g-2 mb-16">
           <div class="card">

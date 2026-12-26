@@ -19473,7 +19473,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.46";
+      s.src = "/ai_assistant.js?v=7.10.47";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -21829,6 +21829,67 @@
         rerenderHunter();
       };
     });
+    const hsAuto = document.getElementById("chk-hunter-shared-auto");
+    if (hsAuto) hsAuto.onchange = async () => {
+      const val = hsAuto.checked ? "true" : "false";
+      await api("/api/settings", { method: "PUT", body: JSON.stringify({ hunter_shared_autosync: val }) }).catch(() => {});
+      state.meta.settings.hunter_shared_autosync = val;
+      toast(hsAuto.checked ? "Hunter auto-push enabled ✓" : "Hunter auto-push disabled.");
+    };
+    const hsSyncBtn = document.getElementById("btn-hunter-shared-sync");
+    if (hsSyncBtn) hsSyncBtn.onclick = async () => {
+      try {
+        const st = await syncRelay("GET", "/sync/v1/hunter/status");
+        if (!st || !st.ok) {
+          state.lastData.hunterShared = { error: (st && st.data && st.data.error) || "Sync server unreachable." };
+          rerenderHunter(); return;
+        }
+        if (!st.data.allowed) {
+          state.lastData.hunterShared = { allowed: false, logs: [], summary: {} };
+          toast("Account is not on the server Hunter Sync whitelist.", true);
+          rerenderHunter(); return;
+        }
+        const lr = await syncRelay("GET", "/sync/v1/hunter/logs");
+        if (lr && lr.ok && lr.data) {
+          state.lastData.hunterShared = { allowed: true, logs: lr.data.logs || [], summary: lr.data.summary || {} };
+          toast(`Pulled ${(lr.data.logs || []).length} shared Hunter log(s) ✓`);
+        } else {
+          state.lastData.hunterShared = { allowed: false, error: (lr && lr.data && lr.data.error) || "Denied." };
+        }
+      } catch (err) {
+        state.lastData.hunterShared = { error: err.message };
+      }
+      rerenderHunter();
+    };
+    const hsPushBtn = document.getElementById("btn-hunter-shared-push");
+    if (hsPushBtn) hsPushBtn.onclick = async () => {
+      const logs = ((state.lastData.hunter && state.lastData.hunter.logs) || []).filter((r) => (r.category || "") === "crashout" || String(r.crashout_topic || "").trim() !== "");
+      if (!logs.length) { toast("No local crash outs to push."); return; }
+      let okCnt = 0;
+      for (const r of logs.slice(0, 50)) {
+        const resp = await syncRelay("POST", "/sync/v1/hunter/logs", {
+          client_uid: `desk_${r.id}_${r.date || ""}`,
+          log_date: r.date || "",
+          log_time: r.time || "",
+          category: "crashout",
+          crashout_topic: r.crashout_topic || r.trigger_source || "Other",
+          activity: r.activity || "",
+          anger_reason: r.anger_reason || "",
+          quote_said: r.quote_said || "",
+          chaos_level: Number(r.anger_intensity || r.chaos_level || 7),
+          duration_mins: Number(r.duration_mins || 0),
+          resolved: Number(r.resolved || 0) === 1,
+        });
+        if (resp && resp.status === 403) {
+          state.lastData.hunterShared = { allowed: false, logs: [], summary: {} };
+          toast("Not on server Hunter Sync whitelist.", true);
+          rerenderHunter(); return;
+        }
+        if (resp && resp.ok) okCnt++;
+      }
+      toast(`Shared ${okCnt} crash out(s) with whitelisted accounts ✓`);
+      if (hsSyncBtn) hsSyncBtn.click();
+    };
     document.querySelectorAll("[data-hunter-co-quick]").forEach((btn) => {
       btn.onclick = () => openHunterCrashoutModal(btn.dataset.hunterCoQuick || "");
     });
@@ -21996,6 +22057,21 @@
       });
       await api("/api/settings", { method: "PUT", body: JSON.stringify({ hunter_current_status: "Full Crash Out Mode" }) }).catch(() => {});
       state.meta.settings.hunter_current_status = "Full Crash Out Mode";
+      if ((state.meta.settings && state.meta.settings.hunter_shared_autosync) === "true") {
+        syncRelay("POST", "/sync/v1/hunter/logs", {
+          client_uid: `desk_live_${Date.now()}`,
+          log_date: f.date || today,
+          log_time: f.time || nowTime,
+          category: "crashout",
+          crashout_topic: tp,
+          activity: `Crash Out (${tp}): ${f.anger_reason}`,
+          anger_reason: f.anger_reason,
+          quote_said: f.quote_said || "",
+          chaos_level: inten,
+          duration_mins: Number(f.duration_mins || 0),
+          resolved: Boolean(ev.target.resolved.checked),
+        }).catch(() => {});
+      }
       state.hunterTab = "crashouts";
       closeModal();
       toast(`💥 Crash Out (${tp}) logged!`);
