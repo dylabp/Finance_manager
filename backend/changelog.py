@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.42",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.42 — Protect Sync When Opening /m/ on Desktop or Any Fresh Browser",
+        "highlights": [
+            "**Wait for First Cloud Pull Before Opening Fresh `/m/` (`mobile/app.js`):** Previously `login`, `unlock`, and `boot` entered the blank app immediately and ran `pullLatestFromServer({ silent: true })` in the background, silently swallowing decrypt/fetch errors and showing blank `r0`/`r1` data. Fresh sessions with no local cache now await the server pull first (and always show errors instead of silently ignoring them).",
+            "**Hard First-Pull Push Gate & Shrink-Overwrite Guard (`mobile/app.js`):** Added `hasPulledFromServer` and `initialPullError` tracking. Fresh browsers **cannot push** before pulling from the server at least once, and pushes that would replace a populated server snapshot (`≥10` rows) with a blank or drastically shrunken snapshot (`<25%`) are blocked with a clear **🛡 Sync Protected** banner and **Retry Pull** button.",
+            "**Zero-Knowledge Server Shrink Guard Header (`X-LifeLedger-Allow-Shrink`):** Only explicit user-confirmed restore/wipe actions send `X-LifeLedger-Allow-Shrink: 1`; normal pushes handle HTTP `409 code='shrink_blocked'` cleanly without clobbering cloud data.",
+        ],
+    },
+    {
         "version": "7.10.41",
         "date": "2026-12-25",
         "channel": "release",
