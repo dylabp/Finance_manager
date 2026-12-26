@@ -5293,10 +5293,36 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
                 shifts_tomorrow.append(s)
 
     # Bills / Debt due today or overdue + Subscriptions due today/overdue
+    # First auto-reconcile any Plaid/bank/imported payments made early or on time so My Day never prompts to double-pay!
+    from .subscriptions import find_account_payment_in_cycle, reconcile_early_payments
+    try:
+        reconcile_early_payments(conn, as_of_date=today)
+    except Exception:
+        pass
     bills_due = []
+    bills_due_paid = []
+    seen_paid_names: set[str] = set()
     if "subscriptions" not in disabled:
         for sb in compute_subscriptions(conn)["subscriptions"]:
-            if sb["status"] in ("active", "trial") and sb["days_until"] <= 0:
+            if sb["status"] not in ("active", "trial"):
+                continue
+            if sb.get("is_paid_early") and sb.get("early_paid_for_due"):
+                ef = str(sb["early_paid_for_due"])[:10]
+                if ef >= (today - dt.timedelta(days=3)).isoformat() and ef <= (today + dt.timedelta(days=30)).isoformat():
+                    bills_due_paid.append({
+                        "kind": "subscription",
+                        "id": sb["id"],
+                        "title": sb["name"],
+                        "amount": sb["effective_charge"],
+                        "account": sb["account_name"],
+                        "due_date": ef,
+                        "paid_date": sb.get("early_paid_date"),
+                        "days_early": int(sb.get("days_early") or 0),
+                        "paid_source": "bank",
+                        "already_paid": True,
+                    })
+                    seen_paid_names.add(str(sb["name"] or "").strip().lower())
+            if sb["days_until"] <= 0:
                 bills_due.append({
                     "kind": "subscription",
                     "id": sb["id"],
@@ -5307,16 +5333,52 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
                     "days_until": sb["days_until"],
                     "overdue": sb["days_until"] < 0,
                     "due_date": sb["next_due_date"],
+                    "needs_due_date": bool(sb.get("needs_due_date")),
                 })
-    for a in conn.execute("SELECT id, name, type, balance, monthly_payment, due_day, next_due_date FROM accounts WHERE is_active = 1").fetchall():
+    for a in conn.execute("SELECT id, name, institution, type, balance, monthly_payment, due_day, next_due_date FROM accounts WHERE is_active = 1").fetchall():
         bal = _safe_float(a["balance"])
         if bal <= 0:
             continue
-        if a["type"] == "pay_in_4" and a["next_due_date"] and a["next_due_date"] <= today_s:
-            du = (_parse_date(a["next_due_date"]) - today).days
-            bills_due.append({"kind": "account", "id": a["id"], "title": f"Pay in 4: {a['name']}", "amount": _safe_float(a["monthly_payment"]), "account": a["name"], "auto_deduct": False, "days_until": du, "overdue": du < 0, "due_date": a["next_due_date"]})
-        elif a["type"] in ("credit_card", "car_loan", "student_loan", "loan") and a["due_day"] and int(a["due_day"]) == today.day:
-            bills_due.append({"kind": "account", "id": a["id"], "title": f"Payment due: {a['name']}", "amount": _safe_float(a["monthly_payment"]), "account": a["name"], "auto_deduct": False, "days_until": 0, "overdue": False, "due_date": today_s})
+        ad = dict(a)
+        due_d_obj: dt.date | None = None
+        title_str = ""
+        if ad["type"] == "pay_in_4" and ad["next_due_date"] and ad["next_due_date"] <= today_s:
+            due_d_obj = _parse_date(ad["next_due_date"])
+            title_str = f"Pay in 4: {ad['name']}"
+        elif ad["type"] in ("credit_card", "car_loan", "student_loan", "loan") and ad["due_day"] and int(ad["due_day"]) == today.day:
+            due_d_obj = today
+            title_str = f"Payment due: {ad['name']}"
+        if not due_d_obj:
+            continue
+        paid_tx = find_account_payment_in_cycle(conn, ad, due_d_obj, window_days=25)
+        if paid_tx:
+            if str(ad["name"] or "").strip().lower() not in seen_paid_names:
+                bills_due_paid.append({
+                    "kind": "account",
+                    "id": ad["id"],
+                    "title": ad["name"],
+                    "amount": round(abs(_safe_float(paid_tx.get("amount") or ad.get("monthly_payment"))), 2),
+                    "account": ad["name"],
+                    "due_date": due_d_obj.isoformat(),
+                    "paid_date": str(paid_tx.get("date") or "")[:10],
+                    "days_early": int(paid_tx.get("days_early") or 0),
+                    "paid_source": str(paid_tx.get("paid_source") or "bank"),
+                    "matched_tx_id": int(paid_tx["id"]),
+                    "already_paid": True,
+                })
+        else:
+            du = (due_d_obj - today).days
+            bills_due.append({
+                "kind": "account",
+                "id": ad["id"],
+                "title": title_str,
+                "amount": _safe_float(ad["monthly_payment"]),
+                "account": ad["name"],
+                "auto_deduct": False,
+                "days_until": du,
+                "overdue": du < 0,
+                "due_date": due_d_obj.isoformat(),
+            })
 
     # Assignments due today or overdue (and tomorrow preview)
     assign_due, assign_tomorrow = [], []
@@ -5466,6 +5528,7 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
         "shifts_today": shifts_today,
         "shifts_tomorrow": shifts_tomorrow,
         "bills_due": bills_due,
+        "bills_due_paid": bills_due_paid,
         "assignments_due": assign_due,
         "assignments_tomorrow": assign_tomorrow,
         "appointments": appts,

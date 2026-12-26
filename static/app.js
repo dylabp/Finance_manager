@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.58"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.59"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -6076,7 +6076,9 @@
       try {
         const res = await api(`/api/subscriptions/${sub.id}/charge`, { method: "POST", body: JSON.stringify(formToObj(e.target)) });
         closeModal();
-        toast(res.paid_early
+        toast(res.already_existed_tx
+          ? `✓ Already paid via ${res.matched_source || "bank"} on ${res.date} (${V.money(res.amount)}) — linked existing payment, no duplicate created!`
+          : res.paid_early
           ? `✓ Paid early (${res.days_early}d before due) — due date kept anchored (next: ${res.next_due_date})`
           : `Posted ${V.money(res.amount)} for ${res.name}`);
         renderCurrentView();
@@ -18147,7 +18149,11 @@ Script.complete();`;
       const sid = Number(quickPaySub.dataset.quickPaySub);
       const res = await api(`/api/subscriptions/${sid}/charge`, { method: "POST", body: JSON.stringify({ advance_due: true }) }).catch((err) => { toast(err.message, true); return null; });
       if (res && res.ok) {
-        toast(`Paid ${V.money(res.amount)} for ${res.name}`);
+        toast(res.already_existed_tx
+          ? `✓ Already paid via ${res.matched_source || "bank"} on ${res.date} (${V.money(res.amount)}) — linked existing payment, no duplicate created!`
+          : res.paid_early
+          ? `✓ Paid early (${res.days_early}d before due) — due date kept anchored (next: ${res.next_due_date})`
+          : `Paid ${V.money(res.amount)} for ${res.name}`);
         renderCurrentView();
       }
       return;
@@ -21645,7 +21651,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.58";
+      s.src = "/ai_assistant.js?v=8.2.59";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

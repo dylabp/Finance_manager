@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.59",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.59 — My Day Auto-Detects Paid Plaid Loans/Bills & Prevents Duplicate Pay",
+        "highlights": [
+            "**Auto-Detect Existing Plaid/Bank Payments in My Day (`backend/subscriptions.py`, `backend/analytics.py`):** Added `find_account_payment_in_cycle()` for loans, credit cards, and Pay-in-4 accounts (matching `to_account_id`, lender/institution name + amount, or exact auto-loan monthly payment) and hooked `reconcile_early_payments()` into `compute_my_day()`. Bills already paid via Plaid/import/manual move out of unpaid `bills_due` into `bills_due_paid` so **My Day** never prompts you to click **Pay** twice.",
+            "**Duplicate-Payment Guard on Manual Pay (`backend/subscriptions.py`, `static/app.js`):** Clicking **Pay** on a subscription/bill when a matching Plaid/bank transaction already exists now **links that existing transaction** (keeping the due date anchored) instead of creating a duplicate manual transaction, and toasts **`Already paid via plaid... — linked existing payment, no duplicate created!`**.",
+            "**Desktop & Mobile Parity (`static/views.js`, `mobile/app.js`):** **My Day** and **Complete Overview** display a calm **ALREADY PAID / RECOGNIZED** section (`✓ Paid early (Xd)` / `via Plaid`). Mobile's Daily Check-In excludes bills already paid early or matched by a local transaction in the last 25 days.",
+        ],
+    },
+    {
         "version": "8.2.58",
         "date": "2026-12-26",
         "channel": "release",

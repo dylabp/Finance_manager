@@ -2316,7 +2316,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.58")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.59")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -12197,9 +12197,16 @@ window.PulseViews = (function () {
         <div class="card">
           <div class="card-header"><div class="card-title">↻ Bills, Subscriptions &amp; Debt Due</div><button class="link-btn" data-nav="subscriptions">All →</button></div>
           ${data.bills_due.length ? data.bills_due.map((b) => `<div class="list-row">
-            <div><div class="list-title">${esc(b.title)}</div><div class="list-sub">${esc(b.account)} • ${b.auto_deduct ? "Auto-Pay" : "Manual"}${b.overdue ? ` • <span class="neg">${Math.abs(b.days_until)}d overdue</span>` : " • Due today"}</div></div>
-            <div style="display:flex;align-items:center;gap:8px"><strong class="num neg">${money(b.amount)}</strong>${b.kind === "subscription" ? `<button class="btn btn-ghost btn-sm" data-quick-pay-sub="${b.id}">Pay</button>` : `<button class="btn btn-ghost btn-sm" data-nav="accounts">Open</button>`}</div>
-          </div>`).join("") : `<div class="muted" style="font-size:13px">No bills or subscriptions due today!</div>`}
+            <div style="min-width:0;flex:1"><div class="list-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(b.title)}${b.needs_due_date ? ` <span class="badge badge-amber" style="font-size:9px">Set due date</span>` : ""}</div><div class="list-sub">${esc(b.account)} • ${b.auto_deduct ? "Auto-Pay" : "Manual"}${b.overdue ? ` • <span class="neg">${Math.abs(b.days_until)}d overdue</span>` : " • Due today"}</div></div>
+            <div style="display:flex;align-items:center;gap:8px;flex-shrink:0"><strong class="num neg">${money(b.amount)}</strong>${b.kind === "subscription" ? `<button class="btn btn-ghost btn-sm" data-quick-pay-sub="${b.id}">Pay</button>` : `<button class="btn btn-ghost btn-sm" data-nav="accounts">Open</button>`}</div>
+          </div>`).join("") : `<div class="muted" style="font-size:13px">${(data.bills_due_paid || []).length ? "✓ All due bills already paid!" : "No bills or subscriptions due today!"}</div>`}
+          ${(data.bills_due_paid || []).length ? `<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border-subtle)">
+            <div class="muted" style="font-size:10.5px;font-weight:700;letter-spacing:.04em;margin-bottom:4px">ALREADY PAID / RECOGNIZED</div>
+            ${(data.bills_due_paid || []).map((b) => `<div class="list-row" style="opacity:0.9">
+              <div style="min-width:0;flex:1"><div class="list-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">✓ ${esc(b.title)} <span class="badge badge-green" style="font-size:9.5px">${b.days_early > 0 ? `Paid early (${b.days_early}d)` : "Paid"}</span></div><div class="list-sub">${b.paid_source === "plaid" ? "via Plaid" : b.paid_source === "import" ? "via Import" : "Recorded"} on ${esc(b.paid_date || b.due_date)}${b.due_date && b.days_early > 0 ? ` • Due ${esc(b.due_date)}` : ""}</div></div>
+              <strong class="num pos" style="flex-shrink:0">${money(b.amount)}</strong>
+            </div>`).join("")}
+          </div>` : ""}
         </div>
 
         <div class="card">
@@ -12363,7 +12370,8 @@ window.PulseViews = (function () {
             <button class="btn btn-ghost btn-sm" data-nav="transactions">⇄ Transactions</button>
           </div>
           ${!showTxAdder && md.transactions_today.length ? `<div style="margin-bottom:10px"><div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">SYNCED / LOGGED TODAY (${md.transactions_today.length})</div>${md.transactions_today.slice(0, 4).map((t) => `<div class="list-row"><div><div class="list-title">${esc(t.merchant || t.description)}</div><div class="list-sub">${esc(t.category)} • ${esc(t.account_name || "—")}</div></div><strong class="num ${t.type === "income" || t.type === "deposit" ? "pos" : "neg"}">${t.type === "income" || t.type === "deposit" ? "+" : "-"}${money(t.amount)}</strong></div>`).join("")}</div>` : (!showTxAdder ? `<div class="muted" style="font-size:12px;margin-bottom:10px">⇄ Bank auto-sync handles transactions. Need manual entry here? Click <strong>⚙ Customize</strong> above.</div>` : "")}
-          ${md.bills_due.length ? `<div style="margin-bottom:10px"><div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">DUE BILLS / SUBS</div>${md.bills_due.map((b) => `<div class="list-row"><span>${esc(b.title)} <strong class="num neg">${money(b.amount)}</strong></span>${b.kind === "subscription" ? `<button class="btn btn-ghost btn-sm" data-quick-pay-sub="${b.id}">Pay</button>` : `<button class="btn btn-ghost btn-sm" data-nav="accounts">Pay</button>`}</div>`).join("")}</div>` : `<div class="muted" style="font-size:12.5px;margin-bottom:10px">✓ No bills or subscriptions due today.</div>`}
+          ${md.bills_due.length ? `<div style="margin-bottom:10px"><div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">DUE BILLS / SUBS</div>${md.bills_due.map((b) => `<div class="list-row"><span>${esc(b.title)} <strong class="num neg">${money(b.amount)}</strong></span>${b.kind === "subscription" ? `<button class="btn btn-ghost btn-sm" data-quick-pay-sub="${b.id}">Pay</button>` : `<button class="btn btn-ghost btn-sm" data-nav="accounts">Open</button>`}</div>`).join("")}</div>` : `<div class="muted" style="font-size:12.5px;margin-bottom:10px">✓ ${(md.bills_due_paid || []).length ? "All due bills already paid!" : "No bills or subscriptions due today."}</div>`}
+          ${(md.bills_due_paid || []).length ? `<div style="margin-bottom:10px"><div class="muted" style="font-size:10.5px;font-weight:700;margin-bottom:3px">PAID EARLY / RECORDED</div>${(md.bills_due_paid || []).map((b) => `<div class="list-row"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">✓ ${esc(b.title)} <span class="badge badge-green" style="font-size:9px">${b.paid_source === "plaid" ? "Plaid" : "Paid"}${b.days_early > 0 ? ` • ${b.days_early}d early` : ""}</span></span><strong class="num pos">${money(b.amount)}</strong></div>`).join("")}</div>` : ""}
           ${md.assignments_due.length ? `<div><div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">DUE ASSIGNMENTS</div>${md.assignments_due.map((a) => `<div class="list-row"><div class="list-left"><input type="checkbox" data-toggle-assign="${a.id}" style="width:16px;height:16px;accent-color:var(--green);cursor:pointer" /><span>${esc(a.title)}</span></div><span class="badge badge-red">${a.is_overdue ? "Late" : "Today"}</span></div>`).join("")}</div>` : `<div class="muted" style="font-size:12.5px">✓ No assignments due today.</div>`}
           ${data.diet_enabled && data.diet_summary ? `<div style="margin-top:10px;padding:8px 11px;border-radius:9px;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.3);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px"><span>🥗 <strong>Diet Today:</strong> ${Math.round(data.diet_summary.calories)} / ${Math.round(data.diet_summary.target_calories)} kcal • P ${Math.round(data.diet_summary.protein_g)}g / C ${Math.round(data.diet_summary.carbs_g)}g / F ${Math.round(data.diet_summary.fat_g)}g</span><button type="button" class="btn btn-ghost btn-xs" data-nav="diet_tracker">Open →</button></div>` : ""}
         </div>

@@ -117,7 +117,7 @@ def _find_matching_early_payment(
         ).fetchall()
     }
     tx_rows = conn.execute(
-        """SELECT id, date, amount, type, account_id, merchant, description
+        """SELECT id, date, amount, type, source, account_id, merchant, description
            FROM transactions
            WHERE date >= ? AND date <= ?
              AND type IN ('expense', 'payment', 'withdrawal', 'transfer')
@@ -436,6 +436,74 @@ def process_due_subscriptions(
     }
 
 
+def find_account_payment_in_cycle(
+    conn: sqlite3.Connection,
+    account: dict[str, Any],
+    due_date: dt.date,
+    window_days: int = 25,
+) -> dict[str, Any] | None:
+    """Detect whether a loan, credit card, or Pay-in-4 account already has a recorded payment in this billing cycle."""
+    aid = int(account["id"])
+    win_start = (due_date - dt.timedelta(days=max(7, int(window_days)))).isoformat()
+    win_end = max(due_date, dt.date.today()).isoformat()
+    exp_amt = abs(float(account.get("monthly_payment") or 0.0))
+    tokens = _bill_match_tokens({
+        "name": account.get("name") or "",
+        "vendor": account.get("institution") or "",
+    })
+    acc_type = str(account.get("type") or "").lower()
+    is_auto_loan = acc_type == "car_loan"
+
+    rows = conn.execute(
+        """SELECT id, date, amount, type, source, account_id, to_account_id, merchant, description, category
+           FROM transactions
+           WHERE date >= ? AND date <= ?
+             AND type IN ('payment', 'expense', 'withdrawal', 'transfer', 'refund')
+           ORDER BY date DESC, id DESC""",
+        (win_start, win_end),
+    ).fetchall()
+
+    best: dict[str, Any] | None = None
+    best_score = 0
+    for r in rows:
+        t_amt = abs(float(r["amount"] or 0.0))
+        if t_amt <= 0:
+            continue
+        src_id = int(r["account_id"]) if r["account_id"] is not None else -1
+        dst_id = int(r["to_account_id"]) if r["to_account_id"] is not None else -1
+        typ = str(r["type"] or "").lower()
+        hay = re.sub(r"[^a-z0-9\s]+", " ", f"{r['merchant'] or ''} {r['description'] or ''}".lower())
+        cat_low = str(r["category"] or "").lower()
+        amt_tol = max(2.0, exp_amt * 0.12) if exp_amt > 0 else 0.05
+        amt_close = exp_amt > 0 and abs(t_amt - exp_amt) <= amt_tol
+        amt_exact = exp_amt > 0 and abs(t_amt - exp_amt) <= 0.10
+        tok_hit = any(tok in hay for tok in tokens)
+
+        score = 0
+        if dst_id == aid:
+            score = 6
+        elif src_id == aid and typ in ("payment", "refund"):
+            score = 5
+        elif tok_hit and (exp_amt <= 0 or amt_close):
+            score = 4 + (1 if amt_exact else 0)
+        elif amt_exact and exp_amt > 0 and (
+            typ == "payment"
+            or "loan" in hay or "loan" in cat_low
+            or (is_auto_loan and ("auto" in hay or "auto" in cat_low or "car" in hay or "fifth third" in hay or "capital one" in hay or "ally" in hay or "honda" in hay or "toyota" in hay or "santander" in hay))
+        ):
+            score = 3
+        if score > best_score:
+            best_score = score
+            best = dict(r)
+    if best:
+        tx_d = _parse_date(str(best["date"])[:10])
+        days_early = max(0, (due_date - tx_d).days)
+        best["days_early"] = days_early
+        best["paid_early"] = tx_d < due_date
+        best["paid_source"] = str(best.get("source") or "manual")
+    return best
+
+
 def charge_subscription_now(
     conn: sqlite3.Connection,
     sub_id: int,
@@ -443,6 +511,7 @@ def charge_subscription_now(
     charge_date: str | None = None,
     advance_due: bool = True,
     note: str = "",
+    allow_duplicate: bool = False,
 ) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM subscriptions WHERE id = ?", (sub_id,)).fetchone()
     if not row:
@@ -452,9 +521,61 @@ def charge_subscription_now(
     c_d = _parse_date(c_date)
     due = _parse_date(sub.get("next_due_date"))
     due_s = due.isoformat()
+    anchor_day = int(sub["due_day"]) if sub.get("due_day") else due.day
+
+    # Guard against duplicating a payment already recorded via Plaid/import/manual
+    if not allow_duplicate:
+        existing_tx = _find_matching_early_payment(conn, sub, due)
+        if existing_tx:
+            tx_date_s = str(existing_tx["date"])[:10]
+            tx_d = _parse_date(tx_date_s)
+            d_early = max(0, (due - tx_d).days)
+            p_early = d_early > 0
+            tx_amt = round(abs(float(existing_tx["amount"] or 0.0)), 2)
+            tx_src = str(existing_tx.get("source") or "bank")
+            link_note = f"Linked existing {tx_src} payment ({tx_date_s})" + (f" • Paid early ({d_early}d)" if p_early else "")
+            if not conn.execute("SELECT id FROM subscription_charges WHERE subscription_id = ? AND charge_date = ?", (sub_id, tx_date_s)).fetchone():
+                conn.execute(
+                    """INSERT INTO subscription_charges (
+                        subscription_id, transaction_id, account_id, charge_date, amount, status, source, notes
+                    ) VALUES (?, ?, ?, ?, ?, 'posted', ?, ?)""",
+                    (sub_id, int(existing_tx["id"]), existing_tx.get("account_id"), tx_date_s, tx_amt, "matched_early" if p_early else "matched", link_note),
+                )
+            next_due_s = due_s
+            if advance_due:
+                next_due = advance_due_date(due, sub.get("frequency") or "monthly", int(sub.get("custom_days") or 30), anchor_day=anchor_day)
+                next_due_s = next_due.isoformat()
+                conn.execute(
+                    """UPDATE subscriptions
+                       SET next_due_date = ?, due_day = COALESCE(due_day, ?), last_charged_date = ?,
+                           early_paid_date = ?, early_paid_for_due = ?
+                       WHERE id = ?""",
+                    (
+                        next_due_s,
+                        anchor_day if (sub.get("frequency") or "monthly").lower() in ("monthly", "quarterly", "semiannual", "annual") else None,
+                        tx_date_s,
+                        tx_date_s if p_early else sub.get("early_paid_date"),
+                        due_s if p_early else sub.get("early_paid_for_due"),
+                        sub_id,
+                    ),
+                )
+            conn.commit()
+            return {
+                "ok": True,
+                "name": sub["name"],
+                "already_existed_tx": True,
+                "matched_source": tx_src,
+                "transaction_id": int(existing_tx["id"]),
+                "date": tx_date_s,
+                "amount": tx_amt,
+                "paid_early": p_early,
+                "days_early": d_early,
+                "kept_due_day": anchor_day,
+                "next_due_date": next_due_s,
+            }
+
     days_early = max(0, (due - c_d).days) if c_d < due else 0
     paid_early = days_early > 0
-    anchor_day = int(sub["due_day"]) if sub.get("due_day") else due.day
     amt = round(float(custom_amount), 2) if custom_amount is not None else _effective_charge_amount(sub, c_date)
     if amt < 0:
         raise ValueError("Charge amount cannot be negative.")
