@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.35",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.35 — Fix Wrong Disc Golf Best/Avg Scores in Comparisons, Courses & People",
+        "highlights": [
+            "**Social Hub Comparisons & Leaderboards (`static/community.js`):** Removed the `|| scList[0]` friend-score fallback, excluded **scramble/team rounds** (`is_scramble`, `round_format != 'singles'`, `is_team`, `A + B`), excluded **partial rounds** (where played `hole_scores` < `holes_count`), preferred accurate `to_par` / `sum(hole_pars)`, and separated non-18H rounds from 18H solo `best_diff`, `avg_diff`, `best_score`, `course_stats`, and `shared_courses`.",
+            "**Desktop & Mobile Courses/People H2H (`static/views.js`, `mobile/app.js`):** Updated Courses `buildStats`/`cStats` and People `buildPersonStats`/`pStats` to skip scrambles, team scores, and partial rounds when calculating solo bests, averages, and head-to-head `W-L-T` records.",
+        ],
+    },
+    {
         "version": "8.2.34",
         "date": "2026-12-25",
         "channel": "release",

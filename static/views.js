@@ -2313,7 +2313,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.34")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.35")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -10248,12 +10248,17 @@ window.PulseViews = (function () {
                 const validSolo = [];
                 rds.forEach((r) => {
                   if (Number(r.exclude_from_stats || 0) || Number(r.is_partial || 0)) return;
+                  if (Number(r.is_scramble || 0) || (r.round_format && String(r.round_format).toLowerCase() !== "singles")) return;
                   const me = findMySolo(r.scores);
                   if (!me) return;
+                  const hc = Number(r.holes_count || 18);
+                  if (me.hole_scores) {
+                    const played = String(me.hole_scores).split(",").map((v) => parseInt(v.trim(), 10)).filter((n) => n > 0).length;
+                    if (played > 0 && played < hc) return;
+                  }
                   const sc = Number(me.total_score || 0);
                   if (sc <= 0) return;
                   const df = Number(me.to_par != null ? me.to_par : (sc - Number(r.course_par || 54)));
-                  const hc = Number(r.holes_count || 18);
                   validSolo.push({ sc, df, hc });
                 });
                 const solo18 = validSolo.filter((x) => x.hc === 18);
@@ -10389,11 +10394,17 @@ window.PulseViews = (function () {
                 const rds = allRounds.filter((r) => (r.scores || []).some((sc) => scoreMatchesPerson(sc, pName)));
                 let wins = 0, losses = 0, ties = 0, bestDiff = null, sumDiff = 0, cnt = 0;
                 rds.forEach((r) => {
-                  if (Number(r.exclude_from_stats || 0)) return;
+                  if (Number(r.exclude_from_stats || 0) || Number(r.is_partial || 0)) return;
+                  if (Number(r.is_scramble || 0) || (r.round_format && String(r.round_format).toLowerCase() !== "singles")) return;
                   const scs = r.scores || [];
-                  const them = scs.find((sc) => scoreMatchesPerson(sc, pName));
-                  const me = scs.find((sc) => sc.is_me);
+                  const them = scs.find((sc) => !Number(sc.is_team || 0) && scoreMatchesPerson(sc, pName));
+                  const me = scs.find((sc) => Number(sc.is_me || 0) === 1 && !Number(sc.is_team || 0));
                   if (!them) return;
+                  const hc = Number(r.holes_count || 18);
+                  if (them.hole_scores) {
+                    const played = String(them.hole_scores).split(",").map((v) => parseInt(v.trim(), 10)).filter((n) => n > 0).length;
+                    if (played > 0 && played < hc) return;
+                  }
                   const tSc = Number(them.total_score || 0);
                   const tDf = Number(them.to_par != null ? them.to_par : (tSc - Number(r.course_par || 54)));
                   if (tSc > 0) { cnt++; sumDiff += tDf; if (bestDiff === null || tDf < bestDiff) bestDiff = tDf; }
