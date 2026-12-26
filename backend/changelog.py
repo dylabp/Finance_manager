@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.43",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.43 — Universal + Add Entry Type Switcher (Desktop & Mobile)",
+        "highlights": [
+            "**Desktop Universal `+ Add Entry` Dropdown (`static/app.js`):** Replaced the static top-left popup title (`Add Transaction` / `New …`) with a live **`<select id=\"modal-type-switcher\">`** dropdown when adding via **`+ Add Entry`**. Switch instantly between up to **29 data types** (Transactions, Accounts/Loans, Reminders, Notes, Shopping, Routines, Goals, Subscriptions, Holdings, IRA/401k, Credit, Paystubs, Jobs, Shifts, Spark, School, Assignments, Vehicles, Upkeep, Appointments, Passwords, Workouts, Vitals, Runs, Shoes, Disc Golf Rounds/Discs, Email) without navigating to the section first.",
+            "**Strictly Respects Disabled Modules (Desktop & Mobile):** Both the Desktop dropdown and the expanded Mobile **`+ Quick Add` FAB** ([mobile/app.js](file:///home/dylanp/.gemini/antigravity/scratch/pulse-finance/mobile/app.js)) automatically hide any disabled sections, tabs, or optional platform features.",
+        ],
+    },
+    {
         "version": "8.2.42",
         "date": "2026-12-25",
         "channel": "release",

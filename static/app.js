@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.42"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.43"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -440,8 +440,75 @@
     });
   }
 
+  function _getUniversalAddCatalog() {
+    const dis = getDisabledSections();
+    const st = (state.meta && state.meta.settings) || {};
+    const on = (sec) => !sec || !dis.has(sec);
+    const featOn = (fk) => st[fk] === "true";
+    const items = [
+      { key: "tx", label: "⇄ Transaction", sec: null, open: () => openTransactionModal() },
+      { key: "account", label: "🏦 Account / Loan / Debt", sec: null, open: () => openAccountModal() },
+      { key: "reminder", label: "☑ Reminder", sec: "reminders", open: () => { closeModal(); state.view = "reminders"; renderCurrentView().then(() => document.querySelector("[data-action='add-reminder'], #rem-add-btn, #btn-add-reminder")?.click()); } },
+      { key: "note", label: "✎ Note", sec: "notes", open: () => { closeModal(); state.view = "notes"; renderCurrentView().then(() => document.querySelector("[data-action='add-note']")?.click()); } },
+      { key: "shopping", label: "🛒 Shopping Item", sec: "shopping", open: () => openShoppingItemModal(null) },
+      { key: "routine", label: "🔁 Routine", sec: "routines", open: () => openRoutineModal(null) },
+      { key: "goal", label: "◎ Savings Goal", sec: "goals", open: () => openGoalModal() },
+      { key: "subscription", label: "↻ Subscription / Bill", sec: "subscriptions", open: () => openSubscriptionModal() },
+      { key: "holding", label: "📈 Stock / ETF Holding", sec: "investments", open: () => openHoldingModal() },
+      { key: "ira", label: "🏛 IRA Contribution", sec: "investments", open: () => openIraModal() },
+      { key: "k401", label: "🏛 401(k) Contribution", sec: "k401", open: () => open401kContribModal() },
+      { key: "credit", label: "★ Credit Score", sec: "credit", open: () => openCreditModal() },
+      { key: "paystub", label: "◫ Paystub", sec: "paystubs", open: () => openPaystubModal() },
+      { key: "job", label: "💼 Job", sec: "paystubs", open: () => openJobModal() },
+      { key: "shift", label: "◴ Work Shift", sec: "work_schedule", open: () => openShiftModal() },
+      { key: "spark", label: "⚡ Spark / Gig Shift", sec: "spark", open: () => openSparkModal() },
+      { key: "semester", label: "🎓 Semester", sec: "school", open: () => openSemesterModal() },
+      { key: "assignment", label: "📝 Assignment", sec: "assignments", open: () => openAssignmentModal() },
+      { key: "vehicle", label: "🚗 Vehicle", sec: "vehicles", open: () => openVehicleModal() },
+      { key: "upkeep", label: "◷ Upkeep Item", sec: "schedule", open: () => openUpkeepModal() },
+      { key: "appointment", label: "📅 Appointment", sec: "schedule", open: () => openAppointmentModal() },
+      { key: "password", label: "🔑 Password", sec: "passwords", feat: "feature_lockdown_enabled", open: () => openPasswordModal() },
+      { key: "workout", label: "💪 Workout", sec: "wellness", open: () => openWorkoutModal() },
+      { key: "wellness_daily", label: "♥ Daily Vitals / Sleep", sec: "wellness", open: () => openDailyWellnessModal() },
+      { key: "run", label: "🏃 Run", sec: "running", open: () => openRunModal() },
+      { key: "shoe", label: "👟 Running Shoe", sec: "running", open: () => openShoeModal() },
+      { key: "dg_round", label: "🥏 Disc Golf Round", sec: "disc_golf", open: () => openDiscRoundModal() },
+      { key: "dg_disc", label: "🛸 Disc in Bag", sec: "disc_golf", open: () => openDiscModal() },
+      { key: "email", label: "✉ Email", sec: null, feat: "feature_mail_enabled", open: () => openEmailComposeModal() },
+    ];
+    return items.filter((it) => on(it.sec) && (!it.feat || featOn(it.feat)));
+  }
+  let _llQuickAddActiveKey = null;
+  function _openUniversalAdd(key) {
+    const cat = _getUniversalAddCatalog();
+    const hit = cat.find((x) => x.key === key) || cat[0];
+    if (!hit) return openTransactionModal();
+    _llQuickAddActiveKey = hit.key;
+    try {
+      hit.open();
+    } catch (err) {
+      _llQuickAddActiveKey = null;
+      throw err;
+    }
+  }
   function openModal(title, html, wide = false, opts = {}) {
-    document.getElementById("modal-title").textContent = title;
+    const titleEl = document.getElementById("modal-title");
+    const qaKey = (!opts.disableTypeSwitcher && _llQuickAddActiveKey) ? _llQuickAddActiveKey : null;
+    const qaCat = qaKey ? _getUniversalAddCatalog() : [];
+    const showSwitcher = Boolean(qaKey && qaCat.length > 1 && qaCat.some((x) => x.key === qaKey));
+    if (showSwitcher && titleEl) {
+      titleEl.innerHTML = `<select id="modal-type-switcher" aria-label="Choose entry type" style="font-size:15px;font-weight:800;padding:4px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);cursor:pointer;max-width:260px">${qaCat.map((it) => `<option value="${V.esc(it.key)}" ${it.key === qaKey ? "selected" : ""}>${V.esc(it.label)}</option>`).join("")}</select>`;
+      const sw = document.getElementById("modal-type-switcher");
+      if (sw) {
+        sw.onchange = () => {
+          const next = sw.value;
+          _openUniversalAdd(next);
+        };
+      }
+    } else if (titleEl) {
+      titleEl.textContent = title;
+    }
+    _llQuickAddActiveKey = null;
     const bodyEl = document.getElementById("modal-body");
     bodyEl.innerHTML = html;
     document.getElementById("modal").classList.toggle("wide", wide);
@@ -18674,27 +18741,32 @@ Script.complete();`;
 
   // Topbar controls
   document.getElementById("btn-quick-add").onclick = () => {
-    if (state.view === "spark") openSparkModal();
-    else if (state.view === "paystubs") openPaystubModal();
-    else if (state.view === "accounts") openAccountModal();
-    else if (state.view === "goals") openGoalModal();
-    else if (state.view === "school") openSemesterModal();
-    else if (state.view === "vehicles") openVehicleModal();
-    else if (state.view === "schedule") (state.scheduleTab === "appointments" ? openAppointmentModal() : openUpkeepModal());
-    else if (state.view === "assignments") openAssignmentModal();
-    else if (state.view === "work_schedule") openShiftModal();
-    else if (state.view === "disc_golf") (state.dgTab === "bag" ? openDiscModal() : openDiscRoundModal());
-    else if (state.view === "wellness") openWorkoutModal();
-    else if (state.view === "running") (state.runTab === "shoes" ? openShoeModal() : openRunModal());
-    else if (state.view === "subscriptions") openSubscriptionModal();
-    else if (state.view === "credit") openCreditModal();
-    else if (state.view === "notes") document.querySelector("[data-action='add-note']")?.click();
-    else if (state.view === "investments") openHoldingModal();
-    else if (state.view === "k401") open401kContribModal();
-    else if (state.view === "routines") openRoutineModal(null);
-    else if (state.view === "shopping") openShoppingItemModal(null);
-    else if (state.view === "email") openEmailComposeModal();
-    else openTransactionModal();
+    const viewDefault = {
+      spark: "spark",
+      paystubs: "paystub",
+      accounts: "account",
+      goals: "goal",
+      school: "semester",
+      vehicles: "vehicle",
+      schedule: state.scheduleTab === "appointments" ? "appointment" : "upkeep",
+      assignments: "assignment",
+      work_schedule: "shift",
+      disc_golf: state.dgTab === "bag" ? "dg_disc" : "dg_round",
+      wellness: "workout",
+      running: state.runTab === "shoes" ? "shoe" : "run",
+      subscriptions: "subscription",
+      credit: "credit",
+      notes: "note",
+      investments: "holding",
+      k401: "k401",
+      routines: "routine",
+      shopping: "shopping",
+      email: "email",
+    };
+    const desired = viewDefault[state.view] || "tx";
+    const cat = _getUniversalAddCatalog();
+    const pick = cat.some((x) => x.key === desired) ? desired : (cat[0] ? cat[0].key : "tx");
+    _openUniversalAdd(pick);
   };
   document.getElementById("btn-quick-import").onclick = () => {
     const map = { running: "imp-sec-running", disc_golf: "imp-sec-discgolf", calendar: "imp-sec-calendar" };
@@ -21317,7 +21389,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.42";
+      s.src = "/ai_assistant.js?v=8.2.43";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
