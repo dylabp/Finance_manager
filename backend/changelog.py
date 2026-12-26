@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.32",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.32 — Massive Social Hub Expansion & Granular Privacy Controls",
+        "highlights": [
+            "**5-Tab Social Hub (Desktop & Mobile):** Rebuilt Social / Community into **📰 Feed**, **🌐 Members**, **🏆 Leaderboards**, **👥 Friends**, and **🔒 My Privacy** — paired with `Life_Ledger_Server v6.0.34`.",
+            "**Browse Anyone's Shared Bag, Rounds, Runs & Gear:** View full **Disc Golf Bags** (color stripes, flight numbers, stability, aces, optional **Extras** discs, **Shared Molds** comparison — never photos, prices, or notes), **last 50 Rounds** with searchable history & per-course stats, **last 40 Runs** (no GPS tracks), **PRs**, and **Shoe Rotation** (no prices).",
+            "**Social Activity Feed, Reactions, Comments & Leaderboards:** Filter by `All`, `Following`, `Disc Golf`, `Running`, or `Aces`; react with emojis (`🔥`, `🥏`, `👏`, `💪`, `🏆`), post/delete comments, follow/approve friends, and compete on 10 opt-in leaderboard metrics.",
+            "**16 Granular Server-Enforced Privacy Controls:** Visibility mode (`All server members` / `Friends only` / `Private`), unlisted directory toggle, follow/round-tag toggles, per-category & sub-field sharing switches, cardmate name privacy, leaderboard opt-in, and 1-click **Make Everything Private & Wipe Shared Data**.",
+        ],
+    },
+    {
         "version": "8.2.31",
         "date": "2026-12-25",
         "channel": "release",

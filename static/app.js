@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.31"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.32"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -21123,7 +21123,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.31";
+      s.src = "/ai_assistant.js?v=8.2.32";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -24200,208 +24200,541 @@ Script.complete();`;
     try { statusRes = await syncRelay("GET", "/sync/v1/community/status"); } catch (e) { statusRes = { ok: false, data: { error: e.message } }; }
     const sData = (statusRes && statusRes.data) || {};
     const enabled = Boolean(statusRes && statusRes.ok && sData.enabled);
-    const myProf = sData.my_profile || { is_public: false, display_name: "", avatar_emoji: "👤", bio: "", share_disc_golf: false, share_running: false, share_wellness: false, summary: {} };
-    const isAdmin = Boolean(sData.is_admin || (state.lastData.sync && state.lastData.sync.user && state.lastData.sync.user.is_admin) || (state.meta && state.meta.sync_is_admin));
-    let members = [];
-    if (enabled) {
-      try {
-        const mr = await syncRelay("GET", "/sync/v1/community/members");
-        if (mr && mr.ok) members = (mr.data && mr.data.members) || [];
-      } catch {}
-    }
-    const pplRes = await api("/api/people").catch(() => ({ people: [] }));
+    const myProf = sData.my_profile || {
+      is_public: false, visibility_mode: "server", display_name: "", avatar_emoji: "👤", bio: "",
+      share_disc_golf: false, share_running: false, share_wellness: false,
+      share_dg_bag: false, share_dg_extras: false, share_dg_rounds: false, share_dg_round_players: false, share_dg_courses: false,
+      share_runs_detail: false, share_running_shoes: false, share_prs: false, share_goals_habits: false,
+      show_on_leaderboards: false, allow_follows: true, hide_from_directory: false, allow_round_tags: true, share_auto_publish: false,
+      summary: {},
+    };
+    const isAdmin = Boolean(sData.is_admin || (state.sync && state.sync.me && state.sync.me.role === "admin") || (state.meta && state.meta.sync_is_admin));
+    const [dgData, rnData, wkData, pplRes] = await Promise.all([
+      state.lastData.disc_golf ? Promise.resolve(state.lastData.disc_golf) : api("/api/disc-golf").catch(() => ({})),
+      state.lastData.running ? Promise.resolve(state.lastData.running) : api("/api/running").catch(() => ({})),
+      state.lastData.workouts ? Promise.resolve(state.lastData.workouts) : api("/api/workouts").catch(() => ({})),
+      api("/api/people").catch(() => ({ people: [] })),
+    ]);
+    const myDiscs = Array.isArray(dgData.discs) ? dgData.discs : ((dgData.bag && Array.isArray(dgData.bag.discs)) ? dgData.bag.discs : []);
+    const myShoes = Array.isArray(rnData.shoes) ? rnData.shoes : [];
     const people = pplRes.people || [];
-    let activeTab = initialTab === "privacy" ? "privacy" : "members";
+    const myLiveSum = Comm.buildPublicSummary({
+      disc_golf_rounds: dgData.rounds || [],
+      disc_golf_scores: dgData.scores || [],
+      disc_golf_discs: myDiscs,
+      runs: rnData.runs || [],
+      running_shoes: myShoes,
+      workouts: (wkData && wkData.workouts) || [],
+    }, {
+      share_disc_golf: true, share_dg_bag: true, share_dg_extras: true, share_dg_rounds: true,
+      share_dg_courses: true, share_running: true, share_runs_detail: true, share_running_shoes: true,
+      share_prs: true, share_wellness: true,
+    });
+
+    const validTabs = ["feed", "members", "boards", "friends", "privacy"];
+    let activeTab = validTabs.includes(initialTab) ? initialTab : (preselectUserId ? "members" : "members");
+    let members = [];
+    let feedItems = [];
+    let feedFilter = "all";
+    let lbMetric = "dg_rounds";
+    let lbEntries = [];
+    let followsData = { following: [], followers: [], pending_requests: [] };
+    let memberSearch = "";
     let selectedDetail = null;
-    const renderBody = async (activeUid = null) => {
+    let profileSubTab = "compare";
+    let roundSearch = "";
+    let openCommentsKey = "";
+    let openCommentsList = [];
+
+    const loadTabData = async (t) => {
+      if (!enabled) return;
+      try {
+        if (t === "members" || t === "privacy") {
+          const mr = await syncRelay("GET", "/sync/v1/community/members");
+          if (mr && mr.ok) members = (mr.data && mr.data.members) || [];
+        }
+        if (t === "feed") {
+          const fr = await syncRelay("GET", `/sync/v1/community/feed?filter=${encodeURIComponent(feedFilter)}&limit=60`);
+          if (fr && fr.ok) feedItems = (fr.data && fr.data.items) || [];
+        }
+        if (t === "boards") {
+          const br = await syncRelay("GET", `/sync/v1/community/leaderboards?metric=${encodeURIComponent(lbMetric)}`);
+          if (br && br.ok) lbEntries = (br.data && br.data.entries) || [];
+        }
+        if (t === "friends") {
+          const flr = await syncRelay("GET", "/sync/v1/community/follows");
+          if (flr && flr.ok && flr.data) followsData = flr.data;
+        }
+      } catch {}
+    };
+
+    if (enabled) await loadTabData(activeTab);
+
+    const renderReactions = (tuid, ikey, rxObj, cmtCnt = 0) => {
+      const rx = rxObj || {};
+      const emojis = ["🔥", "🥏", "👏", "💪", "🏆"];
+      return `<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-top:6px">
+        ${emojis.map((em) => {
+          const e = rx[em] || { count: 0, mine: false };
+          return `<button type="button" class="btn ${e.mine ? "btn-primary" : "btn-ghost"} btn-sm" style="padding:2px 7px;font-size:11px" data-comm-rx="${em}" data-comm-rx-uid="${tuid}" data-comm-rx-key="${V.esc(ikey)}">${em}${e.count ? ` ${e.count}` : ""}</button>`;
+        }).join("")}
+        <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-comm-cmt-open="${V.esc(ikey)}" data-comm-cmt-uid="${tuid}">💬 ${cmtCnt || 0}</button>
+      </div>`;
+    };
+
+    const renderBody = async (activeUid = undefined) => {
       if (activeUid && enabled) {
         activeTab = "members";
         try {
           const dr = await syncRelay("GET", `/sync/v1/community/members/${activeUid}`);
           if (dr && dr.ok) selectedDetail = (dr.data && dr.data.member) || null;
-        } catch {}
+          else selectedDetail = null;
+        } catch { selectedDetail = null; }
       } else if (activeUid === null) {
         selectedDetail = null;
       }
-      const dgData = state.lastData.disc_golf || await api("/api/disc-golf").catch(() => ({}));
-      const rnData = state.lastData.running || await api("/api/running").catch(() => ({}));
-      const myLiveSum = Comm.buildPublicSummary(
-        {
-          disc_golf_rounds: dgData.rounds || [],
-          disc_golf_scores: dgData.scores || [],
-          runs: rnData.runs || [],
-          workouts: (state.lastData.workouts && state.lastData.workouts.workouts) || [],
-        },
-        { share_disc_golf: true, share_running: true, share_wellness: true }
-      );
+
+      if (!statusRes || !statusRes.ok) {
+        openModal("🌐 Social Hub", `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div>Sign in to a <strong>LifeLedger Sync Server</strong> in <strong>Settings → Cloud Sync</strong> to connect with friends, view shared bags, rounds, runs &amp; leaderboards.</div></div><div class="modal-actions"><button type="button" class="btn btn-primary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button></div>`, true, { skipAutoMode: true, skipDraft: true });
+        return;
+      }
+      if (!enabled) {
+        openModal("🌐 Social Hub", `<div class="vault-security-banner warn" style="margin-top:0"><span>🔒</span><div><strong>Social / Community features are disabled on this sync server.</strong><br/>Enable <strong>Enable Community Courses &amp; Feed</strong> in Server Admin → Overview &amp; Limits.</div></div><div class="modal-actions">${isAdmin ? `<button type="button" class="btn btn-ghost" id="comm-open-admin">🛡 Open Server Admin</button>` : ""}<button type="button" class="btn btn-primary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button></div>`, true, { skipAutoMode: true, skipDraft: true });
+        const oAdm = document.getElementById("comm-open-admin");
+        if (oAdm) oAdm.onclick = () => { closeModal(); state.view = "server_admin"; renderCurrentView(); };
+        return;
+      }
+
+      const pendCnt = Number(sData.pending_follow_requests || (followsData.pending_requests || []).length || 0);
       const tabBar = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-          <div class="subtabs">
-            <button type="button" class="subtab-btn ${activeTab === "members" ? "active" : ""}" id="comm-tab-members">🌐 Members &amp; Compare (${members.length})</button>
-            <button type="button" class="subtab-btn ${activeTab === "privacy" ? "active" : ""}" id="comm-tab-privacy">🔒 My Privacy Settings</button>
+          <div class="subtabs" style="flex-wrap:wrap">
+            <button type="button" class="subtab-btn ${activeTab === "feed" ? "active" : ""}" data-comm-nav="feed">📰 Feed</button>
+            <button type="button" class="subtab-btn ${activeTab === "members" ? "active" : ""}" data-comm-nav="members">🌐 Members (${members.length})</button>
+            <button type="button" class="subtab-btn ${activeTab === "boards" ? "active" : ""}" data-comm-nav="boards">🏆 Boards</button>
+            <button type="button" class="subtab-btn ${activeTab === "friends" ? "active" : ""}" data-comm-nav="friends">👥 Friends${pendCnt ? ` (${pendCnt})` : ""}</button>
+            <button type="button" class="subtab-btn ${activeTab === "privacy" ? "active" : ""}" data-comm-nav="privacy">🔒 My Privacy</button>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-primary btn-sm" id="comm-open-bulk-link">🔗 Link Imported Players</button>
-            ${isAdmin ? `<button type="button" class="btn btn-ghost btn-sm" id="comm-open-admin">🛡 Server Admin</button>` : ""}
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" id="comm-open-bulk-link">🔗 Link Names</button>
+            ${isAdmin ? `<button type="button" class="btn btn-ghost btn-sm" id="comm-open-admin">🛡 Admin</button>` : ""}
           </div>
         </div>`;
-      const privacyView = `
-        <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:12px;padding:14px">
-          <div style="font-weight:700;font-size:14px;margin-bottom:4px">🔒 My Own Privacy &amp; Sharing</div>
-          <div class="muted" style="font-size:12px;margin-bottom:12px"><strong>Only affects your own account</strong> — other members control their own privacy independently. Private by default; finance, vault, notes, mail, meds &amp; cycle data are never shared.</div>
-          <form id="desk-comm-prof-form" style="display:flex;flex-direction:column;gap:9px;max-width:560px">
-            <label class="checkbox-row" style="font-weight:700"><input type="checkbox" name="is_public" ${myProf.is_public ? "checked" : ""} /> Show my profile to other members on this server</label>
-            <div style="display:grid;grid-template-columns:72px 1fr;gap:8px">
-              <div class="form-field"><label>Emoji</label><input name="avatar_emoji" maxlength="8" value="${V.esc(myProf.avatar_emoji || "👤")}" style="text-align:center" /></div>
-              <div class="form-field"><label>Display Name</label><input name="display_name" maxlength="48" value="${V.esc(myProf.display_name || "")}" placeholder="${V.esc(myProf.username || "Optional")}" /></div>
+
+      let mainHtml = "";
+
+      if (activeTab === "feed") {
+        mainHtml = `
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+            ${[["all", "All Activity"], ["following", "Following"], ["disc_golf", "🥏 Disc Golf"], ["running", "🏃 Running"], ["aces", "★ Aces"]].map(([k, l]) => `<button type="button" class="btn ${feedFilter === k ? "btn-primary" : "btn-ghost"} btn-sm" data-comm-ff="${k}">${l}</button>`).join("")}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;max-height:56vh;overflow-y:auto">
+            ${feedItems.length ? feedItems.map((it) => {
+              const a = it.author || {};
+              const st = it.stats || {};
+              const isDG = it.kind === "disc_golf_round" || it.kind === "ace";
+              const keyMatch = openCommentsKey === `${a.user_id}|${it.item_key}`;
+              return `<div style="padding:12px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--surface-2)">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span style="font-size:20px">${V.esc(a.avatar_emoji || "👤")}</span>
+                    <div>
+                      <button type="button" class="link-btn" style="font-weight:800;font-size:13.5px" data-comm-view="${a.user_id}">${V.esc(a.display_name || a.username)}</button>
+                      <span class="muted" style="font-size:11px"> • ${V.esc(it.date || "")}</span>
+                    </div>
+                  </div>
+                  <span class="badge ${it.kind === "ace" ? "badge-amber" : (isDG ? "badge-green" : "badge-blue")}">${it.kind === "ace" ? "★ ACE" : (isDG ? "🥏 Round" : "🏃 Run")}</span>
+                </div>
+                <div style="font-weight:700;font-size:14px;margin-top:6px">${V.esc(it.title)}${it.subtitle ? ` <span class="muted" style="font-weight:400;font-size:12px">• ${V.esc(it.subtitle)}</span>` : ""}</div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:5px;font-size:12px">
+                  ${isDG
+                    ? `<span><strong>${Comm.fmtDiff(st.diff)}</strong> (${st.score || "—"} / par ${st.par || "—"})</span><span class="muted">${st.holes || 18}H</span>${st.birdies ? `<span class="badge badge-green" style="font-size:10px">${st.birdies} birdie${st.birdies === 1 ? "" : "s"}</span>` : ""}${st.aces ? `<span class="badge badge-amber" style="font-size:10px">★ ${st.aces} ace${st.aces === 1 ? "" : "s"}</span>` : ""}${(it.players || []).length ? `<span class="muted">w/ ${V.esc(it.players.slice(0, 4).join(", "))}</span>` : ""}`
+                    : `<span><strong>${st.distance_mi ?? 0} mi</strong></span><span class="muted">${st.duration_min ?? 0} min</span><span class="badge badge-blue" style="font-size:10px">${V.esc(st.pace_str || "—")}</span>${st.elevation_ft ? `<span class="muted">↗ ${st.elevation_ft} ft</span>` : ""}`}
+                </div>
+                ${renderReactions(a.user_id, it.item_key, it.reactions, it.comments_count)}
+                ${keyMatch ? `
+                  <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border-subtle)">
+                    ${openCommentsList.map((c) => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;margin-bottom:4px"><span><strong>${V.esc(c.avatar_emoji || "👤")} ${V.esc(c.display_name || c.username)}:</strong> ${V.esc(c.body)}</span><button type="button" class="link-btn danger" style="font-size:10.5px" data-comm-cmt-del="${c.id}">×</button></div>`).join("") || `<div class="muted" style="font-size:11.5px;margin-bottom:6px">No comments yet.</div>`}
+                    <form class="comm-cmt-form" data-uid="${a.user_id}" data-key="${V.esc(it.item_key)}" style="display:flex;gap:6px">
+                      <input type="text" name="body" maxlength="240" placeholder="Add a comment…" required style="flex:1;padding:5px 8px;font-size:12px" />
+                      <button type="submit" class="btn btn-primary btn-sm">Post</button>
+                    </form>
+                  </div>` : ""}
+              </div>`;
+            }).join("") : `<div class="muted" style="padding:18px;text-align:center">No activity yet! Enable sharing in <strong>🔒 My Privacy</strong> or follow friends on this server.</div>`}
+          </div>`;
+      } else if (activeTab === "boards") {
+        const metrics = [
+          ["dg_rounds", "DG Rounds"], ["dg_best", "Best vs Par"], ["dg_avg", "Avg vs Par"],
+          ["dg_aces", "Aces"], ["dg_birdies", "Birdies"], ["run_miles", "Run Miles"],
+          ["run_longest", "Longest Run"], ["run_pace", "Avg Pace"], ["workouts_30d", "Workouts 30d"], ["streak", "Streak"],
+        ];
+        mainHtml = `
+          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px">
+            ${metrics.map(([k, l]) => `<button type="button" class="btn ${lbMetric === k ? "btn-primary" : "btn-ghost"} btn-sm" data-comm-lb="${k}">${l}</button>`).join("")}
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>#</th><th>Member</th><th class="right">Score</th></tr></thead>
+            <tbody>
+              ${lbEntries.length ? lbEntries.map((e) => `<tr>
+                <td class="num"><strong>${e.rank <= 3 ? ["🥇", "🥈", "🥉"][e.rank - 1] : e.rank}</strong></td>
+                <td><button type="button" class="link-btn" data-comm-view="${e.user_id}">${V.esc(e.avatar_emoji || "👤")} <strong>${V.esc(e.display_name)}</strong></button>${e.is_me ? ` <span class="badge badge-blue" style="font-size:9px">You</span>` : ""}</td>
+                <td class="right num"><strong>${V.esc(e.display)}</strong></td>
+              </tr>`).join("") : `<tr><td colspan="3" class="muted" style="padding:14px">No members opted into leaderboards for this metric yet. Turn on <strong>Show on Server Leaderboards</strong> in <strong>🔒 My Privacy</strong>!</td></tr>`}
+            </tbody>
+          </table></div>`;
+      } else if (activeTab === "friends") {
+        const pend = followsData.pending_requests || [];
+        const folg = followsData.following || [];
+        const folr = followsData.followers || [];
+        mainHtml = `
+          ${pend.length ? `<div class="card mb-12" style="padding:12px">
+            <div style="font-weight:700;font-size:13px;margin-bottom:6px">Pending Follow Requests (${pend.length})</div>
+            ${pend.map((p) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid var(--border-subtle)">
+              <span>${V.esc(p.avatar_emoji || "👤")} <strong>${V.esc(p.display_name || p.username)}</strong> <span class="muted">@${V.esc(p.username)}</span></span>
+              <div style="display:flex;gap:6px"><button type="button" class="btn btn-primary btn-sm" data-comm-fresp="${p.user_id}" data-act="approve">Approve</button><button type="button" class="btn btn-ghost btn-sm" data-comm-fresp="${p.user_id}" data-act="decline">Decline</button></div>
+            </div>`).join("")}
+          </div>` : ""}
+          <div class="grid g-2" style="gap:10px">
+            <div class="card" style="padding:12px">
+              <div style="font-weight:700;font-size:13px;margin-bottom:6px">Following (${folg.length})</div>
+              ${folg.length ? folg.map((u) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid var(--border-subtle)">
+                <button type="button" class="link-btn" data-comm-view="${u.user_id}">${V.esc(u.avatar_emoji || "👤")} <strong>${V.esc(u.display_name || u.username)}</strong>${u.status === "pending" ? ` <span class="badge badge-amber" style="font-size:9px">Pending</span>` : ""}</button>
+                <button type="button" class="link-btn danger" data-comm-unfollow="${u.user_id}">Unfollow</button>
+              </div>`).join("") : `<div class="muted" style="font-size:12px">Not following anyone yet — browse <strong>Members</strong>!</div>`}
             </div>
-            <div class="form-field"><label>Short Bio (optional)</label><input name="bio" maxlength="140" value="${V.esc(myProf.bio || "")}" placeholder="e.g. Local disc golfer &amp; runner" /></div>
-            <label class="checkbox-row"><input type="checkbox" name="share_disc_golf" ${myProf.share_disc_golf ? "checked" : ""} /> 🥏 Share Disc Golf rounds &amp; stats (last 30)</label>
-            <label class="checkbox-row"><input type="checkbox" name="share_running" ${myProf.share_running ? "checked" : ""} /> 🏃 Share Running totals &amp; recent runs (last 20)</label>
-            <label class="checkbox-row"><input type="checkbox" name="share_wellness" ${myProf.share_wellness ? "checked" : ""} /> 💪 Share Workout counts &amp; streak only</label>
-            <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap">
-              <button type="submit" class="btn btn-primary btn-sm">Save My Privacy Settings</button>
-              ${isAdmin ? `<button type="button" class="btn btn-ghost btn-sm" id="comm-priv-admin-note">🛡 Manage Server-Wide Settings in Admin Panel</button>` : ""}
+            <div class="card" style="padding:12px">
+              <div style="font-weight:700;font-size:13px;margin-bottom:6px">Followers (${folr.length})</div>
+              ${folr.length ? folr.map((u) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid var(--border-subtle)">
+                <button type="button" class="link-btn" data-comm-view="${u.user_id}">${V.esc(u.avatar_emoji || "👤")} <strong>${V.esc(u.display_name || u.username)}</strong></button>
+                <span class="muted" style="font-size:11px">@${V.esc(u.username)}</span>
+              </div>`).join("") : `<div class="muted" style="font-size:12px">No followers yet.</div>`}
             </div>
-          </form>
-        </div>`;
-      const membersView = `
-        <div style="display:flex;flex-direction:column;gap:8px;max-height:290px;overflow-y:auto">
-          ${members.length ? members.map((m) => {
-            const lbl = m.display_name || m.username;
-            const dg = m.summary && m.summary.disc_golf;
-            const rn = m.summary && m.summary.running;
-            const linked = Comm.getLinkedPlayersForUser(m.user_id);
-            return `<div style="padding:10px 12px;border:1px solid ${selectedDetail && selectedDetail.user_id === m.user_id ? "var(--green)" : "var(--border-subtle)"};border-radius:10px;background:var(--surface-2);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          </div>`;
+      } else if (activeTab === "privacy") {
+        mainHtml = `
+          <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:12px;padding:14px">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">
               <div>
-                <div style="font-weight:700;font-size:13.5px">${V.esc(m.avatar_emoji || "👤")} ${V.esc(lbl)} <span class="muted" style="font-size:11.5px">@${V.esc(m.username)}</span></div>
-                <div class="muted" style="font-size:11.5px">${[dg ? `🥏 ${dg.rounds_count || 0} rds` : "", rn ? `🏃 ${rn.total_miles || 0} mi` : "", linked.length ? `Linked: ${V.esc(linked.slice(0, 3).join(", "))}${linked.length > 3 ? ` +${linked.length - 3}` : ""}` : "Not linked to a local player yet"].filter(Boolean).join(" • ")}</div>
+                <div style="font-weight:700;font-size:14px">🔒 My Privacy &amp; Social Sharing Controls</div>
+                <div class="muted" style="font-size:11.5px">Only affects <strong>your own account</strong>. Finance, vault, passwords, notes, mail, meds &amp; cycle data are <strong>never</strong> shared.</div>
               </div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap">
-                <button type="button" class="btn btn-ghost btn-sm" data-comm-link-member="${V.esc(lbl)}">🔗 Link Names</button>
-                <button type="button" class="btn btn-primary btn-sm" data-comm-view="${m.user_id}">Compare</button>
+              <button type="button" class="btn btn-danger btn-sm" id="btn-comm-panic-private">🔒 Make Everything Private</button>
+            </div>
+            <form id="desk-comm-prof-form" style="display:flex;flex-direction:column;gap:10px">
+              <div class="grid g-2" style="gap:10px">
+                <div class="card" style="padding:10px">
+                  <div style="font-weight:700;font-size:12.5px;margin-bottom:6px">Profile &amp; Visibility</div>
+                  <label class="checkbox-row" style="font-weight:700;margin-bottom:6px"><input type="checkbox" name="is_public" ${myProf.is_public ? "checked" : ""} /> Enable my Social Profile</label>
+                  <div class="form-field" style="margin-bottom:6px"><label>Who can view my profile?</label>
+                    <select name="visibility_mode">
+                      <option value="server" ${(myProf.visibility_mode || "server") === "server" ? "selected" : ""}>All approved server members</option>
+                      <option value="friends" ${myProf.visibility_mode === "friends" ? "selected" : ""}>Friends only (approved followers)</option>
+                      <option value="private" ${myProf.visibility_mode === "private" ? "selected" : ""}>Private (only me)</option>
+                    </select>
+                  </div>
+                  <div style="display:grid;grid-template-columns:64px 1fr;gap:6px;margin-bottom:6px">
+                    <div class="form-field"><label>Emoji</label><input name="avatar_emoji" maxlength="8" value="${V.esc(myProf.avatar_emoji || "👤")}" style="text-align:center" /></div>
+                    <div class="form-field"><label>Display Name</label><input name="display_name" maxlength="48" value="${V.esc(myProf.display_name || "")}" placeholder="${V.esc(myProf.username || "")}" /></div>
+                  </div>
+                  <div class="form-field"><label>Short Bio</label><input name="bio" maxlength="140" value="${V.esc(myProf.bio || "")}" placeholder="Disc golfer & runner" /></div>
+                  <label class="checkbox-row" style="margin-top:6px"><input type="checkbox" name="hide_from_directory" ${myProf.hide_from_directory ? "checked" : ""} /> Hide from Members directory (unlisted)</label>
+                  <label class="checkbox-row"><input type="checkbox" name="allow_follows" ${myProf.allow_follows !== false ? "checked" : ""} /> Allow follow / friend requests</label>
+                  <label class="checkbox-row"><input type="checkbox" name="allow_round_tags" ${myProf.allow_round_tags !== false ? "checked" : ""} /> Allow friends to tag me in rounds</label>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:10px">
+                  <div class="card" style="padding:10px">
+                    <div style="font-weight:700;font-size:12.5px;margin-bottom:6px">🥏 Disc Golf Sharing</div>
+                    <label class="checkbox-row"><input type="checkbox" name="share_disc_golf" ${myProf.share_disc_golf ? "checked" : ""} /> Overall stats (rounds, avg, best, aces, birdies)</label>
+                    <label class="checkbox-row"><input type="checkbox" name="share_dg_bag" ${myProf.share_dg_bag ? "checked" : ""} /> 🎒 Share My Bag (no photos, prices, or notes)</label>
+                    <label class="checkbox-row"><input type="checkbox" name="share_dg_extras" ${myProf.share_dg_extras ? "checked" : ""} /> Include Extras discs in shared bag</label>
+                    <label class="checkbox-row"><input type="checkbox" name="share_dg_rounds" ${myProf.share_dg_rounds ? "checked" : ""} /> Recent rounds (last 50)</label>
+                    <label class="checkbox-row"><input type="checkbox" name="share_dg_round_players" ${myProf.share_dg_round_players ? "checked" : ""} /> Show cardmates&apos; names on rounds</label>
+                    <label class="checkbox-row"><input type="checkbox" name="share_dg_courses" ${myProf.share_dg_courses ? "checked" : ""} /> Per-course breakdown &amp; bests</label>
+                  </div>
+                  <div class="card" style="padding:10px">
+                    <div style="font-weight:700;font-size:12.5px;margin-bottom:6px">🏃 Running, Fitness &amp; Boards</div>
+                    <label class="checkbox-row"><input type="checkbox" name="share_running" ${myProf.share_running ? "checked" : ""} /> Running totals &amp; avg pace</label>
+                    <label class="checkbox-row"><input type="checkbox" name="share_runs_detail" ${myProf.share_runs_detail ? "checked" : ""} /> Recent runs (last 40, no GPS coordinates)</label>
+                    <label class="checkbox-row"><input type="checkbox" name="share_running_shoes" ${myProf.share_running_shoes ? "checked" : ""} /> Running shoe rotation (no prices)</label>
+                    <label class="checkbox-row"><input type="checkbox" name="share_prs" ${myProf.share_prs ? "checked" : ""} /> PRs, fastest 5K/10K &amp; aces log</label>
+                    <label class="checkbox-row"><input type="checkbox" name="share_wellness" ${myProf.share_wellness ? "checked" : ""} /> Workout counts &amp; active streak</label>
+                    <label class="checkbox-row"><input type="checkbox" name="show_on_leaderboards" ${myProf.show_on_leaderboards ? "checked" : ""} /> 🏆 Show me on Server Leaderboards</label>
+                  </div>
+                </div>
               </div>
-            </div>`;
-          }).join("") : `<div class="muted" style="font-size:12.5px;padding:12px">No public members yet. Switch to <strong>My Privacy Settings</strong> to publish your profile, or ask friends to opt in!</div>`}
-        </div>`;
-      const html = !statusRes || !statusRes.ok
-        ? `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div>Sign in to a <strong>LifeLedger Sync Server</strong> in <strong>Settings → Cloud Sync</strong> to browse other members on the same server.</div></div>
-           <div class="modal-actions"><button type="button" class="btn btn-primary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button></div>`
-        : !enabled
-          ? `<div class="vault-security-banner warn" style="margin-top:0"><span>🔒</span><div><strong>Member Profiles are currently disabled on this sync server.</strong><br/>Ask your server admin to enable <strong>Allow opt-in Member Profiles &amp; Compare</strong> in the Sync Server Admin Console.</div></div>
-             <div class="modal-actions">${isAdmin ? `<button type="button" class="btn btn-ghost" id="comm-open-admin">🛡 Open Server Admin</button>` : ""}<button type="button" class="btn btn-primary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button></div>`
-          : `${tabBar}${activeTab === "privacy" ? privacyView : membersView}`;
-      const modalTitle = activeTab === "privacy" ? "🔒 My Social Privacy Settings" : "🌐 Server Members & Compare";
-      const detHtml = (enabled && activeTab === "members" && selectedDetail) ? (() => {
-            const nameLbl = selectedDetail.display_name || selectedDetail.username;
-            const dgCmp = selectedDetail.share_disc_golf ? Comm.compareDiscGolf(myLiveSum, selectedDetail.summary) : null;
-            const rnCmp = selectedDetail.share_running ? Comm.compareRunning(myLiveSum, selectedDetail.summary) : null;
-            const theirRounds = (selectedDetail.summary && selectedDetail.summary.disc_golf && selectedDetail.summary.disc_golf.recent_rounds) || [];
-            const linkedP = Comm.getLinkedPlayersForUser(selectedDetail.user_id);
-            return `
-            <div style="margin-top:14px;border-top:1px solid var(--border-subtle);padding-top:14px">
+              <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+                <button type="submit" class="btn btn-primary btn-sm">💾 Save &amp; Publish My Privacy Settings</button>
+              </div>
+            </form>
+          </div>`;
+      } else {
+        // Members directory + full detail view
+        const q = memberSearch.trim().toLowerCase();
+        const filteredMem = q ? members.filter((m) => `${m.display_name || ""} ${m.username || ""} ${m.bio || ""}`.toLowerCase().includes(q)) : members;
+        const detHtml = selectedDetail ? (() => {
+          const d = selectedDetail;
+          const nameLbl = d.display_name || d.username;
+          const dg = (d.summary && d.summary.disc_golf) || {};
+          const bag = dg.bag || null;
+          const theirRounds = Array.isArray(dg.recent_rounds) ? dg.recent_rounds : [];
+          const theirCourses = Array.isArray(dg.course_stats) ? dg.course_stats : [];
+          const rn = (d.summary && d.summary.running) || {};
+          const theirRuns = Array.isArray(rn.recent_runs) ? rn.recent_runs : [];
+          const theirShoes = Array.isArray(rn.shoes) ? rn.shoes : [];
+          const dgCmp = d.share_disc_golf ? Comm.compareDiscGolf(myLiveSum, d.summary) : null;
+          const rnCmp = d.share_running ? Comm.compareRunning(myLiveSum, d.summary) : null;
+          const bagCmp = (bag && myLiveSum.disc_golf && myLiveSum.disc_golf.bag) ? Comm.compareBags(myLiveSum.disc_golf.bag, bag) : null;
+          const linkedP = Comm.getLinkedPlayersForUser(d.user_id);
+          const rq = roundSearch.trim().toLowerCase();
+          const fRounds = rq ? theirRounds.filter((r) => `${r.course_name || ""} ${r.date || ""} ${r.layout || ""}`.toLowerCase().includes(rq)) : theirRounds;
+          return `
+            <div style="margin-top:14px;border-top:1px solid var(--border-subtle);padding-top:12px">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
                 <div>
-                  <div style="font-size:15px;font-weight:800">${V.esc(selectedDetail.avatar_emoji || "👤")} ${V.esc(nameLbl)} vs You</div>
-                  ${selectedDetail.bio ? `<div class="muted" style="font-size:12px">${V.esc(selectedDetail.bio)}</div>` : ""}
+                  <div style="font-size:16px;font-weight:800">${V.esc(d.avatar_emoji || "👤")} ${V.esc(nameLbl)} <span class="muted" style="font-size:12px;font-weight:400">@${V.esc(d.username)}</span> ${d.is_mutual ? `<span class="badge badge-green" style="font-size:9.5px">Mutual</span>` : ""}</div>
+                  ${d.bio ? `<div class="muted" style="font-size:12px">${V.esc(d.bio)}</div>` : ""}
                 </div>
-                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-                  <select id="comm-link-sel" style="padding:5px 8px;font-size:12px">
-                    <option value="">Assign to saved teammate…</option>
-                    ${people.filter((p) => !p.is_me).map((p) => `<option value="${V.esc(p.name)}" ${linkedP.includes(p.name) ? "selected" : ""}>${V.esc(p.name)}</option>`).join("")}
-                  </select>
-                  <button type="button" class="btn btn-primary btn-sm" id="btn-comm-link">Link</button>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                  <button type="button" class="btn ${d.is_following ? "btn-ghost" : "btn-primary"} btn-sm" id="btn-comm-follow-det" data-uid="${d.user_id}" data-status="${V.esc(d.follow_status || "")}">${d.is_following ? "✓ Following" : (d.follow_status === "pending" ? "Requested" : "+ Follow")}</button>
+                  <select id="comm-link-sel" style="padding:4px 6px;font-size:11.5px"><option value="">Assign teammate…</option>${people.filter((p) => !p.is_me).map((p) => `<option value="${V.esc(p.name)}" ${linkedP.includes(p.name) ? "selected" : ""}>${V.esc(p.name)}</option>`).join("")}</select>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-comm-link">Link</button>
                   ${linkedP.length ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-comm-unlink">Unlink</button>` : ""}
                 </div>
               </div>
-              ${dgCmp ? `
-                <div class="table-wrap mb-12"><table>
-                  <thead><tr><th>Disc Golf Metric</th><th class="right">You</th><th class="right">${V.esc(nameLbl)}</th></tr></thead>
-                  <tbody>${dgCmp.rows.map((r) => `<tr><td>${V.esc(r.label)}</td><td class="right num"><strong>${V.esc(r.me)}</strong></td><td class="right num"><strong>${V.esc(r.them)}</strong></td></tr>`).join("")}</tbody>
-                </table></div>
-                ${dgCmp.shared_courses.length ? `<div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">Shared Courses Head-to-Head</div>
-                <div class="table-wrap mb-12"><table>
-                  <thead><tr><th>Course</th><th class="right">You (Avg / Best)</th><th class="right">${V.esc(nameLbl)} (Avg / Best)</th></tr></thead>
-                  <tbody>${dgCmp.shared_courses.map((c) => `<tr><td>${V.esc(c.course_name)}</td><td class="right num">${Comm.fmtDiff(c.my_avg_diff)} / ${Comm.fmtDiff(c.my_best)}</td><td class="right num">${Comm.fmtDiff(c.their_avg_diff)} / ${Comm.fmtDiff(c.their_best)}</td></tr>`).join("")}</tbody>
-                </table></div>` : ""}
-                ${theirRounds.length ? `<div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">Recent Disc Golf Rounds (${theirRounds.length})</div>
-                <div class="table-wrap mb-12" style="max-height:190px;overflow:auto"><table>
-                  <thead><tr><th>Date</th><th>Course</th><th class="right">Score</th><th class="right">vs Par</th></tr></thead>
-                  <tbody>${theirRounds.map((rd) => `<tr><td class="muted num">${V.esc(rd.date)}</td><td>${V.esc(rd.course_name)}</td><td class="right num">${rd.total_score || "—"}</td><td class="right num"><strong>${Comm.fmtDiff(rd.diff)}</strong></td></tr>`).join("")}</tbody>
-                </table></div>` : ""}
-              ` : ""}
-              ${rnCmp ? `
-                <div class="table-wrap mb-12"><table>
-                  <thead><tr><th>Running Metric</th><th class="right">You</th><th class="right">${V.esc(nameLbl)}</th></tr></thead>
-                  <tbody>${rnCmp.map((r) => `<tr><td>${V.esc(r.label)}</td><td class="right num"><strong>${V.esc(r.me)}</strong></td><td class="right num"><strong>${V.esc(r.them)}</strong></td></tr>`).join("")}</tbody>
-                </table></div>
-              ` : ""}
-              ${selectedDetail.share_wellness && selectedDetail.summary && selectedDetail.summary.wellness ? `
-                <div class="muted" style="font-size:12px">💪 Workouts: <strong>${selectedDetail.summary.wellness.workouts_30d || 0}</strong> (30d) • <strong>${selectedDetail.summary.wellness.workouts_total || 0}</strong> total • <strong>${selectedDetail.summary.wellness.active_streak_days || 0}d</strong> streak</div>
-              ` : ""}
+              <div class="subtabs mb-12" style="flex-wrap:wrap">
+                <button type="button" class="subtab-btn ${profileSubTab === "compare" ? "active" : ""}" data-comm-psub="compare">📊 Compare</button>
+                <button type="button" class="subtab-btn ${profileSubTab === "bag" ? "active" : ""}" data-comm-psub="bag">🎒 Bag${bag ? ` (${bag.discs.length})` : ""}</button>
+                <button type="button" class="subtab-btn ${profileSubTab === "rounds" ? "active" : ""}" data-comm-psub="rounds">🥏 Rounds (${theirRounds.length})</button>
+                <button type="button" class="subtab-btn ${profileSubTab === "runs" ? "active" : ""}" data-comm-psub="runs">🏃 Runs (${theirRuns.length})</button>
+              </div>
+              ${profileSubTab === "compare" ? `
+                ${dgCmp ? `<div class="table-wrap mb-12"><table><thead><tr><th>Disc Golf</th><th class="right">You</th><th class="right">${V.esc(nameLbl)}</th></tr></thead><tbody>${dgCmp.rows.map((r) => `<tr><td>${V.esc(r.label)}</td><td class="right num"><strong>${V.esc(r.me)}</strong></td><td class="right num"><strong>${V.esc(r.them)}</strong></td></tr>`).join("")}</tbody></table></div>` : `<div class="muted mb-12" style="font-size:12px">Disc Golf stats are private.</div>`}
+                ${dgCmp && dgCmp.shared_courses.length ? `<div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">Shared Courses Head-to-Head</div><div class="table-wrap mb-12"><table><thead><tr><th>Course</th><th class="right">You (Avg/Best)</th><th class="right">${V.esc(nameLbl)} (Avg/Best)</th></tr></thead><tbody>${dgCmp.shared_courses.map((c) => `<tr><td>${V.esc(c.course_name)}</td><td class="right num">${Comm.fmtDiff(c.my_avg_diff)} / ${Comm.fmtDiff(c.my_best)}</td><td class="right num">${Comm.fmtDiff(c.their_avg_diff)} / ${Comm.fmtDiff(c.their_best)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+                ${rnCmp ? `<div class="table-wrap mb-12"><table><thead><tr><th>Running</th><th class="right">You</th><th class="right">${V.esc(nameLbl)}</th></tr></thead><tbody>${rnCmp.map((r) => `<tr><td>${V.esc(r.label)}</td><td class="right num"><strong>${V.esc(r.me)}</strong></td><td class="right num"><strong>${V.esc(r.them)}</strong></td></tr>`).join("")}</tbody></table></div>` : ""}
+                ${d.summary && d.summary.wellness ? `<div class="muted" style="font-size:12px">💪 Workouts: <strong>${d.summary.wellness.workouts_30d || 0}</strong> (30d) • <strong>${d.summary.wellness.workouts_total || 0}</strong> total • <strong>${d.summary.wellness.active_streak_days || 0}d</strong> streak</div>` : ""}
+              ` : profileSubTab === "bag" ? (bag ? `
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+                  <span class="badge badge-green">In Bag: ${bag.in_bag_count || 0}</span>
+                  ${bag.extras_count ? `<span class="badge badge-neutral">Extras: ${bag.extras_count}</span>` : ""}
+                  ${bagCmp && bagCmp.shared_molds.length ? `<span class="badge badge-blue">Shared Molds (${bagCmp.shared_molds.length}): ${V.esc(bagCmp.shared_molds.slice(0, 6).join(", "))}</span>` : ""}
+                </div>
+                <div class="grid g-3" style="gap:8px;max-height:300px;overflow-y:auto">
+                  ${bag.discs.map((dc) => `<div style="padding:10px;border:1px solid var(--border-subtle);border-left:4px solid ${V.esc(dc.color_hex || "#3b82f6")};border-radius:8px;background:var(--surface-2)">
+                    <div style="font-weight:700;font-size:13px">${V.esc(dc.name)}${dc.status === "backup" ? ` <span class="badge badge-neutral" style="font-size:9px">Extras</span>` : ""}</div>
+                    <div class="muted" style="font-size:11px">${V.esc([dc.brand, dc.plastic, dc.weight_g ? `${dc.weight_g}g` : ""].filter(Boolean).join(" • "))}</div>
+                    <div style="margin-top:4px;display:flex;gap:5px;flex-wrap:wrap">
+                      ${[dc.speed, dc.glide, dc.turn, dc.fade].some((v) => v != null) ? `<span class="flight-pill" style="font-size:10px">${dc.speed ?? "—"}|${dc.glide ?? "—"}|${dc.turn ?? "—"}|${dc.fade ?? "—"}${dc.stability_num != null ? `|${dc.stability_num}` : ""}</span>` : ""}
+                      ${dc.stability && dc.stability !== "Unlisted" ? `<span class="badge badge-neutral" style="font-size:9.5px">${V.esc(dc.stability)}</span>` : ""}
+                      ${dc.aces > 0 ? `<span class="badge badge-amber" style="font-size:9.5px">★ ${dc.aces}</span>` : ""}
+                    </div>
+                  </div>`).join("")}
+                </div>
+              ` : `<div class="muted" style="padding:12px">This member hasn&apos;t shared their Disc Golf bag.</div>`)
+              : profileSubTab === "rounds" ? `
+                ${theirCourses.length ? `<div class="table-wrap mb-12" style="max-height:140px;overflow:auto"><table><thead><tr><th>Course</th><th class="right">Rounds</th><th class="right">Avg</th><th class="right">Best</th></tr></thead><tbody>${theirCourses.map((c) => `<tr><td>${V.esc(c.course_name)}</td><td class="right num">${c.rounds}</td><td class="right num">${Comm.fmtDiff(c.avg_diff)}</td><td class="right num"><strong>${Comm.fmtDiff(c.best_diff)}</strong></td></tr>`).join("")}</tbody></table></div>` : ""}
+                <input type="search" id="comm-round-search" value="${V.esc(roundSearch)}" placeholder="Search rounds by course or date…" style="width:100%;margin-bottom:8px;padding:6px 10px;font-size:12px" />
+                <div class="table-wrap" style="max-height:220px;overflow:auto"><table><thead><tr><th>Date</th><th>Course</th><th class="right">Score</th><th class="right">vs Par</th></tr></thead><tbody>${fRounds.length ? fRounds.map((rd) => `<tr><td class="muted num">${V.esc(rd.date)}</td><td>${V.esc(rd.course_name)}${rd.layout ? ` <span class="muted">(${V.esc(rd.layout)})</span>` : ""}</td><td class="right num">${rd.total_score || "—"}</td><td class="right num"><strong>${Comm.fmtDiff(rd.diff)}</strong></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shared rounds yet.</td></tr>`}</tbody></table></div>
+              ` : `
+                ${rn.prs ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${rn.prs.longest_run_mi ? `<span class="badge badge-blue">Longest: ${rn.prs.longest_run_mi} mi</span>` : ""}${rn.prs.fastest_pace_str ? `<span class="badge badge-green">Fastest Pace: ${V.esc(rn.prs.fastest_pace_str)}</span>` : ""}${rn.prs.fastest_5k_str ? `<span class="badge badge-amber">5K: ${V.esc(rn.prs.fastest_5k_str)}</span>` : ""}${rn.prs.fastest_10k_str ? `<span class="badge badge-amber">10K: ${V.esc(rn.prs.fastest_10k_str)}</span>` : ""}</div>` : ""}
+                ${theirShoes.length ? `<div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">Running Shoe Rotation</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${theirShoes.map((s) => `<span class="badge badge-neutral">👟 ${V.esc(s.brand)} ${V.esc(s.model)} • ${s.miles} mi</span>`).join("")}</div>` : ""}
+                <div class="table-wrap" style="max-height:220px;overflow:auto"><table><thead><tr><th>Date</th><th>Run</th><th class="right">Dist</th><th class="right">Pace</th></tr></thead><tbody>${theirRuns.length ? theirRuns.map((r) => `<tr><td class="muted num">${V.esc(r.date)}</td><td>${V.esc(r.title || "Run")}${r.shoe ? ` <span class="muted">• ${V.esc(r.shoe)}</span>` : ""}</td><td class="right num">${r.distance_mi} mi</td><td class="right num"><strong>${V.esc(r.pace_str || "—")}</strong></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shared runs yet.</td></tr>`}</tbody></table></div>
+              `}
             </div>`;
-          })() : "";
-      openModal(modalTitle, `${html}${detHtml}`, true, { skipAutoMode: true, skipDraft: true });
-      const tMem = document.getElementById("comm-tab-members");
-      if (tMem) tMem.onclick = () => { activeTab = "members"; renderBody(selectedDetail ? selectedDetail.user_id : undefined); };
-      const tPriv = document.getElementById("comm-tab-privacy");
-      if (tPriv) tPriv.onclick = () => { activeTab = "privacy"; renderBody(undefined); };
+        })() : "";
+
+        mainHtml = `
+          <input type="search" id="comm-member-search" value="${V.esc(memberSearch)}" placeholder="Search members by name, @username, or bio…" style="width:100%;margin-bottom:8px;padding:7px 10px;font-size:12.5px" />
+          <div style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto">
+            ${filteredMem.length ? filteredMem.map((m) => {
+              const lbl = m.display_name || m.username;
+              const dg = m.summary && m.summary.disc_golf;
+              const rn = m.summary && m.summary.running;
+              const wl = m.summary && m.summary.wellness;
+              return `<div style="padding:10px 12px;border:1px solid ${selectedDetail && selectedDetail.user_id === m.user_id ? "var(--green)" : "var(--border-subtle)"};border-radius:10px;background:var(--surface-2);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                <div>
+                  <div style="font-weight:700;font-size:13.5px">${V.esc(m.avatar_emoji || "👤")} ${V.esc(lbl)} <span class="muted" style="font-size:11px">@${V.esc(m.username)}</span>${m.is_mutual ? ` <span class="badge badge-green" style="font-size:9px">Mutual</span>` : ""}${m.locked_friends_only ? ` <span class="badge badge-amber" style="font-size:9px">Friends Only</span>` : ""}</div>
+                  <div class="muted" style="font-size:11.5px">${m.locked_friends_only ? "Request follow to view profile" : ([dg && dg.bag_count ? `🎒 ${dg.bag_count} discs` : "", dg && dg.rounds_count != null ? `🥏 ${dg.rounds_count} rds` : "", rn && rn.total_miles != null ? `🏃 ${rn.total_miles} mi` : "", wl && wl.active_streak_days ? `💪 ${wl.active_streak_days}d` : ""].filter(Boolean).join(" • ") || "Profile shared")}</div>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="btn ${m.is_following ? "btn-ghost" : "btn-ghost"} btn-sm" data-comm-follow="${m.user_id}" data-status="${V.esc(m.follow_status || "")}">${m.is_following ? "✓ Following" : (m.follow_status === "pending" ? "Requested" : "+ Follow")}</button>
+                  ${!m.locked_friends_only ? `<button type="button" class="btn btn-primary btn-sm" data-comm-view="${m.user_id}">View Profile</button>` : ""}
+                </div>
+              </div>`;
+            }).join("") : `<div class="muted" style="padding:12px">No members found. Publish your profile under <strong>🔒 My Privacy</strong>!</div>`}
+          </div>
+          ${detHtml}`;
+      }
+
+      openModal("🌐 Social Hub", `${tabBar}${mainHtml}`, true, { skipAutoMode: true, skipDraft: true });
+
+      document.querySelectorAll("[data-comm-nav]").forEach((b) => {
+        b.onclick = async () => { activeTab = b.dataset.commNav; await loadTabData(activeTab); renderBody(undefined); };
+      });
+      document.querySelectorAll("[data-comm-ff]").forEach((b) => {
+        b.onclick = async () => { feedFilter = b.dataset.commFf; await loadTabData("feed"); renderBody(undefined); };
+      });
+      document.querySelectorAll("[data-comm-lb]").forEach((b) => {
+        b.onclick = async () => { lbMetric = b.dataset.commLb; await loadTabData("boards"); renderBody(undefined); };
+      });
+      document.querySelectorAll("[data-comm-psub]").forEach((b) => {
+        b.onclick = () => { profileSubTab = b.dataset.commPsub; renderBody(undefined); };
+      });
+      document.querySelectorAll("[data-comm-view]").forEach((b) => {
+        b.onclick = () => { profileSubTab = "compare"; renderBody(Number(b.dataset.commView)); };
+      });
+      const toggleFollow = async (uid, curStatus) => {
+        try {
+          if (curStatus === "accepted" || curStatus === "pending") {
+            await syncRelay("DELETE", `/sync/v1/community/follow/${uid}`);
+            toast("Unfollowed.");
+          } else {
+            const r = await syncRelay("POST", `/sync/v1/community/follow/${uid}`, {});
+            toast(r && r.data && r.data.status === "pending" ? "Follow request sent!" : "Following ✓");
+          }
+          await loadTabData(activeTab);
+          renderBody(selectedDetail && selectedDetail.user_id === uid ? uid : undefined);
+        } catch (err) { toast(err.message, true); }
+      };
+      document.querySelectorAll("[data-comm-follow]").forEach((b) => {
+        b.onclick = () => toggleFollow(Number(b.dataset.commFollow), b.dataset.status || "");
+      });
+      const detFol = document.getElementById("btn-comm-follow-det");
+      if (detFol) detFol.onclick = () => toggleFollow(Number(detFol.dataset.uid), detFol.dataset.status || "");
+      document.querySelectorAll("[data-comm-unfollow]").forEach((b) => {
+        b.onclick = () => toggleFollow(Number(b.dataset.commUnfollow), "accepted");
+      });
+      document.querySelectorAll("[data-comm-fresp]").forEach((b) => {
+        b.onclick = async () => {
+          await syncRelay("POST", `/sync/v1/community/follows/${b.dataset.commFresp}/respond`, { action: b.dataset.act });
+          toast(b.dataset.act === "approve" ? "Follow request approved ✓" : "Declined.");
+          await loadTabData("friends");
+          renderBody(undefined);
+        };
+      });
+      document.querySelectorAll("[data-comm-rx]").forEach((b) => {
+        b.onclick = async () => {
+          await syncRelay("POST", "/sync/v1/community/reactions", { target_user_id: Number(b.dataset.commRxUid), item_key: b.dataset.commRxKey, emoji: b.dataset.commRx });
+          await loadTabData("feed");
+          renderBody(undefined);
+        };
+      });
+      document.querySelectorAll("[data-comm-cmt-open]").forEach((b) => {
+        b.onclick = async () => {
+          const tuid = Number(b.dataset.commCmtUid);
+          const ik = b.dataset.commCmtOpen;
+          const combo = `${tuid}|${ik}`;
+          if (openCommentsKey === combo) { openCommentsKey = ""; openCommentsList = []; }
+          else {
+            openCommentsKey = combo;
+            const cr = await syncRelay("GET", `/sync/v1/community/comments?target_user_id=${tuid}&item_key=${encodeURIComponent(ik)}`);
+            openCommentsList = (cr && cr.ok && cr.data && cr.data.comments) || [];
+          }
+          renderBody(undefined);
+        };
+      });
+      document.querySelectorAll(".comm-cmt-form").forEach((frm) => {
+        frm.onsubmit = async (ev) => {
+          ev.preventDefault();
+          const txt = frm.body.value.trim();
+          if (!txt) return;
+          const tuid = Number(frm.dataset.uid);
+          const ik = frm.dataset.key;
+          await syncRelay("POST", "/sync/v1/community/comments", { target_user_id: tuid, item_key: ik, body: txt });
+          const cr = await syncRelay("GET", `/sync/v1/community/comments?target_user_id=${tuid}&item_key=${encodeURIComponent(ik)}`);
+          openCommentsList = (cr && cr.ok && cr.data && cr.data.comments) || [];
+          await loadTabData("feed");
+          renderBody(undefined);
+        };
+      });
+      document.querySelectorAll("[data-comm-cmt-del]").forEach((b) => {
+        b.onclick = async () => {
+          await syncRelay("DELETE", `/sync/v1/community/comments/${b.dataset.commCmtDel}`);
+          if (openCommentsKey) {
+            const [tuid, ...rest] = openCommentsKey.split("|");
+            const cr = await syncRelay("GET", `/sync/v1/community/comments?target_user_id=${tuid}&item_key=${encodeURIComponent(rest.join("|"))}`);
+            openCommentsList = (cr && cr.ok && cr.data && cr.data.comments) || [];
+          }
+          await loadTabData("feed");
+          renderBody(undefined);
+        };
+      });
+      const mSrch = document.getElementById("comm-member-search");
+      if (mSrch) mSrch.oninput = () => { memberSearch = mSrch.value; const pos = mSrch.selectionStart; renderBody(undefined).then(() => { const n = document.getElementById("comm-member-search"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch {} } }); };
+      const rSrch = document.getElementById("comm-round-search");
+      if (rSrch) rSrch.oninput = () => { roundSearch = rSrch.value; const pos = rSrch.selectionStart; renderBody(undefined).then(() => { const n = document.getElementById("comm-round-search"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch {} } }); };
+
       const oBulk = document.getElementById("comm-open-bulk-link");
       if (oBulk) oBulk.onclick = () => openBulkLinkPlayersModal();
-      const oAdm = document.getElementById("comm-open-admin") || document.getElementById("comm-priv-admin-note");
+      const oAdm = document.getElementById("comm-open-admin");
       if (oAdm) oAdm.onclick = () => { closeModal(); state.view = "server_admin"; renderCurrentView(); };
-      document.querySelectorAll("[data-comm-link-member]").forEach((b) => {
-        b.onclick = () => openBulkLinkPlayersModal(b.dataset.commLinkMember || "");
-      });
-      const pf = document.getElementById("desk-comm-prof-form");
-      if (pf) {
-        pf.onsubmit = async (ev) => {
-          ev.preventDefault();
-          const f = ev.target;
-          const opts = {
-            is_public: f.is_public.checked,
-            display_name: f.display_name.value.trim(),
-            avatar_emoji: f.avatar_emoji.value.trim() || "👤",
-            bio: f.bio.value.trim(),
-            share_disc_golf: f.share_disc_golf.checked,
-            share_running: f.share_running.checked,
-            share_wellness: f.share_wellness.checked,
-          };
-          const summary = opts.is_public ? Comm.buildPublicSummary({
-            disc_golf_rounds: dgData.rounds || [],
-            disc_golf_scores: dgData.scores || [],
-            runs: rnData.runs || [],
-            workouts: (state.lastData.workouts && state.lastData.workouts.workouts) || [],
-          }, opts) : {};
-          try {
-            const sv = await syncRelay("PUT", "/sync/v1/community/profile", { ...opts, summary });
-            if (!sv || !sv.ok) throw new Error((sv && sv.data && sv.data.error) || "Could not save privacy settings.");
-            toast(opts.is_public ? "Public summary published ✓" : "Profile set to private & shared data wiped ✓");
-            await openCommunityModal(selectedDetail ? selectedDetail.user_id : null, "privacy");
-          } catch (err) { toast(err.message, true); }
-        };
-      }
-      document.querySelectorAll("[data-comm-view]").forEach((b) => {
-        b.onclick = () => renderBody(Number(b.dataset.commView));
-      });
       const lkBtn = document.getElementById("btn-comm-link");
-      if (lkBtn && selectedDetail) {
-        lkBtn.onclick = () => {
-          const pName = document.getElementById("comm-link-sel")?.value || "";
-          if (!pName) return toast("Pick a saved teammate first.", true);
-          Comm.linkPlayer(pName, selectedDetail);
-          toast(`Linked ${pName} → @${selectedDetail.username} ✓`);
-          renderBody(selectedDetail.user_id);
-        };
-      }
+      if (lkBtn && selectedDetail) lkBtn.onclick = () => {
+        const pName = document.getElementById("comm-link-sel")?.value || "";
+        if (!pName) return toast("Pick a saved teammate first.", true);
+        Comm.linkPlayer(pName, selectedDetail);
+        toast(`Linked ${pName} → @${selectedDetail.username} ✓`);
+        renderBody(selectedDetail.user_id);
+      };
       const unlkBtn = document.getElementById("btn-comm-unlink");
-      if (unlkBtn && selectedDetail) {
-        unlkBtn.onclick = () => {
-          Comm.getLinkedPlayersForUser(selectedDetail.user_id).forEach((pn) => Comm.unlinkPlayer(pn));
-          toast("Unlinked teammate.");
-          renderBody(selectedDetail.user_id);
+      if (unlkBtn && selectedDetail) unlkBtn.onclick = () => {
+        Comm.getLinkedPlayersForUser(selectedDetail.user_id).forEach((pn) => Comm.unlinkPlayer(pn));
+        toast("Unlinked teammate.");
+        renderBody(selectedDetail.user_id);
+      };
+      const panicBtn = document.getElementById("btn-comm-panic-private");
+      if (panicBtn) panicBtn.onclick = async () => {
+        if (!confirm("Set your profile to completely PRIVATE and wipe all shared summary data from the server?")) return;
+        await syncRelay("PUT", "/sync/v1/community/profile", {
+          is_public: false, visibility_mode: "private", share_disc_golf: false, share_dg_bag: false, share_dg_extras: false,
+          share_dg_rounds: false, share_dg_round_players: false, share_dg_courses: false, share_running: false,
+          share_runs_detail: false, share_running_shoes: false, share_prs: false, share_wellness: false, show_on_leaderboards: false, summary: {},
+        });
+        toast("Profile set to private & shared data wiped 🔒");
+        await openCommunityModal(null, "privacy");
+      };
+      const pf = document.getElementById("desk-comm-prof-form");
+      if (pf) pf.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = ev.target;
+        const opts = {
+          is_public: f.is_public.checked,
+          visibility_mode: f.visibility_mode.value,
+          display_name: f.display_name.value.trim(),
+          avatar_emoji: f.avatar_emoji.value.trim() || "👤",
+          bio: f.bio.value.trim(),
+          hide_from_directory: f.hide_from_directory.checked,
+          allow_follows: f.allow_follows.checked,
+          allow_round_tags: f.allow_round_tags.checked,
+          share_disc_golf: f.share_disc_golf.checked,
+          share_dg_bag: f.share_dg_bag.checked,
+          share_dg_extras: f.share_dg_extras.checked,
+          share_dg_rounds: f.share_dg_rounds.checked,
+          share_dg_round_players: f.share_dg_round_players.checked,
+          share_dg_courses: f.share_dg_courses.checked,
+          share_running: f.share_running.checked,
+          share_runs_detail: f.share_runs_detail.checked,
+          share_running_shoes: f.share_running_shoes.checked,
+          share_prs: f.share_prs.checked,
+          share_wellness: f.share_wellness.checked,
+          show_on_leaderboards: f.show_on_leaderboards.checked,
         };
-      }
+        if (opts.visibility_mode === "private") opts.is_public = false;
+        const summary = opts.is_public ? Comm.buildPublicSummary({
+          disc_golf_rounds: dgData.rounds || [],
+          disc_golf_scores: dgData.scores || [],
+          disc_golf_discs: myDiscs,
+          runs: rnData.runs || [],
+          running_shoes: myShoes,
+          workouts: (wkData && wkData.workouts) || [],
+        }, opts) : {};
+        try {
+          const sv = await syncRelay("PUT", "/sync/v1/community/profile", { ...opts, summary });
+          if (!sv || !sv.ok) throw new Error((sv && sv.data && sv.data.error) || "Could not save privacy settings.");
+          toast(opts.is_public ? "Social profile & privacy saved ✓" : "Profile set to private & shared data wiped ✓");
+          await openCommunityModal(null, "privacy");
+        } catch (err) { toast(err.message, true); }
+      };
     };
     await renderBody(preselectUserId);
   }
