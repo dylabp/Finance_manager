@@ -2292,7 +2292,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.25")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.26")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -12463,7 +12463,7 @@ window.PulseViews = (function () {
                   <span class="muted num" style="font-size:12px">${esc(e.date)}</span>
                 </div>
                 <ul style="padding-left:18px;display:grid;gap:5px;font-size:13px;color:var(--text-secondary)">
-                  ${e.highlights.map((h) => `<li>${esc(h)}</li>`).join("")}
+                  ${(Array.isArray(e.highlights) ? e.highlights : []).map((h) => `<li>${esc(h)}</li>`).join("")}
                 </ul>
               </div>`;
             })
@@ -14586,6 +14586,7 @@ window.PulseViews = (function () {
     { view: "dev_plans", label: "Roadmap", icon: "📋", grad: "linear-gradient(135deg,#8b5cf6,#4c1d95)" },
     { view: "settings", label: "Themes", icon: "🎨", grad: "linear-gradient(135deg,#a855f7,#7e22ce)", settingsTab: "themes" },
     { view: "settings", label: "Settings", icon: "⚙", grad: "linear-gradient(135deg,#6b7280,#374151)", settingsTab: "general" },
+    { view: "changelog", label: "Changelog", icon: "≡", grad: "linear-gradient(135deg,#64748b,#475569)" },
     { view: "help", label: "Help", icon: "❓", grad: "linear-gradient(135deg,#0ea5e9,#0369a1)" },
   ];
 
@@ -14647,6 +14648,7 @@ window.PulseViews = (function () {
     dev_plans: "Feature roadmap",
     everything: "All tables explorer",
     help: "Guides & shortcuts",
+    changelog: "Release notes & history",
   };
 
   function simpleAppKey(a) {

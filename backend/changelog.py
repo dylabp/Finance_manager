@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.26",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.26 — Add Changelog to Desktop Home Icon Screen & Global Search",
+        "highlights": [
+            "**Desktop Home & Search (`static/views.js`, `static/global_search.js`):** Added **Changelog (`≡`)** directly to the Home icon screen (`SIMPLE_APPS` → **More Apps**) and Global Search (`Ctrl+K`) so it's always reachable on Desktop even without the sidebar.",
+            "**Safe Rendering & Updated Subtitle:** Added a defensive `Array.isArray(e.highlights)` guard in `renderChangelog()` and updated the stale `v1.0.0 to v3.8.0` header subtitle to reflect the live app version.",
+        ],
+    },
+    {
         "version": "8.2.25",
         "date": "2026-12-25",
         "channel": "release",
