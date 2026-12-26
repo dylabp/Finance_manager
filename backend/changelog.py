@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.38",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.38 — Quieter Mobile Setups, Streamlined Settings & Cleaner Main Menu",
+        "highlights": [
+            "**Mobile Guided Setups Are Now Opt-In & Unobtrusive (`mobile/app.js`, `static/feature_wizards.js`):** Flipped `wizard_auto_prompt_enabled` default from `1` to `0` across all 3 mobile sites so setup modals and banners stop interrupting normal tab visits. When opted in, the mobile setup banner is now a compact single-line strip (`✨ Set up …` + `Setup` + `×`) instead of a tall 4-line card. All wizards remain accessible anytime in **Settings → Setup Wizard / Setup Studio**.",
+            "**Streamlined Mobile Settings (`mobile/app.js`, `mobile/styles.css`):** Replaced the bulky `✨ Your Setup` hero card with a slim single-row quick-setup bar (`☀ Light` / `☾ Dark` + `Wizard`) so actual settings groups appear right above the fold, and tightened verbose multi-line subtitles and section headers for crisp 1-line scannability.",
+            "**Cleaner, Tighter Mobile Main Menu (`More` Hub):** Defaulted only **`Daily Hub`** open on first load (instead of 3 zones / 21 rows at once; user open/close choices stay remembered), resolved duplicate conflicting `.m-menu-row` padding in `mobile/styles.css`, unified row spacing (`11px 14px`) with `16px` rounded groups and subtle press feedback, and clamped `.m-menu-sub` / `.m-menu-title` to single lines with ellipsis and `.m-more-tile .sub` to 2 lines so rows and tiles align evenly.",
+        ],
+    },
+    {
         "version": "7.10.37",
         "date": "2026-12-25",
         "channel": "release",
