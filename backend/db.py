@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.2.43"
+APP_VERSION = "8.2.44"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -216,6 +216,8 @@ DEFAULT_SETTINGS = {
     "auto_backup_dir": "",
     "auto_backup_last_at": "",
     "auto_backup_last_status": "",
+    "auto_offline_backup_v1_migrated": "false",
+    "auto_offline_backup_notice_pending": "false",
     "lockdown_active": "false",
     "lockdown_scopes": "finance,income,school,life,hobbies,calendar",
     "lockdown_locked_at": "",
@@ -2529,6 +2531,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             seed_demo_data()
     with get_conn() as conn:
         apply_minimal_defaults_migration(conn, is_new=is_new)
+        apply_auto_offline_backup_migration(conn)
     with get_conn() as conn:
         _dg_ai_row = conn.execute("SELECT value FROM settings WHERE key = 'dg_auto_import_courses'").fetchone()
         if _dg_ai_row is None or str(_dg_ai_row["value"]).strip().lower() not in ("0", "false", "no", "off"):
@@ -2648,6 +2651,28 @@ def apply_minimal_defaults_migration(conn: sqlite3.Connection, is_new: bool = Fa
         "newly_disabled": newly_disabled,
         "kept_active": kept_active,
     }
+
+
+def apply_auto_offline_backup_migration(conn: sqlite3.Connection) -> dict[str, Any]:
+    """One-time migration enabling automatic offline backups by default for EVERY account (fresh & existing).
+
+    Sets ``auto_offline_backup_notice_pending = 'true'`` so the user sees a one-time popup notice
+    on first launch after bumping to this update explaining that offline backups are on by default.
+    """
+    r = conn.execute("SELECT value FROM settings WHERE key = 'auto_offline_backup_v1_migrated'").fetchone()
+    if r and str(r["value"]).strip().lower() == "true":
+        return {"applied": False}
+    for k, v in (
+        ("auto_backup_enabled", "true"),
+        ("auto_offline_backup_notice_pending", "true"),
+        ("auto_offline_backup_v1_migrated", "true"),
+    ):
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (k, v),
+        )
+    conn.commit()
+    return {"applied": True, "auto_backup_enabled": True, "notice_pending": True}
 
 
 def get_settings(conn: sqlite3.Connection | None = None) -> dict[str, str]:

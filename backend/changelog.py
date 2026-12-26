@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.44",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.44 — Auto Offline Backups Enabled by Default + One-Time Upgrade Notice",
+        "highlights": [
+            "**Enabled by Default for EVERY Account (`backend/db.py`, `backend/server.py`, `static/app.js`):** One-time migration (`auto_offline_backup_v1_migrated`) turns **`auto_backup_enabled = true`** even on existing accounts (without re-overriding later if you choose to disable it) and quietly takes due offline backups to `data/backups/` on server boot (every 24h, last 10 kept).",
+            "**Mobile Encrypted Offline Auto-Backup Ring (`mobile/pwa_store.js`, `mobile/app.js`):** Automatically saves up to **5 encrypted rolling snapshots** in IndexedDB every 24h (zero plaintext!) so you always have a local copy even if the sync server is down. Manage/Restore/Download anytime in **More → Sync & Storage → Auto Offline Backups**.",
+            "**One-Time First-Launch Notice Popup (Desktop & Mobile):** Shows a clear notice on the first open after bumping to this update explaining that auto offline backups are ON by default, with direct **Got It** and **Open Backup Settings / View Backups** buttons.",
+        ],
+    },
+    {
         "version": "8.2.43",
         "date": "2026-12-26",
         "channel": "release",

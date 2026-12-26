@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.43"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.44"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -21389,7 +21389,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.43";
+      s.src = "/ai_assistant.js?v=8.2.44";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -27376,6 +27376,39 @@ Script.complete();`;
         await finishFlag({});
         toast("Welcome to Simple Mode! Switch layouts anytime in Themes or Settings.");
       };
+    } catch {}
+    // One-time notice on upgrade: auto offline backups are enabled by default (even for existing accounts)
+    try {
+      const s2 = (state.meta && state.meta.settings) || {};
+      if (s2.auto_offline_backup_notice_pending === "true" && localStorage.getItem("ll_offline_bkp_notice_v1") !== "1" && !document.getElementById("modal").classList.contains("open")) {
+        openModal(
+          "🛡️ Auto Offline Backups Enabled by Default",
+          `<div style="display:flex;flex-direction:column;gap:12px;font-size:13.5px;line-height:1.5">
+            <div>To make sure you always have a safe copy even if the sync server is down, <strong>automatic offline backups</strong> are now turned <strong>ON by default</strong> for every account (including existing accounts).</div>
+            <div class="vault-security-banner" style="margin:0">
+              <span>💾</span>
+              <div>Saves a timestamped backup locally to <code>data/backups/</code> every <strong>24 hours</strong> (keeping the last <strong>10</strong> copies). Change the interval, folder, or turn it off anytime in <strong>Settings → Backups &amp; Storage</strong>.</div>
+            </div>
+            <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost" id="btn-obn-settings">Open Backup Settings</button>
+              <button type="button" class="btn btn-primary" id="btn-obn-ok">Got It</button>
+            </div>
+          </div>`,
+          false,
+          { skipDraft: true, skipAutoMode: true, disableTypeSwitcher: true }
+        );
+        const ackObn = async (openSettings) => {
+          try { localStorage.setItem("ll_offline_bkp_notice_v1", "1"); } catch {}
+          state.meta.settings.auto_offline_backup_notice_pending = "false";
+          await api("/api/settings", { method: "PUT", body: JSON.stringify({ auto_offline_backup_notice_pending: "false" }) }).catch(() => {});
+          closeModal();
+          if (openSettings) { state.view = "settings"; state.settingsTab = "data"; renderCurrentView(); }
+        };
+        const obnOk = document.getElementById("btn-obn-ok");
+        const obnSet = document.getElementById("btn-obn-settings");
+        if (obnOk) obnOk.onclick = () => ackObn(false);
+        if (obnSet) obnSet.onclick = () => ackObn(true);
+      }
     } catch {}
   }
 })();

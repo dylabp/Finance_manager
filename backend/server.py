@@ -9901,5 +9901,12 @@ class PulseHandler(BaseHTTPRequestHandler):
 
 
 def run_server(host: str = "127.0.0.1", port: int = 8742) -> ThreadingHTTPServer:
+    # Quietly run due automatic offline backup on boot so users always have a local copy if server is down
+    def _boot_offline_backup() -> None:
+        try:
+            run_auto_backup(reason="startup", force=False)
+        except Exception:
+            pass
+    threading.Thread(target=_boot_offline_backup, daemon=True).start()
     server = ThreadingHTTPServer((host, port), PulseHandler)
     return server
