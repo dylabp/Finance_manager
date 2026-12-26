@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.46",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Hotfix v7.10.46 — Fix Mobile Sheet & Dev Settings Close (`×`) Button Always Clickable",
+        "highlights": [
+            "**Pinned Mobile Sheet Close Bar (`mobile/styles.css`, `mobile/app.js`):** Previously `.m-sheet` was a scrollable flex column with negative margins on a `position: sticky; pointer-events: none` close bar — on tall menus like **Developer Mode** (15+ cards), iOS WebKit could collapse/clip the close bar and break `×` hit-testing, trapping users until closing the PWA. Split `.m-sheet` into a fixed **`flex: 0 0 auto` header bar** (with a `38×38` `×` button) + scrollable **`.m-sheet-body`**, added full top/bottom iPhone safe-area padding on `.m-modal-host`, and added a capture-phase delegated click listener for `#m-sheet-x-close`, `#dev-close`, and `[data-sheet-close]`.",
+        ],
+    },
+    {
         "version": "7.10.45",
         "date": "2026-12-25",
         "channel": "release",
