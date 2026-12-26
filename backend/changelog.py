@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.81",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.81 — Floating Progress HUD, Timeout & Cancel for 2+ GB Apple Health Exports (Mobile)",
+        "highlights": [
+            "Floating Top Progress Bar: Selecting an Apple Health export.xml on mobile now immediately pops a pinned progress HUD showing filename, total size (MB/GB), live percentage, read speed (MB/s), ETA, samples and workouts found, and a Cancel button — visible even if you scroll or switch sections.",
+            "Faster 4 MB Streaming & Clear Error Handling: Upgraded to 4 MB chunks with a FileReader fallback and a 20-second per-chunk read timeout so stalled iCloud Drive reads, 0-byte files, or .zip selections report a clear red error immediately instead of doing nothing silently.",
+            "More Reliable iOS File Picker Trigger: Switched the Choose export.xml button to a native file label with application/xml support so iOS Safari opens and triggers the import reliably.",
+        ],
+    },
+    {
         "version": "8.2.80",
         "date": "2026-12-26",
         "channel": "release",
