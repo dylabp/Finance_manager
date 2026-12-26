@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.76",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.76 — Interactive GPS Map Tab, Filters & Round Detail Maps on Desktop & Mobile",
+        "highlights": [
+            "Shared Filterable GPS Map on Desktop & Mobile: Bundled the satellite and street GPS map component into Mobile as well and upgraded it with layer toggles (Shots, Tees, Pins, All Pins, Hole Line, Distances, and live You dot), Disc, Lie, and Player filter dropdowns, Hole selector covering all mapped holes, zoom and Fit controls, and tap-to-inspect marker details.",
+            "Existing Round Maps on Desktop & Mobile: Clicking any existing round on mobile now shows the inline interactive GPS map alongside shot distance stats, matching desktop. Desktop also now shows the top GPS Map button whenever course Tees or Pins are mapped even without logged shot coordinates.",
+            "New GPS Tab in Live Rounds & Collab Rooms: Added a 4th GPS tab (Score, Shots, GPS, Card) in Mobile live solo and collab room rounds with your live GPS position, distance line to the active pin, teammate shot support, and quick Mark Tee, Mark Pin, Center Me, and Fix GPS buttons.",
+            "Mobile-Responsive Fullscreen Shot Map: The fullscreen GPS map modal now stacks cleanly on narrow screens with scrollable hole pills, marker info readout, and a full tee/pin hole list.",
+        ],
+    },
+    {
         "version": "8.2.75",
         "date": "2026-12-26",
         "channel": "release",

@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.75"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.76"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -6906,8 +6906,14 @@
               ${(() => {
                 try {
                   const arr = typeof rd.shot_log_json === "string" ? JSON.parse(rd.shot_log_json || "[]") : (rd.shot_log_json || []);
-                  return Array.isArray(arr) && arr.some((s) => s && s.lat != null && s.lng != null)
-                    ? `<button type="button" class="btn btn-primary btn-sm" id="dg-det-shotmap">🛰 Shot Map</button>`
+                  const hasSh = Array.isArray(arr) && arr.some((s) => s && s.lat != null && s.lng != null);
+                  const presets = (state.lastData.disc_golf && state.lastData.disc_golf.course_presets) || [];
+                  const cp = presets.find((c) => String(c.name || "").trim().toLowerCase() === String(rd.course_name || "").trim().toLowerCase());
+                  let pins = {};
+                  if (cp && cp.hole_pins_json) { try { pins = typeof cp.hole_pins_json === "string" ? JSON.parse(cp.hole_pins_json) : cp.hole_pins_json; } catch {} }
+                  const hasCp = Object.values(pins || {}).some((h) => h && typeof h === "object" && ((h.tee_lat != null && h.tee_lng != null) || Object.values(h.pins || {}).some((p) => p && p.lat != null && p.lng != null)));
+                  return (hasSh || hasCp)
+                    ? `<button type="button" class="btn btn-primary btn-sm" id="dg-det-shotmap">🛰 GPS Map</button>`
                     : "";
                 } catch { return ""; }
               })()}
@@ -6943,8 +6949,8 @@
             const hasCourseGps = Object.values(pins || {}).some((h) => h && typeof h === "object" && ((h.tee_lat != null && h.tee_lng != null) || Object.values(h.pins || {}).some((p) => p && p.lat != null && p.lng != null)));
             if (hasShotGps || hasCourseGps) {
               return `<div class="telemetry-panel mb-16">
-                <div class="telemetry-title" style="margin-bottom:8px">🛰 GPS Shot Route Map ${hasShotGps ? `<span class="badge badge-green" style="font-size:9.5px;margin-left:6px">Shots Mapped</span>` : `<span class="badge badge-blue" style="font-size:9.5px;margin-left:6px">Course Layout</span>`}</div>
-                <div id="dg-det-inline-map"></div>
+                <div class="telemetry-title" style="margin-bottom:8px">🛰 GPS Map — Shots, Tees &amp; Pins ${hasShotGps ? `<span class="badge badge-green" style="font-size:9.5px;margin-left:6px">Shots Mapped</span>` : `<span class="badge badge-blue" style="font-size:9.5px;margin-left:6px">Course Layout</span>`}</div>
+                <div id="dg-det-inline-map" class="dg-map-host"></div>
               </div>`;
             }
             return `<div style="margin-bottom:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px">
@@ -22267,7 +22273,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.75";
+      s.src = "/ai_assistant.js?v=8.2.76";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
