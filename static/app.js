@@ -19434,7 +19434,16 @@ Script.complete();`;
         blob_type: "snapshot",
         key_epoch: blob.key_epoch,
       });
+      const prevSet = (state.meta && state.meta.settings) ? { ...state.meta.settings } : {};
+      const keepLocalTheme = prevSet.theme_sync_enabled === "false";
       const applied = await api("/api/sync/apply-snapshot", { method: "POST", body: JSON.stringify({ snapshot: decrypted }) });
+      if (keepLocalTheme) {
+        const restore = { theme_sync_enabled: "false" };
+        for (const k of ["theme", "theme_mode", "layout_mode", "density", "font_scale", "card_style", "border_style", "bg_pattern", "home_launcher_custom_json"]) {
+          if (prevSet[k] !== undefined) restore[k] = prevSet[k];
+        }
+        await api("/api/settings", { method: "PUT", body: JSON.stringify(restore) }).catch(() => {});
+      }
       await applyRemotePlaidBundleIfEnabled(decrypted);
       if (applied && Array.isArray(applied.warnings) && applied.warnings.length) {
         state.sync.versionWarning = applied.warnings.join(" ");
@@ -20603,7 +20612,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.17";
+      s.src = "/ai_assistant.js?v=8.2.18";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

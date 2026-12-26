@@ -2292,7 +2292,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.17")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.18")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -2607,14 +2607,14 @@ window.PulseViews = (function () {
             const icPresets = icLib.presets || [];
             const icMode = settings.app_icon_mode || icLib.mode || "theme";
             const icPreset = settings.app_icon_preset || icLib.preset_id || "default";
-            const thSync = settings.theme_sync_enabled === "true";
+            const thSync = settings.theme_sync_enabled !== "false";
             return `
         <div class="card mt-16" style="padding:13px 16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
           <label class="checkbox-row" style="font-weight:650;margin:0">
             <input type="checkbox" id="chk-theme-sync-enabled" ${thSync ? "checked" : ""} />
-            🔄 Sync Theme &amp; Light/Dark Mode Between Desktop &amp; Mobile
+            🔄 Sync Theme, Mode &amp; Layout Between Devices
           </label>
-          <span class="muted" style="font-size:11.5px">Applies across synced devices when enabled</span>
+          <span class="muted" style="font-size:11.5px">On by default — uncheck to keep this device independent</span>
         </div>
 
         <details class="card mt-16 ll-clean-details">

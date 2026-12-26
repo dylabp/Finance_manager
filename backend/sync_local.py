@@ -63,7 +63,7 @@ def _default_config() -> dict[str, Any]:
         "expires_at": "",
         "token": "",
         "enabled": False,
-        "auto_sync": False,
+        "auto_sync": True,
         "last_rev": 0,
         "last_sync_at": "",
         "last_sync_status": "",
@@ -170,7 +170,6 @@ def clear_local_session() -> dict[str, Any]:
         cfg["expires_at"] = ""
         cfg["user_role"] = ""
         cfg["user_status"] = ""
-        cfg["auto_sync"] = False
         _write_raw_config(cfg)
         return _public_view(cfg)
 

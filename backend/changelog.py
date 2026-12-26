@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.18",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.18 — Theme & Layout Sync + Auto-Sync Enabled by Default",
+        "highlights": [
+            "**Auto-Sync ON by Default (`backend/sync_local.py`):** Enabled `auto_sync: True` by default on Desktop (and preserved your preference across sign-outs; still requires sign-in token). Mobile `auto_push_edits` and `auto_sync_resume` remain ON by default.",
+            "**Theme, Mode & Layout Sync ON by Default (`backend/db.py`, `static/views.js`, `static/app.js`, `mobile/app.js`):** Flipped `theme_sync_enabled` default from `false` to `true` across Desktop & Mobile. Syncing now carries **theme**, **light/dark mode**, **layout**, **density**, **card style**, and **Home Hub customizations** unless explicitly unchecked on a device.",
+            "**Opt-Out Protection on Desktop Pull:** When `theme_sync_enabled` is explicitly disabled on Desktop, pulling a snapshot preserves your local theme, mode, layout, and Home Menu customization.",
+        ],
+    },
+    {
         "version": "8.2.17",
         "date": "2026-12-25",
         "channel": "release",
