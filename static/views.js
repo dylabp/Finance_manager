@@ -2349,7 +2349,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.85")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.86")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -3345,6 +3345,17 @@ window.PulseViews = (function () {
             const pMode = pc.mode === "proxy" ? "proxy" : "direct";
             const pCanConn = pMode === "proxy" ? Boolean(pc.proxy_ready) : Boolean(pc.direct_ready);
             const pSum = pc.last_sync_summary || {};
+            const secOn = Boolean(pc.secondary_enabled);
+            const secReady = Boolean(pc.secondary_ready);
+            const secLabel = String(pc.secondary_label || "Plaid Dev Account 2");
+            const priCnt = Number(pc.primary_enrollment_count != null ? pc.primary_enrollment_count : pEnrs.filter((x) => x.app_slot !== "secondary").length);
+            const secCnt = Number(pc.secondary_enrollment_count != null ? pc.secondary_enrollment_count : pEnrs.filter((x) => x.app_slot === "secondary").length);
+            const maxItems = (secOn && secReady) ? 20 : 10;
+            const activeSlot = (pc.default_slot === "secondary" && secOn && secReady) ? "secondary" : "primary";
+            const slotPickerHtml = secOn ? `<select id="sel-plaid-link-slot" class="btn-sm" title="Choose which Plaid developer account new links use" style="max-width:210px;padding:4px 8px;font-size:11.5px;border-radius:8px">
+              <option value="primary" ${activeSlot === "primary" ? "selected" : ""}>App 1 (${priCnt}/10)${priCnt >= 10 ? " — Full" : ""}</option>
+              <option value="secondary" ${activeSlot === "secondary" ? "selected" : ""} ${secReady ? "" : "disabled"}>${esc(secLabel)} (${secCnt}/10)${secReady ? (secCnt >= 10 ? " — Full" : "") : " — Keys Needed"}</option>
+            </select>` : "";
             const mode = tc.mode === "proxy" ? "proxy" : "direct";
             const uiMode = tc.ui_mode === "advanced" ? "advanced" : "basic";
             const isAdvUI = uiMode === "advanced";
@@ -3362,7 +3373,8 @@ window.PulseViews = (function () {
                     <div>
                       <div class="upd-hero-title">
                         <span>Bank Sync (Plaid)</span>
-                        <span class="badge ${pEnrs.length ? "badge-green" : (pCanConn ? "badge-blue" : "badge-amber")}">${pEnrs.length ? `${pEnrs.length} Connected` : (pCanConn ? "Ready to Add Bank" : "Needs Setup")}</span>
+                        <span class="badge ${pEnrs.length ? "badge-green" : (pCanConn ? "badge-blue" : "badge-amber")}">${pEnrs.length ? `${pEnrs.length}/${maxItems} Connected` : (pCanConn ? "Ready to Add Bank" : "Needs Setup")}</span>
+                        ${secOn ? `<span class="badge badge-purple" style="font-size:9.5px">🧪 2x Dev Active</span>` : ""}
                       </div>
                       <div class="upd-hero-meta">
                         <span>${pMode === "proxy" ? "Sync Server Relay" : "Direct Free Keys"}</span>
@@ -3374,6 +3386,7 @@ window.PulseViews = (function () {
                     </div>
                   </div>
                   <div class="upd-hero-actions">
+                    ${slotPickerHtml}
                     <button type="button" class="btn btn-primary btn-sm" id="btn-plaid-connect">＋ Add a Bank</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-sync-now" ${pEnrs.length ? "" : "disabled"}>↻ Sync Now</button>
                   </div>
@@ -3399,6 +3412,7 @@ window.PulseViews = (function () {
                     <div class="card-subtitle">Each person gets <strong>10 free live US/Canada banks</strong> with their own free Plaid keys (<strong>$0/mo, no credit card, no cert files</strong>). 6 friends = 60 free banks total!</div>
                   </div>
                   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                    ${slotPickerHtml}
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-sync-now" ${pEnrs.length ? "" : "disabled"}>↻ Sync Now</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-sync-inv" ${pEnrs.length ? "" : "disabled"} title="Sync live stock/ETF holdings, prices &amp; IRA contributions">📊 Sync Holdings</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-connect-inv" title="Link Robinhood, Fidelity, Vanguard, Schwab, IRAs &amp; 401(k)s">📈 Link Brokerage / IRA</button>
@@ -3407,7 +3421,7 @@ window.PulseViews = (function () {
                 </div>` : `<div style="font-size:13px;font-weight:700;margin-bottom:8px">Plaid Connection Keys</div>`}
                 ${classicSettings && pc.last_sync_error ? `<div class="vault-security-banner warn" style="margin:0 0 12px"><span>⚠</span><div>${esc(pc.last_sync_error)}</div></div>` : ""}
                 ${classicSettings ? `<div class="grid g-3 mb-12" style="gap:10px">` : `<div class="hidden" style="display:none">`}
-                  <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Banks Connected</div><div class="kpi-value num" style="font-size:20px">${pEnrs.length}</div></div>
+                  <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Banks Connected</div><div class="kpi-value num" style="font-size:20px">${pEnrs.length} <span class="muted" style="font-size:12px;font-weight:600">/ ${maxItems}</span></div>${secOn ? `<div class="muted" style="font-size:10.5px">App 1: ${priCnt}/10 • ${esc(secLabel)}: ${secCnt}/10</div>` : ""}</div>
                   <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Accounts Syncing</div><div class="kpi-value num" style="font-size:20px">${Number(pc.enabled_account_count || 0)}</div></div>
                   <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Last Synced</div><div style="font-size:12.5px;font-weight:700;margin-top:4px">${pc.last_sync_at ? esc(pc.last_sync_at.replace("T", " ").slice(0, 16)) : "Never"}</div>${pSum && (pSum.imported || pSum.updated || pSum.matched_transfers) ? `<div class="muted" style="font-size:10.5px">+${pSum.imported || 0} new • ${pSum.updated || 0} updated • ${pSum.matched_transfers || 0} transfer(s)</div>` : ""}</div>
                 </div>
@@ -3465,6 +3479,59 @@ window.PulseViews = (function () {
                 </form>
               </div>
 
+              <div class="card mb-16" style="border-left:4px solid var(--purple, #8b5cf6)">
+                <div class="card-header" style="flex-wrap:wrap;gap:8px;align-items:flex-start">
+                  <div>
+                    <div class="card-title">🧪 Second Plaid Dev Account (Up to 20 Linked Banks) <span class="badge badge-amber" style="margin-left:4px">Experimental</span> <span class="badge ${secOn && secReady ? "badge-green" : "badge-neutral"}">${secOn ? (secReady ? `${secCnt}/10 Used` : "Needs Keys") : "OFF"}</span></div>
+                    <div class="card-subtitle">Optional second free Plaid developer account to double your Trial limit from <strong>10 → 20</strong> live banks &amp; brokerages. Off by default.</div>
+                  </div>
+                  <label class="checkbox-row" style="font-size:12.5px;margin:0;white-space:nowrap">
+                    <input type="checkbox" id="chk-plaid-secondary-enabled" ${secOn ? "checked" : ""} />
+                    <strong>${secOn ? "Enabled" : "Enable"}</strong>
+                  </label>
+                </div>
+                ${secOn ? `
+                ${priCnt >= 10 && !secReady ? `<div class="vault-security-banner warn" style="margin:0 0 10px"><span>⚠</span><div>App 1 has hit <strong>${priCnt}/10</strong> links. Add your second Plaid dev account keys below to unlock slots 11–20.</div></div>` : ""}
+                <form id="plaid-secondary-form" class="form-grid">
+                  <div class="form-field">
+                    <label>Display Label (optional)</label>
+                    <input type="text" name="secondary_label" value="${esc(secLabel)}" placeholder="Plaid Dev Account 2" maxlength="60" />
+                  </div>
+                  <div class="form-field">
+                    <label>App 2 Environment</label>
+                    <select name="secondary_env">
+                      <option value="production" ${(pc.secondary_env || "production") === "production" ? "selected" : ""}>production (Trial Plan — 10 more live banks)</option>
+                      <option value="sandbox" ${pc.secondary_env === "sandbox" ? "selected" : ""}>sandbox (fake test banks)</option>
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label>App 2 Client ID (<code>PLAID_CLIENT_ID</code>)</label>
+                    <input type="text" name="secondary_client_id" value="${esc(pc.secondary_client_id || "")}" placeholder="65a..." autocomplete="off" />
+                  </div>
+                  <div class="form-field">
+                    <label>App 2 Secret (${pc.secondary_secret_set ? "saved — leave blank to keep" : "required for Slot 2"})</label>
+                    <input type="password" name="secondary_secret" placeholder="${pc.secondary_secret_set ? "•••••••• (saved)" : "Paste 2nd production/sandbox secret"}" autocomplete="new-password" />
+                  </div>
+                  <div class="form-field full" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                    <button type="submit" class="btn btn-primary btn-sm">✓ Save Account 2</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-secondary-test">Test Account 2</button>
+                    ${pc.secondary_secret_set || pc.secondary_client_id ? `<button type="button" class="btn btn-danger btn-sm" id="btn-plaid-secondary-clear">Clear Account 2</button>` : ""}
+                    <span class="muted" style="font-size:11.5px;margin-left:auto">Combined capacity: <strong>${pEnrs.length} / ${maxItems}</strong> (App 1: ${priCnt}/10 • ${esc(secLabel)}: ${secCnt}/10)</span>
+                  </div>
+                </form>
+                <details style="margin-top:10px;padding:9px 11px;border-radius:10px;background:var(--surface-2);font-size:12px" ${secReady ? "" : "open"}>
+                  <summary style="cursor:pointer;font-weight:700">📖 How to Set Up a Second Free Plaid Dev Account (Step-by-Step)</summary>
+                  <ol style="margin:8px 0 0;padding-left:18px;line-height:1.55;display:flex;flex-direction:column;gap:4px">
+                    <li><strong>Use a second email address:</strong> Open a private/incognito browser window and go to <code>https://dashboard.plaid.com/signup</code>. Register using a separate email (or an email alias such as <code>you+plaid2@domain.com</code> if accepted by your provider).</li>
+                    <li><strong>Request the Free Trial Plan:</strong> Once signed in, go to <code>https://dashboard.plaid.com/trial-plan</code> (or click <em>Get Free Trial</em> on the Dashboard home) to unlock 10 additional live US/Canada bank connections ($0/mo, no credit card).</li>
+                    <li><strong>Grab the second app's keys:</strong> Go to <strong>Developers → Keys</strong> and copy that second account's <strong><code>client_id</code></strong> and <strong><code>production</code></strong> <strong><code>secret</code></strong> (<em>do not</em> reuse keys from App 1 — each account has its own independent 10-Item counter).</li>
+                    <li><strong>Save, Test &amp; Pick Slot 2:</strong> Paste both values above → <strong>Save Account 2</strong> → <strong>Test Account 2</strong>. Whenever you click <strong>＋ Add a Bank</strong> or <strong>📈 Link Brokerage / IRA</strong>, choose <strong>${esc(secLabel)}</strong> from the slot dropdown first!</li>
+                  </ol>
+                  <div class="muted" style="font-size:11px;margin-top:7px"><strong>Experimental notes:</strong> Existing banks stay permanently pinned to their original Plaid account (App 1 or App 2) for sync, holdings, relink, and disconnect. Note that Plaid may ask you to re-verify ownership if two accounts share the same company info, and calling <code>/item/remove</code> does not reset either account's 10-Item Trial limit. E2EE Plaid sync (when ON) encrypts &amp; syncs both accounts together.</div>
+                </details>
+                ` : `<div class="muted" style="font-size:12px">Turn on the switch above to add a second free Plaid developer account, view step-by-step setup instructions, and link up to <strong>20</strong> banks/brokerages across Desktop &amp; Mobile.</div>`}
+              </div>
+
               <div class="card mb-16" style="border-left:4px solid var(--blue)">
                 <div class="card-header" style="flex-wrap:wrap;gap:10px">
                   <div>
@@ -3509,6 +3576,7 @@ window.PulseViews = (function () {
                       <div>
                         <strong style="font-size:14px">🏛 ${esc(e.institution_name)}</strong>
                         <span class="badge ${e.status === "active" ? "badge-green" : "badge-amber"}" style="margin-left:6px">${e.status === "active" ? "Connected ✓" : esc(e.status)}</span>
+                        ${secOn || e.app_slot === "secondary" ? `<span class="badge ${e.app_slot === "secondary" ? "badge-purple" : "badge-neutral"}" style="margin-left:4px;font-size:9.5px">${e.app_slot === "secondary" ? esc(secLabel) : "App 1"}</span>` : ""}
                       </div>
                       <div style="display:flex;gap:6px;flex-wrap:wrap">
                         ${unmap ? `<button type="button" class="btn btn-primary btn-sm" data-plaid-create-missing="${e.id}">+ Add ${unmap} Missing</button>` : ""}

@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.85"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.86"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -22281,7 +22281,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.85";
+      s.src = "/ai_assistant.js?v=8.2.86";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -27860,26 +27860,30 @@ Script.complete();`;
     };
   }
 
-  async function openPlaidLinkFlow(mode = "bank", btn = null) {
+  async function openPlaidLinkFlow(mode = "bank", btn = null, explicitSlot = null) {
     if (btn) btn.disabled = true;
     try {
-      const ltRes = await api("/api/plaid/link-token", { method: "POST", body: JSON.stringify({ mode }) });
-      if (!ltRes.ok || !ltRes.link_token) throw new Error(ltRes.error || "Could not create Plaid link_token. Configure Plaid keys in Settings → Bank Sync first.");
+      const slotSel = document.getElementById("sel-plaid-link-slot");
+      const pc = (state && state.lastData && state.lastData.plaidConfig) || {};
+      const slot = explicitSlot || (slotSel && slotSel.value) || (pc.secondary_enabled && pc.secondary_ready && pc.default_slot === "secondary" ? "secondary" : "primary");
+      const slotLbl = slot === "secondary" ? (pc.secondary_label || "Plaid Dev Account 2") : "App 1";
+      const ltRes = await api("/api/plaid/link-token", { method: "POST", body: JSON.stringify({ mode, slot }) });
+      if (!ltRes.ok || !ltRes.link_token) throw new Error(ltRes.error || `Could not create Plaid link_token for ${slotLbl}. Configure Plaid keys in Settings → Bank Sync first.`);
       const Plaid = await _loadPlaidLinkScript();
       const handler = Plaid.create({
         token: ltRes.link_token,
         onSuccess: async (public_token, metadata) => {
           try {
             const inst = (metadata && metadata.institution && metadata.institution.name) || (mode === "investments" ? "Connected Brokerage" : "Connected Bank");
-            const res = await api("/api/plaid/enrollments", { method: "POST", body: JSON.stringify({ public_token, institution_name: inst }) });
+            const res = await api("/api/plaid/enrollments", { method: "POST", body: JSON.stringify({ public_token, institution_name: inst, slot }) });
             if (!res.ok) throw new Error(res.error || "Failed to save link.");
             if (mode === "investments" && res.id) {
               // Automatically create mapped brokerage/IRA/401(k) accounts & pull live holdings right away!
               await api(`/api/plaid/enrollments/${res.id}/create-missing-locals`, { method: "POST", body: "{}" }).catch(() => null);
               const invRes = await api("/api/plaid/sync-investments", { method: "POST", body: JSON.stringify({ enrollment_id: res.id, days: 180 }) }).catch(() => null);
-              toast(`Linked ${res.institution_name}! ${(invRes && invRes.holdings_synced) || 0} holding(s), ${(invRes && invRes.ira_contributions_added) || 0} IRA contrib(s) synced ✓`);
+              toast(`Linked ${res.institution_name} (${slotLbl})! ${(invRes && invRes.holdings_synced) || 0} holding(s), ${(invRes && invRes.ira_contributions_added) || 0} IRA contrib(s) synced ✓`);
             } else {
-              toast(`Connected ${res.institution_name} (${(res.accounts || []).length} account(s) found)!`);
+              toast(`Connected ${res.institution_name} via ${slotLbl} (${(res.accounts || []).length} account(s) found)!`);
             }
             await loadTellerState({ rerender: state.view === "settings" });
             if (state.view === "investments" || state.view === "accounts" || state.view === "overview") renderCurrentView();
@@ -28030,6 +28034,67 @@ Script.complete();`;
     if (pConn) pConn.onclick = () => openPlaidLinkFlow("bank", pConn);
     const pConnInv = document.getElementById("btn-plaid-connect-inv");
     if (pConnInv) pConnInv.onclick = () => openPlaidLinkFlow("investments", pConnInv);
+    const pSecToggle = document.getElementById("chk-plaid-secondary-enabled");
+    if (pSecToggle) {
+      pSecToggle.onchange = async () => {
+        try {
+          state.lastData.plaidConfig = await api("/api/plaid/config", { method: "PUT", body: JSON.stringify({ secondary_enabled: pSecToggle.checked }) });
+          toast(pSecToggle.checked ? "🧪 Second Plaid Dev Account enabled (experimental) — paste App 2 keys below!" : "Second Plaid Dev Account turned OFF (existing App 2 links kept safe).");
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const pSlotSel = document.getElementById("sel-plaid-link-slot");
+    if (pSlotSel) {
+      pSlotSel.onchange = async () => {
+        try {
+          state.lastData.plaidConfig = await api("/api/plaid/config", { method: "PUT", body: JSON.stringify({ default_slot: pSlotSel.value }) });
+        } catch {}
+      };
+    }
+    const pSecForm = document.getElementById("plaid-secondary-form");
+    if (pSecForm) {
+      pSecForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const els = pSecForm.elements;
+        const payload = {
+          secondary_enabled: true,
+          secondary_label: (els.secondary_label?.value || "Plaid Dev Account 2").trim(),
+          secondary_client_id: (els.secondary_client_id?.value || "").trim(),
+          secondary_env: els.secondary_env?.value || "production",
+        };
+        if (els.secondary_secret && els.secondary_secret.value.trim()) {
+          payload.secondary_secret = els.secondary_secret.value.trim();
+        }
+        try {
+          state.lastData.plaidConfig = await api("/api/plaid/config", { method: "PUT", body: JSON.stringify(payload) });
+          toast(`Saved ${payload.secondary_label} locally! Click Test Account 2 to verify.`);
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const pSecTest = document.getElementById("btn-plaid-secondary-test");
+    if (pSecTest) {
+      pSecTest.onclick = async () => {
+        pSecTest.disabled = true;
+        try {
+          const r = await api("/api/plaid/test-connection", { method: "POST", body: JSON.stringify({ slot: "secondary" }) });
+          toast(r.ok ? (r.message || "Account 2 ready!") : (r.error || "Account 2 check failed."), !r.ok);
+        } catch (err) { toast(err.message, true); }
+        finally { pSecTest.disabled = false; }
+      };
+    }
+    const pSecClr = document.getElementById("btn-plaid-secondary-clear");
+    if (pSecClr) {
+      pSecClr.onclick = async () => {
+        if (!confirm("Clear saved keys for Second Plaid Dev Account? Existing connected banks stay in the database.")) return;
+        try {
+          state.lastData.plaidConfig = await api("/api/plaid/config", { method: "PUT", body: JSON.stringify({ secondary_client_id: "", clear_secondary_secret: true, default_slot: "primary" }) });
+          toast("Account 2 keys cleared.");
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    }
     const pSyncInv = document.getElementById("btn-plaid-sync-inv");
     if (pSyncInv) {
       pSyncInv.onclick = async () => {
@@ -28056,7 +28121,11 @@ Script.complete();`;
     const pMan = document.getElementById("btn-plaid-manual-token");
     if (pMan) {
       pMan.onclick = () => {
-        openModal("Paste Plaid Access Token", `<form id="plaid-man-form" class="form-grid"><div class="form-field full"><label>Institution Name</label><input name="institution_name" required placeholder="Chase, Capital One..." /></div><div class="form-field full"><label>Plaid access_token</label><input name="access_token" required placeholder="access-production-..." /></div><div class="modal-actions full"><button type="submit" class="btn btn-primary btn-sm">Link Bank</button></div></form>`);
+        const pc = (state && state.lastData && state.lastData.plaidConfig) || {};
+        const secOk = Boolean(pc.secondary_enabled && pc.secondary_ready);
+        const secLbl = pc.secondary_label || "Plaid Dev Account 2";
+        const defSlot = (document.getElementById("sel-plaid-link-slot")?.value) || (secOk && pc.default_slot === "secondary" ? "secondary" : "primary");
+        openModal("Paste Plaid Access Token", `<form id="plaid-man-form" class="form-grid">${secOk ? `<div class="form-field full"><label>Plaid Developer Account Slot</label><select name="slot"><option value="primary" ${defSlot === "primary" ? "selected" : ""}>App 1</option><option value="secondary" ${defSlot === "secondary" ? "selected" : ""}>${V.esc(secLbl)}</option></select></div>` : ""}<div class="form-field full"><label>Institution Name</label><input name="institution_name" required placeholder="Chase, Capital One..." /></div><div class="form-field full"><label>Plaid access_token</label><input name="access_token" required placeholder="access-production-..." /></div><div class="modal-actions full"><button type="submit" class="btn btn-primary btn-sm">Link Bank</button></div></form>`);
         document.getElementById("plaid-man-form").onsubmit = async (e) => {
           e.preventDefault();
           const f = formToObj(e.target);

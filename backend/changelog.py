@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.86",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.86 — Experimental Second Plaid Dev Account (Up to 20 Linked Banks)",
+        "highlights": [
+            "Optional Second Plaid Developer Account (Off by Default): Enable the experimental toggle in Settings → Bank Sync on Desktop or Mobile to add a second set of free Plaid keys (with custom label and environment) and raise your total live bank & brokerage limit from 10 to 20.",
+            "Smart Per-Slot Routing & Capacity Tracking: Every bank stays permanently pinned to App 1 or App 2 for syncs, holdings, live balances, relinks, and disconnects. Shows live per-slot and combined counters (e.g., 12/20) plus a slot dropdown when adding banks or pasting tokens.",
+            "Step-by-Step Setup Instructions & E2EE Sync: Includes guided instructions on creating a second free Plaid Trial account, plus full backward-compatible E2EE sync bundle support for both accounts and slot assignments.",
+        ],
+    },
+    {
         "version": "8.2.85",
         "date": "2026-12-26",
         "channel": "release",

@@ -4855,18 +4855,22 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 # ---------- Teller.io Bank Sync & Transfer Matching ----------
                 if path == "/api/plaid/test-connection":
-                    self._send_json(test_plaid_connection())
+                    slot = str(body.get("slot") or "primary").strip().lower()
+                    self._send_json(test_plaid_connection(slot=slot))
                     return
                 if path == "/api/plaid/link-token":
                     try:
                         enr_id = _to_int(body.get("enrollment_id"))
                         acc_tok = ""
+                        slot = str(body.get("slot") or "primary").strip().lower()
                         if enr_id:
-                            erow = conn.execute("SELECT access_token FROM plaid_enrollments WHERE id = ?", (enr_id,)).fetchone()
+                            erow = conn.execute("SELECT access_token, COALESCE(app_slot, 'primary') AS app_slot FROM plaid_enrollments WHERE id = ?", (enr_id,)).fetchone()
                             acc_tok = str(erow["access_token"] or "") if erow else ""
+                            if erow:
+                                slot = str(erow["app_slot"] or "primary")
                         prods = body.get("products") if isinstance(body.get("products"), list) else None
                         mode = str(body.get("mode") or "bank").strip().lower()
-                        self._send_json(plaid_create_link_token(access_token=acc_tok, products=prods, mode=mode))
+                        self._send_json(plaid_create_link_token(access_token=acc_tok, products=prods, mode=mode, slot=slot))
                     except PlaidError as pe:
                         self._send_json({"ok": False, "error": str(pe)}, pe.status or 400)
                     return
@@ -4886,6 +4890,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             public_token=str(body.get("public_token") or ""),
                             access_token=str(body.get("access_token") or ""),
                             institution_name=str(body.get("institution_name") or ""),
+                            slot=str(body.get("slot") or "primary"),
                         )
                         self._send_json(res, 201)
                     except PlaidError as pe:

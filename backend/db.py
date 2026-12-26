@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.2.85"
+APP_VERSION = "8.2.86"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -2197,6 +2197,9 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_plaid_accounts_enr ON plaid_accounts(enrollment_id)")
+        pe_cols = {r["name"] for r in conn.execute("PRAGMA table_info(plaid_enrollments)").fetchall()}
+        if "app_slot" not in pe_cols:
+            conn.execute("ALTER TABLE plaid_enrollments ADD COLUMN app_slot TEXT NOT NULL DEFAULT 'primary'")
 
         # Idempotent Schema v26 additions on transactions (syncs cleanly via E2EE)
         tx_cols = {r["name"] for r in conn.execute("PRAGMA table_info(transactions)").fetchall()}

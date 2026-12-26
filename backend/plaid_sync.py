@@ -65,6 +65,12 @@ def _default_config() -> dict[str, Any]:
         "direct_client_id": "",
         "direct_secret": "",
         "direct_env": "production",
+        "secondary_enabled": False,  # Experimental 2nd Plaid dev account (up to 20 live items total)
+        "secondary_label": "Plaid Dev Account 2",
+        "secondary_client_id": "",
+        "secondary_secret": "",
+        "secondary_env": "production",
+        "default_slot": "primary",  # "primary" | "secondary"
         "proxy_server_url": "",
         "refresh_hours": 6,
         "sync_on_launch": True,
@@ -75,6 +81,26 @@ def _default_config() -> dict[str, Any]:
         "last_sync_error": "",
         "last_sync_summary": {},
         "pending_e2ee_push": False,
+    }
+
+
+def _normalize_slot(slot: str | None) -> str:
+    s = str(slot or "").strip().lower()
+    return "secondary" if s in ("secondary", "2", "slot2", "app2", "b") else "primary"
+
+
+def _slot_config(cfg: dict[str, Any], slot: str | None = "primary") -> dict[str, Any]:
+    sl = _normalize_slot(slot)
+    if sl != "secondary":
+        return cfg
+    sec_env = str(cfg.get("secondary_env") or "production").lower()
+    if sec_env not in PLAID_HOSTS:
+        sec_env = "production"
+    return {
+        **cfg,
+        "direct_client_id": str(cfg.get("secondary_client_id") or "").strip(),
+        "direct_secret": str(cfg.get("secondary_secret") or "").strip(),
+        "direct_env": sec_env,
     }
 
 
@@ -106,6 +132,11 @@ def get_plaid_config() -> dict[str, Any]:
             cfg["mode"] = "direct"
         if cfg.get("direct_env") not in PLAID_HOSTS:
             cfg["direct_env"] = "production"
+        if cfg.get("secondary_env") not in PLAID_HOSTS:
+            cfg["secondary_env"] = "production"
+        cfg["default_slot"] = _normalize_slot(cfg.get("default_slot"))
+        if not str(cfg.get("secondary_label") or "").strip():
+            cfg["secondary_label"] = "Plaid Dev Account 2"
         return cfg
 
 
@@ -122,24 +153,36 @@ def update_plaid_config(patch: dict[str, Any]) -> dict[str, Any]:
                 pass
         if "mode" in patch and patch["mode"] in ("direct", "proxy"):
             cfg["mode"] = str(patch["mode"])
-        for k in ("direct_client_id", "proxy_server_url"):
+        for k in ("direct_client_id", "proxy_server_url", "secondary_client_id"):
             if k in patch:
                 cfg[k] = str(patch[k] or "").strip()
+        if "secondary_label" in patch:
+            cfg["secondary_label"] = str(patch["secondary_label"] or "").strip()[:60] or "Plaid Dev Account 2"
         if "direct_secret" in patch:
             sv = str(patch["direct_secret"] or "").strip()
             if sv:
                 cfg["direct_secret"] = sv
         if patch.get("clear_direct_secret"):
             cfg["direct_secret"] = ""
+        if "secondary_secret" in patch:
+            sv2 = str(patch["secondary_secret"] or "").strip()
+            if sv2:
+                cfg["secondary_secret"] = sv2
+        if patch.get("clear_secondary_secret"):
+            cfg["secondary_secret"] = ""
         if "direct_env" in patch and str(patch["direct_env"]).lower() in PLAID_HOSTS:
             cfg["direct_env"] = str(patch["direct_env"]).lower()
+        if "secondary_env" in patch and str(patch["secondary_env"]).lower() in PLAID_HOSTS:
+            cfg["secondary_env"] = str(patch["secondary_env"]).lower()
+        if "default_slot" in patch:
+            cfg["default_slot"] = _normalize_slot(patch.get("default_slot"))
         if "refresh_hours" in patch:
             try:
                 rh = int(patch["refresh_hours"])
                 cfg["refresh_hours"] = rh if rh in VALID_REFRESH_HOURS else 6
             except (TypeError, ValueError):
                 pass
-        for bk in ("sync_on_launch", "sync_balances", "pending_e2ee_push"):
+        for bk in ("sync_on_launch", "sync_balances", "pending_e2ee_push", "secondary_enabled"):
             if bk in patch:
                 cfg[bk] = bool(patch[bk])
         if "ui_mode" in patch and patch["ui_mode"] in ("basic", "advanced"):
@@ -162,16 +205,26 @@ def get_public_plaid_status(conn: sqlite3.Connection) -> dict[str, Any]:
     cfg = get_plaid_config()
     proxy_url = _resolve_proxy_url(cfg)
     has_sec = bool(cfg.get("direct_secret"))
+    has_sec2 = bool(cfg.get("secondary_secret"))
+    sec_on = bool(cfg.get("secondary_enabled"))
+    sec_ready = bool(cfg.get("secondary_client_id") and has_sec2)
     enr_cnt = int(conn.execute("SELECT COUNT(*) FROM plaid_enrollments").fetchone()[0])
+    pri_cnt = int(conn.execute("SELECT COUNT(*) FROM plaid_enrollments WHERE COALESCE(app_slot, 'primary') != 'secondary'").fetchone()[0])
+    sec_cnt = int(conn.execute("SELECT COUNT(*) FROM plaid_enrollments WHERE app_slot = 'secondary'").fetchone()[0])
     acc_cnt = int(conn.execute("SELECT COUNT(*) FROM plaid_accounts WHERE sync_enabled = 1 AND local_account_id IS NOT NULL").fetchone()[0])
-    safe = {k: v for k, v in cfg.items() if k != "direct_secret"}
+    safe = {k: v for k, v in cfg.items() if k not in ("direct_secret", "secondary_secret")}
     return {
         **safe,
         "direct_secret_set": has_sec,
         "direct_ready": bool(cfg.get("direct_client_id") and has_sec),
+        "secondary_secret_set": has_sec2,
+        "secondary_ready": sec_ready,
         "resolved_proxy_url": proxy_url,
         "proxy_ready": bool(proxy_url),
         "enrollment_count": enr_cnt,
+        "primary_enrollment_count": pri_cnt,
+        "secondary_enrollment_count": sec_cnt,
+        "max_items_total": 20 if (sec_on and sec_ready) else 10,
         "enabled_account_count": acc_cnt,
     }
 
@@ -200,8 +253,10 @@ def _record_sync_meta(status: str, error: str = "", summary: dict[str, Any] | No
 
 
 class PlaidClient:
-    def __init__(self, cfg: dict[str, Any] | None = None) -> None:
-        self.cfg = cfg if cfg is not None else get_plaid_config()
+    def __init__(self, cfg: dict[str, Any] | None = None, *, slot: str = "primary") -> None:
+        base_cfg = cfg if cfg is not None else get_plaid_config()
+        self.slot = _normalize_slot(slot)
+        self.cfg = _slot_config(base_cfg, self.slot)
 
     def _parse(self, status: int, raw: bytes) -> dict[str, Any]:
         text = raw.decode("utf-8", errors="replace") if raw else ""
@@ -257,6 +312,8 @@ class PlaidClient:
             # Always prefer sending user's own free Plaid keys when saved locally (0 host quota used!)
             own_cid = str(self.cfg.get("direct_client_id") or "").strip()
             own_sec = str(self.cfg.get("direct_secret") or "").strip()
+            if self.slot == "secondary" and not (own_cid and own_sec):
+                raise PlaidError("Enter & save your Second Plaid Dev Account keys before using Slot 2.", 400, "secondary_not_ready")
             if own_cid and own_sec:
                 headers["X-Plaid-Client-Id"] = own_cid
                 headers["X-Plaid-Secret"] = own_sec
@@ -297,40 +354,51 @@ class PlaidClient:
             raise PlaidError(f"Could not reach Plaid API: {exc}", 504, "unreachable") from exc
 
 
-def test_plaid_connection() -> dict[str, Any]:
+def test_plaid_connection(slot: str = "primary") -> dict[str, Any]:
+    sl = _normalize_slot(slot)
     cfg = get_plaid_config()
-    client = PlaidClient(cfg)
+    if sl == "secondary" and not cfg.get("secondary_enabled"):
+        return {"ok": False, "slot": sl, "error": "Enable the experimental Second Plaid Dev Account toggle first."}
+    scfg = _slot_config(cfg, sl)
+    label = str(cfg.get("secondary_label") or "Plaid Dev Account 2") if sl == "secondary" else "Primary Plaid Account"
+    client = PlaidClient(cfg, slot=sl)
     if cfg["mode"] == "proxy":
-        has_own = bool(cfg.get("direct_client_id") and cfg.get("direct_secret"))
+        has_own = bool(scfg.get("direct_client_id") and scfg.get("direct_secret"))
         info = client.fetch_proxy_config()
         if has_own and info.get("allow_user_keys", True):
-            return {"ok": True, "mode": "proxy", "env": cfg.get("direct_env"), "message": f"Server relay ready — using YOUR OWN free Plaid keys ({cfg.get('direct_env')}, 0 host quota used)!"}
-        if info.get("can_use_shared") or (info.get("enabled") and info.get("share_host_globally")):
-            return {"ok": True, "mode": "proxy", "env": info.get("env"), "message": f"Server shared Plaid key approved & ready ({info.get('env')})!"}
-        return {"ok": False, "mode": "proxy", "error": info.get("error") or info.get("reason") or "Each person needs their own free Plaid keys (10 free banks at dashboard.plaid.com/signup). Paste them in Mode A (or ask admin for Shared Plaid Key permission)."}
-    if not cfg.get("direct_client_id") or not cfg.get("direct_secret"):
-        return {"ok": False, "mode": "direct", "error": "Enter your free PLAID_CLIENT_ID and PLAID_SECRET (from dashboard.plaid.com/signup)."}
+            return {"ok": True, "slot": sl, "mode": "proxy", "env": scfg.get("direct_env"), "message": f"{label}: Server relay ready — using YOUR OWN free Plaid keys ({scfg.get('direct_env')}, 0 host quota used)!"}
+        if sl == "primary" and (info.get("can_use_shared") or (info.get("enabled") and info.get("share_host_globally"))):
+            return {"ok": True, "slot": sl, "mode": "proxy", "env": info.get("env"), "message": f"Server shared Plaid key approved & ready ({info.get('env')})!"}
+        if sl == "secondary":
+            return {"ok": False, "slot": sl, "mode": "proxy", "error": f"Enter {label}'s own PLAID_CLIENT_ID and PLAID_SECRET first (proxy relay does not reuse the host key for Slot 2)."}
+        return {"ok": False, "slot": sl, "mode": "proxy", "error": info.get("error") or info.get("reason") or "Each person needs their own free Plaid keys (10 free banks at dashboard.plaid.com/signup). Paste them in Mode A (or ask admin for Shared Plaid Key permission)."}
+    if not scfg.get("direct_client_id") or not scfg.get("direct_secret"):
+        return {"ok": False, "slot": sl, "mode": "direct", "error": f"Enter {label}'s free PLAID_CLIENT_ID and PLAID_SECRET (from dashboard.plaid.com/signup)."}
     try:
         lt = client.post("/link/token/create", {
             "client_name": "LifeLedger",
             "language": "en",
             "country_codes": ["US"],
-            "user": {"client_user_id": "ll_test_check"},
+            "user": {"client_user_id": "ll_test_check_2" if sl == "secondary" else "ll_test_check"},
             "products": ["transactions"],
         })
         if lt.get("link_token"):
-            return {"ok": True, "mode": "direct", "env": cfg.get("direct_env"), "message": f"Plaid credentials verified ({cfg.get('direct_env')})!"}
-        return {"ok": False, "mode": "direct", "error": "Plaid did not return a link_token."}
+            return {"ok": True, "slot": sl, "mode": "direct", "env": scfg.get("direct_env"), "message": f"{label} credentials verified ({scfg.get('direct_env')})!"}
+        return {"ok": False, "slot": sl, "mode": "direct", "error": f"{label}: Plaid did not return a link_token."}
     except PlaidError as exc:
-        return {"ok": False, "mode": "direct", "error": str(exc)}
+        return {"ok": False, "slot": sl, "mode": "direct", "error": str(exc)}
 
 
-def create_link_token(access_token: str = "", products: list[str] | None = None, mode: str = "bank") -> dict[str, Any]:
+def create_link_token(access_token: str = "", products: list[str] | None = None, mode: str = "bank", slot: str = "primary") -> dict[str, Any]:
+    sl = _normalize_slot(slot)
+    cfg = get_plaid_config()
+    if sl == "secondary" and not (cfg.get("secondary_enabled") and cfg.get("secondary_client_id") and cfg.get("secondary_secret")):
+        raise PlaidError("Configure and enable your Second Plaid Dev Account before linking through Slot 2.", 400, "secondary_not_ready")
     payload: dict[str, Any] = {
         "client_name": "LifeLedger",
         "language": "en",
         "country_codes": ["US"],
-        "user": {"client_user_id": "ll_desktop_local"},
+        "user": {"client_user_id": "ll_desktop_local_2" if sl == "secondary" else "ll_desktop_local"},
     }
     if access_token:
         payload["access_token"] = access_token
@@ -344,8 +412,8 @@ def create_link_token(access_token: str = "", products: list[str] | None = None,
             payload["products"] = ["transactions", "investments"]
         else:
             payload["products"] = ["transactions"]
-    res = PlaidClient().post("/link/token/create", payload)
-    return {"ok": True, "link_token": res.get("link_token", ""), "expiration": res.get("expiration", ""), "products": payload.get("products", [])}
+    res = PlaidClient(cfg, slot=sl).post("/link/token/create", payload)
+    return {"ok": True, "link_token": res.get("link_token", ""), "expiration": res.get("expiration", ""), "products": payload.get("products", []), "slot": sl}
 
 
 def _map_plaid_local_type(p_type: str, p_subtype: str) -> str:
@@ -397,8 +465,12 @@ def _map_plaid_asset_type(sec_type: str, is_cash: bool = False) -> str:
     return "other"
 
 
-def exchange_and_create_enrollment(conn: sqlite3.Connection, public_token: str = "", access_token: str = "", institution_name: str = "") -> dict[str, Any]:
-    client = PlaidClient()
+def exchange_and_create_enrollment(conn: sqlite3.Connection, public_token: str = "", access_token: str = "", institution_name: str = "", slot: str = "primary") -> dict[str, Any]:
+    sl = _normalize_slot(slot)
+    cfg = get_plaid_config()
+    if sl == "secondary" and not (cfg.get("secondary_enabled") and cfg.get("secondary_client_id") and cfg.get("secondary_secret")):
+        raise PlaidError("Configure and enable your Second Plaid Dev Account before linking through Slot 2.", 400, "secondary_not_ready")
+    client = PlaidClient(cfg, slot=sl)
     tok = (access_token or "").strip()
     item_id = ""
     if public_token and not tok:
@@ -415,8 +487,8 @@ def exchange_and_create_enrollment(conn: sqlite3.Connection, public_token: str =
     inst = (institution_name or "").strip() or "Connected Bank"
 
     cur = conn.execute(
-        "INSERT INTO plaid_enrollments (institution_name, access_token, item_id, sync_cursor, status) VALUES (?, ?, ?, '', 'active')",
-        (inst, tok, item_id),
+        "INSERT INTO plaid_enrollments (institution_name, access_token, item_id, sync_cursor, status, app_slot) VALUES (?, ?, ?, '', 'active', ?)",
+        (inst, tok, item_id, sl),
     )
     enr_id = int(cur.lastrowid)
     created_accs = []
@@ -435,12 +507,12 @@ def exchange_and_create_enrollment(conn: sqlite3.Connection, public_token: str =
         )
         created_accs.append({"plaid_account_id": aid, "name": name, "type": tp, "subtype": st, "last_four": mask})
     conn.commit()
-    return {"ok": True, "id": enr_id, "institution_name": inst, "accounts": created_accs}
+    return {"ok": True, "id": enr_id, "institution_name": inst, "app_slot": sl, "accounts": created_accs}
 
 
 def list_plaid_enrollments(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     rows = conn.execute(
-        "SELECT id, institution_name, item_id, status, last_error, created_at FROM plaid_enrollments ORDER BY id DESC"
+        "SELECT id, institution_name, item_id, status, last_error, created_at, COALESCE(app_slot, 'primary') AS app_slot FROM plaid_enrollments ORDER BY id DESC"
     ).fetchall()
     out: list[dict[str, Any]] = []
     for r in rows:
@@ -504,10 +576,10 @@ def update_plaid_account(conn: sqlite3.Connection, pa_id: int, patch: dict[str, 
 
 
 def delete_plaid_enrollment(conn: sqlite3.Connection, enrollment_id: int) -> dict[str, Any]:
-    row = conn.execute("SELECT access_token FROM plaid_enrollments WHERE id = ?", (enrollment_id,)).fetchone()
+    row = conn.execute("SELECT access_token, COALESCE(app_slot, 'primary') AS app_slot FROM plaid_enrollments WHERE id = ?", (enrollment_id,)).fetchone()
     if row and row["access_token"]:
         try:
-            PlaidClient().post("/item/remove", {}, access_token=row["access_token"])
+            PlaidClient(slot=str(row["app_slot"] or "primary")).post("/item/remove", {}, access_token=row["access_token"])
         except Exception:
             pass
     conn.execute("DELETE FROM plaid_accounts WHERE enrollment_id = ?", (enrollment_id,))
@@ -683,7 +755,6 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
     own = conn is None
     c = get_conn().__enter__() if own else conn
     cfg = get_plaid_config()
-    client = PlaidClient(cfg)
     imported = updated = removed_cnt = skipped_protected = matched = 0
     balances_updated = 0
     balance_locked_skipped = 0
@@ -697,6 +768,8 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
         enrs = c.execute(q, (enrollment_id,) if enrollment_id else ()).fetchall()
         for enr in enrs:
             eid = int(enr["id"])
+            enr_slot = _normalize_slot(enr["app_slot"] if "app_slot" in enr.keys() else "primary")
+            client = PlaidClient(cfg, slot=enr_slot)
             tok = str(enr["access_token"] or "")
             mapped = {
                 str(r["plaid_account_id"]): dict(r)
@@ -886,7 +959,6 @@ def sync_plaid_investments(
     own = conn is None
     c = get_conn().__enter__() if own else conn
     cfg = get_plaid_config()
-    client = PlaidClient(cfg)
     holdings_synced = 0
     k401_synced = 0
     inv_tx_imported = 0
@@ -902,6 +974,8 @@ def sync_plaid_investments(
         enrs = c.execute(q, (enrollment_id,) if enrollment_id else ()).fetchall()
         for enr in enrs:
             eid = int(enr["id"])
+            enr_slot = _normalize_slot(enr["app_slot"] if "app_slot" in enr.keys() else "primary")
+            client = PlaidClient(cfg, slot=enr_slot)
             tok = str(enr["access_token"] or "")
             mapped_rows = c.execute(
                 """SELECT pa.*, a.type AS local_type, COALESCE(a.balance_locked, 0) AS balance_locked, a.balance AS local_balance
@@ -1122,7 +1196,7 @@ def export_plaid_bundle(conn: sqlite3.Connection) -> dict[str, Any]:
     cfg = get_plaid_config()
     enrs_out: list[dict[str, Any]] = []
     for er in conn.execute(
-        "SELECT id, institution_name, access_token, item_id, status FROM plaid_enrollments ORDER BY id ASC"
+        "SELECT id, institution_name, access_token, item_id, status, COALESCE(app_slot, 'primary') AS app_slot FROM plaid_enrollments ORDER BY id ASC"
     ).fetchall():
         accs_out = []
         for ar in conn.execute(
@@ -1143,14 +1217,20 @@ def export_plaid_bundle(conn: sqlite3.Connection) -> dict[str, Any]:
             "institution_name": str(er["institution_name"] or "Connected Bank"),
             "access_token": str(er["access_token"] or ""),
             "status": str(er["status"] or "active"),
+            "app_slot": _normalize_slot(er["app_slot"]),
             "accounts": accs_out,
         })
     return {
-        "v": 1,
+        "v": 2,
         "updated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "client_id": str(cfg.get("direct_client_id") or ""),
         "secret": str(cfg.get("direct_secret") or ""),
         "env": str(cfg.get("direct_env") or "production"),
+        "secondary_enabled": bool(cfg.get("secondary_enabled")),
+        "secondary_label": str(cfg.get("secondary_label") or "Plaid Dev Account 2"),
+        "secondary_client_id": str(cfg.get("secondary_client_id") or ""),
+        "secondary_secret": str(cfg.get("secondary_secret") or ""),
+        "secondary_env": str(cfg.get("secondary_env") or "production"),
         "enrollments": enrs_out,
     }
 
@@ -1163,18 +1243,32 @@ def import_plaid_bundle(conn: sqlite3.Connection, bundle: dict[str, Any]) -> dic
     cid = str(bundle.get("client_id") or "").strip()
     sec = str(bundle.get("secret") or "").strip()
     env = str(bundle.get("env") or "production").strip()
-    if cid or sec:
-        cur_cfg = get_plaid_config()
-        patch: dict[str, Any] = {}
-        if cid and not cur_cfg.get("direct_client_id"):
-            patch["direct_client_id"] = cid
-        if sec and not cur_cfg.get("direct_secret"):
-            patch["direct_secret"] = sec
-        if env in PLAID_HOSTS and not cur_cfg.get("direct_client_id"):
-            patch["direct_env"] = env
-        if patch:
-            update_plaid_config(patch)
-            updated_keys = True
+    scid = str(bundle.get("secondary_client_id") or "").strip()
+    ssec = str(bundle.get("secondary_secret") or "").strip()
+    senv = str(bundle.get("secondary_env") or "production").strip()
+    slbl = str(bundle.get("secondary_label") or "").strip()
+    sen = bundle.get("secondary_enabled")
+    cur_cfg = get_plaid_config()
+    patch: dict[str, Any] = {}
+    if cid and not cur_cfg.get("direct_client_id"):
+        patch["direct_client_id"] = cid
+    if sec and not cur_cfg.get("direct_secret"):
+        patch["direct_secret"] = sec
+    if env in PLAID_HOSTS and not cur_cfg.get("direct_client_id"):
+        patch["direct_env"] = env
+    if scid and not cur_cfg.get("secondary_client_id"):
+        patch["secondary_client_id"] = scid
+    if ssec and not cur_cfg.get("secondary_secret"):
+        patch["secondary_secret"] = ssec
+    if senv in PLAID_HOSTS and not cur_cfg.get("secondary_client_id"):
+        patch["secondary_env"] = senv
+    if slbl and (not cur_cfg.get("secondary_client_id") or cur_cfg.get("secondary_label") in ("", "Plaid Dev Account 2")):
+        patch["secondary_label"] = slbl
+    if sen is True and (scid or cur_cfg.get("secondary_client_id")):
+        patch["secondary_enabled"] = True
+    if patch:
+        update_plaid_config(patch)
+        updated_keys = True
     imported_enrs = 0
     imported_accs = 0
     enrs = bundle.get("enrollments") or []
@@ -1186,16 +1280,19 @@ def import_plaid_bundle(conn: sqlite3.Connection, bundle: dict[str, Any]) -> dic
             continue
         item_id = str(e.get("item_id") or "").strip()
         inst = str(e.get("institution_name") or "Connected Bank").strip()[:120]
+        app_slot = _normalize_slot(e.get("app_slot"))
         row = conn.execute(
-            "SELECT id FROM plaid_enrollments WHERE access_token = ? OR (item_id != '' AND item_id = ?) LIMIT 1",
+            "SELECT id, COALESCE(app_slot, 'primary') AS app_slot FROM plaid_enrollments WHERE access_token = ? OR (item_id != '' AND item_id = ?) LIMIT 1",
             (tok, item_id),
         ).fetchone()
         if row:
             eid = int(row["id"])
+            if app_slot == "secondary" and str(row["app_slot"] or "primary") != "secondary":
+                conn.execute("UPDATE plaid_enrollments SET app_slot = 'secondary' WHERE id = ?", (eid,))
         else:
             cur = conn.execute(
-                "INSERT INTO plaid_enrollments (institution_name, access_token, item_id, status) VALUES (?, ?, ?, ?)",
-                (inst, tok, item_id, str(e.get("status") or "active")),
+                "INSERT INTO plaid_enrollments (institution_name, access_token, item_id, status, app_slot) VALUES (?, ?, ?, ?, ?)",
+                (inst, tok, item_id, str(e.get("status") or "active"), app_slot),
             )
             eid = int(cur.lastrowid)
             imported_enrs += 1
