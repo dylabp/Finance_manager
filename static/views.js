@@ -7624,7 +7624,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.34",
+                  appVersion: diag.app_version || "7.10.35",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
@@ -9734,10 +9734,10 @@ window.PulseViews = (function () {
           <div class="kpi-value num">${s.avg_score || "—"} <span style="font-size:15px;color:${s.avg_to_par <= 0 ? "var(--green)" : "var(--red)"}">${parTxt(s.avg_to_par)}</span></div>
           <div class="kpi-meta">${s.total_holes} holes • ${s.unique_courses} courses</div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Personal Best</div>
+        <div class="kpi-card" ${s.best_round_info ? `style="cursor:pointer" data-view-dg-round="${s.best_round_info.round_id}" title="Click to inspect the exact round behind this Personal Best"` : ""}>
+          <div class="kpi-label"><span>Personal Best</span>${s.best_round_info ? `<span class="muted" style="font-size:10px">Inspect →</span>` : ""}</div>
           <div class="kpi-value pos num">${s.best_score || "—"} <span style="font-size:15px">${parTxt(s.best_to_par)}</span></div>
-          <div class="kpi-meta">Lower is better!</div>
+          <div class="kpi-meta">${s.best_round_info ? `${esc(s.best_round_info.date)} • ${esc(s.best_round_info.course_name)} (${esc(s.best_round_info.player_name)})` : "Lower is better!"}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Birdies &amp; Aces</div>

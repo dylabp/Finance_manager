@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.35",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.35 — Fix Personal Best `is_me` Matching, Partial Leak & Clickable Source",
+        "highlights": [
+            "**Fixed `Personal Best` Falling Back to Friend's Score:** Multi-player rounds without an `is_me` flag previously fell back to `sc_list[0]` (which could be a friend's `-2` instead of your `+12`). `compute_disc_golf()` now matches your saved **`is_me`** name from `saved_people` and only falls back to `sc_list[0]` on solo rounds.",
+            "**Stopped Partial Rounds & Mixed 9/18-Hole Scores Skewing `summary.best_score` / `best_to_par`:** `summary.best_score` and `summary.best_to_par` are now picked from the **exact same completed, non-excluded round** (`best_round_info`), instead of taking `min(my_scores)` and `min(my_to_par)` separately.",
+            "**Clickable `Personal Best` KPI Card:** Shows the exact **`date • course (player_name)`** behind your Personal Best and opens that exact round on click so you can verify, edit, or mark it **`🚫 Don't Count`** instantly.",
+            "**Fixed `pob_pct` Denominator:** Fixed `best_par_or_better_pct` calculation to divide by `len(played_pairs)` instead of `len(hs_vals)` when `0` placeholders are present.",
+        ],
+    },
+    {
         "version": "7.10.34",
         "date": "2026-12-25",
         "channel": "release",

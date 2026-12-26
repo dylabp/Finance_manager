@@ -2847,9 +2847,33 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
                 if d.get("weight_g"):
                     weights.append(float(d["weight_g"]))
 
+    # Load user's saved "Me" player names so multi-player imports without is_me flag match the right player
+    saved_me_names: set[str] = set()
+    try:
+        for _pr in conn.execute("SELECT name FROM saved_people WHERE is_active=1 AND is_me=1").fetchall():
+            _nm = str(_pr["name"] or "").strip().lower()
+            if _nm:
+                saved_me_names.add(_nm)
+    except Exception:
+        pass
+
+    def _pick_me(sc_list: list[dict[str, Any]]) -> dict[str, Any] | None:
+        if not sc_list:
+            return None
+        hit = next((x for x in sc_list if x.get("is_me")), None)
+        if hit:
+            return hit
+        if saved_me_names:
+            hit = next((x for x in sc_list if str(x.get("player_name") or "").strip().lower() in saved_me_names), None)
+            if hit:
+                return hit
+        # Only fall back to sc_list[0] for solo rounds; never silently claim a friend's score on a multi-player card!
+        return sc_list[0] if len(sc_list) == 1 else None
+
     # Round + player stats
     my_scores: list[int] = []
     my_to_par: list[int] = []
+    best_round_info: dict[str, Any] | None = None
     total_birdies = total_aces = total_holes = total_obs = 0
     total_doubles = total_triples = total_fly_bogeys = 0
     excluded_rounds_count = 0
@@ -2892,7 +2916,7 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
             else:
                 sc["to_par"] = int(sc["total_score"]) - par
         rd["scores"] = sc_list
-        me = next((x for x in sc_list if x["is_me"]), sc_list[0] if sc_list else None)
+        me = _pick_me(sc_list)
         rd["my_score"] = me["total_score"] if me else None
         rd["my_to_par"] = me["to_par"] if me else None
         rd["is_partial"] = bool(me and me.get("is_partial"))
@@ -2902,9 +2926,23 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
             excluded_rounds_count += 1
             continue
 
-        if me:
+        if me and not rd["is_partial"] and int(me["total_score"]) > 0:
             my_scores.append(int(me["total_score"]))
             my_to_par.append(int(me["to_par"]))
+            cand_tp = int(me["to_par"])
+            cand_sc = int(me["total_score"])
+            if best_round_info is None or (cand_tp, cand_sc) < (best_round_info["to_par"], best_round_info["score"]):
+                best_round_info = {
+                    "round_id": rid,
+                    "date": rd["date"],
+                    "course_name": rd["course_name"],
+                    "layout": rd.get("layout") or "",
+                    "holes_count": int(rd.get("holes_count") or 18),
+                    "player_name": me.get("player_name") or "You",
+                    "score": cand_sc,
+                    "par": par,
+                    "to_par": cand_tp,
+                }
             total_birdies += int(me.get("birdies") or 0)
             total_aces += int(me.get("aces") or 0)
             total_obs += int(me.get("ob_strokes") or 0)
@@ -3114,8 +3152,8 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
         if rd.get("is_partial"):
             continue
         sc_list = rd.get("scores") or []
-        me = next((x for x in sc_list if x["is_me"]), sc_list[0] if sc_list else None)
-        if not me:
+        me = _pick_me(sc_list)
+        if not me or int(me["total_score"]) <= 0:
             continue
         hc = int(rd.get("holes_count") or 18)
         tot = int(me["total_score"])
@@ -3150,23 +3188,25 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
         # Hole-by-hole derived PBs
         raw_hs = (me.get("hole_scores") or "").strip()
         if raw_hs:
-            hs_vals = [int(x.strip()) for x in raw_hs.split(",") if x.strip().isdigit() and int(x.strip()) > 0]
+            hs_toks = [t.strip() for t in raw_hs.split(",")]
+            hs_vals = [int(t) if (t.isdigit() and int(t) > 0) else 0 for t in hs_toks]
             raw_ps = (rd.get("hole_pars") or "").strip()
-            ps_vals = [int(x.strip()) for x in raw_ps.split(",") if x.strip().isdigit() and int(x.strip()) > 0] if raw_ps else []
+            ps_vals = [int(x.strip()) if (x.strip().isdigit() and int(x.strip()) > 0) else 3 for x in raw_ps.split(",") if x.strip()] if raw_ps else []
             par_of = lambda idx: ps_vals[idx] if idx < len(ps_vals) else 3
-            if len(hs_vals) >= 9:
+            if len(hs_vals) >= 9 and all(v > 0 for v in hs_vals[:9]):
                 f9 = sum(hs_vals[:9])
                 f9p = f9 - sum(par_of(i) for i in range(9))
                 if dg_auto["best_front9"] is None or f9 < dg_auto["best_front9"]["value"]:
                     dg_auto["best_front9"] = {"value": f9, "label": f"{f9} ({_fmt_par(f9p)})", "date": rdate, "title": cname, "round_id": rd["id"]}
-            if len(hs_vals) >= 18:
+            if len(hs_vals) >= 18 and all(v > 0 for v in hs_vals[9:18]):
                 b9 = sum(hs_vals[9:18])
                 b9p = b9 - sum(par_of(i) for i in range(9, 18))
                 if dg_auto["best_back9"] is None or b9 < dg_auto["best_back9"]["value"]:
                     dg_auto["best_back9"] = {"value": b9, "label": f"{b9} ({_fmt_par(b9p)})", "date": rdate, "title": cname, "round_id": rd["id"]}
-            if hs_vals:
+            played_pairs = [(idx, v) for idx, v in enumerate(hs_vals) if v > 0]
+            if played_pairs:
                 cur_bf = max_bf = par_or_better = 0
-                for idx, v in enumerate(hs_vals):
+                for idx, v in played_pairs:
                     if v <= par_of(idx):
                         cur_bf += 1
                         par_or_better += 1
@@ -3175,7 +3215,7 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
                         cur_bf = 0
                 if max_bf > 0 and (dg_auto["bogey_free_streak"] is None or max_bf > dg_auto["bogey_free_streak"]["value"]):
                     dg_auto["bogey_free_streak"] = {"value": max_bf, "label": f"{max_bf} holes", "date": rdate, "title": cname, "round_id": rd["id"]}
-                pob_pct = round(par_or_better / len(hs_vals) * 100.0, 1)
+                pob_pct = round(par_or_better / len(played_pairs) * 100.0, 1)
                 if dg_auto["best_par_or_better_pct"] is None or pob_pct > dg_auto["best_par_or_better_pct"]["value"]:
                     dg_auto["best_par_or_better_pct"] = {"value": pob_pct, "label": f"{pob_pct}%", "date": rdate, "title": cname, "round_id": rd["id"]}
         elif hc > 0:
@@ -3375,9 +3415,10 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
             "total_holes": total_holes,
             "unique_courses": len(courses),
             "avg_score": round(sum(my_scores) / len(my_scores), 1) if my_scores else 0,
-            "best_score": min(my_scores) if my_scores else 0,
+            "best_score": best_round_info["score"] if best_round_info else 0,
             "avg_to_par": round(sum(my_to_par) / len(my_to_par), 1) if my_to_par else 0,
-            "best_to_par": min(my_to_par) if my_to_par else 0,
+            "best_to_par": best_round_info["to_par"] if best_round_info else 0,
+            "best_round_info": best_round_info,
             "total_birdies": total_birdies,
             "total_aces": max(total_aces, total_disc_aces),
             "total_doubles": total_doubles,
