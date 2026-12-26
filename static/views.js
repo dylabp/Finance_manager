@@ -10290,21 +10290,33 @@ window.PulseViews = (function () {
               const Comm = window.LifeLedgerCommunity;
               const comm = (state.lastData && state.lastData.community) || null;
               const sentTags = (comm && Array.isArray(comm.sentRounds)) ? comm.sentRounds : [];
-              const norm = (x) => String(x || "").trim().toLowerCase();
+              const norm = (x) => (Comm && Comm.canonicalName ? Comm.canonicalName(x) : String(x || "").trim().toLowerCase());
+              const scoreMatchesPerson = (sc, pName) => {
+                if (!sc) return false;
+                const key = norm(pName);
+                const lk = Comm ? Comm.getLinkedMember(pName) : null;
+                const aliasKeys = new Set([key]);
+                if (lk && Array.isArray(lk.aliases)) lk.aliases.forEach((a) => aliasKeys.add(norm(a)));
+                if (aliasKeys.has(norm(sc.player_name))) return true;
+                if (Comm && Comm.splitTeamNames) {
+                  return Comm.splitTeamNames(sc.player_name).some((part) => aliasKeys.has(norm(part)));
+                }
+                return false;
+              };
               const buildPersonStats = (pName) => {
                 const key = norm(pName);
-                const rds = allRounds.filter((r) => (r.scores || []).some((sc) => norm(sc.player_name) === key));
+                const rds = allRounds.filter((r) => (r.scores || []).some((sc) => scoreMatchesPerson(sc, pName)));
                 let wins = 0, losses = 0, ties = 0, bestDiff = null, sumDiff = 0, cnt = 0;
                 rds.forEach((r) => {
                   if (Number(r.exclude_from_stats || 0)) return;
                   const scs = r.scores || [];
-                  const them = scs.find((sc) => norm(sc.player_name) === key);
+                  const them = scs.find((sc) => scoreMatchesPerson(sc, pName));
                   const me = scs.find((sc) => sc.is_me);
                   if (!them) return;
                   const tSc = Number(them.total_score || 0);
                   const tDf = Number(them.to_par != null ? them.to_par : (tSc - Number(r.course_par || 54)));
                   if (tSc > 0) { cnt++; sumDiff += tDf; if (bestDiff === null || tDf < bestDiff) bestDiff = tDf; }
-                  if (me && norm(me.player_name) !== key && Number(me.total_score) > 0 && tSc > 0) {
+                  if (me && them !== me && norm(me.player_name) !== key && Number(me.total_score) > 0 && tSc > 0) {
                     if (tSc < Number(me.total_score)) wins++;
                     else if (tSc > Number(me.total_score)) losses++;
                     else ties++;
@@ -10313,10 +10325,17 @@ window.PulseViews = (function () {
                 return { rounds: rds, count: rds.length, wins, losses, ties, bestDiff, avgDiff: cnt ? (sumDiff / cnt).toFixed(1) : null };
               };
               const seenNames = new Set(savedPeople.map((p) => norm(p.name)));
+              savedPeople.forEach((p) => {
+                const lk = Comm ? Comm.getLinkedMember(p.name) : null;
+                if (lk && Array.isArray(lk.aliases)) lk.aliases.forEach((a) => seenNames.add(norm(a)));
+              });
               const historyOnly = [];
               allRounds.forEach((r) => (r.scores || []).forEach((sc) => {
-                const k = norm(sc.player_name);
-                if (k && !seenNames.has(k)) { seenNames.add(k); historyOnly.push({ name: sc.player_name, is_me: sc.is_me }); }
+                const parts = Comm && Comm.splitTeamNames ? Comm.splitTeamNames(sc.player_name) : [sc.player_name];
+                parts.forEach((pt) => {
+                  const k = norm(pt);
+                  if (k && !seenNames.has(k)) { seenNames.add(k); historyOnly.push({ name: pt, is_me: sc.is_me && parts.length === 1 }); }
+                });
               }));
               return `
                 ${renderPendingRoundTags()}
@@ -10324,11 +10343,12 @@ window.PulseViews = (function () {
                   <div class="card-header" style="flex-wrap:wrap;gap:10px;margin-bottom:0">
                     <div>
                       <div class="card-title">👥 Players &amp; Teammates (${savedPeople.length})</div>
-                      <div class="card-subtitle">Player profiles store every round played together, H2H records, and optional social account links for opt-in round approvals.</div>
+                      <div class="card-subtitle">Fuzzy-matches case, spaces &amp; typos so imported players like <code>Tristan</code> / <code>tristan</code> / <code>Tristn</code> all link to one social account in one click.</div>
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
+                      <button type="button" class="btn btn-primary btn-sm" data-dg-bulk-link="">🔗 Bulk Link Imported Players</button>
                       <button type="button" class="btn btn-ghost btn-sm" data-open-community="">🔒 Server Members</button>
-                      <button type="button" class="btn btn-primary btn-sm" data-dg-person-new="1">+ New Person</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-dg-person-new="1">+ New Person</button>
                     </div>
                   </div>
                 </div>
@@ -10381,17 +10401,18 @@ window.PulseViews = (function () {
                       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle)">
                         <button type="button" class="btn btn-primary btn-sm" data-dg-person-edit="${p.id}">Edit</button>
                         ${!p.is_me ? (lk
-                          ? `<button type="button" class="btn btn-ghost btn-sm" data-open-community="${lk.user_id}">Compare @${esc(lk.username)}</button>`
-                          : `<button type="button" class="btn btn-ghost btn-sm" data-open-community="">🔗 Link Social</button>`) : ""}
+                          ? `<button type="button" class="btn btn-ghost btn-sm" data-open-community="${lk.user_id}">Compare @${esc(lk.username)}</button><button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(p.name)}">🔗 Aliases (${(lk.aliases || [p.name]).length})</button>`
+                          : `<button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(p.name)}">🔗 Link Social</button>`) : ""}
                         <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red);margin-left:auto" data-dg-person-del="${p.id}">Delete</button>
                       </div>
                     </div>`;
                   }).join("") : `<div class="card empty-state" style="grid-column:1/-1"><p>No saved players yet.</p><button type="button" class="btn btn-primary btn-sm" data-dg-person-new="1">+ Add Your First Teammate</button></div>`}
                   ${historyOnly.map((h) => {
                     const st = buildPersonStats(h.name);
-                    return `<div class="card" style="opacity:0.9;border-style:dashed;display:flex;justify-content:space-between;align-items:center;gap:8px">
-                      <div><strong>${esc(h.name)}</strong> <span class="badge badge-neutral" style="font-size:9.5px">From History</span><div class="muted" style="font-size:11.5px">${st.count} round${st.count === 1 ? "" : "s"} • Avg ${st.avgDiff !== null ? (Number(st.avgDiff) > 0 ? `+${st.avgDiff}` : st.avgDiff) : "—"}</div></div>
-                      <button type="button" class="btn btn-ghost btn-sm" data-dg-person-save-from="${esc(h.name)}">+ Save Person</button>
+                    const hLk = Comm ? Comm.getLinkedMember(h.name) : null;
+                    return `<div class="card" style="opacity:0.92;border-style:dashed;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                      <div><strong>${esc(h.name)}</strong> ${hLk ? `<span class="badge badge-blue" style="font-size:9.5px">@${esc(hLk.username)}</span>` : `<span class="badge badge-neutral" style="font-size:9.5px">From History</span>`}<div class="muted" style="font-size:11.5px">${st.count} round${st.count === 1 ? "" : "s"} • Avg ${st.avgDiff !== null ? (Number(st.avgDiff) > 0 ? `+${st.avgDiff}` : st.avgDiff) : "—"}</div></div>
+                      <div style="display:flex;gap:6px"><button type="button" class="btn btn-primary btn-sm" data-dg-bulk-link="${esc(h.name)}">${hLk ? "Aliases" : "🔗 Link Social"}</button><button type="button" class="btn btn-ghost btn-sm" data-dg-person-save-from="${esc(h.name)}">+ Save</button></div>
                     </div>`;
                   }).join("")}
                 </div>

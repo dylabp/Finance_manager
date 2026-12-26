@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.1",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.1 — Fuzzy Bulk Social Linking Across Imported, Existing & Scramble Rounds",
+        "highlights": [
+            "**Fuzzy & Alias-Aware Social Matching (`static/community.js`, Desktop + Mobile shared):** Upgraded `getLinkedMember()` and added `canonicalName()`, `nameSimilarity()`, `splitTeamNames()`, `findFuzzyMatches()`, `getLinkedMembersInEntry()`, and `linkPlayersBulk()`. Case differences, extra spaces, accents, punctuation, minor typos (e.g. `Tristan`, `tristan `, `TRISTN`, `Tristan M.`, `Tristän`), and scramble pairs (`Dylan + Tristan`) all resolve cleanly to one linked social account.",
+            "**One-Click Bulk Link & Send (Desktop & Mobile PWA):** Added **Bulk Link Imported Players** modal/sheet accessible from **Disc Golf → People**, **People Manager**, and **any Round Detail / Edit sheet** — scans all imported & existing rounds (including split scramble partners), auto-selects matching variants with round counts, links them all to a chosen `@username`, and optionally sends every matching round for approval in one click.",
+        ],
+    },
+    {
         "version": "8.2.0",
         "date": "2026-12-25",
         "channel": "release",

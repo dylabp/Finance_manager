@@ -5709,18 +5709,36 @@
           ${(() => {
             const Comm = window.LifeLedgerCommunity;
             const others = (rd.scores || []).filter((sc) => !sc.is_me);
-            if (!others.length) return "";
-            const linked = others.map((sc) => ({ sc, m: Comm ? Comm.getLinkedMember(sc.player_name) : null })).filter((x) => x.m);
+            const allSc = rd.scores || [];
+            if (!allSc.length) return "";
+            const linked = [];
+            const seenUid = new Set();
+            allSc.forEach((sc) => {
+              const hits = Comm && Comm.getLinkedMembersInEntry
+                ? Comm.getLinkedMembersInEntry(sc.player_name)
+                : (Comm && Comm.getLinkedMember(sc.player_name) ? [{ matched_name: sc.player_name, member: Comm.getLinkedMember(sc.player_name) }] : []);
+              hits.forEach(({ matched_name, member }) => {
+                if (sc.is_me && (!Comm || !Comm.splitTeamNames || Comm.splitTeamNames(sc.player_name).length < 2)) return;
+                if (!seenUid.has(Number(member.user_id))) {
+                  seenUid.add(Number(member.user_id));
+                  linked.push({ sc, matched_name, m: member });
+                }
+              });
+            });
+            const unlinkedCount = others.filter((sc) => !linked.some((x) => x.sc === sc)).length;
             if (!linked.length) {
               return `<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px">
-                <span class="muted">Link friends to their sync server account in <strong>People</strong> to send this round for their approval.</span>
-                <button type="button" class="btn btn-ghost btn-sm" id="dg-det-open-comm">🔗 Link Friends</button>
+                <span class="muted">Link players from this round (plus matching imported rounds) to a social account in one click.</span>
+                <button type="button" class="btn btn-primary btn-sm" id="dg-det-open-comm">🔗 Link Players</button>
               </div>`;
             }
             return `<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle)">
-              <div style="font-size:12px;font-weight:700;margin-bottom:6px">📤 Send Round to Linked Friends (Requires Their Approval)</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap">
+                <div style="font-size:12px;font-weight:700">📤 Send Round to Linked Friends (Requires Their Approval)</div>
+                ${unlinkedCount ? `<button type="button" class="btn btn-ghost btn-sm" id="dg-det-open-comm">🔗 Link Others</button>` : ""}
+              </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
-                ${linked.map(({ sc, m }) => `<button type="button" class="btn btn-primary btn-sm" data-dg-tag-uid="${m.user_id}" data-dg-tag-pname="${V.esc(sc.player_name)}" data-dg-tag-uname="${V.esc(m.username)}">📤 Send to @${V.esc(m.username)} (${V.esc(sc.player_name)})</button>`).join("")}
+                ${linked.map(({ sc, matched_name, m }) => `<button type="button" class="btn btn-primary btn-sm" data-dg-tag-uid="${m.user_id}" data-dg-tag-pname="${V.esc(sc.player_name)}" data-dg-tag-uname="${V.esc(m.username)}">📤 Send to @${V.esc(m.username)} (${V.esc(matched_name)})</button>`).join("")}
               </div>
             </div>`;
           })()}
@@ -5758,7 +5776,10 @@
         } catch (err) { toast(err.message, true); }
       };
       const detOpenComm = document.getElementById("dg-det-open-comm");
-      if (detOpenComm) detOpenComm.onclick = () => openCommunityModal();
+      if (detOpenComm) detOpenComm.onclick = () => {
+        const firstOther = (rd.scores || []).find((s) => !s.is_me);
+        openBulkLinkPlayersModal(firstOther ? firstOther.player_name : "");
+      };
       const detIgnMiss = document.getElementById("dg-det-ign-miss");
       if (detIgnMiss) detIgnMiss.onclick = async () => {
         try {
@@ -16323,6 +16344,11 @@ Script.complete();`;
       openCourseManagerModal({ name: dgCSaveFrom.dataset.dgCourseSaveFrom, layout: "Main 18", holes_count: Number(dgCSaveFrom.dataset.dgCourseHoles || 18), course_par: Number(dgCSaveFrom.dataset.dgCoursePar || 54) }, false);
       return;
     }
+    const dgBulkLink = e.target.closest("[data-dg-bulk-link]");
+    if (dgBulkLink) {
+      openBulkLinkPlayersModal(dgBulkLink.dataset.dgBulkLink || "");
+      return;
+    }
     const dgPNew = e.target.closest("[data-dg-person-new]");
     if (dgPNew) { openPeopleManagerModal("disc_golf"); return; }
     const dgPEdit = e.target.closest("[data-dg-person-edit]");
@@ -23335,6 +23361,190 @@ Script.complete();`;
     } catch (err) { toast(err.message, true); }
   }
 
+  async function openBulkLinkPlayersModal(preselectName = "") {
+    const Comm = window.LifeLedgerCommunity;
+    if (!Comm) { toast("Community helper not loaded.", true); return; }
+    let members = ((state.lastData.community && state.lastData.community.members) || []);
+    try {
+      const sr = await syncRelay("GET", "/sync/v1/community/members");
+      if (sr && sr.ok && sr.data && Array.isArray(sr.data.members)) members = sr.data.members;
+    } catch {}
+    const dgRounds = ((state.lastData.disc_golf && state.lastData.disc_golf.rounds) || []);
+    const savedPeople = ((state.lastData.disc_golf && state.lastData.disc_golf.saved_people) || []);
+    const countMap = new Map();
+    const bump = (nm, rid) => {
+      const raw = String(nm || "").trim();
+      if (!raw) return;
+      if (!countMap.has(raw)) countMap.set(raw, new Set());
+      if (rid != null) countMap.get(raw).add(String(rid));
+    };
+    savedPeople.forEach((p) => { if (!p.is_me && p.name) bump(p.name, null); });
+    dgRounds.forEach((r) => {
+      (r.scores || []).forEach((sc) => {
+        if (!sc || !sc.player_name) return;
+        const parts = Comm.splitTeamNames ? Comm.splitTeamNames(sc.player_name) : [sc.player_name];
+        parts.forEach((pt) => bump(pt, r.id));
+      });
+    });
+    const allNames = Array.from(countMap.keys()).sort((a, b) => countMap.get(b).size - countMap.get(a).size || a.localeCompare(b));
+    let query = String(preselectName || "").trim();
+    if (query && Comm.splitTeamNames) query = Comm.splitTeamNames(query)[0] || query;
+    const selected = new Set();
+    const autoSelectQuery = (q) => {
+      selected.clear();
+      if (!q) return;
+      Comm.findFuzzyMatches(q, allNames, 0.72).forEach((m) => selected.add(m.name));
+    };
+    autoSelectQuery(query);
+    let selUid = members.length ? Number(members[0].user_id) : 0;
+    if (query) {
+      const existingLk = Comm.getLinkedMember(query);
+      if (existingLk) selUid = Number(existingLk.user_id);
+      else {
+        const hitM = members.find((m) => Comm.nameSimilarity(query, m.username) >= 0.72 || Comm.nameSimilarity(query, m.display_name || "") >= 0.72);
+        if (hitM) selUid = Number(hitM.user_id);
+      }
+    }
+    const renderModal = () => {
+      const shown = query ? Comm.findFuzzyMatches(query, allNames, 0.65).map((m) => m.name) : allNames;
+      const shownRest = query ? allNames.filter((n) => !shown.includes(n)) : [];
+      const matchingRoundsCount = (() => {
+        const rIds = new Set();
+        selected.forEach((nm) => { const s = countMap.get(nm); if (s) s.forEach((id) => rIds.add(id)); });
+        return rIds.size;
+      })();
+      const html = `
+        <div class="muted mb-12" style="font-size:12px">Matches <strong>case, spaces, accents, punctuation &amp; minor typos</strong> across <em>all</em> imported rounds, existing rounds, and scramble partners (<code>A + B</code>). Select every variant of a friend to link them to one social account in one click.</div>
+        <div class="form-grid mb-12">
+          <div class="form-field">
+            <label>Filter / Match Name (e.g. Tristan)</label>
+            <input id="bl-query" value="${V.esc(query)}" placeholder="Type a name to auto-select similar variants…" />
+          </div>
+          <div class="form-field">
+            <label>Assign to Social Account</label>
+            <select id="bl-member">
+              ${members.length
+                ? members.map((m) => `<option value="${m.user_id}" ${Number(m.user_id) === selUid ? "selected" : ""}>${V.esc(m.avatar_emoji || "👤")} @${V.esc(m.username)}${m.display_name ? ` — ${V.esc(m.display_name)}` : ""}</option>`).join("")
+                : `<option value="">(Sign in &amp; enable Member Profiles on server)</option>`}
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px">
+          <strong style="font-size:12.5px">Selected: ${selected.size} name variant(s) • ${matchingRoundsCount} round(s)</strong>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="btn btn-ghost btn-sm" id="bl-sel-match">Select All Matches</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="bl-sel-none">Clear</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:5px;max-height:240px;overflow-y:auto;padding:6px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);margin-bottom:10px">
+          ${shown.length ? shown.map((nm) => {
+            const cnt = countMap.get(nm) ? countMap.get(nm).size : 0;
+            const lk = Comm.getLinkedMember(nm);
+            return `<label class="checkbox-row" style="padding:6px 8px;border-radius:8px;background:var(--bg-elevated);justify-content:space-between;gap:8px">
+              <span style="display:flex;align-items:center;gap:8px">
+                <input type="checkbox" data-bl-chk="${V.esc(nm)}" ${selected.has(nm) ? "checked" : ""} />
+                <strong>${V.esc(nm)}</strong>
+                ${lk ? `<span class="badge badge-blue" style="font-size:9px">@${V.esc(lk.username)}</span>` : ""}
+              </span>
+              <span class="muted num" style="font-size:11.5px">${cnt} round${cnt === 1 ? "" : "s"}</span>
+            </label>`;
+          }).join("") : `<div class="muted" style="font-size:12px;padding:8px">No matching player names found.</div>`}
+          ${shownRest.length ? `<details style="margin-top:4px"><summary class="link-btn" style="font-size:11.5px;cursor:pointer">Show ${shownRest.length} other player name(s)</summary><div style="display:flex;flex-direction:column;gap:4px;margin-top:6px">${shownRest.map((nm) => `<label class="checkbox-row" style="padding:5px 8px;border-radius:8px;background:var(--bg-elevated);justify-content:space-between"><span style="display:flex;align-items:center;gap:8px"><input type="checkbox" data-bl-chk="${V.esc(nm)}" ${selected.has(nm) ? "checked" : ""} /><span>${V.esc(nm)}</span></span><span class="muted num" style="font-size:11px">${countMap.get(nm) ? countMap.get(nm).size : 0} rd</span></label>`).join("")}</div></details>` : ""}
+        </div>
+        <label class="checkbox-row mb-12" style="font-size:12px"><input type="checkbox" id="bl-save-person" checked /> Also save primary name in <strong>People</strong> (if not saved yet)</label>
+        <div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <button type="button" class="btn btn-ghost" id="bl-close">Close</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost" id="bl-link-and-send" ${!members.length || !selected.size || !matchingRoundsCount ? "disabled" : ""}>📤 Link &amp; Send ${matchingRoundsCount} Round(s)</button>
+            <button type="button" class="btn btn-primary" id="bl-link-only" ${!members.length || !selected.size ? "disabled" : ""}>🔗 Link ${selected.size} Variant(s)</button>
+          </div>
+        </div>
+      `;
+      openModal("🔗 Bulk Link Imported Players to Social Account", html, true, { skipAutoMode: true });
+      const qInp = document.getElementById("bl-query");
+      if (qInp) {
+        qInp.oninput = () => {
+          query = qInp.value.trim();
+          autoSelectQuery(query);
+          renderModal();
+          const f2 = document.getElementById("bl-query");
+          if (f2) { f2.focus(); try { f2.setSelectionRange(f2.value.length, f2.value.length); } catch {} }
+        };
+      }
+      const mSel = document.getElementById("bl-member");
+      if (mSel) mSel.onchange = () => { selUid = Number(mSel.value || 0); };
+      document.querySelectorAll("[data-bl-chk]").forEach((cb) => {
+        cb.onchange = () => {
+          const nm = cb.dataset.blChk;
+          if (cb.checked) selected.add(nm); else selected.delete(nm);
+          renderModal();
+        };
+      });
+      const selMatchB = document.getElementById("bl-sel-match");
+      if (selMatchB) selMatchB.onclick = () => { shown.forEach((n) => selected.add(n)); renderModal(); };
+      const selNoneB = document.getElementById("bl-sel-none");
+      if (selNoneB) selNoneB.onclick = () => { selected.clear(); renderModal(); };
+      const closeB = document.getElementById("bl-close");
+      if (closeB) closeB.onclick = () => closeModal();
+      const doLink = async (andSend) => {
+        const member = members.find((m) => Number(m.user_id) === selUid);
+        const namesArr = Array.from(selected);
+        if (!member || !namesArr.length) return;
+        const cnt = Comm.linkPlayersBulk(namesArr, member);
+        if (document.getElementById("bl-save-person")?.checked) {
+          const primary = namesArr[0];
+          const exists = savedPeople.some((p) => Comm.canonicalName(p.name) === Comm.canonicalName(primary));
+          if (!exists) {
+            await api("/api/people", { method: "POST", body: JSON.stringify({ name: primary, sports: ["disc_golf", "running"], color_hex: "#3b82f6", is_me: false }) }).catch(() => null);
+          }
+        }
+        let sentCnt = 0;
+        if (andSend) {
+          const aliasCanon = new Set(namesArr.map((n) => Comm.canonicalName(n)));
+          const matchRds = dgRounds.filter((r) => (r.scores || []).some((sc) => {
+            const parts = Comm.splitTeamNames ? Comm.splitTeamNames(sc.player_name) : [sc.player_name];
+            return parts.some((pt) => aliasCanon.has(Comm.canonicalName(pt)));
+          }));
+          for (const rd of matchRds) {
+            const hitSc = (rd.scores || []).find((sc) => {
+              const parts = Comm.splitTeamNames ? Comm.splitTeamNames(sc.player_name) : [sc.player_name];
+              return parts.some((pt) => aliasCanon.has(Comm.canonicalName(pt)));
+            });
+            const payload = {
+              to_user_id: Number(member.user_id),
+              recipient_player_name: hitSc ? hitSc.player_name : namesArr[0],
+              date: rd.date, course_name: rd.course_name, layout: rd.layout || "Main 18",
+              holes_count: rd.holes_count || 18, course_par: rd.course_par || 54,
+              hole_pars: rd.hole_pars || "", active_pins_json: rd.active_pins_json || "{}",
+              shot_log_json: rd.shot_log_json || "[]", weather: rd.weather || "", wind: rd.wind || "", notes: rd.notes || "",
+              scores: (rd.scores || []).map((sc) => ({
+                player_name: sc.player_name, is_me: sc.is_me ? 1 : 0,
+                is_recipient: hitSc && sc === hitSc ? 1 : 0,
+                total_score: Number(sc.total_score || 0), hole_scores: sc.hole_scores || "",
+                aces: Number(sc.aces || 0), birdies: Number(sc.birdies || 0), pars: Number(sc.pars || 0),
+                bogeys: Number(sc.bogeys || 0), doubles: Number(sc.doubles || 0), triples: Number(sc.triples || 0),
+                fly_bogeys: Number(sc.fly_bogeys || 0), ob_strokes: Number(sc.ob_strokes || 0), notes: sc.notes || "",
+              })),
+            };
+            const sr = await syncRelay("POST", "/sync/v1/community/rounds/tag", payload).catch(() => null);
+            if (sr && sr.ok) sentCnt++;
+          }
+          if (typeof window._llRefreshCommunity === "function") window._llRefreshCommunity(true);
+        }
+        closeModal();
+        toast(andSend
+          ? `Linked ${cnt} variant(s) to @${member.username} & sent ${sentCnt} round(s) for approval!`
+          : `Linked ${cnt} name variant(s) to @${member.username}!`);
+        renderCurrentView();
+      };
+      const lo = document.getElementById("bl-link-only");
+      if (lo) lo.onclick = () => doLink(false);
+      const ls = document.getElementById("bl-link-and-send");
+      if (ls) ls.onclick = () => doLink(true);
+    };
+    renderModal();
+  }
+
   async function openPeopleManagerModal(defaultSport = "disc_golf", editingPerson = null) {
     const res = await api("/api/people").catch(() => ({ people: [] }));
     const people = res.people || [];
@@ -23345,7 +23555,10 @@ Script.complete();`;
     const html = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
         <div class="muted" style="font-size:12.5px">Save teammates once — their rounds, H2H record &amp; social links live on the <strong>People</strong> tab.</div>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-ppl-open-comm">🌐 Server Members &amp; Link</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-ppl-bulk-link">🔗 Bulk Link Imported</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-ppl-open-comm">🌐 Server Members &amp; Link</button>
+        </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto;margin-bottom:14px">
         ${people.length ? people.map((p) => {
@@ -23383,6 +23596,8 @@ Script.complete();`;
       </form>
     `;
     openModal(epId ? `👥 Edit ${ep.name}` : "👥 People & Teammate Profiles", html, true, { skipAutoMode: true });
+    const blBtn = document.getElementById("btn-ppl-bulk-link");
+    if (blBtn) blBtn.onclick = () => openBulkLinkPlayersModal();
     const commBtn = document.getElementById("btn-ppl-open-comm");
     if (commBtn) commBtn.onclick = () => openCommunityModal();
     const cancelBtn = document.getElementById("btn-ppl-cancel-edit");
