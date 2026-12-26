@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.7",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.7 — Universal In-Page Search Bars Across Every Module (Desktop & Mobile)",
+        "highlights": [
+            "**Desktop Universal Filter Bar (`static/universal_filter.js`):** Automatically adds fast, zero-flicker, typo-tolerant search/filter bars (live `X / Y` count badge, `×` clear, `Esc` clear, empty-state notice, session query memory, Damerau-Levenshtein transposition support) across **every** list & table without an existing search bar — including **Disc Golf My Bag** (disc, brand, plastic, flight #s, notes), **Rounds** (single bar above round cards — never inside per-round scorecards), **Courses**, **People**, **PBs**, **Analytics tables**, **Running & Shoes**, **Medications & Plans**, **Accounts**, **Bills & Subscriptions**, **Goals**, **Investments / 401(k)**, **Paystubs / Gig**, **School**, **Work Schedule**, **Upkeep & Appointments**, **Routines**, **Vehicles**, **Credit**, **Wellness / Supplements**, and more.",
+            "**Mobile Universal Filter Bar (`applyMobileListFilters()` in `mobile/app.js`):** Adds matching compact, thumb-friendly `🔍` filter bars inside list cards across **Disc Golf** (`dg_bag`, `dg_rounds`, `dg_courses`, `dg_people`, `dg_pbs`), **Running** (`run_log`, `run_shoes`, `run_pbs`), **Money Accounts**, **Bills**, **Goals**, **Tasks**, **Routines**, **Medications**, **Workouts**, **Wellness**, **Shopping**, **School**, **Work**, **Vehicles**, **Investments**, **Planner**, and **Calendar** — automatically skipping tabs/cards that already have dedicated search inputs (Transactions, Everything, Data, Settings, Help, More, Mail, Supplement DB).",
+        ],
+    },
+    {
         "version": "8.2.6",
         "date": "2026-12-25",
         "channel": "release",
