@@ -5392,7 +5392,7 @@
       const meHoles = me ? (me.hole_scores || "").split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => !Number.isNaN(n) && n > 0) : [];
 
       let bounceBackPct = "—", bogeyFreeStreak = 0, front9 = "—", back9 = "—", par3Avg = "—", par4Avg = "—", hardest = "—", easiest = "—";
-      const dist = { ace: 0, eagle: 0, birdie: 0, par: 0, bogey: 0, dbl: 0 };
+      const dist = { ace: 0, eagle: 0, birdie: 0, par: 0, bogey: 0, dbl: 0, triple: 0, fly: 0 };
       if (meHoles.length) {
         let curBf = 0, bbOpp = 0, bbHit = 0;
         const p3 = [], p4 = [], hDiffs = [];
@@ -5405,7 +5405,9 @@
           else if (d === -1) dist.birdie++;
           else if (d === 0) dist.par++;
           else if (d === 1) dist.bogey++;
-          else dist.dbl++;
+          else if (d === 2) dist.dbl++;
+          else if (d === 3) dist.triple++;
+          else dist.fly++;
           if (d <= 0) { curBf++; bogeyFreeStreak = Math.max(bogeyFreeStreak, curBf); } else curBf = 0;
           if (i > 0 && meHoles[i - 1] > parOf(i - 1)) { bbOpp++; if (d <= 0) bbHit++; }
           if (p === 3) p3.push(v); else p4.push(v);
@@ -5476,8 +5478,10 @@
                 ["Eagle-", dist.eagle, "#00e676"],
                 ["Birdie", dist.birdie, "#00c805"],
                 ["Par", dist.par, "#94a3b8"],
-                ["Bogey", dist.bogey, "#f5b942"],
-                ["Double+", dist.dbl, "#ef4444"],
+                ["Bogey (+1)", dist.bogey, "#f5b942"],
+                ["Double (+2)", dist.dbl, "#ef4444"],
+                ["Triple (+3)", dist.triple, "#a855f7"],
+                ["Fly Bogey (+4+)", dist.fly, "#ec4899"],
               ].map(([lbl, cnt, col]) => {
                 const pct = meHoles.length ? (cnt / meHoles.length) * 100 : 0;
                 return `<div class="hr-zone-row">
@@ -5488,6 +5492,39 @@
                 </div>`;
               }).join("")}
             </div>
+            ${(() => {
+              let rawShots = [];
+              try { rawShots = typeof rd.shot_log_json === "string" ? JSON.parse(rd.shot_log_json || "[]") : (rd.shot_log_json || []); } catch {}
+              let actPins = {};
+              try { actPins = typeof rd.active_pins_json === "string" ? JSON.parse(rd.active_pins_json || "{}") : (rd.active_pins_json || {}); } catch {}
+              const sa = rd.shot_analytics;
+              if (!Array.isArray(rawShots) || !rawShots.length) return "";
+              const dists = rawShots.map((s) => Number(s.dist_ft || 0)).filter((x) => x > 0);
+              const avgFt = sa ? sa.avg_throw_ft : (dists.length ? Math.round(dists.reduce((a, b) => a + b, 0) / dists.length) : 0);
+              const maxFt = sa ? sa.longest_throw_ft : (dists.length ? Math.max(...dists) : 0);
+              const totFt = sa ? sa.total_distance_ft : dists.reduce((a, b) => a + b, 0);
+              const discRows = (sa && sa.by_disc) || [];
+              const lieRows = (sa && sa.by_lie) || [];
+              return `<div class="telemetry-panel" style="margin-top:12px">
+                <div class="telemetry-title" style="margin-bottom:8px">🎯 Shot-by-Shot &amp; Distance Analytics (${rawShots.length} shots)</div>
+                <div class="analyst-stat-grid mb-12">
+                  <div class="analyst-stat"><div class="k">Total Distance</div><div class="v">${totFt ? `${totFt.toLocaleString()} ft` : "—"}</div></div>
+                  <div class="analyst-stat"><div class="k">Avg Throw</div><div class="v">${avgFt ? `${avgFt} ft` : "—"}</div></div>
+                  <div class="analyst-stat"><div class="k">Longest Throw</div><div class="v pos">${maxFt ? `${maxFt} ft` : "—"}</div></div>
+                  <div class="analyst-stat"><div class="k">Water / Mull / Pen</div><div class="v">${(sa && sa.water_count) || 0} / ${(sa && sa.mulligan_count) || 0} / ${(sa && sa.penalty_count) || 0}</div></div>
+                </div>
+                ${discRows.length ? `<div class="table-wrap mb-12"><table>
+                  <thead><tr><th>Disc</th><th class="right">Throws</th><th class="right">Avg Dist</th><th class="right">Longest</th></tr></thead>
+                  <tbody>${discRows.map((dr) => `<tr><td><strong>🥏 ${V.esc(dr.disc)}</strong></td><td class="right num">${dr.throws}</td><td class="right num">${dr.avg_ft ? `${dr.avg_ft} ft` : "—"}</td><td class="right num pos">${dr.max_ft ? `${dr.max_ft} ft` : "—"}</td></tr>`).join("")}</tbody>
+                </table></div>` : ""}
+                ${lieRows.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">${lieRows.map((lr) => `<span class="badge badge-neutral">${V.esc(lr.lie)}: ${lr.count}</span>`).join("")}</div>` : ""}
+                <details><summary class="link-btn" style="cursor:pointer">View Shot-by-Shot Timeline (${rawShots.length})</summary>
+                  <div style="display:flex;flex-direction:column;gap:4px;margin-top:8px;max-height:220px;overflow-y:auto">
+                    ${rawShots.map((sh) => `<div style="font-size:12px;padding:4px 8px;background:var(--surface-2);border-radius:7px"><strong>H${sh.hole}${actPins[String(sh.hole)] ? ` (Pin ${V.esc(actPins[String(sh.hole)])})` : ""} • #${sh.stroke || 1}</strong> ${V.esc(sh.lie || "Throw")}${sh.disc_name ? ` • 🥏 ${V.esc(sh.disc_name)}` : ""}${sh.dist_ft ? ` • <strong>${sh.dist_ft} ft</strong>` : ""}${sh.tag ? ` <span class="badge badge-amber" style="font-size:9px">${V.esc(sh.tag)}</span>` : ""}</div>`).join("")}
+                  </div>
+                </details>
+              </div>`;
+            })()}
           ` : (isAdv && !hasHoles ? `<div class="card muted" style="font-size:12.5px">Switch this round to <strong>By Hole (Scorecard)</strong> in Edit to unlock hole-by-hole trajectories, bounce-back rates &amp; scoring distributions!</div>` : "")}
           ${rd.notes ? `<div style="padding:10px 12px;border-radius:8px;background:var(--surface-2);font-size:12.5px;margin-top:12px"><strong>Notes:</strong> ${V.esc(rd.notes)}</div>` : ""}
         </div>`;
@@ -6083,7 +6120,9 @@
       if (d === -1) return "dg-sc-birdie";
       if (d === 0) return "dg-sc-par";
       if (d === 1) return "dg-sc-bogey";
-      return "dg-sc-dbl";
+      if (d === 2) return "dg-sc-dbl";
+      if (d === 3) return "dg-sc-triple";
+      return "dg-sc-fly";
     };
 
     const formMeta = {
@@ -6234,6 +6273,9 @@
              <span class="dg-sc-cell dg-sc-birdie" style="padding:0 6px">Birdie</span>
              <span class="dg-sc-cell dg-sc-par" style="padding:0 6px;border:1px solid var(--border)">Par</span>
              <span class="dg-sc-cell dg-sc-bogey" style="padding:0 6px">Bogey</span>
+             <span class="dg-sc-cell dg-sc-dbl" style="padding:0 6px">Double</span>
+             <span class="dg-sc-cell dg-sc-triple" style="padding:0 6px">Triple</span>
+             <span class="dg-sc-cell dg-sc-fly" style="padding:0 6px">Fly +4</span>
              <span class="dg-sc-cell dg-sc-dbl" style="padding:0 6px">Double+</span>
            </div>`;
 
@@ -18983,7 +19025,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.24";
+      s.src = "/ai_assistant.js?v=7.10.25";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

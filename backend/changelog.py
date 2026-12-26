@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.25",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.25 — Triple Bogey, Fly Bogey (+4+) & Expanded Round/Shot Analytics",
+        "highlights": [
+            "**Added Triple Bogey (`+3`) & Fly Bogey (`+4+`) Everywhere:** Updated backend `compute_disc_golf()`, Desktop scorecards/legends/distribution bars, and Mobile live scoring labels/badges with distinct **Double (`+2`)**, **Triple (`+3`, purple)**, and **Fly Bogey (`+4+`, magenta)** categories.",
+            "**Expanded Individual & Lifetime Round Analytics:** Added a **Lifetime Score Distribution** card (Ace → Eagle → Birdie → Par → Bogey → Double → Triple → Fly Bogey) + **Longest Throw ft** KPI on Disc Golf Overview, and full **Shot-by-Shot & Distance Analytics** inside Round Details when shots are recorded (`shot_log_json`): **Total Distance, Avg Throw, Longest Throw, Water / Mulligan / Penalty counts, By-Disc Distance Table (throws, avg ft, longest ft), Lie Breakdown, and Hole-by-Hole Shot Timeline** tagged with active rotating pins (`Pin C`, etc.).",
+            "**Zero Schema Breakage:** Computed from existing `hole_scores`, `hole_pars`, and `shot_log_json`, so all past rounds immediately gain Triple & Fly Bogey counts.",
+        ],
+    },
+    {
         "version": "7.10.24",
         "date": "2026-12-25",
         "channel": "release",

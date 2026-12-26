@@ -7616,8 +7616,8 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.24",
-                  serverVersion: "5.7.32",
+                  appVersion: diag.app_version || "7.10.25",
+                  serverVersion: "5.7.33",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
                   search: (state && state.aboutSearch) || "",
@@ -9653,14 +9653,43 @@ window.PulseViews = (function () {
         <div class="kpi-card">
           <div class="kpi-label">Birdies &amp; Aces</div>
           <div class="kpi-value pos num">${s.total_birdies} 🐦</div>
-          <div class="kpi-meta">Aces: <strong>${s.total_aces}</strong> • OBs: ${s.total_obs}</div>
+          <div class="kpi-meta">Aces: <strong>${s.total_aces}</strong> • Triples: <strong>${s.total_triples || 0}</strong> • Fly +4: <strong>${s.total_fly_bogeys || 0}</strong></div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">My Bag</div>
           <div class="kpi-value num">${bag.in_bag_count} <span style="font-size:14px;color:var(--text-muted)">discs</span></div>
-          <div class="kpi-meta">Avg ${bag.avg_weight_g}g • Est. ${money(bag.total_bag_value)}</div>
+          <div class="kpi-meta">${s.longest_throw_ft ? `Longest shot: <strong>${s.longest_throw_ft} ft</strong> • ` : ""}Avg ${bag.avg_weight_g}g</div>
         </div>
       </div>
+
+      ${tab === "metrics" && s.score_distribution && Object.values(s.score_distribution).some((v) => v > 0) ? (() => {
+        const sd = s.score_distribution;
+        const totH = Object.values(sd).reduce((a, b) => a + Number(b || 0), 0) || 1;
+        const rows = [
+          ["Ace", sd.ace || 0, "#a78bfa"],
+          ["Eagle (-2)", sd.eagle || 0, "#00e676"],
+          ["Birdie (-1)", sd.birdie || 0, "#00c805"],
+          ["Par (E)", sd.par || 0, "#94a3b8"],
+          ["Bogey (+1)", sd.bogey || 0, "#f5b942"],
+          ["Double (+2)", sd.double || 0, "#ef4444"],
+          ["Triple (+3)", sd.triple || 0, "#a855f7"],
+          ["Fly Bogey (+4+)", sd.fly_bogey || 0, "#ec4899"],
+        ];
+        return `<div class="card mb-16">
+          <div class="card-header"><div class="card-title">Score Distribution (${totH} holes)</div><span class="muted" style="font-size:11.5px">Includes Double (+2), Triple (+3) &amp; Fly Bogey (+4+)</span></div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            ${rows.map(([lbl, cnt, col]) => {
+              const pct = (cnt / totH) * 100;
+              return `<div class="hr-zone-row">
+                <span style="color:${col};font-weight:700;font-size:12px">${lbl}</span>
+                <div class="hr-zone-track"><div class="hr-zone-fill" style="width:${pct.toFixed(1)}%;background:${col}"></div></div>
+                <span class="right num muted" style="font-size:11.5px">${pct.toFixed(1)}%</span>
+                <span class="right num" style="font-size:11.5px;font-weight:700">${cnt}</span>
+              </div>`;
+            }).join("")}
+          </div>
+        </div>`;
+      })() : ""}
 
       ${
         tab === "metrics"
@@ -9796,7 +9825,9 @@ window.PulseViews = (function () {
                       if (d === -1) return "dg-sc-birdie";
                       if (d === 0) return "dg-sc-par";
                       if (d === 1) return "dg-sc-bogey";
-                      return "dg-sc-dbl";
+                      if (d === 2) return "dg-sc-dbl";
+                      if (d === 3) return "dg-sc-triple";
+                      return "dg-sc-fly";
                     };
                     const scorecardHtml = hasHoles
                       ? `<details class="mt-12">

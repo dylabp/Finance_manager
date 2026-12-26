@@ -1620,6 +1620,18 @@ html[data-mode="analyst"] .analyst-compact .card {
   color: var(--red) !important;
   border-color: rgba(255, 80, 0, 0.55) !important;
 }
+.dg-sc-triple {
+  background: rgba(168, 85, 247, 0.26) !important;
+  color: #d8b4fe !important;
+  border-color: rgba(168, 85, 247, 0.6) !important;
+  font-weight: 800;
+}
+.dg-sc-fly {
+  background: rgba(236, 72, 153, 0.30) !important;
+  color: #f9a8d4 !important;
+  border-color: rgba(236, 72, 153, 0.7) !important;
+  font-weight: 900;
+}
 
 /* Clear Finance vs. Life/School/Hobbies Separation */
 .nav-zone-divider {

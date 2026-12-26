@@ -2851,6 +2851,10 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
     my_scores: list[int] = []
     my_to_par: list[int] = []
     total_birdies = total_aces = total_holes = total_obs = 0
+    total_doubles = total_triples = total_fly_bogeys = 0
+    lifetime_dist = {"ace": 0, "eagle": 0, "birdie": 0, "par": 0, "bogey": 0, "double": 0, "triple": 0, "fly_bogey": 0}
+    lifetime_throws_ft: list[int] = []
+    lifetime_disc_stats: dict[str, list[int]] = defaultdict(list)
     course_map: dict[str, dict[str, Any]] = {}
     player_map: dict[str, dict[str, Any]] = {}
     trend = []
@@ -2874,6 +2878,83 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
             total_aces += int(me.get("aces") or 0)
             total_obs += int(me.get("ob_strokes") or 0)
             total_holes += int(rd.get("holes_count") or 18)
+            _par_arr = [int(x) for x in str(rd.get("hole_pars") or "").split(",") if x.strip().isdigit()]
+            _hs_arr = [int(x) for x in str(me.get("hole_scores") or "").split(",") if x.strip().isdigit()]
+            for _i, _v in enumerate(_hs_arr):
+                _p = _par_arr[_i] if _i < len(_par_arr) else 3
+                _d = _v - _p
+                if _v == 1:
+                    lifetime_dist["ace"] += 1
+                elif _d <= -2:
+                    lifetime_dist["eagle"] += 1
+                elif _d == -1:
+                    lifetime_dist["birdie"] += 1
+                elif _d == 0:
+                    lifetime_dist["par"] += 1
+                elif _d == 1:
+                    lifetime_dist["bogey"] += 1
+                elif _d == 2:
+                    lifetime_dist["double"] += 1
+                    total_doubles += 1
+                elif _d == 3:
+                    lifetime_dist["triple"] += 1
+                    total_triples += 1
+                else:
+                    lifetime_dist["fly_bogey"] += 1
+                    total_fly_bogeys += 1
+            _shots_raw = []
+            try:
+                _shots_raw = json.loads(rd.get("shot_log_json") or "[]") if isinstance(rd.get("shot_log_json"), str) else (rd.get("shot_log_json") or [])
+            except Exception:
+                _shots_raw = []
+            if isinstance(_shots_raw, list) and _shots_raw:
+                _dists = [int(s.get("dist_ft") or 0) for s in _shots_raw if int(s.get("dist_ft") or 0) > 0]
+                _by_disc: dict[str, dict[str, Any]] = {}
+                _by_lie: dict[str, int] = defaultdict(int)
+                _water = _mull = _pen = _prov = 0
+                for _s in _shots_raw:
+                    _df = int(_s.get("dist_ft") or 0)
+                    _dn = str(_s.get("disc_name") or "").strip()
+                    _lie = str(_s.get("lie") or "Shot").strip()
+                    _tag = str(_s.get("tag") or "").lower()
+                    _by_lie[_lie] += 1
+                    if "water" in _tag or "water" in _lie.lower():
+                        _water += 1
+                    if _s.get("is_mulligan") and "provisional" not in _tag:
+                        _mull += 1
+                    if "provisional" in _tag:
+                        _prov += 1
+                    _pen += int(_s.get("penalty") or 0)
+                    if _df > 0:
+                        lifetime_throws_ft.append(_df)
+                    if _dn:
+                        _bd = _by_disc.setdefault(_dn, {"disc": _dn, "throws": 0, "dists": []})
+                        _bd["throws"] += 1
+                        if _df > 0:
+                            _bd["dists"].append(_df)
+                            lifetime_disc_stats[_dn].append(_df)
+                rd["shot_analytics"] = {
+                    "shot_count": len(_shots_raw),
+                    "counted_strokes": sum(1 + int(s.get("penalty") or 0) for s in _shots_raw if not s.get("is_mulligan")),
+                    "avg_throw_ft": round(sum(_dists) / len(_dists)) if _dists else 0,
+                    "longest_throw_ft": max(_dists) if _dists else 0,
+                    "total_distance_ft": sum(_dists),
+                    "gps_shots_count": sum(1 for s in _shots_raw if s.get("lat") is not None and s.get("lng") is not None),
+                    "water_count": _water,
+                    "mulligan_count": _mull,
+                    "provisional_count": _prov,
+                    "penalty_count": _pen,
+                    "by_disc": sorted([
+                        {
+                            "disc": v["disc"],
+                            "throws": v["throws"],
+                            "avg_ft": round(sum(v["dists"]) / len(v["dists"])) if v["dists"] else 0,
+                            "max_ft": max(v["dists"]) if v["dists"] else 0,
+                        }
+                        for v in _by_disc.values()
+                    ], key=lambda x: (-x["max_ft"], -x["throws"])),
+                    "by_lie": [{"lie": k, "count": v} for k, v in sorted(_by_lie.items(), key=lambda kv: -kv[1])],
+                }
             trend.append(
                 {
                     "date": rd["date"],
@@ -3148,6 +3229,12 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
             "best_to_par": min(my_to_par) if my_to_par else 0,
             "total_birdies": total_birdies,
             "total_aces": max(total_aces, total_disc_aces),
+            "total_doubles": total_doubles,
+            "total_triples": total_triples,
+            "total_fly_bogeys": total_fly_bogeys,
+            "score_distribution": lifetime_dist,
+            "longest_throw_ft": max(lifetime_throws_ft) if lifetime_throws_ft else 0,
+            "avg_throw_ft": round(sum(lifetime_throws_ft) / len(lifetime_throws_ft)) if lifetime_throws_ft else 0,
             "total_obs": total_obs,
             "discs_in_bag": len(in_bag),
         },
