@@ -8231,7 +8231,27 @@ class PulseHandler(BaseHTTPRequestHandler):
                     )
                     snapshot_account_balance(conn, aid, bal, as_of)
                     conn.commit()
-                    self._send_json({"ok": True, "balance_locked": bool(bal_locked), "auto_locked": bool(bal_changed and is_sync_linked and "balance_locked" not in body)})
+                    auto_pmts = 0
+                    auto_bills = 0
+                    auto_rems = 0
+                    try:
+                        from .subscriptions import reconcile_early_payments
+                        tr = match_transfers(conn)
+                        lr = match_loan_payments(conn, require_enabled=True)
+                        er = reconcile_early_payments(conn)
+                        auto_pmts = int(tr.get("upgraded_payments") or 0) + int(lr.get("matched_payments") or 0)
+                        auto_bills = int(er.get("matched_count") or 0)
+                        auto_rems = int(er.get("reminders_cleared") or 0)
+                    except Exception:
+                        pass
+                    self._send_json({
+                        "ok": True,
+                        "balance_locked": bool(bal_locked),
+                        "auto_locked": bool(bal_changed and is_sync_linked and "balance_locked" not in body),
+                        "auto_matched_payments": auto_pmts,
+                        "auto_matched_bills": auto_bills,
+                        "auto_cleared_reminders": auto_rems,
+                    })
                     return
 
                 m = re.fullmatch(r"/api/accounts/(\d+)/make-payment", path)

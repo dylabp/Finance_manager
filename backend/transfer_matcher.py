@@ -101,6 +101,10 @@ def _parse_payment_codes(acc: dict[str, Any]) -> list[str]:
     return out
 
 
+def _norm_match_text(s: str) -> str:
+    return " ".join(str(s or "").upper().replace("-", " ").replace("_", " ").split())
+
+
 def _upgrade_transfer_to_payment(
     conn: sqlite3.Connection,
     id_a: int,
@@ -423,7 +427,7 @@ def match_loan_payments(
                  AND to_account_id IS NULL
                  AND account_id IS NOT NULL
                  AND COALESCE(manual_override, 0) = 0
-                 AND LOWER(type) IN ('expense', 'payment', 'withdrawal')
+                 AND LOWER(type) IN ('expense', 'payment', 'withdrawal', 'transfer')
                ORDER BY date DESC, id DESC"""
         ).fetchall()
     ]
@@ -451,18 +455,19 @@ def match_loan_payments(
         amt = abs(float(tx.get("amount") or 0.0))
         if amt < 0.01:
             continue
-        hay_u = f"{tx.get('description') or ''} {tx.get('merchant') or ''} {tx.get('category') or ''}".upper()
+        hay_u = _norm_match_text(f"{tx.get('description') or ''} {tx.get('merchant') or ''} {tx.get('category') or ''}")
         chosen_loan: dict[str, Any] | None = None
 
-        # Pass 1: Explicit Loan # / Payment Match Code (e.g. '0220' -> 'Loan 0220') ALWAYS runs, even for variable amounts
+        # Pass 1: Explicit Loan # / Payment Match Code (e.g. '0220' / 'Loan 0220') ALWAYS runs, even for variable amounts
         if acc_types.get(aid, "").lower() not in LIABILITY_ACCOUNT_TYPES:
             code_hits: list[tuple[int, dict[str, Any]]] = []
             for ln in code_loans:
                 if int(ln["id"]) == aid:
                     continue
                 for code in _parse_payment_codes(ln):
-                    if code in hay_u:
-                        code_hits.append((len(code), ln))
+                    cn = _norm_match_text(code)
+                    if cn and cn in hay_u:
+                        code_hits.append((len(cn), ln))
                         break
             if code_hits:
                 code_hits.sort(key=lambda x: x[0], reverse=True)

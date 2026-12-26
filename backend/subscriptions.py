@@ -602,11 +602,20 @@ def find_account_payment_in_cycle(
         """SELECT id, date, amount, type, source, account_id, to_account_id, linked_transaction_id, is_transfer, merchant, description, category
            FROM transactions
            WHERE date >= ? AND date <= ?
-             AND type IN ('payment', 'expense', 'withdrawal', 'transfer', 'refund', 'income', 'deposit')
+             AND LOWER(type) IN ('payment', 'expense', 'withdrawal', 'transfer', 'refund', 'income', 'deposit')
            ORDER BY date DESC, id DESC""",
         (win_start, win_end),
     ).fetchall()
     tx_acc_map = {int(r["id"]): (int(r["account_id"]) if r["account_id"] is not None else -1) for r in rows}
+    missing_links = list({
+        int(r["linked_transaction_id"])
+        for r in rows
+        if r["linked_transaction_id"] is not None and int(r["linked_transaction_id"]) not in tx_acc_map
+    })
+    if missing_links:
+        ph = ",".join("?" for _ in missing_links)
+        for lr in conn.execute(f"SELECT id, account_id FROM transactions WHERE id IN ({ph})", tuple(missing_links)).fetchall():
+            tx_acc_map[int(lr["id"])] = int(lr["account_id"]) if lr["account_id"] is not None else -1
 
     best: dict[str, Any] | None = None
     best_score = 0
@@ -618,6 +627,11 @@ def find_account_payment_in_cycle(
         dst_id = int(r["to_account_id"]) if r["to_account_id"] is not None else -1
         link_id = int(r["linked_transaction_id"]) if r["linked_transaction_id"] is not None else -1
         linked_to_aid = link_id > 0 and tx_acc_map.get(link_id) == aid
+        # Never steal a payment explicitly assigned or linked to a DIFFERENT card/loan account
+        if dst_id > 0 and dst_id != aid:
+            continue
+        if src_id != aid and not linked_to_aid and link_id > 0 and tx_acc_map.get(link_id, -1) > 0:
+            continue
         typ = str(r["type"] or "").lower()
         is_xfer = int(r["is_transfer"] or 0) == 1
         # Skip plain income/deposit rows on non-liability accounts unless linked to `aid`
@@ -625,12 +639,13 @@ def find_account_payment_in_cycle(
             continue
         raw_hay = f"{r['merchant'] or ''} {r['description'] or ''}".lower()
         hay = re.sub(r"[^a-z0-9\s]+", " ", raw_hay)
+        hay = re.sub(r"\s+", " ", hay)
         cat_low = str(r["category"] or "").lower()
         amt_tol = max(2.0, exp_amt * 0.12) if exp_amt > 0 else 0.05
         amt_close = exp_amt > 0 and abs(t_amt - exp_amt) <= amt_tol
         amt_exact = exp_amt > 0 and abs(t_amt - exp_amt) <= 0.10
         tok_hit = any(tok in hay for tok in tokens)
-        code_hit = any(mc in raw_hay for mc in match_codes)
+        code_hit = any(re.sub(r"\s+", " ", mc.replace("-", " ").replace("_", " ")) in hay for mc in match_codes)
         mask_hit = len(acc_mask) >= 4 and acc_mask in raw_hay
 
         score = 0

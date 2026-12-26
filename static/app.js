@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.88"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.89"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -3718,7 +3718,12 @@
         }
         if (savedId) await applyJointAssignFromForm(e.target, "accounts", savedId);
         closeModal();
-        toast(existing ? (res && res.auto_locked ? "Account saved & balance locked from bank sync 🔒" : "Account updated") : "Account added");
+        const autoBits = [];
+        if (res && res.auto_matched_payments) autoBits.push(`linked ${res.auto_matched_payments} payment${res.auto_matched_payments === 1 ? "" : "s"}`);
+        if (res && res.auto_matched_bills) autoBits.push(`matched ${res.auto_matched_bills} auto-pay${res.auto_matched_bills === 1 ? "" : "s"}`);
+        if (res && res.auto_cleared_reminders) autoBits.push(`cleared ${res.auto_cleared_reminders} reminder${res.auto_cleared_reminders === 1 ? "" : "s"}`);
+        const baseMsg = existing ? (res && res.auto_locked ? "Account saved & balance locked from bank sync 🔒" : "Account updated") : "Account added";
+        toast(autoBits.length ? `${baseMsg} • ${autoBits.join(", ")} ✓` : baseMsg);
         await renderCurrentView();
       } catch (err) {
         toast(err.message, true);
@@ -22343,7 +22348,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.88";
+      s.src = "/ai_assistant.js?v=8.2.89";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

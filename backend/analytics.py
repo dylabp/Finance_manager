@@ -1511,6 +1511,15 @@ def compute_dashboard(conn: sqlite3.Connection, range_key: str = "3M") -> dict[s
                 ny = cand_year + (1 if nm > 12 else 0)
                 nm = 1 if nm > 12 else nm
                 due_d = dt.date(ny, nm, min(due_day, 28))
+            try:
+                from .subscriptions import find_account_payment_in_cycle
+                if find_account_payment_in_cycle(conn, a, due_d, window_days=25):
+                    nm2 = due_d.month + 1
+                    ny2 = due_d.year + (1 if nm2 > 12 else 0)
+                    nm2 = 1 if nm2 > 12 else nm2
+                    due_d = dt.date(ny2, nm2, min(due_day, 28))
+            except Exception:
+                pass
             upcoming.append(
                 {
                     "id": a["id"],
@@ -5054,6 +5063,16 @@ def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
         "spark_odo": settings.get("rem_show_spark_odo", "true") == "true",
     }
 
+    # Proactively reconcile transfers, Loan # match codes, auto-pays & reminders so Reminders is always accurate
+    from .subscriptions import find_account_payment_in_cycle, reconcile_early_payments
+    from .transfer_matcher import match_loan_payments, match_transfers
+    try:
+        match_transfers(conn)
+        match_loan_payments(conn, require_enabled=True)
+        reconcile_early_payments(conn, as_of_date=today)
+    except Exception:
+        pass
+
     lists = [dict(r) for r in conn.execute("SELECT * FROM reminder_lists ORDER BY sort_order ASC, id ASC").fetchall()]
     list_map = {int(l["id"]): l for l in lists}
 
@@ -5161,23 +5180,41 @@ def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
             pr = {"urgent": 4, "high": 3, "medium": 2, "low": 1}.get(str(r["priority"] or "").lower(), 2)
             _ext("assignments", str(r["id"]), r["title"], r["due_date"], r["due_time"] or "", r["course_label"] or "Assignment", "#a78bfa", "📚", pr, "assignments")
 
-    # 2. Finance Bills & Pay-in-4
-    for r in conn.execute("SELECT id, name, type, next_due_date, monthly_payment, original_amount, installments_total, due_day FROM accounts WHERE is_active=1 AND type IN ('credit_card','pay_in_4','car_loan','student_loan','personal_loan')").fetchall():
-        due_s = str(r["next_due_date"] or "").strip()
-        if not due_s and r["due_day"]:
-            dd = min(int(r["due_day"]), cal_mod.monthrange(today.year, today.month)[1])
+    # 2. Finance Bills & Pay-in-4 (skip paid-in-cycle, $0 balance, and deferred accounts)
+    acc_cols_rem = {r["name"] for r in conn.execute("PRAGMA table_info(accounts)").fetchall()}
+    sel_pmc_rem = "COALESCE(payment_match_code, '') AS payment_match_code" if "payment_match_code" in acc_cols_rem else "'' AS payment_match_code"
+    sel_def_rem = "COALESCE(is_deferred, 0) AS is_deferred" if "is_deferred" in acc_cols_rem else "0 AS is_deferred"
+    sel_psd_rem = "payment_start_date" if "payment_start_date" in acc_cols_rem else "NULL AS payment_start_date"
+    for r in conn.execute(
+        f"""SELECT id, name, institution, type, balance, mask, next_due_date, monthly_payment, original_amount,
+                   installments_total, due_day, {sel_pmc_rem}, {sel_def_rem}, {sel_psd_rem}
+            FROM accounts
+            WHERE is_active=1 AND type IN ('credit_card','pay_in_4','car_loan','student_loan','personal_loan','loan')"""
+    ).fetchall():
+        rd = dict(r)
+        if _safe_float(rd.get("balance")) <= 0:
+            continue
+        psd_s = str(rd.get("payment_start_date") or "").strip()
+        if int(rd.get("is_deferred") or 0) == 1 or (psd_s and psd_s > today_s):
+            continue
+        due_s = str(rd.get("next_due_date") or "").strip()
+        if not due_s and rd.get("due_day"):
+            dd = min(int(rd["due_day"]), cal_mod.monthrange(today.year, today.month)[1])
             cand = dt.date(today.year, today.month, dd)
             if cand < today - dt.timedelta(days=5):
                 mo = today.month + 1
                 yr = today.year + (1 if mo > 12 else 0)
                 mo = 1 if mo > 12 else mo
-                cand = dt.date(yr, mo, min(int(r["due_day"]), cal_mod.monthrange(yr, mo)[1]))
+                cand = dt.date(yr, mo, min(int(rd["due_day"]), cal_mod.monthrange(yr, mo)[1]))
             due_s = cand.isoformat()
         if due_s and due_s <= (today + dt.timedelta(days=45)).isoformat():
-            amt = _safe_float(r["monthly_payment"])
-            if amt <= 0 and r["type"] == "pay_in_4" and r["installments_total"]:
-                amt = _safe_float(r["original_amount"]) / max(1, int(r["installments_total"]))
-            _ext("bills", str(r["id"]), f"Pay {r['name']}", due_s, "", f"{r['type'].replace('_', ' ').title()}{f' • ${amt:,.2f}' if amt > 0 else ''}", "#ff5000", "💳", 3, "accounts", amt)
+            due_d_obj = _parse_date(due_s)
+            if find_account_payment_in_cycle(conn, rd, due_d_obj, window_days=25):
+                continue
+            amt = _safe_float(rd.get("monthly_payment"))
+            if amt <= 0 and rd["type"] == "pay_in_4" and rd.get("installments_total"):
+                amt = _safe_float(rd.get("original_amount")) / max(1, int(rd["installments_total"]))
+            _ext("bills", str(rd["id"]), f"Pay {rd['name']}", due_s, "", f"{rd['type'].replace('_', ' ').title()}{f' • ${amt:,.2f}' if amt > 0 else ''}", "#ff5000", "💳", 3, "accounts", amt)
 
     # 3. Subscriptions & Auto-Pay
     if "subscriptions" not in disabled:

@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.89",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.89 — Auto-Link Loan Codes on Save & Hide Paid Card Reminders",
+        "highlights": [
+            "Immediate Back-Linking on Account Save: Saving a Loan # / Auto-Pay match code (like Loan 0220) on Desktop or Mobile now immediately scans existing transactions (including transfers), upgrades matching payments, advances auto-pays, and clears reminders.",
+            "Hide Paid Credit Card & Loan Reminders Automatically: Reminders and Finance Dashboard Upcoming Bills now check for matching payments via transfer link, Loan # match code, or account mapping — skipping already-paid cards, zero-balance cards, and deferred loans so Pay Visa Cash Back disappears as soon as it is paid.",
+            "Cross-Window Transfer Lookup: Payment matching now resolves paired transfer transactions even if the second leg sits slightly outside the cycle window, and ignores hyphen/spacing differences in match codes.",
+        ],
+    },
+    {
         "version": "8.2.88",
         "date": "2026-12-26",
         "channel": "release",
