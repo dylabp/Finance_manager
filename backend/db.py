@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.2.65"
+APP_VERSION = "8.2.66"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -339,6 +339,9 @@ DEFAULT_SETTINGS = {
     "dev_legacy_vault_enabled": "false",
     "dev_auto_restart_after_update": "false",
     "dev_mute_sync_offline_warning": "false",
+    "dev_classic_settings_layout": "false",
+    "classic_settings_off_v1_migrated": "false",
+    "sync_simplify_1pw_dismissed": "false",
     "sync_offline_snooze_until": "0",
     "update_restart_prompt_dismissed": "false",
     "dev_ai_integration_enabled": "false",
@@ -2552,6 +2555,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         apply_minimal_defaults_migration(conn, is_new=is_new)
         apply_auto_offline_backup_migration(conn)
         apply_bank_desc_cleaner_migration(conn)
+        apply_classic_settings_off_migration(conn)
     with get_conn() as conn:
         _dg_ai_row = conn.execute("SELECT value FROM settings WHERE key = 'dg_auto_import_courses'").fetchone()
         if _dg_ai_row is None or str(_dg_ai_row["value"]).strip().lower() not in ("0", "false", "no", "off"):
@@ -2718,6 +2722,25 @@ def apply_bank_desc_cleaner_migration(conn: sqlite3.Connection) -> dict[str, Any
         return {"migrated": migrated, "cleaned": True, "updated": res.get("updated", 0), "subscriptions_updated": res.get("subscriptions_updated", 0)}
     except Exception:
         return {"migrated": migrated, "cleaned": False}
+
+
+def apply_classic_settings_off_migration(conn: sqlite3.Connection) -> dict[str, Any]:
+    """One-time migration ensuring Classic Power-User Settings starts OFF for all existing accounts
+    so the simplified Updates-style guided settings layout becomes the default.
+    Turning Classic Power-User Settings back ON later is permanently respected."""
+    r = conn.execute("SELECT value FROM settings WHERE key = 'classic_settings_off_v1_migrated'").fetchone()
+    if r and str(r["value"]).strip().lower() == "true":
+        return {"applied": False}
+    for k, v in (
+        ("dev_classic_settings_layout", "false"),
+        ("classic_settings_off_v1_migrated", "true"),
+    ):
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (k, v),
+        )
+    conn.commit()
+    return {"applied": True, "dev_classic_settings_layout": False}
 
 
 def get_settings(conn: sqlite3.Connection | None = None) -> dict[str, str]:

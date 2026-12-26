@@ -2287,7 +2287,7 @@ window.PulseViews = (function () {
       rules: ["auto-categorize", "auto categorize", "rules engine", "merchant match", "regex", "keyword", "contains", "assign category", "split", "recurring rule", "recurring detector", "smart detector", "duplicate", "priority", "rule pack"],
       updates: ["version", "changelog", "release notes", "branch", "main", "beta", "alpha", "git update", "cloud update", "zip package", "check on startup", "update popup", "auto restart", "wait", "don't show again", "don't ask again", "installer", "appimage", "exe"],
       advanced: ["server port", "host", "data directory", "paths", "shutdown", "stop server", "quit backend", "reset settings", "wipe local", "cache", "service worker", "cors", "logs", "diagnostics"],
-      developer: ["sql", "sqlite", "database inspector", "query runner", "sample data", "sample packs", "github packs", "test notification", "anger management", "hunter", "hunter tracker", "crash out", "crash out sync", "easter egg", "whitelist", "whitelists", "ai assistant", "ollama", "debug", "experimental", "raw tables", "complete shutdown"],
+      developer: ["sql", "sqlite", "database inspector", "query runner", "sample data", "sample packs", "github packs", "test notification", "anger management", "hunter", "hunter tracker", "crash out", "crash out sync", "easter egg", "whitelist", "whitelists", "ai assistant", "ollama", "debug", "experimental", "raw tables", "complete shutdown", "classic power-user settings", "classic settings", "simple settings", "developer settings layout"],
       bug_reporter: ["bug", "bugs", "bug report", "bug reporter", "issue", "telemetry", "crash", "error log", "corner button", "floating button", "fab", "always on button", "disabled by default", "personal log"],
       about: ["about", "features", "feature list", "version", "architecture", "security", "disclaimers", "zero knowledge", "e2ee", "setup wizard", "guided setup", "help", "everything", "documentation", "readme"],
     };
@@ -2302,6 +2302,9 @@ window.PulseViews = (function () {
         return showAllSettings || Boolean(curSearchQ) || !ADV_SETTINGS_TABS.has(id);
       }),
     })).filter((grp) => grp.items.length > 0);
+
+    const classicSettings = settings.dev_classic_settings_layout === "true";
+    const keepClassicTab = tab === "storage" || tab === "developer" || tab === "about";
 
     return `
       <div class="settings-shell">
@@ -2338,7 +2341,10 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.65")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              ${!keepClassicTab ? `<span class="badge ${classicSettings ? "badge-amber" : "badge-green"}" title="Toggle in Settings → Developer Mode">${classicSettings ? "Classic Power-User" : "Simple Guided"}</span>` : ""}
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.66")} • Schema v${esc(diag.schema_version || 31)}</span>
+            </div>
           </div>
 
       ${
@@ -3158,7 +3164,38 @@ window.PulseViews = (function () {
               ["5", "🔥", "High Focus", "Most interactive — repeats every 15 min & starts check-in nudges early."],
             ];
             const curFM = FOCUS_META.find(([v]) => v === focusLvl) || FOCUS_META[2];
+            const notifEnabled = settings.notif_enabled !== "false";
             return `
+        ${!classicSettings ? `
+        <div class="card mb-16 upd-hero ${!caps.supported ? "is-error" : (!notifEnabled ? "is-behind" : "")}">
+          <div class="upd-hero-top">
+            <div class="upd-hero-left">
+              <div class="upd-hero-ico">${notifEnabled ? "🔔" : "🔕"}</div>
+              <div>
+                <div class="upd-hero-title">
+                  <span>Notifications</span>
+                  <span class="badge ${notifEnabled && caps.supported ? "badge-green" : (!notifEnabled ? "badge-neutral" : "badge-amber")}">${!caps.supported ? "OS Backend Missing" : notifEnabled ? "Active" : "Paused"}</span>
+                </div>
+                <div class="upd-hero-meta">
+                  <span>${curFM[1]} <strong>${esc(curFM[2])}</strong> (Lv ${curFM[0]})</span>
+                  <span>•</span>
+                  <span>Quiet hours <strong>${esc(settings.notif_quiet_start || "22:00")}–${esc(settings.notif_quiet_end || "07:30")}</strong></span>
+                </div>
+              </div>
+            </div>
+            <div class="upd-hero-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-notif-test">🔔 Send Test</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="widgets">Widgets →</button>
+            </div>
+          </div>
+          <div class="simple-summary-pills">
+            <span class="muted" style="font-size:11.5px">${esc(curFM[3])}</span>
+          </div>
+        </div>
+        <details class="simple-settings-adv">
+          <summary><span>⚙ Alert Rules, Quiet Hours &amp; History</span><span class="simple-adv-chevron">▾</span></summary>
+          <div class="simple-settings-adv-body">
+        ` : ""}
         <div class="grid g-2 mb-16">
           <div class="card">
             <div class="card-header">
@@ -3227,7 +3264,7 @@ window.PulseViews = (function () {
               </div>
               <div class="form-field full" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px">
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
-                  <button type="button" class="btn btn-ghost btn-sm" id="btn-notif-test">🔔 Send Test</button>
+                  ${classicSettings ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-notif-test">🔔 Send Test</button>` : ""}
                   <button type="button" class="btn btn-ghost btn-sm" id="btn-notif-check">↻ Check Now</button>
                 </div>
                 <button type="submit" class="btn btn-primary btn-sm">Save Notification Settings</button>
@@ -3282,6 +3319,7 @@ window.PulseViews = (function () {
               </div>`).join("")
             : `<div class="muted" style="font-size:12px;padding:10px 0">No notifications sent in this session yet. Click <strong>🔔 Send Test</strong> above to verify!</div>`}
         </div>
+        ${!classicSettings ? `</div></details>` : ""}
         `;
           })()
           : tab === "bank_sync"
@@ -3303,18 +3341,56 @@ window.PulseViews = (function () {
             const canConnect = mode === "proxy" ? Boolean(tc.proxy_ready) : Boolean(tc.direct_ready);
             const showGuideOpen = !canConnect || enrs.length === 0;
             return `
+              ${!classicSettings ? `
+              <div class="card mb-16 upd-hero ${pc.last_sync_error ? "is-error" : (!pCanConn ? "is-behind" : "")}">
+                <div class="upd-hero-top">
+                  <div class="upd-hero-left">
+                    <div class="upd-hero-ico">🏦</div>
+                    <div>
+                      <div class="upd-hero-title">
+                        <span>Bank Sync (Plaid)</span>
+                        <span class="badge ${pEnrs.length ? "badge-green" : (pCanConn ? "badge-blue" : "badge-amber")}">${pEnrs.length ? `${pEnrs.length} Connected` : (pCanConn ? "Ready to Add Bank" : "Needs Setup")}</span>
+                      </div>
+                      <div class="upd-hero-meta">
+                        <span>${pMode === "proxy" ? "Sync Server Relay" : "Direct Free Keys"}</span>
+                        <span>•</span>
+                        <span><strong>${Number(pc.enabled_account_count || 0)}</strong> account${Number(pc.enabled_account_count || 0) === 1 ? "" : "s"} syncing</span>
+                        <span>•</span>
+                        <span>Last sync: <strong>${pc.last_sync_at ? esc(pc.last_sync_at.replace("T", " ").slice(0, 16)) : "Never"}</strong></span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="upd-hero-actions">
+                    <button type="button" class="btn btn-primary btn-sm" id="btn-plaid-connect">＋ Add a Bank</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-sync-now" ${pEnrs.length ? "" : "disabled"}>↻ Sync Now</button>
+                  </div>
+                </div>
+                ${pc.last_sync_error ? `<div class="vault-security-banner warn" style="margin:0"><span>⚠</span><div>${esc(pc.last_sync_error)}</div></div>` : ""}
+                <div class="simple-summary-pills">
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-connect-inv" title="Link Robinhood, Fidelity, Vanguard, Schwab, IRAs &amp; 401(k)s">📈 Link Brokerage / IRA</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-sync-inv" ${pEnrs.length ? "" : "disabled"}>📊 Sync Holdings</button>
+                  <span class="muted" style="font-size:11.5px;margin-left:auto">${pSum && (pSum.imported || pSum.updated) ? `Last run: +${pSum.imported || 0} new • ${pSum.updated || 0} updated` : "Free Trial gives 10 live banks per Plaid account"}</span>
+                </div>
+              </div>
+              <details class="simple-settings-adv" ${!pCanConn || !pEnrs.length ? "open" : ""}>
+                <summary>
+                  <span>⚙ Plaid Keys, Connected Accounts &amp; Setup Guide</span>
+                  <span style="display:flex;align-items:center;gap:8px"><span class="badge badge-neutral">${pEnrs.length} bank${pEnrs.length === 1 ? "" : "s"}</span><span class="simple-adv-chevron">▾</span></span>
+                </summary>
+                <div class="simple-settings-adv-body">
+              ` : ""}
               <div class="card mb-16" style="border-left:4px solid var(--green)">
                 <div class="card-header">
                   <div>
                     <div class="card-title">🏦 Free Automatic Bank Sync (Plaid) <span class="badge ${pMode === "direct" ? "badge-green" : "badge-blue"}">${pMode === "direct" ? "Mode A • Direct" : "Mode B • Easy Proxy"}</span></div>
                     <div class="card-subtitle">Each person gets <strong>10 free live US/Canada banks</strong> with their own free Plaid keys (<strong>$0/mo, no credit card, no cert files</strong>). 6 friends = 60 free banks total!</div>
                   </div>
-                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                  ${classicSettings ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-sync-now" ${pEnrs.length ? "" : "disabled"}>↻ Sync Now</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-sync-inv" ${pEnrs.length ? "" : "disabled"} title="Sync live stock/ETF holdings, prices &amp; IRA contributions">📊 Sync Holdings</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-connect-inv" title="Link Robinhood, Fidelity, Vanguard, Schwab, IRAs &amp; 401(k)s">📈 Link Brokerage / IRA</button>
                     <button type="button" class="btn btn-primary btn-sm" id="btn-plaid-connect">＋ Add a Bank</button>
-                  </div>
+                  </div>` : ""}
                 </div>
                 ${pc.last_sync_error ? `<div class="vault-security-banner warn" style="margin:0 0 12px"><span>⚠</span><div>${esc(pc.last_sync_error)}</div></div>` : ""}
                 <div class="grid g-3 mb-12" style="gap:10px">
@@ -3361,9 +3437,14 @@ window.PulseViews = (function () {
                     <div class="muted" style="font-size:11px;line-height:1.4">Automatically cleans imports, Plaid sync, existing transactions, and subscriptions/auto-bills (e.g. <code>20261117000000[-7:MST]*-272.33*15**Withdrawal FIFTH THIRD BANK</code> → <strong>Fifth Third Bank</strong>, <code>Purchase Visa Cash Back / GOOGLE ONE ...</code> → <strong>Google One</strong>). Original bank text is always preserved in Notes (<code>Raw: ...</code>). Uncheck to disable.</div>
                   </div>
                   <div class="form-field full" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-                    <button type="submit" class="btn btn-primary btn-sm">Save Plaid Settings</button>
-                    <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-test">Test Connection</button>
-                    <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-use-proxy-quick">Use My Sync Server (Easy Mode)</button>
+                    ${!classicSettings ? `
+                      <button type="button" class="btn btn-primary btn-sm" id="btn-plaid-save-test">✓ Save &amp; Test Connection</button>
+                      <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-use-proxy-quick">Use My Sync Server</button>
+                    ` : `
+                      <button type="submit" class="btn btn-primary btn-sm">Save Plaid Settings</button>
+                      <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-test">Test Connection</button>
+                      <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-use-proxy-quick">Use My Sync Server (Easy Mode)</button>
+                    `}
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-manual-token">Paste Access Token</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-match-transfers">⇄ Match Transfers</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-clean-existing">✨ Clean Existing</button>
@@ -3724,6 +3805,7 @@ window.PulseViews = (function () {
                 ` : ""}
               `}
               </details>
+              ${!classicSettings ? `</div></details>` : ""}
             `;
           })()
           : tab === "joint"
@@ -4163,7 +4245,49 @@ window.PulseViews = (function () {
               if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`;
               return `${n} B`;
             };
+            const showSimplify1pw = signedIn && !isSingle && settings.sync_simplify_1pw_dismissed !== "true";
             return `
+        ${!classicSettings ? `
+        <div class="card mb-16 upd-hero ${!signedIn ? "is-behind" : ""}">
+          <div class="upd-hero-top">
+            <div class="upd-hero-left">
+              <div class="upd-hero-ico">👤</div>
+              <div>
+                <div class="upd-hero-title">
+                  <span>Online Account</span>
+                  <span class="badge ${signedIn ? "badge-green" : "badge-neutral"}">${signedIn ? `Signed In (${esc(cfg.username || (me && me.username) || "user")})` : "Not Signed In"}</span>
+                </div>
+                <div class="upd-hero-meta">
+                  <span>${signedIn ? (isSingle ? "Single-Password (Auto-Unlock)" : "Two-Password Mode") : "Optional cloud login for sync &amp; mobile"}</span>
+                  ${me ? `<span>•</span><span>2FA: <strong>${me.totp_enabled || me.email_otp_enabled ? "On" : "Off"}</strong></span>` : ""}
+                </div>
+              </div>
+            </div>
+            <div class="upd-hero-actions">
+              ${!signedIn
+                ? `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-easy-wizard">✨ Easy Setup (1 Password)</button>`
+                : `<button type="button" class="btn btn-primary btn-sm" data-settings-tab="sync">Open Sync &amp; Cloud →</button>`}
+            </div>
+          </div>
+        </div>
+        ${showSimplify1pw ? `
+        <div class="simple-1pw-callout">
+          <div class="simple-1pw-callout-left">
+            <div class="simple-1pw-callout-ico">🔑</div>
+            <div>
+              <div style="font-weight:800;font-size:13.5px">Simplify to 1 Password?</div>
+              <div class="muted" style="font-size:12px;line-height:1.45;margin-top:2px">Your account currently uses 2 separate passwords (login + vault). Switch to Single-Password Mode for one-step sign-in &amp; auto-unlock across desktop and phone. You can switch back anytime.</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-sync-simplify-1pw" ${!unlocked ? "disabled title='Unlock E2EE vault first'" : ""}>Switch to 1 Password</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-simplify-dismiss">Keep 2 Passwords</button>
+          </div>
+        </div>` : ""}
+        <details class="simple-settings-adv" ${!signedIn ? "open" : ""}>
+          <summary><span>⚙ Account Settings, 2FA, Recovery Key &amp; Devices</span><span class="simple-adv-chevron">▾</span></summary>
+          <div class="simple-settings-adv-body">
+        ` : ""}
         <div class="vault-security-banner secure mb-16" style="margin-top:0">
           <span>👤</span>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;width:100%">
@@ -4227,8 +4351,8 @@ window.PulseViews = (function () {
                   <div class="form-field full">
                     <label>Password Mode</label>
                     <select name="auth_mode" id="sync-reg-vault-mode">
-                      <option value="two_password" ${(sy.regVaultMode || "two_password") === "two_password" ? "selected" : ""}>Mode B — Two-Password Mode (Separate Login &amp; Master Passphrase — Default)</option>
-                      <option value="single_password" ${sy.regVaultMode === "single_password" ? "selected" : ""}>Mode A — Single-Password Mode (Auto-Unlocks Vault &amp; Lockdown Ledger)</option>
+                      <option value="single_password" ${(sy.regVaultMode || "single_password") === "single_password" ? "selected" : ""}>Single-Password Mode (Default — Recommended, One-Step Login &amp; Unlock)</option>
+                      <option value="two_password" ${sy.regVaultMode === "two_password" ? "selected" : ""}>Two-Password Mode (Separate Login &amp; Master Passphrase)</option>
                     </select>
                   </div>
                   <div class="form-field full" id="sync-reg-mode-a-warn" style="${sy.regVaultMode === "single_password" ? "" : "display:none"}">
@@ -4362,6 +4486,7 @@ window.PulseViews = (function () {
           </table></div>` : `<div class="muted" style="font-size:12px">No active devices reported yet.</div>`}
         </div>
         ` : ""}
+        ${!classicSettings ? `</div></details>` : ""}
         `;
           })()
           : tab === "sync"
@@ -4393,7 +4518,66 @@ window.PulseViews = (function () {
               if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`;
               return `${n} B`;
             };
+            const isSingleSync = Boolean(me && me.auth_mode === "single_password");
+            const showSimplify1pwSync = signedIn && !isSingleSync && settings.sync_simplify_1pw_dismissed !== "true";
+            const syncPrimaryBtn = !signedIn
+              ? `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-easy-wizard">✨ Easy Setup (1 Password)</button>`
+              : !unlocked
+                ? `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-simple-unlock">🔓 Unlock Vault</button>`
+                : `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-simple-now">↻ Sync Now</button>`;
             return `
+        ${!classicSettings ? `
+        <div class="card mb-16 upd-hero ${sy.lastError ? "is-error" : (signedIn && !unlocked ? "is-behind" : "")}">
+          <div class="upd-hero-top">
+            <div class="upd-hero-left">
+              <div class="upd-hero-ico">${signedIn && unlocked ? "☁️" : signedIn ? "🔒" : "✨"}</div>
+              <div>
+                <div class="upd-hero-title">
+                  <span>Cloud Sync</span>
+                  <span class="badge ${signedIn && unlocked ? "badge-green" : signedIn ? "badge-amber" : "badge-neutral"}">${signedIn && unlocked ? "Connected &amp; Unlocked" : signedIn ? "Vault Locked" : "Local Only (Off)"}</span>
+                </div>
+                <div class="upd-hero-meta">
+                  <span>${signedIn ? esc(cfg.username || (me && me.username) || "user") : "Encrypted E2EE sync is optional"}</span>
+                  <span>•</span>
+                  <span>${signedIn ? `Rev <strong>${esc(cfg.last_rev || 0)}</strong>` : "1-password easy setup ready"}</span>
+                  ${signedIn && cfg.last_sync_at ? `<span>•</span><span>Last: <strong>${esc(cfg.last_sync_at.replace("T", " ").slice(0, 16))}</strong></span>` : ""}
+                </div>
+              </div>
+            </div>
+            <div class="upd-hero-actions">
+              ${syncPrimaryBtn}
+              ${signedIn ? `<button type="button" class="btn btn-ghost btn-sm" data-settings-tab="online_account">Account →</button>` : ""}
+            </div>
+          </div>
+          ${sy.pendingMessage ? `<div class="vault-security-banner warn" style="margin:0"><span>⏳</span><div>${esc(sy.pendingMessage)}</div></div>` : ""}
+          ${sy.lastError ? `<div class="vault-security-banner danger" style="margin:0"><span>⚠️</span><div>${esc(sy.lastError)}</div></div>` : ""}
+          <div class="simple-summary-pills">
+            <span class="badge ${cfg.auto_sync ? "badge-green" : "badge-neutral"}">Auto-Sync: ${cfg.auto_sync ? "ON" : "OFF"}</span>
+            ${signedIn ? `<span class="badge ${isSingleSync ? "badge-green" : "badge-amber"}">${isSingleSync ? "1-Password Mode" : "2-Password Mode"}</span>` : `<span class="muted" style="font-size:11.5px">Data is encrypted on your device with AES-256-GCM before upload.</span>`}
+            ${me ? `<span class="muted" style="font-size:11.5px;margin-left:auto">${fmtBytes(me.storage_bytes)} / ${fmtBytes(me.quota_bytes)} used</span>` : ""}
+          </div>
+        </div>
+        ${showSimplify1pwSync ? `
+        <div class="simple-1pw-callout">
+          <div class="simple-1pw-callout-left">
+            <div class="simple-1pw-callout-ico">🔑</div>
+            <div>
+              <div style="font-weight:800;font-size:13.5px">Simplify to 1 Password?</div>
+              <div class="muted" style="font-size:12px;line-height:1.45;margin-top:2px">Your existing account uses 2 separate passwords. Switching to Single-Password Mode lets one password sign you in and auto-unlock your vault on every device.</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-sync-simplify-1pw" ${!unlocked ? "disabled title='Unlock E2EE vault first'" : ""}>Switch to 1 Password</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-simplify-dismiss">Keep 2 Passwords</button>
+          </div>
+        </div>` : ""}
+        <details class="simple-settings-adv" id="sync-adv-details" ${signedIn && (!hasKeystore || !unlocked) ? "open" : ""}>
+          <summary>
+            <span>⚙ More Sync Options, Backups, Devices &amp; Revisions</span>
+            <span style="display:flex;align-items:center;gap:8px"><span class="badge badge-neutral">${signedIn ? `${revisions.length} revs • ${backups.length} backups` : "Advanced"}</span><span class="simple-adv-chevron">▾</span></span>
+          </summary>
+          <div class="simple-settings-adv-body">
+        ` : ""}
         <div class="vault-security-banner secure mb-16" style="margin-top:0">
           <span>🔒</span>
           <div>
@@ -4775,6 +4959,7 @@ window.PulseViews = (function () {
             </tbody>
           </table></div>` : `<div class="muted" style="font-size:11.5px">${state.sync && state.sync.adminAuditEnabled === false ? "Audit logging is currently paused." : "No audit events recorded yet."}</div>`}
         </div>` : ""}
+        ${!classicSettings ? `</div></details>` : ""}
         `;
           })()
           : tab === "backups"
@@ -7294,6 +7479,11 @@ window.PulseViews = (function () {
                 <button type="button" class="btn ${settings.dev_plans_tab_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-plans-tab" data-next-val="${settings.dev_plans_tab_enabled === "true" ? "false" : "true"}">${settings.dev_plans_tab_enabled === "true" ? "📋 Plans Tab: ON" : "📋 Plans Tab: OFF"}</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-goto-view="dev_plans">📋 Open Plans &amp; Issues →</button>
               </div>
+            </div>
+            <div style="background:color-mix(in srgb, var(--green, #00c805) 7%, var(--surface-2));border:1px solid color-mix(in srgb, var(--green, #00c805) 32%, var(--border-subtle));border-radius:11px;padding:12px;grid-column:1 / -1">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🎛 Classic Power-User Settings Layout <span class="badge ${settings.dev_classic_settings_layout === "true" ? "badge-amber" : "badge-green"}" style="font-size:9.5px">${settings.dev_classic_settings_layout === "true" ? "CLASSIC ON" : "SIMPLE DEFAULT"}</span></div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">By default, Settings uses the streamlined Updates-style guided layout (with single-password sync wizard &amp; collapsible details — keeping <strong>My Data &amp; Storage</strong>, <strong>Developer Mode</strong>, and <strong>About</strong> as-is). Turn this ON to restore the full classic all-cards-expanded Settings layout across Desktop.</div>
+              <button type="button" class="btn ${settings.dev_classic_settings_layout === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-classic-settings" data-next-val="${settings.dev_classic_settings_layout === "true" ? "false" : "true"}">${settings.dev_classic_settings_layout === "true" ? "🎛 Classic Power-User Settings: ON" : "🎛 Classic Power-User Settings: OFF (Simple Guided)"}</button>
             </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
               <div style="font-weight:700;font-size:13px;margin-bottom:4px">∞ Everything Archive Tab &amp; Automatic Updates</div>

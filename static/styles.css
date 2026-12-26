@@ -8295,3 +8295,94 @@ body.sidebar-collapsed .topbar-sync-btn {
   font-size: 13.5px;
   font-weight: 800;
 }
+
+/* Simple Guided Settings drawers & hero helpers (v8.2.66) */
+.simple-settings-adv {
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--surface);
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+.simple-settings-adv > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 13px 16px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  user-select: none;
+  transition: background 0.15s ease;
+}
+.simple-settings-adv > summary::-webkit-details-marker { display: none; }
+.simple-settings-adv > summary:hover {
+  background: var(--surface-2);
+}
+.simple-settings-adv > summary .simple-adv-chevron {
+  font-size: 12px;
+  color: var(--text-muted, var(--muted));
+  transition: transform 0.18s ease;
+}
+.simple-settings-adv[open] > summary {
+  border-bottom: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+}
+.simple-settings-adv[open] > summary .simple-adv-chevron {
+  transform: rotate(180deg);
+}
+.simple-settings-adv-body {
+  padding: 16px;
+}
+.simple-settings-adv-body > :last-child {
+  margin-bottom: 0;
+}
+.simple-1pw-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--green, #00c805) 38%, var(--border-subtle));
+  background: color-mix(in srgb, var(--green, #00c805) 8%, var(--surface));
+  margin-bottom: 16px;
+}
+.simple-1pw-callout-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1;
+  min-width: 220px;
+}
+.simple-1pw-callout-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--green, #00c805) 16%, var(--surface-2));
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+.simple-summary-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  align-items: center;
+}
+.simple-wizard-banner {
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  background: color-mix(in srgb, var(--green, #00c805) 9%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--green, #00c805) 30%, var(--border-subtle));
+}

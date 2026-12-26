@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.66",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.66 — Simple Guided Settings, 1-Password Sync Default & Classic Power-User Toggle",
+        "highlights": [
+            "New Simple Guided Settings Default: Streamlined Cloud Sync, Online Account, Bank Sync (Plaid), and Notifications to match the clean Updates card layout with clear status badges, a single primary action, and collapsible drawers so no controls or details are ever lost. My Data & Storage, Developer Mode, and About remain unchanged.",
+            "Classic Power-User Settings Toggle: Added an optional Classic Power-User Settings toggle inside Developer Mode on both Desktop and Mobile. It defaults to OFF for both new and existing accounts (one-time migration; turning it back ON is permanently remembered) so you can restore the full expanded layout anytime.",
+            "Single-Password Sync Default & Easy Setup Wizard: New sync accounts now default to Single-Password Mode with a guided one-button Easy Setup wizard (two-password mode remains available inside the wizard's advanced option). Existing two-password users see a gentle dismissable Simplify to 1 Password prompt on Desktop and Mobile that opens the safe switch flow.",
+            "Combined Plaid Save & Test Connection: Merged Save Plaid Settings and Test Connection into a single Save & Test Connection button on both Desktop and Mobile inside the Simple Guided layout.",
+        ],
+    },
+    {
         "version": "8.2.65",
         "date": "2026-12-26",
         "channel": "release",

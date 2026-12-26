@@ -102,7 +102,7 @@
       adminMobileBlocked: null,
       health: null,
       authMode: "login",
-      regVaultMode: "two_password",
+      regVaultMode: "single_password",
       pendingMessage: "",
       lastError: "",
       busy: false,
@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.65"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.66"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -13517,6 +13517,18 @@ Script.complete();`;
       };
     }
     const devEvBtn = document.getElementById("btn-dev-everything-tab");
+    const devClassicBtn = document.getElementById("btn-dev-classic-settings");
+    if (devClassicBtn) {
+      devClassicBtn.onclick = async () => {
+        const nv = devClassicBtn.dataset.nextVal === "true" ? "true" : "false";
+        try {
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ dev_classic_settings_layout: nv }) });
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          rerenderSettingsCached();
+          toast(nv === "true" ? "Classic Power-User Settings layout enabled." : "Switched back to Simple Guided Settings.");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
     const devMuteOffBtn = document.getElementById("btn-dev-mute-offline");
     if (devMuteOffBtn) {
       devMuteOffBtn.onclick = async () => {
@@ -20921,7 +20933,230 @@ Script.complete();`;
     };
   }
 
+  function openEasySyncWizardModal(rerenderCb) {
+    const cfg = state.sync.config || {};
+    const html = `
+      <form id="easy-sync-wizard-form" class="form-grid">
+        <div class="form-field full">
+          <div class="simple-wizard-banner">
+            <strong>✨ One-Password Cloud Sync</strong> — Uses <strong>AES-256-GCM encryption</strong> on your device before anything leaves your computer. Your server only ever sees encrypted blobs.
+          </div>
+        </div>
+        <div class="form-field full" style="display:flex;gap:8px;flex-direction:row">
+          <button type="button" class="btn btn-primary btn-sm" id="esw-mode-login" style="flex:1;justify-content:center">I Have an Account</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="esw-mode-reg" style="flex:1;justify-content:center">Create Account</button>
+        </div>
+        <input type="hidden" name="esw_action" id="esw-action" value="login" />
+        <div class="form-field full">
+          <label>Sync Server URL</label>
+          <input name="server_url" required value="${V.esc(cfg.server_url || "")}" placeholder="https://sync.yourdomain.com" />
+        </div>
+        <div class="form-field">
+          <label>Username</label>
+          <input name="username" required autocomplete="username" placeholder="yourname" />
+        </div>
+        <div class="form-field">
+          <label id="esw-pw-label">Password (Login + Auto-Unlock)</label>
+          <input type="password" name="password" required minlength="8" autocomplete="current-password" placeholder="Min 8 characters" />
+        </div>
+        <div class="form-field full hidden" id="esw-email-wrap">
+          <label>Email (optional — for 2FA &amp; resets)</label>
+          <input type="email" name="email" autocomplete="email" placeholder="you@example.com" />
+        </div>
+        <div class="form-field full">
+          <details style="font-size:12px;background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:8px 10px">
+            <summary style="cursor:pointer;font-weight:700">Advanced Password Option (Default: 1 Password)</summary>
+            <div style="margin-top:8px">
+              <label style="display:block;font-size:11.5px;margin-bottom:4px">Password Mode for New Accounts</label>
+              <select name="auth_mode" style="width:100%">
+                <option value="single_password" selected>Single Password — Recommended (1 password for login &amp; vault)</option>
+                <option value="two_password">Two Passwords — Separate login &amp; vault passphrase</option>
+              </select>
+            </div>
+          </details>
+        </div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('modal-close').click()">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="esw-submit-btn">✨ Sign In &amp; Connect</button>
+        </div>
+      </form>
+    `;
+    openModal("Easy Sync Setup", html, false, { skipAutoMode: true });
+    const actIn = document.getElementById("esw-action");
+    const bLogin = document.getElementById("esw-mode-login");
+    const bReg = document.getElementById("esw-mode-reg");
+    const emWrap = document.getElementById("esw-email-wrap");
+    const subBtn = document.getElementById("esw-submit-btn");
+    const pwIn = document.querySelector('#easy-sync-wizard-form input[name="password"]');
+    const setMode = (m) => {
+      actIn.value = m;
+      const isReg = m === "register";
+      bLogin.className = `btn btn-sm ${!isReg ? "btn-primary" : "btn-ghost"}`;
+      bReg.className = `btn btn-sm ${isReg ? "btn-primary" : "btn-ghost"}`;
+      emWrap.classList.toggle("hidden", !isReg);
+      subBtn.textContent = isReg ? "✨ Request Account" : "✨ Sign In & Connect";
+      if (pwIn) pwIn.setAttribute("autocomplete", isReg ? "new-password" : "current-password");
+    };
+    bLogin.onclick = () => setMode("login");
+    bReg.onclick = () => setMode("register");
+    document.getElementById("easy-sync-wizard-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const origTxt = subBtn.textContent;
+      subBtn.disabled = true;
+      subBtn.textContent = "Connecting…";
+      try {
+        const f = formToObj(e.target);
+        const urlIn = (f.server_url || "").trim();
+        if (!urlIn) throw new Error("Enter your Sync Server URL.");
+        state.sync.config = await api("/api/sync/config", { method: "POST", body: JSON.stringify({ server_url: urlIn, auto_sync: true }) });
+        if (f.esw_action === "register") {
+          const vMode = f.auth_mode || "single_password";
+          let regBody;
+          if (vMode === "single_password") {
+            const authSalt = window.PulseSyncCrypto.generateAuthSalt();
+            const authIters = window.PulseSyncCrypto.PBKDF2_ITERS;
+            const derived = await window.PulseSyncCrypto.deriveLinkedKeys(f.password, authSalt, authIters);
+            regBody = { username: f.username, email: (f.email || "").trim(), auth_mode: "single_password", auth_salt: authSalt, auth_iters: authIters, auth_hash: derived.auth_hash };
+          } else {
+            regBody = { username: f.username, password: f.password, email: (f.email || "").trim(), auth_mode: "two_password" };
+          }
+          const res = await syncRelay("POST", "/sync/v1/auth/register", regBody);
+          if (!res.ok) throw new Error((res.data && res.data.error) || `HTTP ${res.status}`);
+          closeModal();
+          state.sync.pendingMessage = res.data.message || "Account requested — waiting for admin approval.";
+          state.sync.authMode = res.data.status === "approved" ? "login" : "register";
+          toast(state.sync.pendingMessage);
+          if (typeof rerenderCb === "function") rerenderCb();
+        } else {
+          const pRes = await syncRelay("GET", `/sync/v1/auth/params?username=${encodeURIComponent(f.username)}`);
+          let derived = null;
+          const loginBody = { username: f.username };
+          if (pRes.ok && pRes.data && pRes.data.auth_mode === "single_password" && pRes.data.auth_salt) {
+            derived = await window.PulseSyncCrypto.deriveLinkedKeys(f.password, pRes.data.auth_salt, pRes.data.auth_iters);
+            loginBody.auth_hash = derived.auth_hash;
+          } else {
+            loginBody.password = f.password;
+          }
+          const res = await syncRelay("POST", "/sync/v1/auth/login", loginBody);
+          if (res.status === 403) {
+            closeModal();
+            state.sync.pendingMessage = (res.data && res.data.error) || "Account not approved yet.";
+            toast(state.sync.pendingMessage, true);
+            if (typeof rerenderCb === "function") rerenderCb();
+            return;
+          }
+          if (!res.ok) throw new Error((res.data && res.data.error) || `HTTP ${res.status}`);
+          if (res.data && res.data.requires_2fa && res.data.pending_token) {
+            closeModal();
+            if (derived && derived.vault_key) window.PulseSyncCrypto.setPendingVaultKey(derived.vault_key);
+            open2FALoginModal(res.data, rerenderCb);
+            return;
+          }
+          const userInfo = res.data.user || {};
+          await loadSyncState({ includeRemote: true, rerender: false });
+          let newRecKey = "";
+          if (derived && userInfo.auth_mode === "single_password") {
+            if (state.sync.keystoreExists && state.sync.keystore) {
+              await window.PulseSyncCrypto.unlockWithVaultKey(derived.vault_key, state.sync.keystore, userInfo.user_id);
+              await tryAutoUnlockLockdown();
+              await tryAutoUnlockVault();
+              await tryAutoUnlockMail();
+            } else {
+              const created = await window.PulseSyncCrypto.createKeystoreWithVaultKey(
+                derived.vault_key,
+                userInfo.user_id,
+                null,
+                userInfo.auth_salt || pRes.data.auth_salt,
+                userInfo.auth_iters || pRes.data.auth_iters
+              );
+              const putRes = await syncRelay("PUT", "/sync/v1/keystore", created.keystore);
+              if (!putRes.ok) throw new Error((putRes.data && putRes.data.error) || "Failed to initialize keystore.");
+              state.sync.keystore = created.keystore;
+              state.sync.keystoreExists = true;
+              newRecKey = created.recoveryKey;
+            }
+          }
+          closeModal();
+          updateSidebarSyncBtn();
+          if (typeof rerenderCb === "function") rerenderCb();
+          toast(newRecKey ? "Connected & created encrypted vault!" : `Connected as ${userInfo.username || f.username}!`);
+          if (newRecKey) openRecoveryKeyModal(newRecKey);
+        }
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        subBtn.disabled = false;
+        subBtn.textContent = origTxt;
+      }
+    };
+  }
+
+  function maybePromptSimplify1Password(rerenderCb) {
+    const s = (state.meta && state.meta.settings) || {};
+    if (s.dev_classic_settings_layout === "true") return;
+    if (s.sync_simplify_1pw_dismissed === "true") return;
+    if (window._ll1pwPopupShown) return;
+    const cfg = state.sync.config || {};
+    const me = state.sync.me || null;
+    if (!cfg.has_token || !me || me.auth_mode === "single_password") return;
+    const unlocked = Boolean(window.PulseSyncCrypto && window.PulseSyncCrypto.isUnlocked());
+    if (!unlocked) return;
+    window._ll1pwPopupShown = true;
+    openModal(
+      "Simplify to 1 Password?",
+      `<div class="simple-wizard-banner mb-12">
+        Your Sync account currently uses <strong>2 separate passwords</strong> (server login + vault passphrase). LifeLedger now defaults to <strong>Single-Password Mode</strong> so one password signs you in and unlocks everything automatically.
+      </div>
+      <div class="muted" style="font-size:12px;line-height:1.45;margin-bottom:14px">
+        Your data stays end-to-end encrypted (AES-256-GCM). You can keep 2 passwords if you prefer maximum separation, or switch back anytime.
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn btn-ghost btn-sm" id="modal-1pw-keep">Keep 2 Passwords</button>
+        <button type="button" class="btn btn-primary btn-sm" id="modal-1pw-switch">✨ Switch to 1 Password</button>
+      </div>`,
+      false,
+      { skipAutoMode: true }
+    );
+    const kBtn = document.getElementById("modal-1pw-keep");
+    if (kBtn) kBtn.onclick = async () => {
+      try {
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ sync_simplify_1pw_dismissed: "true" }) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+      } catch {}
+      closeModal();
+      if (typeof rerenderCb === "function") rerenderCb();
+    };
+    const sBtn = document.getElementById("modal-1pw-switch");
+    if (sBtn) sBtn.onclick = () => {
+      closeModal();
+      openSwitchAuthModeModal(rerenderCb);
+    };
+  }
+
   function bindSyncSettingsEvents(rerenderSettingsCached) {
+    const easyWizBtn = document.getElementById("btn-sync-easy-wizard");
+    if (easyWizBtn) easyWizBtn.onclick = () => openEasySyncWizardModal(rerenderSettingsCached);
+    const simpleNowBtn = document.getElementById("btn-sync-simple-now");
+    if (simpleNowBtn) simpleNowBtn.onclick = () => runSmartSync();
+    const simpleUnlockBtn = document.getElementById("btn-sync-simple-unlock");
+    if (simpleUnlockBtn) simpleUnlockBtn.onclick = () => {
+      const det = document.getElementById("sync-adv-details");
+      if (det) det.open = true;
+      const pw = document.querySelector('#sync-unlock-form input[name="passphrase"]');
+      if (pw) { pw.scrollIntoView({ behavior: "smooth", block: "center" }); pw.focus(); }
+    };
+    const simp1pwBtn = document.getElementById("btn-sync-simplify-1pw");
+    if (simp1pwBtn) simp1pwBtn.onclick = () => openSwitchAuthModeModal(rerenderSettingsCached);
+    const simpDisBtn = document.getElementById("btn-sync-simplify-dismiss");
+    if (simpDisBtn) simpDisBtn.onclick = async () => {
+      try {
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ sync_simplify_1pw_dismissed: "true" }) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        toast("Keeping Two-Password Mode. You can switch anytime in Account Details.");
+        rerenderSettingsCached();
+      } catch (err) { toast(err.message, true); }
+    };
+    maybePromptSimplify1Password(rerenderSettingsCached);
     const srvForm = document.getElementById("sync-server-form");
     if (srvForm) {
       srvForm.onsubmit = async (e) => {
@@ -20998,7 +21233,7 @@ Script.complete();`;
           state.sync.lastError = "";
           state.sync.pendingMessage = "";
           if (state.sync.authMode === "register") {
-            const vMode = f.auth_mode || state.sync.regVaultMode || "two_password";
+            const vMode = f.auth_mode || state.sync.regVaultMode || "single_password";
             let regBody;
             if (vMode === "single_password") {
               const authSalt = window.PulseSyncCrypto.generateAuthSalt();
@@ -21840,7 +22075,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.65";
+      s.src = "/ai_assistant.js?v=8.2.66";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -27393,6 +27628,33 @@ Script.complete();`;
           toast("Plaid Bank Sync settings saved locally!");
           rerenderSettingsCached();
         } catch (err) { toast(err.message, true); }
+      };
+    }
+    const pSaveTest = document.getElementById("btn-plaid-save-test");
+    if (pSaveTest && pForm) {
+      pSaveTest.onclick = async () => {
+        const els = pForm.elements;
+        const payload = {
+          mode: els.plaid_mode?.value || "direct",
+          direct_client_id: els.direct_client_id?.value || "",
+          direct_env: els.direct_env?.value || "production",
+          proxy_server_url: els.proxy_server_url?.value || "",
+        };
+        if (els.direct_secret && els.direct_secret.value.trim()) payload.direct_secret = els.direct_secret.value.trim();
+        const origTxt = pSaveTest.textContent;
+        pSaveTest.disabled = true;
+        pSaveTest.textContent = "Saving & Testing…";
+        try {
+          state.lastData.plaidConfig = await api("/api/plaid/config", { method: "PUT", body: JSON.stringify(payload) });
+          const r = await api("/api/plaid/test-connection", { method: "POST", body: "{}" });
+          toast(r.ok ? `Saved ✓ — ${r.message || "Plaid ready!"}` : `Saved, but test failed: ${r.error || "Check your keys."}`, !r.ok);
+          rerenderSettingsCached();
+        } catch (err) {
+          toast(err.message, true);
+        } finally {
+          pSaveTest.disabled = false;
+          pSaveTest.textContent = origTxt;
+        }
       };
     }
     const pTest = document.getElementById("btn-plaid-test");
