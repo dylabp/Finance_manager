@@ -51,6 +51,18 @@ def bundle(target: Path) -> None:
         copied.append(shared)
 
     ver = read_app_version()
+    # Keep PWA_VERSION inside bundled pwa/app.js, pwa/sw.js, and pwa/index.html locked to APP_VERSION
+    for fname, pat, repl in (
+        ("app.js", r'(const\s+PWA_VERSION\s*=\s*")[^"]+(")', rf'\g<1>{ver}\g<2>'),
+        ("sw.js", r'(const\s+PWA_VERSION\s*=\s*")[^"]+(")', rf'\g<1>{ver}\g<2>'),
+        ("index.html", r'(\?v=)[^"\s>]+', rf'\g<1>{ver}'),
+    ):
+        fp = target / fname
+        if fp.is_file():
+            orig = fp.read_text(encoding="utf-8")
+            patched = re.sub(pat, repl, orig)
+            if patched != orig:
+                fp.write_text(patched, encoding="utf-8")
     meta = {
         "pwa_version": ver,
         "bundled_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),

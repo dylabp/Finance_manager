@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.5",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.5 — Fix Mobile PWA Infinite Update Loop (Stale PWA_VERSION & SW Unregister)",
+        "highlights": [
+            "**Root-Cause Fix (`mobile/app.js`):** `const PWA_VERSION` inside `mobile/app.js` was still hardcoded to `\"8.0.0\"` (causing the updater to loop `8.0 → 8.2` endlessly on refresh). Updated to `\"8.2.5\"` and updated `package_pwa.py` to automatically lock `PWA_VERSION` inside `pwa/app.js`, `pwa/sw.js`, and `pwa/index.html` to `backend/db.py`'s `APP_VERSION` on every build so it can never drift again.",
+            "**Force-Fresh App Shell Reload (`refreshMobileAppShell()`):** Now deletes all Cache Storage entries, **unregisters** stale `/m/` Service Workers before reloading, and reloads with a one-shot `?_ll_r=<ts>` cache-buster so iOS Safari Home Screen PWAs bypass both the old SW and HTTP disk cache.",
+            "**Desktop Cache-Bust Alignment:** Also aligned `static/index.html` (`v8.0.0` / `Schema v28` → `v8.2.5` / `Schema v30`) and `ai_assistant.js?v=8.2.5`.",
+        ],
+    },
+    {
         "version": "8.2.4",
         "date": "2026-12-25",
         "channel": "release",
