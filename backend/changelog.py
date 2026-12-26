@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.19",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.19 — Social-Media-Style Community Courses Feed (Desktop & Mobile)",
+        "highlights": [
+            "**Community Courses Redesign (`static/app.js`, `static/styles.css`, `mobile/app.js`, `mobile/styles.css`):** Replaced technical repo/overwrite language with a friendly social feed — contributor **avatar & timestamp**, status pill (`New` / `Updated` / `Saved`), course stat pills (`Holes`, `Par`, `Tees`, `Pins`), plain-English comparison notes, quick search bar (when 3+ courses), and **one clear main button** (`+ Add Course`, `✨ Get New Pins`, `↑ Share My Update`, or `✓ Up to Date`).",
+            "**Tidy `More ▾` Options:** Advanced actions (*Combine my pins + friend's pins*, *Use friend's exact version*, *Replace shared copy with mine*) stay cleanly tucked inside each card's `More ▾` menu with clear confirmations.",
+            "**Unified Desktop Modal:** Pointed the Course Manager's shared courses button directly to `openSharedCoursesModal()` so there is one consistent social feed everywhere.",
+        ],
+    },
+    {
         "version": "8.2.18",
         "date": "2026-12-25",
         "channel": "release",

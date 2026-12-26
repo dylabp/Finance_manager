@@ -7861,3 +7861,116 @@ body.sidebar-collapsed .topbar-sync-btn {
   color: #fff;
   flex-shrink: 0;
 }
+
+/* Social-Style Community Courses Feed (Desktop) */
+.dg-social-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.dg-sc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated, var(--surface));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+.dg-sc-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dg-sc-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  flex-shrink: 0;
+}
+.dg-sc-author {
+  min-width: 0;
+  flex: 1;
+}
+.dg-sc-author-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.2;
+}
+.dg-sc-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.dg-sc-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+.dg-sc-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.dg-sc-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dg-sc-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-subtle);
+}
+.dg-sc-note {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+}
+.dg-sc-note strong { color: var(--text); }
+.dg-sc-foot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-subtle);
+}
+.dg-sc-more > summary {
+  list-style: none;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+.dg-sc-more > summary::-webkit-details-marker { display: none; }
+.dg-sc-more > summary:hover { background: var(--surface-2); color: var(--text); }
+.dg-sc-more-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
