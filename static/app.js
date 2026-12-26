@@ -30,6 +30,7 @@
     changelogFilter: "all",
     themeAdvancedOpen: false,
     simpleHome: true,
+    homeEditMode: false,
     assignFilters: { sort: "due_date", status: "active", course: "", priority: "", search: "" },
     assignGroupByClass: false,
     calYear: new Date().getFullYear(),
@@ -832,29 +833,384 @@
       launcher.classList.toggle("hidden", !showLauncher);
       if (showLauncher) {
         launcher.innerHTML = V.renderSimpleLauncher(state, dis);
-        launcher.querySelectorAll("[data-simple-open]").forEach((tile) => {
-          tile.onclick = () => {
-            state.simpleHome = false;
-            state.view = tile.dataset.simpleOpen;
-            if (tile.dataset.simpleStab) state.settingsTab = tile.dataset.simpleStab;
-            renderCurrentView();
-          };
-        });
-        const homeFilter = launcher.querySelector("#home-app-filter");
-        if (homeFilter) {
-          homeFilter.addEventListener("input", () => {
-            const q = String(homeFilter.value || "").trim().toLowerCase();
-            launcher.querySelectorAll("[data-home-search]").forEach((el) => {
-              const hay = el.getAttribute("data-home-search") || "";
-              el.style.display = (!q || hay.includes(q)) ? "" : "none";
-            });
-            launcher.querySelectorAll("[data-home-div-block]").forEach((blk) => {
-              const anyVis = [...blk.querySelectorAll("[data-home-search]")].some((el) => el.style.display !== "none");
-              blk.style.display = anyVis ? "" : "none";
-            });
-          });
-        }
+        bindDesktopHomeLauncherEvents(launcher, dis);
       }
+    }
+  }
+
+  const HOME_QUICK_EMOJIS = [
+    "✦", "🏠", "☀️", "🌙", "⭐", "🔥", "⚡", "✨",
+    "💵", "💰", "💳", "🏦", "📈", "📊", "🎯", "🛒",
+    "📅", "🗓️", "📝", "☑", "🔁", "✉️", "🔔", "🔑",
+    "🏃", "🥏", "💪", "🧘", "❤️", "💊", "🥗", "🌸",
+    "🎓", "📚", "💼", "🚗", "🛠️", "🗄️", "📂", "🎨",
+    "🤖", "🛰️", "🛡️", "👥", "⚙️", "❓", "🎮", "🎵",
+  ];
+  const HOME_GRAD_SWATCHES = [
+    "linear-gradient(135deg,#00c805,#009944)",
+    "linear-gradient(135deg,#3b82f6,#1d4ed8)",
+    "linear-gradient(135deg,#8b5cf6,#6d28d9)",
+    "linear-gradient(135deg,#ec4899,#be185d)",
+    "linear-gradient(135deg,#ef4444,#b91c1c)",
+    "linear-gradient(135deg,#f59e0b,#d97706)",
+    "linear-gradient(135deg,#fc4c02,#c23b00)",
+    "linear-gradient(135deg,#10b981,#047857)",
+    "linear-gradient(135deg,#0ea5e9,#0284c7)",
+    "linear-gradient(135deg,#64748b,#334155)",
+  ];
+
+  async function saveHomeCustom(nextObj) {
+    const raw = JSON.stringify(nextObj || {});
+    state.meta.settings.home_launcher_custom_json = raw;
+    if (state.lastData && state.lastData.settingsBundle && state.lastData.settingsBundle.settings) {
+      state.lastData.settingsBundle.settings.home_launcher_custom_json = raw;
+    }
+    try {
+      await api("/api/settings", { method: "PUT", body: JSON.stringify({ home_launcher_custom_json: raw }) });
+    } catch (err) {
+      toast(err.message || "Could not save home layout.", true);
+    }
+  }
+
+  function getDesktopHomeAppsList(dis) {
+    const s = (state && state.meta && state.meta.settings) || {};
+    const isSrvStaff = Boolean(window.ServerAdminPanel && window.ServerAdminPanel.isStaff(state));
+    const showWrapped = Boolean(window.LifeLedgerWrapped && typeof window.LifeLedgerWrapped.shouldShowTab === "function" && window.LifeLedgerWrapped.shouldShowTab(s));
+    const base = (V.SIMPLE_APPS || []).filter((a) => {
+      if (a.sec && dis && dis.has(a.sec)) return false;
+      if (a.view === "server_admin") return isSrvStaff;
+      if (a.view === "cycle_tracker") return s.feature_cycle_tracker_enabled === "true";
+      if (a.view === "diet_tracker") return s.feature_diet_tracker_enabled === "true";
+      if (a.view === "smart_detectors") return s.exp_smart_detectors_enabled === "true";
+      if (a.view === "wrapped") return showWrapped;
+      if (a.view === "dev_plans") return s.dev_plans_enabled === "true" || s.dev_mode === "true";
+      if (a.view === "ai_assistant") return s.dev_ai_integration_enabled === "true";
+      if (a.view === "everything") return s.dev_everything_tab_enabled === "true" && (!dis || !dis.has("everything"));
+      return true;
+    });
+    if (s.dev_everything_tab_enabled === "true" && (!dis || !dis.has("everything")) && !base.some((x) => x.view === "everything")) {
+      base.push({ view: "everything", label: "Everything", icon: "∞", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)" });
+    }
+    return V.applyHomeCustomToApps(base, V.parseHomeCustom(s), true);
+  }
+
+  function rerenderDesktopLauncher() {
+    const disabled = new Set(((state.meta.settings && state.meta.settings.disabled_sections) || "").split(",").map((x) => x.trim()).filter(Boolean));
+    applyThemeAndLayout(state.meta.settings, disabled);
+  }
+
+  function openHiddenHomeAppsModal(dis) {
+    const all = getDesktopHomeAppsList(dis);
+    const hidden = all.filter((x) => x.hidden);
+    openModal("Hidden Home Apps", `
+      <div class="muted mb-12" style="font-size:12px">Tap <strong>Restore</strong> to bring an app back to your Home menu.</div>
+      ${hidden.length ? `
+        <div style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto">
+          ${hidden.map((a) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elevated)">
+              <div style="display:flex;align-items:center;gap:10px">
+                <div class="home-pers-item-ico" style="background:${a.grad}">${V.renderAppIconContent(a.icon)}</div>
+                <div><strong>${esc(a.label)}</strong>${a.label !== a.defaultLabel ? ` <span class="muted" style="font-size:11px">(${esc(a.defaultLabel)})</span>` : ""}</div>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" data-home-restore="${esc(a.key)}">Restore</button>
+            </div>`).join("")}
+        </div>` : `<div class="empty-state">All apps are currently visible on Home!</div>`}
+      <div class="modal-actions mt-12">
+        ${hidden.length > 1 ? `<button type="button" class="btn btn-ghost" id="btn-home-restore-all">Restore All</button>` : ""}
+        <button type="button" class="btn btn-primary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button>
+      </div>
+    `, true, { skipAutoMode: true });
+    document.querySelectorAll("[data-home-restore]").forEach((b) => {
+      b.onclick = async () => {
+        const k = b.dataset.homeRestore;
+        const c = V.parseHomeCustom(state.meta.settings);
+        c.hidden = c.hidden.filter((x) => x !== k);
+        await saveHomeCustom(c);
+        toast("Restored app to Home!");
+        rerenderDesktopLauncher();
+        openHiddenHomeAppsModal(dis);
+      };
+    });
+    const ra = document.getElementById("btn-home-restore-all");
+    if (ra) ra.onclick = async () => {
+      const c = V.parseHomeCustom(state.meta.settings);
+      c.hidden = [];
+      await saveHomeCustom(c);
+      document.getElementById("modal-backdrop").classList.add("hidden");
+      toast("Restored all hidden Home apps!");
+      rerenderDesktopLauncher();
+    };
+  }
+
+  function openPersonalizeHomeModal(targetKey, dis) {
+    const all = getDesktopHomeAppsList(dis);
+    if (!targetKey) {
+      openModal("🎨 Personalize Home Icons", `
+        <div class="muted mb-12" style="font-size:12px">Choose any module below to customize its name, icon, custom image, or color on your Home menu.</div>
+        <div class="home-pers-list">
+          ${all.map((a) => `
+            <button type="button" class="home-pers-item" data-pers-pick="${esc(a.key)}">
+              <span class="home-pers-item-ico" style="background:${a.grad}">${V.renderAppIconContent(a.icon)}</span>
+              <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                <strong style="display:block;font-size:12.5px;overflow:hidden;text-overflow:ellipsis">${esc(a.label)}</strong>
+                ${a.hidden ? `<span class="muted" style="font-size:10px">Hidden</span>` : `<span class="muted" style="font-size:10px">${esc(a.defaultLabel)}</span>`}
+              </span>
+            </button>`).join("")}
+        </div>
+        <div class="modal-actions mt-12"><button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button></div>
+      `, true, { skipAutoMode: true });
+      document.querySelectorAll("[data-pers-pick]").forEach((b) => {
+        b.onclick = () => openPersonalizeHomeModal(b.dataset.persPick, dis);
+      });
+      return;
+    }
+    const app = all.find((x) => x.key === targetKey);
+    if (!app) return;
+    let draftIcon = app.icon;
+    let draftGrad = app.grad;
+    openModal(`🎨 Personalize — ${app.defaultLabel}`, `
+      <div class="home-pers-preview">
+        <div class="simple-app-icon" id="home-pers-prev-ico" style="background:${draftGrad}">${V.renderAppIconContent(draftIcon)}</div>
+        <div style="font-weight:700;font-size:14px" id="home-pers-prev-lbl">${esc(app.label)}</div>
+      </div>
+      <div class="field mb-12">
+        <label>Display Name</label>
+        <input type="text" id="home-pers-name" value="${esc(app.label === app.defaultLabel ? "" : app.label)}" placeholder="${esc(app.defaultLabel)} (default)" maxlength="28" />
+      </div>
+      <div class="field mb-12">
+        <label>Icon (emoji, symbol, or upload image)</label>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+          <input type="text" id="home-pers-icon-inp" value="${/^(\/api\/icons\/|data:image\/)/i.test(draftIcon) ? "" : esc(draftIcon)}" placeholder="${esc(app.defaultIcon)}" style="flex:1" />
+          <label class="btn btn-ghost btn-sm" style="cursor:pointer;white-space:nowrap">
+            Upload Image
+            <input type="file" id="home-pers-img-file" accept="image/png,image/svg+xml,image/webp,image/jpeg" style="display:none" />
+          </label>
+        </div>
+        <div class="home-emoji-grid">
+          ${HOME_QUICK_EMOJIS.map((em) => `<button type="button" class="home-emoji-btn ${draftIcon === em ? "active" : ""}" data-pers-emoji="${esc(em)}">${esc(em)}</button>`).join("")}
+        </div>
+      </div>
+      <div class="field mb-12">
+        <label>Icon Background</label>
+        <div class="home-swatch-row">
+          ${HOME_GRAD_SWATCHES.map((gr) => `<button type="button" class="home-swatch-btn ${draftGrad === gr ? "active" : ""}" style="background:${gr}" data-pers-grad="${esc(gr)}" aria-label="Select gradient"></button>`).join("")}
+          <button type="button" class="btn btn-ghost btn-sm" id="home-pers-grad-def">Default</button>
+        </div>
+      </div>
+      ${app.sec ? `
+        <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:8px;cursor:pointer">
+          <input type="checkbox" id="home-pers-disable-mod" />
+          <span>Also disable <strong>${esc(app.defaultLabel)}</strong> everywhere (sidebar &amp; tabs)</span>
+        </label>` : ""}
+      <div class="modal-actions mt-12">
+        <button type="button" class="btn btn-ghost" id="home-pers-back">← All Icons</button>
+        <button type="button" class="btn btn-ghost" id="home-pers-reset">Reset Icon</button>
+        <button type="button" class="btn btn-primary" id="home-pers-save">Save</button>
+      </div>
+    `, true, { skipAutoMode: true });
+
+    const prevIco = document.getElementById("home-pers-prev-ico");
+    const prevLbl = document.getElementById("home-pers-prev-lbl");
+    const nameInp = document.getElementById("home-pers-name");
+    const iconInp = document.getElementById("home-pers-icon-inp");
+    const refreshPrev = () => {
+      prevIco.style.background = draftGrad;
+      prevIco.innerHTML = V.renderAppIconContent(draftIcon);
+      prevLbl.textContent = (nameInp.value || "").trim() || app.defaultLabel;
+    };
+    nameInp.oninput = refreshPrev;
+    iconInp.oninput = () => { draftIcon = (iconInp.value || "").trim() || app.defaultIcon; refreshPrev(); };
+    document.querySelectorAll("[data-pers-emoji]").forEach((b) => {
+      b.onclick = () => {
+        draftIcon = b.dataset.persEmoji;
+        iconInp.value = draftIcon;
+        document.querySelectorAll("[data-pers-emoji]").forEach((x) => x.classList.toggle("active", x === b));
+        refreshPrev();
+      };
+    });
+    document.querySelectorAll("[data-pers-grad]").forEach((b) => {
+      b.onclick = () => {
+        draftGrad = b.dataset.persGrad;
+        document.querySelectorAll("[data-pers-grad]").forEach((x) => x.classList.toggle("active", x === b));
+        refreshPrev();
+      };
+    });
+    document.getElementById("home-pers-grad-def").onclick = () => {
+      draftGrad = app.defaultGrad;
+      document.querySelectorAll("[data-pers-grad]").forEach((x) => x.classList.remove("active"));
+      refreshPrev();
+    };
+    const imgFile = document.getElementById("home-pers-img-file");
+    if (imgFile) imgFile.onchange = () => {
+      const f = imgFile.files && imgFile.files[0];
+      if (!f) return;
+      const rd = new FileReader();
+      rd.onload = async () => {
+        try {
+          const up = await api("/api/icons/upload", { method: "POST", body: JSON.stringify({ filename: f.name, data_base64: rd.result }) });
+          if (up && up.url) { draftIcon = up.url; iconInp.value = ""; refreshPrev(); toast("Uploaded icon image!"); }
+        } catch (err) { toast(err.message || "Could not upload icon.", true); }
+      };
+      rd.readAsDataURL(f);
+    };
+    document.getElementById("home-pers-back").onclick = () => openPersonalizeHomeModal(null, dis);
+    document.getElementById("home-pers-reset").onclick = async () => {
+      const c = V.parseHomeCustom(state.meta.settings);
+      delete c.labels[targetKey];
+      delete c.icons[targetKey];
+      delete c.grads[targetKey];
+      await saveHomeCustom(c);
+      document.getElementById("modal-backdrop").classList.add("hidden");
+      toast(`Reset "${app.defaultLabel}" icon to default!`);
+      rerenderDesktopLauncher();
+    };
+    document.getElementById("home-pers-save").onclick = async () => {
+      const c = V.parseHomeCustom(state.meta.settings);
+      const nextLbl = (nameInp.value || "").trim();
+      if (nextLbl && nextLbl !== app.defaultLabel) c.labels[targetKey] = nextLbl;
+      else delete c.labels[targetKey];
+      if (draftIcon && draftIcon !== app.defaultIcon) c.icons[targetKey] = draftIcon;
+      else delete c.icons[targetKey];
+      if (draftGrad && draftGrad !== app.defaultGrad) c.grads[targetKey] = draftGrad;
+      else delete c.grads[targetKey];
+      await saveHomeCustom(c);
+      const disCb = document.getElementById("home-pers-disable-mod");
+      if (disCb && disCb.checked && app.sec) {
+        const curDis = new Set(String(state.meta.settings.disabled_sections || "").split(",").map((x) => x.trim()).filter(Boolean));
+        curDis.add(app.sec);
+        const val = [...curDis].join(",");
+        state.meta.settings.disabled_sections = val;
+        await api("/api/settings", { method: "PUT", body: JSON.stringify({ disabled_sections: val }) });
+      }
+      document.getElementById("modal-backdrop").classList.add("hidden");
+      toast(`Saved "${nextLbl || app.defaultLabel}"!`);
+      rerenderDesktopLauncher();
+    };
+  }
+
+  function bindDesktopHomeLauncherEvents(launcher, dis) {
+    const enterBtn = launcher.querySelector("#btn-home-edit-enter");
+    if (enterBtn) enterBtn.onclick = () => { state.homeEditMode = true; rerenderDesktopLauncher(); };
+    const doneBtn = launcher.querySelector("#btn-home-edit-done");
+    if (doneBtn) doneBtn.onclick = () => { state.homeEditMode = false; rerenderDesktopLauncher(); };
+    const persBtn = launcher.querySelector("#btn-home-personalize");
+    if (persBtn) persBtn.onclick = () => openPersonalizeHomeModal(null, dis);
+    const hidBtn = launcher.querySelector("#btn-home-hidden");
+    if (hidBtn) hidBtn.onclick = () => openHiddenHomeAppsModal(dis);
+    const rstBtn = launcher.querySelector("#btn-home-reset");
+    if (rstBtn) rstBtn.onclick = async () => {
+      if (!confirm("Reset Home icon order, hidden icons, custom names, and custom icons to defaults?")) return;
+      await saveHomeCustom({ order: [], hidden: [], labels: {}, icons: {}, grads: {} });
+      toast("Home menu reset to defaults!");
+      rerenderDesktopLauncher();
+    };
+
+    launcher.querySelectorAll("[data-home-hide]").forEach((xb) => {
+      xb.onclick = async (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const k = xb.dataset.homeHide;
+        if (!k || k === "settings") return;
+        const c = V.parseHomeCustom(state.meta.settings);
+        if (!c.hidden.includes(k)) c.hidden.push(k);
+        await saveHomeCustom(c);
+        toast("Hidden from Home — tap + Hidden to restore anytime.");
+        rerenderDesktopLauncher();
+      };
+    });
+    launcher.querySelectorAll("[data-home-pers]").forEach((pb) => {
+      pb.onclick = (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        openPersonalizeHomeModal(pb.dataset.homePers, dis);
+      };
+    });
+
+    let pressTimer = null;
+    let didLongPress = false;
+    launcher.querySelectorAll("[data-simple-open]").forEach((tile) => {
+      tile.addEventListener("pointerdown", () => {
+        if (state.homeEditMode) return;
+        didLongPress = false;
+        pressTimer = setTimeout(() => {
+          didLongPress = true;
+          state.homeEditMode = true;
+          rerenderDesktopLauncher();
+        }, 500);
+      });
+      const clr = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
+      tile.addEventListener("pointerup", clr);
+      tile.addEventListener("pointerleave", clr);
+      tile.addEventListener("pointercancel", clr);
+      tile.onclick = (ev) => {
+        if (didLongPress) { ev.preventDefault(); didLongPress = false; return; }
+        if (state.homeEditMode) {
+          ev.preventDefault();
+          const k = tile.dataset.simpleKey || tile.dataset.simpleOpen;
+          openPersonalizeHomeModal(k, dis);
+          return;
+        }
+        state.simpleHome = false;
+        state.view = tile.dataset.simpleOpen;
+        if (tile.dataset.simpleStab) state.settingsTab = tile.dataset.simpleStab;
+        renderCurrentView();
+      };
+    });
+
+    if (state.homeEditMode) {
+      let dragKey = "";
+      launcher.querySelectorAll(".home-tile-wrap[draggable='true']").forEach((wrap) => {
+        wrap.addEventListener("dragstart", (ev) => {
+          dragKey = wrap.dataset.homeKey || "";
+          wrap.classList.add("home-dragging");
+          try { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", dragKey); } catch {}
+        });
+        wrap.addEventListener("dragend", () => {
+          wrap.classList.remove("home-dragging");
+          launcher.querySelectorAll(".home-drag-over").forEach((x) => x.classList.remove("home-drag-over"));
+          dragKey = "";
+        });
+        wrap.addEventListener("dragover", (ev) => {
+          ev.preventDefault();
+          const tKey = wrap.dataset.homeKey || "";
+          if (!dragKey || dragKey === tKey) return;
+          launcher.querySelectorAll(".home-drag-over").forEach((x) => { if (x !== wrap) x.classList.remove("home-drag-over"); });
+          wrap.classList.add("home-drag-over");
+        });
+        wrap.addEventListener("dragleave", () => wrap.classList.remove("home-drag-over"));
+        wrap.addEventListener("drop", async (ev) => {
+          ev.preventDefault();
+          wrap.classList.remove("home-drag-over");
+          const fromKey = dragKey || (ev.dataTransfer && ev.dataTransfer.getData("text/plain")) || "";
+          const toKey = wrap.dataset.homeKey || "";
+          if (!fromKey || !toKey || fromKey === toKey) return;
+          const allOrdered = getDesktopHomeAppsList(dis).map((x) => x.key);
+          const fIdx = allOrdered.indexOf(fromKey);
+          const tIdx = allOrdered.indexOf(toKey);
+          if (fIdx < 0 || tIdx < 0) return;
+          const [moved] = allOrdered.splice(fIdx, 1);
+          allOrdered.splice(tIdx, 0, moved);
+          const c = V.parseHomeCustom(state.meta.settings);
+          c.order = allOrdered;
+          await saveHomeCustom(c);
+          rerenderDesktopLauncher();
+        });
+      });
+    }
+
+    const homeFilter = launcher.querySelector("#home-app-filter");
+    if (homeFilter) {
+      homeFilter.addEventListener("input", () => {
+        const q = String(homeFilter.value || "").trim().toLowerCase();
+        launcher.querySelectorAll("[data-home-search]").forEach((el) => {
+          const hay = el.getAttribute("data-home-search") || "";
+          el.style.display = (!q || hay.includes(q)) ? "" : "none";
+        });
+        launcher.querySelectorAll("[data-home-div-block]").forEach((blk) => {
+          const anyVis = [...blk.querySelectorAll("[data-home-search]")].some((el) => el.style.display !== "none");
+          blk.style.display = anyVis ? "" : "none";
+        });
+      });
     }
   }
 
@@ -20247,7 +20603,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.15";
+      s.src = "/ai_assistant.js?v=8.2.16";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

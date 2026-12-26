@@ -2292,7 +2292,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.15")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.16")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -14637,11 +14637,67 @@ window.PulseViews = (function () {
     help: "Guides & shortcuts",
   };
 
+  function simpleAppKey(a) {
+    if (!a) return "";
+    return a.settingsTab && a.settingsTab !== "general" ? `${a.view}:${a.settingsTab}` : String(a.view || "");
+  }
+
+  function parseHomeCustom(s) {
+    let raw = {};
+    try {
+      const val = s && s.home_launcher_custom_json;
+      raw = typeof val === "string" ? JSON.parse(val || "{}") : (val || {});
+    } catch { raw = {}; }
+    return {
+      order: Array.isArray(raw.order) ? raw.order.map(String) : [],
+      hidden: Array.isArray(raw.hidden) ? raw.hidden.map(String) : [],
+      labels: raw.labels && typeof raw.labels === "object" ? raw.labels : {},
+      icons: raw.icons && typeof raw.icons === "object" ? raw.icons : {},
+      grads: raw.grads && typeof raw.grads === "object" ? raw.grads : {},
+    };
+  }
+
+  function renderAppIconContent(ic) {
+    const str = String(ic || "").trim();
+    if (/^(\/api\/icons\/|data:image\/|https?:\/\/)/i.test(str)) {
+      return `<img class="home-custom-img" src="${esc(str)}" alt="" draggable="false" />`;
+    }
+    return esc(str || "•");
+  }
+
+  function applyHomeCustomToApps(baseApps, custom, includeHidden) {
+    const hiddenSet = new Set((custom && custom.hidden) || []);
+    const orderIdx = new Map();
+    ((custom && custom.order) || []).forEach((k, i) => { if (!orderIdx.has(k)) orderIdx.set(k, i); });
+    const mapped = baseApps.map((a, idx) => {
+      const key = simpleAppKey(a);
+      const isProtected = key === "settings";
+      const isHidden = !isProtected && hiddenSet.has(key);
+      return {
+        ...a,
+        key,
+        defaultLabel: a.label,
+        defaultIcon: a.icon,
+        defaultGrad: a.grad,
+        label: (custom && custom.labels && custom.labels[key]) ? String(custom.labels[key]) : a.label,
+        icon: (custom && custom.icons && custom.icons[key]) ? String(custom.icons[key]) : a.icon,
+        grad: (custom && custom.grads && custom.grads[key]) ? String(custom.grads[key]) : a.grad,
+        hidden: isHidden,
+        _origIdx: idx,
+        _ord: orderIdx.has(key) ? orderIdx.get(key) : (10000 + idx),
+      };
+    });
+    mapped.sort((a, b) => a._ord - b._ord || a._origIdx - b._origIdx);
+    return includeHidden ? mapped : mapped.filter((x) => !x.hidden);
+  }
+
   function renderSimpleLauncher(state, disabledSet) {
     const dis = disabledSet || new Set();
     const s = (state && state.meta && state.meta.settings) || {};
     const mode = (state && state.mode) || "basic";
     const layout = s.layout_mode || "simple";
+    const editing = Boolean(state && state.homeEditMode);
+    const custom = parseHomeCustom(s);
     const isSrvStaff = Boolean(window.ServerAdminPanel && window.ServerAdminPanel.isStaff(state));
     const showWrapped = Boolean(window.LifeLedgerWrapped && typeof window.LifeLedgerWrapped.shouldShowTab === "function" && window.LifeLedgerWrapped.shouldShowTab(s));
     const isOptAllowed = (a) => {
@@ -14655,10 +14711,14 @@ window.PulseViews = (function () {
       if (a.view === "everything") return s.dev_everything_tab_enabled === "true" && !dis.has("everything");
       return true;
     };
-    const apps = SIMPLE_APPS.filter((a) => (!a.sec || !dis.has(a.sec)) && isOptAllowed(a));
-    if (s.dev_everything_tab_enabled === "true" && !dis.has("everything") && !apps.some((x) => x.view === "everything")) {
-      apps.push({ view: "everything", label: "Everything", icon: "∞", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)" });
+    const rawApps = SIMPLE_APPS.filter((a) => (!a.sec || !dis.has(a.sec)) && isOptAllowed(a));
+    if (s.dev_everything_tab_enabled === "true" && !dis.has("everything") && !rawApps.some((x) => x.view === "everything")) {
+      rawApps.push({ view: "everything", label: "Everything", icon: "∞", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)" });
     }
+    const allWithMeta = applyHomeCustomToApps(rawApps, custom, true);
+    const hiddenCount = allWithMeta.filter((x) => x.hidden).length;
+    const apps = allWithMeta.filter((x) => !x.hidden);
+
     const h = new Date().getHours();
     const greet = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 
@@ -14686,52 +14746,77 @@ window.PulseViews = (function () {
     };
     const descOf = (a) => (a.settingsTab === "themes" ? "Colors, icons & layouts" : a.settingsTab === "general" ? "Preferences & modules" : (APP_SHORT_DESC[a.view] || "Open module"));
 
+    const editToolbarHtml = editing ? `
+      <div class="home-edit-bar">
+        <div class="home-edit-bar-hint"><strong>Edit Mode:</strong> Drag icons to reorder · Tap <strong>×</strong> to hide · Tap icon or <strong>✎</strong> to personalize</div>
+        <div class="home-edit-bar-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-home-personalize">🎨 Personalize</button>
+          ${hiddenCount > 0 ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-home-hidden">+ Hidden (${hiddenCount})</button>` : ""}
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-home-reset">↺ Reset</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-home-edit-done">✓ Done</button>
+        </div>
+      </div>` : "";
+    const editEnterBtn = !editing ? `<div class="home-edit-launcher-row"><button type="button" class="btn btn-ghost btn-sm home-edit-trigger" id="btn-home-edit-enter">✎ Edit Home${hiddenCount > 0 ? ` (${hiddenCount} hidden)` : ""}</button></div>` : "";
+
+    const wrapTile = (a, innerHtml, isCardMode) => {
+      const canHide = a.key !== "settings";
+      return `<div class="home-tile-wrap${editing ? " home-editing" : ""}${isCardMode ? " is-card-mode" : ""}" data-home-key="${esc(a.key)}" ${editing ? 'draggable="true"' : ""} data-home-search="${esc((a.label + " " + a.defaultLabel + " " + a.view + " " + divOf(a) + " " + descOf(a)).toLowerCase())}">
+        ${editing && canHide ? `<button type="button" class="home-edit-x" data-home-hide="${esc(a.key)}" title="Hide ${esc(a.label)} from Home" aria-label="Hide ${esc(a.label)}">×</button>` : ""}
+        ${editing ? `<button type="button" class="home-edit-pen" data-home-pers="${esc(a.key)}" title="Personalize ${esc(a.label)}" aria-label="Personalize ${esc(a.label)}">✎</button>` : ""}
+        ${innerHtml}
+      </div>`;
+    };
+
+    const renderIconTile = (a) => wrapTile(a, `
+      <button type="button" class="simple-app-tile" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""} data-simple-key="${esc(a.key)}">
+        <div class="simple-app-icon" style="background:${a.grad}">${renderAppIconContent(a.icon)}</div>
+        <div class="simple-app-label">${esc(a.label)}</div>
+      </button>`, false);
+
+    // Helper: sort division items by user's custom order while keeping them in their division
+    const divItems = (div) => {
+      const wanted = new Set(div.views);
+      return apps.filter((a) => {
+        if (a.view === "settings" && a.settingsTab === "themes") return div.label === "System, Data & Help";
+        return wanted.has(a.view) && (!a.settingsTab || a.settingsTab === "general");
+      });
+    };
+
     // --- 1. SIMPLE MODE: Calm iPhone-style core icons + collapsible More Apps ---
     if (mode === "simple") {
-      const renderBigTile = (a) => `
-        <button type="button" class="simple-app-tile" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""}>
-          <div class="simple-app-icon" style="background:${a.grad}">${a.icon}</div>
-          <div class="simple-app-label">${esc(a.label)}</div>
-        </button>`;
       const coreApps = apps.filter((a) => SIMPLE_CORE_VIEWS.has(a.view));
       const moreApps = apps.filter((a) => !SIMPLE_CORE_VIEWS.has(a.view));
       return `
         <div class="home-mode-wrap home-mode-simple">
+          ${editToolbarHtml}
           <div class="simple-hero">
             <h2>${greet} 👋</h2>
-            <div class="muted home-hero-sub">Tap an app to open it</div>
+            <div class="muted home-hero-sub">${editing ? "Customize your home menu" : "Tap an app to open it"}</div>
+            ${editEnterBtn}
           </div>
-          <div class="simple-grid simple-grid-core">${coreApps.map(renderBigTile).join("")}</div>
+          <div class="simple-grid simple-grid-core" data-home-grid="simple_core">${coreApps.map(renderIconTile).join("")}</div>
           ${moreApps.length ? `
-            <details class="home-more-details">
+            <details class="home-more-details" ${editing ? "open" : ""}>
               <summary class="home-more-summary"><span>More Apps</span><span class="home-more-count">${moreApps.length}</span></summary>
-              <div class="simple-grid home-more-grid">${moreApps.map(renderBigTile).join("")}</div>
+              <div class="simple-grid home-more-grid" data-home-grid="simple_more">${moreApps.map(renderIconTile).join("")}</div>
             </details>` : ""}
         </div>`;
     }
 
     // --- 2. BASIC MODE: Organized 6-division icon grid + friendly status pills ---
     if (mode === "basic") {
-      const renderTile = (a) => `
-        <button type="button" class="simple-app-tile" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""}>
-          <div class="simple-app-icon" style="background:${a.grad}">${a.icon}</div>
-          <div class="simple-app-label">${esc(a.label)}</div>
-        </button>`;
       const groupedHtml = SIMPLE_DIVISIONS.map((div) => {
-        const items = div.views.map((vw) => apps.find((a) => a.view === vw && (!a.settingsTab || a.settingsTab === "general"))).filter(Boolean);
-        if (div.label === "System, Data & Help") {
-          const themesTile = apps.find((a) => a.view === "settings" && a.settingsTab === "themes");
-          if (themesTile) items.splice(1, 0, themesTile);
-        }
+        const items = divItems(div);
         if (!items.length) return "";
         return `
           <div class="home-division-block">
             <div class="home-division-label">${esc(div.label)} <span class="home-div-cnt">${items.length}</span></div>
-            <div class="simple-grid">${items.map(renderTile).join("")}</div>
+            <div class="simple-grid" data-home-grid="${esc(div.label)}">${items.map(renderIconTile).join("")}</div>
           </div>`;
       }).join("");
       return `
         <div class="home-mode-wrap home-mode-basic">
+          ${editToolbarHtml}
           <div class="simple-hero">
             <h2>${greet} 👋</h2>
             <div class="muted home-hero-sub">Organized launcher — pick a section or customize anytime</div>
@@ -14741,6 +14826,7 @@ window.PulseViews = (function () {
               <span class="home-status-pill">✉ ${mailAccs} Mail</span>
               ${taxFlash ? `<span class="home-status-pill warn">§ Tax Season Active</span>` : ""}
             </div>
+            ${editEnterBtn}
           </div>
           ${groupedHtml}
         </div>`;
@@ -14748,37 +14834,35 @@ window.PulseViews = (function () {
 
     // --- 3. ADVANCED MODE: Power card grid with search, descriptions & summary strip ---
     if (mode === "advanced") {
-      const renderAdvCard = (a) => `
-        <button type="button" class="home-adv-card" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""} data-home-search="${esc((a.label + " " + a.view + " " + divOf(a) + " " + descOf(a)).toLowerCase())}">
-          <div class="home-adv-ico" style="background:${a.grad}">${a.icon}</div>
+      const renderAdvCard = (a) => wrapTile(a, `
+        <button type="button" class="home-adv-card" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""} data-simple-key="${esc(a.key)}">
+          <div class="home-adv-ico" style="background:${a.grad}">${renderAppIconContent(a.icon)}</div>
           <div class="home-adv-body">
             <div class="home-adv-title">${esc(a.label)}</div>
             <div class="home-adv-desc">${esc(descOf(a))}</div>
           </div>
           <span class="home-adv-tag">${esc(divOf(a).split(" ")[0])}</span>
-        </button>`;
+        </button>`, true);
       const groupedHtml = SIMPLE_DIVISIONS.map((div) => {
-        const items = div.views.map((vw) => apps.find((a) => a.view === vw && (!a.settingsTab || a.settingsTab === "general"))).filter(Boolean);
-        if (div.label === "System, Data & Help") {
-          const themesTile = apps.find((a) => a.view === "settings" && a.settingsTab === "themes");
-          if (themesTile) items.splice(1, 0, themesTile);
-        }
+        const items = divItems(div);
         if (!items.length) return "";
         return `
           <div class="home-division-block" data-home-div-block>
             <div class="home-division-label">${esc(div.label)} <span class="home-div-cnt">${items.length}</span></div>
-            <div class="home-adv-grid">${items.map(renderAdvCard).join("")}</div>
+            <div class="home-adv-grid" data-home-grid="${esc(div.label)}">${items.map(renderAdvCard).join("")}</div>
           </div>`;
       }).join("");
       return `
         <div class="home-mode-wrap home-mode-advanced">
+          ${editToolbarHtml}
           <div class="home-adv-top">
             <div>
               <h2>${greet} — Power Launcher</h2>
               <div class="muted home-hero-sub">${apps.length} modules ready · filter by name, category, or function</div>
             </div>
-            <div class="home-filter-wrap">
+            <div class="home-filter-wrap" style="display:flex;gap:8px;align-items:center">
               <input type="search" id="home-app-filter" placeholder="Filter apps & modules…" autocomplete="off" />
+              ${!editing ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-home-edit-enter">✎ Edit</button>` : ""}
             </div>
           </div>
           <div class="home-kpi-strip">
@@ -14793,38 +14877,36 @@ window.PulseViews = (function () {
     }
 
     // --- 4. ANALYST MODE: High-density Command Console with live telemetry & route IDs ---
-    const renderAnalystRow = (a) => `
-      <button type="button" class="home-an-tile" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""} data-home-search="${esc((a.label + " " + a.view + " " + divOf(a) + " " + descOf(a)).toLowerCase())}">
-        <span class="home-an-ico" style="background:${a.grad}">${a.icon}</span>
+    const renderAnalystRow = (a) => wrapTile(a, `
+      <button type="button" class="home-an-tile" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""} data-simple-key="${esc(a.key)}">
+        <span class="home-an-ico" style="background:${a.grad}">${renderAppIconContent(a.icon)}</span>
         <span class="home-an-main">
           <span class="home-an-title">${esc(a.label)}</span>
           <code class="home-an-route">#${esc(a.view)}${a.settingsTab ? `/${esc(a.settingsTab)}` : ""}</code>
         </span>
         <span class="home-an-div">${esc(divOf(a).split(" ")[0])}</span>
-      </button>`;
+      </button>`, true);
     const groupedHtml = SIMPLE_DIVISIONS.map((div) => {
-      const items = div.views.map((vw) => apps.find((a) => a.view === vw && (!a.settingsTab || a.settingsTab === "general"))).filter(Boolean);
-      if (div.label === "System, Data & Help") {
-        const themesTile = apps.find((a) => a.view === "settings" && a.settingsTab === "themes");
-        if (themesTile) items.splice(1, 0, themesTile);
-      }
+      const items = divItems(div);
       if (!items.length) return "";
       return `
         <div class="home-division-block" data-home-div-block>
           <div class="home-an-div-hdr"><span>${esc(div.label)}</span><span>${items.length} ROUTES</span></div>
-          <div class="home-an-grid">${items.map(renderAnalystRow).join("")}</div>
+          <div class="home-an-grid" data-home-grid="${esc(div.label)}">${items.map(renderAnalystRow).join("")}</div>
         </div>`;
     }).join("");
     return `
       <div class="home-mode-wrap home-mode-analyst">
+        ${editToolbarHtml}
         <div class="home-an-banner">
           <div class="home-an-banner-top">
             <div>
               <div class="home-an-eyebrow">ANALYST COMMAND CONSOLE · v${esc(appVer)}</div>
               <h2>Module &amp; Route Index</h2>
             </div>
-            <div class="home-filter-wrap">
+            <div class="home-filter-wrap" style="display:flex;gap:8px;align-items:center">
               <input type="search" id="home-app-filter" placeholder="Filter by label or #route…" autocomplete="off" />
+              ${!editing ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-home-edit-enter">✎ Edit</button>` : ""}
             </div>
           </div>
           <div class="home-an-stats">
@@ -18049,6 +18131,10 @@ window.PulseViews = (function () {
     THEME_PRESETS,
     LAYOUT_PRESETS,
     SIMPLE_APPS,
+    simpleAppKey,
+    parseHomeCustom,
+    renderAppIconContent,
+    applyHomeCustomToApps,
     renderSimpleLauncher,
     setChartPrefs,
     renderModuleModeStrip,

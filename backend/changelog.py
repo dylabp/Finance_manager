@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.16",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.16 — Home Menu Edit Mode (Drag Reorder, Red × Hide & Personalize Icons/Names/Colors)",
+        "highlights": [
+            "**Desktop Home Edit Mode (`static/views.js`, `static/app.js`, `static/styles.css`):** Works across **Simple**, **Basic**, **Advanced**, and **Analyst** launcher modes — click **`✎ Edit Home`** (or long-press any tile) for iOS-style jiggle mode with **drag-and-drop reordering**, a **red `×` hide button** in the top-right corner of every icon (except Settings), a **`+ Hidden (N)`** restore tray, and **`↺ Reset`**.",
+            "**Desktop Personalize Tool (`🎨 Personalize`):** Available right inside the Edit Mode toolbar (and via each tile's blue `✎` badge or clicking any tile while editing) to customize **display name**, **emoji/symbol**, **uploaded custom image** (`/api/icons/upload`), and **background gradient** — plus an optional toggle to disable the module everywhere.",
+            "**Mobile Home Hub Edit Mode (`mobile/app.js`, `mobile/styles.css`):** Tap **`✎ Edit`** in the Home Hub footer (or long-press any icon) for touch/mouse **pointer-events drag-and-drop reordering**, top-right **red `×` hide badges**, **`+ Hidden (N)`** restore sheet, **`↺ Reset`**, and **`🎨 Personalize`** sheet (custom name, emoji picker, auto-resized offline `96×96` photo icon, tile color swatches + color picker, and optional tab disable).",
+            "**Zero Schema Changes:** Desktop persists to `settings.home_launcher_custom_json` via `PUT /api/settings`; Mobile persists to `localStorage` (`ll_m_home_hub_custom`).",
+        ],
+    },
+    {
         "version": "8.2.15",
         "date": "2026-12-25",
         "channel": "release",
