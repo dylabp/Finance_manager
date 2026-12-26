@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.30"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.31"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -6909,7 +6909,7 @@
       <div class="form-field"><label>Weight (grams) <span class="muted" style="font-weight:400">(optional)</span></label><input type="number" name="weight_g" id="disc-weight-inp" value="${V.esc(d.weight_g ?? "")}" placeholder="e.g. 175" ${existing && (d.weight_g == null || d.weight_g === "") ? "disabled" : ""} /><label class="checkbox-row" style="font-size:11.5px;margin-top:5px"><input type="checkbox" id="disc-no-weight" ${existing && (d.weight_g == null || d.weight_g === "") ? "checked" : ""} /> No weight listed</label></div>
       <div class="form-field"><label>Status</label>
         <select name="status">
-          ${["in_bag", "backup", "lost", "sold", "retired"].map((st) => `<option value="${st}" ${d.status === st ? "selected" : ""}>${st.replace(/_/g, " ")}</option>`).join("")}
+          ${["in_bag", "backup", "lost", "sold", "retired"].map((st) => `<option value="${st}" ${d.status === st ? "selected" : ""}>${st === "backup" ? "extras" : st.replace(/_/g, " ")}</option>`).join("")}
         </select>
       </div>
       <div class="form-field full" id="disc-flight-wrap">
@@ -21123,7 +21123,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.30";
+      s.src = "/ai_assistant.js?v=8.2.31";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

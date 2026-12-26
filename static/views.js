@@ -2313,7 +2313,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.30")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.31")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -10731,7 +10731,7 @@ window.PulseViews = (function () {
           : `
         <div class="card">
           <div class="filter-bar">
-            ${[["in_bag", "In Bag"], ["gear", "📍 Minis & Gear"], ["backup", "Backup"], ["lost", "Lost"], ["all", "All Items"]]
+            ${[["in_bag", "In Bag"], ["gear", "📍 Minis & Gear"], ["backup", "Extras"], ["lost", "Lost"], ["all", "All Items"]]
               .map(([v, l]) => `<button class="btn ${bagFilter === v ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-bag-filter="${v}">${l}</button>`)
               .join("")}
           </div>
@@ -10765,7 +10765,7 @@ window.PulseViews = (function () {
                                ${d.stability_is_override ? `<span class="badge badge-amber" style="font-size:9.5px">Override</span>` : ""}
                                ${d.aces > 0 ? `<span class="badge badge-amber">★ ${d.aces} Ace${d.aces === 1 ? "" : "s"}</span>` : ""}`}
                         </div>
-                        <div class="list-sub mt-12" style="margin-top:8px" ${d.category_is_override ? `title="Manual override (flight numbers suggest ${esc((d.auto_category || "").replace(/_/g, " "))})"` : ""}>${esc(d.category.replace(/_/g, " "))}${d.category_is_override ? " *" : ""} • ${esc(d.status.replace(/_/g, " "))}${d.notes ? ` • ${esc(d.notes)}` : ""}</div>
+                        <div class="list-sub mt-12" style="margin-top:8px" ${d.category_is_override ? `title="Manual override (flight numbers suggest ${esc((d.auto_category || "").replace(/_/g, " "))})"` : ""}>${esc(d.category.replace(/_/g, " "))}${d.category_is_override ? " *" : ""} • ${esc(d.status === "backup" ? "extras" : d.status.replace(/_/g, " "))}${d.notes ? ` • ${esc(d.notes)}` : ""}</div>
                         ${(!d.is_gear && state && state.meta && state.meta.settings && (state.meta.settings.dg_flight_helper_enabled === "true" || state.meta.settings.dg_flight_helper_enabled === "1") && window.LifeLedgerFlightHelper)
                           ? window.LifeLedgerFlightHelper.renderHtml(d, state.meta.settings.dg_throw_style || "rhbh", false)
                           : ""}

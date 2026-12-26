@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.31",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.31 — Rename Disc Golf My Bag 'Backup' Tab & Status Label to 'Extras'",
+        "highlights": [
+            "**Disc Golf → My Bag (Desktop & Mobile):** Renamed the **Backup** filter tab, disc card status text, and add/edit status dropdown label to **Extras** while preserving the underlying `status=\"backup\"` database value so zero existing data or sync breaks.",
+        ],
+    },
+    {
         "version": "8.2.30",
         "date": "2026-12-25",
         "channel": "release",
