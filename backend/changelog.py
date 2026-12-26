@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.21",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.21 — Fix Disc Golf Courses Best Score Pulling Another Player / Team / 9H Round",
+        "highlights": [
+            "**Exact Solo Score Matching (`static/views.js`, `mobile/app.js`):** Fixed **Disc Golf → Courses** (and Mobile **Courses / Stats**) where `scores.find(x => x.is_me) || scores[0]` fell back to **another player's score** whenever a round lacked your `is_me` row. It now strictly matches solo `is_me = 1 && is_team = 0`, skips partial/excluded rounds, and separates 18-hole rounds from 9-hole/non-18 rounds so your course **Best**, **Avg**, and sparkline reflect only **your** solo rounds.",
+            "**Clear Attribution in Recent Rounds:** On Desktop Courses Recent Rounds, rounds without your solo score clearly label the actual player's name (e.g., `(Tristan)`).",
+        ],
+    },
+    {
         "version": "8.2.20",
         "date": "2026-12-25",
         "channel": "release",

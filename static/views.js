@@ -2292,7 +2292,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.20")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.21")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -10199,22 +10199,30 @@ window.PulseViews = (function () {
               const presets = Array.isArray(data.course_presets) ? data.course_presets : [];
               const allRounds = Array.isArray(data.rounds) ? data.rounds : [];
               const norm = (x) => String(x || "").trim().toLowerCase();
+              const findMySolo = (scores) => (scores || []).find((x) => Number(x.is_me || 0) === 1 && !Number(x.is_team || 0)) || null;
               const matchedKeys = new Set();
               const buildStats = (cName) => {
                 const key = norm(cName);
                 const rds = allRounds.filter((r) => norm(r.course_name) === key);
-                let bestDiff = null, bestSc = null, sumDiff = 0, sumSc = 0, cnt = 0;
+                const validSolo = [];
                 rds.forEach((r) => {
-                  if (Number(r.exclude_from_stats || 0)) return;
-                  const me = (r.scores || []).find((x) => x.is_me) || (r.scores || [])[0];
+                  if (Number(r.exclude_from_stats || 0) || Number(r.is_partial || 0)) return;
+                  const me = findMySolo(r.scores);
                   if (!me) return;
                   const sc = Number(me.total_score || 0);
+                  if (sc <= 0) return;
                   const df = Number(me.to_par != null ? me.to_par : (sc - Number(r.course_par || 54)));
-                  if (sc > 0) {
-                    cnt++; sumSc += sc; sumDiff += df;
-                    if (bestDiff === null || df < bestDiff) { bestDiff = df; bestSc = sc; }
-                  }
+                  const hc = Number(r.holes_count || 18);
+                  validSolo.push({ sc, df, hc });
                 });
+                const solo18 = validSolo.filter((x) => x.hc === 18);
+                const useSet = solo18.length ? solo18 : validSolo;
+                let bestDiff = null, bestSc = null, sumDiff = 0, sumSc = 0;
+                useSet.forEach((x) => {
+                  sumSc += x.sc; sumDiff += x.df;
+                  if (bestDiff === null || x.df < bestDiff) { bestDiff = x.df; bestSc = x.sc; }
+                });
+                const cnt = useSet.length;
                 return { rounds: rds, count: rds.length, bestSc, bestDiff, avgSc: cnt ? (sumSc / cnt).toFixed(1) : "—", avgDiff: cnt ? (sumDiff / cnt).toFixed(1) : null };
               };
               const gpsCounts = (c) => {
@@ -10256,9 +10264,10 @@ window.PulseViews = (function () {
                   const hcTotal = Math.max(1, Number(c.holes_count || 18));
                   const gpsPct = Math.min(100, Math.round(((Math.min(g.tees, hcTotal) + Math.min(g.pins, hcTotal)) / (hcTotal * 2)) * 100));
                   const trendDiffs = [...st.rounds].reverse().map((r) => {
-                    const me = (r.scores || []).find((x) => x.is_me) || (r.scores || [])[0];
-                    return me ? Number(me.to_par || 0) : null;
-                  });
+                    if (Number(r.exclude_from_stats || 0) || Number(r.is_partial || 0)) return null;
+                    const me = findMySolo(r.scores);
+                    return me ? Number(me.to_par != null ? me.to_par : (Number(me.total_score || 0) - Number(r.course_par || 54))) : null;
+                  }).filter((v) => v !== null);
                   return `<div class="card" style="display:flex;flex-direction:column;gap:10px">
                       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
                         <div style="min-width:0">
@@ -10283,11 +10292,13 @@ window.PulseViews = (function () {
                       ${st.rounds.length ? `<div style="display:flex;flex-direction:column;gap:4px">
                         <div class="muted" style="font-size:11px;font-weight:700">Recent Rounds</div>
                         ${st.rounds.slice(0, 4).map((r) => {
-                          const me = (r.scores || []).find((x) => x.is_me) || (r.scores || [])[0];
-                          const df = me ? Number(me.to_par || 0) : 0;
+                          const me = findMySolo(r.scores);
+                          const shown = me || (r.scores || [])[0];
+                          const df = shown ? Number(shown.to_par != null ? shown.to_par : (Number(shown.total_score || 0) - Number(r.course_par || 54))) : 0;
+                          const otherTag = (!me && shown && shown.player_name) ? ` <span class="muted" style="font-size:10.5px">(${esc(shown.player_name)})</span>` : "";
                           return `<button type="button" class="btn btn-ghost btn-sm" style="justify-content:space-between;width:100%;font-size:12px;padding:6px 10px" data-view-dg-round="${r.id}">
-                            <span>${esc(r.date)} • ${esc(r.layout || "Main 18")}${(r.scores || []).length > 1 ? ` • ${r.scores.length}p` : ""}</span>
-                            <strong class="num ${df <= 0 ? "pos" : "neg"}">${me ? `${me.total_score} (${parTxt(df)})` : "—"}</strong>
+                            <span>${esc(r.date)} • ${esc(r.layout || "Main 18")}${(r.scores || []).length > 1 ? ` • ${r.scores.length}p` : ""}${otherTag}</span>
+                            <strong class="num ${df <= 0 ? "pos" : "neg"}">${shown ? `${shown.total_score} (${parTxt(df)})` : "—"}</strong>
                           </button>`;
                         }).join("")}
                       </div>` : `<div class="muted" style="font-size:12px">No rounds logged here yet.</div>`}
