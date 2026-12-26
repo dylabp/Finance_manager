@@ -2868,13 +2868,34 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
     for rd in rounds:
         rid = rd["id"]
         par = int(rd.get("course_par") or 54)
+        _par_arr_r = [int(x.strip()) if (x.strip().isdigit() and int(x.strip()) > 0) else 3 for x in str(rd.get("hole_pars") or "").split(",") if x.strip()]
         sc_list = scores_by_round.get(rid, [])
         for sc in sc_list:
-            sc["to_par"] = int(sc["total_score"]) - par
+            # Align score to exact played holes so partial rounds & 0/blank placeholders never skew to_par or trigger fake eagles!
+            _raw_hs = str(sc.get("hole_scores") or "").strip()
+            if _raw_hs:
+                _toks = _raw_hs.split(",")
+                _played = [(i, int(t.strip())) for i, t in enumerate(_toks) if t.strip().isdigit() and int(t.strip()) > 0]
+                if _played and len(_played) < len(_par_arr_r):
+                    _played_par = sum(_par_arr_r[i] if i < len(_par_arr_r) else 3 for i, _ in _played)
+                    sc["played_holes"] = len(_played)
+                    sc["played_par"] = _played_par
+                    sc["is_partial"] = True
+                    sc["to_par"] = sum(v for _, v in _played) - _played_par
+                elif _played:
+                    sc["played_holes"] = len(_played)
+                    sc["played_par"] = par
+                    sc["is_partial"] = False
+                    sc["to_par"] = int(sc["total_score"]) - par
+                else:
+                    sc["to_par"] = int(sc["total_score"]) - par
+            else:
+                sc["to_par"] = int(sc["total_score"]) - par
         rd["scores"] = sc_list
         me = next((x for x in sc_list if x["is_me"]), sc_list[0] if sc_list else None)
         rd["my_score"] = me["total_score"] if me else None
         rd["my_to_par"] = me["to_par"] if me else None
+        rd["is_partial"] = bool(me and me.get("is_partial"))
         winner_score = min((x["total_score"] for x in sc_list), default=None)
         is_excluded = bool(int(rd.get("exclude_from_stats") or 0))
         if is_excluded:
@@ -2888,9 +2909,16 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
             total_aces += int(me.get("aces") or 0)
             total_obs += int(me.get("ob_strokes") or 0)
             total_holes += int(rd.get("holes_count") or 18)
-            _par_arr = [int(x) for x in str(rd.get("hole_pars") or "").split(",") if x.strip().isdigit()]
-            _hs_arr = [int(x) for x in str(me.get("hole_scores") or "").split(",") if x.strip().isdigit()]
-            for _i, _v in enumerate(_hs_arr):
+            _par_arr = [int(x.strip()) if (x.strip().isdigit() and int(x.strip()) > 0) else 3 for x in str(rd.get("hole_pars") or "").split(",") if x.strip()]
+            _hs_raw_str = str(me.get("hole_scores") or "").strip()
+            _hs_toks = _hs_raw_str.split(",") if _hs_raw_str else []
+            for _i, _tok in enumerate(_hs_toks):
+                _ts = _tok.strip()
+                if not _ts.isdigit():
+                    continue
+                _v = int(_ts)
+                if _v <= 0:
+                    continue
                 _p = _par_arr[_i] if _i < len(_par_arr) else 3
                 _d = _v - _p
                 _hc_map = hole_agg_by_course.setdefault(rd["course_name"], {})
@@ -3082,6 +3110,8 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
 
     for rd in rounds:
         if int(rd.get("exclude_from_stats") or 0):
+            continue
+        if rd.get("is_partial"):
             continue
         sc_list = rd.get("scores") or []
         me = next((x for x in sc_list if x["is_me"]), sc_list[0] if sc_list else None)

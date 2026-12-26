@@ -7624,7 +7624,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.32",
+                  appVersion: diag.app_version || "7.10.33",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
@@ -9966,7 +9966,7 @@ window.PulseViews = (function () {
                     return `<div class="card" style="${Number(rd.exclude_from_stats || 0) ? "opacity:0.65;border-style:dashed" : ""}">
                       <div class="card-header">
                         <div>
-                          <div class="card-title">${esc(rd.course_name)} <span class="muted" style="font-weight:400">• ${esc(rd.layout)}</span> ${hasHoles ? `<span class="badge badge-blue" style="font-size:10px;margin-left:4px">By Hole</span>` : ""}${Number(rd.exclude_from_stats || 0) ? ` <span class="badge badge-amber" style="font-size:10px;margin-left:4px">🚫 Excluded</span>` : ""}</div>
+                          <div class="card-title">${esc(rd.course_name)} <span class="muted" style="font-weight:400">• ${esc(rd.layout)}</span> ${hasHoles ? `<span class="badge badge-blue" style="font-size:10px;margin-left:4px">By Hole</span>` : ""}${rd.is_partial ? ` <span class="badge badge-amber" style="font-size:10px;margin-left:4px">Partial</span>` : ""}${Number(rd.exclude_from_stats || 0) ? ` <span class="badge badge-amber" style="font-size:10px;margin-left:4px">🚫 Excluded</span>` : ""}</div>
                           <div class="card-subtitle">${esc(rd.date)} • ${rd.holes_count} holes (Par ${rd.course_par})${rd.weather ? ` • ${esc(rd.weather)}` : ""}${rd.wind ? ` • Wind: ${esc(rd.wind)}` : ""}</div>
                         </div>
                         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -10423,6 +10423,7 @@ window.PulseViews = (function () {
               <div class="card">
                 <div class="card-header"><div class="card-title">Quick Tools</div></div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-dg-repair-rounds">🔧 Repair Imported / Partial Rounds</button>
                   <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-discgolf">⇪ Import UDisc CSV</button>
                   <button type="button" class="btn btn-ghost btn-sm" data-dg-course-shared-pull="1">☁ Shared Server Courses</button>
                   <button type="button" class="btn btn-ghost btn-sm" data-open-community="">🔒 Social Privacy &amp; Members</button>

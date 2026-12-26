@@ -15830,6 +15830,35 @@
       }
       return;
     }
+    const dgRepairBtn = e.target.closest("#btn-dg-repair-rounds");
+    if (dgRepairBtn) {
+      api("/api/disc-golf/rounds/repair", { method: "POST", body: JSON.stringify({ dry_run: true }) }).then((prev) => {
+        if (!prev || (!prev.fixed_rounds && !prev.fixed_scores)) {
+          toast(`All ${prev ? prev.scanned_rounds : 0} round(s) look accurate — nothing to repair!`);
+          return;
+        }
+        const rowsHtml = (prev.previews || []).map((p) => `<div style="padding:7px 9px;border-radius:8px;background:var(--surface-2);font-size:12px">
+          <strong>${V.esc(p.course_name)}</strong> <span class="muted">(${V.esc(p.date)}) • Score ${p.score}</span>
+          <div class="muted" style="font-size:11px;margin-top:2px">${V.esc(p.reason)}</div>
+        </div>`).join("");
+        openModal(`🔧 Repair ${prev.fixed_rounds} Disc Golf Round(s)`, `
+          <div class="muted mb-12" style="font-size:12px">Recalculates exact <strong>played par</strong>, <strong>holes count</strong>, and <strong>birdies/pars/bogeys/aces</strong> from aligned hole scores — fixing partial rounds that showed skewed scores like <code>-11</code> or fake eagles from <code>0</code>/blank placeholders.</div>
+          <div style="display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto">${rowsHtml}</div>
+          <div class="modal-actions mt-12">
+            <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+            <button type="button" class="btn btn-primary" id="btn-dg-repair-apply">✓ Apply Repair to ${prev.fixed_rounds} Round(s)</button>
+          </div>
+        `, true, { skipAutoMode: true });
+        const appBtn = document.getElementById("btn-dg-repair-apply");
+        if (appBtn) appBtn.onclick = async () => {
+          const done = await api("/api/disc-golf/rounds/repair", { method: "POST", body: JSON.stringify({ dry_run: false }) });
+          document.getElementById("modal-backdrop").classList.add('hidden');
+          toast(`🔧 Repaired ${done.fixed_rounds} round(s) and ${done.fixed_scores} score line(s)!`);
+          renderCurrentView();
+        };
+      }).catch((err) => toast(err.message, true));
+      return;
+    }
     const dgSetChk = e.target.closest("[data-dg-set-key]");
     if (dgSetChk) {
       const k = dgSetChk.dataset.dgSetKey;
@@ -19307,7 +19336,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.32";
+      s.src = "/ai_assistant.js?v=7.10.33";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

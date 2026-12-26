@@ -5304,6 +5304,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True, "id": row["id"] if row else None})
                     return
 
+                if path == "/api/disc-golf/rounds/repair":
+                    from .udisc import repair_disc_golf_rounds
+                    res = repair_disc_golf_rounds(conn, dry_run=bool(body.get("dry_run", False)))
+                    self._send_json(res)
+                    return
+
                 m_ex = re.fullmatch(r"/api/disc-golf/rounds/(\d+)/toggle-exclude", path)
                 if m_ex:
                     rid = int(m_ex.group(1))

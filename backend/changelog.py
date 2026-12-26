@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.33",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.33 — Fix UDisc Partial Rounds, Hole Shift / Fake Eagles & Add Repair Tool",
+        "highlights": [
+            "**Fixed Fake `-11` Best Game on Partial Rounds (`backend/udisc.py`, `mobile/importers.js`, `backend/analytics.py`):** Partial/incomplete UDisc rounds (e.g. 12/18 holes with score `43`) were previously compared against the full 18-hole par (`54`), causing bogus `-11` scores. Both importers and analytics now calculate **`played_par`** strictly from holes actually played (`val > 0`), and partial rounds are excluded from full-round Personal Bests.",
+            "**Fixed Fake Eagles & Hole Shifting:** Blank/`0` unplayed holes previously either collapsed the `hole_scores` array (shifting later holes onto Par 4/5 slots) or evaluated `0 - 3 = -3` (fake Eagle!). Both importers now preserve exact hole alignment using `0` placeholders, and analytics skip `<= 0` holes while keeping index alignment intact.",
+            "**Fixed Same-Day Round Merging & Added `Course Par` Support:** Groups UDisc rows by `StartDate` timestamp when present so two rounds played at the same course on the same day never overwrite each other; recognizes `Par`, `Course Par`, and `Layout Par` rows; cross-checks UDisc `+/-` on totals-only rows.",
+            "**1-Click `🔧 Repair Imported / Partial Rounds` Tool:** Added inside **Disc Golf → `⚙ Settings`** on Desktop (`POST /api/disc-golf/rounds/repair` with dry-run preview) and Mobile to permanently fix previously imported rounds.",
+        ],
+    },
+    {
         "version": "7.10.32",
         "date": "2026-12-25",
         "channel": "release",

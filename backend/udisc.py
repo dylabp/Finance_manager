@@ -95,7 +95,9 @@ def parse_udisc_csv(content: str, preferred_player: str = "") -> dict[str, Any]:
         layout = pick(r, "layoutname", "layout") or "Main"
         raw_date = pick(r, "startdate", "date", "enddate", "playedon")
         rdate = _parse_date(raw_date)
-        key = (course, layout, rdate)
+        # Preserve timestamp when grouping so two rounds at the same course on the same day never merge/overwrite!
+        round_stamp = raw_date.strip()[:16] if len(raw_date.strip()) >= 13 else rdate
+        key = (course, layout, round_stamp)
         grp = groups.setdefault(
             key,
             {
@@ -113,11 +115,12 @@ def parse_udisc_csv(content: str, preferred_player: str = "") -> dict[str, Any]:
             holes_vals.append(_parse_int(r.get(hcol)))
 
         total_val = _parse_int(pick(r, "total", "score", "totalscore"))
+        plus_minus_val = _parse_int(pick(r, "plusminus", "pm", "topar", "rel"))
         comment = pick(r, "comments", "notes", "comment")
         if comment and comment not in grp["comments"]:
             grp["comments"].append(comment)
 
-        if pname.lower() == "par":
+        if pname.lower() in ("par", "course par", "layout par"):
             grp["par_row"] = {"holes": holes_vals, "total": total_val}
             continue
 
@@ -133,6 +136,7 @@ def parse_udisc_csv(content: str, preferred_player: str = "") -> dict[str, Any]:
                 "player_name": pname,
                 "holes": holes_vals,
                 "total": total_val,
+                "plus_minus": plus_minus_val,
                 "rating": _parse_int(pick(r, "roundrating", "rating")),
             }
         )
@@ -184,61 +188,90 @@ def parse_udisc_csv(content: str, preferred_player: str = "") -> dict[str, Any]:
             hole_pars_str = ""
 
         scores_out: list[dict[str, Any]] = []
+        round_played_counts: list[int] = []
         for p in grp["players"]:
-            hs = [v for v in p["holes"][:holes_count] if v is not None and v > 0] if has_holes else []
-            if has_holes and len(hs) == holes_count:
-                tot = sum(hs)
-                aces = birdies = pars = bogeys = 0
-                for i, val in enumerate(hs):
-                    hp = par_list[i] if i < len(par_list) else 3
-                    if val == 1:
-                        aces += 1
-                    elif val < hp:
-                        birdies += 1
-                    elif val == hp:
-                        pars += 1
-                    else:
-                        bogeys += 1
-                hs_str = ",".join(str(x) for x in hs)
+            # Preserve exact hole index alignment! Use 0 for unplayed holes so later holes NEVER shift onto wrong pars.
+            aligned = [(v if (v is not None and v > 0) else 0) for v in p["holes"][:holes_count]] if has_holes else []
+            played_pairs = [(i, v) for i, v in enumerate(aligned) if v > 0]
+            played_cnt = len(played_pairs)
+            round_played_counts.append(played_cnt)
+            played_par = sum((par_list[i] if i < len(par_list) else 3) for i, _ in played_pairs) if played_pairs else course_par
+
+            aces = birdies = pars = bogeys = 0
+            for i, val in played_pairs:
+                hp = par_list[i] if i < len(par_list) else 3
+                if val == 1:
+                    aces += 1
+                elif val < hp:
+                    birdies += 1
+                elif val == hp:
+                    pars += 1
+                else:
+                    bogeys += 1
+
+            hs_sum = sum(v for _, v in played_pairs)
+            if played_pairs:
+                # Prefer sum of actual played holes when UDisc total looks inconsistent or round is partial
+                tot = hs_sum if (played_cnt < holes_count or p["total"] is None or p["total"] == 0) else p["total"]
+                # Keep trailing zeros trimmed if partial round, preserving leading/middle placeholders
+                last_played_idx = max(i for i, _ in played_pairs)
+                hs_str = ",".join(str(x) for x in aligned[: last_played_idx + 1])
             else:
-                # Partial hole data or totals-only row
-                tot = p["total"] if p["total"] is not None else sum(hs)
-                aces = birdies = pars = bogeys = 0
-                hs_str = ",".join(str(x) for x in hs) if hs else ""
-                if hs:
-                    for i, val in enumerate(hs):
-                        hp = par_list[i] if i < len(par_list) else 3
-                        if val == 1:
-                            aces += 1
-                        elif val < hp:
-                            birdies += 1
-                        elif val == hp:
-                            pars += 1
-                        else:
-                            bogeys += 1
+                tot = p["total"] if p["total"] is not None else course_par
+                hs_str = ""
+
+            # Cross-check UDisc +/- when no hole-by-hole data is available
+            note_bits = []
+            if p.get("rating"):
+                note_bits.append(f"UDisc rating: {p['rating']}")
+            if played_pairs and played_cnt < holes_count:
+                note_bits.append(f"Partial ({played_cnt}/{holes_count} holes, played par {played_par})")
+            elif not played_pairs and p.get("plus_minus") is not None and tot > 0:
+                implied_par = int(tot) - int(p["plus_minus"])
+                if 9 <= implied_par <= 200 and abs(implied_par - course_par) >= 1:
+                    course_par = implied_par
 
             scores_out.append(
                 {
                     "player_name": p["player_name"],
                     "is_me": p["player_name"].lower() == auto_me.lower(),
-                    "total_score": int(tot or course_par),
+                    "total_score": int(tot or 0),
                     "hole_scores": hs_str,
                     "aces": aces,
                     "birdies": birdies,
                     "pars": pars,
                     "bogeys": bogeys,
                     "ob_strokes": 0,
-                    "notes": f"UDisc rating: {p['rating']}" if p.get("rating") else "",
+                    "played_holes": played_cnt if played_pairs else holes_count,
+                    "played_par": int(played_par if played_pairs else course_par),
+                    "notes": " • ".join(note_bits),
                 }
             )
+
+        # If every player in this round only played a subset of holes, store the effective played par so to_par is accurate!
+        eff_par = int(course_par)
+        eff_holes = holes_count
+        valid_counts = [c for c in round_played_counts if c > 0]
+        if valid_counts and max(valid_counts) < holes_count:
+            # All players stopped early — use the actual played holes count & par
+            eff_holes = max(valid_counts)
+            # Recompute par from the union of played holes
+            played_idx_set = set()
+            for sc in scores_out:
+                for i, tok in enumerate(str(sc.get("hole_scores") or "").split(",")):
+                    if tok.strip().isdigit() and int(tok.strip()) > 0:
+                        played_idx_set.add(i)
+            if played_idx_set:
+                eff_par = sum((par_list[i] if i < len(par_list) else 3) for i in sorted(played_idx_set))
+                hole_pars_str = ",".join(str(par_list[i] if i < len(par_list) else 3) for i in range(eff_holes))
 
         parsed_rounds.append(
             {
                 "date": grp["date"],
                 "course_name": grp["course_name"],
                 "layout": grp["layout"],
-                "holes_count": holes_count,
-                "course_par": int(course_par),
+                "holes_count": eff_holes,
+                "course_par": int(eff_par),
                 "hole_pars": hole_pars_str,
                 "weather": "",
                 "wind": "",
@@ -253,4 +286,127 @@ def parse_udisc_csv(content: str, preferred_player: str = "") -> dict[str, Any]:
         "players": player_names,
         "auto_me_player": auto_me,
         "round_count": len(parsed_rounds),
+    }
+
+
+def repair_disc_golf_rounds(conn: Any, *, dry_run: bool = False) -> dict[str, Any]:
+    """Repair previously imported or partial disc golf rounds in-place.
+
+    Fixes:
+    1. Recalculates course_par and holes_count when every player only played a subset of holes
+       (so a partial round like 12/18 holes no longer shows a bogus '-11' score vs full 18-hole par).
+    2. Recalculates aces, birdies, pars, bogeys strictly from aligned played holes (val > 0),
+       preventing 0/blank placeholders from generating fake eagles or shifting holes onto wrong pars.
+    3. Reconciles total_score with sum(played_holes) when hole_scores are present and clearly mismatched.
+    """
+    rounds = [dict(r) for r in conn.execute("SELECT * FROM disc_golf_rounds ORDER BY date DESC").fetchall()]
+    fixed_rounds = 0
+    fixed_scores = 0
+    previews: list[dict[str, Any]] = []
+
+    for rd in rounds:
+        rid = int(rd["id"])
+        sc_rows = [dict(r) for r in conn.execute("SELECT * FROM disc_golf_scores WHERE round_id = ?", (rid,)).fetchall()]
+        if not sc_rows:
+            continue
+        par_arr = [int(x.strip()) for x in str(rd.get("hole_pars") or "").split(",") if x.strip().isdigit() and int(x.strip()) > 0]
+        old_hc = int(rd.get("holes_count") or len(par_arr) or 18)
+        old_cpar = int(rd.get("course_par") or (sum(par_arr) if par_arr else old_hc * 3))
+
+        played_indices: set[int] = set()
+        any_holes = False
+        sc_updates: list[tuple[int, dict[str, Any]]] = []
+        for sc in sc_rows:
+            raw_hs = str(sc.get("hole_scores") or "").strip()
+            if not raw_hs:
+                continue
+            any_holes = True
+            toks = raw_hs.split(",")
+            aligned = [int(t.strip()) if (t.strip().isdigit() and int(t.strip()) > 0) else 0 for t in toks]
+            pairs = [(i, v) for i, v in enumerate(aligned) if v > 0]
+            if not pairs:
+                continue
+            for i, _ in pairs:
+                played_indices.add(i)
+            hs_sum = sum(v for _, v in pairs)
+            aces = birdies = pars = bogeys = 0
+            for i, v in pairs:
+                hp = par_arr[i] if i < len(par_arr) else 3
+                if v == 1:
+                    aces += 1
+                elif v < hp:
+                    birdies += 1
+                elif v == hp:
+                    pars += 1
+                else:
+                    bogeys += 1
+            old_tot = int(sc.get("total_score") or 0)
+            new_tot = hs_sum if hs_sum > 0 else old_tot
+            if (
+                new_tot != old_tot
+                or aces != int(sc.get("aces") or 0)
+                or birdies != int(sc.get("birdies") or 0)
+                or pars != int(sc.get("pars") or 0)
+                or bogeys != int(sc.get("bogeys") or 0)
+            ):
+                sc_updates.append((int(sc["id"]), {
+                    "total_score": new_tot, "aces": aces, "birdies": birdies, "pars": pars, "bogeys": bogeys,
+                    "old_tot": old_tot, "player_name": sc.get("player_name") or "",
+                }))
+
+        new_cpar = old_cpar
+        new_hc = old_hc
+        new_hp_str = str(rd.get("hole_pars") or "")
+        reason = ""
+        if any_holes and played_indices:
+            eff_par = sum((par_arr[i] if i < len(par_arr) else 3) for i in sorted(played_indices))
+            eff_cnt = len(played_indices)
+            if eff_cnt < old_hc and eff_par > 0 and eff_par != old_cpar:
+                new_cpar = eff_par
+                new_hc = eff_cnt
+                if par_arr:
+                    new_hp_str = ",".join(str(par_arr[i] if i < len(par_arr) else 3) for i in sorted(played_indices))
+                reason = f"Partial round ({eff_cnt}/{old_hc} holes): Par {old_cpar} → {new_cpar}"
+            elif par_arr and len(par_arr) == old_hc and sum(par_arr) != old_cpar:
+                new_cpar = sum(par_arr)
+                reason = f"Par mismatch: {old_cpar} → {new_cpar}"
+
+        round_changed = (new_cpar != old_cpar) or (new_hc != old_hc) or (new_hp_str != str(rd.get("hole_pars") or ""))
+        if round_changed or sc_updates:
+            fixed_rounds += 1
+            fixed_scores += len(sc_updates)
+            if len(previews) < 20:
+                me_sc = next((s for s in sc_rows if s.get("is_me")), sc_rows[0])
+                previews.append({
+                    "id": rid,
+                    "date": rd.get("date") or "",
+                    "course_name": rd.get("course_name") or "",
+                    "old_par": old_cpar,
+                    "new_par": new_cpar,
+                    "old_holes": old_hc,
+                    "new_holes": new_hc,
+                    "reason": reason or f"Recalculated {len(sc_updates)} player score line(s)",
+                    "score": int(me_sc.get("total_score") or 0),
+                })
+            if not dry_run:
+                if round_changed:
+                    conn.execute(
+                        "UPDATE disc_golf_rounds SET holes_count=?, course_par=?, hole_pars=? WHERE id=?",
+                        (new_hc, new_cpar, new_hp_str, rid),
+                    )
+                for sid, upd in sc_updates:
+                    conn.execute(
+                        "UPDATE disc_golf_scores SET total_score=?, aces=?, birdies=?, pars=?, bogeys=? WHERE id=?",
+                        (upd["total_score"], upd["aces"], upd["birdies"], upd["pars"], upd["bogeys"], sid),
+                    )
+
+    if not dry_run and (fixed_rounds or fixed_scores):
+        conn.commit()
+    return {
+        "ok": True,
+        "dry_run": dry_run,
+        "scanned_rounds": len(rounds),
+        "fixed_rounds": fixed_rounds,
+        "fixed_scores": fixed_scores,
+        "previews": previews,
     }
