@@ -3483,16 +3483,34 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
 
     # Load saved people presets (for disc golf) & course presets
     try:
+        import re as _re_ppl
         saved_people_raw = [dict(r) for r in conn.execute("SELECT * FROM saved_people WHERE is_active=1 ORDER BY is_me DESC, name ASC").fetchall()]
-        dg_people = []
+        _seen_dg_ppl: dict[str, dict[str, Any]] = {}
         for p in saved_people_raw:
             try:
                 sports = json.loads(p.get("sports_json") or '["disc_golf","running"]')
             except Exception:
                 sports = ["disc_golf", "running"]
-            if "disc_golf" in sports or not sports:
-                p["sports"] = sports
-                dg_people.append(p)
+            ck = _re_ppl.sub(r"[^a-z0-9\s]+", " ", str(p.get("name") or "").lower())
+            ck = " ".join(ck.split())
+            if not ck:
+                continue
+            if ck in _seen_dg_ppl:
+                keep = _seen_dg_ppl[ck]
+                merged_sp = list(dict.fromkeys([*(keep.get("sports") or []), *(sports or [])]))
+                keep["sports"] = merged_sp
+                nm_k = str(keep.get("name") or "").strip()
+                nm_p = str(p.get("name") or "").strip()
+                if (nm_p[:1].isupper() and nm_p == " ".join(nm_p.split())) and not (nm_k[:1].isupper() and nm_k == " ".join(nm_k.split())):
+                    keep["name"] = nm_p
+                if int(p.get("is_me") or 0) == 1:
+                    keep["is_me"] = 1
+                if not (keep.get("nickname") or "").strip() and (p.get("nickname") or "").strip():
+                    keep["nickname"] = p.get("nickname")
+                continue
+            p["sports"] = list(sports or [])
+            _seen_dg_ppl[ck] = p
+        dg_people = [p for p in _seen_dg_ppl.values() if "disc_golf" in (p.get("sports") or []) or not (p.get("sports") or [])]
     except Exception:
         dg_people = []
     try:

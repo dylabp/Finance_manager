@@ -1309,16 +1309,31 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/people":
+                    import re as _re_ppl
                     sport_f = (qs.get("sport") or "").strip().lower()
-                    rows = [dict(r) for r in conn.execute("SELECT * FROM saved_people WHERE is_active=1 ORDER BY is_me DESC, name ASC").fetchall()]
+                    rows = [dict(r) for r in conn.execute("SELECT * FROM saved_people WHERE is_active=1 ORDER BY is_me DESC, id ASC").fetchall()]
+                    seen_p: dict[str, dict[str, Any]] = {}
                     out = []
                     for r in rows:
                         try:
                             sp = json.loads(r.get("sports_json") or '["disc_golf","running"]')
                         except Exception:
                             sp = ["disc_golf", "running"]
+                        ck = " ".join(_re_ppl.sub(r"[^a-z0-9\s]+", " ", str(r.get("name") or "").lower()).split())
+                        if not ck:
+                            continue
+                        if ck in seen_p:
+                            keep = seen_p[ck]
+                            keep["sports"] = list(dict.fromkeys([*(keep.get("sports") or []), *(sp or [])]))
+                            if int(r.get("is_me") or 0) == 1:
+                                keep["is_me"] = 1
+                            if not (keep.get("nickname") or "").strip() and (r.get("nickname") or "").strip():
+                                keep["nickname"] = r.get("nickname")
+                            continue
                         r["sports"] = sp
-                        if not sport_f or sport_f in sp:
+                        seen_p[ck] = r
+                    for r in seen_p.values():
+                        if not sport_f or sport_f in (r.get("sports") or []):
                             out.append(r)
                     self._send_json({"people": out})
                     return
@@ -5071,6 +5086,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/people/merge":
+                    import re as _re
                     from_name = (body.get("from_name") or "").strip()
                     into_name = (body.get("into_name") or "").strip()
                     if not from_name or not into_name:
@@ -5078,21 +5094,21 @@ class PulseHandler(BaseHTTPRequestHandler):
                         return
                     fl = from_name.lower()
                     il = into_name.lower()
-                    if fl == il:
-                        self._send_json({"ok": True, "updated_scores": 0})
-                        return
+                    _canon = lambda s: " ".join(_re.sub(r"[^a-z0-9\s]+", " ", str(s or "").lower()).split())
+                    fc = _canon(from_name)
+                    ic = _canon(into_name)
                     updated = 0
                     for sr in conn.execute("SELECT id, player_name, team_members_json FROM disc_golf_scores").fetchall():
                         pn = str(sr["player_name"] or "").strip()
                         changed = False
                         new_pn = pn
-                        if pn.lower() == fl:
-                            new_pn = into_name
-                            changed = True
+                        if pn.lower() == fl or (fc and _canon(pn) == fc):
+                            if pn != into_name:
+                                new_pn = into_name
+                                changed = True
                         elif any(sep in pn for sep in ("+", "&", "/")):
-                            import re as _re
                             parts = _re.split(r"\s*([+&/])\s*", pn)
-                            new_parts = [into_name if (i % 2 == 0 and p.strip().lower() == fl) else p for i, p in enumerate(parts)]
+                            new_parts = [into_name if (i % 2 == 0 and (p.strip().lower() == fl or (fc and _canon(p) == fc))) else p for i, p in enumerate(parts)]
                             cand = "".join(f" {p} " if i % 2 == 1 else p for i, p in enumerate(new_parts)).strip()
                             if cand != pn:
                                 new_pn = cand
@@ -5101,13 +5117,14 @@ class PulseHandler(BaseHTTPRequestHandler):
                         new_tm_raw = tm_raw
                         try:
                             tm = json.loads(tm_raw)
-                            if isinstance(tm, list) and any(str(x).strip().lower() == fl for x in tm):
+                            if isinstance(tm, list) and any((str(x).strip().lower() == fl or (fc and _canon(x) == fc)) for x in tm):
                                 tm2 = []
                                 seen_tm: set[str] = set()
                                 for x in tm:
-                                    xn = into_name if str(x).strip().lower() == fl else str(x).strip()
-                                    if xn and xn.lower() not in seen_tm:
-                                        seen_tm.add(xn.lower())
+                                    xn = into_name if (str(x).strip().lower() == fl or (fc and _canon(x) == fc)) else str(x).strip()
+                                    xk = _canon(xn) or xn.lower()
+                                    if xn and xk not in seen_tm:
+                                        seen_tm.add(xk)
                                         tm2.append(xn)
                                 new_tm_raw = json.dumps(tm2)
                                 changed = True
@@ -5119,12 +5136,27 @@ class PulseHandler(BaseHTTPRequestHandler):
                                 (new_pn, new_tm_raw, int(sr["id"])),
                             )
                             updated += 1
-                    # Deactivate duplicate saved_people row matching from_name if into_name exists or rename it
-                    has_into = conn.execute("SELECT id FROM saved_people WHERE LOWER(TRIM(name)) = ? AND is_active = 1", (il,)).fetchone()
-                    if has_into:
-                        conn.execute("UPDATE saved_people SET is_active = 0 WHERE LOWER(TRIM(name)) = ? AND is_active = 1", (fl,))
-                    else:
-                        conn.execute("UPDATE saved_people SET name = ? WHERE LOWER(TRIM(name)) = ? AND is_active = 1", (into_name, fl))
+                    # Collapse duplicate saved_people rows matching from_name / into_name canonically
+                    all_sp = conn.execute("SELECT id, name, nickname, sports_json, is_me, default_notes FROM saved_people WHERE is_active = 1 ORDER BY is_me DESC, id ASC").fetchall()
+                    matched_sp = [r for r in all_sp if _canon(r["name"]) in (fc, ic)]
+                    if matched_sp:
+                        keep_row = matched_sp[0]
+                        merged_me = 1 if any(int(r["is_me"] or 0) == 1 for r in matched_sp) else 0
+                        merged_sports: list[str] = []
+                        for r in matched_sp:
+                            try:
+                                for sp_item in json.loads(r["sports_json"] or '["disc_golf","running"]'):
+                                    s_low = str(sp_item).strip().lower()
+                                    if s_low and s_low not in merged_sports:
+                                        merged_sports.append(s_low)
+                            except Exception:
+                                pass
+                        conn.execute(
+                            "UPDATE saved_people SET name = ?, is_me = ?, sports_json = ? WHERE id = ?",
+                            (into_name, merged_me, json.dumps(merged_sports or ["disc_golf", "running"]), int(keep_row["id"])),
+                        )
+                        for extra_r in matched_sp[1:]:
+                            conn.execute("UPDATE saved_people SET is_active = 0 WHERE id = ?", (int(extra_r["id"]),))
                     conn.commit()
                     self._send_json({"ok": True, "updated_scores": updated, "into_name": into_name})
                     return
@@ -5206,6 +5238,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/people":
+                    import re as _re_ppl
                     name = (body.get("name") or "").strip()
                     if not name:
                         self._send_error("Person name is required")
@@ -5219,6 +5252,29 @@ class PulseHandler(BaseHTTPRequestHandler):
                             sports = ["disc_golf", "running"]
                     sports = [str(s).strip().lower() for s in sports if str(s).strip()] or ["disc_golf", "running"]
                     is_me = 1 if body.get("is_me") in (True, 1, "1", "true", "on") else 0
+                    ck_new = " ".join(_re_ppl.sub(r"[^a-z0-9\s]+", " ", name.lower()).split())
+                    existing_sp = None
+                    for er in conn.execute("SELECT * FROM saved_people WHERE is_active = 1 ORDER BY is_me DESC, id ASC").fetchall():
+                        ck_er = " ".join(_re_ppl.sub(r"[^a-z0-9\s]+", " ", str(er["name"] or "").lower()).split())
+                        if ck_new and ck_er == ck_new:
+                            existing_sp = er
+                            break
+                    if existing_sp is not None:
+                        try:
+                            old_sp = json.loads(existing_sp["sports_json"] or '["disc_golf","running"]')
+                        except Exception:
+                            old_sp = []
+                        merged_sp = list(dict.fromkeys([*(str(x).strip().lower() for x in old_sp if str(x).strip()), *sports])) or ["disc_golf", "running"]
+                        new_nick = (body.get("nickname") or "").strip() or (existing_sp["nickname"] or "")
+                        new_notes = (body.get("default_notes") or "").strip() or (existing_sp["default_notes"] or "")
+                        new_me = 1 if (is_me or int(existing_sp["is_me"] or 0) == 1) else 0
+                        conn.execute(
+                            "UPDATE saved_people SET name=?, nickname=?, sports_json=?, is_me=?, color_hex=?, default_notes=? WHERE id=?",
+                            (name, new_nick, json.dumps(merged_sp), new_me, (body.get("color_hex") or existing_sp["color_hex"] or "#3b82f6").strip(), new_notes, int(existing_sp["id"])),
+                        )
+                        conn.commit()
+                        self._send_json({"id": int(existing_sp["id"]), "ok": True, "merged_existing": True}, 200)
+                        return
                     cur = conn.execute(
                         """INSERT INTO saved_people (name, nickname, sports_json, is_me, color_hex, default_notes, is_active)
                         VALUES (?, ?, ?, ?, ?, ?, 1)""",

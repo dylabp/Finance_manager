@@ -2316,7 +2316,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.47")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.48")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -10411,12 +10411,21 @@ window.PulseViews = (function () {
             })()
           : tab === "people"
           ? (() => {
-              const savedPeople = Array.isArray(data.saved_people) ? data.saved_people : [];
+              const rawSavedPeople = Array.isArray(data.saved_people) ? data.saved_people : [];
               const allRounds = Array.isArray(data.rounds) ? data.rounds : [];
               const Comm = window.LifeLedgerCommunity;
               const comm = (state.lastData && state.lastData.community) || null;
               const sentTags = (comm && Array.isArray(comm.sentRounds)) ? comm.sentRounds : [];
               const norm = (x) => (Comm && Comm.canonicalName ? Comm.canonicalName(x) : String(x || "").trim().toLowerCase());
+              const savedByKey = new Map();
+              rawSavedPeople.forEach((p) => {
+                if (!p) return;
+                const k = norm(p.name);
+                if (!k) return;
+                if (!savedByKey.has(k) || (Number(p.is_me || 0) > Number(savedByKey.get(k).is_me || 0))) savedByKey.set(k, p);
+              });
+              const savedPeople = Array.from(savedByKey.values());
+              const dupSavedCount = Math.max(0, rawSavedPeople.length - savedPeople.length);
               const scoreMatchesPerson = (sc, pName) => {
                 if (!sc) return false;
                 const key = norm(pName);

@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.48",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.48 — Deduplicate People on Mobile, Desktop & Backend + One-Tap Merge",
+        "highlights": [
+            "**Eliminated Duplicate People on Mobile (`mobile/app.js`):** Added canonical name deduplication (`_dedupeSavedPeopleRows`) across `getSavedPeople()`, `getKnownPlayers()`, and **People Manager** — collapses case/space/punctuation duplicates (e.g. `Dylan`, `dylan `, `Dylan.`), prefers clean capitalization, merges `sports` & `is_me`, splits scramble team names (`A + B`), folds linked aliases & `You`/`Me` history rows when a saved `is_me` profile exists, and prevents creating duplicates when saving an existing name.",
+            "**Mobile `dg_people` Merge & Cleanup Tools:** Added **🧹 Clean Up** banner when exact duplicate `saved_people` rows exist in the snapshot, fuzzy **⇄ Merge → X** buttons (rewriting both solo & scramble team scores), **+ Save**, and **Delete** controls, plus alias/team-split matching inside `pStats()` so stats match Desktop accurately.",
+            "**Prevented Incoming Match Name Duplicates (`mobile/app.js`):** Approved social round tags now save your own score as `\"You\"` (`is_me = 1`) instead of appending your display name as a separate player.",
+            "**Backend & Desktop Parity (`backend/analytics.py`, `backend/server.py`, `static/views.js`):** Deduplicated `GET /api/people`, `compute_disc_golf()`, and Desktop People tab canonically before sport filtering; `POST /api/people` merges into an existing matching row instead of duplicating; and `POST /api/people/merge` collapses canonical duplicate `saved_people` rows even when only case/spacing differs.",
+        ],
+    },
+    {
         "version": "8.2.47",
         "date": "2026-12-26",
         "channel": "release",
