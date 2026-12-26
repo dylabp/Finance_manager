@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.29",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.29 — Mark Disc Golf Rounds as 'Don't Count'",
+        "highlights": [
+            "**Added `exclude_from_stats` ('Don't Count') Toggle (Desktop & Mobile):** Flag any skewed or incorrect/imported round so it stays visible in your round history with a subtle **`🚫 Excluded`** badge while being completely excluded from averages, best scores, PBs, charts, course breakdowns, player leaderboards, H2H records, and public Social summaries.",
+            "**1-Tap Toggle:** Click **`🚫 Don't Count` / `↩ Count in Stats`** inside Desktop Round Details (`POST /api/disc-golf/rounds/<id>/toggle-exclude`) or flip **`🚫 Don't count in stats`** inside Mobile Edit Round.",
+        ],
+    },
+    {
         "version": "7.10.28",
         "date": "2026-12-25",
         "channel": "release",

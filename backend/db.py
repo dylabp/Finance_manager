@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.10.28"
+APP_VERSION = "7.10.29"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1083,6 +1083,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 weather TEXT DEFAULT '',
                 wind TEXT DEFAULT '',
                 notes TEXT DEFAULT '',
+                exclude_from_stats INTEGER NOT NULL DEFAULT 0,
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
             );
@@ -1432,6 +1433,8 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             conn.execute("ALTER TABLE disc_golf_rounds ADD COLUMN shot_log_json TEXT DEFAULT '[]'")
         if "active_pins_json" not in dg_cols:
             conn.execute("ALTER TABLE disc_golf_rounds ADD COLUMN active_pins_json TEXT DEFAULT '{}'")
+        if "exclude_from_stats" not in dg_cols:
+            conn.execute("ALTER TABLE disc_golf_rounds ADD COLUMN exclude_from_stats INTEGER NOT NULL DEFAULT 0")
         disc_cols = [r["name"] for r in conn.execute("PRAGMA table_info(disc_golf_discs)").fetchall()]
         if "category_override" not in disc_cols:
             conn.execute("ALTER TABLE disc_golf_discs ADD COLUMN category_override TEXT DEFAULT ''")

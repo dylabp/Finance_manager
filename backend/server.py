@@ -5299,6 +5299,23 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True, "id": row["id"] if row else None})
                     return
 
+                m_ex = re.fullmatch(r"/api/disc-golf/rounds/(\d+)/toggle-exclude", path)
+                if m_ex:
+                    rid = int(m_ex.group(1))
+                    dg_c = [r["name"] for r in conn.execute("PRAGMA table_info(disc_golf_rounds)").fetchall()]
+                    if "exclude_from_stats" not in dg_c:
+                        conn.execute("ALTER TABLE disc_golf_rounds ADD COLUMN exclude_from_stats INTEGER NOT NULL DEFAULT 0")
+                    row = conn.execute("SELECT exclude_from_stats FROM disc_golf_rounds WHERE id=?", (rid,)).fetchone()
+                    if not row:
+                        self._send_error("Round not found", 404)
+                        return
+                    cur_v = int(row["exclude_from_stats"] or 0)
+                    new_v = int(body["exclude_from_stats"]) if isinstance(body, dict) and "exclude_from_stats" in body else (0 if cur_v else 1)
+                    conn.execute("UPDATE disc_golf_rounds SET exclude_from_stats=? WHERE id=?", (1 if new_v else 0, rid))
+                    conn.commit()
+                    self._send_json({"ok": True, "exclude_from_stats": 1 if new_v else 0})
+                    return
+
                 m_ig = re.fullmatch(r"/api/disc-golf/rounds/(\d+)/shots/ignore-missing", path)
                 if m_ig:
                     rid = int(m_ig.group(1))

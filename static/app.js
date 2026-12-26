@@ -5432,8 +5432,9 @@
               <button type="button" class="subtab-btn ${!isAdv ? "active" : ""}" id="dg-det-basic">Basic</button>
               <button type="button" class="subtab-btn ${isAdv ? "active" : ""}" id="dg-det-adv">Advanced Analytics</button>
             </div>
-            <div style="display:flex;gap:8px;align-items:center">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <span class="muted" style="font-size:12px">${V.esc(rd.date)} • ${rd.holes_count} holes (Par ${rd.course_par})${rd.weather ? ` • ${V.esc(rd.weather)}` : ""}${rd.wind ? ` • Wind: ${V.esc(rd.wind)}` : ""}</span>
+              <button type="button" class="btn btn-ghost btn-sm" id="dg-det-exclude" title="Exclude skewed or bad imports from averages, PBs, and charts">${Number(rd.exclude_from_stats || 0) ? "↩ Count in Stats" : "🚫 Don't Count"}</button>
               <button type="button" class="btn btn-ghost btn-sm" id="dg-det-edit">Edit</button>
             </div>
           </div>
@@ -5571,6 +5572,16 @@
       document.getElementById("dg-det-basic").onclick = () => { if (dMode !== "basic") { dMode = "basic"; renderView(); } };
       document.getElementById("dg-det-adv").onclick = () => { if (dMode !== "advanced") { dMode = "advanced"; renderView(); } };
       document.getElementById("dg-det-edit").onclick = () => openDiscRoundModal(rd);
+      const detExc = document.getElementById("dg-det-exclude");
+      if (detExc) detExc.onclick = async () => {
+        try {
+          const res = await api(`/api/disc-golf/rounds/${rd.id}/toggle-exclude`, { method: "POST", body: "{}" });
+          rd.exclude_from_stats = res && res.exclude_from_stats ? 1 : 0;
+          toast(rd.exclude_from_stats ? "🚫 Round excluded from stats & PBs." : "↩ Round included in stats again.");
+          renderView();
+          renderCurrentView();
+        } catch (err) { toast(err.message, true); }
+      };
       const detOpenComm = document.getElementById("dg-det-open-comm");
       if (detOpenComm) detOpenComm.onclick = () => openCommunityModal();
       const detIgnMiss = document.getElementById("dg-det-ign-miss");
@@ -19246,7 +19257,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.28";
+      s.src = "/ai_assistant.js?v=7.10.29";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

@@ -2852,6 +2852,7 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
     my_to_par: list[int] = []
     total_birdies = total_aces = total_holes = total_obs = 0
     total_doubles = total_triples = total_fly_bogeys = 0
+    excluded_rounds_count = 0
     lifetime_dist = {"ace": 0, "eagle": 0, "birdie": 0, "par": 0, "bogey": 0, "double": 0, "triple": 0, "fly_bogey": 0}
     lifetime_throws_ft: list[int] = []
     lifetime_disc_stats: dict[str, list[int]] = defaultdict(list)
@@ -2870,6 +2871,10 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
         rd["my_score"] = me["total_score"] if me else None
         rd["my_to_par"] = me["to_par"] if me else None
         winner_score = min((x["total_score"] for x in sc_list), default=None)
+        is_excluded = bool(int(rd.get("exclude_from_stats") or 0))
+        if is_excluded:
+            excluded_rounds_count += 1
+            continue
 
         if me:
             my_scores.append(int(me["total_score"]))
@@ -3037,6 +3042,8 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
         return "E" if v == 0 else (f"+{v}" if v > 0 else str(v))
 
     for rd in rounds:
+        if int(rd.get("exclude_from_stats") or 0):
+            continue
         sc_list = rd.get("scores") or []
         me = next((x for x in sc_list if x["is_me"]), sc_list[0] if sc_list else None)
         if not me:
@@ -3220,7 +3227,9 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
             "speed_buckets": [{"label": k, "value": v} for k, v in speed_buckets.items()],
         },
         "summary": {
-            "rounds_played": len(rounds),
+            "rounds_played": len(rounds) - excluded_rounds_count,
+            "rounds_total": len(rounds),
+            "excluded_rounds_count": excluded_rounds_count,
             "total_holes": total_holes,
             "unique_courses": len(courses),
             "avg_score": round(sum(my_scores) / len(my_scores), 1) if my_scores else 0,

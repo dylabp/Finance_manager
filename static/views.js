@@ -7616,7 +7616,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.28",
+                  appVersion: diag.app_version || "7.10.29",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
@@ -9911,10 +9911,10 @@ window.PulseViews = (function () {
                           </div>
                         </details>`
                       : "";
-                    return `<div class="card">
+                    return `<div class="card" style="${Number(rd.exclude_from_stats || 0) ? "opacity:0.65;border-style:dashed" : ""}">
                       <div class="card-header">
                         <div>
-                          <div class="card-title">${esc(rd.course_name)} <span class="muted" style="font-weight:400">• ${esc(rd.layout)}</span> ${hasHoles ? `<span class="badge badge-blue" style="font-size:10px;margin-left:4px">By Hole</span>` : ""}</div>
+                          <div class="card-title">${esc(rd.course_name)} <span class="muted" style="font-weight:400">• ${esc(rd.layout)}</span> ${hasHoles ? `<span class="badge badge-blue" style="font-size:10px;margin-left:4px">By Hole</span>` : ""}${Number(rd.exclude_from_stats || 0) ? ` <span class="badge badge-amber" style="font-size:10px;margin-left:4px">🚫 Excluded</span>` : ""}</div>
                           <div class="card-subtitle">${esc(rd.date)} • ${rd.holes_count} holes (Par ${rd.course_par})${rd.weather ? ` • ${esc(rd.weather)}` : ""}${rd.wind ? ` • Wind: ${esc(rd.wind)}` : ""}</div>
                         </div>
                         <div style="display:flex;gap:10px;align-items:center">
@@ -10016,6 +10016,7 @@ window.PulseViews = (function () {
                 const rds = allRounds.filter((r) => norm(r.course_name) === key);
                 let bestDiff = null, bestSc = null, sumDiff = 0, sumSc = 0, cnt = 0;
                 rds.forEach((r) => {
+                  if (Number(r.exclude_from_stats || 0)) return;
                   const me = (r.scores || []).find((x) => x.is_me) || (r.scores || [])[0];
                   if (!me) return;
                   const sc = Number(me.total_score || 0);
@@ -10121,6 +10122,7 @@ window.PulseViews = (function () {
                 const rds = allRounds.filter((r) => (r.scores || []).some((sc) => norm(sc.player_name) === key));
                 let wins = 0, losses = 0, ties = 0, bestDiff = null, sumDiff = 0, cnt = 0;
                 rds.forEach((r) => {
+                  if (Number(r.exclude_from_stats || 0)) return;
                   const scs = r.scores || [];
                   const them = scs.find((sc) => norm(sc.player_name) === key);
                   const me = scs.find((sc) => sc.is_me);
