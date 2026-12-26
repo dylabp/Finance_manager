@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.22",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.22 — Safe Server-Triggered Mobile Client Refresh (Zero Data Loss)",
+        "highlights": [
+            "**Mobile Safe Refresh Listener (`mobile/app.js`):** Detects `pwa_force_reload_token` from `/sync/v1/health` when an admin triggers **📱 Force Restart Mobile Clients** on the server updater.",
+            "**Zero Data Loss Guarantee:** Saves the seen token first (never loops), attempts to flush any unsynced edits if online, clears **only** static asset CacheStorage, updates the Service Worker, and reloads the app shell — **never** touches IndexedDB snapshots, pending queue, auth session, or local preferences.",
+        ],
+    },
+    {
         "version": "8.2.21",
         "date": "2026-12-25",
         "channel": "release",
