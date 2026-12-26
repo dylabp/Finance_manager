@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.78",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.78 — Live Collab Tee/Pin Sync & Static-After-Placement Locking",
+        "highlights": [
+            "Live Collab Room Tee & Pin Updates: Placing a tee or new pin during a live collab room immediately shares it with the room and polls every 6 seconds so it appears automatically on everyone else's scorecard and GPS map.",
+            "Static Tees & Pins After Placement: Placed tees and pin coordinates are locked against accidental overwrites during live rounds and automatic merges. Placing a pin where one already exists offers to add the next unused pin letter (Pin B, Pin C, and so on) instead of replacing the existing pin.",
+            "Zero-Conflict Merging: Shared course syncing on desktop and mobile uses strict fill-only merging so concurrent edits from multiple players only add missing tees and additional pins.",
+        ],
+    },
+    {
         "version": "8.2.77",
         "date": "2026-12-26",
         "channel": "release",

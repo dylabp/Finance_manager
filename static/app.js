@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.77"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.78"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -22281,7 +22281,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.77";
+      s.src = "/ai_assistant.js?v=8.2.78";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -26667,23 +26667,7 @@ Script.complete();`;
         });
         return { tees, pins };
       };
-      const mergePinMaps = (aJson, bJson) => {
-        let a = {}, b = {};
-        try { a = typeof aJson === "string" ? JSON.parse(aJson || "{}") : (aJson || {}); } catch {}
-        try { b = typeof bJson === "string" ? JSON.parse(bJson || "{}") : (bJson || {}); } catch {}
-        const out = { ...a };
-        Object.entries(b || {}).forEach(([hk, hv]) => {
-          if (!hv || typeof hv !== "object") return;
-          const cur = out[hk] ? { ...out[hk], pins: { ...(out[hk].pins || {}) } } : { pins: {} };
-          if (hv.tee_lat != null && hv.tee_lng != null) { cur.tee_lat = hv.tee_lat; cur.tee_lng = hv.tee_lng; }
-          if (hv.active && !cur.active) cur.active = hv.active;
-          Object.entries(hv.pins || {}).forEach(([pk, pv]) => {
-            if (pv && pv.lat != null && pv.lng != null) cur.pins[pk] = pv;
-          });
-          out[hk] = cur;
-        });
-        return JSON.stringify(out);
-      };
+      const mergePinMaps = (aJson, bJson) => _mergeDeskPinMaps(aJson, bJson);
       const avatarBg = (name) => {
         const colors = ["#00c805", "#3b82f6", "#8b5cf6", "#ec4899", "#f59e0b", "#0ea5e9", "#10b981", "#ef4444"];
         let h = 0; const str = String(name || "M");
