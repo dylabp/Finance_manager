@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.83",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.83 — Rescue & Fix Apple Health Imported Wellness/Workouts Schema",
+        "highlights": [
+            "Automatic Rescue of Already-Imported Health Data: Automatically migrates any Apple Health rows previously written to legacy wellness_logs and workouts tables straight into wellness_daily and wellness_workouts (marking sync dirty so they appear immediately on both Mobile and Desktop without re-importing a 2 GB export.xml).",
+            "Canonical Desktop/Mobile Schema Alignment: Updated Apple Health XML and Shortcut imports plus mobile weight logging to use the exact Desktop SQLite columns (weight_lbs on wellness_daily; title, workout_type, duration_mins, and intensity on wellness_workouts) with duplicate workout skipping.",
+            "Clearer Condensed Sync Message: Updated completion text to note that large raw XML exports are intentionally condensed into recent daily summaries and workouts so your sync database stays fast and lightweight.",
+        ],
+    },
+    {
         "version": "8.2.82",
         "date": "2026-12-26",
         "channel": "release",
