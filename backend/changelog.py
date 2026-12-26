@@ -2,12 +2,22 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.62",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.62 — Cleaner, Easier-to-Read Changelog",
+        "highlights": [
+            "Removed raw formatting noise: Stripped all markdown asterisks, backticks, and parenthetical source-file path dumps across every release note in the changelog.",
+            "Better readability: Changelog highlights now automatically bold the short heading before each colon with extra line spacing so updates are easy to scan at a glance.",
+        ],
+    },
+    {
         "version": "8.2.61",
         "date": "2026-12-26",
         "channel": "release",
         "title": "Release v8.2.61 — Hide Sidebar Home Apps Button Outside Hybrid Mode",
         "highlights": [
-            "**Clean Classic Sidebar (`static/styles.css`):** Hid `#btn-sidebar-home-apps` in classic sidebar-only mode and all non-hybrid layouts; it now displays exclusively in **Hybrid (`simple_sidebar`)** mode where Home Apps is actually part of the layout.",
+            "Clean Classic Sidebar: Hid #btn-sidebar-home-apps in classic sidebar-only mode and all non-hybrid layouts; it now displays exclusively in Hybrid (simple_sidebar) mode where Home Apps is actually part of the layout.",
         ],
     },
     {
@@ -16,9 +26,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.60 — Auto-Recognize Spark, OnePay & Gig Direct Deposits",
         "highlights": [
-            "**Automatic Spark / OnePay / Gig Deposit Recognition (`backend/gig_platforms.py`, `backend/db.py`):** Added `reconcile_gig_deposits()` (ON by default whenever Spark/Gig is enabled; skips cleanly if disabled). Automatically detects incoming **Walmart Spark**, **OnePay / One Finance**, **Branch**, **DDI**, **Direct Deposit / ACH Credit** into a OnePay/dedicated account, plus enabled gig platforms (**DoorDash**, **Instacart**, **Uber Eats**, **Uber**, **Lyft**, **Grubhub**, **Amazon Flex**, **Shipt**). Ignores expenses/purchases (like Walmart shopping), interest, refunds, and internal transfers.",
-            "**Everyday (Daily) or Weekly Logging with Zero Duplicates:** Supports `spark_deposit_mode` (`auto` = daily rows for OnePay/instant payouts & daily schedules, `daily` = 1 row per deposit, `weekly` = Mon–Sun roll-up). Deduplicates strictly via `synced_transaction_id` and `tx#<id>` markers, and auto-categorizes uncategorized deposits.",
-            "**Auto-Sync Hooks & Controls (`backend/plaid_sync.py`, `backend/importer.py`, `backend/server.py`, `static/views.js`, `static/app.js`, `mobile/app.js`):** Runs automatically after Plaid sync and CSV/OFX/QFX imports, adds `POST /api/spark/scan-deposits`, adds an **Auto-Recognize OnePay / Gig Deposits** control bar on the **Spark** page (`Auto-log` toggle, mode selector, dedicated account picker, **↻ Scan Deposits Now**), shows `Daily` / `Auto` badges, and adds Mobile **↻ Scan Deposits** parity.",
+            "Automatic Spark / OnePay / Gig Deposit Recognition: Added reconcile_gig_deposits (ON by default whenever Spark/Gig is enabled; skips cleanly if disabled). Automatically detects incoming Walmart Spark, OnePay / One Finance, Branch, DDI, Direct Deposit / ACH Credit into a OnePay/dedicated account, plus enabled gig platforms (DoorDash, Instacart, Uber Eats, Uber, Lyft, Grubhub, Amazon Flex, Shipt). Ignores expenses/purchases (like Walmart shopping), interest, refunds, and internal transfers.",
+            "Everyday (Daily) or Weekly Logging with Zero Duplicates: Supports spark_deposit_mode (auto = daily rows for OnePay/instant payouts & daily schedules, daily = 1 row per deposit, weekly = Mon–Sun roll-up). Deduplicates strictly via synced_transaction_id and tx#<id> markers, and auto-categorizes uncategorized deposits.",
+            "Auto-Sync Hooks & Controls: Runs automatically after Plaid sync and CSV/OFX/QFX imports, adds POST /api/spark/scan-deposits, adds an Auto-Recognize OnePay / Gig Deposits control bar on the Spark page (Auto-log toggle, mode selector, dedicated account picker, ↻ Scan Deposits Now), shows Daily / Auto badges, and adds Mobile ↻ Scan Deposits parity.",
         ],
     },
     {
@@ -27,9 +37,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.59 — My Day Auto-Detects Paid Plaid Loans/Bills & Prevents Duplicate Pay",
         "highlights": [
-            "**Auto-Detect Existing Plaid/Bank Payments in My Day (`backend/subscriptions.py`, `backend/analytics.py`):** Added `find_account_payment_in_cycle()` for loans, credit cards, and Pay-in-4 accounts (matching `to_account_id`, lender/institution name + amount, or exact auto-loan monthly payment) and hooked `reconcile_early_payments()` into `compute_my_day()`. Bills already paid via Plaid/import/manual move out of unpaid `bills_due` into `bills_due_paid` so **My Day** never prompts you to click **Pay** twice.",
-            "**Duplicate-Payment Guard on Manual Pay (`backend/subscriptions.py`, `static/app.js`):** Clicking **Pay** on a subscription/bill when a matching Plaid/bank transaction already exists now **links that existing transaction** (keeping the due date anchored) instead of creating a duplicate manual transaction, and toasts **`Already paid via plaid... — linked existing payment, no duplicate created!`**.",
-            "**Desktop & Mobile Parity (`static/views.js`, `mobile/app.js`):** **My Day** and **Complete Overview** display a calm **ALREADY PAID / RECOGNIZED** section (`✓ Paid early (Xd)` / `via Plaid`). Mobile's Daily Check-In excludes bills already paid early or matched by a local transaction in the last 25 days.",
+            "Auto-Detect Existing Plaid/Bank Payments in My Day: Added find_account_payment_in_cycle for loans, credit cards, and Pay-in-4 accounts (matching to_account_id, lender/institution name + amount, or exact auto-loan monthly payment) and hooked reconcile_early_payments into compute_my_day. Bills already paid via Plaid/import/manual move out of unpaid bills_due into bills_due_paid so My Day never prompts you to click Pay twice.",
+            "Duplicate-Payment Guard on Manual Pay: Clicking Pay on a subscription/bill when a matching Plaid/bank transaction already exists now links that existing transaction (keeping the due date anchored) instead of creating a duplicate manual transaction, and toasts Already paid via plaid... — linked existing payment, no duplicate created!.",
+            "Desktop & Mobile Parity: My Day and Complete Overview display a calm ALREADY PAID / RECOGNIZED section (✓ Paid early (Xd) / via Plaid). Mobile's Daily Check-In excludes bills already paid early or matched by a local transaction in the last 25 days.",
         ],
     },
     {
@@ -38,9 +48,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.58 — Early Bill Payment Recognition & Anchored Due Dates",
         "highlights": [
-            "**Anchored Due Dates That Never Drift (`backend/db.py`, `backend/subscriptions.py`):** Added `due_day`, `due_date_confirmed`, `early_paid_date`, and `early_paid_for_due` on `subscriptions`. Advancing monthly/quarterly/semiannual/annual bills now anchors to `due_day` (e.g. Feb 28 → Mar 31, and paying on the 17th for a 25th due date always advances to the 25th of next month).",
-            "**Automatic Early-Payment Detection (`backend/subscriptions.py`, `backend/importer.py`, `backend/plaid_sync.py`):** Added `reconcile_early_payments()` + `POST /api/subscriptions/reconcile-early`. Automatically matches bank/Plaid/imported payments made before a bill's due date (matching merchant/vendor + amount or linked account), links them as `Paid early (Xd)` without double-charging or creating duplicate transactions, and runs on auto-pay checks, imports, and Plaid sync.",
-            "**Prompt to Set Missing Due Dates (`static/smart_detectors.js`, `static/views.js`, `static/app.js`, `mobile/app.js`):** Accepting a recognized recurring bill in Smart Detectors now prompts for its anchored **Due Date & Due Day (1–31)**. Unconfirmed active bills and loans/credit cards without a `due_day` display clickable **Set due date** / **+ Set due day** prompts, and the Pay modal shows a live green **Paying early — due date stays anchored** banner.",
+            "Anchored Due Dates That Never Drift: Added due_day, due_date_confirmed, early_paid_date, and early_paid_for_due on subscriptions. Advancing monthly/quarterly/semiannual/annual bills now anchors to due_day (e.g. Feb 28 → Mar 31, and paying on the 17th for a 25th due date always advances to the 25th of next month).",
+            "Automatic Early-Payment Detection: Added reconcile_early_payments + POST /api/subscriptions/reconcile-early. Automatically matches bank/Plaid/imported payments made before a bill's due date (matching merchant/vendor + amount or linked account), links them as Paid early (Xd) without double-charging or creating duplicate transactions, and runs on auto-pay checks, imports, and Plaid sync.",
+            "Prompt to Set Missing Due Dates: Accepting a recognized recurring bill in Smart Detectors now prompts for its anchored Due Date & Due Day (1–31). Unconfirmed active bills and loans/credit cards without a due_day display clickable Set due date / + Set due day prompts, and the Pay modal shows a live green Paying early — due date stays anchored banner.",
         ],
     },
     {
@@ -49,9 +59,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.57 — Fix Empty Balance History Graphs & Backfill from Transactions",
         "highlights": [
-            "**Fixed Blank Balance History Chart (`static/app.js`):** Fixed wrong argument order in `drawRobinhoodLine(cvs, pts, ...)` → `drawRobinhoodLine(cvs, { points: pts, ... })` that made the **Account / Loan Balance History** modal always display `\"No data yet for this period\"` even when snapshots existed.",
-            "**Transaction-Backed Account History (`backend/analytics.py`, `backend/server.py`, `mobile/app.js`):** Added `build_account_history_series()` on `GET /api/accounts/<id>/history` and mirrored the logic in Mobile's `openMobileAccountHistorySheet()`. Graphs now combine saved `balance_snapshots`, pulled/manual `transactions` (matching both `account_id` and `to_account_id` transfers/payments), an opening point before the earliest transaction, and today's live balance—while keeping **Fix Past Entries** limited to real editable snapshots.",
-            "**Trend Polarity & Badge:** Set `invertTrend: isLiab` so paying down a loan renders green downward, and added a `N tx backfilled` badge when reconstructed transaction points are shown.",
+            "Fixed Blank Balance History Chart: Fixed wrong argument order in drawRobinhoodLine(cvs, pts,...) → drawRobinhoodLine(cvs, { points: pts,... }) that made the Account / Loan Balance History modal always display \"No data yet for this period\" even when snapshots existed.",
+            "Transaction-Backed Account History: Added build_account_history_series on GET /api/accounts/<id>/history and mirrored the logic in Mobile's openMobileAccountHistorySheet. Graphs now combine saved balance_snapshots, pulled/manual transactions (matching both account_id and to_account_id transfers/payments), an opening point before the earliest transaction, and today's live balance—while keeping Fix Past Entries limited to real editable snapshots.",
+            "Trend Polarity & Badge: Set invertTrend: isLiab so paying down a loan renders green downward, and added a N tx backfilled badge when reconstructed transaction points are shown.",
         ],
     },
     {
@@ -60,9 +70,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.56 — Non-Fullscreen Desktop Scaling, Accounts Cards & Responsive Topbar",
         "highlights": [
-            "**Responsive Accounts & Debts Cards (`static/views.js`, `static/styles.css`):** Rebuilt account cards with dedicated `.acc-grid` (`auto-fit, minmax(min(340px, 100%), 1fr)`), clean `.acc-card-head` wrapping, and a dedicated `.acc-card-actions` footer row (`History`, `Transfer`, `Pay`, `Edit`, `Del`) so buttons and balances never overflow outside card borders.",
-            "**Prevent Topbar Clipping & Simple Mode Button Bloat (`static/styles.css`):** Added `overflow-x: clip` (preserving sticky headers), responsive wrapping on `.topbar`, `.topbar-left`, `.topbar-right`, `.card-header`, and `.mode-toggle`, and stopped `html[data-mode=\"simple\"]` from inflating `.btn-sm` and topbar buttons to 48px pills.",
-            "**Responsive Grids & Card Headers Across Menus (`static/styles.css`, `static/views.js`):** Added viewport caps to `data-custom-cols` (`3`/`4` → `2` → `1`), raised `data_grid` minimum card width (`230px` → `300px`), stepped `.g-3` down to 2 cols below `1120px` and `.g-2` to 1 col below `900px`, made **Notes** 3-column view responsive (`.notes-layout`), and added wrapping/`min-width: 0` on **Jobs**, **Goals**, **Vehicles**, **Maintenance**, **Upkeep**, **Disc Golf Courses**, and **My Bag** card headers.",
+            "Responsive Accounts & Debts Cards: Rebuilt account cards with dedicated.acc-grid (auto-fit, minmax(min(340px, 100%), 1fr)), clean.acc-card-head wrapping, and a dedicated.acc-card-actions footer row (History, Transfer, Pay, Edit, Del) so buttons and balances never overflow outside card borders.",
+            "Prevent Topbar Clipping & Simple Mode Button Bloat: Added overflow-x: clip (preserving sticky headers), responsive wrapping on.topbar,.topbar-left,.topbar-right,.card-header, and.mode-toggle, and stopped html[data-mode=\"simple\"] from inflating.btn-sm and topbar buttons to 48px pills.",
+            "Responsive Grids & Card Headers Across Menus: Added viewport caps to data-custom-cols (3/4 → 2 → 1), raised data_grid minimum card width (230px → 300px), stepped.g-3 down to 2 cols below 1120px and.g-2 to 1 col below 900px, made Notes 3-column view responsive (.notes-layout), and added wrapping/min-width: 0 on Jobs, Goals, Vehicles, Maintenance, Upkeep, Disc Golf Courses, and My Bag card headers.",
         ],
     },
     {
@@ -71,9 +81,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.55 — Auto-Clean OFX/Bank/Plaid Names Everywhere (ON by Default) & Card Overflow Fix",
         "highlights": [
-            "**Upgraded OFX/QFX/BHFCU/Plaid Parser (`backend/plaid_clean.py`, `mobile/app.js`):** Strips bare leading bank-action prefixes even without `/` (e.g. `20261117000000[-7:MST]*-272.33*15**Withdrawal FIFTH THIRD BANK` → **`Fifth Third Bank`**), adds common auto/bank lenders (`Fifth Third Bank`, `Capital One Auto`, `Ally Financial`, `Honda Financial`, `Toyota Financial`, `Santander Auto`, `Chase Auto`, `Wells Fargo Auto`, `CarMax Auto`, `Navy Federal`, `BHFCU`, `USAA`), and always preserves original text inside Notes (`Raw: ...`).",
-            "**ON by Default for ALL Accounts (Existing + New) — Disablable in Settings (`backend/db.py`, `backend/plaid_sync.py`, `backend/importer.py`):** One-time migration (`bank_desc_cleaner_v1_migrated`) turns `plaid_clean_descriptions` ON by default, automatically cleans existing noisy **transactions (ALL sources: Plaid, CSV, OFX, QFX)** AND **subscriptions/auto-bills** on startup (skipping `manual_override = 1`), and runs automatically on every new bank import & Plaid sync. Unchecking in Settings keeps it OFF permanently.",
-            "**Fixed Subscriptions & Auto-Bills Overflow (`static/views.js`, `static/styles.css`):** Added `min-width: 0` + ellipsis truncation on `.list-row` titles/subtitles so long names can never overflow outside card borders.",
+            "Upgraded OFX/QFX/BHFCU/Plaid Parser: Strips bare leading bank-action prefixes even without / (e.g. 20261117000000[-7:MST]*-272.33*15Withdrawal FIFTH THIRD BANK → Fifth Third Bank), adds common auto/bank lenders (Fifth Third Bank, Capital One Auto, Ally Financial, Honda Financial, Toyota Financial, Santander Auto, Chase Auto, Wells Fargo Auto, CarMax Auto, Navy Federal, BHFCU, USAA), and always preserves original text inside Notes (Raw:...).",
+            "ON by Default for ALL Accounts (Existing + New) — Disablable in Settings: One-time migration (bank_desc_cleaner_v1_migrated) turns plaid_clean_descriptions ON by default, automatically cleans existing noisy transactions (ALL sources: Plaid, CSV, OFX, QFX) AND subscriptions/auto-bills on startup (skipping manual_override = 1), and runs automatically on every new bank import & Plaid sync. Unchecking in Settings keeps it OFF permanently.",
+            "Fixed Subscriptions & Auto-Bills Overflow: Added min-width: 0 + ellipsis truncation on.list-row titles/subtitles so long names can never overflow outside card borders.",
         ],
     },
     {
@@ -82,9 +92,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.54 — Rich Timeframe-Responsive Graphs & Customizable Chart Controls",
         "highlights": [
-            "**Fixed Broken Timeframe Buttons on Finance Graphs (`backend/analytics.py`):** Rebuilt `build_net_worth_series()` to reconstruct daily/bucketed balance history backward from live account balances using real `transactions` (snapping to `balance_snapshots` whenever present). Every timeframe (`1W`, `1M`, `3M`, `6M`, `YTD`, `1Y`, `ALL`) now renders a real, distinct curve even without months of snapshots.",
-            "**Multi-Field & Overlay Chart Engine (`static/charts.js`, `static/app.js`):** Added `drawMultiLineChart()` and persistent per-chart customization toolbars (`ll_chart_prefs_v1`) on **Finance Dashboard**, **Life Hub**, **Metrics**, **Investments**, and **Disc Golf**. Choose fields (`Net Worth`, `Total Assets`, `Total Debt`, `Cash & Bank`, `Investments & IRAs`, `Income`, `Spending`, `Net Cashflow`, `Cumulative Cashflow`; `Raw Score` / `Score vs Par` on Disc Golf), overlays (`Assets vs Debt`, `Cash vs Investments`, `Income vs Spending`), chart style (`Area` / `Line` / `Bar`), and **Grid & Y-Axis** toggle.",
-            "**Range Stats Strip:** Displays live `Start`, `Low`, `High`, `Avg`, `End`, and data source (`Snapshots + Tx` / `Tx History` / `Snapshots`) directly beneath every hero chart.",
+            "Fixed Broken Timeframe Buttons on Finance Graphs: Rebuilt build_net_worth_series to reconstruct daily/bucketed balance history backward from live account balances using real transactions (snapping to balance_snapshots whenever present). Every timeframe (1W, 1M, 3M, 6M, YTD, 1Y, ALL) now renders a real, distinct curve even without months of snapshots.",
+            "Multi-Field & Overlay Chart Engine: Added drawMultiLineChart and persistent per-chart customization toolbars (ll_chart_prefs_v1) on Finance Dashboard, Life Hub, Metrics, Investments, and Disc Golf. Choose fields (Net Worth, Total Assets, Total Debt, Cash & Bank, Investments & IRAs, Income, Spending, Net Cashflow, Cumulative Cashflow; Raw Score / Score vs Par on Disc Golf), overlays (Assets vs Debt, Cash vs Investments, Income vs Spending), chart style (Area / Line / Bar), and Grid & Y-Axis toggle.",
+            "Range Stats Strip: Displays live Start, Low, High, Avg, End, and data source (Snapshots + Tx / Tx History / Snapshots) directly beneath every hero chart.",
         ],
     },
     {
@@ -93,9 +103,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.53 — Separate Extra-Hole (21H+) & Non-18 Layouts from Analytics & Hole Stats",
         "highlights": [
-            "**Auto-Detect Extra-Hole Rounds (e.g. Jackson Park 21H):** Detects non-18 rounds even when `holes_count` was mistakenly imported as `18` by checking actual recorded `hole_scores` length (`> 18` → treated as `21H`+ non-18) across `backend/analytics.py`, `static/community.js`, and `mobile/app.js`.",
-            "**Dedicated Non-18 / Extra-Hole Bucket (`backend/analytics.py`, `static/views.js`):** Keeps **21H+ / 9H** rounds completely out of standard 18-hole per-hole stats (`hole_stats_by_course`), Course Breakdown, Player Leaderboard, and lifetime score distribution so extra hard holes never offset hole numbering or skew averages. Added **`non_18_hole_stats_by_course`** rendered in its own **Extra-Hole (21H+) & Non-18 Layouts** card in Desktop Analytics.",
-            "**Social Summary Protection (`static/community.js`):** Keeps non-18 rounds out of 18-hole course bests/averages when publishing Social profiles.",
+            "Auto-Detect Extra-Hole Rounds (e.g. Jackson Park 21H): Detects non-18 rounds even when holes_count was mistakenly imported as 18 by checking actual recorded hole_scores length (> 18 → treated as 21H+ non-18) across backend/analytics.py, static/community.js, and mobile/app.js.",
+            "Dedicated Non-18 / Extra-Hole Bucket: Keeps 21H+ / 9H rounds completely out of standard 18-hole per-hole stats (hole_stats_by_course), Course Breakdown, Player Leaderboard, and lifetime score distribution so extra hard holes never offset hole numbering or skew averages. Added non_18_hole_stats_by_course rendered in its own Extra-Hole (21H+) & Non-18 Layouts card in Desktop Analytics.",
+            "Social Summary Protection: Keeps non-18 rounds out of 18-hole course bests/averages when publishing Social profiles.",
         ],
     },
     {
@@ -104,8 +114,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.52 — Merge Duplicate Starter & User Disc Golf Courses (Never Loses GPS)",
         "highlights": [
-            "**Auto-Merge Duplicate Courses (`backend/starter_courses.py`, `backend/analytics.py`, `backend/server.py`):** Added `dedupe_courses_list()`, `_merge_hole_pins()`, and `dedupe_disc_golf_courses()` so duplicate courses like your `Jackson Park DGC` and starter `Jackson Park` merge into **one single course card** — keeping user-mapped Tee/Pin GPS coordinates, filling any missing pins/fields, and aligning round course names cleanly. Also prevents `POST /api/disc-golf/courses` from creating duplicate rows.",
-            "**Desktop & Mobile Course Tabs (`static/views.js`, `mobile/app.js`):** Switched Courses deduplication & round matching to suffix-stripping canonical course names (`normDgCourseName` / `normalize_course_name`), and updated `ensureStarterDgCourses()` + `getKnownCourses()` to merge duplicates automatically (preserving all mapped GPS pins).",
+            "Auto-Merge Duplicate Courses: Added dedupe_courses_list, _merge_hole_pins, and dedupe_disc_golf_courses so duplicate courses like your Jackson Park DGC and starter Jackson Park merge into one single course card — keeping user-mapped Tee/Pin GPS coordinates, filling any missing pins/fields, and aligning round course names cleanly. Also prevents POST /api/disc-golf/courses from creating duplicate rows.",
+            "Desktop & Mobile Course Tabs: Switched Courses deduplication & round matching to suffix-stripping canonical course names (normDgCourseName / normalize_course_name), and updated ensureStarterDgCourses + getKnownCourses to merge duplicates automatically (preserving all mapped GPS pins).",
         ],
     },
     {
@@ -114,8 +124,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.51 — Merge \"You\" & Your Real Name in Player & Team Leaderboards",
         "highlights": [
-            "**Unified Player Leaderboard (`backend/analytics.py`, `mobile/app.js`):** Merged `\"You\"` / `\"Me\"` / `is_me = 1` scores and your real saved name (e.g. `Dylan`) into **one single leaderboard row** (e.g. **`Dylan [You]`**) instead of showing separate `You (You)` and `Dylan (You)` entries. Also folds case/spacing variants (`tristan ` + `Tristan` → `Tristan`).",
-            "**Unified Scramble Team Leaderboard (`backend/analytics.py`):** Normalized `You` / `Me` / saved aliases to your preferred name inside team labels so `You + Tristan` and `Dylan + Tristan` combine into one row.",
+            "Unified Player Leaderboard: Merged \"You\" / \"Me\" / is_me = 1 scores and your real saved name (e.g. Dylan) into one single leaderboard row (e.g. Dylan [You]) instead of showing separate You (You) and Dylan (You) entries. Also folds case/spacing variants (tristan + Tristan → Tristan).",
+            "Unified Scramble Team Leaderboard: Normalized You / Me / saved aliases to your preferred name inside team labels so You + Tristan and Dylan + Tristan combine into one row.",
         ],
     },
     {
@@ -124,9 +134,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.50 — Social Hub Overhaul: My Profile, Compare Hub & No Self/Dummy Follow",
         "highlights": [
-            "**Fixed Self-Follow & Unclaimed Follow Bugs (Desktop & Mobile):** Your own profile is no longer listed as a followable card in Players directories, and unclaimed `👻` placeholder players never show a **+ Follow** button (they are marked **Unclaimed • Compare Only**).",
-            "**New `👤 My Profile` Tab (Desktop `openCommunityModal` & Mobile `openCommunitySheet` / `dg_social`):** Social Hub now opens directly to **My Profile** with avatar, visibility pill, follower/following counts, live Disc Golf/Running/Wellness KPIs, recent full rounds, quick **Publish Stats** / **Edit Privacy** actions, and quick **Compare** shortcuts against other players.",
-            "**Advanced Players Directory & Side-by-Side `⚔ Compare` Tab:** Added search, filter chips (`All`, `Accounts`, `👻 Unclaimed`, `Following`, `Disc Golf`, `Running`), sort selector (`Most Rounds`, `Best Score`, `Best Avg`, `Name`), and a dedicated Desktop side-by-side **Compare** picker with Disc Golf, shared courses, bag overlap, and Running stats.",
+            "Fixed Self-Follow & Unclaimed Follow Bugs (Desktop & Mobile): Your own profile is no longer listed as a followable card in Players directories, and unclaimed 👻 placeholder players never show a + Follow button (they are marked Unclaimed • Compare Only).",
+            "New 👤 My Profile Tab (Desktop openCommunityModal & Mobile openCommunitySheet / dg_social): Social Hub now opens directly to My Profile with avatar, visibility pill, follower/following counts, live Disc Golf/Running/Wellness KPIs, recent full rounds, quick Publish Stats / Edit Privacy actions, and quick Compare shortcuts against other players.",
+            "Advanced Players Directory & Side-by-Side ⚔ Compare Tab: Added search, filter chips (All, Accounts, 👻 Unclaimed, Following, Disc Golf, Running), sort selector (Most Rounds, Best Score, Best Avg, Name), and a dedicated Desktop side-by-side Compare picker with Disc Golf, shared courses, bag overlap, and Running stats.",
         ],
     },
     {
@@ -135,9 +145,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.49 — Automated Social Linking, Unclaimed Placeholder Players & Auto-Scramble",
         "highlights": [
-            "**Automated Social Account & Name Linking (`static/community.js`, `static/app.js`, `mobile/app.js`):** New `autoLinkPlayers()` runs automatically on UDisc imports and once per session across existing rounds (toggleable via **Disc Golf Settings → Auto-Link Names to Social Accounts**, ON by default). Splits scramble partners (`A + B`), preserves manual overrides, matches real server accounts first, and auto-creates **unclaimed placeholder (`👻`)** profiles via `/sync/v1/community/dummy-players/ensure` for any unmatched player so you can compare stats right away.",
-            "**Seamless Claimed-Placeholder Upgrades:** Once a server admin links an unclaimed placeholder player to a real signed-up user, clients automatically upgrade local links (`upgradeClaimedDummyLinks()`) from the placeholder ID to the real account.",
-            "**Auto-Scramble Conversion on Import (`backend/server.py`):** Runs `backfill_scramble_rounds(conn)` immediately after every Desktop UDisc import (in addition to startup backfill and Mobile backfill) so `Player + Player` rounds are always converted automatically.",
+            "Automated Social Account & Name Linking: New autoLinkPlayers runs automatically on UDisc imports and once per session across existing rounds (toggleable via Disc Golf Settings → Auto-Link Names to Social Accounts, ON by default). Splits scramble partners (A + B), preserves manual overrides, matches real server accounts first, and auto-creates unclaimed placeholder (👻) profiles via /sync/v1/community/dummy-players/ensure for any unmatched player so you can compare stats right away.",
+            "Seamless Claimed-Placeholder Upgrades: Once a server admin links an unclaimed placeholder player to a real signed-up user, clients automatically upgrade local links (upgradeClaimedDummyLinks) from the placeholder ID to the real account.",
+            "Auto-Scramble Conversion on Import: Runs backfill_scramble_rounds(conn) immediately after every Desktop UDisc import (in addition to startup backfill and Mobile backfill) so Player + Player rounds are always converted automatically.",
         ],
     },
     {
@@ -146,10 +156,10 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.48 — Deduplicate People on Mobile, Desktop & Backend + One-Tap Merge",
         "highlights": [
-            "**Eliminated Duplicate People on Mobile (`mobile/app.js`):** Added canonical name deduplication (`_dedupeSavedPeopleRows`) across `getSavedPeople()`, `getKnownPlayers()`, and **People Manager** — collapses case/space/punctuation duplicates (e.g. `Dylan`, `dylan `, `Dylan.`), prefers clean capitalization, merges `sports` & `is_me`, splits scramble team names (`A + B`), folds linked aliases & `You`/`Me` history rows when a saved `is_me` profile exists, and prevents creating duplicates when saving an existing name.",
-            "**Mobile `dg_people` Merge & Cleanup Tools:** Added **🧹 Clean Up** banner when exact duplicate `saved_people` rows exist in the snapshot, fuzzy **⇄ Merge → X** buttons (rewriting both solo & scramble team scores), **+ Save**, and **Delete** controls, plus alias/team-split matching inside `pStats()` so stats match Desktop accurately.",
-            "**Prevented Incoming Match Name Duplicates (`mobile/app.js`):** Approved social round tags now save your own score as `\"You\"` (`is_me = 1`) instead of appending your display name as a separate player.",
-            "**Backend & Desktop Parity (`backend/analytics.py`, `backend/server.py`, `static/views.js`):** Deduplicated `GET /api/people`, `compute_disc_golf()`, and Desktop People tab canonically before sport filtering; `POST /api/people` merges into an existing matching row instead of duplicating; and `POST /api/people/merge` collapses canonical duplicate `saved_people` rows even when only case/spacing differs.",
+            "Eliminated Duplicate People on Mobile: Added canonical name deduplication (_dedupeSavedPeopleRows) across getSavedPeople, getKnownPlayers, and People Manager — collapses case/space/punctuation duplicates (e.g. Dylan, dylan, Dylan.), prefers clean capitalization, merges sports & is_me, splits scramble team names (A + B), folds linked aliases & You/Me history rows when a saved is_me profile exists, and prevents creating duplicates when saving an existing name.",
+            "Mobile dg_people Merge & Cleanup Tools: Added 🧹 Clean Up banner when exact duplicate saved_people rows exist in the snapshot, fuzzy ⇄ Merge → X buttons (rewriting both solo & scramble team scores), + Save, and Delete controls, plus alias/team-split matching inside pStats so stats match Desktop accurately.",
+            "Prevented Incoming Match Name Duplicates: Approved social round tags now save your own score as \"You\" (is_me = 1) instead of appending your display name as a separate player.",
+            "Backend & Desktop Parity: Deduplicated GET /api/people, compute_disc_golf, and Desktop People tab canonically before sport filtering; POST /api/people merges into an existing matching row instead of duplicating; and POST /api/people/merge collapses canonical duplicate saved_people rows even when only case/spacing differs.",
         ],
     },
     {
@@ -158,8 +168,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.47 — Fix Desktop Home Page Import & Light/Dark Toggle Buttons",
         "highlights": [
-            "**Fixed `⇪ Import` Button on Simple Home (`static/app.js`):** `#btn-quick-import` and `[data-goto-import]` handlers now clear `state.simpleHome = false` before navigating to **Settings → Imports**, matching `#btn-open-themes` (previously `.content` stayed hidden behind the Simple Mode Home launcher so clicking Import appeared to do nothing).",
-            "**Fixed Light / Dark Toggle Button (`static/app.js`):** Normalized `\"obsidian\"` (written by the Fresh Start prompt and synced from Mobile's Clean theme ID) to Desktop's `\"dark\"` theme ID inside `resolveThemeAndMode()`, and updated Fresh Start to write `theme: \"dark\"`. Previously `[data-theme=\"obsidian\"]` had no light-mode CSS rules, so toggling `data-polarity` between dark and light produced no visible change.",
+            "Fixed ⇪ Import Button on Simple Home: #btn-quick-import and [data-goto-import] handlers now clear state.simpleHome = false before navigating to Settings → Imports, matching #btn-open-themes (previously.content stayed hidden behind the Simple Mode Home launcher so clicking Import appeared to do nothing).",
+            "Fixed Light / Dark Toggle Button: Normalized \"obsidian\" (written by the Fresh Start prompt and synced from Mobile's Clean theme ID) to Desktop's \"dark\" theme ID inside resolveThemeAndMode, and updated Fresh Start to write theme: \"dark\". Previously [data-theme=\"obsidian\"] had no light-mode CSS rules, so toggling data-polarity between dark and light produced no visible change.",
         ],
     },
     {
@@ -168,8 +178,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.46 — Emergency Fix: Linux/Desktop Startup Crash (missing import threading)",
         "highlights": [
-            "**Fixed Startup Crash (`backend/server.py`):** Added missing `import threading` used by the `v8.2.44`/`v8.2.45` boot offline backup timer (which threw `NameError: name 'threading' is not defined` inside `run_server()` and prevented the Desktop app from launching).",
-            "**Deferred Boot Backup by 2.5s:** Switched startup offline backup to a non-blocking `threading.Timer(2.5, ...)` so the HTTP server and UI always come up instantaneously first.",
+            "Fixed Startup Crash: Added missing import threading used by the v8.2.44/v8.2.45 boot offline backup timer (which threw NameError: name 'threading' is not defined inside run_server and prevented the Desktop app from launching).",
+            "Deferred Boot Backup by 2.5s: Switched startup offline backup to a non-blocking threading.Timer(2.5,...) so the HTTP server and UI always come up instantaneously first.",
         ],
     },
     {
@@ -178,8 +188,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.45 — iOS-Safe Deferred Offline Backups & Clear Data-Risk Notification",
         "highlights": [
-            "**iOS / iPadOS Safe Offline Backups (`mobile/app.js`):** Deferred auto-backups off the UI render path (`4s` on iOS/iPadOS), lowered the rolling ring on iOS to **2** snapshots (vs 5 elsewhere), and added a `navigator.storage.estimate()` free-space pre-check (`>= 2 MB` & `>= 3×` snapshot size) so WebKit never lags or runs out of quota.",
-            "**Automatic Pause + Clear Data-Risk Notification (Existing & New Accounts):** On any `QuotaExceededError`, low-storage condition, or non-standalone iOS Safari tab (7-day ITP wipe risk), auto-backup pauses gracefully and pushes an unmistakable warning + native notification (if granted) explaining that **without a local backup, any internet/server outage can cost unsynced data**, with 1-click **Export Backup** to Files / iCloud Drive.",
+            "iOS / iPadOS Safe Offline Backups: Deferred auto-backups off the UI render path (4s on iOS/iPadOS), lowered the rolling ring on iOS to 2 snapshots (vs 5 elsewhere), and added a navigator.storage.estimate free-space pre-check (>= 2 MB & >= 3× snapshot size) so WebKit never lags or runs out of quota.",
+            "Automatic Pause + Clear Data-Risk Notification (Existing & New Accounts): On any QuotaExceededError, low-storage condition, or non-standalone iOS Safari tab (7-day ITP wipe risk), auto-backup pauses gracefully and pushes an unmistakable warning + native notification (if granted) explaining that without a local backup, any internet/server outage can cost unsynced data, with 1-click Export Backup to Files / iCloud Drive.",
         ],
     },
     {
@@ -188,9 +198,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.44 — Auto Offline Backups Enabled by Default + One-Time Upgrade Notice",
         "highlights": [
-            "**Enabled by Default for EVERY Account (`backend/db.py`, `backend/server.py`, `static/app.js`):** One-time migration (`auto_offline_backup_v1_migrated`) turns **`auto_backup_enabled = true`** even on existing accounts (without re-overriding later if you choose to disable it) and quietly takes due offline backups to `data/backups/` on server boot (every 24h, last 10 kept).",
-            "**Mobile Encrypted Offline Auto-Backup Ring (`mobile/pwa_store.js`, `mobile/app.js`):** Automatically saves up to **5 encrypted rolling snapshots** in IndexedDB every 24h (zero plaintext!) so you always have a local copy even if the sync server is down. Manage/Restore/Download anytime in **More → Sync & Storage → Auto Offline Backups**.",
-            "**One-Time First-Launch Notice Popup (Desktop & Mobile):** Shows a clear notice on the first open after bumping to this update explaining that auto offline backups are ON by default, with direct **Got It** and **Open Backup Settings / View Backups** buttons.",
+            "Enabled by Default for EVERY Account: One-time migration (auto_offline_backup_v1_migrated) turns auto_backup_enabled = true even on existing accounts (without re-overriding later if you choose to disable it) and quietly takes due offline backups to data/backups/ on server boot (every 24h, last 10 kept).",
+            "Mobile Encrypted Offline Auto-Backup Ring: Automatically saves up to 5 encrypted rolling snapshots in IndexedDB every 24h (zero plaintext!) so you always have a local copy even if the sync server is down. Manage/Restore/Download anytime in More → Sync & Storage → Auto Offline Backups.",
+            "One-Time First-Launch Notice Popup (Desktop & Mobile): Shows a clear notice on the first open after bumping to this update explaining that auto offline backups are ON by default, with direct Got It and Open Backup Settings / View Backups buttons.",
         ],
     },
     {
@@ -199,8 +209,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.43 — Universal + Add Entry Type Switcher (Desktop & Mobile)",
         "highlights": [
-            "**Desktop Universal `+ Add Entry` Dropdown (`static/app.js`):** Replaced the static top-left popup title (`Add Transaction` / `New …`) with a live **`<select id=\"modal-type-switcher\">`** dropdown when adding via **`+ Add Entry`**. Switch instantly between up to **29 data types** (Transactions, Accounts/Loans, Reminders, Notes, Shopping, Routines, Goals, Subscriptions, Holdings, IRA/401k, Credit, Paystubs, Jobs, Shifts, Spark, School, Assignments, Vehicles, Upkeep, Appointments, Passwords, Workouts, Vitals, Runs, Shoes, Disc Golf Rounds/Discs, Email) without navigating to the section first.",
-            "**Strictly Respects Disabled Modules (Desktop & Mobile):** Both the Desktop dropdown and the expanded Mobile **`+ Quick Add` FAB** ([mobile/app.js](file:///home/dylanp/.gemini/antigravity/scratch/pulse-finance/mobile/app.js)) automatically hide any disabled sections, tabs, or optional platform features.",
+            "Desktop Universal + Add Entry Dropdown: Replaced the static top-left popup title (Add Transaction / New …) with a live <select id=\"modal-type-switcher\"> dropdown when adding via + Add Entry. Switch instantly between up to 29 data types (Transactions, Accounts/Loans, Reminders, Notes, Shopping, Routines, Goals, Subscriptions, Holdings, IRA/401k, Credit, Paystubs, Jobs, Shifts, Spark, School, Assignments, Vehicles, Upkeep, Appointments, Passwords, Workouts, Vitals, Runs, Shoes, Disc Golf Rounds/Discs, Email) without navigating to the section first.",
+            "Strictly Respects Disabled Modules (Desktop & Mobile): Both the Desktop dropdown and the expanded Mobile + Quick Add FAB ([mobile/app.js](file:///home/dylanp/.gemini/antigravity/scratch/pulse-finance/mobile/app.js)) automatically hide any disabled sections, tabs, or optional platform features.",
         ],
     },
     {
@@ -209,8 +219,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.42 — Developer Integration Simulator & Verification Lab (10 Sims, Desktop & Mobile)",
         "highlights": [
-            "**Shared Dev Simulator Suite (`static/dev_sims.js`, bundled to Mobile PWA `/m/dev_sims.js`):** Added **`🧪 Integration Simulator & Verification Lab`** inside **Developer Mode** on both Desktop and Mobile with **▶ Run All Sims**, individual test chips, expandable per-test logs, millisecond timings, and **📋 Copy Report**.",
-            "**Covers 10 External / Hard-to-Test Features (Zero Junk Left Behind):** 🤝 Disc Golf Collab Rooms (runs real server round-trip + auto-cancel cleanup when signed in, local fallback offline), ⌚ Garmin/Strava & Fitness Sim, 📈 Plaid Bank + Robinhood/IRA/401(k) Sim, 🥏 Disc Golf Scoring/Scramble/Partial Guard, 🔒 Social Privacy Boundary Audit, 🔐 E2EE WebCrypto AES-256-GCM + Tamper Test, 📍 GPS Distance & Bearing Math, 🧾 Bank Description Cleaner, ✉ Mail Relay & Notification Probe, and 🌱 Minimal-First Defaults Check.",
+            "Shared Dev Simulator Suite (static/dev_sims.js, bundled to Mobile PWA /m/dev_sims.js): Added 🧪 Integration Simulator & Verification Lab inside Developer Mode on both Desktop and Mobile with ▶ Run All Sims, individual test chips, expandable per-test logs, millisecond timings, and 📋 Copy Report.",
+            "Covers 10 External / Hard-to-Test Features (Zero Junk Left Behind): 🤝 Disc Golf Collab Rooms (runs real server round-trip + auto-cancel cleanup when signed in, local fallback offline), ⌚ Garmin/Strava & Fitness Sim, 📈 Plaid Bank + Robinhood/IRA/401(k) Sim, 🥏 Disc Golf Scoring/Scramble/Partial Guard, 🔒 Social Privacy Boundary Audit, 🔐 E2EE WebCrypto AES-256-GCM + Tamper Test, 📍 GPS Distance & Bearing Math, 🧾 Bank Description Cleaner, ✉ Mail Relay & Notification Probe, and 🌱 Minimal-First Defaults Check.",
         ],
     },
     {
@@ -219,9 +229,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.41 — Full Plaid Brokerage, IRA & 401(k) Support (Robinhood, Fidelity, Vanguard, Schwab)",
         "highlights": [
-            "**Link Brokerage, IRA & 401(k) Accounts via Plaid (`backend/plaid_sync.py`, `backend/server.py`, `static/views.js`, `static/app.js`, `mobile/app.js`):** Added **`📈 Link Brokerage / IRA`** buttons using Plaid `products: ['investments']` on Desktop (**Settings → Bank Sync**, **Accounts**, **IRAs & Stocks**) and **Mobile**. Automatically creates properly typed local accounts (`roth_ira`, `traditional_ira`, `401k`, `crypto`, `brokerage`).",
-            "**Full Holdings, Price, Transaction & IRA Contribution Sync (`POST /api/plaid/sync-investments`):** Pulls live positions via `/investments/holdings/get` into `holdings` (and mirrors `401k` positions into `four01k_holdings`), updates account balances & `balance_snapshots` history (respecting `balance_locked`), imports buys/sells/dividends/fees via `/investments/transactions/get`, and **auto-logs Roth/Traditional IRA contributions** into `ira_contributions` (fully deduplicated!).",
-            "**Bug Fix:** Fixed `create_missing_plaid_local_accounts()` and `update_plaid_account()` inserting `accounts.last_four` instead of `accounts.mask` when adding missing Plaid accounts on Desktop.",
+            "Link Brokerage, IRA & 401(k) Accounts via Plaid: Added 📈 Link Brokerage / IRA buttons using Plaid products: ['investments'] on Desktop (Settings → Bank Sync, Accounts, IRAs & Stocks) and Mobile. Automatically creates properly typed local accounts (roth_ira, traditional_ira, 401k, crypto, brokerage).",
+            "Full Holdings, Price, Transaction & IRA Contribution Sync (POST /api/plaid/sync-investments): Pulls live positions via /investments/holdings/get into holdings (and mirrors 401k positions into four01k_holdings), updates account balances & balance_snapshots history (respecting balance_locked), imports buys/sells/dividends/fees via /investments/transactions/get, and auto-logs Roth/Traditional IRA contributions into ira_contributions (fully deduplicated!).",
+            "Bug Fix: Fixed create_missing_plaid_local_accounts and update_plaid_account inserting accounts.last_four instead of accounts.mask when adding missing Plaid accounts on Desktop.",
         ],
     },
     {
@@ -230,9 +240,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.40 — Minimal-First Defaults & Smart Unused-Module Auto-Disable",
         "highlights": [
-            "**Minimal-First Defaults (`backend/db.py`, `mobile/app.js`):** New accounts (and future new optional features) now start with **only extremely basic core features** enabled (Desktop: Accounts, Transactions, Debts, My Day, Calendar, Reminders, Notes, Sync, Notifications; Mobile: Today, Home, Money, Tasks, More). Every other module & optional platform feature starts disabled until turned on via **Setup Presets** or **Master Control Center / Show-Hide Tabs**.",
-            "**Smart Existing-User Migration (`minimal_defaults_v1_done`, ZERO Data Deleted):** Automatically runs once on existing Desktop SQLite DBs & Mobile snapshots. Any non-essential module with **no real non-demo data AND no recorded interaction** is cleanly disabled (hidden), while every module you already have data in or interacted with stays enabled (and already-disabled choices are respected). Also skips auto-seeded `disc_golf_courses` so Disc Golf stays hidden unless you have rounds/discs.",
-            "**Lightweight Interaction Tracking & `🌱 Minimal` Preset:** Tracks visited modules (`interacted_modules` / `interacted_tabs`) so future migrations know what you use. Added a **`🌱 Minimal (Basics Only)`** preset button to both **Desktop Master Control Center** and **Mobile Show/Hide Tabs**.",
+            "Minimal-First Defaults: New accounts (and future new optional features) now start with only extremely basic core features enabled (Desktop: Accounts, Transactions, Debts, My Day, Calendar, Reminders, Notes, Sync, Notifications; Mobile: Today, Home, Money, Tasks, More). Every other module & optional platform feature starts disabled until turned on via Setup Presets or Master Control Center / Show-Hide Tabs.",
+            "Smart Existing-User Migration (minimal_defaults_v1_done, ZERO Data Deleted): Automatically runs once on existing Desktop SQLite DBs & Mobile snapshots. Any non-essential module with no real non-demo data AND no recorded interaction is cleanly disabled (hidden), while every module you already have data in or interacted with stays enabled (and already-disabled choices are respected). Also skips auto-seeded disc_golf_courses so Disc Golf stays hidden unless you have rounds/discs.",
+            "Lightweight Interaction Tracking & 🌱 Minimal Preset: Tracks visited modules (interacted_modules / interacted_tabs) so future migrations know what you use. Added a 🌱 Minimal (Basics Only) preset button to both Desktop Master Control Center and Mobile Show/Hide Tabs.",
         ],
     },
     {
@@ -241,7 +251,7 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.39 — Fix Mobile Collab Rooms Auth Check",
         "highlights": [
-            "**Fixed false \"Sign in to your sync server\" prompt in Mobile Collab Rooms (`mobile/app.js`):** Replaced `state.auth.has_token` with `state.auth.token` across Collab Room open, live score auto-push, and finish submission so already-signed-in Mobile users connect immediately.",
+            "Fixed false \"Sign in to your sync server\" prompt in Mobile Collab Rooms: Replaced state.auth.has_token with state.auth.token across Collab Room open, live score auto-push, and finish submission so already-signed-in Mobile users connect immediately.",
         ],
     },
     {
@@ -250,8 +260,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.38 — Disc Golf Multiplayer Collaboration Rooms (Mobile & Desktop)",
         "highlights": [
-            "**Disc Golf Collab Rooms (`mobile/app.js`, `static/app.js`, `static/views.js`):** Create or join a room (via invite or 6-char code) with other approved users on the same sync server. Each player picks **Classic (`+/-`)** or **🎯 Shot-by-Shot** independently, auto-syncs their live score & hole progress to the room leaderboard Strip, and when everyone finishes it saves as **one shared server round plus each player's own local copy** (deduplicated via `[Collab #CODE]`).",
-            "**Advanced Owner Option — Track Others & Compare (OFF by default always):** Optional room-owner setting lets every player also record the other players' scores during the round and shows a **Score Comparison Matrix** at the end highlighting any hole-by-hole mismatches (`Δ`).",
+            "Disc Golf Collab Rooms: Create or join a room (via invite or 6-char code) with other approved users on the same sync server. Each player picks Classic (+/-) or 🎯 Shot-by-Shot independently, auto-syncs their live score & hole progress to the room leaderboard Strip, and when everyone finishes it saves as one shared server round plus each player's own local copy (deduplicated via [Collab #CODE]).",
+            "Advanced Owner Option — Track Others & Compare (OFF by default always): Optional room-owner setting lets every player also record the other players' scores during the round and shows a Score Comparison Matrix at the end highlighting any hole-by-hole mismatches (Δ).",
         ],
     },
     {
@@ -260,9 +270,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.37 — Omit Partial Disc Golf Rounds from Social Hub, Stats & Leaderboards",
         "highlights": [
-            "**Omit Incomplete / Partial Rounds from Social Hub (`static/community.js`, `static/app.js`, `mobile/app.js`):** Stopped incomplete rounds (such as stopping at hole 10 and getting scored against full 18-hole par as `-10` instead of `+14`) from appearing in **Social Hub** `recent_rounds`, `rounds_count`, `best_diff`, `avg_diff`, `course_stats`, and head-to-head comparisons. Added detection for `hole_pars.length`, `played_holes`, hole outcome count sums (`aces..fly_bogeys < expectedHoles`), and `to_par` vs `total_score - fullPar` mismatch (`>= 3`).",
-            "**Auto-Refresh Stale Social Profiles & Server Cleanup:** Opening **Social Hub** on Desktop or Mobile automatically detects and re-publishes stale server summaries containing old partial rounds or shifted `best_diff`/`avg_diff`/`rounds_count` (never from a blank device).",
-            "**Every Remaining Local Screen Fixed:** Filtered partial/scramble/excluded rounds out of **Desktop Backend leaderboard** (`backend/analytics.py`), **Mobile Analytics Disc Golf card** (`mobile/analytics.js`), **Mobile Home Overview KPIs** & **All Data Explorer**, **Desktop Courses Recent Rounds** (`⚠ Partial` badge), and **Pending Round Tags**.",
+            "Omit Incomplete / Partial Rounds from Social Hub: Stopped incomplete rounds (such as stopping at hole 10 and getting scored against full 18-hole par as -10 instead of +14) from appearing in Social Hub recent_rounds, rounds_count, best_diff, avg_diff, course_stats, and head-to-head comparisons. Added detection for hole_pars.length, played_holes, hole outcome count sums (aces..fly_bogeys < expectedHoles), and to_par vs total_score - fullPar mismatch (>= 3).",
+            "Auto-Refresh Stale Social Profiles & Server Cleanup: Opening Social Hub on Desktop or Mobile automatically detects and re-publishes stale server summaries containing old partial rounds or shifted best_diff/avg_diff/rounds_count (never from a blank device).",
+            "Every Remaining Local Screen Fixed: Filtered partial/scramble/excluded rounds out of Desktop Backend leaderboard, Mobile Analytics Disc Golf card, Mobile Home Overview KPIs & All Data Explorer, Desktop Courses Recent Rounds (⚠ Partial badge), and Pending Round Tags.",
         ],
     },
     {
@@ -271,8 +281,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.36 — Show All Mobile Rounds (No 30-Cap) & Add Partial/Excluded Round Filters",
         "highlights": [
-            "**Removed Mobile 30-Round Limit (`mobile/app.js`):** Disc Golf **Rounds** on Mobile previously truncated the list with `.slice(0, 30)`, hiding older partial/excluded rounds locally even though Social Hub sent up to 50. Every round now renders on Mobile.",
-            "**`⚠ Partial` & `🚫 Excluded` Filters + Honest Badges (Desktop & Mobile):** Added quick filter chips on both **Disc Golf → Rounds** screens so you can immediately locate partial or excluded rounds to fix/exclude them. Mobile rows now show `⚠ Partial` and `(Partial)` instead of a bogus `score - par`, and Social Hub **Rounds** displays `Scramble` / `Partial` badges with `—` for partial `vs Par`.",
+            "Removed Mobile 30-Round Limit: Disc Golf Rounds on Mobile previously truncated the list with.slice(0, 30), hiding older partial/excluded rounds locally even though Social Hub sent up to 50. Every round now renders on Mobile.",
+            "⚠ Partial & 🚫 Excluded Filters + Honest Badges (Desktop & Mobile): Added quick filter chips on both Disc Golf → Rounds screens so you can immediately locate partial or excluded rounds to fix/exclude them. Mobile rows now show ⚠ Partial and (Partial) instead of a bogus score - par, and Social Hub Rounds displays Scramble / Partial badges with — for partial vs Par.",
         ],
     },
     {
@@ -281,8 +291,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.35 — Fix Wrong Disc Golf Best/Avg Scores in Comparisons, Courses & People",
         "highlights": [
-            "**Social Hub Comparisons & Leaderboards (`static/community.js`):** Removed the `|| scList[0]` friend-score fallback, excluded **scramble/team rounds** (`is_scramble`, `round_format != 'singles'`, `is_team`, `A + B`), excluded **partial rounds** (where played `hole_scores` < `holes_count`), preferred accurate `to_par` / `sum(hole_pars)`, and separated non-18H rounds from 18H solo `best_diff`, `avg_diff`, `best_score`, `course_stats`, and `shared_courses`.",
-            "**Desktop & Mobile Courses/People H2H (`static/views.js`, `mobile/app.js`):** Updated Courses `buildStats`/`cStats` and People `buildPersonStats`/`pStats` to skip scrambles, team scores, and partial rounds when calculating solo bests, averages, and head-to-head `W-L-T` records.",
+            "Social Hub Comparisons & Leaderboards: Removed the || scList[0] friend-score fallback, excluded scramble/team rounds (is_scramble, round_format != 'singles', is_team, A + B), excluded partial rounds (where played hole_scores < holes_count), preferred accurate to_par / sum(hole_pars), and separated non-18H rounds from 18H solo best_diff, avg_diff, best_score, course_stats, and shared_courses.",
+            "Desktop & Mobile Courses/People H2H: Updated Courses buildStats/cStats and People buildPersonStats/pStats to skip scrambles, team scores, and partial rounds when calculating solo bests, averages, and head-to-head W-L-T records.",
         ],
     },
     {
@@ -291,9 +301,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.34 — Fix 'Link & Send Rounds', Auto-Replace Your Name With 'You' & Social Auto-Sync",
         "highlights": [
-            "**Fixed 'Link & Send N Rounds' (Desktop & Mobile):** Excluded your own account from the recipient dropdown (previously defaulted to yourself and failed silently), added live `Sending X/Y…` progress, surfaced real server errors & duplicate-pending counts instead of swallowing them into `sent 0`, added missing `doubles`/`triples`/`fly_bogeys` to Mobile round-tag payloads, and added a 1-click **`👤 Mark Me → \"You\"`** button.",
-            "**Auto-Replace Your Name With `'You'` on Import:** UDisc CSV imports on **Desktop & Mobile** now automatically replace your selected name and any saved `is_me = 1` aliases with **`You`** (including scramble teams like `Dylan + Tristan → You + Tristan`). Added retroactive `replace_with_you` support on `POST /api/people/set-me`.",
-            "**Automatic Social Hub Sync:** Added debounced background auto-publish (`share_auto_publish`, **ON by default** when your profile is public) on Desktop & Mobile — importing rounds, saving discs/runs/workouts, or syncing automatically keeps your shared Social profile current while strictly honoring every privacy toggle. Added live local counts and a **`🔄 Sync Social Profile Now`** button inside **My Privacy**.",
+            "Fixed 'Link & Send N Rounds' (Desktop & Mobile): Excluded your own account from the recipient dropdown (previously defaulted to yourself and failed silently), added live Sending X/Y… progress, surfaced real server errors & duplicate-pending counts instead of swallowing them into sent 0, added missing doubles/triples/fly_bogeys to Mobile round-tag payloads, and added a 1-click 👤 Mark Me → \"You\" button.",
+            "Auto-Replace Your Name With 'You' on Import: UDisc CSV imports on Desktop & Mobile now automatically replace your selected name and any saved is_me = 1 aliases with You (including scramble teams like Dylan + Tristan → You + Tristan). Added retroactive replace_with_you support on POST /api/people/set-me.",
+            "Automatic Social Hub Sync: Added debounced background auto-publish (share_auto_publish, ON by default when your profile is public) on Desktop & Mobile — importing rounds, saving discs/runs/workouts, or syncing automatically keeps your shared Social profile current while strictly honoring every privacy toggle. Added live local counts and a 🔄 Sync Social Profile Now button inside My Privacy.",
         ],
     },
     {
@@ -302,8 +312,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.33 — Fix Home Screen Edit Mode Freezes, Stuck Icons & Leaked Timers (Desktop & Mobile)",
         "highlights": [
-            "**Mobile Home Edit Freeze Fix (`mobile/app.js`):** Deferred `setPointerCapture` until drag crosses `10px`, added explicit `releasePointerCapture`, handled `lostpointercapture` / `blur` / `pagehide` / `visibilitychange` / `Escape`, swept orphaned `.m-hub-drag-ghost` nodes on every `render()`, guarded rapid drop races, and prevented long-press timers from firing on other tabs.",
-            "**Desktop Home Edit Freeze Fix (`static/app.js`, `static/views.js`):** Set `draggable=\"false\"` on inner icon buttons, prevented drag starts from `×`/`✎` badges, added global `blur`/`scroll`/`visibilitychange`/`Escape` cleanup for stuck drag highlights & long-press timers, and wrapped drop saves in a `try/finally` concurrency guard so slow or interrupted drops never lock the Home screen.",
+            "Mobile Home Edit Freeze Fix: Deferred setPointerCapture until drag crosses 10px, added explicit releasePointerCapture, handled lostpointercapture / blur / pagehide / visibilitychange / Escape, swept orphaned.m-hub-drag-ghost nodes on every render, guarded rapid drop races, and prevented long-press timers from firing on other tabs.",
+            "Desktop Home Edit Freeze Fix: Set draggable=\"false\" on inner icon buttons, prevented drag starts from ×/✎ badges, added global blur/scroll/visibilitychange/Escape cleanup for stuck drag highlights & long-press timers, and wrapped drop saves in a try/finally concurrency guard so slow or interrupted drops never lock the Home screen.",
         ],
     },
     {
@@ -312,10 +322,10 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.32 — Massive Social Hub Expansion & Granular Privacy Controls",
         "highlights": [
-            "**5-Tab Social Hub (Desktop & Mobile):** Rebuilt Social / Community into **📰 Feed**, **🌐 Members**, **🏆 Leaderboards**, **👥 Friends**, and **🔒 My Privacy** — paired with `Life_Ledger_Server v6.0.34`.",
-            "**Browse Anyone's Shared Bag, Rounds, Runs & Gear:** View full **Disc Golf Bags** (color stripes, flight numbers, stability, aces, optional **Extras** discs, **Shared Molds** comparison — never photos, prices, or notes), **last 50 Rounds** with searchable history & per-course stats, **last 40 Runs** (no GPS tracks), **PRs**, and **Shoe Rotation** (no prices).",
-            "**Social Activity Feed, Reactions, Comments & Leaderboards:** Filter by `All`, `Following`, `Disc Golf`, `Running`, or `Aces`; react with emojis (`🔥`, `🥏`, `👏`, `💪`, `🏆`), post/delete comments, follow/approve friends, and compete on 10 opt-in leaderboard metrics.",
-            "**16 Granular Server-Enforced Privacy Controls:** Visibility mode (`All server members` / `Friends only` / `Private`), unlisted directory toggle, follow/round-tag toggles, per-category & sub-field sharing switches, cardmate name privacy, leaderboard opt-in, and 1-click **Make Everything Private & Wipe Shared Data**.",
+            "5-Tab Social Hub (Desktop & Mobile): Rebuilt Social / Community into 📰 Feed, 🌐 Members, 🏆 Leaderboards, 👥 Friends, and 🔒 My Privacy — paired with Life_Ledger_Server v6.0.34.",
+            "Browse Anyone's Shared Bag, Rounds, Runs & Gear: View full Disc Golf Bags (color stripes, flight numbers, stability, aces, optional Extras discs, Shared Molds comparison — never photos, prices, or notes), last 50 Rounds with searchable history & per-course stats, last 40 Runs (no GPS tracks), PRs, and Shoe Rotation (no prices).",
+            "Social Activity Feed, Reactions, Comments & Leaderboards: Filter by All, Following, Disc Golf, Running, or Aces; react with emojis (🔥, 🥏, 👏, 💪, 🏆), post/delete comments, follow/approve friends, and compete on 10 opt-in leaderboard metrics.",
+            "16 Granular Server-Enforced Privacy Controls: Visibility mode (All server members / Friends only / Private), unlisted directory toggle, follow/round-tag toggles, per-category & sub-field sharing switches, cardmate name privacy, leaderboard opt-in, and 1-click Make Everything Private & Wipe Shared Data.",
         ],
     },
     {
@@ -324,7 +334,7 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.31 — Rename Disc Golf My Bag 'Backup' Tab & Status Label to 'Extras'",
         "highlights": [
-            "**Disc Golf → My Bag (Desktop & Mobile):** Renamed the **Backup** filter tab, disc card status text, and add/edit status dropdown label to **Extras** while preserving the underlying `status=\"backup\"` database value so zero existing data or sync breaks.",
+            "Disc Golf → My Bag (Desktop & Mobile): Renamed the Backup filter tab, disc card status text, and add/edit status dropdown label to Extras while preserving the underlying status=\"backup\" database value so zero existing data or sync breaks.",
         ],
     },
     {
@@ -333,8 +343,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.30 — Fix Server Admin Database Page & Full Desktop/Mobile Admin Parity",
         "highlights": [
-            "**Fixed Database & Backups Tab (Desktop & Mobile):** Corrected mismatched response keys from `GET /sync/v1/admin/database` (`db.db.*`, `db.totals.*`, `db.table_counts.*`, `db.disk.*`, `db.users`, `db.objects`) and stopped silently swallowing relay errors so Database Inspector displays real WAL/SHM size, host disk free, reclaimable freelist, table row counts, per-user storage, recent metadata-only encrypted objects, and forgotten vault archives.",
-            "**Desktop & Mobile Admin Parity:** Added **Community Courses** (`community_enabled`) & **Auto-import Starter Courses** (`auto_import_starter_courses`) toggles to both Overview/Limits forms; added the **🧾 Whitelists** tab, **Backup Schedule** editor, **Per-User Storage**, and **Archived Vaults** controls to Mobile Server Admin.",
+            "Fixed Database & Backups Tab (Desktop & Mobile): Corrected mismatched response keys from GET /sync/v1/admin/database (db.db.*, db.totals.*, db.table_counts.*, db.disk.*, db.users, db.objects) and stopped silently swallowing relay errors so Database Inspector displays real WAL/SHM size, host disk free, reclaimable freelist, table row counts, per-user storage, recent metadata-only encrypted objects, and forgotten vault archives.",
+            "Desktop & Mobile Admin Parity: Added Community Courses (community_enabled) & Auto-import Starter Courses (auto_import_starter_courses) toggles to both Overview/Limits forms; added the 🧾 Whitelists tab, Backup Schedule editor, Per-User Storage, and Archived Vaults controls to Mobile Server Admin.",
         ],
     },
     {
@@ -343,9 +353,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.29 — Loan Subsidized/Unsubsidized, Future Payment Start Dates & Balance History Graph/Fixer",
         "highlights": [
-            "**Subsidized / Unsubsidized & Deferment Support (Desktop & Mobile):** Added `loan_subsidy_type` (`subsidized` / `unsubsidized`), `payment_start_date` (future monthly payment start date for deferred/grace loans), and `is_deferred` on `accounts` via safe additive SQLite migrations. Auto-checks deferred when choosing a future start date, shows clear badges on **Accounts & Debts**, **School → Linked Student & Private Loans**, and Mobile **Money**, and skips deferred loans in Mobile auto-payment matching.",
-            "**Payoff Balance History Graphs (`balance_snapshots`):** Editing a loan or account balance on **Desktop or Mobile** now supports an optional **Balance As-Of Date** and automatically saves snapshots so payoff graphs show balances going down over time.",
-            "**No-SQL History Fixer (Advanced Settings & Account Cards):** Added `GET /api/accounts/history-all`, `GET/POST /api/accounts/<id>/history`, and `PUT/DELETE /api/accounts/history/<id>`, plus an interactive **📈 History** graph modal (with 1-click **Add Original Balance** backfill) and a plain-English **Fix Loan & Balance History (No SQL Needed)** card inside **Settings → Advanced & Server**.",
+            "Subsidized / Unsubsidized & Deferment Support (Desktop & Mobile): Added loan_subsidy_type (subsidized / unsubsidized), payment_start_date (future monthly payment start date for deferred/grace loans), and is_deferred on accounts via safe additive SQLite migrations. Auto-checks deferred when choosing a future start date, shows clear badges on Accounts & Debts, School → Linked Student & Private Loans, and Mobile Money, and skips deferred loans in Mobile auto-payment matching.",
+            "Payoff Balance History Graphs (balance_snapshots): Editing a loan or account balance on Desktop or Mobile now supports an optional Balance As-Of Date and automatically saves snapshots so payoff graphs show balances going down over time.",
+            "No-SQL History Fixer (Advanced Settings & Account Cards): Added GET /api/accounts/history-all, GET/POST /api/accounts/<id>/history, and PUT/DELETE /api/accounts/history/<id>, plus an interactive 📈 History graph modal (with 1-click Add Original Balance backfill) and a plain-English Fix Loan & Balance History (No SQL Needed) card inside Settings → Advanced & Server.",
         ],
     },
     {
@@ -354,8 +364,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.28 — Opt-In 'Suck Dick' Easter Egg Module (Dev Settings Only)",
         "highlights": [
-            "**Strictly Disabled by Default (`gulp_easter_egg_enabled=\"false\"`):** Added an opt-in Easter Egg card tucked directly beside **Hunter Tracker** inside **Developer Settings** on Desktop & Mobile. Hidden everywhere else until explicitly enabled.",
-            "**Minimal Counter & Cross-Device Notification:** Displays a synced `dih_sucked_count` counter and one button that increments it and sends `\"*gulp gulp gulp*\"` via Desktop OS notification, Mobile notification, and the user-scoped server relay (`POST /sync/v1/easter-egg/gulp`, paired with `Life_Ledger_Server v6.0.30`). Zero schema changes.",
+            "Strictly Disabled by Default (gulp_easter_egg_enabled=\"false\"): Added an opt-in Easter Egg card tucked directly beside Hunter Tracker inside Developer Settings on Desktop & Mobile. Hidden everywhere else until explicitly enabled.",
+            "Minimal Counter & Cross-Device Notification: Displays a synced dih_sucked_count counter and one button that increments it and sends \"*gulp gulp gulp*\" via Desktop OS notification, Mobile notification, and the user-scoped server relay (POST /sync/v1/easter-egg/gulp, paired with Life_Ledger_Server v6.0.30). Zero schema changes.",
         ],
     },
     {
@@ -364,9 +374,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.27 — Home/More Apps Switching & Apple-Style Folders/Groups in Edit Home",
         "highlights": [
-            "**Move Apps Between Home Screen & More Apps (Desktop & Mobile):** In **Edit Home**, drag icons directly between **Home Screen**, **More Apps**, and custom **Folders**, or choose **Placement** right inside **🎨 Personalize**.",
-            "**Apple-Style Folders / Groups (`📁 + Group`):** Create, rename, and delete custom home categories/folders (quick chips: `Daily`, `Money`, `Sports`, `School`, `Work`, `Health`, `Tools`). Collapsed folders show a frosted 2×2 mini-icon preview; tapping opens the folder modal/sheet. Deleting a folder safely returns its apps to **More Apps**.",
-            "**Zero Schema Changes:** Stored inside `settings.home_launcher_custom_json` on Desktop and `localStorage` (`ll_m_home_hub_custom`) on Mobile.",
+            "Move Apps Between Home Screen & More Apps (Desktop & Mobile): In Edit Home, drag icons directly between Home Screen, More Apps, and custom Folders, or choose Placement right inside 🎨 Personalize.",
+            "Apple-Style Folders / Groups (📁 + Group): Create, rename, and delete custom home categories/folders (quick chips: Daily, Money, Sports, School, Work, Health, Tools). Collapsed folders show a frosted 2×2 mini-icon preview; tapping opens the folder modal/sheet. Deleting a folder safely returns its apps to More Apps.",
+            "Zero Schema Changes: Stored inside settings.home_launcher_custom_json on Desktop and localStorage (ll_m_home_hub_custom) on Mobile.",
         ],
     },
     {
@@ -375,8 +385,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.26 — Add Changelog to Desktop Home Icon Screen & Global Search",
         "highlights": [
-            "**Desktop Home & Search (`static/views.js`, `static/global_search.js`):** Added **Changelog (`≡`)** directly to the Home icon screen (`SIMPLE_APPS` → **More Apps**) and Global Search (`Ctrl+K`) so it's always reachable on Desktop even without the sidebar.",
-            "**Safe Rendering & Updated Subtitle:** Added a defensive `Array.isArray(e.highlights)` guard in `renderChangelog()` and updated the stale `v1.0.0 to v3.8.0` header subtitle to reflect the live app version.",
+            "Desktop Home & Search: Added Changelog (≡) directly to the Home icon screen (SIMPLE_APPS → More Apps) and Global Search (Ctrl+K) so it's always reachable on Desktop even without the sidebar.",
+            "Safe Rendering & Updated Subtitle: Added a defensive Array.isArray(e.highlights) guard in renderChangelog and updated the stale v1.0.0 to v3.8.0 header subtitle to reflect the live app version.",
         ],
     },
     {
@@ -385,8 +395,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.25 — Force Restart Mobile Clients in Desktop & Mobile Admin Panels",
         "highlights": [
-            "**Desktop Server Admin (`static/server_admin.js`):** Added **`📱 Force Restart Mobile Clients`** button right beside `⟳ Restart Server` inside **Updates** (`POST /sync/v1/admin/updates/force-reload-mobile`).",
-            "**Mobile Server Admin (`mobile/server_admin_mobile.js`, `mobile/app.js`):** Added **`↻ Reload Mobile`** / **`📱 Reload Mobile`** buttons in both **Access & Relay Switches** and the **Server Updater** tab.",
+            "Desktop Server Admin: Added 📱 Force Restart Mobile Clients button right beside ⟳ Restart Server inside Updates (POST /sync/v1/admin/updates/force-reload-mobile).",
+            "Mobile Server Admin: Added ↻ Reload Mobile / 📱 Reload Mobile buttons in both Access & Relay Switches and the Server Updater tab.",
         ],
     },
     {
@@ -395,9 +405,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.24 — Auto-Assign Imported Courses by Name & Verified Starter Courses (Rapid City, Sioux Falls, Casper)",
         "highlights": [
-            "**Auto-Assign Imported Courses by Name (`backend/starter_courses.py`, `backend/server.py`, `mobile/app.js`):** UDisc CSV imports now fuzzy-match course names against saved presets (ignoring case, extra spaces, punctuation, and suffixes like `DGC` / `Disc Golf Course`), reuse canonical names & pars, and automatically create a new course preset when none matches.",
-            "**Verified Regional Starter Courses (8 courses, real GPS pins):** Added **Jackson Park** & **Robbinsdale Park** (Rapid City, SD), **Tuthill Park**, **Spencer Park**, **Tomar Park** & **Big Sioux Recreation Area** (Sioux Falls / Brandon, SD), and **Casper Main Course** & **Bullsnake Alley** (Casper, WY — North Platte Park) with verified PDGA Hole 1 Tee / park entrance GPS pins (no fabricated per-hole coordinates).",
-            "**Auto-Import ON by Default (`dg_auto_import_courses`):** Additively seeds starter courses on Desktop & Mobile without ever overwriting user-mapped pins. Disablable anytime in **Disc Golf → Settings**.",
+            "Auto-Assign Imported Courses by Name: UDisc CSV imports now fuzzy-match course names against saved presets (ignoring case, extra spaces, punctuation, and suffixes like DGC / Disc Golf Course), reuse canonical names & pars, and automatically create a new course preset when none matches.",
+            "Verified Regional Starter Courses (8 courses, real GPS pins): Added Jackson Park & Robbinsdale Park (Rapid City, SD), Tuthill Park, Spencer Park, Tomar Park & Big Sioux Recreation Area (Sioux Falls / Brandon, SD), and Casper Main Course & Bullsnake Alley (Casper, WY — North Platte Park) with verified PDGA Hole 1 Tee / park entrance GPS pins (no fabricated per-hole coordinates).",
+            "Auto-Import ON by Default (dg_auto_import_courses): Additively seeds starter courses on Desktop & Mobile without ever overwriting user-mapped pins. Disablable anytime in Disc Golf → Settings.",
         ],
     },
     {
@@ -406,7 +416,7 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.23 — Add \"No weight listed\" Checkmark Below Disc Weight Input (Desktop & Mobile)",
         "highlights": [
-            "**Disc Golf My Bag (`static/app.js`, `mobile/app.js`):** Added an explicit **`No weight listed`** checkbox directly below the Weight textbox when adding or editing a disc. Checking it clears and disables the textbox and saves `weight_g: null`; editing a disc with no weight automatically pre-checks it.",
+            "Disc Golf My Bag: Added an explicit No weight listed checkbox directly below the Weight textbox when adding or editing a disc. Checking it clears and disables the textbox and saves weight_g: null; editing a disc with no weight automatically pre-checks it.",
         ],
     },
     {
@@ -415,8 +425,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.22 — Safe Server-Triggered Mobile Client Refresh (Zero Data Loss)",
         "highlights": [
-            "**Mobile Safe Refresh Listener (`mobile/app.js`):** Detects `pwa_force_reload_token` from `/sync/v1/health` when an admin triggers **📱 Force Restart Mobile Clients** on the server updater.",
-            "**Zero Data Loss Guarantee:** Saves the seen token first (never loops), attempts to flush any unsynced edits if online, clears **only** static asset CacheStorage, updates the Service Worker, and reloads the app shell — **never** touches IndexedDB snapshots, pending queue, auth session, or local preferences.",
+            "Mobile Safe Refresh Listener: Detects pwa_force_reload_token from /sync/v1/health when an admin triggers 📱 Force Restart Mobile Clients on the server updater.",
+            "Zero Data Loss Guarantee: Saves the seen token first (never loops), attempts to flush any unsynced edits if online, clears only static asset CacheStorage, updates the Service Worker, and reloads the app shell — never touches IndexedDB snapshots, pending queue, auth session, or local preferences.",
         ],
     },
     {
@@ -425,8 +435,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.21 — Fix Disc Golf Courses Best Score Pulling Another Player / Team / 9H Round",
         "highlights": [
-            "**Exact Solo Score Matching (`static/views.js`, `mobile/app.js`):** Fixed **Disc Golf → Courses** (and Mobile **Courses / Stats**) where `scores.find(x => x.is_me) || scores[0]` fell back to **another player's score** whenever a round lacked your `is_me` row. It now strictly matches solo `is_me = 1 && is_team = 0`, skips partial/excluded rounds, and separates 18-hole rounds from 9-hole/non-18 rounds so your course **Best**, **Avg**, and sparkline reflect only **your** solo rounds.",
-            "**Clear Attribution in Recent Rounds:** On Desktop Courses Recent Rounds, rounds without your solo score clearly label the actual player's name (e.g., `(Tristan)`).",
+            "Exact Solo Score Matching: Fixed Disc Golf → Courses (and Mobile Courses / Stats) where scores.find(x => x.is_me) || scores[0] fell back to another player's score whenever a round lacked your is_me row. It now strictly matches solo is_me = 1 && is_team = 0, skips partial/excluded rounds, and separates 18-hole rounds from 9-hole/non-18 rounds so your course Best, Avg, and sparkline reflect only your solo rounds.",
+            "Clear Attribution in Recent Rounds: On Desktop Courses Recent Rounds, rounds without your solo score clearly label the actual player's name (e.g., (Tristan)).",
         ],
     },
     {
@@ -435,8 +445,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.20 — Unified iPhone-Style Home Screen + Toggleable Configurable Overview Strip",
         "highlights": [
-            "**Single Clean Home Screen (`static/views.js`, `static/styles.css`):** Simple/Basic/Advanced/Analyst modes no longer change the Home icon screen — Home always uses the calm iPhone-style icon grid (and the mode switcher is hidden while on Home, showing only on screens that hold data).",
-            "**Toggleable Configurable Home Overview (ON by default, Desktop & Mobile):** Added a clean Overview card strip right at the top of the Home icon screen with a **`⚙ Overview`** button (on Home & inside Edit Mode) to toggle it ON/OFF and choose which stats appear (Desktop: Net Worth, Cash, Debt, Accounts, Check-In, Sync, Categories, Mail, Household; Mobile: Net Worth, Cash, Debt, Check-In, Run 7d, Disc Golf, Reminders, Sync).",
+            "Single Clean Home Screen: Simple/Basic/Advanced/Analyst modes no longer change the Home icon screen — Home always uses the calm iPhone-style icon grid (and the mode switcher is hidden while on Home, showing only on screens that hold data).",
+            "Toggleable Configurable Home Overview (ON by default, Desktop & Mobile): Added a clean Overview card strip right at the top of the Home icon screen with a ⚙ Overview button (on Home & inside Edit Mode) to toggle it ON/OFF and choose which stats appear (Desktop: Net Worth, Cash, Debt, Accounts, Check-In, Sync, Categories, Mail, Household; Mobile: Net Worth, Cash, Debt, Check-In, Run 7d, Disc Golf, Reminders, Sync).",
         ],
     },
     {
@@ -445,9 +455,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.19 — Social-Media-Style Community Courses Feed (Desktop & Mobile)",
         "highlights": [
-            "**Community Courses Redesign (`static/app.js`, `static/styles.css`, `mobile/app.js`, `mobile/styles.css`):** Replaced technical repo/overwrite language with a friendly social feed — contributor **avatar & timestamp**, status pill (`New` / `Updated` / `Saved`), course stat pills (`Holes`, `Par`, `Tees`, `Pins`), plain-English comparison notes, quick search bar (when 3+ courses), and **one clear main button** (`+ Add Course`, `✨ Get New Pins`, `↑ Share My Update`, or `✓ Up to Date`).",
-            "**Tidy `More ▾` Options:** Advanced actions (*Combine my pins + friend's pins*, *Use friend's exact version*, *Replace shared copy with mine*) stay cleanly tucked inside each card's `More ▾` menu with clear confirmations.",
-            "**Unified Desktop Modal:** Pointed the Course Manager's shared courses button directly to `openSharedCoursesModal()` so there is one consistent social feed everywhere.",
+            "Community Courses Redesign: Replaced technical repo/overwrite language with a friendly social feed — contributor avatar & timestamp, status pill (New / Updated / Saved), course stat pills (Holes, Par, Tees, Pins), plain-English comparison notes, quick search bar (when 3+ courses), and one clear main button (+ Add Course, ✨ Get New Pins, ↑ Share My Update, or ✓ Up to Date).",
+            "Tidy More ▾ Options: Advanced actions (*Combine my pins + friend's pins*, *Use friend's exact version*, *Replace shared copy with mine*) stay cleanly tucked inside each card's More ▾ menu with clear confirmations.",
+            "Unified Desktop Modal: Pointed the Course Manager's shared courses button directly to openSharedCoursesModal so there is one consistent social feed everywhere.",
         ],
     },
     {
@@ -456,9 +466,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.18 — Theme & Layout Sync + Auto-Sync Enabled by Default",
         "highlights": [
-            "**Auto-Sync ON by Default (`backend/sync_local.py`):** Enabled `auto_sync: True` by default on Desktop (and preserved your preference across sign-outs; still requires sign-in token). Mobile `auto_push_edits` and `auto_sync_resume` remain ON by default.",
-            "**Theme, Mode & Layout Sync ON by Default (`backend/db.py`, `static/views.js`, `static/app.js`, `mobile/app.js`):** Flipped `theme_sync_enabled` default from `false` to `true` across Desktop & Mobile. Syncing now carries **theme**, **light/dark mode**, **layout**, **density**, **card style**, and **Home Hub customizations** unless explicitly unchecked on a device.",
-            "**Opt-Out Protection on Desktop Pull:** When `theme_sync_enabled` is explicitly disabled on Desktop, pulling a snapshot preserves your local theme, mode, layout, and Home Menu customization.",
+            "Auto-Sync ON by Default: Enabled auto_sync: True by default on Desktop (and preserved your preference across sign-outs; still requires sign-in token). Mobile auto_push_edits and auto_sync_resume remain ON by default.",
+            "Theme, Mode & Layout Sync ON by Default: Flipped theme_sync_enabled default from false to true across Desktop & Mobile. Syncing now carries theme, light/dark mode, layout, density, card style, and Home Hub customizations unless explicitly unchecked on a device.",
+            "Opt-Out Protection on Desktop Pull: When theme_sync_enabled is explicitly disabled on Desktop, pulling a snapshot preserves your local theme, mode, layout, and Home Menu customization.",
         ],
     },
     {
@@ -467,8 +477,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.17 — Fix Random Windows Terminal/PowerShell Console Pop-Ups",
         "highlights": [
-            "**Hidden Windows Toast Notifications (`backend/notifier.py`):** Added `CREATE_NO_WINDOW`, `STARTUPINFO(STARTF_USESHOWWINDOW, SW_HIDE)`, and `-WindowStyle Hidden` to Windows PowerShell toast notifications so background alerts (reminders, bills, events, check-in) never flash a terminal window.",
-            "**Hidden Background Subprocesses (`backend/ai_integration.py`, `backend/storage.py`, `backend/server.py`):** Added `CREATE_NO_WINDOW` (and `STARTUPINFO` for `ollama serve`) to quick CLI probes, `winget` installs, `git` branch/sample helpers, and Windows self-restart `Popen`.",
+            "Hidden Windows Toast Notifications: Added CREATE_NO_WINDOW, STARTUPINFO(STARTF_USESHOWWINDOW, SW_HIDE), and -WindowStyle Hidden to Windows PowerShell toast notifications so background alerts (reminders, bills, events, check-in) never flash a terminal window.",
+            "Hidden Background Subprocesses: Added CREATE_NO_WINDOW (and STARTUPINFO for ollama serve) to quick CLI probes, winget installs, git branch/sample helpers, and Windows self-restart Popen.",
         ],
     },
     {
@@ -477,10 +487,10 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.16 — Home Menu Edit Mode (Drag Reorder, Red × Hide & Personalize Icons/Names/Colors)",
         "highlights": [
-            "**Desktop Home Edit Mode (`static/views.js`, `static/app.js`, `static/styles.css`):** Works across **Simple**, **Basic**, **Advanced**, and **Analyst** launcher modes — click **`✎ Edit Home`** (or long-press any tile) for iOS-style jiggle mode with **drag-and-drop reordering**, a **red `×` hide button** in the top-right corner of every icon (except Settings), a **`+ Hidden (N)`** restore tray, and **`↺ Reset`**.",
-            "**Desktop Personalize Tool (`🎨 Personalize`):** Available right inside the Edit Mode toolbar (and via each tile's blue `✎` badge or clicking any tile while editing) to customize **display name**, **emoji/symbol**, **uploaded custom image** (`/api/icons/upload`), and **background gradient** — plus an optional toggle to disable the module everywhere.",
-            "**Mobile Home Hub Edit Mode (`mobile/app.js`, `mobile/styles.css`):** Tap **`✎ Edit`** in the Home Hub footer (or long-press any icon) for touch/mouse **pointer-events drag-and-drop reordering**, top-right **red `×` hide badges**, **`+ Hidden (N)`** restore sheet, **`↺ Reset`**, and **`🎨 Personalize`** sheet (custom name, emoji picker, auto-resized offline `96×96` photo icon, tile color swatches + color picker, and optional tab disable).",
-            "**Zero Schema Changes:** Desktop persists to `settings.home_launcher_custom_json` via `PUT /api/settings`; Mobile persists to `localStorage` (`ll_m_home_hub_custom`).",
+            "Desktop Home Edit Mode: Works across Simple, Basic, Advanced, and Analyst launcher modes — click ✎ Edit Home (or long-press any tile) for iOS-style jiggle mode with drag-and-drop reordering, a red × hide button in the top-right corner of every icon (except Settings), a + Hidden (N) restore tray, and ↺ Reset.",
+            "Desktop Personalize Tool (🎨 Personalize): Available right inside the Edit Mode toolbar (and via each tile's blue ✎ badge or clicking any tile while editing) to customize display name, emoji/symbol, uploaded custom image (/api/icons/upload), and background gradient — plus an optional toggle to disable the module everywhere.",
+            "Mobile Home Hub Edit Mode: Tap ✎ Edit in the Home Hub footer (or long-press any icon) for touch/mouse pointer-events drag-and-drop reordering, top-right red × hide badges, + Hidden (N) restore sheet, ↺ Reset, and 🎨 Personalize sheet (custom name, emoji picker, auto-resized offline 96×96 photo icon, tile color swatches + color picker, and optional tab disable).",
+            "Zero Schema Changes: Desktop persists to settings.home_launcher_custom_json via PUT /api/settings; Mobile persists to localStorage (ll_m_home_hub_custom).",
         ],
     },
     {
@@ -489,42 +499,42 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.15 — Repo-Style Shared Course Overwrite/Merge, Scramble Team Credit, Multi-Me Aliases & Duplicate Round Cleanup",
         "highlights": [
-            "**GitHub-Style Shared Server Courses (Desktop & Mobile):** Added tee/pin count comparison (`Server: X tees, Y pins • Local: X tees, Y pins`), **`⤓ Merge Pins`** (keeps local pins & adds new server pins/tees), **`↻ Overwrite Local`** (replaces local course without touching rounds), and **`↑ Push Overwrite`** (`replace_all: true` increments server version).",
-            "**Scramble / Doubles Team Credit (`scoreMatchesPerson`):** Team scores like `Tristan Swezey + Alex` now credit **both** people in **Disc Golf → People** sparklines, Recent Rounds (with a `Team` badge), Wins/Losses, and round counts.",
-            "**Multiple `Me` Names / Aliases (`POST /api/people/set-me`):** Supports `mode: \"add\" | \"remove\" | \"replace\"` so multiple aliases can all be assigned to you across solo `disc_golf_scores`, with **`+ Also Me`**, **`✓ You (Remove)`**, and **`Only Me`** buttons on People cards.",
-            "**Import Data Cleanup & Duplicate Finder (`GET /api/disc-golf/cleanup/scan`, `POST /api/disc-golf/cleanup/apply`):** New **`🧹 Cleanup & Dupes`** modal (in **Disc Golf → Rounds** & **Settings → Quick Tools**) previews duplicate rounds (same date, course, holes & scores) and player name spacing/case variants, with single delete, **Delete All Extra Duplicates**, and **Trim Extra Spaces**.",
+            "GitHub-Style Shared Server Courses (Desktop & Mobile): Added tee/pin count comparison (Server: X tees, Y pins • Local: X tees, Y pins), ⤓ Merge Pins (keeps local pins & adds new server pins/tees), ↻ Overwrite Local (replaces local course without touching rounds), and ↑ Push Overwrite (replace_all: true increments server version).",
+            "Scramble / Doubles Team Credit (scoreMatchesPerson): Team scores like Tristan Swezey + Alex now credit both people in Disc Golf → People sparklines, Recent Rounds (with a Team badge), Wins/Losses, and round counts.",
+            "Multiple Me Names / Aliases (POST /api/people/set-me): Supports mode: \"add\" | \"remove\" | \"replace\" so multiple aliases can all be assigned to you across solo disc_golf_scores, with + Also Me, ✓ You (Remove), and Only Me buttons on People cards.",
+            "Import Data Cleanup & Duplicate Finder (GET /api/disc-golf/cleanup/scan, POST /api/disc-golf/cleanup/apply): New 🧹 Cleanup & Dupes modal (in Disc Golf → Rounds & Settings → Quick Tools) previews duplicate rounds (same date, course, holes & scores) and player name spacing/case variants, with single delete, Delete All Extra Duplicates, and Trim Extra Spaces.",
         ],
     },
     {
         "version": "8.2.14",
         "date": "2026-12-25",
         "channel": "release",
-        "title": "Release v8.2.14 — Native macOS Support (Apple Silicon & Intel .dmg / .zip + Electron macOS Fixes)",
+        "title": "Release v8.2.14 — Native macOS Support (Apple Silicon & Intel.dmg /.zip + Electron macOS Fixes)",
         "highlights": [
-            "**Native macOS Installers (`installers/build_macos_dmg.sh` + GitHub Actions):** Added automated CI builds on `macos-14` (`arm64` Apple Silicon) and `macos-15-intel` (`x64` Intel) producing drag-to-Applications **`.dmg`** and **`.zip`** app bundles with generated `AppIcon.icns`, updated `Info.plist`, and ad-hoc Apple Silicon signing.",
-            "**Electron macOS Polish (`electron/main.js`):** Added Homebrew/system `python3` detection (`/opt/homebrew/bin/python3`, `/usr/local/bin/python3`), writable `~/Library/Application Support/LifeLedger/data` default when launched from `/Applications/LifeLedger.app`, standard macOS menu (`Cmd+C`/`Cmd+V`/`Cmd+Z`/`Cmd+Q`), Dock icon, `activate` window reopen, and proper `window-all-closed` lifecycle on `darwin`.",
+            "Native macOS Installers (installers/build_macos_dmg.sh + GitHub Actions): Added automated CI builds on macos-14 (arm64 Apple Silicon) and macos-15-intel (x64 Intel) producing drag-to-Applications.dmg and.zip app bundles with generated AppIcon.icns, updated Info.plist, and ad-hoc Apple Silicon signing.",
+            "Electron macOS Polish: Added Homebrew/system python3 detection (/opt/homebrew/bin/python3, /usr/local/bin/python3), writable ~/Library/Application Support/LifeLedger/data default when launched from /Applications/LifeLedger.app, standard macOS menu (Cmd+C/Cmd+V/Cmd+Z/Cmd+Q), Dock icon, activate window reopen, and proper window-all-closed lifecycle on darwin.",
         ],
     },
     {
         "version": "8.2.13",
         "date": "2026-12-25",
         "channel": "release",
-        "title": "Release v8.2.13 — Persistent Sync Pill on All Desktop Layouts + Disc Golf People Merge & Safe `is_me` Tag Approval",
+        "title": "Release v8.2.13 — Persistent Sync Pill on All Desktop Layouts + Disc Golf People Merge & Safe is_me Tag Approval",
         "highlights": [
-            "**Persistent Sync Status & Button on Every Desktop Layout (`static/index.html`, `static/styles.css`, `static/app.js`):** Added `#btn-topbar-sync` pill showing live state (`Off` / `Locked` / `Ready` / `r#` / `Syncing` / `Error`) and 1-click sync in **every** non-sidebar, collapsed-sidebar, compact-rail, simple-home, dock, topbar, zen, and narrow layout (auto-hidden only when the full sidebar sync button is already visible).",
-            "**1-Click Duplicate Player Merge (`POST /api/people/merge`):** People cards in **Disc Golf → People** detect first-name/fuzzy duplicates (e.g., `Tristan` ↔ `Tristan Swezey`) and offer a 1-click **`⇄ Merge → ...`** button that updates all solo scores, `A + B` scramble team names, `team_members_json`, and deactivates the duplicate `saved_people` row.",
-            "**1-Click `👤 Mark as Me` (`POST /api/people/set-me`):** Fixes cases where the wrong player was accidentally marked `You` by clearing `is_me` from everyone else and updating solo `disc_golf_scores.is_me` atomically across all rounds.",
-            "**Never Flip `is_me` on Tag Approval (Desktop & Mobile):** Fixed incoming round approval so if `is_recipient` is missing, it matches against your display name / username / `recipient_player_name` — **never** falling back to marking the sender (`sc.is_me === 1`) as `You`.",
+            "Persistent Sync Status & Button on Every Desktop Layout: Added #btn-topbar-sync pill showing live state (Off / Locked / Ready / r# / Syncing / Error) and 1-click sync in every non-sidebar, collapsed-sidebar, compact-rail, simple-home, dock, topbar, zen, and narrow layout (auto-hidden only when the full sidebar sync button is already visible).",
+            "1-Click Duplicate Player Merge (POST /api/people/merge): People cards in Disc Golf → People detect first-name/fuzzy duplicates (e.g., Tristan ↔ Tristan Swezey) and offer a 1-click ⇄ Merge →... button that updates all solo scores, A + B scramble team names, team_members_json, and deactivates the duplicate saved_people row.",
+            "1-Click 👤 Mark as Me (POST /api/people/set-me): Fixes cases where the wrong player was accidentally marked You by clearing is_me from everyone else and updating solo disc_golf_scores.is_me atomically across all rounds.",
+            "Never Flip is_me on Tag Approval (Desktop & Mobile): Fixed incoming round approval so if is_recipient is missing, it matches against your display name / username / recipient_player_name — never falling back to marking the sender (sc.is_me === 1) as You.",
         ],
     },
     {
         "version": "8.2.12",
         "date": "2026-12-25",
         "channel": "release",
-        "title": "Release v8.2.12 — Hotfix: Fix `parTxt is not defined` Crash in Disc Golf Analyst Mode",
+        "title": "Release v8.2.12 — Hotfix: Fix parTxt is not defined Crash in Disc Golf Analyst Mode",
         "highlights": [
-            "**Root-Cause Fix (`static/views.js`):** Hoisted `parTxt()` from inside `renderDiscGolf()` to module scope inside `window.PulseViews` so `renderModuleModeStrip(\"disc_golf\", ...)` (Analyst mode header panel) can call `parTxt()` without throwing `ReferenceError: parTxt is not defined`.",
-            "**Verified All 36 Combinations:** Render-tested `renderModuleModeStrip(\"disc_golf\")` + `renderDiscGolf()` across all 4 modes (`simple`, `basic`, `advanced`, `analyst`) × all 9 subtabs (`metrics`, `rounds`, `courses`, `people`, `analytics`, `pbs`, `bag`, `social`, `settings`).",
+            "Root-Cause Fix: Hoisted parTxt from inside renderDiscGolf to module scope inside window.PulseViews so renderModuleModeStrip(\"disc_golf\",...) (Analyst mode header panel) can call parTxt without throwing ReferenceError: parTxt is not defined.",
+            "Verified All 36 Combinations: Render-tested renderModuleModeStrip(\"disc_golf\") + renderDiscGolf across all 4 modes (simple, basic, advanced, analyst) × all 9 subtabs (metrics, rounds, courses, people, analytics, pbs, bag, social, settings).",
         ],
     },
     {
@@ -533,9 +543,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.11 — Social Bulk Approve All / Decline All & Opt-In Auto-Approve (Disc Golf & Running)",
         "highlights": [
-            "**Bulk `✓ Approve All` / `Decline All` Buttons (Desktop & Mobile):** Added 1-click **`✓ Approve All (N)`** and **`Decline All`** (with confirmation) controls to the Pending Approvals banner whenever 2+ incoming matches/rounds are queued.",
-            "**Running Social Parity:** Incoming pending match approvals now load and display inside **Running → Social** on both Desktop and Mobile PWA (not just Disc Golf).",
-            "**Opt-In Auto-Approve Setting (`social_auto_approve_matches` — OFF by Default):** Toggleable in **Disc Golf → Settings** and **Running → Social** on both Desktop & Mobile. When enabled, incoming tagged matches from friends on your server are automatically approved & synced into your history without prompting (protected by an in-flight guard against duplicate imports).",
+            "Bulk ✓ Approve All / Decline All Buttons (Desktop & Mobile): Added 1-click ✓ Approve All (N) and Decline All (with confirmation) controls to the Pending Approvals banner whenever 2+ incoming matches/rounds are queued.",
+            "Running Social Parity: Incoming pending match approvals now load and display inside Running → Social on both Desktop and Mobile PWA (not just Disc Golf).",
+            "Opt-In Auto-Approve Setting (social_auto_approve_matches — OFF by Default): Toggleable in Disc Golf → Settings and Running → Social on both Desktop & Mobile. When enabled, incoming tagged matches from friends on your server are automatically approved & synced into your history without prompting (protected by an in-flight guard against duplicate imports).",
         ],
     },
     {
@@ -544,9 +554,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.10 — Disc Golf Flight Path & Range Helper (Off by Default, Respects Throw Style & Stability Override)",
         "highlights": [
-            "**Shared Flight Helper (`static/dg_flight_helper.js`, bundled to `/m/`):** Adds an optional helper (strictly **OFF by default** via `dg_flight_helper_enabled`) that computes each disc's **first & second flight direction** (Turn → Fade, e.g., `→ Slight Right, then ← Hard Left`), **estimated distance range** (`~315–430 ft` from Speed + Glide), and a crisp mini **flight-path SVG arc**.",
-            "**Throw Style Mirroring & Stability Override:** Supports **`RHBH` / `LHBH` / `RHFH` / `LHFH`** (`dg_throw_style`, automatically mirroring Left/Right) and adjusts curves & labels when a disc has a manual **`stability_override`** (beat-in / flippy / extra beefy). Safely hides itself for minis/gear and discs with no listed flight numbers or override.",
-            "**Desktop & Mobile Integration:** Toggleable in **Disc Golf → Settings** (Desktop & Mobile) and the Mobile Live Round **⚙ Rules** sheet; displays inside **My Bag** cards on Desktop & Mobile and updates live under the selected disc in Mobile Live Round (**Shots** tab & **Score** quick-disc selector).",
+            "Shared Flight Helper (static/dg_flight_helper.js, bundled to /m/): Adds an optional helper (strictly OFF by default via dg_flight_helper_enabled) that computes each disc's first & second flight direction (Turn → Fade, e.g., → Slight Right, then ← Hard Left), estimated distance range (~315–430 ft from Speed + Glide), and a crisp mini flight-path SVG arc.",
+            "Throw Style Mirroring & Stability Override: Supports RHBH / LHBH / RHFH / LHFH (dg_throw_style, automatically mirroring Left/Right) and adjusts curves & labels when a disc has a manual stability_override (beat-in / flippy / extra beefy). Safely hides itself for minis/gear and discs with no listed flight numbers or override.",
+            "Desktop & Mobile Integration: Toggleable in Disc Golf → Settings (Desktop & Mobile) and the Mobile Live Round ⚙ Rules sheet; displays inside My Bag cards on Desktop & Mobile and updates live under the selected disc in Mobile Live Round (Shots tab & Score quick-disc selector).",
         ],
     },
     {
@@ -555,9 +565,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.9 — Allow Blank / Unlisted Flight Numbers & Weight in Disc Golf My Bag (Schema v31)",
         "highlights": [
-            "**Schema `v31` Safe Migration (`backend/db.py`):** Rebuilds `disc_golf_discs` atomically (preserving 100% of existing discs & IDs) to make `speed`, `glide`, `turn`, and `fade` nullable so discs with missing/unlisted flight numbers save cleanly as `NULL` instead of forcing `5/4/0/1`.",
-            "**Desktop & Mobile Disc Forms (`static/app.js`, `mobile/app.js`, `backend/server.py`):** Leave flight numbers and weight optional (blank by default with `—` placeholders), accept partial flight numbers, and safely send/parse `null` on save. `autoDiscCategory()` returns `disc` (`Disc (Unlisted)`) when speed is blank instead of defaulting to `midrange`, and never overwrites existing manual categories.",
-            "**Clean Display & Analytics (`static/views.js`, `backend/analytics.py`, `backend/search.py`, `mobile/app.js`):** Unlisted discs display a subtle `No flight #s` badge (or `5 | 4 | — | —` for partial numbers), skip `stability` and `speed_buckets` counts so bag charts stay accurate, and omit `None/None/None/None` from global search subtitles.",
+            "Schema v31 Safe Migration: Rebuilds disc_golf_discs atomically (preserving 100% of existing discs & IDs) to make speed, glide, turn, and fade nullable so discs with missing/unlisted flight numbers save cleanly as NULL instead of forcing 5/4/0/1.",
+            "Desktop & Mobile Disc Forms: Leave flight numbers and weight optional (blank by default with — placeholders), accept partial flight numbers, and safely send/parse null on save. autoDiscCategory returns disc (Disc (Unlisted)) when speed is blank instead of defaulting to midrange, and never overwrites existing manual categories.",
+            "Clean Display & Analytics: Unlisted discs display a subtle No flight #s badge (or 5 | 4 | — | — for partial numbers), skip stability and speed_buckets counts so bag charts stay accurate, and omit None/None/None/None from global search subtitles.",
         ],
     },
     {
@@ -566,9 +576,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.8 — Fix Negative Numbers on Mobile (Disc Golf Flight #s & Account Balances)",
         "highlights": [
-            "**Root-Cause Fix (iOS / Android Numeric Keypad):** `<input type=\"number\" inputmode=\"decimal\">` hides the minus (`-`) key on iOS Safari, making it impossible to type negative Turn/Fade/Stability values or negative account balances.",
-            "**Disc Golf My Bag (Mobile & Desktop):** Switched **Turn**, **Fade**, and **5th # (Stability)** to `type=\"text\" inputmode=\"text\"` (so the `-` key is always visible on mobile keyboards), added compact **1-tap `±` sign toggle buttons** right beneath each field on Mobile, and added safe `parseSigned()` parsing on save.",
-            "**Accounts & Starting Balance (Mobile):** Switched **Current Balance** and **Starting Checking** to `type=\"text\" inputmode=\"decimal\"` with an inline **1-tap `±` toggle button** so overdraft/negative balances work smoothly while keeping the fast numeric keypad (kept transaction `amount` positive since direction is controlled by `expense`/`income`/`refund` type).",
+            "Root-Cause Fix (iOS / Android Numeric Keypad): <input type=\"number\" inputmode=\"decimal\"> hides the minus (-) key on iOS Safari, making it impossible to type negative Turn/Fade/Stability values or negative account balances.",
+            "Disc Golf My Bag (Mobile & Desktop): Switched Turn, Fade, and 5th # (Stability) to type=\"text\" inputmode=\"text\" (so the - key is always visible on mobile keyboards), added compact 1-tap ± sign toggle buttons right beneath each field on Mobile, and added safe parseSigned parsing on save.",
+            "Accounts & Starting Balance (Mobile): Switched Current Balance and Starting Checking to type=\"text\" inputmode=\"decimal\" with an inline 1-tap ± toggle button so overdraft/negative balances work smoothly while keeping the fast numeric keypad (kept transaction amount positive since direction is controlled by expense/income/refund type).",
         ],
     },
     {
@@ -577,8 +587,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.7 — Universal In-Page Search Bars Across Every Module (Desktop & Mobile)",
         "highlights": [
-            "**Desktop Universal Filter Bar (`static/universal_filter.js`):** Automatically adds fast, zero-flicker, typo-tolerant search/filter bars (live `X / Y` count badge, `×` clear, `Esc` clear, empty-state notice, session query memory, Damerau-Levenshtein transposition support) across **every** list & table without an existing search bar — including **Disc Golf My Bag** (disc, brand, plastic, flight #s, notes), **Rounds** (single bar above round cards — never inside per-round scorecards), **Courses**, **People**, **PBs**, **Analytics tables**, **Running & Shoes**, **Medications & Plans**, **Accounts**, **Bills & Subscriptions**, **Goals**, **Investments / 401(k)**, **Paystubs / Gig**, **School**, **Work Schedule**, **Upkeep & Appointments**, **Routines**, **Vehicles**, **Credit**, **Wellness / Supplements**, and more.",
-            "**Mobile Universal Filter Bar (`applyMobileListFilters()` in `mobile/app.js`):** Adds matching compact, thumb-friendly `🔍` filter bars inside list cards across **Disc Golf** (`dg_bag`, `dg_rounds`, `dg_courses`, `dg_people`, `dg_pbs`), **Running** (`run_log`, `run_shoes`, `run_pbs`), **Money Accounts**, **Bills**, **Goals**, **Tasks**, **Routines**, **Medications**, **Workouts**, **Wellness**, **Shopping**, **School**, **Work**, **Vehicles**, **Investments**, **Planner**, and **Calendar** — automatically skipping tabs/cards that already have dedicated search inputs (Transactions, Everything, Data, Settings, Help, More, Mail, Supplement DB).",
+            "Desktop Universal Filter Bar: Automatically adds fast, zero-flicker, typo-tolerant search/filter bars (live X / Y count badge, × clear, Esc clear, empty-state notice, session query memory, Damerau-Levenshtein transposition support) across every list & table without an existing search bar — including Disc Golf My Bag (disc, brand, plastic, flight #s, notes), Rounds (single bar above round cards — never inside per-round scorecards), Courses, People, PBs, Analytics tables, Running & Shoes, Medications & Plans, Accounts, Bills & Subscriptions, Goals, Investments / 401(k), Paystubs / Gig, School, Work Schedule, Upkeep & Appointments, Routines, Vehicles, Credit, Wellness / Supplements, and more.",
+            "Mobile Universal Filter Bar (applyMobileListFilters in mobile/app.js): Adds matching compact, thumb-friendly 🔍 filter bars inside list cards across Disc Golf (dg_bag, dg_rounds, dg_courses, dg_people, dg_pbs), Running (run_log, run_shoes, run_pbs), Money Accounts, Bills, Goals, Tasks, Routines, Medications, Workouts, Wellness, Shopping, School, Work, Vehicles, Investments, Planner, and Calendar — automatically skipping tabs/cards that already have dedicated search inputs (Transactions, Everything, Data, Settings, Help, More, Mail, Supplement DB).",
         ],
     },
     {
@@ -587,12 +597,12 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.6 — Smarter Desktop & Mobile Search (Fuzzy/Typo-Tolerant) + Remove Redundant Simple Mode Home Button",
         "highlights": [
-            "**Find `Analyst` / `Simple` / `Basic` / `Advanced` Mode Switcher Instantly:** Added rich keywords & synonyms across Desktop Settings Search (`customize` tab), Desktop Global Search (`static/global_search.js`), and Mobile Settings Search (`modes_depth` entry) so searching `analyst`, `mode toggle`, `mode switcher`, `data depth`, `simple`, `basic`, `advanced`, or `global search` jumps straight to the toggle.",
-            "**Typo-Tolerant Ranked Search (Desktop & Mobile):** Added punctuation-insensitive normalization, adjacent-transposition Damerau-Levenshtein matching (distance ≤ 1 for queries ≥ 5 chars, so typos like `anaylst` or `anlyst` still match `analyst`), and relevance scoring across Desktop Settings, Global Search (`Ctrl+K` / Sidebar), Mobile Settings, and Mobile More search.",
-            "**Full Recent Feature Coverage in Search:** Indexed Scramble/Doubles, GPS Tee/Pin, Bulk Player Linking, Medication Titration/Dose Changes, iPhone Scriptable Widgets, Server Whitelists, Crash Out Sync, Theme Sync, and PWA Shell Refresh across Desktop & Mobile search.",
-            "**Mobile `Global Detail Depth (Mode)` Always Reachable:** Exposed the `Simple / Basic / Advanced / Analyst` selector card directly in Mobile **Settings → Module Presets & Detail Mode** even outside Advanced Settings depth, so tapping the search hit always shows the control immediately.",
-            "**Cleanup:** Removed the redundant **📱 Open Simple Mode Home** button (`#btn-launch-simple-home`) from Desktop **Settings → App Layouts** since Simple Mode Home is now its own layout card.",
-            "**Desktop Settings Version Fallback:** Updated stale fallback `diag.app_version` / `schema_version` text in `static/views.js` to `v8.2.6` / `Schema v30`.",
+            "Find Analyst / Simple / Basic / Advanced Mode Switcher Instantly: Added rich keywords & synonyms across Desktop Settings Search (customize tab), Desktop Global Search, and Mobile Settings Search (modes_depth entry) so searching analyst, mode toggle, mode switcher, data depth, simple, basic, advanced, or global search jumps straight to the toggle.",
+            "Typo-Tolerant Ranked Search (Desktop & Mobile): Added punctuation-insensitive normalization, adjacent-transposition Damerau-Levenshtein matching (distance ≤ 1 for queries ≥ 5 chars, so typos like anaylst or anlyst still match analyst), and relevance scoring across Desktop Settings, Global Search (Ctrl+K / Sidebar), Mobile Settings, and Mobile More search.",
+            "Full Recent Feature Coverage in Search: Indexed Scramble/Doubles, GPS Tee/Pin, Bulk Player Linking, Medication Titration/Dose Changes, iPhone Scriptable Widgets, Server Whitelists, Crash Out Sync, Theme Sync, and PWA Shell Refresh across Desktop & Mobile search.",
+            "Mobile Global Detail Depth (Mode) Always Reachable: Exposed the Simple / Basic / Advanced / Analyst selector card directly in Mobile Settings → Module Presets & Detail Mode even outside Advanced Settings depth, so tapping the search hit always shows the control immediately.",
+            "Cleanup: Removed the redundant 📱 Open Simple Mode Home button (#btn-launch-simple-home) from Desktop Settings → App Layouts since Simple Mode Home is now its own layout card.",
+            "Desktop Settings Version Fallback: Updated stale fallback diag.app_version / schema_version text in static/views.js to v8.2.6 / Schema v30.",
         ],
     },
     {
@@ -601,9 +611,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.5 — Fix Mobile PWA Infinite Update Loop (Stale PWA_VERSION & SW Unregister)",
         "highlights": [
-            "**Root-Cause Fix (`mobile/app.js`):** `const PWA_VERSION` inside `mobile/app.js` was still hardcoded to `\"8.0.0\"` (causing the updater to loop `8.0 → 8.2` endlessly on refresh). Updated to `\"8.2.5\"` and updated `package_pwa.py` to automatically lock `PWA_VERSION` inside `pwa/app.js`, `pwa/sw.js`, and `pwa/index.html` to `backend/db.py`'s `APP_VERSION` on every build so it can never drift again.",
-            "**Force-Fresh App Shell Reload (`refreshMobileAppShell()`):** Now deletes all Cache Storage entries, **unregisters** stale `/m/` Service Workers before reloading, and reloads with a one-shot `?_ll_r=<ts>` cache-buster so iOS Safari Home Screen PWAs bypass both the old SW and HTTP disk cache.",
-            "**Desktop Cache-Bust Alignment:** Also aligned `static/index.html` (`v8.0.0` / `Schema v28` → `v8.2.5` / `Schema v30`) and `ai_assistant.js?v=8.2.5`.",
+            "Root-Cause Fix: const PWA_VERSION inside mobile/app.js was still hardcoded to \"8.0.0\" (causing the updater to loop 8.0 → 8.2 endlessly on refresh). Updated to \"8.2.5\" and updated package_pwa.py to automatically lock PWA_VERSION inside pwa/app.js, pwa/sw.js, and pwa/index.html to backend/db.py's APP_VERSION on every build so it can never drift again.",
+            "Force-Fresh App Shell Reload (refreshMobileAppShell): Now deletes all Cache Storage entries, unregisters stale /m/ Service Workers before reloading, and reloads with a one-shot ?_ll_r=<ts> cache-buster so iOS Safari Home Screen PWAs bypass both the old SW and HTTP disk cache.",
+            "Desktop Cache-Bust Alignment: Also aligned static/index.html (v8.0.0 / Schema v28 → v8.2.5 / Schema v30) and ai_assistant.js?v=8.2.5.",
         ],
     },
     {
@@ -612,8 +622,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.4 — Fix Mobile Live Round Tee & Pin GPS Saving (Missing markDirty ReferenceError)",
         "highlights": [
-            "**Root-Cause Fix (`mobile/app.js`):** Defined missing `markDirty()` helper (previously threw `ReferenceError: markDirty is not defined` inside `_dgSavePinToPreset()` and `_dgBackfillTeeDistances()`, silently aborting **Mark Tee** on preset courses and breaking **Mark Pin** after writing to `localStorage`; also fixes Supplements & Hunter/Crash Out local saves).",
-            "**Reliable Tee & Pin GPS Persistence:** Added `DG_TEES_KEY` / `saveDgHoleTee()` / `getDgCourseTees()` localStorage fallback mirroring pin storage (so tee locations persist even on custom/non-preset courses), captured `targetIdx` at button-click time (switching holes while GPS acquires never overwrites the wrong hole), saved live round state before preset updates, disabled buttons while acquiring GPS, and added automatic coarse/cached GPS fallback when high-accuracy times out under heavy tree cover.",
+            "Root-Cause Fix: Defined missing markDirty helper (previously threw ReferenceError: markDirty is not defined inside _dgSavePinToPreset and _dgBackfillTeeDistances, silently aborting Mark Tee on preset courses and breaking Mark Pin after writing to localStorage; also fixes Supplements & Hunter/Crash Out local saves).",
+            "Reliable Tee & Pin GPS Persistence: Added DG_TEES_KEY / saveDgHoleTee / getDgCourseTees localStorage fallback mirroring pin storage (so tee locations persist even on custom/non-preset courses), captured targetIdx at button-click time (switching holes while GPS acquires never overwrites the wrong hole), saved live round state before preset updates, disabled buttons while acquiring GPS, and added automatic coarse/cached GPS fallback when high-accuracy times out under heavy tree cover.",
         ],
     },
     {
@@ -622,8 +632,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.3 — Disc Golf 'E' (Even) Formatting Everywhere & Separate 9-Hole / Non-18 Stats",
         "highlights": [
-            "**Consistent `E` (Even) Formatting Everywhere:** Upgraded `parTxt()` (Desktop), `fmtPar()` (Mobile), `fmtDiff()` (`community.js`), `_fmt_par()` (Backend), and Disc Golf Analytics/Leaderboard/Course/CSV formatters so `0`, `-0`, `0.0`, and `\"0.0\"` always render cleanly as **`E`** instead of `0`.",
-            "**Separate 18-Hole vs. 9-Hole / Non-18 Layouts (No More Fake Dips):** `compute_disc_golf()`, `community.js` `buildDiscGolfSummary()`, Desktop Overview/Analytics, and Mobile `dg_analytics`/`dg_pbs` now base progression charts, rolling form, averages, and best scores on **18-hole rounds** (gracefully falling back if you only have non-18 rounds). Added dedicated **9-Hole & Non-18 Layouts** summary cards and **`18H` / `9H / Other` / `All Lengths`** filter chips on both Desktop & Mobile Rounds tabs.",
+            "Consistent E (Even) Formatting Everywhere: Upgraded parTxt (Desktop), fmtPar (Mobile), fmtDiff, _fmt_par (Backend), and Disc Golf Analytics/Leaderboard/Course/CSV formatters so 0, -0, 0.0, and \"0.0\" always render cleanly as E instead of 0.",
+            "Separate 18-Hole vs. 9-Hole / Non-18 Layouts (No More Fake Dips): compute_disc_golf, community.js buildDiscGolfSummary, Desktop Overview/Analytics, and Mobile dg_analytics/dg_pbs now base progression charts, rolling form, averages, and best scores on 18-hole rounds (gracefully falling back if you only have non-18 rounds). Added dedicated 9-Hole & Non-18 Layouts summary cards and 18H / 9H / Other / All Lengths filter chips on both Desktop & Mobile Rounds tabs.",
         ],
     },
     {
@@ -632,8 +642,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.2 — Revamp Social Linking, Members Directory & My Privacy Separation",
         "highlights": [
-            "**Clean 3-Way Separation (Desktop & Mobile PWA):** Split the combined community modal/sheet into focused views — **🌐 Members & Compare** (browse & compare only, with `🔗 Link Names` per member), **🔒 My Privacy Settings** (explicitly labeled *only affects your own account*, never mixed alongside other members), and **🔗 Link Imported Players** (fuzzy bulk player-to-account linking). Admin-only server-wide controls stay separated behind a **`🛡 Server Admin`** button.",
-            "**Accurate Entry-Point Routing:** Every **Link Players** button now opens the bulk player linker directly; **Settings → Privacy** & **My Privacy** buttons open straight to your own privacy controls; **Members & Compare** opens straight to the member list.",
+            "Clean 3-Way Separation (Desktop & Mobile PWA): Split the combined community modal/sheet into focused views — 🌐 Members & Compare (browse & compare only, with 🔗 Link Names per member), 🔒 My Privacy Settings (explicitly labeled *only affects your own account*, never mixed alongside other members), and 🔗 Link Imported Players (fuzzy bulk player-to-account linking). Admin-only server-wide controls stay separated behind a 🛡 Server Admin button.",
+            "Accurate Entry-Point Routing: Every Link Players button now opens the bulk player linker directly; Settings → Privacy & My Privacy buttons open straight to your own privacy controls; Members & Compare opens straight to the member list.",
         ],
     },
     {
@@ -642,8 +652,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.1 — Fuzzy Bulk Social Linking Across Imported, Existing & Scramble Rounds",
         "highlights": [
-            "**Fuzzy & Alias-Aware Social Matching (`static/community.js`, Desktop + Mobile shared):** Upgraded `getLinkedMember()` and added `canonicalName()`, `nameSimilarity()`, `splitTeamNames()`, `findFuzzyMatches()`, `getLinkedMembersInEntry()`, and `linkPlayersBulk()`. Case differences, extra spaces, accents, punctuation, minor typos (e.g. `Tristan`, `tristan `, `TRISTN`, `Tristan M.`, `Tristän`), and scramble pairs (`Dylan + Tristan`) all resolve cleanly to one linked social account.",
-            "**One-Click Bulk Link & Send (Desktop & Mobile PWA):** Added **Bulk Link Imported Players** modal/sheet accessible from **Disc Golf → People**, **People Manager**, and **any Round Detail / Edit sheet** — scans all imported & existing rounds (including split scramble partners), auto-selects matching variants with round counts, links them all to a chosen `@username`, and optionally sends every matching round for approval in one click.",
+            "Fuzzy & Alias-Aware Social Matching (static/community.js, Desktop + Mobile shared): Upgraded getLinkedMember and added canonicalName, nameSimilarity, splitTeamNames, findFuzzyMatches, getLinkedMembersInEntry, and linkPlayersBulk. Case differences, extra spaces, accents, punctuation, minor typos (e.g. Tristan, tristan, TRISTN, Tristan M., Tristän), and scramble pairs (Dylan + Tristan) all resolve cleanly to one linked social account.",
+            "One-Click Bulk Link & Send (Desktop & Mobile PWA): Added Bulk Link Imported Players modal/sheet accessible from Disc Golf → People, People Manager, and any Round Detail / Edit sheet — scans all imported & existing rounds (including split scramble partners), auto-selects matching variants with round counts, links them all to a chosen @username, and optionally sends every matching round for approval in one click.",
         ],
     },
     {
@@ -652,9 +662,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.2.0 — Disc Golf Scramble / Doubles Mode, UDisc 'A + B' Auto-Detection & Partner Analytics",
         "highlights": [
-            "**UDisc Scramble Imports & Existing Data Backfill (Schema `v30`, `93` core tables):** Added `round_format`, `is_scramble`, `team_stats_json` on `disc_golf_rounds` and `team_members_json`, `is_team`, `is_cali` on `disc_golf_scores`. Both Python (`backend/udisc.py`) and Mobile (`mobile/importers.js`) UDisc CSV parsers now auto-detect `Player A + Player B` (plus `&`, `/`, and `Cali` players) and `init_db()` / `Repair Imported Rounds` automatically backfill existing imported scramble rounds without losing data.",
-            "**Solo PB & Partner Integrity (`backend/analytics.py`):** Scramble/doubles rounds are tracked separately from solo PBs, best rounds, scoring averages, and hole distributions so team scores like `-12` never skew solo bests. Added `scramble` analytics with **Partner Synergy** (auto-splitting `A + B` and excluding yourself even without a saved profile), **Team Leaderboard**, and **Drive / Approach / Putt Usage %**.",
-            "**Built-In Scramble Mode on Desktop & Mobile PWA:** Supports **Singles**, **Doubles / Scramble**, **Alternate Shot**, **Worst Shot**, and **Best Score** with **Team Builder**, **Cali rule** toggle, hole-by-hole **Drive / Approach / Putt** attribution (`CTP` / `Parked` / `Long Putt` tags on mobile), live team Drive/Putt % bars, `All / Solo / Scramble` round filters, and dedicated **Scramble & Doubles** analytics cards.",
+            "UDisc Scramble Imports & Existing Data Backfill (Schema v30, 93 core tables): Added round_format, is_scramble, team_stats_json on disc_golf_rounds and team_members_json, is_team, is_cali on disc_golf_scores. Both Python and Mobile UDisc CSV parsers now auto-detect Player A + Player B (plus &, /, and Cali players) and init_db / Repair Imported Rounds automatically backfill existing imported scramble rounds without losing data.",
+            "Solo PB & Partner Integrity: Scramble/doubles rounds are tracked separately from solo PBs, best rounds, scoring averages, and hole distributions so team scores like -12 never skew solo bests. Added scramble analytics with Partner Synergy (auto-splitting A + B and excluding yourself even without a saved profile), Team Leaderboard, and Drive / Approach / Putt Usage %.",
+            "Built-In Scramble Mode on Desktop & Mobile PWA: Supports Singles, Doubles / Scramble, Alternate Shot, Worst Shot, and Best Score with Team Builder, Cali rule toggle, hole-by-hole Drive / Approach / Putt attribution (CTP / Parked / Long Putt tags on mobile), live team Drive/Putt % bars, All / Solo / Scramble round filters, and dedicated Scramble & Doubles analytics cards.",
         ],
     },
     {
@@ -663,9 +673,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v8.1.0 — Advanced Medication Dose Changes, Titration Curves, Maintenance Holds & History",
         "highlights": [
-            "**Planned Dose Changes & Titration Engine (Schema `v29`, `93` core tables):** Added `medication_dose_changes` table (backed up & lockdown-protected) plus additive fields for `medications.spacing_note`, `medication_plans.hold_final_step`, `medication_plans.override_med_dose`, `medication_logs.side_effect_note`, and `medication_logs.rating`.",
-            "**Desktop Medications Expansion (`static/views.js`, `static/app.js`, `backend/analytics.py`, `backend/server.py`):** Added `POST /api/medications/<id>/change-dose` (**Schedule Future Change** auto-creating a linked 2-step titration/taper plan, **Change Dose Right Now**, or **Multi-Step Ramp**), `GET /api/medications/<id>/history`, **SVG Dose Step-Ramp/Taper Curve**, **14-day Upcoming Dose Changes** banner, live active-step dose override on `Today's Doses`, `∞ Ongoing` final-step maintenance holds, **GLP-1 Weekly Escalation** & **SSRI Ramp & Hold** templates, per-step `pills_per_dose`, plan-aware `projected_runout_date`, `spacing_note` warnings, and **Dose Change & Titration Log** on the History tab.",
-            "**Full Mobile PWA Parity (`mobile/app.js`):** Bumped `LOCAL_SCHEMA_VERSION = 29`, added **↗ Dose** change sheet (Future / Now / Multi-Step Ramp), **Hist** sheet, **Upcoming Dose Changes (14d)** banner, live active-step dose override + `∞ Ongoing` badge, `spacing_note` input & warning chip, per-step `pills_per_dose`, `hold_final_step` / `override_med_dose` toggles, and **GLP-1** & **Ramp+Hold** templates; also fixed `nextId(\"medication_plans\")` bug when creating a new mobile plan.",
+            "Planned Dose Changes & Titration Engine (Schema v29, 93 core tables): Added medication_dose_changes table (backed up & lockdown-protected) plus additive fields for medications.spacing_note, medication_plans.hold_final_step, medication_plans.override_med_dose, medication_logs.side_effect_note, and medication_logs.rating.",
+            "Desktop Medications Expansion: Added POST /api/medications/<id>/change-dose (Schedule Future Change auto-creating a linked 2-step titration/taper plan, Change Dose Right Now, or Multi-Step Ramp), GET /api/medications/<id>/history, SVG Dose Step-Ramp/Taper Curve, 14-day Upcoming Dose Changes banner, live active-step dose override on Today's Doses, ∞ Ongoing final-step maintenance holds, GLP-1 Weekly Escalation & SSRI Ramp & Hold templates, per-step pills_per_dose, plan-aware projected_runout_date, spacing_note warnings, and Dose Change & Titration Log on the History tab.",
+            "Full Mobile PWA Parity: Bumped LOCAL_SCHEMA_VERSION = 29, added ↗ Dose change sheet (Future / Now / Multi-Step Ramp), Hist sheet, Upcoming Dose Changes (14d) banner, live active-step dose override + ∞ Ongoing badge, spacing_note input & warning chip, per-step pills_per_dose, hold_final_step / override_med_dose toggles, and GLP-1 & Ramp+Hold templates; also fixed nextId(\"medication_plans\") bug when creating a new mobile plan.",
         ],
     },
     {
@@ -674,9 +684,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Major Release v8.0.0 — Full Security Hardening, Data-Safety Audit & Efficiency Cleanup",
         "highlights": [
-            "**Security Audit & Hardening (Zero Backdoors / Zero Hardcoded Secrets Verified):** Added local `Host` (DNS-rebinding) and `Origin` (cross-site CSRF) validation + `X-Frame-Options: DENY` / `Referrer-Policy: no-referrer` headers on `127.0.0.1:8742`; fixed same-origin Email Print XSS via sandboxed CSP `<iframe>` and replaced regex email sanitizers with a strict stdlib `HTMLParser` allowlist; added `Content-Security-Policy: sandbox` on served SVGs; blocked cross-origin sync Bearer token & bank-key exfiltration in `sync_local.py`, `plaid_sync.py`, and `teller_sync.py`; strictly allowlisted `branch_hint` in sample-data pull and `tbl` in `unlock_lockdown`; fixed macOS AppleScript escaping in `notifier.py`; added SSRF & 10 MB caps in `ical.py`; guarded `<!DOCTYPE`/`<!ENTITY` in `gps.py`; restricted Electron `origin` checks (`new URL().origin`) and `https?://` on `shell.openExternal`; added safe MIME allowlists + `URL.revokeObjectURL` on File Cabinet previews; allowlisted keys on Mobile theme JSON import; added `safeHref()` & chart tooltip SVG escaping; added `0600` pre-replace permissions on `plaid_local.json` and atomic `0600` auto-backups; gated `/api/dev/sql` behind `dev_everything_tab_enabled`; and added strict zip-bomb/symlink caps + `is_relative_to()` path checks in `updater.py`.",
-            "**Data Safety & Bug Fixes:** Fixed `restore_full_backup()` so partial/empty backups never wipe omitted tables; made `export_full_backup()` fail loudly instead of emitting `[]` on query error; excluded `mail_cache` from `BACKUP_TABLES`; aligned Desktop push blank/shrink guard with Mobile (`shrink_blocked`, fail-closed when local is blank); fixed `theme_sync` opt-out bypass on Mobile; fixed missing `file_cabinet_items` row-counter name; guarded File Cabinet double-encryption disable when encrypted items remain; fixed `/api/dev/sample-packs/apply` crash (`connect_db` undefined); added 3 missing modules to `mobile/sw.js` + fixed push URL/tab routing; refreshed `static/service-worker.js` to `v8.0.0` with all modules.",
-            "**Efficiency, Cleanup & Complete Version Alignment:** Removed dead legacy `sync_server/` directory from the desktop repo, untracked rebuilt `lifeledger-portable.zip` from git (still published on every GitHub Release) to halt `.git` bloat, added 7 SQLite performance indexes, aligned `SCHEMA_VERSION = 28`, updated `about_catalog.js` (`92` core + `5` lazy AI tables), `README.md`, `ARCHITECTURE.md`, Rainmeter skins (`1.1.0`), installer fallbacks, and paired with **`Life_Ledger_Server v6.0.0`**.",
+            "Security Audit & Hardening (Zero Backdoors / Zero Hardcoded Secrets Verified): Added local Host (DNS-rebinding) and Origin (cross-site CSRF) validation + X-Frame-Options: DENY / Referrer-Policy: no-referrer headers on 127.0.0.1:8742; fixed same-origin Email Print XSS via sandboxed CSP <iframe> and replaced regex email sanitizers with a strict stdlib HTMLParser allowlist; added Content-Security-Policy: sandbox on served SVGs; blocked cross-origin sync Bearer token & bank-key exfiltration in sync_local.py, plaid_sync.py, and teller_sync.py; strictly allowlisted branch_hint in sample-data pull and tbl in unlock_lockdown; fixed macOS AppleScript escaping in notifier.py; added SSRF & 10 MB caps in ical.py; guarded <!DOCTYPE/<!ENTITY in gps.py; restricted Electron origin checks (new URL.origin) and https?:// on shell.openExternal; added safe MIME allowlists + URL.revokeObjectURL on File Cabinet previews; allowlisted keys on Mobile theme JSON import; added safeHref & chart tooltip SVG escaping; added 0600 pre-replace permissions on plaid_local.json and atomic 0600 auto-backups; gated /api/dev/sql behind dev_everything_tab_enabled; and added strict zip-bomb/symlink caps + is_relative_to path checks in updater.py.",
+            "Data Safety & Bug Fixes: Fixed restore_full_backup so partial/empty backups never wipe omitted tables; made export_full_backup fail loudly instead of emitting [] on query error; excluded mail_cache from BACKUP_TABLES; aligned Desktop push blank/shrink guard with Mobile (shrink_blocked, fail-closed when local is blank); fixed theme_sync opt-out bypass on Mobile; fixed missing file_cabinet_items row-counter name; guarded File Cabinet double-encryption disable when encrypted items remain; fixed /api/dev/sample-packs/apply crash (connect_db undefined); added 3 missing modules to mobile/sw.js + fixed push URL/tab routing; refreshed static/service-worker.js to v8.0.0 with all modules.",
+            "Efficiency, Cleanup & Complete Version Alignment: Removed dead legacy sync_server/ directory from the desktop repo, untracked rebuilt lifeledger-portable.zip from git (still published on every GitHub Release) to halt.git bloat, added 7 SQLite performance indexes, aligned SCHEMA_VERSION = 28, updated about_catalog.js (92 core + 5 lazy AI tables), README.md, ARCHITECTURE.md, Rainmeter skins (1.1.0), installer fallbacks, and paired with Life_Ledger_Server v6.0.0.",
         ],
     },
     {
@@ -685,19 +695,19 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.51 — Customizable Widget Data Fields Across Linux KDE, Windows Rainmeter & iPhone (Scriptable)",
         "highlights": [
-            "**Universal Widget Field Engine (`backend/kde_widget.py`, `backend/server.py`):** Added **26 live data fields** across **Finance**, **Running**, **Disc Golf**, **Wellness**, **Tasks & Work** plus **6 one-click presets** (*All-Around*, *Finances*, *Running & Fitness*, *Disc Golf*, *Health & Wellness*, *School & Work*) persisted via `POST /api/system/widgets/config` (with custom widget title and `••••` sensitive-balance masking).",
-            "**All 4 Linux KDE Plasma 6 Widgets Upgraded (`v1.1.0`):** `LifeLedger Dashboard`, `Bottom Bar Strip`, `Bills & Meds`, and `Reminders & Shifts` now render your exact custom `slots` and title dynamically (falling back cleanly if connected to an older server).",
-            "**Both Windows Rainmeter Skins Upgraded:** `LifeLedgerDashboard.ini` and `LifeLedgerBottomBar.ini` now parse `widget_title` and `slot1..slot9` dynamically so changing fields inside **Settings → Widgets** updates your Windows desktop and 2nd-monitor bottom bar immediately with zero file edits.",
-            "**New iPhone / iPad Home Screen Widget Builder (Scriptable):** Added inside both **Desktop `Settings → Widgets`** and **Mobile `Settings → iPhone Home Screen Widget`**. Generates ready-to-paste/download `LifeLedgerWidget.js` for **Small / Medium / Large / Lock Screen** using your chosen fields, optional LAN Desktop URL for live refresh, and embedded snapshot fallback.",
+            "Universal Widget Field Engine: Added 26 live data fields across Finance, Running, Disc Golf, Wellness, Tasks & Work plus 6 one-click presets (*All-Around*, *Finances*, *Running & Fitness*, *Disc Golf*, *Health & Wellness*, *School & Work*) persisted via POST /api/system/widgets/config (with custom widget title and •••• sensitive-balance masking).",
+            "All 4 Linux KDE Plasma 6 Widgets Upgraded (v1.1.0): LifeLedger Dashboard, Bottom Bar Strip, Bills & Meds, and Reminders & Shifts now render your exact custom slots and title dynamically (falling back cleanly if connected to an older server).",
+            "Both Windows Rainmeter Skins Upgraded: LifeLedgerDashboard.ini and LifeLedgerBottomBar.ini now parse widget_title and slot1..slot9 dynamically so changing fields inside Settings → Widgets updates your Windows desktop and 2nd-monitor bottom bar immediately with zero file edits.",
+            "New iPhone / iPad Home Screen Widget Builder (Scriptable): Added inside both Desktop Settings → Widgets and Mobile Settings → iPhone Home Screen Widget. Generates ready-to-paste/download LifeLedgerWidget.js for Small / Medium / Large / Lock Screen using your chosen fields, optional LAN Desktop URL for live refresh, and embedded snapshot fallback.",
         ],
     },
     {
         "version": "7.10.50",
         "date": "2026-12-25",
         "channel": "release",
-        "title": "Hotfix v7.10.50 — Fix Windows Installer (`LifeLedger-Setup.exe`) NSIS Build Error",
+        "title": "Hotfix v7.10.50 — Fix Windows Installer (LifeLedger-Setup.exe) NSIS Build Error",
         "highlights": [
-            "**Fixed `LifeLedger.nsi` Finish Page Crash (`Exec expects 1 parameters, got 2`):** Replaced quoted `MUI_FINISHPAGE_RUN_PARAMETERS` with a clean `MUI_FINISHPAGE_RUN_FUNCTION LaunchLifeLedger` so GitHub Actions builds and publishes **`LifeLedger-Setup.exe`** alongside the Ubuntu/CachyOS/Arch AppImages, `.deb`, `.pkg.tar.zst`, and portable ZIP.",
+            "Fixed LifeLedger.nsi Finish Page Crash (Exec expects 1 parameters, got 2): Replaced quoted MUI_FINISHPAGE_RUN_PARAMETERS with a clean MUI_FINISHPAGE_RUN_FUNCTION LaunchLifeLedger so GitHub Actions builds and publishes LifeLedger-Setup.exe alongside the Ubuntu/CachyOS/Arch AppImages,.deb,.pkg.tar.zst, and portable ZIP.",
         ],
     },
     {
@@ -706,9 +716,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.49 — Universal 4-Mode System (Simple / Basic / Advanced / Analyst) Across Home, All 32 Layouts & Every Page",
         "highlights": [
-            "**4 Distinct Home Apps Launchers (`static/views.js`, `static/styles.css`, `static/app.js`):** **Simple** shows calm oversized `76px` core squircle icons with a collapsible **More Apps** drawer; **Basic** shows the 6-division icon grid with quick status pills (Check-In, Accounts, Mail, Tax Season); **Advanced** switches to a filterable power card grid (`#home-app-filter`) with descriptions, category tags & KPI strip; **Analyst** switches to a high-density Command Console with live system telemetry (`Net Worth`, `Accounts`, `Categories`, `Sync`, `Mail RAM`, `Household`, `Layout`) and `#route` IDs.",
-            "**All 32 Desktop Layouts Differentiate All 4 Modes (`static/styles.css`):** Added cohesive `html[data-mode=\"simple\"|\"basic\"|\"advanced\"|\"analyst\"]` rules covering typography, padding, card density, tables, KPI accents, topbar border signifiers, mode-button accents, sidebar/rail/dock/topbar chrome scaling, and container widths across every desktop layout (including `simple`, `simple_sidebar`, `focus`, `zen_narrow`, `bento_grid`, `command_center`, `magazine`, `newspaper`, `split_wide`, `theater`, `kiosk_cards`, `paper_ledger`, `glass_shell`, `sharp_brutalist`, `pill_soft`, and `terminal_desk`).",
-            "**Every Desktop Page Enhanced (`injectModeContextBar`):** Automatically attaches a compact **⚡ Advanced** summary/actions bar or **🔬 Analyst** telemetry ribbon (`#view`, `layout`, card/KPI/chart/table/row counts, **`⊞ Expand/Collapse All`**, **`↓ Export CSV`**, **`↻ Refresh`**) on every page in `advanced`/`analyst` while keeping `simple` and `basic` calm and uncluttered.",
+            "4 Distinct Home Apps Launchers: Simple shows calm oversized 76px core squircle icons with a collapsible More Apps drawer; Basic shows the 6-division icon grid with quick status pills (Check-In, Accounts, Mail, Tax Season); Advanced switches to a filterable power card grid (#home-app-filter) with descriptions, category tags & KPI strip; Analyst switches to a high-density Command Console with live system telemetry (Net Worth, Accounts, Categories, Sync, Mail RAM, Household, Layout) and #route IDs.",
+            "All 32 Desktop Layouts Differentiate All 4 Modes: Added cohesive html[data-mode=\"simple\"|\"basic\"|\"advanced\"|\"analyst\"] rules covering typography, padding, card density, tables, KPI accents, topbar border signifiers, mode-button accents, sidebar/rail/dock/topbar chrome scaling, and container widths across every desktop layout (including simple, simple_sidebar, focus, zen_narrow, bento_grid, command_center, magazine, newspaper, split_wide, theater, kiosk_cards, paper_ledger, glass_shell, sharp_brutalist, pill_soft, and terminal_desk).",
+            "Every Desktop Page Enhanced (injectModeContextBar): Automatically attaches a compact ⚡ Advanced summary/actions bar or 🔬 Analyst telemetry ribbon (#view, layout, card/KPI/chart/table/row counts, ⊞ Expand/Collapse All, ↓ Export CSV, ↻ Refresh) on every page in advanced/analyst while keeping simple and basic calm and uncluttered.",
         ],
     },
     {
@@ -717,8 +727,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.48 — Dedicated Master Feature Whitelists Tab (Admin Panel)",
         "highlights": [
-            "**Desktop Server Admin `Whitelists` Tab (`static/server_admin.js`):** Added a dedicated **🧾 Whitelists** tab inside **Server Admin** (gated by `manage_users`, `manage_roles`, or `delete_users`) with KPI cards (**Total Accounts**, **Hunter Sync Allowed**, **Shared Crash Outs**), **`Enable Hunter All`** / **`Clear Hunter All`** quick actions, and a live per-account matrix table toggling **Hunter Sync**, **Shared Plaid**, **Core Sync**, **Mobile**, and **Backups**.",
-            "**Immediate Enforcement:** Toggles save directly via `POST /sync/v1/admin/hunter-sync/whitelist` and `PUT /sync/v1/admin/users/<id>/permissions` with optimistic disable and automatic revert on error.",
+            "Desktop Server Admin Whitelists Tab: Added a dedicated 🧾 Whitelists tab inside Server Admin (gated by manage_users, manage_roles, or delete_users) with KPI cards (Total Accounts, Hunter Sync Allowed, Shared Crash Outs), Enable Hunter All / Clear Hunter All quick actions, and a live per-account matrix table toggling Hunter Sync, Shared Plaid, Core Sync, Mobile, and Backups.",
+            "Immediate Enforcement: Toggles save directly via POST /sync/v1/admin/hunter-sync/whitelist and PUT /sync/v1/admin/users/<id>/permissions with optimistic disable and automatic revert on error.",
         ],
     },
     {
@@ -727,17 +737,17 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.47 — Shared Hunter Crash Out Counter Sync (Server Master Whitelist)",
         "highlights": [
-            "**Desktop Hunter Tracker Shared Sync (`static/views.js`, `static/app.js`):** Added a **☁ Shared Crash Out Sync** card inside the **Crash Outs** tab with **`↻ Sync Shared`**, **`↑ Push Mine`**, and an **`Auto-push`** toggle (`hunter_shared_autosync`). Shows total shared count, open count, per-user contributor counts (`@username`), and recent shared entries — or a clear notice when not on the server's master whitelist.",
-            "**Mobile Hunter Tracker Shared Sync (`mobile/app.js`):** Added **`↻ Sync Shared`** and **`↑ Push Mine`** inside `openHunterSheet()` (`Crash Outs` tab), deduplicating pulled entries safely via `shared_uid`.",
+            "Desktop Hunter Tracker Shared Sync: Added a ☁ Shared Crash Out Sync card inside the Crash Outs tab with ↻ Sync Shared, ↑ Push Mine, and an Auto-push toggle (hunter_shared_autosync). Shows total shared count, open count, per-user contributor counts (@username), and recent shared entries — or a clear notice when not on the server's master whitelist.",
+            "Mobile Hunter Tracker Shared Sync: Added ↻ Sync Shared and ↑ Push Mine inside openHunterSheet (Crash Outs tab), deduplicating pulled entries safely via shared_uid.",
         ],
     },
     {
         "version": "7.10.46",
         "date": "2026-12-25",
         "channel": "release",
-        "title": "Hotfix v7.10.46 — Fix Mobile Sheet & Dev Settings Close (`×`) Button Always Clickable",
+        "title": "Hotfix v7.10.46 — Fix Mobile Sheet & Dev Settings Close (×) Button Always Clickable",
         "highlights": [
-            "**Pinned Mobile Sheet Close Bar (`mobile/styles.css`, `mobile/app.js`):** Previously `.m-sheet` was a scrollable flex column with negative margins on a `position: sticky; pointer-events: none` close bar — on tall menus like **Developer Mode** (15+ cards), iOS WebKit could collapse/clip the close bar and break `×` hit-testing, trapping users until closing the PWA. Split `.m-sheet` into a fixed **`flex: 0 0 auto` header bar** (with a `38×38` `×` button) + scrollable **`.m-sheet-body`**, added full top/bottom iPhone safe-area padding on `.m-modal-host`, and added a capture-phase delegated click listener for `#m-sheet-x-close`, `#dev-close`, and `[data-sheet-close]`.",
+            "Pinned Mobile Sheet Close Bar: Previously.m-sheet was a scrollable flex column with negative margins on a position: sticky; pointer-events: none close bar — on tall menus like Developer Mode (15+ cards), iOS WebKit could collapse/clip the close bar and break × hit-testing, trapping users until closing the PWA. Split.m-sheet into a fixed flex: 0 0 auto header bar (with a 38×38 × button) + scrollable.m-sheet-body, added full top/bottom iPhone safe-area padding on.m-modal-host, and added a capture-phase delegated click listener for #m-sheet-x-close, #dev-close, and [data-sheet-close].",
         ],
     },
     {
@@ -746,18 +756,18 @@ CHANGELOG = [
         "channel": "release",
         "title": "Hotfix v7.10.45 — Fix Mobile Stuck on 'Loading LifeLedger…' (TDZ ReferenceError)",
         "highlights": [
-            "**Fixed Startup Crash on Mobile (`/m/`):** In `v7.10.39`, `applyAppearancePrefs()` read `typeof state` before `const state` finished initializing (when called by `state.theme = applyTheme(...)`), throwing `ReferenceError: Cannot access 'state' before initialization` and leaving the mobile app stuck on **`Loading LifeLedger…`**. Wrapped the `state.mode` read safely in `try { ... } catch {}` just like `applyTheme()` already does.",
-            "**Verified Both Boot Paths in Node VM Runtime:** Confirmed both unauthenticated sign-in boot (`html_len=3060`) and authenticated cached boot (`m-hub-grid` rendered, `html_len=7520`) execute cleanly past the loading screen with zero errors.",
+            "Fixed Startup Crash on Mobile (/m/): In v7.10.39, applyAppearancePrefs read typeof state before const state finished initializing (when called by state.theme = applyTheme(...)), throwing ReferenceError: Cannot access 'state' before initialization and leaving the mobile app stuck on Loading LifeLedger…. Wrapped the state.mode read safely in try {... } catch {} just like applyTheme already does.",
+            "Verified Both Boot Paths in Node VM Runtime: Confirmed both unauthenticated sign-in boot (html_len=3060) and authenticated cached boot (m-hub-grid rendered, html_len=7520) execute cleanly past the loading screen with zero errors.",
         ],
     },
     {
         "version": "7.10.44",
         "date": "2026-12-25",
         "channel": "release",
-        "title": "Release v7.10.44 — Desktop `Simple Home + Sidebar` Hybrid Layout & Cleaner Themes / Layouts UI",
+        "title": "Release v7.10.44 — Desktop Simple Home + Sidebar Hybrid Layout & Cleaner Themes / Layouts UI",
         "highlights": [
-            "**New `Simple Home + Sidebar` Layout (`simple_sidebar`) + Persistent `⊞ Home Apps` Button:** Added a hybrid layout that keeps the full sidebar visible at all times alongside the big iPhone-style **Home Apps** icon launcher. Added **`⊞ Home Apps`** right at the top of the sidebar (`#btn-sidebar-home-apps`) so you can jump back to the full icon grid anytime while keeping the sidebar (and collapse/expand it via `☰` whenever you want). Clicking an app icon opens that app right beside the sidebar with a `← Home Apps` return button.",
-            "**Cleaner Desktop `Themes` & `Layouts` Interfaces (Zero Lost Customization):** Kept **every single theme, layout, slider, gradient, font, card/border style, custom CSS editor, icon library, and saved library intact**, but tucked advanced style/layout editors inside sleek collapsed `<details class='ll-clean-details'>` cards (**`✨ Advanced Style Studio`**, **`🖼️ Desktop & Taskbar Icon`**, and **`📐 Custom Layout Editor`**) so new users see a calm, clean gallery first while power users keep 100% control. Placed the **`🔄 Sync Theme`** toggle right below the Theme Gallery so it's easy to spot.",
+            "New Simple Home + Sidebar Layout (simple_sidebar) + Persistent ⊞ Home Apps Button: Added a hybrid layout that keeps the full sidebar visible at all times alongside the big iPhone-style Home Apps icon launcher. Added ⊞ Home Apps right at the top of the sidebar (#btn-sidebar-home-apps) so you can jump back to the full icon grid anytime while keeping the sidebar (and collapse/expand it via ☰ whenever you want). Clicking an app icon opens that app right beside the sidebar with a ← Home Apps return button.",
+            "Cleaner Desktop Themes & Layouts Interfaces (Zero Lost Customization): Kept every single theme, layout, slider, gradient, font, card/border style, custom CSS editor, icon library, and saved library intact, but tucked advanced style/layout editors inside sleek collapsed <details class='ll-clean-details'> cards (✨ Advanced Style Studio, 🖼️ Desktop & Taskbar Icon, and 📐 Custom Layout Editor) so new users see a calm, clean gallery first while power users keep 100% control. Placed the 🔄 Sync Theme toggle right below the Theme Gallery so it's easy to spot.",
         ],
     },
     {
@@ -766,10 +776,10 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.43 — Simple Mode Default, Admin & Gated Home Icons, Fresh-Start Popup & Theme Sync",
         "highlights": [
-            "**Renamed `Simplified / Kid Mode` → `Simple Mode` (Default on Desktop & Mobile):** Switched `backend/db.py` `layout_mode` default to `simple` and Mobile `home_hub` label to **`Simple Mode (Default)`**. Polished Desktop `.simple-app-icon` (`68px` borderless squircle icons with glossy highlight and clean hover bounce) to match Mobile's iPhone-style home grid while keeping all advanced layouts intact.",
-            "**Admin Panel & Account-Gated Icons on Home Views:** Added **`🛡 Server Admin`** on both Desktop `SIMPLE_APPS` and Mobile `renderHomeHubTab()` (shown only when enabled for your account). Gated optional/dev tiles (`Cycle`, `Diet`, `Detectors`, `Wrapped`, `Roadmap`, `AI Assistant`, `Everything`, `Calm`, `Hunter`) so new users never get overwhelmed. Fixed stale `Settings & Full Archive` division check and undefined `settings` reference in `renderSimpleLauncher` (restoring the **`Themes`** tile too!).",
-            "**One-Time Fresh-Start Popup With `Keep My Current Setup` Bypass:** On first load after updating (`fresh_start_prompt_v71043_done`), snapshots your previous layout/theme/wizard preferences, switches UI defaults to **Simple Mode** + calm defaults and resets setup walkthrough flags (zero user data touched), and shows a friendly modal/sheet letting you **`Start Fresh in Simple Mode`** or **`Keep My Current Setup`** (restores everything instantly).",
-            "**Two-Way Toggleable Theme Sync (`theme_sync_enabled`):** Fixed Mobile so clean pulls (`pullLatestFromServer`) now also apply synced Desktop `theme` + `theme_mode` when enabled, and picking a theme on Mobile pushes it back into synced settings.",
+            "Renamed Simplified / Kid Mode → Simple Mode (Default on Desktop & Mobile): Switched backend/db.py layout_mode default to simple and Mobile home_hub label to Simple Mode (Default). Polished Desktop.simple-app-icon (68px borderless squircle icons with glossy highlight and clean hover bounce) to match Mobile's iPhone-style home grid while keeping all advanced layouts intact.",
+            "Admin Panel & Account-Gated Icons on Home Views: Added 🛡 Server Admin on both Desktop SIMPLE_APPS and Mobile renderHomeHubTab (shown only when enabled for your account). Gated optional/dev tiles (Cycle, Diet, Detectors, Wrapped, Roadmap, AI Assistant, Everything, Calm, Hunter) so new users never get overwhelmed. Fixed stale Settings & Full Archive division check and undefined settings reference in renderSimpleLauncher (restoring the Themes tile too!).",
+            "One-Time Fresh-Start Popup With Keep My Current Setup Bypass: On first load after updating (fresh_start_prompt_v71043_done), snapshots your previous layout/theme/wizard preferences, switches UI defaults to Simple Mode + calm defaults and resets setup walkthrough flags (zero user data touched), and shows a friendly modal/sheet letting you Start Fresh in Simple Mode or Keep My Current Setup (restores everything instantly).",
+            "Two-Way Toggleable Theme Sync (theme_sync_enabled): Fixed Mobile so clean pulls (pullLatestFromServer) now also apply synced Desktop theme + theme_mode when enabled, and picking a theme on Mobile pushes it back into synced settings.",
         ],
     },
     {
@@ -778,9 +788,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.42 — Protect Sync When Opening /m/ on Desktop or Any Fresh Browser",
         "highlights": [
-            "**Wait for First Cloud Pull Before Opening Fresh `/m/` (`mobile/app.js`):** Previously `login`, `unlock`, and `boot` entered the blank app immediately and ran `pullLatestFromServer({ silent: true })` in the background, silently swallowing decrypt/fetch errors and showing blank `r0`/`r1` data. Fresh sessions with no local cache now await the server pull first (and always show errors instead of silently ignoring them).",
-            "**Hard First-Pull Push Gate & Shrink-Overwrite Guard (`mobile/app.js`):** Added `hasPulledFromServer` and `initialPullError` tracking. Fresh browsers **cannot push** before pulling from the server at least once, and pushes that would replace a populated server snapshot (`≥10` rows) with a blank or drastically shrunken snapshot (`<25%`) are blocked with a clear **🛡 Sync Protected** banner and **Retry Pull** button.",
-            "**Zero-Knowledge Server Shrink Guard Header (`X-LifeLedger-Allow-Shrink`):** Only explicit user-confirmed restore/wipe actions send `X-LifeLedger-Allow-Shrink: 1`; normal pushes handle HTTP `409 code='shrink_blocked'` cleanly without clobbering cloud data.",
+            "Wait for First Cloud Pull Before Opening Fresh /m/: Previously login, unlock, and boot entered the blank app immediately and ran pullLatestFromServer({ silent: true }) in the background, silently swallowing decrypt/fetch errors and showing blank r0/r1 data. Fresh sessions with no local cache now await the server pull first (and always show errors instead of silently ignoring them).",
+            "Hard First-Pull Push Gate & Shrink-Overwrite Guard: Added hasPulledFromServer and initialPullError tracking. Fresh browsers cannot push before pulling from the server at least once, and pushes that would replace a populated server snapshot (≥10 rows) with a blank or drastically shrunken snapshot (<25%) are blocked with a clear 🛡 Sync Protected banner and Retry Pull button.",
+            "Zero-Knowledge Server Shrink Guard Header (X-LifeLedger-Allow-Shrink): Only explicit user-confirmed restore/wipe actions send X-LifeLedger-Allow-Shrink: 1; normal pushes handle HTTP 409 code='shrink_blocked' cleanly without clobbering cloud data.",
         ],
     },
     {
@@ -789,8 +799,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.41 — Mobile App Icon Hub Default & Separate Themes / App Layout / Module Presets",
         "highlights": [
-            "**Mobile Default Is Now the Simple App Icon Hub (`home_hub` + `hub`):** Like Kids / Simple Home Apps mode on Desktop, Mobile now defaults to the bar-free **`App Icon Hub (Default)`** with vibrant `60px` rounded squircle app icons, glossy subtle depth, bounce tap feedback, optional KPI pills (hidden when Money is disabled), and quick **`🎨 Themes` / `📐 Layout` / `🧩 Presets`** pill links.",
-            "**Cleanly Separated 3 Mobile Settings Pages:** Untangled themes, app layouts, and module presets into three dedicated pages:\n  - **`🎨 Themes & Style`** (`appearance`): Themes (Light/Dark), PWA App Icon & Theme Sync, readability, 10-color palette, card/border/font/background style studio & saved themes — no layout or preset pickers mixed in.\n  - **`📐 App Layout`** (`focus`): Only the actual layout of apps & navigation (App Icon Hub, Bottom Bars, Sidebars, Drawers, Top Tabs, Grid layouts), contextual Nav Bar Tab editor (only shown when using a bar layout), Phone Spacing, and Saved Layout Presets.\n  - **`🧩 Module Presets`** (`presets`): Only presets by module type (Daily Focus, Finance, Health, Student, Disc Golf, etc.), Workouts & Running split, Show/Hide Individual Tabs, and Advanced Depth / Sample Data. Switching a preset inside Settings now shows a toast instead of kicking you out of Settings.",
+            "Mobile Default Is Now the Simple App Icon Hub (home_hub + hub): Like Kids / Simple Home Apps mode on Desktop, Mobile now defaults to the bar-free App Icon Hub (Default) with vibrant 60px rounded squircle app icons, glossy subtle depth, bounce tap feedback, optional KPI pills (hidden when Money is disabled), and quick 🎨 Themes / 📐 Layout / 🧩 Presets pill links.",
+            "Cleanly Separated 3 Mobile Settings Pages: Untangled themes, app layouts, and module presets into three dedicated pages:\n - 🎨 Themes & Style (appearance): Themes (Light/Dark), PWA App Icon & Theme Sync, readability, 10-color palette, card/border/font/background style studio & saved themes — no layout or preset pickers mixed in.\n - 📐 App Layout (focus): Only the actual layout of apps & navigation (App Icon Hub, Bottom Bars, Sidebars, Drawers, Top Tabs, Grid layouts), contextual Nav Bar Tab editor (only shown when using a bar layout), Phone Spacing, and Saved Layout Presets.\n - 🧩 Module Presets (presets): Only presets by module type (Daily Focus, Finance, Health, Student, Disc Golf, etc.), Workouts & Running split, Show/Hide Individual Tabs, and Advanced Depth / Sample Data. Switching a preset inside Settings now shows a toast instead of kicking you out of Settings.",
         ],
     },
     {
@@ -799,9 +809,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.40 — Fix iPhone Top Safe Area & Clean Up Mobile Disc Golf / Live Round UI",
         "highlights": [
-            "**Fixed iPhone Notch / Dynamic Island Blocking Live Round Top Buttons (`mobile/styles.css`, `mobile/app.js`):** `.dg-live-shell` previously omitted `env(safe-area-inset-top)`, letting the iPhone status bar/Dynamic Island cover `‹ Exit` and the top view tabs in standalone PWA mode. Added a frosted sticky header (`.dg-live-sticky-hdr`) with full `max(var(--safe-top), env(safe-area-inset-top)) + 10px` padding and balanced `‹ Exit` | Course | `⚙` (`#dgl-rules-btn`) layout.",
-            "**Cleaner Live Round Layout (`Score` / `🎯 Shots` / `Card`):** Replaced the stretched chip strip with a crisp iOS-style segmented control (`.dg-live-seg`), put **player scoring cards right below the hole/stats card** above the fold with roomier `52px` `− / +` tap targets, moved GPS into a compact 3-button row (`Tee`, `Pin`, `Dist`) beneath scoring, replaced the duplicate Classic/Shots log card on `Score` with a slim **Quick Disc & Track Shots** strip, and added a balanced `.dg-live-footer` (`Discard` + `✓ Finish & Save`).",
-            "**Cleaner Disc Golf Mobile Tab Header (`renderDiscGolfTab`):** Replaced the nested bordered header card with a sleek borderless scrollable subtab chip bar (`.dg-hub-nav`) and compact 2-button action row (`▶ Play Round` / `▶ Resume Round` + `+ Log Past`), freeing up vertical space across every Disc Golf subtab.",
+            "Fixed iPhone Notch / Dynamic Island Blocking Live Round Top Buttons:.dg-live-shell previously omitted env(safe-area-inset-top), letting the iPhone status bar/Dynamic Island cover ‹ Exit and the top view tabs in standalone PWA mode. Added a frosted sticky header (.dg-live-sticky-hdr) with full max(var(--safe-top), env(safe-area-inset-top)) + 10px padding and balanced ‹ Exit | Course | ⚙ (#dgl-rules-btn) layout.",
+            "Cleaner Live Round Layout (Score / 🎯 Shots / Card): Replaced the stretched chip strip with a crisp iOS-style segmented control (.dg-live-seg), put player scoring cards right below the hole/stats card above the fold with roomier 52px − / + tap targets, moved GPS into a compact 3-button row (Tee, Pin, Dist) beneath scoring, replaced the duplicate Classic/Shots log card on Score with a slim Quick Disc & Track Shots strip, and added a balanced.dg-live-footer (Discard + ✓ Finish & Save).",
+            "Cleaner Disc Golf Mobile Tab Header (renderDiscGolfTab): Replaced the nested bordered header card with a sleek borderless scrollable subtab chip bar (.dg-hub-nav) and compact 2-button action row (▶ Play Round / ▶ Resume Round + + Log Past), freeing up vertical space across every Disc Golf subtab.",
         ],
     },
     {
@@ -810,9 +820,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.39 — Layout Chrome Parity: Hide Unused Hamburger, Right-Sidebar Collapse & Mobile Simple Mode",
         "highlights": [
-            "**Hid Unused `☰` Hamburger Button on Sidebar-less Desktop Layouts (`static/styles.css`, `static/app.js`):** Previously `.sidebar-toggle-btn` used `display: inline-grid !important` globally, so the 3-line button stayed visible in **`simple` (Home Apps)**, **`topbar`**, **`topbar_centered`**, **`topbar_wide`**, **`topbar_compact`**, **`dock_top`**, **`dock`**, and **`dock_minimal`**. It is now hidden on all 8 layouts while staying visible on all sidebar and drawer layouts (`focus`, `zen_narrow`, `theater`). Guarded `toggleSidebar()` / `Ctrl+B` on non-sidebar layouts and added click-outside / `Escape` closing for open slide-over drawers.",
-            "**Fixed Right-Side & Non-Default Width Sidebar Collapse (`static/styles.css`):** `sidebar_right`, `rail_right`, and `dock_right` now slide off the **right** edge instead of pulling left across the screen. Collapse offsets now also match `command_center` (`200px`), `dock_left` (`74px`), `floating_sidebar`, `glass_shell`, and custom `--ui-sidebar-w`.",
-            "**Mobile Simple Depth Mode Parity (`mobile/app.js`, `mobile/styles.css`):** Because Mobile uses `data-mode` for `dark`/`light` themes, depth mode (`simple`/`basic`/`advanced`/`analyst`) previously had no CSS hook on Mobile. Mobile now sets `data-depth` on `<html>` (kept live on every `render()`), with matching `html[data-depth='simple']` styling for calmer headers, roomier buttons/cards, and hidden subtitle/badge clutter.",
+            "Hid Unused ☰ Hamburger Button on Sidebar-less Desktop Layouts: Previously.sidebar-toggle-btn used display: inline-grid !important globally, so the 3-line button stayed visible in simple (Home Apps), topbar, topbar_centered, topbar_wide, topbar_compact, dock_top, dock, and dock_minimal. It is now hidden on all 8 layouts while staying visible on all sidebar and drawer layouts (focus, zen_narrow, theater). Guarded toggleSidebar / Ctrl+B on non-sidebar layouts and added click-outside / Escape closing for open slide-over drawers.",
+            "Fixed Right-Side & Non-Default Width Sidebar Collapse: sidebar_right, rail_right, and dock_right now slide off the right edge instead of pulling left across the screen. Collapse offsets now also match command_center (200px), dock_left (74px), floating_sidebar, glass_shell, and custom --ui-sidebar-w.",
+            "Mobile Simple Depth Mode Parity: Because Mobile uses data-mode for dark/light themes, depth mode (simple/basic/advanced/analyst) previously had no CSS hook on Mobile. Mobile now sets data-depth on <html> (kept live on every render), with matching html[data-depth='simple'] styling for calmer headers, roomier buttons/cards, and hidden subtitle/badge clutter.",
         ],
     },
     {
@@ -821,9 +831,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.38 — Quieter Mobile Setups, Streamlined Settings & Cleaner Main Menu",
         "highlights": [
-            "**Mobile Guided Setups Are Now Opt-In & Unobtrusive (`mobile/app.js`, `static/feature_wizards.js`):** Flipped `wizard_auto_prompt_enabled` default from `1` to `0` across all 3 mobile sites so setup modals and banners stop interrupting normal tab visits. When opted in, the mobile setup banner is now a compact single-line strip (`✨ Set up …` + `Setup` + `×`) instead of a tall 4-line card. All wizards remain accessible anytime in **Settings → Setup Wizard / Setup Studio**.",
-            "**Streamlined Mobile Settings (`mobile/app.js`, `mobile/styles.css`):** Replaced the bulky `✨ Your Setup` hero card with a slim single-row quick-setup bar (`☀ Light` / `☾ Dark` + `Wizard`) so actual settings groups appear right above the fold, and tightened verbose multi-line subtitles and section headers for crisp 1-line scannability.",
-            "**Cleaner, Tighter Mobile Main Menu (`More` Hub):** Defaulted only **`Daily Hub`** open on first load (instead of 3 zones / 21 rows at once; user open/close choices stay remembered), resolved duplicate conflicting `.m-menu-row` padding in `mobile/styles.css`, unified row spacing (`11px 14px`) with `16px` rounded groups and subtle press feedback, and clamped `.m-menu-sub` / `.m-menu-title` to single lines with ellipsis and `.m-more-tile .sub` to 2 lines so rows and tiles align evenly.",
+            "Mobile Guided Setups Are Now Opt-In & Unobtrusive: Flipped wizard_auto_prompt_enabled default from 1 to 0 across all 3 mobile sites so setup modals and banners stop interrupting normal tab visits. When opted in, the mobile setup banner is now a compact single-line strip (✨ Set up … + Setup + ×) instead of a tall 4-line card. All wizards remain accessible anytime in Settings → Setup Wizard / Setup Studio.",
+            "Streamlined Mobile Settings: Replaced the bulky ✨ Your Setup hero card with a slim single-row quick-setup bar (☀ Light / ☾ Dark + Wizard) so actual settings groups appear right above the fold, and tightened verbose multi-line subtitles and section headers for crisp 1-line scannability.",
+            "Cleaner, Tighter Mobile Main Menu (More Hub): Defaulted only Daily Hub open on first load (instead of 3 zones / 21 rows at once; user open/close choices stay remembered), resolved duplicate conflicting.m-menu-row padding in mobile/styles.css, unified row spacing (11px 14px) with 16px rounded groups and subtle press feedback, and clamped.m-menu-sub /.m-menu-title to single lines with ellipsis and.m-more-tile.sub to 2 lines so rows and tiles align evenly.",
         ],
     },
     {
@@ -832,9 +842,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.37 — Fix Missing Topbar, Dock & Slide-Over Sidebar Across Desktop Layouts",
         "highlights": [
-            "**Fixed Empty/Hidden Topbar & Floating Dock Layouts (`static/app.js`):** Navigation rendering previously checked exact equality `layout === 'topbar'` and `layout === 'dock'`, leaving **`topbar_centered`**, **`topbar_wide`**, **`topbar_compact`**, **`dock_top`**, and **`dock_minimal`** with completely blank/hidden navigation bars. Now uses `TOPBAR_LAYOUTS` and `DOCK_LAYOUTS` sets so every topbar and bottom dock layout populates and displays cleanly.",
-            "**Fixed Slide-Over Sidebar Drawer in `zen_narrow` & `theater` (`static/styles.css`, `static/app.js`):** Previously only `focus` had `.sidebar.open` overlay styling and drawer toggle logic, so pressing `☰` or `Ctrl+B` in `zen_narrow` or `theater` never showed the sidebar. All three drawer layouts now open cleanly as a fixed overlay drawer.",
-            "**Verified All 30 Desktop Layout Keys:** Balanced CSS braces (`1189/1189`) and verified every layout that hides `.sidebar` displays its matching topbar, bottom dock, launcher, or slide-over drawer.",
+            "Fixed Empty/Hidden Topbar & Floating Dock Layouts: Navigation rendering previously checked exact equality layout === 'topbar' and layout === 'dock', leaving topbar_centered, topbar_wide, topbar_compact, dock_top, and dock_minimal with completely blank/hidden navigation bars. Now uses TOPBAR_LAYOUTS and DOCK_LAYOUTS sets so every topbar and bottom dock layout populates and displays cleanly.",
+            "Fixed Slide-Over Sidebar Drawer in zen_narrow & theater: Previously only focus had.sidebar.open overlay styling and drawer toggle logic, so pressing ☰ or Ctrl+B in zen_narrow or theater never showed the sidebar. All three drawer layouts now open cleanly as a fixed overlay drawer.",
+            "Verified All 30 Desktop Layout Keys: Balanced CSS braces (1189/1189) and verified every layout that hides.sidebar displays its matching topbar, bottom dock, launcher, or slide-over drawer.",
         ],
     },
     {
@@ -843,21 +853,21 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.36 — Mobile Show / Hide Entire Tabs Menu (All Tabs & Subtabs)",
         "highlights": [
-            "**Surfaced `🚫 Show / Hide Entire Tabs` on Mobile:** The tab visibility picker (`openDisableTabsSheet`) is now right in **Settings**, at the top of **Features & Modules**, and in **Settings Search** (`tabs`, `hide`, `disable`, `remove`).",
-            "**Grouped All Tabs & Subtabs:** Added missing Disc Golf & Running subtabs (`dg_courses`, `dg_people`, `dg_analytics`, `dg_social`, `dg_settings`, `run_social`) to `ALL_MOBILE_TABS` and grouped every toggle cleanly (`Core & Daily`, `Money & Planning`, `Work, School & Life`, `Health & Wellness`, `Disc Golf`, `Running`, `Tools & Archive`).",
-            "**Respects Disabled Subtabs Everywhere:** Disc Golf and Running chip bars now hide any disabled subtabs immediately while keeping all saved data intact.",
+            "Surfaced 🚫 Show / Hide Entire Tabs on Mobile: The tab visibility picker (openDisableTabsSheet) is now right in Settings, at the top of Features & Modules, and in Settings Search (tabs, hide, disable, remove).",
+            "Grouped All Tabs & Subtabs: Added missing Disc Golf & Running subtabs (dg_courses, dg_people, dg_analytics, dg_social, dg_settings, run_social) to ALL_MOBILE_TABS and grouped every toggle cleanly (Core & Daily, Money & Planning, Work, School & Life, Health & Wellness, Disc Golf, Running, Tools & Archive).",
+            "Respects Disabled Subtabs Everywhere: Disc Golf and Running chip bars now hide any disabled subtabs immediately while keeping all saved data intact.",
         ],
     },
     {
         "version": "7.10.35",
         "date": "2026-12-25",
         "channel": "release",
-        "title": "Release v7.10.35 — Fix Personal Best `is_me` Matching, Partial Leak & Clickable Source",
+        "title": "Release v7.10.35 — Fix Personal Best is_me Matching, Partial Leak & Clickable Source",
         "highlights": [
-            "**Fixed `Personal Best` Falling Back to Friend's Score:** Multi-player rounds without an `is_me` flag previously fell back to `sc_list[0]` (which could be a friend's `-2` instead of your `+12`). `compute_disc_golf()` now matches your saved **`is_me`** name from `saved_people` and only falls back to `sc_list[0]` on solo rounds.",
-            "**Stopped Partial Rounds & Mixed 9/18-Hole Scores Skewing `summary.best_score` / `best_to_par`:** `summary.best_score` and `summary.best_to_par` are now picked from the **exact same completed, non-excluded round** (`best_round_info`), instead of taking `min(my_scores)` and `min(my_to_par)` separately.",
-            "**Clickable `Personal Best` KPI Card:** Shows the exact **`date • course (player_name)`** behind your Personal Best and opens that exact round on click so you can verify, edit, or mark it **`🚫 Don't Count`** instantly.",
-            "**Fixed `pob_pct` Denominator:** Fixed `best_par_or_better_pct` calculation to divide by `len(played_pairs)` instead of `len(hs_vals)` when `0` placeholders are present.",
+            "Fixed Personal Best Falling Back to Friend's Score: Multi-player rounds without an is_me flag previously fell back to sc_list[0] (which could be a friend's -2 instead of your +12). compute_disc_golf now matches your saved is_me name from saved_people and only falls back to sc_list[0] on solo rounds.",
+            "Stopped Partial Rounds & Mixed 9/18-Hole Scores Skewing summary.best_score / best_to_par: summary.best_score and summary.best_to_par are now picked from the exact same completed, non-excluded round (best_round_info), instead of taking min(my_scores) and min(my_to_par) separately.",
+            "Clickable Personal Best KPI Card: Shows the exact date • course (player_name) behind your Personal Best and opens that exact round on click so you can verify, edit, or mark it 🚫 Don't Count instantly.",
+            "Fixed pob_pct Denominator: Fixed best_par_or_better_pct calculation to divide by len(played_pairs) instead of len(hs_vals) when 0 placeholders are present.",
         ],
     },
     {
@@ -866,8 +876,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.34 — Always-Visible Satellite Map Buttons & Inline Round Shot Route Map",
         "highlights": [
-            "**Direct `🛰 Map Tees & Pins` Buttons Everywhere:** Previously only shown inside the hole editor or after GPS points already existed. Now **every Course card** on **`📍 Courses`** (even with 0 GPS mapped) has a primary **`🛰 Map Tees & Pins`** button that opens the interactive Satellite/Street map picker directly and **saves straight back to the course** (auto-calculating hole distances & triggering retroactive tee-shot backfill). Also added **`🛰 Satellite Map Picker`** at the top of the `Courses` tab and **`🛰 Satellite Map`** inside the Course Editor header.",
-            "**Inline `🛰 GPS Shot Route Map` Inside Round Details (Like Run GPS):** Added `LifeLedgerMapPicker.mountShotMap()` rendering an embedded full-width interactive **Satellite/Street shot-path map** directly inside **Round Details** (hole chips, connected shot arrows, midpoint distance pills, Tee/Pin markers, zoom/pan, and **`⤢ Full`** fullscreen button). Also made the **`🛰 Map`** button always visible on every Round card.",
+            "Direct 🛰 Map Tees & Pins Buttons Everywhere: Previously only shown inside the hole editor or after GPS points already existed. Now every Course card on 📍 Courses (even with 0 GPS mapped) has a primary 🛰 Map Tees & Pins button that opens the interactive Satellite/Street map picker directly and saves straight back to the course (auto-calculating hole distances & triggering retroactive tee-shot backfill). Also added 🛰 Satellite Map Picker at the top of the Courses tab and 🛰 Satellite Map inside the Course Editor header.",
+            "Inline 🛰 GPS Shot Route Map Inside Round Details (Like Run GPS): Added LifeLedgerMapPicker.mountShotMap rendering an embedded full-width interactive Satellite/Street shot-path map directly inside Round Details (hole chips, connected shot arrows, midpoint distance pills, Tee/Pin markers, zoom/pan, and ⤢ Full fullscreen button). Also made the 🛰 Map button always visible on every Round card.",
         ],
     },
     {
@@ -876,10 +886,10 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.33 — Fix UDisc Partial Rounds, Hole Shift / Fake Eagles & Add Repair Tool",
         "highlights": [
-            "**Fixed Fake `-11` Best Game on Partial Rounds (`backend/udisc.py`, `mobile/importers.js`, `backend/analytics.py`):** Partial/incomplete UDisc rounds (e.g. 12/18 holes with score `43`) were previously compared against the full 18-hole par (`54`), causing bogus `-11` scores. Both importers and analytics now calculate **`played_par`** strictly from holes actually played (`val > 0`), and partial rounds are excluded from full-round Personal Bests.",
-            "**Fixed Fake Eagles & Hole Shifting:** Blank/`0` unplayed holes previously either collapsed the `hole_scores` array (shifting later holes onto Par 4/5 slots) or evaluated `0 - 3 = -3` (fake Eagle!). Both importers now preserve exact hole alignment using `0` placeholders, and analytics skip `<= 0` holes while keeping index alignment intact.",
-            "**Fixed Same-Day Round Merging & Added `Course Par` Support:** Groups UDisc rows by `StartDate` timestamp when present so two rounds played at the same course on the same day never overwrite each other; recognizes `Par`, `Course Par`, and `Layout Par` rows; cross-checks UDisc `+/-` on totals-only rows.",
-            "**1-Click `🔧 Repair Imported / Partial Rounds` Tool:** Added inside **Disc Golf → `⚙ Settings`** on Desktop (`POST /api/disc-golf/rounds/repair` with dry-run preview) and Mobile to permanently fix previously imported rounds.",
+            "Fixed Fake -11 Best Game on Partial Rounds: Partial/incomplete UDisc rounds (e.g. 12/18 holes with score 43) were previously compared against the full 18-hole par (54), causing bogus -11 scores. Both importers and analytics now calculate played_par strictly from holes actually played (val > 0), and partial rounds are excluded from full-round Personal Bests.",
+            "Fixed Fake Eagles & Hole Shifting: Blank/0 unplayed holes previously either collapsed the hole_scores array (shifting later holes onto Par 4/5 slots) or evaluated 0 - 3 = -3 (fake Eagle!). Both importers now preserve exact hole alignment using 0 placeholders, and analytics skip <= 0 holes while keeping index alignment intact.",
+            "Fixed Same-Day Round Merging & Added Course Par Support: Groups UDisc rows by StartDate timestamp when present so two rounds played at the same course on the same day never overwrite each other; recognizes Par, Course Par, and Layout Par rows; cross-checks UDisc +/- on totals-only rows.",
+            "1-Click 🔧 Repair Imported / Partial Rounds Tool: Added inside Disc Golf → ⚙ Settings on Desktop (POST /api/disc-golf/rounds/repair with dry-run preview) and Mobile to permanently fix previously imported rounds.",
         ],
     },
     {
@@ -888,10 +898,10 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.32 — Disc Golf Analytics Tab, GPS Shot-Path Maps, Settings Tab & Card Visuals",
         "highlights": [
-            "**Satellite GPS Shot-Path & Course Maps (`static/dg_map_picker.js`):** New **`🛰 Shot Map`** viewer connects every shot in chronological order with **glowing directional flight arrows, distance pills, Tee/Pin markers, dashed hole guide lines, hole filters (`All Holes` | `H1`..`H18`), and a clickable Shot Log sidebar**. Also added **`🛰 Course Map`** on the `Courses` tab showing every mapped Tee & Pin across the entire course at once.",
-            "**Dedicated `📊 Analytics` Tab (Desktop & Mobile):** Rolling Form (**Last 5 vs Prev 5 vs All-Time**), Score Trend chart, **Lifetime Score Distribution** (Ace → Fly Bogey +4+), **Disc Distance Comparison bars** (Avg marker + Max ft), **Shot Lie & Type Breakdown**, **Per-Course Hole-by-Hole Averages** (with Birdie / Par / Bogey+ bars), and a **Rounds with Shot/GPS Data** table with 1-click **`🛰 Shot Map`** links. Respects `exclude_from_stats`.",
-            "**Dedicated `⚙ Settings` Tab at End (Desktop & Mobile):** Moved Disc Golf rule & GPS toggles (`dg_gps_enabled`, `dg_opt_shot_tracking`, `dg_recent_discs_first`, `water_hazard`, `add_stroke`, `mulligan`, `provisional`) into their own clean tab at the end of the tab bar.",
-            "**Richer Visuals on `Courses`, `People`, and `Rounds`:** Added **GPS Coverage progress bars** + **Score-vs-Par SVG sparklines** on `Courses`, **Head-to-Head W-L-T bars** + **Score-vs-Par sparklines** on `People`, and colorful **per-hole +/- bar sparklines** + quick **`🛰 Map`** buttons on `Rounds`.",
+            "Satellite GPS Shot-Path & Course Maps: New 🛰 Shot Map viewer connects every shot in chronological order with glowing directional flight arrows, distance pills, Tee/Pin markers, dashed hole guide lines, hole filters (All Holes | H1..H18), and a clickable Shot Log sidebar. Also added 🛰 Course Map on the Courses tab showing every mapped Tee & Pin across the entire course at once.",
+            "Dedicated 📊 Analytics Tab (Desktop & Mobile): Rolling Form (Last 5 vs Prev 5 vs All-Time), Score Trend chart, Lifetime Score Distribution (Ace → Fly Bogey +4+), Disc Distance Comparison bars (Avg marker + Max ft), Shot Lie & Type Breakdown, Per-Course Hole-by-Hole Averages (with Birdie / Par / Bogey+ bars), and a Rounds with Shot/GPS Data table with 1-click 🛰 Shot Map links. Respects exclude_from_stats.",
+            "Dedicated ⚙ Settings Tab at End (Desktop & Mobile): Moved Disc Golf rule & GPS toggles (dg_gps_enabled, dg_opt_shot_tracking, dg_recent_discs_first, water_hazard, add_stroke, mulligan, provisional) into their own clean tab at the end of the tab bar.",
+            "Richer Visuals on Courses, People, and Rounds: Added GPS Coverage progress bars + Score-vs-Par SVG sparklines on Courses, Head-to-Head W-L-T bars + Score-vs-Par sparklines on People, and colorful per-hole +/- bar sparklines + quick 🛰 Map buttons on Rounds.",
         ],
     },
     {
@@ -900,8 +910,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.31 — Desktop Satellite Map Pin & Tee Picker",
         "highlights": [
-            "**Zero-Dependency Satellite Map Picker (`static/dg_map_picker.js`):** Click **`🛰 Map`** on any hole row inside **Course Editor → `⚙ Advanced (Holes)`** to pop up an interactive **Satellite (Esri World Imagery)** / **Street (OpenStreetMap)** map right on Desktop — no API key or extra packages required.",
-            "**Click to Drop Tee & Pin + Live Distance Line:** Switch between **`🏁 Drop Tee`** and **`🎯 Drop Pin X`**, drag to pan, scroll to zoom, step through holes (`‹ Prev` / `Next ›`), search by park/address or paste `lat,lng`, or center on **`📡 My GPS`**. Displays faint markers for all other mapped holes, draws a dashed **Tee → Pin** line with live distance (`ft`/`m`), and auto-calculates hole distances on apply (saving the course triggers retroactive tee-shot distance backfill).",
+            "Zero-Dependency Satellite Map Picker: Click 🛰 Map on any hole row inside Course Editor → ⚙ Advanced (Holes) to pop up an interactive Satellite (Esri World Imagery) / Street (OpenStreetMap) map right on Desktop — no API key or extra packages required.",
+            "Click to Drop Tee & Pin + Live Distance Line: Switch between 🏁 Drop Tee and 🎯 Drop Pin X, drag to pan, scroll to zoom, step through holes (‹ Prev / Next ›), search by park/address or paste lat,lng, or center on 📡 My GPS. Displays faint markers for all other mapped holes, draws a dashed Tee → Pin line with live distance (ft/m), and auto-calculates hole distances on apply (saving the course triggers retroactive tee-shot distance backfill).",
         ],
     },
     {
@@ -910,9 +920,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.30 — Optional Plaid Description Parser (BHFCU / Credit Unions)",
         "highlights": [
-            "**New Optional Plaid Description Parser (`plaid_clean_descriptions`, OFF by default):** Dedicated `backend/plaid_clean.py` + Mobile mirror shortens verbose credit-union strings like `Purchase Visa Cash Back / GOOGLE ONE SUPPORT.GOOGL CA Date 12/24/26 Card 45 #8300` → **`Google One`** and `Withdrawal Consumer Debit / APPLE CASH SENT MONEY 1INFINITELOOP CA Date 12/24/26 Card 15 #1314` → **`Apple Cash — Sent Money`**, stripping OFX timestamp headers, `Date`, `Card`, URL/support tokens, store numbers, and trailing state codes.",
-            "**Zero Data Loss:** Original raw bank strings are always preserved in **Notes** (`Raw: ...`), and manually edited transactions (`manual_override = 1`) are never overwritten.",
-            "**Preview & Clean Existing:** Added **`✨ Clean Existing`** right in **Bank Sync / Plaid** settings on Desktop (`POST /api/plaid/clean-descriptions` with `dry_run` preview) and Mobile.",
+            "New Optional Plaid Description Parser (plaid_clean_descriptions, OFF by default): Dedicated backend/plaid_clean.py + Mobile mirror shortens verbose credit-union strings like Purchase Visa Cash Back / GOOGLE ONE SUPPORT.GOOGL CA Date 12/24/26 Card 45 #8300 → Google One and Withdrawal Consumer Debit / APPLE CASH SENT MONEY 1INFINITELOOP CA Date 12/24/26 Card 15 #1314 → Apple Cash — Sent Money, stripping OFX timestamp headers, Date, Card, URL/support tokens, store numbers, and trailing state codes.",
+            "Zero Data Loss: Original raw bank strings are always preserved in Notes (Raw:...), and manually edited transactions (manual_override = 1) are never overwritten.",
+            "Preview & Clean Existing: Added ✨ Clean Existing right in Bank Sync / Plaid settings on Desktop (POST /api/plaid/clean-descriptions with dry_run preview) and Mobile.",
         ],
     },
     {
@@ -921,8 +931,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.29 — Mark Disc Golf Rounds as 'Don't Count'",
         "highlights": [
-            "**Added `exclude_from_stats` ('Don't Count') Toggle (Desktop & Mobile):** Flag any skewed or incorrect/imported round so it stays visible in your round history with a subtle **`🚫 Excluded`** badge while being completely excluded from averages, best scores, PBs, charts, course breakdowns, player leaderboards, H2H records, and public Social summaries.",
-            "**1-Tap Toggle:** Click **`🚫 Don't Count` / `↩ Count in Stats`** inside Desktop Round Details (`POST /api/disc-golf/rounds/<id>/toggle-exclude`) or flip **`🚫 Don't count in stats`** inside Mobile Edit Round.",
+            "Added exclude_from_stats ('Don't Count') Toggle (Desktop & Mobile): Flag any skewed or incorrect/imported round so it stays visible in your round history with a subtle 🚫 Excluded badge while being completely excluded from averages, best scores, PBs, charts, course breakdowns, player leaderboards, H2H records, and public Social summaries.",
+            "1-Tap Toggle: Click 🚫 Don't Count / ↩ Count in Stats inside Desktop Round Details (POST /api/disc-golf/rounds/<id>/toggle-exclude) or flip 🚫 Don't count in stats inside Mobile Edit Round.",
         ],
     },
     {
@@ -931,10 +941,10 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.28 — Pre-Round Disc Picker, Dedicated Shots Tab & Retroactive Tee Backfill",
         "highlights": [
-            "**Pre-Round Disc Picker (`Whole Bag` | `Pick Discs`):** Choose the exact discs you're bringing when starting a live Mobile round (default: whole bag). Unselected discs stay available anytime under **`+ More Discs`** so you're never locked out mid-round.",
-            "**Dedicated `🎯 Shots` Tab Inside Mobile Live Round:** Live rounds now feature a clean 3-tab bar (**`Score` | `🎯 Shots` | `Card`**). The `Shots` tab gives you a spacious quick-pick disc grid, lie pills (`Tee Shot`, `Fairway`, `Approach`, `Circle 1`, `Circle 2`, `Putt`), Tee/Pin GPS buttons, optional rule buttons, and a live Hole Shot Timeline.",
-            "**Recent Discs First (Opt-In Toggle):** Ask/toggle **`🕒 Recent discs first`** when starting a round or right inside the `Shots` tab — discs you throw bubble straight to the top across holes and rounds.",
-            "**Retroactive Tee Shot Backfill & Ignorable Missing-Data Flags (Desktop & Mobile):** Shot #1 entries with landing GPS but no Tee GPS are flagged **`⚠ No tee dist` / `Missing Tee GPS`** with 1-tap **`Ignore`**. Adding Tee GPS later (in Live Round, Manual GPS, Course Editor, or pulling a shared course) automatically **backfills past tee shot distances** via Haversine calculation and clears the warning.",
+            "Pre-Round Disc Picker (Whole Bag | Pick Discs): Choose the exact discs you're bringing when starting a live Mobile round (default: whole bag). Unselected discs stay available anytime under + More Discs so you're never locked out mid-round.",
+            "Dedicated 🎯 Shots Tab Inside Mobile Live Round: Live rounds now feature a clean 3-tab bar (Score | 🎯 Shots | Card). The Shots tab gives you a spacious quick-pick disc grid, lie pills (Tee Shot, Fairway, Approach, Circle 1, Circle 2, Putt), Tee/Pin GPS buttons, optional rule buttons, and a live Hole Shot Timeline.",
+            "Recent Discs First (Opt-In Toggle): Ask/toggle 🕒 Recent discs first when starting a round or right inside the Shots tab — discs you throw bubble straight to the top across holes and rounds.",
+            "Retroactive Tee Shot Backfill & Ignorable Missing-Data Flags (Desktop & Mobile): Shot #1 entries with landing GPS but no Tee GPS are flagged ⚠ No tee dist / Missing Tee GPS with 1-tap Ignore. Adding Tee GPS later (in Live Round, Manual GPS, Course Editor, or pulling a shared course) automatically backfills past tee shot distances via Haversine calculation and clears the warning.",
         ],
     },
     {
@@ -943,9 +953,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.27 — Disc Golf Courses & People Tabs + Opt-In Social Round Approvals",
         "highlights": [
-            "**Dedicated `📍 Courses` Tab (Desktop & Mobile):** Courses are now first-class objects holding **rounds played**, **best & avg score**, clickable **recent rounds**, mapped **Tee/Pin GPS counts**, and quick actions (`Edit / Holes & GPS`, `Duplicate`, `☁ Share`, `Delete`, `+ New Course`, `☁ Shared Courses`, and `▶ Play` on Mobile). Unsaved courses from round history appear cleanly with 1-tap `+ Save Course`.",
-            "**Dedicated `👥 People` Tab (Desktop & Mobile):** Players are now first-class profiles showing **linked social account (`@username`)**, **rounds played together**, **H2H W-L-T vs you**, **avg vs par**, clickable **recent rounds together**, `Edit`, `Link Social / Compare`, and `Delete` (plus **Sent Round Approvals** status tracking).",
-            "**Opt-In Social Round Tagging & Approval Queue:** Tag linked friends from **Round Details** (Desktop) or **Edit Round** (Mobile) using **`📤 Send to @username`**. Nothing auto-injects into anyone's ledger — tagged players see a **Pending Round Approvals** banner and must explicitly click **`✓ Approve & Sync`** (which imports the round with *them* marked `is_me = 1`) or **`Decline`**.",
+            "Dedicated 📍 Courses Tab (Desktop & Mobile): Courses are now first-class objects holding rounds played, best & avg score, clickable recent rounds, mapped Tee/Pin GPS counts, and quick actions (Edit / Holes & GPS, Duplicate, ☁ Share, Delete, + New Course, ☁ Shared Courses, and ▶ Play on Mobile). Unsaved courses from round history appear cleanly with 1-tap + Save Course.",
+            "Dedicated 👥 People Tab (Desktop & Mobile): Players are now first-class profiles showing linked social account (@username), rounds played together, H2H W-L-T vs you, avg vs par, clickable recent rounds together, Edit, Link Social / Compare, and Delete (plus Sent Round Approvals status tracking).",
+            "Opt-In Social Round Tagging & Approval Queue: Tag linked friends from Round Details (Desktop) or Edit Round (Mobile) using 📤 Send to @username. Nothing auto-injects into anyone's ledger — tagged players see a Pending Round Approvals banner and must explicitly click ✓ Approve & Sync (which imports the round with *them* marked is_me = 1) or Decline.",
         ],
     },
     {
@@ -954,8 +964,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.26 — Desktop Tee/Pin GPS Editor & Mobile Mark Tee Fix",
         "highlights": [
-            "**Mobile `🏁 Mark Tee` Fix & Feedback:** Added clear **`Tee ✓` / `No Tee`** and **`Pin ✓` / `No Pin`** badges on the live GPS card, smart preset fallback matching by `name + layout` inside `_dgSavePinToPreset()` when `course_id` wasn't set, **auto-calculated hole distance** (`ft`/`m`) as soon as both Tee and Pin GPS are mapped, and upgraded the **`Manual`** button to a clean sheet accepting both **Tee** and **Active Pin** `lat,lng` coordinates.",
-            "**Desktop Course Tee & Pin GPS Editor:** Every hole row in **Course Presets → `⚙ Advanced (Holes)`** now includes **`🏁 Tee lat,lng`** + **`📡` Use GPS**, **`📍 Pin X lat,lng`** + **`📡` Use GPS**, **`Pin GPS ✓` / `Tee GPS ✓`** badges, and a 1-click **`↔ Calc`** button computing Haversine hole distance (`ft`/`m`) automatically — saved to `hole_pins_json` and synced/shared with Mobile & friends.",
+            "Mobile 🏁 Mark Tee Fix & Feedback: Added clear Tee ✓ / No Tee and Pin ✓ / No Pin badges on the live GPS card, smart preset fallback matching by name + layout inside _dgSavePinToPreset when course_id wasn't set, auto-calculated hole distance (ft/m) as soon as both Tee and Pin GPS are mapped, and upgraded the Manual button to a clean sheet accepting both Tee and Active Pin lat,lng coordinates.",
+            "Desktop Course Tee & Pin GPS Editor: Every hole row in Course Presets → ⚙ Advanced (Holes) now includes 🏁 Tee lat,lng + 📡 Use GPS, 📍 Pin X lat,lng + 📡 Use GPS, Pin GPS ✓ / Tee GPS ✓ badges, and a 1-click ↔ Calc button computing Haversine hole distance (ft/m) automatically — saved to hole_pins_json and synced/shared with Mobile & friends.",
         ],
     },
     {
@@ -964,9 +974,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.25 — Triple Bogey, Fly Bogey (+4+) & Expanded Round/Shot Analytics",
         "highlights": [
-            "**Added Triple Bogey (`+3`) & Fly Bogey (`+4+`) Everywhere:** Updated backend `compute_disc_golf()`, Desktop scorecards/legends/distribution bars, and Mobile live scoring labels/badges with distinct **Double (`+2`)**, **Triple (`+3`, purple)**, and **Fly Bogey (`+4+`, magenta)** categories.",
-            "**Expanded Individual & Lifetime Round Analytics:** Added a **Lifetime Score Distribution** card (Ace → Eagle → Birdie → Par → Bogey → Double → Triple → Fly Bogey) + **Longest Throw ft** KPI on Disc Golf Overview, and full **Shot-by-Shot & Distance Analytics** inside Round Details when shots are recorded (`shot_log_json`): **Total Distance, Avg Throw, Longest Throw, Water / Mulligan / Penalty counts, By-Disc Distance Table (throws, avg ft, longest ft), Lie Breakdown, and Hole-by-Hole Shot Timeline** tagged with active rotating pins (`Pin C`, etc.).",
-            "**Zero Schema Breakage:** Computed from existing `hole_scores`, `hole_pars`, and `shot_log_json`, so all past rounds immediately gain Triple & Fly Bogey counts.",
+            "Added Triple Bogey (+3) & Fly Bogey (+4+) Everywhere: Updated backend compute_disc_golf, Desktop scorecards/legends/distribution bars, and Mobile live scoring labels/badges with distinct Double (+2), Triple (+3, purple), and Fly Bogey (+4+, magenta) categories.",
+            "Expanded Individual & Lifetime Round Analytics: Added a Lifetime Score Distribution card (Ace → Eagle → Birdie → Par → Bogey → Double → Triple → Fly Bogey) + Longest Throw ft KPI on Disc Golf Overview, and full Shot-by-Shot & Distance Analytics inside Round Details when shots are recorded (shot_log_json): Total Distance, Avg Throw, Longest Throw, Water / Mulligan / Penalty counts, By-Disc Distance Table (throws, avg ft, longest ft), Lie Breakdown, and Hole-by-Hole Shot Timeline tagged with active rotating pins (Pin C, etc.).",
+            "Zero Schema Breakage: Computed from existing hole_scores, hole_pars, and shot_log_json, so all past rounds immediately gain Triple & Fly Bogey counts.",
         ],
     },
     {
@@ -975,9 +985,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.24 — Fix Root Cause of Mobile Live Disc Round Horizontal Overflow",
         "highlights": [
-            "**Replaced `520px`-wide `.m-hstrip`/`.m-hstat` KPI bar:** The 4 hole stats (`Score`, `Thru`, `Birdies`, `Bogeys+`) were using `.m-hstat { min-width: 124px }` (= `520px+` total), stretching the entire Live Round page horizontally past phone width. Replaced with a true 4-column equal CSS grid (`.dg-stats-4`: `repeat(4, minmax(0, 1fr))`).",
-            "**Viewport & WebKit Scroll Containment:** Added `overflow-x: clip; width: 100%; max-width: 100%` on `html, body`, applied `width: 0; min-width: 100%; overflow-x: auto` on `.dg-hole-strip` & `.dg-sc-grid-wrap` so strips scroll strictly *inside* their container on iOS Safari, wrapped `.dg-player-head` cleanly, and enforced `!important` `min-width: 0` overrides so `data-mobile-layout` presets can never force live round buttons wider than the screen.",
-            "**Service Worker Cache:** Added `/m/supplement_catalog.js` to `SHELL_ASSETS` in `mobile/sw.js`.",
+            "Replaced 520px-wide.m-hstrip/.m-hstat KPI bar: The 4 hole stats (Score, Thru, Birdies, Bogeys+) were using.m-hstat { min-width: 124px } (= 520px+ total), stretching the entire Live Round page horizontally past phone width. Replaced with a true 4-column equal CSS grid (.dg-stats-4: repeat(4, minmax(0, 1fr))).",
+            "Viewport & WebKit Scroll Containment: Added overflow-x: clip; width: 100%; max-width: 100% on html, body, applied width: 0; min-width: 100%; overflow-x: auto on.dg-hole-strip &.dg-sc-grid-wrap so strips scroll strictly *inside* their container on iOS Safari, wrapped.dg-player-head cleanly, and enforced !important min-width: 0 overrides so data-mobile-layout presets can never force live round buttons wider than the screen.",
+            "Service Worker Cache: Added /m/supplement_catalog.js to SHELL_ASSETS in mobile/sw.js.",
         ],
     },
     {
@@ -986,9 +996,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.23 — Mobile Live Disc Round Layout Cleanup & GPS Fix",
         "highlights": [
-            "**Fixed Mobile Overflow / Off-Screen Controls:** Locked `.dg-live-shell` to viewport width (`overflow-x: hidden; min-width: 0`), replaced flex button rows with crisp `.dg-action-grid` 2-column grids (overriding the `120px` `.m-btn-row` minimum that pushed buttons off screen), switched the top bar and hole nav (`‹ Prev` | `HOLE X` | `Next ›`) to fixed CSS grids so **Prev / Next** are always reachable, auto-scrolled the active hole pill into view, and prevented `.m-card-title` / toggle overflow.",
-            "**Fixed GPS Pin & Tee Buttons:** Added `requestDgGpsFix()` using one-shot `getCurrentPosition()` when tapping **`🎯 Mark Pin`**, **`🏁 Mark Tee`**, or **`📏 Measure`** without a cached fix yet — plus explicit plain-English error messages (`HTTPS required`, `Location denied`, `Timed out`), an inline **`↻ Retry`** button, and a **`Manual`** lat/lng entry fallback.",
-            "**Bug Fix:** Renamed duplicate `mpBtn` declaration inside `bindDgLiveEvents()` to `manPinBtn` (caught by `node --check`).",
+            "Fixed Mobile Overflow / Off-Screen Controls: Locked.dg-live-shell to viewport width (overflow-x: hidden; min-width: 0), replaced flex button rows with crisp.dg-action-grid 2-column grids (overriding the 120px.m-btn-row minimum that pushed buttons off screen), switched the top bar and hole nav (‹ Prev | HOLE X | Next ›) to fixed CSS grids so Prev / Next are always reachable, auto-scrolled the active hole pill into view, and prevented.m-card-title / toggle overflow.",
+            "Fixed GPS Pin & Tee Buttons: Added requestDgGpsFix using one-shot getCurrentPosition when tapping 🎯 Mark Pin, 🏁 Mark Tee, or 📏 Measure without a cached fix yet — plus explicit plain-English error messages (HTTPS required, Location denied, Timed out), an inline ↻ Retry button, and a Manual lat/lng entry fallback.",
+            "Bug Fix: Renamed duplicate mpBtn declaration inside bindDgLiveEvents to manPinBtn (caught by node --check).",
         ],
     },
     {
@@ -997,9 +1007,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.22 — Social Shared Disc Golf Courses & Smart Pin/GPS Sync",
         "highlights": [
-            "**Publish & Sync Courses with Friends (Desktop & Mobile):** When Social/Community is enabled on your sync server, tap **`☁ Share`** on any course preset to publish its layout, rotating pin positions (**A/B/C/D/E**), pars, distances, tee GPS, pin GPS & OB notes to `/sync/v1/community/courses`.",
-            "**Non-Destructive Smart Merge:** Friends can tap **`☁ Shared Courses`** / **`☁ Shared`** → **`⬇ Sync`** to pull updates. Server merges `hole_pins_json` so if one friend maps Hole 1 Pin A GPS and another maps Hole 3 Pin C GPS, **both stay preserved** instead of overwriting each other!",
-            "**Zero Financial Data Shared:** Uses the existing opt-in Community gate (`community_enabled` on the server) — only authenticated users on your same server can share or sync course data.",
+            "Publish & Sync Courses with Friends (Desktop & Mobile): When Social/Community is enabled on your sync server, tap ☁ Share on any course preset to publish its layout, rotating pin positions (A/B/C/D/E), pars, distances, tee GPS, pin GPS & OB notes to /sync/v1/community/courses.",
+            "Non-Destructive Smart Merge: Friends can tap ☁ Shared Courses / ☁ Shared → ⬇ Sync to pull updates. Server merges hole_pins_json so if one friend maps Hole 1 Pin A GPS and another maps Hole 3 Pin C GPS, both stay preserved instead of overwriting each other!",
+            "Zero Financial Data Shared: Uses the existing opt-in Community gate (community_enabled on the server) — only authenticated users on your same server can share or sync course data.",
         ],
     },
     {
@@ -1008,10 +1018,10 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.21 — Rotating Pins (A/B/C/D/E), Full GPS & Shot-by-Shot Mode",
         "highlights": [
-            "**Per-Hole Rotating Pin Positions (`hole_pins_json`):** Each hole now supports multiple independent pin locations (**A / B / C / D / E / custom**), each with its own **Par, Distance, OB/Mando Note & GPS coordinates**! Move Hole 3 from Pin `A` → `C` without touching Holes 1, 2, or 4 — in Desktop/Mobile Course Presets OR right mid-round.",
-            "**Full Live GPS Mapping (No Dev Mode Required):** Added **`🎯 Mark Pin X`** (saves lat/lng directly to that hole's active pin position and syncs to the saved course preset!), **`🏁 Mark Tee`**, live Haversine distance & bearing readout to the active pin, and throw distance from the tee or previous shot.",
-            "**Disc Linking + Two Play Modes (Classic UDisc vs Shot-by-Shot):** Link any disc from **My Bag** to your hole/shot while playing. Switch anytime between **Classic** (fast end-of-hole scoring like UDisc) and **Shots** (press **`Log Shot`** after each throw to record stroke #, GPS landing spot, disc thrown & throw distance, then **`⛳ In Basket`**; other players keep fast `−` / `+` scoring right underneath!). Saved per round in `shot_log_json` & `active_pins_json`.",
-            "**Optional Rule Toggles (ALL OFF by default):** Configurable in **Settings → Features & Modules** (Desktop) and **Live Round → `⚙ Rules`** (Mobile): **`🌊 Water Hazard (+1)`**, **`➕ Add Penalty Stroke`**, **`🔁 Mulligan`**, **`❓ Provisional Throw`**, and **`🎯 Default to Shot-by-Shot Mode`** (plus **`📍 Live GPS`**, ON by default).",
+            "Per-Hole Rotating Pin Positions (hole_pins_json): Each hole now supports multiple independent pin locations (A / B / C / D / E / custom), each with its own Par, Distance, OB/Mando Note & GPS coordinates! Move Hole 3 from Pin A → C without touching Holes 1, 2, or 4 — in Desktop/Mobile Course Presets OR right mid-round.",
+            "Full Live GPS Mapping (No Dev Mode Required): Added 🎯 Mark Pin X (saves lat/lng directly to that hole's active pin position and syncs to the saved course preset!), 🏁 Mark Tee, live Haversine distance & bearing readout to the active pin, and throw distance from the tee or previous shot.",
+            "Disc Linking + Two Play Modes (Classic UDisc vs Shot-by-Shot): Link any disc from My Bag to your hole/shot while playing. Switch anytime between Classic (fast end-of-hole scoring like UDisc) and Shots (press Log Shot after each throw to record stroke #, GPS landing spot, disc thrown & throw distance, then ⛳ In Basket; other players keep fast − / + scoring right underneath!). Saved per round in shot_log_json & active_pins_json.",
+            "Optional Rule Toggles (ALL OFF by default): Configurable in Settings → Features & Modules (Desktop) and Live Round → ⚙ Rules (Mobile): 🌊 Water Hazard (+1), ➕ Add Penalty Stroke, 🔁 Mulligan, ❓ Provisional Throw, and 🎯 Default to Shot-by-Shot Mode (plus 📍 Live GPS, ON by default).",
         ],
     },
     {
@@ -1020,8 +1030,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.20 — Fix Legacy disc_golf_courses Missing Columns (Auto-Migrate)",
         "highlights": [
-            "**Fixed `table disc_golf_courses has no column named layout`:** Added `ensure_disc_golf_courses_schema(conn)` in `backend/db.py` migrating **every** column (`layout`, `pin_config`, `holes_count`, `course_par`, `hole_pars`, `hole_distances`, `hole_labels`, `hole_notes_json`, `distance_unit`, `location`, `notes`, `is_active`, `created_at`) safely on startup AND defensively inside `GET`, `POST`, and `PUT /api/disc-golf/courses*` so legacy/restored databases self-heal automatically without losing data.",
-            "**Mobile Preset Hardening:** Saving adjustments from a live round back to a preset now also ensures `layout`, `is_active`, and `distance_unit` are populated on legacy synced rows.",
+            "Fixed table disc_golf_courses has no column named layout: Added ensure_disc_golf_courses_schema(conn) in backend/db.py migrating every column (layout, pin_config, holes_count, course_par, hole_pars, hole_distances, hole_labels, hole_notes_json, distance_unit, location, notes, is_active, created_at) safely on startup AND defensively inside GET, POST, and PUT /api/disc-golf/courses* so legacy/restored databases self-heal automatically without losing data.",
+            "Mobile Preset Hardening: Saving adjustments from a live round back to a preset now also ensures layout, is_active, and distance_unit are populated on legacy synced rows.",
         ],
     },
     {
@@ -1030,10 +1040,10 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.19 — Disc Golf Course Presets Revamp & Live On-the-Fly Adjustments",
         "highlights": [
-            "**Basic | Advanced Hole-by-Hole Course Editor (Desktop & Mobile):** No more typing comma strings! Toggle **`⚙ Advanced (Holes)`** when adding or editing a course preset to tap **Par (`2` `3` `4` `5` `6`)**, edit **Hole Label** (e.g. `3A`), **Distance (`ft`/`m`)**, and **OB / Mando / Pin Notes** individually per hole — with **All Par 3 / All Par 4**, **`+ Hole` / `− Hole`**, **`ft / m`** toggle, optional **Paste CSV** helper, and live total par & distance calculation.",
-            "**Edit, Duplicate & Play Straight from Presets:** Every saved course card now supports **Edit**, **Duplicate** (great for Short/Long/Blue/Gold pin layouts), and **Delete** — plus a 1-tap **`▶` Play** button on Mobile to launch a live round immediately.",
-            "**Mobile Live Round On-the-Fly Adjustment:** Tapping the **`Par X ⚙`** pill mid-round opens a full **Adjust Hole** sheet where you can change Par (`2–6`), label, distance, and OB/mando notes, **`+ Add Hole After`** / **`− Remove Hole`** safely across all player scorecards, and choose **This Round Only** (shows an `Adjusted` pill) or **Also update saved course preset**.",
-            "**Additive Course Schema (Backwards-Compatible):** Safe `disc_golf_courses` columns for `pin_config`, `hole_distances`, `hole_labels`, `hole_notes_json`, and `distance_unit` while keeping `hole_pars` CSV synced and preserving existing values on partial updates.",
+            "Basic | Advanced Hole-by-Hole Course Editor (Desktop & Mobile): No more typing comma strings! Toggle ⚙ Advanced (Holes) when adding or editing a course preset to tap Par (2 3 4 5 6), edit Hole Label (e.g. 3A), Distance (ft/m), and OB / Mando / Pin Notes individually per hole — with All Par 3 / All Par 4, + Hole / − Hole, ft / m toggle, optional Paste CSV helper, and live total par & distance calculation.",
+            "Edit, Duplicate & Play Straight from Presets: Every saved course card now supports Edit, Duplicate (great for Short/Long/Blue/Gold pin layouts), and Delete — plus a 1-tap ▶ Play button on Mobile to launch a live round immediately.",
+            "Mobile Live Round On-the-Fly Adjustment: Tapping the Par X ⚙ pill mid-round opens a full Adjust Hole sheet where you can change Par (2–6), label, distance, and OB/mando notes, + Add Hole After / − Remove Hole safely across all player scorecards, and choose This Round Only (shows an Adjusted pill) or Also update saved course preset.",
+            "Additive Course Schema (Backwards-Compatible): Safe disc_golf_courses columns for pin_config, hole_distances, hole_labels, hole_notes_json, and distance_unit while keeping hole_pars CSV synced and preserving existing values on partial updates.",
         ],
     },
     {
@@ -1042,9 +1052,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.18 — Dedicated Supplements Tracker & 64-Item Offline Database",
         "highlights": [
-            "**Separate Supplements Tracker (Desktop & Mobile):** Added dedicated `supplements` and `supplement_logs` SQLite tables (E2EE synced, completely separate from Medications) with a toggleable switch (`wellness_supplements_enabled`) in **Settings → Features & Modules**.",
-            "**64-Item Offline Supplement Database (`supplement_catalog.js`):** Bundled into both Desktop & Mobile PWA across 6 categories — led by **Running & Endurance** (**Sodium Bicarbonate / Bicarb / Maurten Bicarb**, Beetroot Juice / Nitrates, Caffeine, Beta-Alanine, L-Citrulline, Taurine, Tart Cherry, Carb Gels, Iron, Cordyceps, etc.), **Hydration & Electrolytes**, **Strength & Recovery**, **Vitamins & Minerals**, **Heart, Joint & Gut**, and **Sleep, Focus & Stress** — complete with typical doses, timing, purpose, caution notes & 1-click **+ Add to My Stack**.",
-            "**Timing, Servings & GI Notes:** Supports `Pre-Run`, `Post-Run`, `Morning`, `Midday`, `Evening`, `Bedtime`, and `As Needed` scheduling, automatic servings decrement with **Undo** restore, low-stock alerts (`≤5 left`), streak counter, and **GI tolerance / side-effect logging** (great for dialing in Bicarb protocols).",
+            "Separate Supplements Tracker (Desktop & Mobile): Added dedicated supplements and supplement_logs SQLite tables (E2EE synced, completely separate from Medications) with a toggleable switch (wellness_supplements_enabled) in Settings → Features & Modules.",
+            "64-Item Offline Supplement Database: Bundled into both Desktop & Mobile PWA across 6 categories — led by Running & Endurance (Sodium Bicarbonate / Bicarb / Maurten Bicarb, Beetroot Juice / Nitrates, Caffeine, Beta-Alanine, L-Citrulline, Taurine, Tart Cherry, Carb Gels, Iron, Cordyceps, etc.), Hydration & Electrolytes, Strength & Recovery, Vitamins & Minerals, Heart, Joint & Gut, and Sleep, Focus & Stress — complete with typical doses, timing, purpose, caution notes & 1-click + Add to My Stack.",
+            "Timing, Servings & GI Notes: Supports Pre-Run, Post-Run, Morning, Midday, Evening, Bedtime, and As Needed scheduling, automatic servings decrement with Undo restore, low-stock alerts (≤5 left), streak counter, and GI tolerance / side-effect logging (great for dialing in Bicarb protocols).",
         ],
     },
     {
@@ -1053,9 +1063,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.17 — Hydration Bottle Presets & Wellness Feature Switches",
         "highlights": [
-            "**1-Tap Hydration / Drink Presets (Desktop & Mobile):** Added customizable drink presets (defaulting to **Glass 8 oz**, **Can 12 oz**, **Water Bottle 16.9 oz**, **Big Bottle 32 oz**) so you can tap once every time you finish a bottle/drink. Supports custom names, emoji icons, volumes, `oz`/`mL` conversion, live progress bar vs daily goal, and **↩ Undo**.",
-            "**Preset Manager & Check-In Tie-In:** New **Hydration Presets & Goal** modal/sheet (`POST /api/wellness/water/add` supporting positive/negative deltas clamped at `0`) plus compact 1-tap preset chips right under Water in **Daily Check-In** on both Desktop and Mobile.",
-            "**Individual Wellness Metric Switches:** Added toggles in **Settings → Features & Modules** (Desktop & Mobile) to individually enable or disable **Hydration**, **Sleep**, **Steps**, **Body / Weight**, and **Mind & Mood** (all ON by default, hidden cleanly across Wellness & Check-In with zero data loss).",
+            "1-Tap Hydration / Drink Presets (Desktop & Mobile): Added customizable drink presets (defaulting to Glass 8 oz, Can 12 oz, Water Bottle 16.9 oz, Big Bottle 32 oz) so you can tap once every time you finish a bottle/drink. Supports custom names, emoji icons, volumes, oz/mL conversion, live progress bar vs daily goal, and ↩ Undo.",
+            "Preset Manager & Check-In Tie-In: New Hydration Presets & Goal modal/sheet (POST /api/wellness/water/add supporting positive/negative deltas clamped at 0) plus compact 1-tap preset chips right under Water in Daily Check-In on both Desktop and Mobile.",
+            "Individual Wellness Metric Switches: Added toggles in Settings → Features & Modules (Desktop & Mobile) to individually enable or disable Hydration, Sleep, Steps, Body / Weight, and Mind & Mood (all ON by default, hidden cleanly across Wellness & Check-In with zero data loss).",
         ],
     },
     {
@@ -1064,10 +1074,10 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.16 — Easter Egg Relabeling, Crash Outs Tab & Late Tracker",
         "highlights": [
-            "**Renamed to Easter Egg Features:** Removed all 'joke tab' and 'friend lore' wording across Desktop and Mobile — both **Anger Management** and **Hunter Tracker** are now labeled **`🥚 Easter Egg`** features (still **OFF by default** in Developer Settings).",
-            "**New Crash Outs Tab (Desktop & Mobile):** Dedicated subtab inside Hunter Tracker with 1-tap topic presets (**Disc Golf**, **Tarin**, **Bed Wars**, **Spark**, **Electrician School**, **Driving / Traffic**, **Other**), topic breakdown bars, intensity 1–10, duration mins, quote said, longest calm streak, unresolved count, and filtered Resolve/Reopen log.",
-            "**New Late Tracker Tab (Desktop & Mobile):** Dedicated punctuality subtab tracking **Late Rate (%)**, **On-Time Reliability Score (%)**, **Avg Minutes Late** (`actual - promised`), worst delay ever, on-time streak, `'5 min'` lies, excuse breakdown bars, 1-tap **`+1 Ghosted / No-Show`** & **`+1 On Time`**, and detailed arrival log with `+Xm late` badges.",
-            "**Extra Stats & Additive Schema:** Safe `hunter_logs` migration for `crashout_topic`, `duration_mins`, and `quote_said` (fixing crash-out `promised_mins` default so crash outs never skew Late Rate %), plus **Peak Chaos Day**, **Top Locations**, **Who Was There**, and **Hall of Quotes** in Overview.",
+            "Renamed to Easter Egg Features: Removed all 'joke tab' and 'friend lore' wording across Desktop and Mobile — both Anger Management and Hunter Tracker are now labeled 🥚 Easter Egg features (still OFF by default in Developer Settings).",
+            "New Crash Outs Tab (Desktop & Mobile): Dedicated subtab inside Hunter Tracker with 1-tap topic presets (Disc Golf, Tarin, Bed Wars, Spark, Electrician School, Driving / Traffic, Other), topic breakdown bars, intensity 1–10, duration mins, quote said, longest calm streak, unresolved count, and filtered Resolve/Reopen log.",
+            "New Late Tracker Tab (Desktop & Mobile): Dedicated punctuality subtab tracking Late Rate (%), On-Time Reliability Score (%), Avg Minutes Late (actual - promised), worst delay ever, on-time streak, '5 min' lies, excuse breakdown bars, 1-tap +1 Ghosted / No-Show & +1 On Time, and detailed arrival log with +Xm late badges.",
+            "Extra Stats & Additive Schema: Safe hunter_logs migration for crashout_topic, duration_mins, and quote_said (fixing crash-out promised_mins default so crash outs never skew Late Rate %), plus Peak Chaos Day, Top Locations, Who Was There, and Hall of Quotes in Overview.",
         ],
     },
     {
@@ -1076,9 +1086,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.15 — Full iPadOS PWA Layout & Orientation Support",
         "highlights": [
-            "Unlocked landscape rotation in `manifest.webmanifest` (`orientation: 'any'`) and added `mobile-web-app-capable` meta tag.",
-            "Added accurate iPadOS 13+ detection (`isIPadOS()` handling `MacIntel` + `maxTouchPoints > 1`) with live `data-device`, `data-orientation`, and `data-standalone` attributes synced on resize/rotation.",
-            "Added `--safe-left` / `--safe-right` safe-area insets and responsive `@media (min-width: 768px)` & `(min-width: 1080px)` tablet layouts: wider shells (`880px` portrait / `1120px` landscape), centered native-style iPadOS modals, spacious centered full-screen Notes editor, safe sidebar/dock/FAB offsets, 2-col/3-col Bento grids, and Split View / Slide Over protection.",
+            "Unlocked landscape rotation in manifest.webmanifest (orientation: 'any') and added mobile-web-app-capable meta tag.",
+            "Added accurate iPadOS 13+ detection (isIPadOS handling MacIntel + maxTouchPoints > 1) with live data-device, data-orientation, and data-standalone attributes synced on resize/rotation.",
+            "Added --safe-left / --safe-right safe-area insets and responsive @media (min-width: 768px) & (min-width: 1080px) tablet layouts: wider shells (880px portrait / 1120px landscape), centered native-style iPadOS modals, spacious centered full-screen Notes editor, safe sidebar/dock/FAB offsets, 2-col/3-col Bento grids, and Split View / Slide Over protection.",
         ],
     },
     {
@@ -1087,10 +1097,10 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.14 — Mobile Anger/Hunter Tabs (Dev-Gated) & Expanded Hunter Tracker",
         "highlights": [
-            "**Mobile Dev-Gated Tabs:** Both **Anger Management** and **Hunter Tracker** are now available inside the Mobile **More** menu whenever enabled in **Developer Settings** (both remain **OFF by default**).",
-            "**Hunter Anger Counter + Reason Why:** Added quick **`🤬 +1 Anger (+ Reason)`** logging on Desktop & Mobile, tracking total/today/week counts, unresolved incidents, calm streak (`days since last`), and **Top Anger Reasons**.",
-            "**Estimated Current Mood:** Computes a live 1–10 mood estimate (`😎 Chilling` → `🤬 Heated`) from the last 10 logs with recency weighting, chaos/anger penalties, calm recovery, confidence pill, and plain-English explanation.",
-            "**New Data Fields & Controls:** Safe additive migrations on `hunter_logs` for `is_anger`, `anger_reason`, `anger_intensity`, `mood_rating`, `energy_level`, `trigger_source`, `with_who`, and `resolved`, plus inline **✓ Resolve / Reopen** buttons, `Anger Only` / `Open` / `Resolved` filters, and full-field updates on `PUT /api/hunter/<id>`.",
+            "Mobile Dev-Gated Tabs: Both Anger Management and Hunter Tracker are now available inside the Mobile More menu whenever enabled in Developer Settings (both remain OFF by default).",
+            "Hunter Anger Counter + Reason Why: Added quick 🤬 +1 Anger (+ Reason) logging on Desktop & Mobile, tracking total/today/week counts, unresolved incidents, calm streak (days since last), and Top Anger Reasons.",
+            "Estimated Current Mood: Computes a live 1–10 mood estimate (😎 Chilling → 🤬 Heated) from the last 10 logs with recency weighting, chaos/anger penalties, calm recovery, confidence pill, and plain-English explanation.",
+            "New Data Fields & Controls: Safe additive migrations on hunter_logs for is_anger, anger_reason, anger_intensity, mood_rating, energy_level, trigger_source, with_who, and resolved, plus inline ✓ Resolve / Reopen buttons, Anger Only / Open / Resolved filters, and full-field updates on PUT /api/hunter/<id>.",
         ],
     },
     {
@@ -1099,11 +1109,11 @@ CHANGELOG = [
         "channel": "release",
         "title": "Critical Fix v7.10.13 — Block Blank Sync Overwrites + 1-Click Revision Rollback & Promote",
         "highlights": [
-            "**Blocked blank overwrites:** Added real user-row detection (`_countSnapshotUserRows` / `_countMobileUserRows`) inside `pushEncryptedSnapshot()` and `pushLocalToServer()`. A blank/fresh device (0 real non-demo records) can no longer overwrite a populated server snapshot during auto-sync or manual push.",
-            "**Safe fresh-laptop sign-in:** `runSmartSync()` now detects a blank local DB (`localUserRows === 0` vs `remoteUserRows > 0`) and performs a clean initial pull instead of merging blank local defaults or pushing back.",
-            "**1-Click Revision & Cloud Backup Rollback:** Added **⏮ Restore** buttons right next to `⇩ Enc JSON` in **My Data & Storage** (revisions AND encrypted cloud backups), upgraded **Sync & Cloud → Revision History**, and added **⏮ Restore Older Sync Revision** on Mobile PWA.",
-            "**Preview & Promote to Latest:** Restoring an older revision decrypts client-side, previews exact record counts (accounts, transactions, bills, notes, reminders, meds, school, discs, rounds, runs, goals, safe, passwords), saves a local safety backup, and offers **Promote to Latest (`r{latest+1}`)** so all devices stay recovered instead of pulling the blank snapshot back.",
-            "Fixed Mobile PWA `cloudRevsCount` reading `rvs.blobs` instead of `rvs.revisions`.",
+            "Blocked blank overwrites: Added real user-row detection (_countSnapshotUserRows / _countMobileUserRows) inside pushEncryptedSnapshot and pushLocalToServer. A blank/fresh device (0 real non-demo records) can no longer overwrite a populated server snapshot during auto-sync or manual push.",
+            "Safe fresh-laptop sign-in: runSmartSync now detects a blank local DB (localUserRows === 0 vs remoteUserRows > 0) and performs a clean initial pull instead of merging blank local defaults or pushing back.",
+            "1-Click Revision & Cloud Backup Rollback: Added ⏮ Restore buttons right next to ⇩ Enc JSON in My Data & Storage (revisions AND encrypted cloud backups), upgraded Sync & Cloud → Revision History, and added ⏮ Restore Older Sync Revision on Mobile PWA.",
+            "Preview & Promote to Latest: Restoring an older revision decrypts client-side, previews exact record counts (accounts, transactions, bills, notes, reminders, meds, school, discs, rounds, runs, goals, safe, passwords), saves a local safety backup, and offers Promote to Latest (r{latest+1}) so all devices stay recovered instead of pulling the blank snapshot back.",
+            "Fixed Mobile PWA cloudRevsCount reading rvs.blobs instead of rvs.revisions.",
         ],
     },
     {
@@ -1112,8 +1122,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Patch v7.10.12 — Optional 5th Flight Number (Stability) in Disc Golf My Bag",
         "highlights": [
-            "Added checkmark toggle (**Has 5th number (Stability)** / **5th # (Stability)**) in Add/Edit Disc modals on both Desktop & Mobile to support Discraft-style 5-number ratings.",
-            "Grid dynamically expands from 4 → 5 compact columns when checked, persists nullable `disc_golf_discs.stability_num` (safe additive migration), and displays the 5th number on bag cards only when present.",
+            "Added checkmark toggle (Has 5th number (Stability) / 5th # (Stability)) in Add/Edit Disc modals on both Desktop & Mobile to support Discraft-style 5-number ratings.",
+            "Grid dynamically expands from 4 → 5 compact columns when checked, persists nullable disc_golf_discs.stability_num (safe additive migration), and displays the 5th number on bag cards only when present.",
         ],
     },
     {
@@ -1122,10 +1132,10 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.11 — AI Beta-Prep: Basic/Advanced Modes, Presets Studio, Budgets & Automations",
         "highlights": [
-            "Added **✨ Basic | ⚙ Advanced** mode toggle in Desktop AI (still inside Dev Settings): Basic uses plain-English choices (*How should the AI talk?*, *Accuracy vs. Creativity*, *Reply Length*, *Chat Memory*, *Personal Rules*), while Advanced exposes `temperature`, `top_p`, `max_tokens`, Ollama `num_ctx`, `repeat_penalty`, `keep_alive`, `history_limit`, `timeout_sec`, and custom system prompt addendum.",
-            "Added **🎯 Presets & Ideas** tab with 12 built-in workflow presets (*Form a 50/30/20 Budget*, *Find Subscriptions*, *Debt Payoff Plan*, *Set Up Reminders & Check-In*, *Tune Layout*, *Audit Backups*, *Plan My Week*, *School Triage*, *Daily Routine*, *Meal Plan*, *Workout Check*) plus custom user presets.",
-            "Added **⚡ Automations** tab (`ai_automations` table + `/api/ai/automations/*`) for reusable one-click workflows with optional **Save output to Notes**.",
-            "Added `set_budget` action (upserts weekly category budgets with before/after diff) and expanded `SAFE_AI_MUTABLE_SETTINGS` to 28 safe layout/reminder/notification/regional/backup/smart-feature keys (all auth/crypto/API/privacy overrides stay hard-blocked).",
+            "Added ✨ Basic | ⚙ Advanced mode toggle in Desktop AI (still inside Dev Settings): Basic uses plain-English choices (*How should the AI talk?*, *Accuracy vs. Creativity*, *Reply Length*, *Chat Memory*, *Personal Rules*), while Advanced exposes temperature, top_p, max_tokens, Ollama num_ctx, repeat_penalty, keep_alive, history_limit, timeout_sec, and custom system prompt addendum.",
+            "Added 🎯 Presets & Ideas tab with 12 built-in workflow presets (*Form a 50/30/20 Budget*, *Find Subscriptions*, *Debt Payoff Plan*, *Set Up Reminders & Check-In*, *Tune Layout*, *Audit Backups*, *Plan My Week*, *School Triage*, *Daily Routine*, *Meal Plan*, *Workout Check*) plus custom user presets.",
+            "Added ⚡ Automations tab (ai_automations table + /api/ai/automations/*) for reusable one-click workflows with optional Save output to Notes.",
+            "Added set_budget action (upserts weekly category budgets with before/after diff) and expanded SAFE_AI_MUTABLE_SETTINGS to 28 safe layout/reminder/notification/regional/backup/smart-feature keys (all auth/crypto/API/privacy overrides stay hard-blocked).",
         ],
     },
     {
@@ -1134,10 +1144,10 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.10 — Expanded Desktop AI: Loaded Model, Thinking Trace & Optional Telemetry",
         "highlights": [
-            "Added live **Loaded in memory** bar (`GET /api/ai/runtime-status` + Ollama `/api/ps`) showing active model size, GPU/CPU processor split, and 1-click **⏏ Unload** (`POST /api/ai/ollama/unload`).",
-            "Added live phase/thinking indicator (`Building context…` → `Thinking…` → `Parsing actions…` → `Idle`) with ticking elapsed timer and in-chat thinking bubble.",
-            "Added collapsible **🧠 Thinking Process** trace viewer (`ai_show_thinking`, ON by default) capturing Ollama `thinking`, `<think>/<thought>/<reasoning>` tags, Anthropic `thinking`, OpenAI `reasoning_content`, and Gemini `thought` blocks.",
-            "Added opt-in **📊 Telemetry** toggle (`ai_show_telemetry`, OFF by default) showing per-reply latency, tok/s, prompt/output/total tokens, Ollama load time, context size/domains, plus a **Recent AI Telemetry** log table.",
+            "Added live Loaded in memory bar (GET /api/ai/runtime-status + Ollama /api/ps) showing active model size, GPU/CPU processor split, and 1-click ⏏ Unload (POST /api/ai/ollama/unload).",
+            "Added live phase/thinking indicator (Building context… → Thinking… → Parsing actions… → Idle) with ticking elapsed timer and in-chat thinking bubble.",
+            "Added collapsible 🧠 Thinking Process trace viewer (ai_show_thinking, ON by default) capturing Ollama thinking, <think>/<thought>/<reasoning> tags, Anthropic thinking, OpenAI reasoning_content, and Gemini thought blocks.",
+            "Added opt-in 📊 Telemetry toggle (ai_show_telemetry, OFF by default) showing per-reply latency, tok/s, prompt/output/total tokens, Ollama load time, context size/domains, plus a Recent AI Telemetry log table.",
         ],
     },
     {
@@ -1146,10 +1156,10 @@ CHANGELOG = [
         "channel": "release",
         "title": "Hotfix v7.10.9 — Permanent sample_data/ Deletion Across Updates",
         "highlights": [
-            "Fixed `sample_data/` reappearing after Git pulls, branch switches, rollbacks, Direct Cloud updates, or portable ZIP updates on Linux/Windows.",
-            "`delete_sample_data()` now persists a permanent marker inside protected `data/.sample_data_removed` and SQLite `settings` (`sample_data_permanently_removed`).",
-            "`updater.py` skips `sample_data/*` during ZIP extraction, `git_updater.py` ignores deleted `sample_data/` during dirty checks and enforces removal after every Git operation, and `init_db()` auto-cleans any copy restored by a manual update.",
-            "Explicitly clicking **Pull Sample Data from Repo** / **Reset to Fresh Install** in Developer Mode clears the marker cleanly when desired.",
+            "Fixed sample_data/ reappearing after Git pulls, branch switches, rollbacks, Direct Cloud updates, or portable ZIP updates on Linux/Windows.",
+            "delete_sample_data now persists a permanent marker inside protected data/.sample_data_removed and SQLite settings (sample_data_permanently_removed).",
+            "updater.py skips sample_data/* during ZIP extraction, git_updater.py ignores deleted sample_data/ during dirty checks and enforces removal after every Git operation, and init_db auto-cleans any copy restored by a manual update.",
+            "Explicitly clicking Pull Sample Data from Repo / Reset to Fresh Install in Developer Mode clears the marker cleanly when desired.",
         ],
     },
     {
@@ -1160,7 +1170,7 @@ CHANGELOG = [
         "highlights": [
             "Added live Record / Pause toggle and Clear button for the metadata-only Server Audit Log across Desktop Server Admin, Sync & Cloud Admin controls, and Mobile Server Admin (ON by default).",
             "Surfaced Audit Log recording status and direct jump link inside the new Privacy Center on both Desktop & Mobile.",
-            "Paired with Life_Ledger_Server v5.7.16 (adds `audit_log_enabled` setting, `POST /sync/v1/admin/audit/toggle`, and `POST /sync/v1/admin/audit/clear`).",
+            "Paired with Life_Ledger_Server v5.7.16 (adds audit_log_enabled setting, POST /sync/v1/admin/audit/toggle, and POST /sync/v1/admin/audit/clear).",
         ],
     },
     {
@@ -1169,9 +1179,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.7 — Dedicated Privacy Section & Privacy Center",
         "highlights": [
-            "Promoted Privacy to its own dedicated top-level section in both Desktop Settings (`Privacy` group) and Mobile Settings (`More → Settings → Privacy`).",
-            "Consolidated visibility, tracking, cache, telemetry, masking, AI sensitive-data access, and unencrypted locked-screen push controls into one unified **Privacy Center** without changing underlying keys.",
-            "Indexed Privacy Center in Settings Search and Global Search (`Ctrl+K`), with cross-links from Notifications & Mail settings. Paired with Life_Ledger_Server v5.7.15.",
+            "Promoted Privacy to its own dedicated top-level section in both Desktop Settings (Privacy group) and Mobile Settings (More → Settings → Privacy).",
+            "Consolidated visibility, tracking, cache, telemetry, masking, AI sensitive-data access, and unencrypted locked-screen push controls into one unified Privacy Center without changing underlying keys.",
+            "Indexed Privacy Center in Settings Search and Global Search (Ctrl+K), with cross-links from Notifications & Mail settings. Paired with Life_Ledger_Server v5.7.15.",
         ],
     },
     {
@@ -1180,9 +1190,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.6 — Dynamic Theme-Synced App Icons, Icon Library & Theme Sync",
         "highlights": [
-            "Added dynamic desktop/taskbar icon system (`backend/app_icons.py`) with theme-matched coloring, 12 curated vector presets, custom image upload, Linux hicolor updates, and live Electron icon watcher.",
+            "Added dynamic desktop/taskbar icon system with theme-matched coloring, 12 curated vector presets, custom image upload, Linux hicolor updates, and live Electron icon watcher.",
             "Added Mobile PWA icon preset picker, custom upload, and iOS/Android Home Screen instructions in Appearance settings.",
-            "Added opt-in **Theme Sync** (`theme_sync_enabled`, OFF by default) to sync theme & light/dark mode between Desktop & Mobile. Paired with Life_Ledger_Server v5.7.14.",
+            "Added opt-in Theme Sync (theme_sync_enabled, OFF by default) to sync theme & light/dark mode between Desktop & Mobile. Paired with Life_Ledger_Server v5.7.14.",
         ],
     },
     {
@@ -1191,8 +1201,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.5 — Bug Reporter Disabled by Default & Admin Push Alert",
         "highlights": [
-            "Disabled Personal Bug Reporter and floating corner circle button by default across Desktop, Mobile, and Server (returning `403` when disabled).",
-            "Added automatic admin push alert on new bug report submissions on paired Sync Server (`v5.7.13`).",
+            "Disabled Personal Bug Reporter and floating corner circle button by default across Desktop, Mobile, and Server (returning 403 when disabled).",
+            "Added automatic admin push alert on new bug report submissions on paired Sync Server (v5.7.13).",
         ],
     },
     {
@@ -1201,8 +1211,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.4 — Built-In Personal Bug Reporter (Desktop + Mobile)",
         "highlights": [
-            "Added personal Bug Reporter (`backend/bug_reports.py`, `static/bug_reporter.js`) with Basic (title only) and Advanced forms, 4 telemetry levels (`none`/`minimal`/`standard`/`detailed`), and optional corner FAB.",
-            "Reports sync strictly to your own paired LifeLedger Sync Server (`v5.7.12`).",
+            "Added personal Bug Reporter with Basic (title only) and Advanced forms, 4 telemetry levels (none/minimal/standard/detailed), and optional corner FAB.",
+            "Reports sync strictly to your own paired LifeLedger Sync Server (v5.7.12).",
         ],
     },
     {
@@ -1212,7 +1222,7 @@ CHANGELOG = [
         "title": "Release v7.10.3 — Mobile & Closed-App Push Notification Fixes",
         "highlights": [
             "Expanded Mobile push schedules to cover all enabled categories (meds, check-in, bills, reminders, school, shifts, gig, routines, workouts, shopping).",
-            "Fixed foreground medication reminders reading `getMedSlots(m)`, enabled reminders/shifts at default Focus Level 3, auto-synced schedules on boot/pull/toggle, added 45s foreground notification polling, fixed test push subscription, and added 5-point live diagnostic checklist.",
+            "Fixed foreground medication reminders reading getMedSlots(m), enabled reminders/shifts at default Focus Level 3, auto-synced schedules on boot/pull/toggle, added 45s foreground notification polling, fixed test push subscription, and added 5-point live diagnostic checklist.",
             "Paired with Life_Ledger_Server v5.7.11 (5-min grace window, tab deep-link routing, retry on transient errors).",
         ],
     },
@@ -1222,7 +1232,7 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.2 — Toggleable Global Search Bar & Ctrl+K Palette",
         "highlights": [
-            "Added `backend/search.py` (`GET /api/search?q=...` across 22 SQLite tables) and `static/global_search.js` (sidebar input, topbar pill for non-sidebar layouts, and `Ctrl+K` palette) with toggle `ui_show_global_search`.",
+            "Added backend/search.py (GET /api/search?q=... across 22 SQLite tables) and static/global_search.js (sidebar input, topbar pill for non-sidebar layouts, and Ctrl+K palette) with toggle ui_show_global_search.",
         ],
     },
     {
@@ -1231,9 +1241,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.1 — Widgets Settings Tab, 4 KDE Plasma 6 Widgets & Rainmeter Skins",
         "highlights": [
-            "Moved desktop widget controls into dedicated **Settings → 🧩 Widgets** tab.",
-            "Added 3 new KDE Plasma 6 widgets (`com.lifeledger.strip` Bottom Bar Strip for second-monitor taskbars, `com.lifeledger.bills`, `com.lifeledger.tasks`) alongside the main widget.",
-            "Added Windows **Rainmeter** skin suite (`rainmeter-widget/`, `install-rainmeter-widget.bat`, ZIP download endpoint).",
+            "Moved desktop widget controls into dedicated Settings → 🧩 Widgets tab.",
+            "Added 3 new KDE Plasma 6 widgets (com.lifeledger.strip Bottom Bar Strip for second-monitor taskbars, com.lifeledger.bills, com.lifeledger.tasks) alongside the main widget.",
+            "Added Windows Rainmeter skin suite (rainmeter-widget/, install-rainmeter-widget.bat, ZIP download endpoint).",
         ],
     },
     {
@@ -1242,8 +1252,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.10.0 — 3-Mode Autostart & KDE Plasma 6 Widget",
         "highlights": [
-            "Added 3-mode Autostart (`Off | Background Only | Full App Window`) in `backend/autostart.py` for Linux, Windows (`pythonw`), and macOS with duplicate-entry prevention.",
-            "Added initial KDE Plasma 6 dashboard widget (`com.lifeledger.widget`) & `backend/kde_widget.py` summary endpoint.",
+            "Added 3-mode Autostart (Off | Background Only | Full App Window) in backend/autostart.py for Linux, Windows (pythonw), and macOS with duplicate-entry prevention.",
+            "Added initial KDE Plasma 6 dashboard widget (com.lifeledger.widget) & backend/kde_widget.py summary endpoint.",
         ],
     },
     {
@@ -1252,7 +1262,7 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.9.10 — Mobile Dev-Only Gating Cleanup",
         "highlights": [
-            "Removed Hunter Tracker from the standard Mobile menu (Dev Settings only) and gated Anger Management cleanly on `isDevAngerEnabled()`.",
+            "Removed Hunter Tracker from the standard Mobile menu (Dev Settings only) and gated Anger Management cleanly on isDevAngerEnabled.",
         ],
     },
     {
@@ -1261,7 +1271,7 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.9.9 — OFX/BHFCU CSV Merchant Parser Overhaul & Import Batch Delete",
         "highlights": [
-            "Overhauled OFX/BHFCU CSV merchant cleaning (`backend/importer.py`), Smart Detectors normalization & duplicate suppression, retroactive `clean_existing_merchants()` cleaner, and `DELETE /api/import/logs/<id>` batch deletion with optional balance revert.",
+            "Overhauled OFX/BHFCU CSV merchant cleaning, Smart Detectors normalization & duplicate suppression, retroactive clean_existing_merchants cleaner, and DELETE /api/import/logs/<id> batch deletion with optional balance revert.",
         ],
     },
     {
@@ -1326,10 +1336,10 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.9.0 — Finance-Grade Data Analyst Mode Across Every Tab (Desktop + Mobile)",
         "highlights": [
-            "Upgraded `renderModuleModeStrip()` across ALL 20 Desktop modules (Disc Golf, Running, Wellness, Medications, Diet Tracker, Subscriptions, Credit, Vehicles, School, Assignments, Work Schedule, Walmart Spark, Paystubs, Taxes, Investments, Goals, Schedule, Routines, Reminders, Notes) to match Finance Analyst depth with 8–12 stat KPI tiles (Mean/Median/StdDev/CV/Ratios/Deltas) + 2–4 breakdown bar panels & mini tables.",
+            "Upgraded renderModuleModeStrip across ALL 20 Desktop modules (Disc Golf, Running, Wellness, Medications, Diet Tracker, Subscriptions, Credit, Vehicles, School, Assignments, Work Schedule, Walmart Spark, Paystubs, Taxes, Investments, Goals, Schedule, Routines, Reminders, Notes) to match Finance Analyst depth with 8–12 stat KPI tiles (Mean/Median/StdDev/CV/Ratios/Deltas) + 2–4 breakdown bar panels & mini tables.",
             "Wired Analyst Mode telemetry into previously uncovered Desktop tabs: Medications, Diet Tracker, Routines, Reminders, and Notes.",
-            "Fixed Walmart Spark Analyst Mode stat bugs (`s.hours_worked`, `s.gross_pay`, `s.mileage` instead of `total_hours`/`total_gross`/`total_miles`).",
-            "Added `renderMobileAnalystBanner()` in Mobile PWA delivering rich Analyst telemetry cards across Disc Golf, Running, Wellness, Medications, Bills, Goals, and School.",
+            "Fixed Walmart Spark Analyst Mode stat bugs (s.hours_worked, s.gross_pay, s.mileage instead of total_hours/total_gross/total_miles).",
+            "Added renderMobileAnalystBanner in Mobile PWA delivering rich Analyst telemetry cards across Disc Golf, Running, Wellness, Medications, Bills, Goals, and School.",
         ],
     },
     {
@@ -1338,10 +1348,10 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.8.0 — Full-Fledged Diet & Nutrition Tracker (Disabled by Default)",
         "highlights": [
-            "Added opt-in Diet & Nutrition Tracker (`feature_diet_tracker_enabled`, OFF by default) across Desktop and Mobile PWA with 4 E2EE-synced tables (`diet_entries`, `diet_foods`, `diet_goals`, `diet_fasts` — 90 core SQLite tables total).",
-            "Desktop module (`static/diet_tracker.js` + `backend/diet_tracker.py`): Today's Log (calories remaining, net vs workouts, P/C/F/Fiber/Sugar/Sodium/Water meters, quick water buttons + Wellness sync, Copy Yesterday, meal groups), Food Library (personal CRUD + 60 built-in offline staples with live serving multiplier), live Intermittent Fasting Timer & history, 14-day Calorie vs Goal SVG chart + streak/top foods, Goals & Mifflin-St Jeor TDEE/Macro Calculator, and first-visit Quick Setup wizard.",
-            "Mobile PWA module (`mobile/diet_tracker_mobile.js`): local-first Today, Foods (28 offline staples + custom library), Fasting Timer, and Goals tabs synced 1:1 through the same tables, plus Settings → Features & Modules toggle, Home Hub tile, and Navigation Drawer link.",
-            "Wired compact Diet Today summary inside Desktop & Mobile Daily Check-In when enabled, and added non-sensitive `diet` context domain + `add_diet_entry` action to the optional Desktop AI module.",
+            "Added opt-in Diet & Nutrition Tracker (feature_diet_tracker_enabled, OFF by default) across Desktop and Mobile PWA with 4 E2EE-synced tables (diet_entries, diet_foods, diet_goals, diet_fasts — 90 core SQLite tables total).",
+            "Desktop module (static/diet_tracker.js + backend/diet_tracker.py): Today's Log (calories remaining, net vs workouts, P/C/F/Fiber/Sugar/Sodium/Water meters, quick water buttons + Wellness sync, Copy Yesterday, meal groups), Food Library (personal CRUD + 60 built-in offline staples with live serving multiplier), live Intermittent Fasting Timer & history, 14-day Calorie vs Goal SVG chart + streak/top foods, Goals & Mifflin-St Jeor TDEE/Macro Calculator, and first-visit Quick Setup wizard.",
+            "Mobile PWA module: local-first Today, Foods (28 offline staples + custom library), Fasting Timer, and Goals tabs synced 1:1 through the same tables, plus Settings → Features & Modules toggle, Home Hub tile, and Navigation Drawer link.",
+            "Wired compact Diet Today summary inside Desktop & Mobile Daily Check-In when enabled, and added non-sensitive diet context domain + add_diet_entry action to the optional Desktop AI module.",
         ],
     },
     {
@@ -1350,9 +1360,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.7.1 — Daily Check-In Medications Fix & Optional Transaction Adder",
         "highlights": [
-            "Removed Quick Transaction Adder from Daily Check-In by default on Desktop & Mobile (now bank auto-sync handles transactions); kept customizable `checkin_show_tx_adder` toggle in Settings and Check-In's Customize menu to add it back anytime.",
-            "Fixed missing Medications inside Desktop Daily Check-In (`compute_daily_checkin` now returns `meds_due_today`, `meds_stats`, `meds_enabled`, and adds Medications to the checklist; renders a full Medications Due Today card with Take / Skip / Undo / Log All Taken and late-dose actual-time prompt).",
-            "Updated Mobile Daily Check-In & Check-In sheet to always display a Medications card when `checkin_auto_meds` is ON (including an informative state when 0 scheduled meds are due today) and tightened `isMedDueToday()` string/empty-schedule handling.",
+            "Removed Quick Transaction Adder from Daily Check-In by default on Desktop & Mobile (now bank auto-sync handles transactions); kept customizable checkin_show_tx_adder toggle in Settings and Check-In's Customize menu to add it back anytime.",
+            "Fixed missing Medications inside Desktop Daily Check-In (compute_daily_checkin now returns meds_due_today, meds_stats, meds_enabled, and adds Medications to the checklist; renders a full Medications Due Today card with Take / Skip / Undo / Log All Taken and late-dose actual-time prompt).",
+            "Updated Mobile Daily Check-In & Check-In sheet to always display a Medications card when checkin_auto_meds is ON (including an informative state when 0 scheduled meds are due today) and tightened isMedDueToday string/empty-schedule handling.",
         ],
     },
     {
@@ -1361,12 +1371,12 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v7.7.0 — Experimental Opt-In Desktop AI Integration (Lazy-Loaded)",
         "highlights": [
-            "Desktop-only experimental AI module (`backend/ai_integration.py` + `/ai_assistant.js`) strictly lazy-loaded ONLY when opted in under Settings → Developer Mode (403-gated when disabled; zero startup overhead).",
+            "Desktop-only experimental AI module (backend/ai_integration.py + /ai_assistant.js) strictly lazy-loaded ONLY when opted in under Settings → Developer Mode (403-gated when disabled; zero startup overhead).",
             "Lightweight host hardware detector (OS, CPU, cores, RAM, disk, optional NVIDIA/AMD/Apple Silicon GPU) + interactive LLM Hardware Calculator recommending concrete Ollama models by RAM/VRAM/use-case.",
-            "Interactive 5-step Ollama setup guide with explicit-confirm install helper, background `ollama serve` launcher, streaming model pull with live progress bar, and local installed model picker.",
-            "Multi-provider API integration via Python stdlib (Ollama, OpenAI-Compatible, Anthropic, Gemini) with keys stored strictly locally in `data/ai_local.json` (0600, never in SQLite, backups, sync, or prompt context).",
+            "Interactive 5-step Ollama setup guide with explicit-confirm install helper, background ollama serve launcher, streaming model pull with live progress bar, and local installed model picker.",
+            "Multi-provider API integration via Python stdlib (Ollama, OpenAI-Compatible, Anthropic, Gemini) with keys stored strictly locally in data/ai_local.json (0600, never in SQLite, backups, sync, or prompt context).",
             "All-data domain context registry (18 non-sensitive domains on by default w/ smart keyword + budget trimming & live context manifest inspector). 6 sensitive domains strictly BLOCKED unless separate Dev override + disclaimer are accepted; auth/crypto/API secrets always hard-blocked.",
-            "Agent-style user review queue (`ai_pending_actions`) with Before/After diff cards, JSON editor, Approve/Reject/Batch controls, automatic full pre-AI JSON backup before every commit, 1-click Undo & Restore, and optional Dev auto-commit exception override.",
+            "Agent-style user review queue (ai_pending_actions) with Before/After diff cards, JSON editor, Approve/Reject/Batch controls, automatic full pre-AI JSON backup before every commit, 1-click Undo & Restore, and optional Dev auto-commit exception override.",
         ],
     },
     {
@@ -1381,7 +1391,7 @@ CHANGELOG = [
             "Added Check-In tie-ins for gig/job earnings (e.g. Sunday Spark logging) on both Desktop & Mobile.",
             "Upgraded local mail caching: Mobile migrated from localStorage to IndexedDB (120 bodies / 750 KB each) and Desktop now serves cached messages instantaneously with folder filtering.",
             "Full Desktop Sidebar Customizer: Left/Right position, 6 instant presets, custom headers (add/rename/reorder/delete), unbound top items, per-item name/icon/color, Advanced URL/local-file shortcuts, Mail moved to top, and big clickable top-left Account icons.",
-            "Added Dependency Check & Install panel in Settings (+ fallback .sh/.bat/.txt downloads), Mobile Admin server dep controls, Plaid Sync buttons on Transactions/Accounts/Money, smart calibrated-balance deltas for new transactions only.",
+            "Added Dependency Check & Install panel in Settings (+ fallback.sh/.bat/.txt downloads), Mobile Admin server dep controls, Plaid Sync buttons on Transactions/Accounts/Money, smart calibrated-balance deltas for new transactions only.",
             "Fixed ReferenceError: rerenderSettingsCached on Plaid/Teller saves and fixed negative balance showing a full/completed goal progress bar on Desktop & Mobile.",
             "Paired with Life_Ledger_Server v4.18.0 (bundles Mobile PWA v6.18.0).",
         ],
@@ -1392,11 +1402,11 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v6.17.0 — Universal '+' All-Fields Modal Tab, Type-First Vault & Full-Screen Notes Editor",
         "highlights": [
-            "Added a universal '+' (All Fields) tab right next to Basic / Advanced in openModal() that dispatches ll-modal-mode and keeps every field open regardless of account, transaction, or vault item type.",
+            "Added a universal '+' (All Fields) tab right next to Basic / Advanced in openModal that dispatches ll-modal-mode and keeps every field open regardless of account, transaction, or vault item type.",
             "Reordered Safe & Vault item modals on BOTH Desktop and Mobile to start with Type/Category first and dynamically show only relevant fields per type (warranty, document, id_policy, secure_note, recovery) unless '+' All Fields is selected.",
-            "Wired openAccountModal() and openTransactionModal() to respond live to Basic / Advanced / '+' tab switches while keeping type-first smart filtering by default.",
+            "Wired openAccountModal and openTransactionModal to respond live to Basic / Advanced / '+' tab switches while keeping type-first smart filtering by default.",
             "Added a true full-screen, distraction-free Notes Editor on Desktop (Full Screen toggle + flex writing canvas + live word count) and Mobile (100dvh edge-to-edge Apple-Notes-style editor with sticky header, huge bold Title, full-height textarea, Pin/Delete footer & live word count).",
-            "Fixed Mobile modal-open selector (#m-modal-host .m-sheet) for both the full-screen Notes editor and first-visit wizard auto-prompt guard.",
+            "Fixed Mobile modal-open selector (#m-modal-host.m-sheet) for both the full-screen Notes editor and first-visit wizard auto-prompt guard.",
             "Paired with Life_Ledger_Server v4.17.0 (bundles Mobile PWA v6.17.0).",
         ],
     },
@@ -1409,7 +1419,7 @@ CHANGELOG = [
             "Added cache-first instant Mail loading on Desktop (GET /api/email/cache/message + /api/email/cache/messages + POST /api/email/cache/store) when mail_local_store is enabled (OFF by default), reducing open/list delay while refreshing live IMAP in the background.",
             "Fixed Mail Setup Wizard key (email_cache_local -> mail_local_store) so Desktop wizard toggles the real SQLite mail_cache setting, and added explicit Local Mail Storage Risk warnings on both Desktop (Settings -> Mail) and Mobile (Mail -> Options).",
             "Added opt-in E2EE Plaid key & bank enrollment sync (plaid_sync_keys_e2ee, OFF by default) on both Desktop & Mobile: encrypts client_id, secret, env, and connected bank access_tokens client-side (AES-256-GCM) inside the sync snapshot as plaid_e2ee_bundle so banks added on Mobile or Desktop sync automatically across devices.",
-            "Added export_plaid_bundle() / import_plaid_bundle() in backend/plaid_sync.py + /api/plaid/export-bundle & /api/plaid/import-bundle with strict deduplication by access_token/item_id, never overwriting existing local keys, and stripping plaid_e2ee_bundle automatically when disabled.",
+            "Added export_plaid_bundle / import_plaid_bundle in backend/plaid_sync.py + /api/plaid/export-bundle & /api/plaid/import-bundle with strict deduplication by access_token/item_id, never overwriting existing local keys, and stripping plaid_e2ee_bundle automatically when disabled.",
             "Added clear risk warnings for E2EE Plaid sync inside Settings -> Bank Sync on both Desktop and Mobile.",
             "Paired with Life_Ledger_Server v4.16.0 (bundles Mobile PWA v6.16.0).",
         ],
@@ -1421,7 +1431,7 @@ CHANGELOG = [
         "title": "Hotfix v6.15.2 — Fix Online-Account-Linked Mail Syncing & 'Invalid Characters' Unlock Error",
         "highlights": [
             "Fixed root cause in backend/server.py POST /api/email/accounts: its allowlist only accepted ('passphrase', 'none'), silently overwriting cred_enc_mode='account_dek' to 'none' while keeping cred_salt='account_dek:<uid>'. Now accepts ('account_dek', 'passphrase', 'none') in both POST and PUT and auto-repairs existing linked rows on read.",
-            "Added PulseMailCrypto.isAccountLinked() in static/mail_crypto.js (detects either cred_enc_mode='account_dek' or cred_salt starting with 'account_dek:') so already-synced accounts auto-unlock immediately on Mobile & Desktop with zero re-saving needed.",
+            "Added PulseMailCrypto.isAccountLinked in static/mail_crypto.js (detects either cred_enc_mode='account_dek' or cred_salt starting with 'account_dek:') so already-synced accounts auto-unlock immediately on Mobile & Desktop with zero re-saving needed.",
             "Hardened base64 decoding (fromB64) to normalize whitespace, URL-safe base64, and missing padding, and replaced raw atob 'Invalid character' errors with clear guidance when an account-linked mail row is given a separate passphrase.",
             "Updated Mobile Mail locked card to clearly show 'Mail Linked to Online Account' / 'Open Linked Mail' instead of prompting for a separate Mail Master Passphrase.",
             "Paired with Life_Ledger_Server v4.15.2 (bundles Mobile PWA v6.15.2).",
@@ -1488,7 +1498,7 @@ CHANGELOG = [
             "Mail can now link directly to your Online Account key (cred_enc_mode='account_dek') on both Desktop and Mobile — unlocks automatically whenever signed in, with zero extra password required.",
             "Every key-protected feature (Mail, Safe & Password Vault, Lockdown Ledger) now offers the choice between linking to your Online Account key or using a separate passphrase/PIN.",
             "Added local non-extractable Web Crypto key saving ('Remember key on this computer / phone') for BOTH Mail and Safe & Password Vault — works completely offline even when NO sync account is connected, with explicit 'Forget saved key' controls.",
-            "Added tryAutoUnlockVault() and tryAutoUnlockMail() on Desktop boot/sync-unlock, tryAutoUnlockMobileMail() on Mobile (respecting manual Lock), and extended LifeLedgerDeviceKeys + Mobile PWAStore with vault_key and mail_keys.",
+            "Added tryAutoUnlockVault and tryAutoUnlockMail on Desktop boot/sync-unlock, tryAutoUnlockMobileMail on Mobile (respecting manual Lock), and extended LifeLedgerDeviceKeys + Mobile PWAStore with vault_key and mail_keys.",
             "Paired with Life_Ledger_Server v4.13.0 (bundles Mobile PWA v6.13.0).",
         ],
     },
@@ -1524,9 +1534,9 @@ CHANGELOG = [
         "title": "Release v6.11.0 — Mobile Notifications ON by Default, Front-and-Center iOS Setup & Notification Deep-Linking",
         "highlights": [
             "Enabled Mobile Notifications by default (notif_enabled='1') with an explicit Master Toggle + live iOS Diagnostics pills (Home Screen Installed, Service Worker Ready, Permission State) inside Settings -> Check-In & Notifications.",
-            "Added a smart, front-and-center 'Turn On Mobile Notifications' card right on the Today tab when iOS permission hasn't been granted yet (handles Safari Tab -> Add to Home Screen guide, 1-tap Allow prompt with immediate confirmation alert, Blocked -> iOS Settings guidance, and 1-tap .ics iPhone Alarms export).",
-            "Fixed iOS Service Worker notification delivery (falls back to navigator.serviceWorker.ready instead of throwing bare new Notification()), added renotify support, and added notification tap deep-linking straight to Check-In, Meds, Bills, Work, School, or Routines via sw.js notificationclick + postMessage/#tab=.",
-            "Fires checkScheduledMobileReminders() 1.2s after boot (instead of waiting 45s) and continues logging to the Notification Center Inbox even before OS push permission is granted.",
+            "Added a smart, front-and-center 'Turn On Mobile Notifications' card right on the Today tab when iOS permission hasn't been granted yet (handles Safari Tab -> Add to Home Screen guide, 1-tap Allow prompt with immediate confirmation alert, Blocked -> iOS Settings guidance, and 1-tap.ics iPhone Alarms export).",
+            "Fixed iOS Service Worker notification delivery (falls back to navigator.serviceWorker.ready instead of throwing bare new Notification), added renotify support, and added notification tap deep-linking straight to Check-In, Meds, Bills, Work, School, or Routines via sw.js notificationclick + postMessage/#tab=.",
+            "Fires checkScheduledMobileReminders 1.2s after boot (instead of waiting 45s) and continues logging to the Notification Center Inbox even before OS push permission is granted.",
             "Paired with Life_Ledger_Server v4.11.0 (bundles Mobile PWA v6.11.0).",
         ],
     },
@@ -1534,11 +1544,11 @@ CHANGELOG = [
         "version": "6.10.1",
         "date": "2026-12-23",
         "channel": "release",
-        "title": "Hotfix v6.10.1 — Fix 6/8-Tab Mobile Mail Bounce-Back, Scope sFlag() Globally & Full Mobile Test Sweep",
+        "title": "Hotfix v6.10.1 — Fix 6/8-Tab Mobile Mail Bounce-Back, Scope sFlag Globally & Full Mobile Test Sweep",
         "highlights": [
-            "Fixed Mobile 6-tab and 8-tab bottom-bar Mail bug: added 'mail' to ensureValidTab() so tapping Mail no longer bounces back to Today.",
-            "Promoted sFlag(key, fallback) to top-level module scope in mobile/app.js — fixed a ReferenceError/TDZ crash caught by our automated test suite in Mobile Settings (sub='settings'), openInterfaceSetupWizard(), and openJointSheet(), and ensured household_mode defaults to 'local' instead of 'true'.",
-            "Added 'more_settings' ('Advanced & More') header title to headerTitleForState().",
+            "Fixed Mobile 6-tab and 8-tab bottom-bar Mail bug: added 'mail' to ensureValidTab so tapping Mail no longer bounces back to Today.",
+            "Promoted sFlag(key, fallback) to top-level module scope in mobile/app.js — fixed a ReferenceError/TDZ crash caught by our automated test suite in Mobile Settings (sub='settings'), openInterfaceSetupWizard, and openJointSheet, and ensured household_mode defaults to 'local' instead of 'true'.",
+            "Added 'more_settings' ('Advanced & More') header title to headerTitleForState.",
             "Passed full Node VM verification sweep: 0 issues across 28 tabs, 18 sub-pages, all 5 nav presets (1/3/5/6/8 tabs), 56 theme variants, 4 depth modes, 7 sheets, and Mail tab (Dev Mode ON).",
             "Paired with Life_Ledger_Server v4.10.1 (bundles Mobile PWA v6.10.1).",
         ],
@@ -1560,7 +1570,7 @@ CHANGELOG = [
         "channel": "release",
         "title": "Hotfix v6.9.1 — Fix Mobile PWA Startup Hang ('Loading LifeLedger…')",
         "highlights": [
-            "Fixed a JavaScript Temporal Dead Zone ReferenceError in mobile/app.js where applyTheme() read `state` before `const state = { ... }` finished initializing, causing the Mobile PWA to hang on 'Loading LifeLedger…'.",
+            "Fixed a JavaScript Temporal Dead Zone ReferenceError in mobile/app.js where applyTheme read state before const state = {... } finished initializing, causing the Mobile PWA to hang on 'Loading LifeLedger…'.",
             "Verified full Mobile PWA startup execution in a Node VM harness.",
             "Paired with Life_Ledger_Server v4.9.1 (bundles Mobile PWA v6.9.1).",
         ],
@@ -1575,7 +1585,7 @@ CHANGELOG = [
             "Fixed the broken 'Local Users & Household' link inside Online Account & Sync Settings (now switches view cleanly and fetches /api/joint, item lists, and /sync/v1/links immediately).",
             "Added Edit Member (PUT /api/joint/members/<id> — name, role, icon, color, default share %, primary toggle) and real named item dropdowns (GET /api/joint/records?table=...) instead of raw Item ID numbers, plus enriched Mobile Household sheet with Solo/Local/Online/Both switcher, member edit/delete, Bills & Jobs tagging, and Decline action on link requests.",
             "Reworked confusing split-bill wording ('Full amount (you get reimbursed)' -> 'Full bill amount (entire charge counts)' / 'Only your share (bill / # people)') and plain-English labels ('Shared (Split)', 'Just Me (Personal)').",
-            "CRITICAL FIX: Resolved Desktop CSS collision where updateChrome() wrote data-mode='basic' over v6.7.0's light/dark data-mode attribute — moved Desktop theme polarity to data-polarity='light|dark' so all 26+ themes (including Windows 11/10/8/7/Vista/XP/98) flip cleanly between Light & Dark without affecting Simple/Basic/Advanced/Analyst depth.",
+            "CRITICAL FIX: Resolved Desktop CSS collision where updateChrome wrote data-mode='basic' over v6.7.0's light/dark data-mode attribute — moved Desktop theme polarity to data-polarity='light|dark' so all 26+ themes (including Windows 11/10/8/7/Vista/XP/98) flip cleanly between Light & Dark without affecting Simple/Basic/Advanced/Analyst depth.",
             "Paired with Life_Ledger_Server v4.9.0 (bundles Mobile PWA v6.9.0).",
         ],
     },
@@ -1586,7 +1596,7 @@ CHANGELOG = [
         "title": "Release v6.8.0 — My Data & Storage Page (Desktop & Mobile), Windows Taskbar/Icon/Terminal Fixes & Git Auto-Install",
         "highlights": [
             "Added a dedicated, full-featured 'My Data & Storage' page on BOTH Desktop (top-level sidebar + unlocked for all modes in Settings) and Mobile PWA (More -> My Data & Storage) — available to every user, including non-admins. Shows exact storage locations (SQLite path / IndexedDB / Cache Storage / localStorage breakdown / Sync Server URL & quota), local & cloud backup counts + mobile export history, category stacked bar, searchable table-by-table row/byte breakdown, and 1-click backup/cleanup actions.",
-            "Fixed Windows desktop app experience: regenerated multi-resolution electron/icon.ico (16/24/32/48/64/128/256 px), added silent windowless LifeLedger.vbs launcher, updated run.bat/electron/main.js/app.py to use pythonw/windowsHide/CREATE_NO_WINDOW so zero terminal stays open, and stamped System.AppUserModel.ID ('com.lifeledger.app') onto Windows .lnk shortcuts for proper taskbar icon pinning.",
+            "Fixed Windows desktop app experience: regenerated multi-resolution electron/icon.ico (16/24/32/48/64/128/256 px), added silent windowless LifeLedger.vbs launcher, updated run.bat/electron/main.js/app.py to use pythonw/windowsHide/CREATE_NO_WINDOW so zero terminal stays open, and stamped System.AppUserModel.ID ('com.lifeledger.app') onto Windows.lnk shortcuts for proper taskbar icon pinning.",
             "Fixed Windows Git updater detection & linking: searches standard Windows Git install paths even when PATH hasn't refreshed, adds a 1-click 'Auto-Install Git (Windows)' button via winget (POST /api/updates/install-git), and embeds a step-by-step Windows install & GitHub linking guide right in the Updater UI.",
             "Paired with Life_Ledger_Server v4.8.0 (bundles Mobile PWA v6.8.0).",
         ],
@@ -1708,7 +1718,7 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v6.0.0 — Overhaul Bank Sync: Free Plaid Trial Plan ($0/mo, No Certs) & Deprecate Teller.io",
         "highlights": [
-            "Replaced deprecated Teller.io (API shut down) with Plaid Free Tier (Trial Plan: $0/mo, no credit card, up to 10 live US/Canada banks, zero .pem cert files required) keeping the exact same two-mode privacy model: Mode A Direct (local client_id + secret) and Mode B Easy Stateless Proxy (via Life_Ledger_Server v4.0.0+).",
+            "Replaced deprecated Teller.io (API shut down) with Plaid Free Tier (Trial Plan: $0/mo, no credit card, up to 10 live US/Canada banks, zero.pem cert files required) keeping the exact same two-mode privacy model: Mode A Direct (local client_id + secret) and Mode B Easy Stateless Proxy (via Life_Ledger_Server v4.0.0+).",
             "Added backend/plaid_sync.py with cursor-based /transactions/sync (handles added, modified pending→posted, and removed items), correct Plaid sign mapping (positive outflow / negative inflow & CC payment), automatic ±4-day Transfer/CC Payment matching, and Plaid Link popup + Paste Access Token fallback.",
             "Added built-in 3-Step Plaid Free Setup Guides in Desktop Settings → Bank Sync, Desktop Help Center, and Mobile PWA Settings → Bank Sync. Legacy Teller.io stays neatly tucked under a collapsed Legacy / Deprecated section.",
             "Paired with Life_Ledger_Server v4.0.0 (bundles Mobile PWA v6.0.0).",
@@ -1730,10 +1740,10 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v5.8.1 — Fix Teller.io Easy Proxy HTTP 403 / Cloudflare Block & Diagnostics",
         "highlights": [
-            "Added User-Agent header to TellerClient.fetch_proxy_config() so Cloudflare Tunnel no longer rejects /api/teller-proxy/config requests from Python urllib with HTTP 403.",
+            "Added User-Agent header to TellerClient.fetch_proxy_config so Cloudflare Tunnel no longer rejects /api/teller-proxy/config requests from Python urllib with HTTP 403.",
             "Normalized accidental trailing /m/ pasted on proxy/sync URLs and surfaced exact HTTP 401/403/404/server reason errors when clicking Use My Sync Server or ＋ Add a Bank.",
             "Use My Sync Server button now immediately tests proxy reachability and reports whether TELLER_APP_ID / cert / key are active on the host.",
-            "Paired with Life_Ledger_Server v3.7.1 (auto-loads .env on Windows/Linux & reports missing Teller .env keys safely).",
+            "Paired with Life_Ledger_Server v3.7.1 (auto-loads.env on Windows/Linux & reports missing Teller.env keys safely).",
         ],
     },
     {
@@ -1742,12 +1752,12 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v5.8.0 — Multi-Platform Gig Work Presets (Spark, DoorDash, Instacart, Stride…) & Expanded Mobile Notifications",
         "highlights": [
-            "Turned Walmart Spark into a preset inside a full Multi-Platform Gig Work system (backend/gig_platforms.py): Walmart Spark, DoorDash, Instacart, Uber Eats, Uber Rideshare, Lyft, Grubhub, Amazon Flex, Shipt, Stride Mileage, plus unlimited custom platforms.",
+            "Turned Walmart Spark into a preset inside a full Multi-Platform Gig Work system: Walmart Spark, DoorDash, Instacart, Uber Eats, Uber Rideshare, Lyft, Grubhub, Amazon Flex, Shipt, Stride Mileage, plus unlimited custom platforms.",
             "Added dedicated Gig Work & Mileage settings tab on Desktop and Gig Work & Presets screen on Mobile (synced via gig_platforms_json) with 1-tap preset packs (Spark Only, Food Delivery, Grocery Delivery, Rideshare, Full Multi-App, Off).",
             "Added per-platform customizable logging schedules (Every Day, Weekly on any day such as Every Sunday, Custom Days checkboxes Sun–Sat, or Manual Only), reminder times, and tracked field toggles (Miles, Base Pay, Tips, Hours, Trips).",
             "Non-breaking migration adds platform column to spark_entries (default 'spark') so all historical Walmart Spark rows stay intact; Desktop & Mobile entry forms tag payouts and transactions by platform.",
             "Massively expanded Mobile Notifications: new header Bell & Notification Center Inbox (unread badge, mark read, clear, snooze 1h/tomorrow, 1-tap jump to target tab), new channels (Gig Platforms, Routines, Workouts, Shopping List, School Assignments, Bills lead days), Daily Digest Mode, Haptic Pattern picker, Medication quiet-hours bypass, and upgraded iPhone Alarms (.ics) exporting recurring RRULE schedules for every enabled Gig Platform.",
-            "Expanded Desktop Notifications (backend/notifier.py) for multi-platform Gig reminders, Routines, Workouts, and Shopping List toggles.",
+            "Expanded Desktop Notifications for multi-platform Gig reminders, Routines, Workouts, and Shopping List toggles.",
             "Paired with Life_Ledger_Server v3.7.0 (bundles Mobile PWA v5.8.0).",
         ],
     },
@@ -1770,7 +1780,7 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v5.6.0 — Admin Server Updater & Live Switches on Mobile and Desktop",
         "highlights": [
-            "Added admin-only Server Updates & Admin screen in Mobile PWA (Settings, Account & Security, and More → System): check updates, switch branch channels (master / Beta / ALPHA), pull via Git, connect GitHub, reset local code edits, Direct Cloud Update, upload .zip packages, restart with auto health polling, and 1-tap commit rollback.",
+            "Added admin-only Server Updates & Admin screen in Mobile PWA (Settings, Account & Security, and More → System): check updates, switch branch channels (master / Beta / ALPHA), pull via Git, connect GitHub, reset local code edits, Direct Cloud Update, upload.zip packages, restart with auto health polling, and 1-tap commit rollback.",
             "Added live Server Switches on Mobile (Mobile Mail Relay toggle and Mobile App Access kill-switch with lockout warning) plus a quick link to the full Server Admin Console (/).",
             "Added matching Sync Server Updater & Live Switches card directly inside Desktop App's Sync Admin panel, reusing the existing encrypted admin relay endpoints.",
             "Paired with Life_Ledger_Server v3.5.0 (bundles Mobile PWA v5.6.0).",
@@ -1811,7 +1821,7 @@ CHANGELOG = [
             "Two-Factor Authentication (2FA): Authenticator App (TOTP with offline QR code & Base32 key), Email OTP (6-digit, 10m expiry, 5-attempt cap, 60s resend cooldown — gracefully disabled if server SMTP isn't configured), and 8 single-use backup codes. Mode A holds vault_key strictly in RAM until 2FA succeeds.",
             "Forgot Password? Email Reset (single-use 15m token, revokes all active sessions without modifying encrypted vault blobs) + clear E2EE warning + confirmed Wipe & Reset Vault archive flow.",
             "Independent Mobile Display Layout setting (Clean Phone, Roomy / Simple, Dense / Data, Follow App Layout) plus proper CSS precedence with Spacing, App Layout, Developer Layouts & Layout Studio sliders.",
-            "Polished Mobile Settings & Account/Security (fixed .m-focus-grid 5-col collision, removed duplicate #btn-more-export, grouped cards & collapsible Danger Zone/Risks/Privacy Notice) and fixed Desktop saved-key clearing on logout, vault reset, and account deletion (LifeLedgerDeviceKeys.clearSyncKey()).",
+            "Polished Mobile Settings & Account/Security (fixed.m-focus-grid 5-col collision, removed duplicate #btn-more-export, grouped cards & collapsible Danger Zone/Risks/Privacy Notice) and fixed Desktop saved-key clearing on logout, vault reset, and account deletion (LifeLedgerDeviceKeys.clearSyncKey).",
             "Paired with Life_Ledger_Server v3.2.0 (bundles Mobile PWA v5.3.0).",
         ],
     },
@@ -1823,7 +1833,7 @@ CHANGELOG = [
         "highlights": [
             "Promoted Two-Mode E2EE Login (Single-Password / Two-Password), 32-char Recovery Key, 2FA (TOTP + Email OTP + 8 Backup Codes), Email Password Reset, and Wipe & Reset Vault to Beta.",
             "Added a dedicated Mobile Display Layout setting (Clean Phone, Roomy / Simple, Dense / Data, Follow App Layout) inside Settings → Appearance — completely separate from App Layout and Desktop layout.",
-            "Fixed a CSS class collision where the 5-column Focus Level picker (.m-focus-grid) squished App Layout, Layouts & Tabs, and Setup Wizard cards into 5 narrow columns on mobile; renamed Focus Level picker to .m-focus-lvl-grid.",
+            "Fixed a CSS class collision where the 5-column Focus Level picker (.m-focus-grid) squished App Layout, Layouts & Tabs, and Setup Wizard cards into 5 narrow columns on mobile; renamed Focus Level picker to.m-focus-lvl-grid.",
             "De-cluttered Mobile Settings Hub & Account/Security: fixed duplicate #btn-more-export ID, grouped actions into focused cards (Account & Sync, Security/2FA/Key Mode, Offline Backups), collapsed Active Risks, Privacy Notice, Diagnostics, and Danger Zone into crisp expandable sections, and made 3-column time inputs responsive on narrow phones.",
             "Paired with Life_Ledger_Server v3.2.0-beta.1.",
         ],
@@ -1974,7 +1984,7 @@ CHANGELOG = [
         "channel": "release",
         "title": "Release v4.10.2 — Fix Global Click Hijack From <html data-app-layout>",
         "highlights": [
-            "FIXED root cause of unclickable checkboxes, inputs blurring immediately on mouseup/release (on Login, Unlock, Settings, and everywhere on iPhone & Desktop browsers), and dead Settings/Notifications buttons: delegated click handler target.closest('[data-app-layout]') matched <html data-app-layout='...'>, calling render() on every single click in the entire app and short-circuiting all handlers below line 7314.",
+            "FIXED root cause of unclickable checkboxes, inputs blurring immediately on mouseup/release (on Login, Unlock, Settings, and everywhere on iPhone & Desktop browsers), and dead Settings/Notifications buttons: delegated click handler target.closest('[data-app-layout]') matched <html data-app-layout='...'>, calling render on every single click in the entire app and short-circuiting all handlers below line 7314.",
             "Scoped all delegated appearance/layout selectors to button[data-*] and added an explicit guard rejecting document.documentElement and document.body matches.",
             "Paired with Life_Ledger_Server v2.10.2 (bundles Mobile PWA v4.10.2).",
         ],
@@ -1986,9 +1996,9 @@ CHANGELOG = [
         "title": "Release v4.10.1 — Deep iOS Touch, Checkbox & Passphrase Input Fix",
         "highlights": [
             "Fixed iOS Safari / Standalone PWA input focus & checkbox tap bugs: removed global overscroll-behavior-y: none (fixes keyboard/hit-box desync), removed user-scalable=no/maximum-scale=1.0 from viewport (inputs remain 16px so no auto-zoom), removed touch-action: manipulation from inputs/selects/labels, and removed backdrop-filter from cards in Apple theme.",
-            "Replaced WebKit-fragile ::after + inline-grid checkboxes with crisp cross-browser inline SVG data-URI checkmarks across ALL 53 mobile checkboxes, fixed 1fr 1fr checkbox grids with minmax(0, 1fr) (.m-check-grid) so narrow iPhones never overlap adjacent toggles, and raised toggle tap targets to 44px.",
+            "Replaced WebKit-fragile::after + inline-grid checkboxes with crisp cross-browser inline SVG data-URI checkmarks across ALL 53 mobile checkboxes, fixed 1fr 1fr checkbox grids with minmax(0, 1fr) (.m-check-grid) so narrow iPhones never overlap adjacent toggles, and raised toggle tap targets to 44px.",
             "Hardened Auth & Unlock passphrase inputs with explicit id/label associations, -webkit-user-select: text, pointer-events: auto, z-index layering, Show/Hide passphrase toggle, clean iOS keyboard attributes, and safe flex-start layout when the keyboard opens.",
-            "Added isTextInputFocused() / safeBgRender() so background syncs, heartbeats, and SW updates never wipe the DOM while typing; guarded pull-to-refresh against interactive controls; moved remaining Settings, Bio, Account, Reminder, Routine & Shopping checkboxes/buttons into permanent document delegation with zero duplicates.",
+            "Added isTextInputFocused / safeBgRender so background syncs, heartbeats, and SW updates never wipe the DOM while typing; guarded pull-to-refresh against interactive controls; moved remaining Settings, Bio, Account, Reminder, Routine & Shopping checkboxes/buttons into permanent document delegation with zero duplicates.",
             "Paired with Life_Ledger_Server v2.10.1 (serves app.js & styles.css with Cache-Control: no-cache + bundles Mobile PWA v4.10.1).",
         ],
     },
@@ -2068,7 +2078,7 @@ CHANGELOG = [
         "title": "Release v4.6.0 — Themes, Recovery Key Rotation, Password-Gated Conflict Diff & Mobile Touch Fix",
         "highlights": [
             "Added 2 new Mobile themes (Slate Indigo & Warm Sand), refined card elevation shadows, and expanded Basic category packs with Coffee & Drinks and Pets (+ dunkin, panera, petsmart, chewy auto-rules).",
-            "Fixed mobile touch/tap responsiveness across Settings & Notifications menus (min-width: 0 grid guards, touch-action: manipulation, safe Notification.requestPermission() wrapper, and removed duplicate visibility toggles).",
+            "Fixed mobile touch/tap responsiveness across Settings & Notifications menus (min-width: 0 grid guards, touch-action: manipulation, safe Notification.requestPermission wrapper, and removed duplicate visibility toggles).",
             "Added Generate New Recovery Key (password-verified) on both Desktop & Mobile so signed-in users can safely rotate to a fresh 24-word recovery key without re-encrypting existing data.",
             "Upgraded Sync Conflict dialogs on Desktop & Mobile to show safe metadata first and gate record-count diff comparison behind your sync encryption passphrase.",
             "Paired with Life_Ledger_Server v2.6.0 (automated Linux, Windows, Portable ZIP & Docker GHCR releases).",
@@ -2327,7 +2337,7 @@ CHANGELOG = [
         "title": "Release v3.6.0 — Storage & Sync Data Manager, Offline Mail Export & Fresh-Install Reset",
         "highlights": [
             "New Settings → Storage & Sync Data tab: full stacked breakdown and management of everything taking up local disk (SQLite database, WAL/SHM, reclaimable freelist + VACUUM, per-table dbstat sizes & clear, server log, local backups, custom icons, Garmin tokens, sample_data/), browser storage (localStorage keys, sessionStorage, Service Worker caches, quota estimate), and live Sync Cloud storage (quota meter, encrypted revisions, cloud backups with download/delete, authorized devices with revoke, and admin server overview).",
-            "Offline Desktop Mail Export: download individual messages (.eml), entire folders (.mbox for Thunderbird / Apple Mail), selected messages (.mbox / .zip), or full account archives (.zip of .eml files + manifest.json) read-only using BODY.PEEK[] without changing read/unread flags or storing emails on disk.",
+            "Offline Desktop Mail Export: download individual messages (.eml), entire folders (.mbox for Thunderbird / Apple Mail), selected messages (.mbox /.zip), or full account archives (.zip of.eml files + manifest.json) read-only using BODY.PEEK[] without changing read/unread flags or storing emails on disk.",
             "Developer Mode → Reset to Fresh Install: 1-click modal that optionally creates a safety backup, pulls fresh sample_data/seed.py from github.com/dylabp/Finance_Manager (with local/git fallback), resets settings to defaults, and reloads starter sample data. Also adds a standalone Pull Sample Data Only button.",
         ],
     },
@@ -2504,11 +2514,11 @@ CHANGELOG = [
         "channel": "beta",
         "title": "[ALPHA] Mail HTML Rendering Fix, 5 Layouts, Rich Sorting/Grouping, Full Settings → Mail Tab & Pro Features",
         "highlights": [
-            "Fixed HTML email rendering: preserved <style> blocks (stripping only @import, expression(), and js URLs), added inline cid: image resolution to base64 data URIs so logos/receipts load even when remote images are blocked, improved cp1252/latin-1 charset decoding, added safe link opening (sandbox=\"allow-popups allow-popups-to-escape-sandbox\", rel=\"noopener noreferrer\", toggleable — JS remains 100% blocked!), reader paper theme toggle (Light / Dim / Dark), and zoom (90%–130%).",
+            "Fixed HTML email rendering: preserved <style> blocks (stripping only @import, expression, and js URLs), added inline cid: image resolution to base64 data URIs so logos/receipts load even when remote images are blocked, improved cp1252/latin-1 charset decoding, added safe link opening (sandbox=\"allow-popups allow-popups-to-escape-sandbox\", rel=\"noopener noreferrer\", toggleable — JS remains 100% blocked!), reader paper theme toggle (Light / Dim / Dark), and zoom (90%–130%).",
             "Added 5 switchable Mail layouts: Classic 3-Pane, Split Bottom (Vertical), Inbox List (full-width Gmail-style), Compact Dense (Outlook/Thunderbird-style), and Card Feed — configurable from both the Mail toolbar and Settings → Mail.",
             "Added 11 sorting options (Newest, Oldest, Sender A–Z/Z–A, Subject A–Z/Z–A, Unread First, Starred First, Attachments First, Largest, Smallest), Grouping (None, Date, Sender, Account), Subject/Thread collapsing, and Attachment filter (via Content-Type header detection with zero extra IMAP calls).",
             "Added dedicated full Settings → Mail tab covering Accounts, Layouts, Sorting/Grouping/Display, Privacy & Security, Auto-Poll & Notifications, Composing (Always Bcc, Warn No Subject), and Keyboard Shortcuts.",
-            "Added essential pro mail client features: Keyboard shortcuts (j/k, r, a, f, s, u, e, #, c, /, Esc), Move to Folder dropdown, Select All, Empty Trash/Spam, Download .eml (streamed live, zero disk storage), Print Email, List-Unsubscribe detector, sender avatars, and in-RAM contact autocomplete datalist in Compose.",
+            "Added essential pro mail client features: Keyboard shortcuts (j/k, r, a, f, s, u, e, #, c, /, Esc), Move to Folder dropdown, Select All, Empty Trash/Spam, Download.eml (streamed live, zero disk storage), Print Email, List-Unsubscribe detector, sender avatars, and in-RAM contact autocomplete datalist in Compose.",
         ],
     },
     {
@@ -2532,7 +2542,7 @@ CHANGELOG = [
         "highlights": [
             "New full-fledged 401(k) & Retirement module (Simple/Basic/Advanced/Analyst): YTD Employee Pre-Tax vs Roth & Employer Match tracking, IRS annual limit progress (+ age 50+ catch-up), Employer Match Optimizer ('money left on the table'), Vesting tracker, Expense Ratio & 10/20/30-year Fee Drag Analyzer, 3-scenario compound growth projection (5%/7%/9%), Asset Allocation Drift, Pre-Tax savings estimator, and smart CSV/JSON statement importer (Fidelity, Vanguard, Schwab, Empower, generic).",
             "Expanded default Categories & Auto-Rules into 4 selectable tiers (Clean Slate, Basic, Advanced with 32 categories & ~105 rules, Max Power with 56 categories & ~190 rules) selectable in the Start Fresh setup wizard and Settings → Workspace → Categories.",
-            "Fixed Settings sidebar jumping back to the top whenever clicking an option (preserves .settings-nav scrollTop across re-renders).",
+            "Fixed Settings sidebar jumping back to the top whenever clicking an option (preserves.settings-nav scrollTop across re-renders).",
             "Added safe Menu & Sidebar Reordering inside Settings → Appearance → Sidebar Colors & Names: move main sidebar groups, sidebar items, and Settings groups Up/Down cleanly with Reset Order.",
             "Schema upgraded to v20 (55 tables, incl. four01k_contributions & four01k_holdings covered by Backups & Lockdown Ledger).",
         ],
@@ -2572,8 +2582,8 @@ CHANGELOG = [
         "highlights": [
             "Added automated GitHub Actions release pipeline (.github/workflows/build-release.yml) that automatically builds and attaches LifeLedger-x86_64.AppImage (Linux), LifeLedger-Setup.exe (Windows NSIS installer), and lifeledger-portable.zip on every v* release tag.",
             "Added local installer builders in installers/: build_appimage.sh (Linux AppImage), LifeLedger.nsi + build_windows_exe.bat (per-user Windows installer with Desktop/Start Menu shortcuts, Add/Remove Programs uninstaller, and preserved data/ folder).",
-            "Added LIFELEDGER_DATA_DIR environment variable support in backend/db.py and electron/main.js so read-only AppImage launches store your SQLite DB, Vault, custom icons & backups safely in ~/.local/share/lifeledger/data (portable/git installs stay in ./data unchanged).",
-            "Updated Settings → Updates (friendly AppImage notice), Help & Guide, and README.md with clear AppImage, .exe installer, and portable ZIP options.",
+            "Added LIFELEDGER_DATA_DIR environment variable support in backend/db.py and electron/main.js so read-only AppImage launches store your SQLite DB, Vault, custom icons & backups safely in ~/.local/share/lifeledger/data (portable/git installs stay in./data unchanged).",
+            "Updated Settings → Updates (friendly AppImage notice), Help & Guide, and README.md with clear AppImage,.exe installer, and portable ZIP options.",
         ],
     },
     {
@@ -2583,7 +2593,7 @@ CHANGELOG = [
         "title": "Release v2.1.1 — Built-In Help & Guide / About Page",
         "highlights": [
             "Added a new Help & Guide page right below Settings & Rules in the sidebar (and in Simple Mode Home Apps) so you never need to leave the app to read README.md.",
-            "Includes searchable, beginner-friendly step-by-step cards covering First-Time Setup (Windows & Linux), Desktop Shortcuts & Taskbar Pinning (KDE Plasma / Catppuccin / Windows), Garmin Connect Auto-Sync, All Importers (BHFCU CSV, GPX/TCX/FIT, UDisc, Stride/Spark, .ics Calendars, Passwords), Notifications & Background Autostart, Backups & Cloud Sync, Safe Updating (GitHub Connect & Direct Cloud Update), Security/Vault, and Keyboard Shortcuts.",
+            "Includes searchable, beginner-friendly step-by-step cards covering First-Time Setup (Windows & Linux), Desktop Shortcuts & Taskbar Pinning (KDE Plasma / Catppuccin / Windows), Garmin Connect Auto-Sync, All Importers (BHFCU CSV, GPX/TCX/FIT, UDisc, Stride/Spark,.ics Calendars, Passwords), Notifications & Background Autostart, Backups & Cloud Sync, Safe Updating (GitHub Connect & Direct Cloud Update), Security/Vault, and Keyboard Shortcuts.",
             "Every guide card includes 1-click jump buttons straight to the relevant Settings tab, importer, or tool.",
         ],
     },
@@ -2690,7 +2700,7 @@ CHANGELOG = [
             "Final Pre-Release of LifeLedger v2.0.0 on the Beta branch before merging to stable main.",
             "Expanded Settings → System → Developer Mode with an entry warning popup modal before opening, a live 49-table SQLite Database Inspector (schema + paginated rows), a strictly read-only SQL Query Runner (preset queries + timing), Important Files & Sizes Inspector, Live Server Log Viewer, Settings JSON Inspector, and Re-Lock Warning button.",
             "Updated the Updater Rollback Warning rule in Settings → Updates so it flags pre-1.23 commits (on main or Beta) as potentially unstable for the built-in updater rather than 2.0.",
-            "Polished CSS layout layering: fixed sticky .settings-nav offset under Topbar Navigation layout, made .topbar-nav sticky below .topbar, and ensured clean spacing with Floating Dock and modals.",
+            "Polished CSS layout layering: fixed sticky.settings-nav offset under Topbar Navigation layout, made.topbar-nav sticky below.topbar, and ensured clean spacing with Floating Dock and modals.",
             "Completely revamped README.md for v2.0.0 (keeping the personal-project/AI disclaimer and step-by-step Linux/Windows guides, updated for downloading lifeledger-portable.zip from GitHub Releases).",
         ],
     },
@@ -2700,7 +2710,7 @@ CHANGELOG = [
         "channel": "beta",
         "title": "[BETA] Work Time Off Overrides, Custom Icon Picker & Library, Rollback Popup Fix, Input Focus Fix, Deeper Simple & Analyst Modes",
         "highlights": [
-            "Fixed Rollback Caution warning appearing on ALL Beta 2.0.x commits — now ONLY flags pre-2.0 (v1.x / REPO INIT) and early 2.0 commits on 'main'. Replaced the plain browser confirm() with a clear, styled in-app Rollback Warning Popup Modal.",
+            "Fixed Rollback Caution warning appearing on ALL Beta 2.0.x commits — now ONLY flags pre-2.0 (v1.x / REPO INIT) and early 2.0 commits on 'main'. Replaced the plain browser confirm with a clear, styled in-app Rollback Warning Popup Modal.",
             "Fixed Settings text boxes losing focus on mouse release (compositor isolation on inputs + early guard in delegated click handler).",
             "Added Work Time Off (Schema v17, 49 tables) inside Work Schedule: request PTO, Sick, Vacation, Unpaid, Personal, or Holiday time off with Approved / Pending / Declined / Cancelled statuses. Approved time off automatically overrides normal scheduled shifts and counts paid PTO hours/pay.",
             "Added a universal Custom Icon Picker across Accounts, Transactions, Categories, Reminders, Goals, Subscriptions, Classes/Semesters, Assignments, and Vehicles with 100+ built-in icons plus a Settings → Icons manager to upload custom PNG/SVG/WebP/JPG icons to data/custom_icons/ (recommended: 128×128 to 256×256 transparent PNG or SVG, under 200 KB).",
@@ -2852,7 +2862,7 @@ CHANGELOG = [
         "title": "One-Click Desktop Shortcut Button & Standalone Linux/Windows Shortcut Helpers",
         "highlights": [
             "Added a '📌 Create Desktop Shortcut' button in Settings → Advanced & Server (backed by cross-platform backend/shortcuts.py and POST /api/system/create-shortcut).",
-            "Added two clearly labeled first-time shortcut scripts in the app folder so anyone can create a shortcut before launching: 'Create Shortcut (Linux KDE Plasma).sh' (creates trusted Desktop + app-menu .desktop entries) and 'Create Shortcut (Windows).bat' (creates a minimized Desktop .lnk shortcut via built-in PowerShell).",
+            "Added two clearly labeled first-time shortcut scripts in the app folder so anyone can create a shortcut before launching: 'Create Shortcut (Linux KDE Plasma).sh' (creates trusted Desktop + app-menu.desktop entries) and 'Create Shortcut (Windows).bat' (creates a minimized Desktop.lnk shortcut via built-in PowerShell).",
             "Updated README.md with the one-click shortcut files and in-app button.",
         ],
     },
@@ -2875,7 +2885,7 @@ CHANGELOG = [
             "Moved the entire optional demo/sample dataset out of backend/db.py into its own standalone sample_data/ folder (sample_data/seed.py + README.md).",
             "Even if the entire data/ folder is completely deleted (or excluded from Git), the app now automatically rebuilds data/pulse_finance.db as a clean blank template with all 46 tables, default settings, auto-categorization rules, and categories on next launch.",
             "Added a 'Permanently Delete Sample Data' option in Settings → Advanced & Server (with status indicator showing whether sample_data/ is present or removed) so users can strip sample data cleanly after install.",
-            "Added a root .gitignore file ignoring data/, *.db, *.log, caches, and generated portable zips so personal data never needs to be committed to Git.",
+            "Added a root.gitignore file ignoring data/, *.db, *.log, caches, and generated portable zips so personal data never needs to be committed to Git.",
         ],
     },
     {
@@ -2884,8 +2894,8 @@ CHANGELOG = [
         "channel": "release",
         "title": "Password Importer, Missing-Field Warnings, Safe & Vault Settings + Modal Bug Fixes",
         "highlights": [
-            "Fixed 'Button error: esc is not defined' when opening Add/Edit Login, Add/Edit Safe Item, View Item, and Vault Settings modals (and qualified money()).",
-            "Fixed 'Button error: prompt() is not supported' when creating a new folder in Notes (and replaced Goal Add/Withdraw prompt() dialogs with clean in-app modals that work in Electron).",
+            "Fixed 'Button error: esc is not defined' when opening Add/Edit Login, Add/Edit Safe Item, View Item, and Vault Settings modals (and qualified money).",
+            "Fixed 'Button error: prompt is not supported' when creating a new folder in Notes (and replaced Goal Add/Withdraw prompt dialogs with clean in-app modals that work in Electron).",
             "Added a zero-knowledge Password Manager Importer supporting Bitwarden (JSON/CSV), 1Password, Apple/iCloud Passwords, Chrome/Edge/Brave, Firefox, LastPass, KeePassXC, Dashlane, Proton Pass, and generic CSV with auto-detection, duplicate flagging, and manual column mapping — parsed and encrypted entirely in RAM before saving.",
             "Added missing-field detection on Passwords marking entries missing Name, Username/Email, Password, or Website/App with amber badges, a Missing Info KPI counter, and a one-click Missing Info filter pill.",
             "Added Safe & Vault Settings in two convenient spots: inside Safe & Vault (Safe | Settings subtabs) and inside Settings → Safe & Vault (auto-lock timer, clipboard clear delay, warranty expiry warning window, hint, passphrase re-keying, encrypted backup export, and wipe).",
@@ -2901,7 +2911,7 @@ CHANGELOG = [
             "Supports Warranties & Receipts (with purchase date, value, serial #, and expiration countdown badges), Documents & PDFs (up to 15 MB encrypted inline preview/download), IDs & Policies, Secure Notes, and Recovery Codes.",
             "Added Passwords — a local zero-knowledge password manager sharing the exact same master lock, with client-side health audit (weak/fair & reused detection in RAM), 2FA badges, reveal/hide toggle, one-click copy with 30s clipboard auto-clear reminder, and a built-in cryptographic Password & Memorable Passphrase Generator.",
             "Added honest bottom security banners on both pages: strong green shield when using a master passphrase, amber warning if using a short numeric PIN (explaining offline brute-force risk), and red warning if Web Crypto is unavailable.",
-            "Added Vault Settings (zero-knowledge passphrase/PIN re-keying, configurable auto-lock timer, hint, standalone encrypted .json backup export, and confirmed wipe) plus Settings → Toggle Sections support for both Safe & Vault and Passwords.",
+            "Added Vault Settings (zero-knowledge passphrase/PIN re-keying, configurable auto-lock timer, hint, standalone encrypted.json backup export, and confirmed wipe) plus Settings → Toggle Sections support for both Safe & Vault and Passwords.",
         ],
     },
     {
@@ -2933,12 +2943,12 @@ CHANGELOG = [
         "version": "1.19.0",
         "date": "2026-12-19",
         "channel": "release",
-        "title": "Unified Settings → Imports Hub, Promoted Calendar & iCloud / Google / .ics Calendar Sync",
+        "title": "Unified Settings → Imports Hub, Promoted Calendar & iCloud / Google /.ics Calendar Sync",
         "highlights": [
             "Moved all data import tools out of the main sidebar into a dedicated Settings → Imports tab covering Bank/Card Statements (CSV/OFX/JSON), Running GPS (.GPX/.TCX) & Garmin, Disc Golf UDisc CSV, and External Calendars (.ics / webcal://) plus Recent Statement Import Logs.",
             "Removed the 'Import' pill from Transactions and 'Import GPS' from the Running Log sidebar tree; added compact '⇪ Import' shortcut buttons right beside the Add buttons on Transactions, Running Log, Disc Golf, and Calendar that jump directly to their matching Settings → Imports section (and highlight it!).",
             "Promoted Calendar into the top Hub sidebar section (alongside My Day & Daily Check-In) and expanded it with Month Grid | Upcoming 30 Days Agenda | Feeds & Sync tabs.",
-            "Added zero-dependency RFC 5545 iCalendar (.ics) parser & feed sync (backend/ical.py + calendar_feeds & external_events SQLite tables, schema v14, 43 tables): subscribe to iCloud, Google Calendar, Outlook, Canvas LMS, or any .ics / webcal:// URL, or drop in local .ics files.",
+            "Added zero-dependency RFC 5545 iCalendar (.ics) parser & feed sync (backend/ical.py + calendar_feeds & external_events SQLite tables, schema v14, 43 tables): subscribe to iCloud, Google Calendar, Outlook, Canvas LMS, or any.ics / webcal:// URL, or drop in local.ics files.",
             "Synced external calendar events automatically appear in both the master Calendar and My Day at a Glance (with Hide/Show, per-feed Sync, and Sync All).",
         ],
     },
@@ -3022,9 +3032,9 @@ CHANGELOG = [
         "channel": "release",
         "title": "Button & Settings Tab Click Reliability Fix + Client Error Logging",
         "highlights": [
-            "Fixed Settings tabs overflow by wrapping .subtabs cleanly with explicit type=\"button\" and instant cached tab switching.",
-            "Attached direct .onclick handlers to all page buttons & tabs inside the main content area (matching how the top-bar Import & Add Entry buttons work) with a shared dedup guard so clicks never get missed.",
-            "Fixed openModal() Basic/Advanced heuristic so dynamic modal sections (like Disc Golf Players & Scores) are never hidden in Basic mode.",
+            "Fixed Settings tabs overflow by wrapping.subtabs cleanly with explicit type=\"button\" and instant cached tab switching.",
+            "Attached direct.onclick handlers to all page buttons & tabs inside the main content area (matching how the top-bar Import & Add Entry buttons work) with a shared dedup guard so clicks never get missed.",
+            "Fixed openModal Basic/Advanced heuristic so dynamic modal sections (like Disc Golf Players & Scores) are never hidden in Basic mode.",
             "Added visible client error toasts and POST /api/system/client-error logging to data/pulse-finance.log.",
             "Switched static assets to Cache-Control: no-store and bumped cache-busting query string to ?v=1.14.3.",
         ],
@@ -3049,7 +3059,7 @@ CHANGELOG = [
         "channel": "release",
         "title": "Subscriptions & Auto-Bills, Life Hub Theme & Universal Basic/Advanced Modals",
         "highlights": [
-            "Added Finance → Subscriptions & Bills (backend/subscriptions.py) supporting subscriptions, recurring bills, auto-renewals, memberships, free/intro trials, variable bills, split/share costs, custom frequencies, pause/resume, cancel URLs, and color tags.",
+            "Added Finance → Subscriptions & Bills supporting subscriptions, recurring bills, auto-renewals, memberships, free/intro trials, variable bills, split/share costs, custom frequencies, pause/resume, cancel URLs, and color tags.",
             "Auto-pay items automatically pull from their linked checking, savings, or credit card account on startup & hourly (creating real linked transactions, updating account balances & snapshots, and advancing next due dates with idempotent duplicate protection).",
             "Added 12-month projected cash outflow bar chart, category/type breakdowns, charge history log, Process Due Now button, and manual Pay / Charge Now modal for variable bills.",
             "Integrated Subscriptions & Bills into Life Hub Overview, Calendar Summary (pink dots), Backup Schema v10 (37 tables), and Sections toggle.",
@@ -3063,7 +3073,7 @@ CHANGELOG = [
         "channel": "release",
         "title": "Direct Garmin Connect Sync (Windows/Linux, Auto-Daily + Manual)",
         "highlights": [
-            "Added optional garminconnect integration (backend/garmin.py) keeping the core app 100% zero-dependency when not installed.",
+            "Added optional garminconnect integration keeping the core app 100% zero-dependency when not installed.",
             "Pulls recent runs directly from Garmin Connect (downloads full GPX for route maps, elevation profiles, HR, cadence & per-mile splits, with treadmill/indoor metadata fallback) and optionally syncs daily steps & sleep into Wellness.",
             "Supports togglable once-per-day automatic background sync (hourly check while open) plus one-click Sync Garmin Now button.",
             "Handles Garmin 2FA/MFA verification and stores only local OAuth session tokens in data/garmin_tokens/ (never saves passwords to SQLite or backups).",
@@ -3208,7 +3218,7 @@ CHANGELOG = [
         "channel": "release",
         "title": "Portable Launchers, Cloud JSON Backups, Multi-Job, Payments & Goals",
         "highlights": [
-            "Added portable Full Backup Export/Restore (.json), Windows run.bat launcher, clean shareable zip packager, and portable %k .desktop + install-shortcut.sh.",
+            "Added portable Full Backup Export/Restore (.json), Windows run.bat launcher, clean shareable zip packager, and portable %k.desktop + install-shortcut.sh.",
             "Upgraded Jobs & Paystubs to multi-job management with pay rates, OT multipliers, and live net pay preview.",
             "Added Pay buttons on all credit cards, Pay in 4s, car loans, and student loans.",
             "Added custom Goals tab with emoji icons, target dates, and weekly savings pace calculator.",

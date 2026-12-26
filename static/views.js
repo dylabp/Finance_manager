@@ -2338,7 +2338,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.61")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.62")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -12637,8 +12637,15 @@ window.PulseViews = (function () {
                   </div>
                   <span class="muted num" style="font-size:12px">${esc(e.date)}</span>
                 </div>
-                <ul style="padding-left:18px;display:grid;gap:5px;font-size:13px;color:var(--text-secondary)">
-                  ${(Array.isArray(e.highlights) ? e.highlights : []).map((h) => `<li>${esc(h)}</li>`).join("")}
+                <ul style="padding-left:18px;display:grid;gap:7px;font-size:13px;line-height:1.5;color:var(--text-secondary)">
+                  ${(Array.isArray(e.highlights) ? e.highlights : []).map((h) => {
+                    const clean = String(h || "").replace(/\*\*/g, "").replace(/`/g, "").trim();
+                    const ci = clean.indexOf(":");
+                    if (ci > 2 && ci <= 64 && !clean.slice(0, ci).includes("http")) {
+                      return `<li><strong style="color:var(--text)">${esc(clean.slice(0, ci + 1))}</strong>${esc(clean.slice(ci + 1))}</li>`;
+                    }
+                    return `<li>${esc(clean)}</li>`;
+                  }).join("")}
                 </ul>
               </div>`;
             })

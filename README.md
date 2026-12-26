@@ -1,9 +1,9 @@
-# LifeLedger (`v8.2.61`)
+# LifeLedger (`v8.2.62`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v8.2.61` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.58`, bundles Mobile PWA `v8.2.61` at `/m/`)
+**Current Version:** `v8.2.62` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.58`, bundles Mobile PWA `v8.2.62` at `/m/`)
 
 ---
 
