@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.48"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.49"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -7251,6 +7251,7 @@
             });
             closeModal();
             toast(`Imported ${res.imported_rounds} round(s)${res.skipped_duplicates ? ` (${res.skipped_duplicates} dup skipped)` : ""}!`);
+            if (typeof window._llAutoLinkSocialPlayers === "function") window._llAutoLinkSocialPlayers({ quiet: false });
             if (typeof window._llAutoPublishSocial === "function") window._llAutoPublishSocial(false);
             state.dgTab = "rounds";
             renderCurrentView();
@@ -21393,7 +21394,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.48";
+      s.src = "/ai_assistant.js?v=8.2.49";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -25311,18 +25312,29 @@ Script.complete();`;
         state.lastData.community = { error: true, enabled: false, members: [], pendingRounds: [], sentRounds: [] };
       } else {
         const en = Boolean(sr.data && sr.data.enabled);
-        let members = [], pendingRounds = [], sentRounds = [];
+        let members = [], dummyPlayers = [], pendingRounds = [], sentRounds = [];
         if (en) {
           const [mr, pr, srr] = await Promise.all([
             syncRelay("GET", "/sync/v1/community/members").catch(() => null),
             syncRelay("GET", "/sync/v1/community/rounds/pending").catch(() => null),
             syncRelay("GET", "/sync/v1/community/rounds/sent").catch(() => null),
           ]);
-          if (mr && mr.ok) members = (mr.data && mr.data.members) || [];
+          if (mr && mr.ok) {
+            members = (mr.data && mr.data.members) || [];
+            dummyPlayers = (mr.data && mr.data.dummy_players) || [];
+          }
           if (pr && pr.ok) pendingRounds = (pr.data && pr.data.tags) || [];
           if (srr && srr.ok) sentRounds = (srr.data && srr.data.tags) || [];
         }
-        state.lastData.community = { enabled: en, my_profile: (sr.data && sr.data.my_profile) || {}, members, pendingRounds, sentRounds };
+        state.lastData.community = { enabled: en, my_profile: (sr.data && sr.data.my_profile) || {}, members, dummyPlayers, pendingRounds, sentRounds };
+        if (en && window.LifeLedgerCommunity && typeof window.LifeLedgerCommunity.upgradeClaimedDummyLinks === "function") {
+          window.LifeLedgerCommunity.upgradeClaimedDummyLinks(dummyPlayers, members);
+        }
+        const _autoLinkOn = !(state.meta && state.meta.settings && (state.meta.settings.dg_auto_link_social === "false" || state.meta.settings.dg_auto_link_social === "0"));
+        if (en && _autoLinkOn && !state._autoLinkDone && typeof window._llAutoLinkSocialPlayers === "function") {
+          state._autoLinkDone = true;
+          setTimeout(() => window._llAutoLinkSocialPlayers({ quiet: true }), 180);
+        }
         const _autoOn2 = state.meta && state.meta.settings && (state.meta.settings.social_auto_approve_matches === "true" || state.meta.settings.social_auto_approve_matches === "1");
         if (_autoOn2 && pendingRounds.length && !state._autoApproveRunning && typeof window._llApproveAllPendingTags === "function") {
           setTimeout(() => window._llApproveAllPendingTags(true), 80);
@@ -25335,6 +25347,57 @@ Script.complete();`;
     }
     if (rerender) renderCurrentView();
   }
+
+  window._llAutoLinkSocialPlayers = async function (opts) {
+    opts = opts || {};
+    const s = (state.meta && state.meta.settings) || {};
+    if (!opts.force && (s.dg_auto_link_social === "false" || s.dg_auto_link_social === "0")) return null;
+    const Comm = window.LifeLedgerCommunity;
+    const comm = state.lastData && state.lastData.community;
+    if (!Comm || !comm || !comm.enabled || typeof Comm.autoLinkPlayers !== "function") return null;
+    if (state._autoLinkRunning) return null;
+    state._autoLinkRunning = true;
+    try {
+      let dg = state.lastData && state.lastData.disc_golf;
+      if (!dg || !Array.isArray(dg.rounds)) {
+        try { dg = await api("/api/disc-golf"); state.lastData.disc_golf = dg; } catch {}
+      }
+      if (!dg) return null;
+      const names = [];
+      (dg.saved_people || []).forEach((p) => { if (p && p.name && !p.is_me) names.push(p.name); });
+      (dg.rounds || []).forEach((r) => (r.scores || []).forEach((sc) => { if (sc && sc.player_name) names.push(sc.player_name); }));
+      const myAliases = [];
+      (dg.saved_people || []).forEach((p) => { if (p && p.is_me && p.name) myAliases.push(p.name); });
+      if (comm.my_profile) {
+        if (comm.my_profile.display_name) myAliases.push(comm.my_profile.display_name);
+        if (comm.my_profile.username) myAliases.push(comm.my_profile.username);
+      }
+      const res = await Comm.autoLinkPlayers({
+        playerNames: names,
+        members: comm.members || [],
+        dummyPlayers: comm.dummyPlayers || [],
+        myAliases,
+        rounds: dg.rounds || [],
+        allowCreateDummies: true,
+        force: Boolean(opts.force),
+        syncEnsureFn: async (players) => {
+          const r = await syncRelay("POST", "/sync/v1/community/dummy-players/ensure", { players });
+          return r && r.ok ? r.data : null;
+        },
+      });
+      if (res && (res.created > 0 || res.matchedLocal > 0 || res.upgraded > 0)) {
+        if (!opts.quiet) {
+          toast(`Auto-linked players: ${res.matchedLocal} matched, ${res.created} placeholder(s) created${res.upgraded ? `, ${res.upgraded} upgraded` : ""}!`);
+        }
+        if (state.view === "disc_golf") renderCurrentView();
+      }
+      return res;
+    } catch {
+      return null;
+    } finally {
+      state._autoLinkRunning = false;
+    }
+  };
 
   async function openDgCleanupModal() {
     try {

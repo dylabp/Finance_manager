@@ -5528,6 +5528,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                             )
                         existing_keys.add(k)
                         imported += 1
+                    try:
+                        from .udisc import backfill_scramble_rounds
+                        backfill_scramble_rounds(conn)
+                    except Exception:
+                        pass
                     conn.commit()
                     self._send_json({"ok": True, "imported_rounds": imported, "skipped_duplicates": skipped}, 201)
                     return

@@ -2316,7 +2316,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.48")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.49")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -10510,7 +10510,7 @@ window.PulseViews = (function () {
                             <span style="width:11px;height:11px;border-radius:50%;background:${esc(p.color_hex || "#3b82f6")};display:inline-block"></span>
                             ${esc(p.name)}
                             ${p.is_me ? `<span class="badge badge-green" style="font-size:9.5px">You</span>` : ""}
-                            ${lk ? `<span class="badge badge-blue" style="font-size:9.5px">${esc(lk.avatar_emoji || "👤")} @${esc(lk.username)}</span>` : ""}
+                            ${lk ? `<span class="badge ${lk.is_dummy ? "badge-amber" : "badge-blue"}" style="font-size:9.5px">${lk.is_dummy ? "👻 " : esc(lk.avatar_emoji || "👤") + " "}@${esc(lk.username)}</span>` : ""}
                           </div>
                           ${p.nickname ? `<div class="muted" style="font-size:12px">“${esc(p.nickname)}”</div>` : ""}
                         </div>
@@ -10759,6 +10759,7 @@ window.PulseViews = (function () {
                 <div style="display:flex;flex-direction:column;gap:8px">
                   ${row("dg_gps_enabled", "📍 Live GPS Pin, Tee & Shot Distance", "Enables live satellite mapping, tee/pin GPS, and Haversine shot distances.", true)}
                   ${row("dg_auto_import_courses", "🗺 Auto-Import &amp; Match Courses (Rapid City, Sioux Falls, Casper)", "ON by default. Seeds verified regional starter courses (never overwrites your mapped pins) and auto-matches imported UDisc CSV courses by name.", true)}
+                  ${row("dg_auto_link_social", "🔗 Auto-Link Player Names to Social Accounts", "ON by default. Automatically matches imported &amp; existing player names (including scramble partners) to real accounts, or creates an unclaimed placeholder an admin can link later.", true)}
                   ${row("dg_opt_shot_tracking", "🎯 Default New Rounds to Shot-by-Shot", "Opens new live rounds directly on the dedicated Shots tab.", false)}
                   ${row("dg_recent_discs_first", "🕒 Recent Discs First in Shot Picker", "Bubbles discs you throw most recently to the top of quick-pick lists.", true)}
                   ${row("dg_flight_helper_enabled", "🧭 Flight Path &amp; Range Helper", "Shows first &amp; second direction (Turn → Fade), mini flight arc, and est. distance range in My Bag (respects Stability Override).", false)}

@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.49",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.49 — Automated Social Linking, Unclaimed Placeholder Players & Auto-Scramble",
+        "highlights": [
+            "**Automated Social Account & Name Linking (`static/community.js`, `static/app.js`, `mobile/app.js`):** New `autoLinkPlayers()` runs automatically on UDisc imports and once per session across existing rounds (toggleable via **Disc Golf Settings → Auto-Link Names to Social Accounts**, ON by default). Splits scramble partners (`A + B`), preserves manual overrides, matches real server accounts first, and auto-creates **unclaimed placeholder (`👻`)** profiles via `/sync/v1/community/dummy-players/ensure` for any unmatched player so you can compare stats right away.",
+            "**Seamless Claimed-Placeholder Upgrades:** Once a server admin links an unclaimed placeholder player to a real signed-up user, clients automatically upgrade local links (`upgradeClaimedDummyLinks()`) from the placeholder ID to the real account.",
+            "**Auto-Scramble Conversion on Import (`backend/server.py`):** Runs `backfill_scramble_rounds(conn)` immediately after every Desktop UDisc import (in addition to startup backfill and Mobile backfill) so `Player + Player` rounds are always converted automatically.",
+        ],
+    },
+    {
         "version": "8.2.48",
         "date": "2026-12-26",
         "channel": "release",
