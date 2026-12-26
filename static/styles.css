@@ -3748,12 +3748,23 @@ html[data-mode="simple"] .filter-bar select:not(:first-of-type) {
   display: inline-grid !important;
   flex-shrink: 0;
 }
+/* Hide 3-line sidebar toggle on layouts with NO sidebar or slide-over drawer */
+html[data-layout="simple"] .sidebar-toggle-btn,
+html[data-layout="topbar"] .sidebar-toggle-btn,
+html[data-layout="topbar_centered"] .sidebar-toggle-btn,
+html[data-layout="topbar_wide"] .sidebar-toggle-btn,
+html[data-layout="topbar_compact"] .sidebar-toggle-btn,
+html[data-layout="dock_top"] .sidebar-toggle-btn,
+html[data-layout="dock"] .sidebar-toggle-btn,
+html[data-layout="dock_minimal"] .sidebar-toggle-btn {
+  display: none !important;
+}
 .sidebar {
-  transition: margin-left 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  transition: margin-left 0.24s cubic-bezier(0.22, 1, 0.36, 1), margin-right 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
 }
 @media (min-width: 901px) {
   html.sidebar-collapsed .sidebar {
-    margin-left: -244px;
+    margin-left: calc(-1 * var(--ui-sidebar-w, 244px));
     transform: translateX(-100%);
     opacity: 0;
     pointer-events: none;
@@ -3761,9 +3772,38 @@ html[data-mode="simple"] .filter-bar select:not(:first-of-type) {
   html[data-layout="compact_rail"].sidebar-collapsed .sidebar {
     margin-left: -72px;
   }
+  html[data-layout="command_center"].sidebar-collapsed .sidebar {
+    margin-left: -200px;
+  }
+  html[data-layout="dock_left"].sidebar-collapsed .sidebar {
+    margin-left: -74px;
+  }
+  html[data-layout="floating_sidebar"].sidebar-collapsed .sidebar {
+    margin-left: calc(-1 * (var(--ui-sidebar-w, 244px) + 12px));
+  }
+  html[data-layout="glass_shell"].sidebar-collapsed .sidebar {
+    margin-left: calc(-1 * (var(--ui-sidebar-w, 244px) + 10px));
+  }
+  html[data-layout="sidebar_right"].sidebar-collapsed .sidebar {
+    margin-left: 0;
+    margin-right: calc(-1 * var(--ui-sidebar-w, 244px));
+    transform: translateX(100%);
+  }
+  html[data-layout="rail_right"].sidebar-collapsed .sidebar {
+    margin-left: 0;
+    margin-right: -72px;
+    transform: translateX(100%);
+  }
+  html[data-layout="dock_right"].sidebar-collapsed .sidebar {
+    margin-left: 0;
+    margin-right: -74px;
+    transform: translateX(100%);
+  }
 }
-/* In Focus layout, clicking toggle opens the slide-out drawer cleanly */
-html[data-layout="focus"] .sidebar {
+/* In Focus / Zen / Theater drawer layouts, clicking toggle opens the slide-out drawer cleanly */
+html[data-layout="focus"] .sidebar,
+html[data-layout="zen_narrow"] .sidebar,
+html[data-layout="theater"] .sidebar {
   transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 

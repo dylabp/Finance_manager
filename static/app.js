@@ -16945,9 +16945,15 @@
   };
   // Collapsible Sidebar Headers & Slide-In/Out Sidebar Toggle (Beta 2.1.A)
   function initSidebarControls() {
+    const NO_SIDEBAR_LAYOUTS = new Set([
+      "simple", "topbar", "topbar_centered", "topbar_wide", "topbar_compact",
+      "dock_top", "dock", "dock_minimal",
+    ]);
+    const DRAWER_LAYOUTS = new Set(["focus", "zen_narrow", "theater"]);
     const toggleSidebar = () => {
       const layout = document.documentElement.getAttribute("data-layout") || "sidebar";
-      if (window.innerWidth <= 900 || layout === "focus" || layout === "zen_narrow" || layout === "theater") {
+      if (NO_SIDEBAR_LAYOUTS.has(layout)) return;
+      if (window.innerWidth <= 900 || DRAWER_LAYOUTS.has(layout)) {
         document.getElementById("sidebar").classList.toggle("open");
       } else {
         const next = !document.documentElement.classList.contains("sidebar-collapsed");
@@ -16965,7 +16971,18 @@
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "b" && !/^(INPUT|TEXTAREA|SELECT)$/.test((ev.target && ev.target.tagName) || "")) {
         ev.preventDefault();
         toggleSidebar();
+      } else if (ev.key === "Escape") {
+        const sb = document.getElementById("sidebar");
+        if (sb && sb.classList.contains("open")) sb.classList.remove("open");
       }
+    });
+    document.addEventListener("click", (ev) => {
+      const layout = document.documentElement.getAttribute("data-layout") || "sidebar";
+      if (!DRAWER_LAYOUTS.has(layout) && window.innerWidth > 900) return;
+      const sb = document.getElementById("sidebar");
+      if (!sb || !sb.classList.contains("open")) return;
+      if (sb.contains(ev.target) || ev.target.closest("#mobile-menu-btn")) return;
+      sb.classList.remove("open");
     });
 
     let collapsed = new Set();
@@ -19442,7 +19459,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.38";
+      s.src = "/ai_assistant.js?v=7.10.39";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.39",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.39 — Layout Chrome Parity: Hide Unused Hamburger, Right-Sidebar Collapse & Mobile Simple Mode",
+        "highlights": [
+            "**Hid Unused `☰` Hamburger Button on Sidebar-less Desktop Layouts (`static/styles.css`, `static/app.js`):** Previously `.sidebar-toggle-btn` used `display: inline-grid !important` globally, so the 3-line button stayed visible in **`simple` (Home Apps)**, **`topbar`**, **`topbar_centered`**, **`topbar_wide`**, **`topbar_compact`**, **`dock_top`**, **`dock`**, and **`dock_minimal`**. It is now hidden on all 8 layouts while staying visible on all sidebar and drawer layouts (`focus`, `zen_narrow`, `theater`). Guarded `toggleSidebar()` / `Ctrl+B` on non-sidebar layouts and added click-outside / `Escape` closing for open slide-over drawers.",
+            "**Fixed Right-Side & Non-Default Width Sidebar Collapse (`static/styles.css`):** `sidebar_right`, `rail_right`, and `dock_right` now slide off the **right** edge instead of pulling left across the screen. Collapse offsets now also match `command_center` (`200px`), `dock_left` (`74px`), `floating_sidebar`, `glass_shell`, and custom `--ui-sidebar-w`.",
+            "**Mobile Simple Depth Mode Parity (`mobile/app.js`, `mobile/styles.css`):** Because Mobile uses `data-mode` for `dark`/`light` themes, depth mode (`simple`/`basic`/`advanced`/`analyst`) previously had no CSS hook on Mobile. Mobile now sets `data-depth` on `<html>` (kept live on every `render()`), with matching `html[data-depth='simple']` styling for calmer headers, roomier buttons/cards, and hidden subtitle/badge clutter.",
+        ],
+    },
+    {
         "version": "7.10.38",
         "date": "2026-12-25",
         "channel": "release",
