@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.8",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.8 — Fix Negative Numbers on Mobile (Disc Golf Flight #s & Account Balances)",
+        "highlights": [
+            "**Root-Cause Fix (iOS / Android Numeric Keypad):** `<input type=\"number\" inputmode=\"decimal\">` hides the minus (`-`) key on iOS Safari, making it impossible to type negative Turn/Fade/Stability values or negative account balances.",
+            "**Disc Golf My Bag (Mobile & Desktop):** Switched **Turn**, **Fade**, and **5th # (Stability)** to `type=\"text\" inputmode=\"text\"` (so the `-` key is always visible on mobile keyboards), added compact **1-tap `±` sign toggle buttons** right beneath each field on Mobile, and added safe `parseSigned()` parsing on save.",
+            "**Accounts & Starting Balance (Mobile):** Switched **Current Balance** and **Starting Checking** to `type=\"text\" inputmode=\"decimal\"` with an inline **1-tap `±` toggle button** so overdraft/negative balances work smoothly while keeping the fast numeric keypad (kept transaction `amount` positive since direction is controlled by `expense`/`income`/`refund` type).",
+        ],
+    },
+    {
         "version": "8.2.7",
         "date": "2026-12-25",
         "channel": "release",

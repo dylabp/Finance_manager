@@ -6149,9 +6149,9 @@
         <div id="disc-flight-grid" style="display:grid;grid-template-columns:repeat(${d.stability_num != null && d.stability_num !== "" ? 5 : 4},minmax(0,1fr));gap:8px">
           <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Speed</div><input type="number" step="0.5" name="speed" value="${d.speed}" placeholder="Speed" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
           <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Glide</div><input type="number" step="0.5" name="glide" value="${d.glide}" placeholder="Glide" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
-          <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Turn</div><input type="number" step="0.5" name="turn" value="${d.turn}" placeholder="Turn" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
-          <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Fade</div><input type="number" step="0.5" name="fade" value="${d.fade}" placeholder="Fade" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
-          <div id="disc-5th-wrap" class="${d.stability_num != null && d.stability_num !== "" ? "" : "hidden"}" style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Stab</div><input type="number" step="0.1" name="stability_num" value="${V.esc(d.stability_num ?? "")}" placeholder="e.g. 0.5" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
+          <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Turn</div><input type="text" inputmode="text" name="turn" value="${d.turn}" placeholder="-1" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
+          <div style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Fade</div><input type="text" inputmode="text" name="fade" value="${d.fade}" placeholder="2" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
+          <div id="disc-5th-wrap" class="${d.stability_num != null && d.stability_num !== "" ? "" : "hidden"}" style="min-width:0"><div class="muted" style="font-size:10.5px;text-align:center;margin-bottom:2px">Stab</div><input type="text" inputmode="text" name="stability_num" value="${V.esc(d.stability_num ?? "")}" placeholder="e.g. -0.5" style="width:100%;min-width:0;text-align:center;padding:8px 4px" /></div>
         </div>
       </div>
       <div class="form-field full" id="disc-stab-wrap">
@@ -20079,7 +20079,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.7";
+      s.src = "/ai_assistant.js?v=8.2.8";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
