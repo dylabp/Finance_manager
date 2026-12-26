@@ -2343,7 +2343,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<span class="badge ${classicSettings ? "badge-amber" : "badge-green"}" title="Toggle in Settings → Developer Mode">${classicSettings ? "Classic Power-User" : "Simple Guided"}</span>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.67")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.68")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 

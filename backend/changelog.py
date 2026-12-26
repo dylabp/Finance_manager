@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.68",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.68 — Hide Empty Full Archive Header on Desktop Sidebar",
+        "highlights": [
+            "Sidebar cleanup: Added the missing group attribute and default hidden state to the Full Archive header so it no longer appears empty when the Everything tab is turned off in Developer Mode. It automatically reappears if you enable Everything.",
+        ],
+    },
+    {
         "version": "8.2.67",
         "date": "2026-12-26",
         "channel": "release",
