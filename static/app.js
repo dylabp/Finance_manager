@@ -5467,6 +5467,27 @@
             </table>
           </div>
 
+          ${(() => {
+            const presets = (state.lastData.disc_golf && state.lastData.disc_golf.course_presets) || [];
+            const cp = presets.find((c) => String(c.name || "").trim().toLowerCase() === String(rd.course_name || "").trim().toLowerCase());
+            let pins = {};
+            if (cp && cp.hole_pins_json) { try { pins = typeof cp.hole_pins_json === "string" ? JSON.parse(cp.hole_pins_json) : cp.hole_pins_json; } catch {} }
+            let rawShots = [];
+            try { rawShots = typeof rd.shot_log_json === "string" ? JSON.parse(rd.shot_log_json || "[]") : (rd.shot_log_json || []); } catch {}
+            const hasShotGps = Array.isArray(rawShots) && rawShots.some((s) => s && s.lat != null && s.lng != null);
+            const hasCourseGps = Object.values(pins || {}).some((h) => h && typeof h === "object" && ((h.tee_lat != null && h.tee_lng != null) || Object.values(h.pins || {}).some((p) => p && p.lat != null && p.lng != null)));
+            if (hasShotGps || hasCourseGps) {
+              return `<div class="telemetry-panel mb-16">
+                <div class="telemetry-title" style="margin-bottom:8px">🛰 GPS Shot Route Map ${hasShotGps ? `<span class="badge badge-green" style="font-size:9.5px;margin-left:6px">Shots Mapped</span>` : `<span class="badge badge-blue" style="font-size:9.5px;margin-left:6px">Course Layout</span>`}</div>
+                <div id="dg-det-inline-map"></div>
+              </div>`;
+            }
+            return `<div style="margin-bottom:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px">
+              <span class="muted">No GPS shots or course Tees/Pins mapped for <strong>${V.esc(rd.course_name)}</strong> yet.</span>
+              ${cp ? `<button type="button" class="btn btn-primary btn-sm" id="dg-det-map-course" data-dg-course-drop="${cp.id}">🛰 Map Course Tees &amp; Pins</button>` : `<span class="muted" style="font-size:11px">Save this course in <strong>Courses</strong> to map it on satellite.</span>`}
+            </div>`;
+          })()}
+
           ${isAdv && hasHoles ? `
             <div class="analyst-stat-grid mb-16">
               <div class="analyst-stat"><div class="k">Front / Back 9</div><div class="v">${front9} / ${back9}</div></div>
@@ -5591,6 +5612,14 @@
         if (cp && cp.hole_pins_json) { try { pins = typeof cp.hole_pins_json === "string" ? JSON.parse(cp.hole_pins_json) : cp.hole_pins_json; } catch {} }
         window.LifeLedgerMapPicker.openShotMap({ round: rd, coursePins: pins, distUnit: (cp && cp.distance_unit) || "ft" });
       };
+      const inlineMapEl = document.getElementById("dg-det-inline-map");
+      if (inlineMapEl && window.LifeLedgerMapPicker && window.LifeLedgerMapPicker.mountShotMap) {
+        const presets = (state.lastData.disc_golf && state.lastData.disc_golf.course_presets) || [];
+        const cp = presets.find((c) => String(c.name || "").trim().toLowerCase() === String(rd.course_name || "").trim().toLowerCase());
+        let pins = {};
+        if (cp && cp.hole_pins_json) { try { pins = typeof cp.hole_pins_json === "string" ? JSON.parse(cp.hole_pins_json) : cp.hole_pins_json; } catch {} }
+        window.LifeLedgerMapPicker.mountShotMap(inlineMapEl, { round: rd, coursePins: pins, distUnit: (cp && cp.distance_unit) || "ft", height: 320 });
+      }
       const detExc = document.getElementById("dg-det-exclude");
       if (detExc) detExc.onclick = async () => {
         try {
@@ -15821,6 +15850,79 @@
       }
       return;
     }
+    const dgCourseDropBtn = e.target.closest("[data-dg-course-drop]");
+    if (dgCourseDropBtn) {
+      const dg = state.lastData.disc_golf || {};
+      const crs = (dg.course_presets || []).find((x) => String(x.id) === dgCourseDropBtn.dataset.dgCourseDrop);
+      if (!crs) return;
+      if (!window.LifeLedgerMapPicker || !window.LifeLedgerMapPicker.open) {
+        toast("Satellite map picker failed to load — hard-refresh (Ctrl+Shift+R).", true);
+        return;
+      }
+      const hc = Math.max(1, Number(crs.holes_count || 18));
+      const pars = String(crs.hole_pars || "").split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => n > 0);
+      const dists = String(crs.hole_distances || "").split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => !isNaN(n) && n >= 0);
+      const distUnit = String(crs.distance_unit || "ft").toLowerCase() === "m" ? "m" : "ft";
+      let hpObj = {};
+      try { hpObj = typeof crs.hole_pins_json === "string" ? JSON.parse(crs.hole_pins_json || "{}") : (crs.hole_pins_json || {}); } catch {}
+      if (!hpObj || typeof hpObj !== "object") hpObj = {};
+      const ensureEntry = (i) => {
+        const k = String(i + 1);
+        if (!hpObj[k] || typeof hpObj[k] !== "object") hpObj[k] = { active: "A", tee_lat: null, tee_lng: null, pins: { A: { par: pars[i] || 3, dist: dists[i] || 0, note: "", lat: null, lng: null } } };
+        if (!hpObj[k].pins || typeof hpObj[k].pins !== "object") hpObj[k].pins = { A: { par: pars[i] || 3, dist: dists[i] || 0, note: "", lat: null, lng: null } };
+        if (!hpObj[k].active || !hpObj[k].pins[hpObj[k].active]) hpObj[k].active = Object.keys(hpObj[k].pins)[0] || "A";
+        return { tee_lat: hpObj[k].tee_lat, tee_lng: hpObj[k].tee_lng, active: hpObj[k].active, positions: hpObj[k].pins, _k: k };
+      };
+      const proxyMap = {};
+      const getProxy = (i) => {
+        if (!proxyMap[i]) {
+          const e0 = ensureEntry(i);
+          proxyMap[i] = e0;
+        }
+        return proxyMap[i];
+      };
+      window.LifeLedgerMapPicker.open({
+        courseName: crs.name || "Course",
+        holesCount: hc,
+        holeIdx: 0,
+        distUnit,
+        startMode: "tee",
+        ensureHolePinEntry: getProxy,
+        toast,
+        onApply: async () => {
+          const outDists = Array.from({ length: hc }, (_, i) => dists[i] || 0);
+          Object.values(proxyMap).forEach((pe) => {
+            hpObj[pe._k] = { active: pe.active, tee_lat: pe.tee_lat, tee_lng: pe.tee_lng, pins: pe.positions };
+            const idx = Number(pe._k) - 1;
+            const pos = pe.positions[pe.active] || {};
+            if (pe.tee_lat != null && pe.tee_lng != null && pos.lat != null && pos.lng != null) {
+              const m = window.LifeLedgerMapPicker.haversineMeters(Number(pe.tee_lat), Number(pe.tee_lng), Number(pos.lat), Number(pos.lng));
+              const d = distUnit === "m" ? Math.round(m) : Math.round(m * 3.28084);
+              if (d > 0) { outDists[idx] = d; pos.dist = d; }
+            }
+          });
+          try {
+            const upd = await api(`/api/disc-golf/courses/${crs.id}`, {
+              method: "PUT",
+              body: JSON.stringify({
+                name: crs.name,
+                layout: crs.layout || "Main 18",
+                holes_count: hc,
+                course_par: crs.course_par || hc * 3,
+                hole_pars: crs.hole_pars || "",
+                hole_distances: outDists.join(","),
+                hole_pins_json: JSON.stringify(hpObj),
+                distance_unit: distUnit,
+              }),
+            });
+            const bf = (upd && Number(upd.backfilled_shots || 0)) || 0;
+            toast(`🛰 Saved Tees & Pins for "${crs.name}"!${bf ? ` ✨ Backfilled ${bf} tee shot(s).` : ""}`);
+            renderCurrentView();
+          } catch (err) { toast(err.message, true); }
+        },
+      });
+      return;
+    }
     const dgCourseMapBtn = e.target.closest("[data-dg-course-map]");
     if (dgCourseMapBtn) {
       const dg = state.lastData.disc_golf || {};
@@ -19336,7 +19438,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.33";
+      s.src = "/ai_assistant.js?v=7.10.34";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -22757,6 +22859,7 @@
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px">
             <div style="font-size:12.5px;font-weight:700">Hole-by-Hole &amp; Rotating Pin Editor <span class="badge badge-green">${holesCount} holes • Par ${totalPar}${hasAnyDist ? ` • ${totalDist.toLocaleString()} ${distUnit}` : ""}</span></div>
             <div style="display:flex;gap:5px;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary btn-sm" id="dcrs-open-map-adv">🛰 Satellite Map</button>
               <button type="button" class="btn btn-ghost btn-sm" id="dcrs-all3">All Par 3</button>
               <button type="button" class="btn btn-ghost btn-sm" id="dcrs-all4">All Par 4</button>
               <button type="button" class="btn btn-ghost btn-sm" id="dcrs-rem-hole">− Hole</button>
@@ -23016,6 +23119,31 @@
           );
         };
       });
+      const openMapAdv = document.getElementById("dcrs-open-map-adv");
+      if (openMapAdv) openMapAdv.onclick = () => {
+        syncFormMeta();
+        if (!window.LifeLedgerMapPicker) { toast("Satellite map picker failed to load.", true); return; }
+        window.LifeLedgerMapPicker.open({
+          courseName: (init && init.name) || "Course",
+          holesCount,
+          holeIdx: 0,
+          distUnit,
+          startMode: "tee",
+          ensureHolePinEntry,
+          toast,
+          onApply: () => {
+            for (let k = 0; k < holesCount; k++) {
+              const pe = ensureHolePinEntry(k);
+              const pos = pe.positions[pe.active] || {};
+              if (pe.tee_lat != null && pe.tee_lng != null && pos.lat != null && pos.lng != null) {
+                const d = havFtDesk(pe.tee_lat, pe.tee_lng, pos.lat, pos.lng);
+                if (d > 0) { dists[k] = d; pos.dist = d; }
+              }
+            }
+            renderModal();
+          },
+        });
+      };
       document.querySelectorAll("[data-dcrs-map-pick]").forEach((btn) => {
         btn.onclick = () => {
           syncFormMeta();

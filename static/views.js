@@ -7624,7 +7624,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.33",
+                  appVersion: diag.app_version || "7.10.34",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
@@ -9970,7 +9970,7 @@ window.PulseViews = (function () {
                           <div class="card-subtitle">${esc(rd.date)} • ${rd.holes_count} holes (Par ${rd.course_par})${rd.weather ? ` • ${esc(rd.weather)}` : ""}${rd.wind ? ` • Wind: ${esc(rd.wind)}` : ""}</div>
                         </div>
                         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-                          ${hasGpsShots(rd) ? `<button type="button" class="btn btn-primary btn-sm" data-dg-shotmap="${rd.id}" title="Open satellite GPS shot path map">🛰 Map</button>` : ""}
+                          <button type="button" class="btn ${hasGpsShots(rd) ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-shotmap="${rd.id}" title="View shots &amp; course layout on satellite GPS map">🛰 Map</button>
                           <button type="button" class="btn btn-ghost btn-sm" data-view-dg-round="${rd.id}">Details</button>
                           <button type="button" class="link-btn" data-edit-dg-round="${rd.id}">Edit</button>
                           <button type="button" class="link-btn danger" data-del-dg-round="${rd.id}">Del</button>
@@ -10111,8 +10111,9 @@ window.PulseViews = (function () {
                       <div class="card-subtitle">Each course holds its rotating pins, Tee/Pin GPS coordinates, par history, and every round played there.</div>
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
+                      ${presets.length ? `<button type="button" class="btn btn-primary btn-sm" data-dg-course-drop="${presets[0].id}">🛰 Satellite Map Picker</button>` : ""}
                       <button type="button" class="btn btn-ghost btn-sm" data-dg-course-shared-pull="1">☁ Shared Courses</button>
-                      <button type="button" class="btn btn-primary btn-sm" data-dg-course-new="1">+ New Course</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-dg-course-new="1">+ New Course</button>
                     </div>
                   </div>
                 </div>
@@ -10159,9 +10160,10 @@ window.PulseViews = (function () {
                         }).join("")}
                       </div>` : `<div class="muted" style="font-size:12px">No rounds logged here yet.</div>`}
                       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle)">
-                        <button type="button" class="btn btn-primary btn-sm" data-dg-course-edit="${c.id}">Edit / Holes &amp; GPS</button>
-                        ${(g.tees || g.pins) ? `<button type="button" class="btn btn-ghost btn-sm" data-dg-course-map="${c.id}">🛰 Course Map</button>` : ""}
-                        <button type="button" class="btn btn-ghost btn-sm" data-dg-course-dup="${c.id}">Duplicate</button>
+                        <button type="button" class="btn btn-primary btn-sm" data-dg-course-drop="${c.id}" title="Drop Tee &amp; Pin markers directly on satellite map">🛰 Map Tees &amp; Pins</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-dg-course-edit="${c.id}">Edit / Holes</button>
+                        ${(g.tees || g.pins) ? `<button type="button" class="btn btn-ghost btn-sm" data-dg-course-map="${c.id}">Overview</button>` : ""}
+                        <button type="button" class="btn btn-ghost btn-sm" data-dg-course-dup="${c.id}">Dup</button>
                         <button type="button" class="btn btn-ghost btn-sm" data-dg-course-share="${c.id}">☁ Share</button>
                         <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red);margin-left:auto" data-dg-course-del="${c.id}">Delete</button>
                       </div>

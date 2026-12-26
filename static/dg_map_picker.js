@@ -793,6 +793,163 @@
     requestAnimationFrame(() => { refit(); draw(); });
   }
 
+  function mountShotMap(containerEl, opts) {
+    if (!containerEl) return;
+    const round = opts.round || {};
+    const distUnit = String(opts.distUnit || "ft").toLowerCase() === "m" ? "m" : "ft";
+    const coursePins = opts.coursePins || {};
+    const height = Math.max(240, Number(opts.height || 340));
+    let activePins = {};
+    try { activePins = typeof round.active_pins_json === "string" ? JSON.parse(round.active_pins_json || "{}") : (round.active_pins_json || {}); } catch (_) {}
+    let allShots = [];
+    try { allShots = typeof round.shot_log_json === "string" ? JSON.parse(round.shot_log_json || "[]") : (round.shot_log_json || []); } catch (_) {}
+    if (!Array.isArray(allShots)) allShots = [];
+    const holeSet = new Set(allShots.map((s) => Number(s && s.hole)).filter((n) => n > 0));
+    Object.keys(coursePins || {}).forEach((k) => { if (/^\d+$/.test(k)) holeSet.add(Number(k)); });
+    const holeNums = Array.from(holeSet).sort((a, b) => a - b);
+    let filterHole = 0;
+    let layer = "satellite";
+    let center = { lat: 39.8283, lng: -98.5795 };
+    let zoom = 16;
+
+    containerEl.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+        <div style="display:flex;gap:4px;flex-wrap:wrap;max-width:72%">
+          <button type="button" class="btn btn-sm btn-primary" data-msh-h="0">All (${holeNums.length})</button>
+          ${holeNums.slice(0, 18).map((h) => `<button type="button" class="btn btn-sm btn-ghost" data-msh-h="${h}" style="padding:2px 7px;min-height:24px;font-size:11px">H${h}</button>`).join("")}
+        </div>
+        <div style="display:flex;gap:4px">
+          <button type="button" class="btn btn-sm btn-primary" data-msh-lay="satellite" style="padding:2px 8px;min-height:24px;font-size:11px">Satellite</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-msh-lay="street" style="padding:2px 8px;min-height:24px;font-size:11px">Street</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-msh-full="1" style="padding:2px 8px;min-height:24px;font-size:11px">⤢ Full</button>
+        </div>
+      </div>
+      <div style="position:relative;height:${height}px;border-radius:10px;overflow:hidden;border:1px solid var(--border,#273244);background:#0b1220">
+        <canvas class="msh-canvas" style="width:100%;height:100%;display:block;cursor:grab"></canvas>
+        <div style="position:absolute;left:10px;bottom:8px;background:rgba(10,15,28,0.82);color:#e2e8f0;padding:3px 9px;border-radius:7px;font-size:10.5px;pointer-events:none">
+          🟢 Tee • 🔴 Pin • Arrows = shot path • Scroll to zoom • Drag to pan
+        </div>
+      </div>
+    `;
+    const canvas = containerEl.querySelector(".msh-canvas");
+    const ctx = canvas.getContext("2d");
+    const tileCache = new Map();
+
+    const getTP = (h) => {
+      const hp = coursePins[String(h)] || coursePins[h];
+      if (!hp || typeof hp !== "object") return { tee: null, pin: null, pinKey: activePins[String(h)] || "A" };
+      const tee = hp.tee_lat != null && hp.tee_lng != null ? { lat: Number(hp.tee_lat), lng: Number(hp.tee_lng) } : null;
+      const pkey = activePins[String(h)] || hp.active || "A";
+      const posObj = (hp.pins && (hp.pins[pkey] || hp.pins[Object.keys(hp.pins)[0]])) || {};
+      const pin = posObj.lat != null && posObj.lng != null ? { lat: Number(posObj.lat), lng: Number(posObj.lng) } : null;
+      return { tee, pin, pinKey: pkey };
+    };
+    const getPts = () => {
+      const pts = [];
+      (filterHole > 0 ? [filterHole] : holeNums).forEach((h) => {
+        const tp = getTP(h);
+        if (tp.tee) pts.push(tp.tee);
+        if (tp.pin) pts.push(tp.pin);
+      });
+      allShots.forEach((s) => {
+        if (filterHole > 0 && Number(s.hole) !== filterHole) return;
+        if (s.lat != null && s.lng != null) pts.push({ lat: Number(s.lat), lng: Number(s.lng) });
+      });
+      return pts;
+    };
+    const refit = () => {
+      const rect = canvas.getBoundingClientRect();
+      const f = fitPoints(getPts(), rect.width || 620, height);
+      center = f.center; zoom = f.zoom;
+    };
+    const getTile = (l, z, tx, ty) => {
+      const maxIdx = Math.pow(2, z);
+      if (ty < 0 || ty >= maxIdx) return null;
+      const wx = ((tx % maxIdx) + maxIdx) % maxIdx;
+      const key = `${l}:${z}:${wx}:${ty}`;
+      if (tileCache.has(key)) return tileCache.get(key);
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      const e = { img, loaded: false };
+      tileCache.set(key, e);
+      img.onload = () => { e.loaded = true; draw(); };
+      img.src = tileUrl(l, z, wx, ty);
+      return e;
+    };
+    const draw = () => {
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(120, Math.floor(rect.width));
+      const h = Math.max(120, Math.floor(rect.height));
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+        canvas.width = Math.floor(w * dpr); canvas.height = Math.floor(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = "#0b1220";
+      ctx.fillRect(0, 0, w, h);
+      const cw = latLngToWorld(center.lat, center.lng, zoom);
+      const lx = cw.x - w / 2, ly = cw.y - h / 2;
+      for (let ty = Math.floor(ly / TILE_SIZE); ty <= Math.floor((ly + h) / TILE_SIZE); ty++) {
+        for (let tx = Math.floor(lx / TILE_SIZE); tx <= Math.floor((lx + w) / TILE_SIZE); tx++) {
+          const t = getTile(layer, zoom, tx, ty);
+          if (t && t.loaded) ctx.drawImage(t.img, Math.round(tx * TILE_SIZE - lx), Math.round(ty * TILE_SIZE - ly), TILE_SIZE, TILE_SIZE);
+        }
+      }
+      const toSc = (lat, lng) => { const wp = latLngToWorld(lat, lng, zoom); return { x: wp.x - lx, y: wp.y - ly }; };
+      const dot = (x, y, fill, lbl, r) => {
+        ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke(); ctx.fillStyle = "#fff";
+        ctx.font = `bold ${r >= 10 ? 9.5 : 8}px system-ui,sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(lbl, x, y + 0.5); ctx.restore();
+      };
+      (filterHole > 0 ? [filterHole] : holeNums).forEach((hn) => {
+        const col = FLIGHT_COLORS[(hn - 1) % FLIGHT_COLORS.length];
+        const tp = getTP(hn);
+        if (tp.tee && tp.pin) { const a = toSc(tp.tee.lat, tp.tee.lng), b = toSc(tp.pin.lat, tp.pin.lng); drawArrowLine(ctx, a.x, a.y, b.x, b.y, "rgba(255,255,255,0.4)", 2, true); }
+        let prev = tp.tee;
+        allShots.filter((s) => Number(s.hole) === hn && s.lat != null && s.lng != null).forEach((s) => {
+          const cur = { lat: Number(s.lat), lng: Number(s.lng) };
+          const cs = toSc(cur.lat, cur.lng);
+          if (prev && !s.is_mulligan) {
+            const ps = toSc(prev.lat, prev.lng);
+            drawArrowLine(ctx, ps.x, ps.y, cs.x, cs.y, col, 3, false);
+            const m = haversineMeters(prev.lat, prev.lng, cur.lat, cur.lng);
+            if (m >= 4) drawDistPill(ctx, (ps.x + cs.x) / 2, (ps.y + cs.y) / 2, distUnit === "m" ? `${Math.round(m)}m` : `${Math.round(m * 3.28084)}ft`, col);
+          }
+          dot(cs.x, cs.y, col, String(s.stroke || 1), 8.5);
+          if (!s.is_mulligan) prev = cur;
+        });
+        if (tp.tee) { const a = toSc(tp.tee.lat, tp.tee.lng); dot(a.x, a.y, "#10b981", "T", 10); }
+        if (tp.pin) { const b = toSc(tp.pin.lat, tp.pin.lng); dot(b.x, b.y, "#ef4444", tp.pinKey, 10); }
+      });
+    };
+
+    let drag = false, sx = 0, sy = 0, sw = null;
+    canvas.addEventListener("pointerdown", (e) => { drag = true; sx = e.clientX; sy = e.clientY; sw = latLngToWorld(center.lat, center.lng, zoom); canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener("pointermove", (e) => { if (!drag) return; center = worldToLatLng(sw.x - (e.clientX - sx), sw.y - (e.clientY - sy), zoom); draw(); });
+    canvas.addEventListener("pointerup", () => { drag = false; });
+    canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom + (e.deltaY < 0 ? 1 : -1))); draw(); }, { passive: false });
+
+    containerEl.querySelectorAll("[data-msh-h]").forEach((b) => {
+      b.onclick = () => {
+        filterHole = Number(b.dataset.mshH);
+        containerEl.querySelectorAll("[data-msh-h]").forEach((x) => { x.className = `btn btn-sm ${Number(x.dataset.mshH) === filterHole ? "btn-primary" : "btn-ghost"}`; });
+        refit(); draw();
+      };
+    });
+    containerEl.querySelectorAll("[data-msh-lay]").forEach((b) => {
+      b.onclick = () => {
+        layer = b.dataset.mshLay;
+        containerEl.querySelectorAll("[data-msh-lay]").forEach((x) => { x.className = `btn btn-sm ${x.dataset.mshLay === layer ? "btn-primary" : "btn-ghost"}`; });
+        draw();
+      };
+    });
+    const fullBtn = containerEl.querySelector("[data-msh-full]");
+    if (fullBtn) fullBtn.onclick = () => openShotMap({ round, coursePins, distUnit, hole: filterHole });
+
+    requestAnimationFrame(() => { refit(); draw(); });
+  }
+
   function openCourseMap(opts) {
     const course = opts.course || {};
     let pins = {};
@@ -813,6 +970,7 @@
   global.LifeLedgerMapPicker = {
     open: openMapPicker,
     openShotMap,
+    mountShotMap,
     openCourseMap,
     latLngToWorld,
     worldToLatLng,

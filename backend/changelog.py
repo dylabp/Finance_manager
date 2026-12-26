@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.34",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.34 — Always-Visible Satellite Map Buttons & Inline Round Shot Route Map",
+        "highlights": [
+            "**Direct `🛰 Map Tees & Pins` Buttons Everywhere:** Previously only shown inside the hole editor or after GPS points already existed. Now **every Course card** on **`📍 Courses`** (even with 0 GPS mapped) has a primary **`🛰 Map Tees & Pins`** button that opens the interactive Satellite/Street map picker directly and **saves straight back to the course** (auto-calculating hole distances & triggering retroactive tee-shot backfill). Also added **`🛰 Satellite Map Picker`** at the top of the `Courses` tab and **`🛰 Satellite Map`** inside the Course Editor header.",
+            "**Inline `🛰 GPS Shot Route Map` Inside Round Details (Like Run GPS):** Added `LifeLedgerMapPicker.mountShotMap()` rendering an embedded full-width interactive **Satellite/Street shot-path map** directly inside **Round Details** (hole chips, connected shot arrows, midpoint distance pills, Tee/Pin markers, zoom/pan, and **`⤢ Full`** fullscreen button). Also made the **`🛰 Map`** button always visible on every Round card.",
+        ],
+    },
+    {
         "version": "7.10.33",
         "date": "2026-12-25",
         "channel": "release",
