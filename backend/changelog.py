@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.65",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.65 — Deeper LifeLedger AI Context, Analytics Digest & Safe Action Guards",
+        "highlights": [
+            "Data Guide & Live Analytics Digest: The AI now receives a plain-English explanation of what every field means plus pre-computed exact totals (net worth, credit utilization, 30d/90d/YTD cashflow, top spending categories, active bills and early-paid status, Spark/gig YTD pay, W-2 paystubs, Disc Golf, Running, and budgets) so answers are specific instead of vague.",
+            "Scalable Context Depth Presets: Added Compact (12k), Balanced (32k, new default), Deep (72k), Full (160k), and Custom (up to 200k chars) right inside the AI Assistant Domains panel, scaling row limits up automatically for larger models.",
+            "Expanded Safe Actions (45 total): Added create, update, and delete actions across Vehicles, Maintenance, Spark/Gig, Running, Disc Golf (discs & courses), Upkeep, Financial Plans, Appointments, Planner Blocks, Shopping, Medications, Subscriptions, Goals, Notes, and Reminders.",
+            "Critical-Term Guardrail: The AI is explicitly instructed never to alter critical terms (like monthly car/loan payments, balances, APR, due days, or deleting records) unless explicitly asked. Any edit touching those fields is automatically escalated to high risk and blocked from auto-commit so you always review it first.",
+        ],
+    },
+    {
         "version": "8.2.64",
         "date": "2026-12-26",
         "channel": "release",

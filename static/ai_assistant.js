@@ -577,10 +577,18 @@ window.LifeLedgerAI = (function () {
             <button type="button" class="btn btn-ghost btn-xs" id="ai-btn-preview-ctx">👁 Preview Context</button>
           </div>
         </div>
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:12px">
-          <label>Context Budget (chars):</label>
-          <input type="number" id="ai-ctx-budget" min="4000" max="64000" step="1000" value="${esc(s.ai_context_budget_chars || "14000")}" style="width:110px" />
-          <span class="muted">~${Math.round(Number(s.ai_context_budget_chars || 14000) / 4)} tokens (lower for 1B–3B models, higher for 14B+/cloud)</span>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:12px">
+          <label>Context Depth:</label>
+          <select id="ai-ctx-depth" style="padding:4px 8px;font-size:12px">
+            <option value="compact" ${s.ai_context_depth === "compact" ? "selected" : ""}>Compact (12k • Fast / tiny models)</option>
+            <option value="balanced" ${(!s.ai_context_depth || s.ai_context_depth === "balanced") ? "selected" : ""}>Balanced (32k • Analytics + records)</option>
+            <option value="deep" ${s.ai_context_depth === "deep" ? "selected" : ""}>Deep (72k • Wide history)</option>
+            <option value="full" ${s.ai_context_depth === "full" ? "selected" : ""}>Full (160k • Max context)</option>
+            <option value="custom" ${s.ai_context_depth === "custom" ? "selected" : ""}>Custom…</option>
+          </select>
+          <label>Budget (chars):</label>
+          <input type="number" id="ai-ctx-budget" min="4000" max="200000" step="1000" value="${esc(s.ai_context_budget_chars || "32000")}" style="width:110px" />
+          <span class="muted">~${Math.round(Number(s.ai_context_budget_chars || 32000) / 4)} tokens (includes Data Guide + Live Analytics Digest)</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:7px">
           ${nonSens.map((d) => `
@@ -1408,13 +1416,26 @@ window.LifeLedgerAI = (function () {
     if (domAll) domAll.onclick = () => container.querySelectorAll(".ai-dom-chk:not(:disabled)").forEach((c) => { c.checked = true; });
     const domNone = document.getElementById("ai-btn-dom-none");
     if (domNone) domNone.onclick = () => container.querySelectorAll(".ai-dom-chk:not(:disabled)").forEach((c) => { c.checked = false; });
+    const depthSel = document.getElementById("ai-ctx-depth");
+    const budgetInp = document.getElementById("ai-ctx-budget");
+    if (depthSel && budgetInp) {
+      const presetChars = { compact: 12000, balanced: 32000, deep: 72000, full: 160000 };
+      depthSel.onchange = () => {
+        if (presetChars[depthSel.value]) budgetInp.value = String(presetChars[depthSel.value]);
+      };
+      budgetInp.oninput = () => {
+        const match = Object.entries(presetChars).find(([, v]) => v === Number(budgetInp.value));
+        depthSel.value = match ? match[0] : "custom";
+      };
+    }
     const saveDom = document.getElementById("ai-btn-save-domains");
     if (saveDom) saveDom.onclick = async () => {
       const chosen = Array.from(container.querySelectorAll(".ai-dom-chk:checked")).map((c) => c.value);
-      const budget = Number((document.getElementById("ai-ctx-budget") || {}).value || 14000);
-      await api("/api/ai/config", { method: "POST", body: JSON.stringify({ ai_context_domains_json: chosen, ai_context_budget_chars: budget }) });
+      const depth = (document.getElementById("ai-ctx-depth") || {}).value || "balanced";
+      const budget = Number((document.getElementById("ai-ctx-budget") || {}).value || 32000);
+      await api("/api/ai/config", { method: "POST", body: JSON.stringify({ ai_context_domains_json: chosen, ai_context_depth: depth, ai_context_budget_chars: budget }) });
       await refreshBootstrap();
-      toast(`Saved ${chosen.length} context domain(s) (budget ${budget} chars).`);
+      toast(`Saved ${chosen.length} context domain(s) (${depth} • ${budget} chars).`);
       repaint(container);
     };
     const prevCtx = document.getElementById("ai-btn-preview-ctx");

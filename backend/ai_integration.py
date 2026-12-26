@@ -94,6 +94,7 @@ AI_CONFIG_SETTING_KEYS = (
     "ai_sensitive_disclaimer_accepted",
     "ai_context_domains_json",
     "ai_context_budget_chars",
+    "ai_context_depth",
     "ai_active_provider",
     "ai_ollama_url",
     "ai_ollama_model",
@@ -1769,8 +1770,158 @@ def _score_domain_relevance(domain: dict[str, Any], prompt_lower: str) -> int:
     return score
 
 
+CONTEXT_DEPTH_PRESETS: dict[str, dict[str, Any]] = {
+    "compact": {"label": "Compact", "chars": 12000, "desc": "Fast & light (~3K tok) for small 1B–3B local models."},
+    "balanced": {"label": "Balanced", "chars": 32000, "desc": "Recommended (~8K tok): full analytics digest + recent records."},
+    "deep": {"label": "Deep", "chars": 72000, "desc": "Detailed (~18K tok): wide history for 14B–32B or cloud models."},
+    "full": {"label": "Full", "chars": 160000, "desc": "Maximum (~40K tok): broadest possible view across all enabled modules."},
+}
+
+_CRITICAL_FIN_FIELDS = {"monthly_payment", "original_amount", "apr", "credit_limit", "balance", "due_day", "amount", "next_due_date", "loan_subsidy_type", "is_deferred", "payment_start_date"}
+
+
+def _build_data_glossary_and_digest(conn: sqlite3.Connection, enabled: set[str]) -> str:
+    """Build a concise plain-English data dictionary plus pre-computed cross-module numbers."""
+    today = dt.date.today()
+    d30 = (today - dt.timedelta(days=30)).isoformat()
+    d90 = (today - dt.timedelta(days=90)).isoformat()
+    today_s = today.isoformat()
+    yr = today.year
+    yr_start = f"{yr}-01-01"
+    out: list[str] = [
+        "DATA GUIDE (what fields mean in LifeLedger):",
+        "- accounts: checking/savings/investments = positive asset value; credit_card/car_loan/student_loan/loan/pay_in_4 = balance OWED. due_day is the anchored monthly due day (never shifts when paid early). is_deferred=1 means loan payments paused.",
+        "- transactions: amount is always positive; type is income/deposit (money in), expense/payment/withdrawal/fee (money out), or transfer (between own accounts, NOT spending). source shows plaid/import/manual/subscription.",
+        "- subscriptions: recurring bills/auto-pays; due_day is anchored; early_paid_date/early_paid_for_due indicate an early payment already covered that cycle.",
+        "- spark_entries: Walmart Spark & gig payouts (base_pay, tips, incentives, mileage, hours_worked, trips_count). Daily rows have week_start == week_end.",
+        "- disc_golf_rounds: 18-hole standard rounds vs 21H+/9H extra-hole/short layouts (kept separate in analytics).",
+    ]
+    digest: list[str] = ["\nLIVE ANALYTICS DIGEST (exact computed totals):"]
+
+    if "accounts" in enabled:
+        try:
+            accs = [dict(r) for r in conn.execute(
+                "SELECT id, name, institution, type, balance, monthly_payment, apr, credit_limit, due_day, original_amount, loan_subsidy_type, is_deferred FROM accounts WHERE is_active = 1 ORDER BY name ASC"
+            ).fetchall()]
+            assets = sum(float(a["balance"] or 0) for a in accs if not is_liability_type(a["type"]))
+            debt = sum(float(a["balance"] or 0) for a in accs if is_liability_type(a["type"]))
+            cc_bal = sum(float(a["balance"] or 0) for a in accs if a["type"] == "credit_card")
+            cc_lim = sum(float(a["credit_limit"] or 0) for a in accs if a["type"] == "credit_card" and float(a["credit_limit"] or 0) > 0)
+            util = round(cc_bal / cc_lim * 100, 1) if cc_lim > 0 else 0.0
+            digest.append(f"- Net Worth: ${assets - debt:,.2f} (Assets=${assets:,.2f}, Debt=${debt:,.2f}, Credit Util={util}%)")
+            for a in accs:
+                liab = is_liability_type(a["type"])
+                bits = [f"id={a['id']}", str(a["type"]), f"{'owed' if liab else 'bal'}=${float(a['balance'] or 0):,.2f}"]
+                if a.get("monthly_payment"):
+                    bits.append(f"pmt=${float(a['monthly_payment']):,.2f}/mo")
+                if a.get("apr"):
+                    bits.append(f"APR={float(a['apr']):.2f}%")
+                if a.get("due_day"):
+                    bits.append(f"due_day={a['due_day']}")
+                if a.get("original_amount"):
+                    bits.append(f"orig=${float(a['original_amount']):,.2f}")
+                if a.get("loan_subsidy_type"):
+                    bits.append(str(a["loan_subsidy_type"]))
+                if a.get("is_deferred"):
+                    bits.append("DEFERRED")
+                digest.append(f"  • {a['name']}: " + ", ".join(bits))
+        except Exception:
+            pass
+
+    if "transactions" in enabled:
+        try:
+            for lbl, start_d in (("Last 30d", d30), ("Last 90d", d90), (f"YTD {yr}", yr_start)):
+                inc = float(conn.execute(
+                    "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE date >= ? AND date <= ? AND type IN ('income','deposit','dividend','interest') AND to_account_id IS NULL",
+                    (start_d, today_s),
+                ).fetchone()[0] or 0)
+                spd = float(conn.execute(
+                    "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE date >= ? AND date <= ? AND type IN ('expense','payment','withdrawal','fee') AND to_account_id IS NULL",
+                    (start_d, today_s),
+                ).fetchone()[0] or 0)
+                cnt = int(conn.execute("SELECT COUNT(*) FROM transactions WHERE date >= ? AND date <= ?", (start_d, today_s)).fetchone()[0] or 0)
+                digest.append(f"- Cashflow ({lbl}, {cnt} tx): Income=${inc:,.2f} | Spending=${spd:,.2f} | Net=${inc - spd:,.2f}")
+            top_cats = conn.execute(
+                "SELECT category, COALESCE(SUM(amount), 0) AS s, COUNT(*) AS c FROM transactions WHERE date >= ? AND date <= ? AND type IN ('expense','payment','withdrawal','fee') AND to_account_id IS NULL GROUP BY category ORDER BY s DESC LIMIT 8",
+                (d30, today_s),
+            ).fetchall()
+            if top_cats:
+                digest.append("  • Top Spending Categories (Last 30d): " + " | ".join(f"{r['category']}: ${float(r['s']):,.2f} ({r['c']} tx)" for r in top_cats))
+        except Exception:
+            pass
+
+    if "subscriptions" in enabled:
+        try:
+            subs = conn.execute(
+                "SELECT id, name, amount, frequency, next_due_date, due_day, auto_deduct, early_paid_date, status FROM subscriptions WHERE status IN ('active','trial') ORDER BY next_due_date ASC LIMIT 20"
+            ).fetchall()
+            if subs:
+                mo_tot = sum(float(r["amount"] or 0) for r in subs if (r["frequency"] or "monthly") == "monthly")
+                digest.append(f"- Active Bills/Subs ({len(subs)} shown, monthly-cadence sum=${mo_tot:,.2f}):")
+                for r in subs:
+                    ep = f", PAID EARLY {r['early_paid_date']}" if r["early_paid_date"] else ""
+                    digest.append(f"  • id={r['id']} {r['name']}: ${float(r['amount'] or 0):,.2f} ({r['frequency']}, next={r['next_due_date']}, due_day={r['due_day'] or '?'}, {'auto' if r['auto_deduct'] else 'manual'}{ep})")
+        except Exception:
+            pass
+
+    if "spark" in enabled or "income_work" in enabled:
+        try:
+            sp = conn.execute(
+                "SELECT COUNT(*), COALESCE(SUM(base_pay+tips+incentives),0), COALESCE(SUM(tips),0), COALESCE(SUM(mileage),0), COALESCE(SUM(hours_worked),0) FROM spark_entries WHERE week_start >= ?",
+                (yr_start,),
+            ).fetchone()
+            if sp and int(sp[0] or 0) > 0:
+                hrs = float(sp[4] or 0)
+                mi = float(sp[3] or 0)
+                gr = float(sp[1] or 0)
+                digest.append(f"- Spark/Gig YTD ({yr}): {sp[0]} entries | Gross=${gr:,.2f} (Tips=${float(sp[2] or 0):,.2f}) | {mi:,.1f} mi | {hrs:,.1f}h" + (f" | ${gr/hrs:,.2f}/hr" if hrs > 0 else "") + (f" | ${gr/mi:,.2f}/mi" if mi > 0 else ""))
+        except Exception:
+            pass
+        try:
+            ps = conn.execute(
+                "SELECT COUNT(*), COALESCE(SUM(gross_pay),0), COALESCE(SUM(net_pay),0) FROM paystubs WHERE pay_date >= ?",
+                (yr_start,),
+            ).fetchone()
+            if ps and int(ps[0] or 0) > 0:
+                digest.append(f"- W-2 Paystubs YTD ({yr}): {ps[0]} stubs | Gross=${float(ps[1] or 0):,.2f} | Net=${float(ps[2] or 0):,.2f}")
+        except Exception:
+            pass
+
+    if "disc_golf" in enabled:
+        try:
+            dgr = conn.execute("SELECT COUNT(*), COUNT(DISTINCT course_name) FROM disc_golf_rounds").fetchone()
+            dgd = conn.execute("SELECT COUNT(*) FROM disc_golf_discs WHERE status = 'in_bag'").fetchone()
+            if dgr and int(dgr[0] or 0) > 0:
+                digest.append(f"- Disc Golf: {dgr[0]} rounds across {dgr[1]} courses | {dgd[0] if dgd else 0} discs in bag")
+        except Exception:
+            pass
+
+    if "running" in enabled:
+        try:
+            rn = conn.execute("SELECT COUNT(*), COALESCE(SUM(distance_mi), 0) FROM runs").fetchone()
+            if rn and int(rn[0] or 0) > 0:
+                digest.append(f"- Running: {rn[0]} runs | {float(rn[1] or 0):,.1f} mi total")
+        except Exception:
+            pass
+
+    if "budgets_goals" in enabled:
+        try:
+            brows = conn.execute("SELECT category, weekly_limit FROM budgets ORDER BY weekly_limit DESC LIMIT 12").fetchall()
+            if brows:
+                digest.append("- Budgets (weekly limits): " + " | ".join(f"{r['category']}: ${float(r['weekly_limit'] or 0):,.2f}/wk" for r in brows))
+        except Exception:
+            pass
+
+    return "\n".join(out + (digest if len(digest) > 1 else []))
+
+
 def build_context(conn: sqlite3.Connection, settings: dict[str, str], user_prompt: str = "") -> tuple[str, dict[str, Any]]:
-    budget = max(4000, min(64000, int(float(settings.get("ai_context_budget_chars") or 14000))))
+    depth_key = str(settings.get("ai_context_depth") or "balanced").strip().lower()
+    raw_budget = settings.get("ai_context_budget_chars")
+    if raw_budget not in (None, ""):
+        budget = max(4000, min(200000, int(float(raw_budget))))
+    else:
+        budget = int((CONTEXT_DEPTH_PRESETS.get(depth_key) or CONTEXT_DEPTH_PRESETS["balanced"])["chars"])
     enabled = get_enabled_domains(settings)
     allow_sens = _sensitive_override_active(settings)
     keywords = _extract_keywords(user_prompt)
@@ -1778,7 +1929,8 @@ def build_context(conn: sqlite3.Connection, settings: dict[str, str], user_promp
 
     lines: list[str] = [
         f"Current Date/Time: {dt.datetime.now().isoformat(timespec='minutes')}",
-        f"App: LifeLedger Desktop (local SQLite, sensitive override={'ON' if allow_sens else 'OFF'})",
+        f"App: LifeLedger Desktop (local SQLite, context_depth={depth_key}, budget={budget} chars, sensitive_override={'ON' if allow_sens else 'OFF'})",
+        _build_data_glossary_and_digest(conn, enabled),
     ]
     used_chars = sum(len(x) + 1 for x in lines)
 
@@ -1853,9 +2005,9 @@ def build_context(conn: sqlite3.Connection, settings: dict[str, str], user_promp
                 params: list[Any] = []
                 if tbl == "vault_items":
                     where_sql = "WHERE vault_scope = 'password'" if d["key"] == "sensitive_passwords" else "WHERE vault_scope = 'safe'"
-                row_limit = 25 if rel >= 5 else 10
+                row_limit = 60 if (budget >= 60000 and rel >= 5) else (35 if budget >= 28000 else (25 if rel >= 5 else 12))
                 if tbl in ("accounts", "goals", "subscriptions", "medications", "vehicles", "financial_plans", "jobs"):
-                    row_limit = 30
+                    row_limit = 60 if budget >= 60000 else 35
                 order_expr = d["order"] if "id" in d["order"] and "id" in cols else ""
                 if tbl == "transactions":
                     order_expr = "date DESC, id DESC"
@@ -1942,22 +2094,42 @@ ACTION_SPECS: dict[str, dict[str, Any]] = {
     "update_account": {"table": "accounts", "domain": "accounts", "risk": "medium", "op": "update"},
     "add_subscription": {"table": "subscriptions", "domain": "subscriptions", "risk": "medium", "op": "insert"},
     "update_subscription": {"table": "subscriptions", "domain": "subscriptions", "risk": "medium", "op": "update"},
+    "delete_subscription": {"table": "subscriptions", "domain": "subscriptions", "risk": "high", "op": "delete"},
     "add_goal": {"table": "goals", "domain": "budgets_goals", "risk": "low", "op": "insert"},
     "update_goal": {"table": "goals", "domain": "budgets_goals", "risk": "medium", "op": "update"},
+    "delete_goal": {"table": "goals", "domain": "budgets_goals", "risk": "high", "op": "delete"},
     "add_note": {"table": "notes", "domain": "notes", "risk": "low", "op": "insert"},
     "update_note": {"table": "notes", "domain": "notes", "risk": "medium", "op": "update"},
+    "delete_note": {"table": "notes", "domain": "notes", "risk": "high", "op": "delete"},
     "add_reminder": {"table": "reminders", "domain": "reminders_routines", "risk": "low", "op": "insert"},
     "complete_reminder": {"table": "reminders", "domain": "reminders_routines", "risk": "low", "op": "update"},
+    "delete_reminder": {"table": "reminders", "domain": "reminders_routines", "risk": "high", "op": "delete"},
     "add_shopping_item": {"table": "shopping_items", "domain": "reminders_routines", "risk": "low", "op": "insert"},
+    "update_shopping_item": {"table": "shopping_items", "domain": "reminders_routines", "risk": "low", "op": "update"},
+    "delete_shopping_item": {"table": "shopping_items", "domain": "reminders_routines", "risk": "medium", "op": "delete"},
     "add_assignment": {"table": "assignments", "domain": "school", "risk": "low", "op": "insert"},
     "update_assignment": {"table": "assignments", "domain": "school", "risk": "medium", "op": "update"},
     "add_workout": {"table": "wellness_workouts", "domain": "wellness", "risk": "low", "op": "insert"},
     "add_daily_wellness": {"table": "wellness_daily", "domain": "wellness", "risk": "low", "op": "insert"},
     "add_medication": {"table": "medications", "domain": "medications", "risk": "medium", "op": "insert"},
+    "update_medication": {"table": "medications", "domain": "medications", "risk": "high", "op": "update"},
     "add_diet_entry": {"table": "diet_entries", "domain": "diet", "risk": "low", "op": "insert"},
     "add_appointment": {"table": "appointments", "domain": "calendar_planner", "risk": "low", "op": "insert"},
+    "update_appointment": {"table": "appointments", "domain": "calendar_planner", "risk": "medium", "op": "update"},
     "add_planner_block": {"table": "planner_blocks", "domain": "calendar_planner", "risk": "low", "op": "insert"},
+    "update_planner_block": {"table": "planner_blocks", "domain": "calendar_planner", "risk": "low", "op": "update"},
     "add_financial_plan": {"table": "financial_plans", "domain": "financial_plans", "risk": "low", "op": "insert"},
+    "update_financial_plan": {"table": "financial_plans", "domain": "financial_plans", "risk": "medium", "op": "update"},
+    "add_vehicle": {"table": "vehicles", "domain": "vehicles", "risk": "low", "op": "insert"},
+    "update_vehicle": {"table": "vehicles", "domain": "vehicles", "risk": "medium", "op": "update"},
+    "add_vehicle_maintenance": {"table": "vehicle_maintenance", "domain": "vehicles", "risk": "low", "op": "insert"},
+    "add_spark_entry": {"table": "spark_entries", "domain": "spark", "risk": "low", "op": "insert"},
+    "update_spark_entry": {"table": "spark_entries", "domain": "spark", "risk": "medium", "op": "update"},
+    "add_running_entry": {"table": "runs", "domain": "running", "risk": "low", "op": "insert"},
+    "add_disc_golf_disc": {"table": "disc_golf_discs", "domain": "disc_golf", "risk": "low", "op": "insert"},
+    "update_disc_golf_disc": {"table": "disc_golf_discs", "domain": "disc_golf", "risk": "low", "op": "update"},
+    "update_disc_golf_course": {"table": "disc_golf_courses", "domain": "disc_golf", "risk": "medium", "op": "update"},
+    "add_upkeep": {"table": "upkeep_items", "domain": "calendar_planner", "risk": "low", "op": "insert"},
     "set_budget": {"table": "budgets", "domain": "budgets_goals", "risk": "low", "op": "upsert"},
     "update_setting": {"table": "settings", "domain": "settings_safe", "risk": "medium", "op": "setting"},
 }
@@ -1971,14 +2143,19 @@ def build_system_prompt(context_text: str, settings: dict[str, str] | None = Non
     custom_inst = str(s.get("ai_custom_instructions") or "").strip()[:1200]
     safe_keys = ", ".join(sorted(SAFE_AI_MUTABLE_SETTINGS))
     return (
-        "You are LifeLedger AI, a helpful personal life & finance assistant running inside the desktop LifeLedger app.\n"
-        "You answer accurately ONLY using the provided LifeLedger data context below. Never invent numbers or transactions.\n"
-        "If data is missing or blocked as sensitive, clearly state that you don't have access to it.\n"
-        "Remember: You are NOT a licensed financial advisor, tax professional, or doctor.\n"
+        "You are LifeLedger AI, a sharp, specific personal life & finance assistant running inside LifeLedger Desktop.\n"
+        "You answer accurately using the LIVE ANALYTICS DIGEST, DATA GUIDE, and LifeLedger records below. Never invent numbers, dates, or transactions.\n"
+        "QUALITY RULES:\n"
+        "- Be SPECIFIC and concrete — cite exact account names, dollar amounts, percentages, categories, dates, and trends from the context instead of vague generic tips.\n"
+        "- When asked what data you can see, summarize the enabled domains, totals, and counts clearly using the DATA GUIDE and LIVE ANALYTICS DIGEST.\n"
+        "- If a detail is missing or blocked as sensitive, state exactly what you can vs cannot see.\n"
+        "- Remember: You are NOT a licensed financial advisor, tax professional, or doctor.\n"
         f"RESPONSE STYLE ({style_info[0]}): {style_info[2]}\n"
         + (f"USER CUSTOM INSTRUCTIONS: {custom_inst}\n" if custom_inst else "")
-        + "\nPROPOSING CHANGES (AGENT REVIEW MODE):\n"
-        "When the user asks you to add, update, complete, form budgets, configure settings, or remove data, explain your plan clearly AND include a single fenced JSON block labeled `lifeledger_actions` containing a JSON array of action objects. Every action is reviewed by the user (and backed up) before committing.\n"
+        + "\nPROPOSING CHANGES (AGENT REVIEW MODE) — STRICT SAFETY GUARDRAIL:\n"
+        "You can create, update, complete, and remove records across LifeLedger by including a single fenced JSON block labeled `lifeledger_actions`. Every action goes to the user's Review Queue (with backup) before committing.\n"
+        "CRITICAL: NEVER propose changing critical financial terms — such as an existing loan/car payment (`monthly_payment`), `balance`, `apr`, `original_amount`, `credit_limit`, `due_day`, `amount` on existing loans/bills, medication dosages, or DELETING records — UNLESS the user EXPLICITLY asked for that exact change in their message.\n"
+        "For general advice or planning requests, only propose safe additive items (notes, reminders, goals, budgets, shopping items, tasks) or omit `lifeledger_actions` altogether.\n"
         f"Allowed action_type values: {action_names}\n"
         f"For `update_setting`, allowed safe keys are: {safe_keys}\n"
         "For `set_budget`, payload is `{\"category\": \"Groceries\", \"weekly_limit\": 125}`.\n"
@@ -2094,6 +2271,9 @@ def parse_and_queue_actions(
         summary = str(item.get("summary") or f"{atype} on {spec['table']}").strip()[:180]
         reason = str(item.get("reason") or "").strip()[:300]
         risk = str(spec["risk"])
+        # Automatically escalate edits to critical financial terms (car/loan monthly payment, balance, APR, due_day) to high risk
+        if spec["op"] == "update" and spec["table"] in ("accounts", "subscriptions") and any(k in payload for k in _CRITICAL_FIN_FIELDS):
+            risk = "high"
         cur = conn.execute(
             """INSERT INTO ai_pending_actions
                (conversation_id, message_id, action_type, domain_key, target_table, target_id,
@@ -2189,6 +2369,13 @@ def _execute_single_action(conn: sqlite3.Connection, action: dict[str, Any]) -> 
         _apply_tx_delta(conn, old.get("account_id"), str(old.get("type") or ""), float(old.get("amount") or 0), sign=-1)
         conn.execute("DELETE FROM transactions WHERE id = ?", (int(target_id),))
         return None, {"deleted": True, "id": int(target_id)}
+
+    if spec["op"] == "delete" and atype != "delete_transaction":
+        old = _fetch_row_dict(conn, tbl, int(target_id))
+        if not old:
+            raise ValueError(f"Record #{target_id} not found in {tbl}.")
+        conn.execute(f"DELETE FROM {tbl} WHERE id = ?", (int(target_id),))
+        return None, {"deleted": True, "table": tbl, "id": int(target_id)}
 
     if atype == "complete_reminder":
         old = _fetch_row_dict(conn, "reminders", int(target_id))
@@ -2455,9 +2642,12 @@ def save_ai_config(body: dict[str, Any]) -> dict[str, Any]:
             updates[k] = p if p in SUPPORTED_PROVIDERS else "ollama"
         elif k == "ai_context_budget_chars":
             try:
-                updates[k] = str(max(4000, min(64000, int(v))))
+                updates[k] = str(max(4000, min(200000, int(v))))
             except (TypeError, ValueError):
                 pass
+        elif k == "ai_context_depth":
+            dk = str(v or "balanced").strip().lower()
+            updates[k] = dk if dk in ("compact", "balanced", "deep", "full", "custom") else "balanced"
         elif k == "ai_ui_mode":
             updates[k] = "advanced" if str(v).strip().lower() == "advanced" else "basic"
         elif k == "ai_response_style":
