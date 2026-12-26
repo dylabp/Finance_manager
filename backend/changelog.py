@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.44",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.44 — Desktop `Simple Home + Sidebar` Hybrid Layout & Cleaner Themes / Layouts UI",
+        "highlights": [
+            "**New `Simple Home + Sidebar` Layout (`simple_sidebar`) + Persistent `⊞ Home Apps` Button:** Added a hybrid layout that keeps the full sidebar visible at all times alongside the big iPhone-style **Home Apps** icon launcher. Added **`⊞ Home Apps`** right at the top of the sidebar (`#btn-sidebar-home-apps`) so you can jump back to the full icon grid anytime while keeping the sidebar (and collapse/expand it via `☰` whenever you want). Clicking an app icon opens that app right beside the sidebar with a `← Home Apps` return button.",
+            "**Cleaner Desktop `Themes` & `Layouts` Interfaces (Zero Lost Customization):** Kept **every single theme, layout, slider, gradient, font, card/border style, custom CSS editor, icon library, and saved library intact**, but tucked advanced style/layout editors inside sleek collapsed `<details class='ll-clean-details'>` cards (**`✨ Advanced Style Studio`**, **`🖼️ Desktop & Taskbar Icon`**, and **`📐 Custom Layout Editor`**) so new users see a calm, clean gallery first while power users keep 100% control. Placed the **`🔄 Sync Theme`** toggle right below the Theme Gallery so it's easy to spot.",
+        ],
+    },
+    {
         "version": "7.10.43",
         "date": "2026-12-25",
         "channel": "release",

@@ -828,7 +828,7 @@
     }
     const launcher = document.getElementById("simple-launcher");
     if (launcher && V.renderSimpleLauncher) {
-      const showLauncher = layout === "simple" && state.simpleHome;
+      const showLauncher = (layout === "simple" || layout === "simple_sidebar") && state.simpleHome;
       launcher.classList.toggle("hidden", !showLauncher);
       if (showLauncher) {
         launcher.innerHTML = V.renderSimpleLauncher(state, dis);
@@ -1324,7 +1324,7 @@
       b.classList.toggle("active", m === state.mode);
     });
     const tDef = TITLES[state.view] || ["LifeLedger", () => ""];
-    const inSimpleHome = (state.meta.settings.layout_mode || "simple") === "simple" && state.simpleHome;
+    const inSimpleHome = ["simple", "simple_sidebar"].includes(state.meta.settings.layout_mode || "simple") && state.simpleHome;
     const title = inSimpleHome ? "Home Apps" : (typeof tDef[0] === "function" ? tDef[0]() : tDef[0]);
     document.getElementById("page-title").textContent = title;
     document.getElementById("page-subtitle").textContent = inSimpleHome ? "Tap any big app tile to open it" : tDef[1]();
@@ -11135,7 +11135,7 @@
     document.querySelectorAll("[data-select-layout]").forEach((btn) => {
       btn.onclick = async () => {
         const lm = btn.dataset.selectLayout;
-        state.simpleHome = false;
+        state.simpleHome = (lm === "simple" || lm === "simple_sidebar");
         await saveThemePrefs({ layout_mode: lm });
         rerenderSettingsCached();
         toast(`Layout switched to ${btn.querySelector("strong")?.textContent || lm}!`);
@@ -16916,6 +16916,20 @@
       updateChrome();
     };
   }
+  const btnSidebarHome = document.getElementById("btn-sidebar-home-apps");
+  if (btnSidebarHome) {
+    btnSidebarHome.onclick = async () => {
+      const curLm = (state.meta && state.meta.settings && state.meta.settings.layout_mode) || "simple";
+      state.simpleHome = true;
+      if (curLm !== "simple" && curLm !== "simple_sidebar") {
+        await saveThemePrefs({ layout_mode: "simple_sidebar" });
+        toast("Opened Home Apps with Sidebar!");
+      }
+      updateChrome();
+      const sb = document.getElementById("sidebar");
+      if (sb && sb.classList.contains("open")) sb.classList.remove("open");
+    };
+  }
   document.getElementById("btn-theme").onclick = async () => {
     const cur = resolveThemeAndMode(state.meta.settings.theme, state.meta.settings.theme_mode);
     const nextMode = cur.mode === "dark" ? "light" : "dark";
@@ -19459,7 +19473,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.43";
+      s.src = "/ai_assistant.js?v=7.10.44";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

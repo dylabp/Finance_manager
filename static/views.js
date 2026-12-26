@@ -2454,17 +2454,19 @@ window.PulseViews = (function () {
           </div>
         </div>
 
-        <div class="card mb-16" style="border-left:4px solid var(--purple)">
-          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+        <details class="card mb-16 ll-clean-details" style="border-left:4px solid var(--purple)">
+          <summary>
             <div>
-              <div class="card-title">✨ Limitless Appearance Engine &amp; Theme Sharing <span class="badge badge-green">v3.4</span></div>
-              <div class="card-subtitle">Control page width, sidebar size, shadows, background wallpaper/gradient, custom CSS &amp; export/import your full look as JSON</div>
+              <div class="card-title" style="margin:0">✨ Advanced Style Studio <span class="badge badge-neutral">Optional</span></div>
+              <div class="card-subtitle" style="margin-top:2px">Widths, shadows, translucency, card/border/font styles, background gradients, custom CSS &amp; saved themes</div>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-export-theme">⬇ Export Theme</button>
-              <label class="btn btn-ghost btn-sm" style="cursor:pointer;margin:0">⬆ Import Theme<input type="file" id="inp-import-theme" accept=".json,application/json" style="display:none" /></label>
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-limitless">↺ Reset</button>
-            </div>
+            <span class="ll-clean-details-chev">Customize ▾</span>
+          </summary>
+          <div class="ll-clean-details-body">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:12px">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-export-theme">⬇ Export Theme</button>
+            <label class="btn btn-ghost btn-sm" style="cursor:pointer;margin:0">⬆ Import Theme<input type="file" id="inp-import-theme" accept=".json,application/json" style="display:none" /></label>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-limitless">↺ Reset</button>
           </div>
           <div class="grid g-3 mb-12">
             <div class="form-field">
@@ -2578,25 +2580,38 @@ window.PulseViews = (function () {
             </div>
           </div>
           <div style="display:flex;justify-content:flex-end;margin-top:10px">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-save-limitless">💾 Save Limitless Styles</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-limitless">💾 Save Styles</button>
           </div>
-        </div>
+          </div>
+        </details>
 
-        <div class="card mt-16">
-          ${(() => {
+        ${(() => {
             const icLib = state.lastData.appIconLib || {};
             const icPresets = icLib.presets || [];
             const icMode = settings.app_icon_mode || icLib.mode || "theme";
             const icPreset = settings.app_icon_preset || icLib.preset_id || "default";
             const thSync = settings.theme_sync_enabled === "true";
             return `
-          <div class="card-header" style="flex-wrap:wrap;gap:10px">
-            <div>
-              <div class="card-title">🖼️ Desktop &amp; Taskbar Icon (Windows &amp; Linux)</div>
-              <div class="card-subtitle">Automatically follow your active theme, pick from the LifeLedger icon library, or upload a custom PNG/SVG</div>
+        <div class="card mt-16" style="padding:13px 16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
+          <label class="checkbox-row" style="font-weight:650;margin:0">
+            <input type="checkbox" id="chk-theme-sync-enabled" ${thSync ? "checked" : ""} />
+            🔄 Sync Theme &amp; Light/Dark Mode Between Desktop &amp; Mobile
+          </label>
+          <span class="muted" style="font-size:11.5px">Applies across synced devices when enabled</span>
+        </div>
+
+        <details class="card mt-16 ll-clean-details">
+          <summary>
+            <div style="display:flex;align-items:center;gap:12px">
+              <img id="app-icon-live-preview" src="/api/app-icon/active.svg?t=${Date.now()}" alt="Active App Icon" width="38" height="38" style="border-radius:10px;border:1px solid var(--border)" />
+              <div>
+                <div class="card-title" style="margin:0">🖼️ Desktop &amp; Taskbar Icon</div>
+                <div class="card-subtitle" style="margin-top:2px">Match active theme, pick from icon library, or upload a custom PNG/SVG</div>
+              </div>
             </div>
-            <img id="app-icon-live-preview" src="/api/app-icon/active.svg?t=${Date.now()}" alt="Active App Icon" width="44" height="44" style="border-radius:10px;border:1px solid var(--border)" />
-          </div>
+            <span class="ll-clean-details-chev">Change ▾</span>
+          </summary>
+          <div class="ll-clean-details-body">
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
             <button type="button" class="btn ${icMode === "theme" ? "btn-primary" : "btn-ghost"} btn-sm" data-app-icon-mode="theme">🎨 Match Active Theme</button>
             <button type="button" class="btn ${icMode === "preset" ? "btn-primary" : "btn-ghost"} btn-sm" data-app-icon-mode="preset">🗂 Choose from Library</button>
@@ -2605,7 +2620,7 @@ window.PulseViews = (function () {
               <input type="file" id="inp-custom-app-icon" accept="image/png,image/svg+xml,image/jpeg,image/webp" style="display:none" />
             </label>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(126px,1fr));gap:8px;margin-bottom:14px">
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(126px,1fr));gap:8px;margin-bottom:10px">
             ${icPresets.map((p) => {
               const isAct = icMode === "preset" && icPreset === p.id;
               return `<button type="button" data-app-icon-preset="${esc(p.id)}" style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:var(--surface-2);border:1.5px solid ${isAct ? "var(--accent,var(--green))" : "var(--border-subtle)"};color:var(--text);cursor:pointer;text-align:left">
@@ -2614,15 +2629,10 @@ window.PulseViews = (function () {
               </button>`;
             }).join("") || `<div class="muted" style="font-size:12px">Loading icon library…</div>`}
           </div>
-          <div style="border-top:1px solid var(--border-subtle);padding-top:12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
-            <label class="checkbox-row" style="font-weight:600;margin:0">
-              <input type="checkbox" id="chk-theme-sync-enabled" ${thSync ? "checked" : ""} />
-              🔄 Sync Theme &amp; Light/Dark Mode Between Desktop &amp; Mobile
-            </label>
-            <span class="muted" style="font-size:11px">Note: On Linux KDE/GNOME, icons update in <code>~/.local/share/icons/hicolor</code>; on Windows, live taskbar icons update via <code>data/active_icon.ico</code>.</span>
-          </div>`;
-          })()}
-        </div>
+          <span class="muted" style="font-size:11px">On Linux KDE/GNOME, icons update in <code>~/.local/share/icons/hicolor</code>; on Windows, live taskbar icons update via <code>data/active_icon.ico</code>.</span>
+          </div>
+        </details>`;
+        })()}
         `;
           })()
           : tab === "layouts"
@@ -2657,12 +2667,16 @@ window.PulseViews = (function () {
           </div>
         </div>
 
-        <div class="card mb-16" style="border-left:4px solid var(--green)">
-          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+        <details class="card mb-16 ll-clean-details" style="border-left:4px solid var(--green)">
+          <summary>
             <div>
-              <div class="card-title">📐 Custom Layout Editor <span class="badge badge-green">v3.5</span></div>
-              <div class="card-subtitle">Design your own exact workspace layout (columns, card spacing, padding, nav shell) and save unlimited named presets</div>
+              <div class="card-title" style="margin:0">📐 Custom Layout Editor <span class="badge badge-neutral">Optional</span></div>
+              <div class="card-subtitle" style="margin-top:2px">Grid columns, card gap/padding overrides &amp; saved named layout presets</div>
             </div>
+            <span class="ll-clean-details-chev">Customize ▾</span>
+          </summary>
+          <div class="ll-clean-details-body">
+          <div style="display:flex;justify-content:flex-end;margin-bottom:10px">
             <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-custom-layout">↺ Reset Layout Overrides</button>
           </div>
           <div class="grid g-3 mb-12">
@@ -2703,7 +2717,8 @@ window.PulseViews = (function () {
                 </span>`).join("");
             })()}
           </div>
-        </div>
+          </div>
+        </details>
         `;
           })()
           : tab === "customize"
@@ -7624,7 +7639,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.43",
+                  appVersion: diag.app_version || "7.10.44",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
@@ -14119,6 +14134,11 @@ window.PulseViews = (function () {
       id: "simple", name: "Simple Mode", badge: "Default",
       desc: "iPhone-style big vibrant app icons with zero clutter and a 1-tap ← Home Apps button.",
       wire: `<div style="flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px;align-content:center">${["#00c805","#0a84ff","#ff9500","#af52de","#ff3b30","#30d158","#14b8a6","#f5b942"].map((c) => `<div style="height:26px;border-radius:8px;background:${c}"></div>`).join("")}</div>`,
+    },
+    {
+      id: "simple_sidebar", name: "Simple Home + Sidebar", badge: "Hybrid",
+      desc: "Big app icon Home view AND persistent sidebar at all times — jump between Home Apps and any tab anytime.",
+      wire: `<div style="width:24%;background:var(--surface-2);border-radius:6px"></div><div style="flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:6px;align-content:center">${["#00c805","#0a84ff","#ff9500","#af52de","#ff3b30","#30d158"].map((c) => `<div style="height:24px;border-radius:7px;background:${c}"></div>`).join("")}</div>`,
     },
     {
       id: "topbar", name: "Top Navigation Bar", badge: "",
