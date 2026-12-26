@@ -7624,7 +7624,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.31",
+                  appVersion: diag.app_version || "7.10.32",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
@@ -9573,6 +9573,48 @@ window.PulseViews = (function () {
         ? data.discs.filter((d) => Boolean(d.is_gear))
         : data.discs.filter((d) => d.status === bagFilter);
     const parTxt = (v) => (v === null || v === undefined ? "—" : v === 0 ? "E" : v > 0 ? `+${v}` : `${v}`);
+    const hasGpsShots = (rd) => {
+      try {
+        const arr = typeof rd.shot_log_json === "string" ? JSON.parse(rd.shot_log_json || "[]") : (rd.shot_log_json || []);
+        return Array.isArray(arr) && arr.some((s) => s && s.lat != null && s.lng != null);
+      } catch { return false; }
+    };
+    const svgSparkline = (diffs) => {
+      const vals = (diffs || []).filter((v) => v != null && Number.isFinite(Number(v))).map(Number);
+      if (vals.length < 2) return "";
+      const w = 180, h = 34, p = 4;
+      const mn = Math.min(...vals, -1), mx = Math.max(...vals, 1), span = Math.max(1, mx - mn);
+      const pts = vals.map((v, i) => `${(p + (i / (vals.length - 1)) * (w - p * 2)).toFixed(1)},${(p + ((v - mn) / span) * (h - p * 2)).toFixed(1)}`).join(" ");
+      const zeroY = (p + ((0 - mn) / span) * (h - p * 2)).toFixed(1);
+      return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:34px;display:block" preserveAspectRatio="none" aria-label="Trend sparkline">
+        <line x1="0" y1="${zeroY}" x2="${w}" y2="${zeroY}" stroke="rgba(148,163,184,0.35)" stroke-dasharray="3,3" stroke-width="1"/>
+        <polyline fill="none" stroke="#38bdf8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pts}"/>
+      </svg>`;
+    };
+    const svgHoleBars = (parStr, scoreStr) => {
+      const pars = String(parStr || "").split(",").map((x) => parseInt(x.trim(), 10));
+      const scs = String(scoreStr || "").split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => n > 0);
+      if (!scs.length) return "";
+      const colOf = (v, pr) => {
+        if (v === 1) return "#a78bfa";
+        const d = v - pr;
+        if (d <= -2) return "#00e676";
+        if (d === -1) return "#00c805";
+        if (d === 0) return "#64748b";
+        if (d === 1) return "#f5b942";
+        if (d === 2) return "#ef4444";
+        if (d === 3) return "#a855f7";
+        return "#ec4899";
+      };
+      return `<div style="display:flex;gap:2px;align-items:flex-end;height:22px;margin-top:8px" title="Hole-by-hole vs par">
+        ${scs.map((v, i) => {
+          const pr = pars[i] > 0 ? pars[i] : 3;
+          const d = v - pr;
+          const h = d <= -2 ? 22 : d === -1 ? 18 : d === 0 ? 11 : d === 1 ? 14 : d === 2 ? 17 : d === 3 ? 20 : 22;
+          return `<span style="flex:1;min-width:3px;height:${h}px;background:${colOf(v, pr)};border-radius:2px" title="H${i + 1}: ${v}/${pr} (${parTxt(d)})"></span>`;
+        }).join("")}
+      </div>`;
+    };
     const renderSocialPanel = (sport) => {
       const isDG = sport === "disc_golf";
       const comm = (state.lastData && state.lastData.community) || null;
@@ -9672,9 +9714,11 @@ window.PulseViews = (function () {
             <button class="subtab-btn ${tab === "rounds" ? "active" : ""}" data-dg-tab="rounds">Rounds (${s.rounds_played})</button>
             <button class="subtab-btn ${tab === "courses" ? "active" : ""}" data-dg-tab="courses">📍 Courses (${(data.course_presets || []).length})</button>
             <button class="subtab-btn ${tab === "people" ? "active" : ""}" data-dg-tab="people">👥 People (${(data.saved_people || []).length})${pendingTagCount ? ` <span class="badge badge-green" style="font-size:9px;margin-left:3px">${pendingTagCount}</span>` : ""}</button>
+            <button class="subtab-btn ${tab === "analytics" ? "active" : ""}" data-dg-tab="analytics">📊 Analytics</button>
             <button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-dg-tab="pbs">PBs</button>
             <button class="subtab-btn ${tab === "bag" ? "active" : ""}" data-dg-tab="bag">My Bag (${bag.in_bag_count})</button>
             <button class="subtab-btn ${tab === "social" ? "active" : ""}" data-dg-tab="social">🌐 Social</button>
+            <button class="subtab-btn ${tab === "settings" ? "active" : ""}" data-dg-tab="settings">⚙ Settings</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-discgolf">⇪ Import</button>
@@ -9925,13 +9969,18 @@ window.PulseViews = (function () {
                           <div class="card-title">${esc(rd.course_name)} <span class="muted" style="font-weight:400">• ${esc(rd.layout)}</span> ${hasHoles ? `<span class="badge badge-blue" style="font-size:10px;margin-left:4px">By Hole</span>` : ""}${Number(rd.exclude_from_stats || 0) ? ` <span class="badge badge-amber" style="font-size:10px;margin-left:4px">🚫 Excluded</span>` : ""}</div>
                           <div class="card-subtitle">${esc(rd.date)} • ${rd.holes_count} holes (Par ${rd.course_par})${rd.weather ? ` • ${esc(rd.weather)}` : ""}${rd.wind ? ` • Wind: ${esc(rd.wind)}` : ""}</div>
                         </div>
-                        <div style="display:flex;gap:10px;align-items:center">
+                        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                          ${hasGpsShots(rd) ? `<button type="button" class="btn btn-primary btn-sm" data-dg-shotmap="${rd.id}" title="Open satellite GPS shot path map">🛰 Map</button>` : ""}
                           <button type="button" class="btn btn-ghost btn-sm" data-view-dg-round="${rd.id}">Details</button>
                           <button type="button" class="link-btn" data-edit-dg-round="${rd.id}">Edit</button>
                           <button type="button" class="link-btn danger" data-del-dg-round="${rd.id}">Del</button>
                         </div>
                       </div>
-                      <div class="table-wrap">
+                      ${hasHoles ? (() => {
+                        const meSc = (rd.scores || []).find((x) => x.is_me) || (rd.scores || [])[0];
+                        return meSc ? svgHoleBars(rd.hole_pars, meSc.hole_scores) : "";
+                      })() : ""}
+                      <div class="table-wrap" style="margin-top:8px">
                         <table>
                           <thead><tr><th>Player</th><th class="right">Score</th><th class="right">+/-</th><th class="right">Ace</th><th class="right">Bird</th><th class="right">Par</th><th class="right">Bog</th><th class="right">OB</th></tr></thead>
                           <tbody>
@@ -10070,18 +10119,29 @@ window.PulseViews = (function () {
                 <div class="grid g-2">
                   ${presets.length ? presets.map((c) => {
                     const st = buildStats(c.name);
-                    const g = gpsCounts(c);
-                    return `<div class="card" style="display:flex;flex-direction:column;gap:10px">
+                  const g = gpsCounts(c);
+                  const hcTotal = Math.max(1, Number(c.holes_count || 18));
+                  const gpsPct = Math.min(100, Math.round(((Math.min(g.tees, hcTotal) + Math.min(g.pins, hcTotal)) / (hcTotal * 2)) * 100));
+                  const trendDiffs = [...st.rounds].reverse().map((r) => {
+                    const me = (r.scores || []).find((x) => x.is_me) || (r.scores || [])[0];
+                    return me ? Number(me.to_par || 0) : null;
+                  });
+                  return `<div class="card" style="display:flex;flex-direction:column;gap:10px">
                       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
                         <div style="min-width:0">
                           <div style="font-weight:800;font-size:16px">${esc(c.name)}</div>
                           <div class="muted" style="font-size:12px">${esc(c.layout || "Main 18")} • ${c.holes_count || 18}H • Par ${c.course_par || 54}${c.pin_config ? ` • Pins ${esc(c.pin_config)}` : ""}${c.location ? ` • ${esc(c.location)}` : ""}</div>
                         </div>
                         <div style="display:flex;gap:6px;flex-wrap:wrap">
-                          ${g.tees ? `<span class="badge badge-green" style="font-size:10px">Tee GPS ${g.tees}</span>` : ""}
-                          ${g.pins ? `<span class="badge badge-blue" style="font-size:10px">Pin GPS ${g.pins}</span>` : ""}
+                          ${g.tees ? `<span class="badge badge-green" style="font-size:10px">Tee GPS ${g.tees}/${hcTotal}</span>` : ""}
+                          ${g.pins ? `<span class="badge badge-blue" style="font-size:10px">Pin GPS ${g.pins}/${hcTotal}</span>` : ""}
                         </div>
                       </div>
+                      <div style="background:var(--surface-2);border-radius:10px;padding:7px 10px">
+                        <div style="display:flex;justify-content:space-between;font-size:10.5px;margin-bottom:3px"><span class="muted">GPS Coverage</span><strong class="num">${gpsPct}%</strong></div>
+                        <div class="progress-track" style="height:6px"><div class="progress-fill" style="width:${gpsPct}%;background:${gpsPct >= 80 ? "var(--green)" : "var(--blue)"}"></div></div>
+                      </div>
+                      ${trendDiffs.length >= 2 ? `<div style="background:var(--surface-2);border-radius:10px;padding:6px 10px"><div class="muted" style="font-size:10px;margin-bottom:2px">Score vs Par Trend (Oldest → Latest)</div>${svgSparkline(trendDiffs)}</div>` : ""}
                       <div class="grid g-3" style="gap:8px">
                         <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Rounds Played</div><div class="num" style="font-weight:800;font-size:15px">${st.count}</div></div>
                         <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Best</div><div class="num pos" style="font-weight:800;font-size:15px">${st.bestSc != null ? `${st.bestSc} (${parTxt(st.bestDiff)})` : "—"}</div></div>
@@ -10100,6 +10160,7 @@ window.PulseViews = (function () {
                       </div>` : `<div class="muted" style="font-size:12px">No rounds logged here yet.</div>`}
                       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle)">
                         <button type="button" class="btn btn-primary btn-sm" data-dg-course-edit="${c.id}">Edit / Holes &amp; GPS</button>
+                        ${(g.tees || g.pins) ? `<button type="button" class="btn btn-ghost btn-sm" data-dg-course-map="${c.id}">🛰 Course Map</button>` : ""}
                         <button type="button" class="btn btn-ghost btn-sm" data-dg-course-dup="${c.id}">Duplicate</button>
                         <button type="button" class="btn btn-ghost btn-sm" data-dg-course-share="${c.id}">☁ Share</button>
                         <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red);margin-left:auto" data-dg-course-del="${c.id}">Delete</button>
@@ -10170,6 +10231,11 @@ window.PulseViews = (function () {
                   ${savedPeople.length ? savedPeople.map((p) => {
                     const st = buildPersonStats(p.name);
                     const lk = Comm ? Comm.getLinkedMember(p.name) : null;
+                    const h2hTot = st.wins + st.losses + st.ties;
+                    const pDiffs = [...st.rounds].reverse().map((r) => {
+                      const sc = (r.scores || []).find((x) => norm(x.player_name) === norm(p.name));
+                      return sc ? Number(sc.to_par || 0) : null;
+                    });
                     return `<div class="card" style="display:flex;flex-direction:column;gap:10px">
                       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
                         <div style="min-width:0">
@@ -10182,6 +10248,15 @@ window.PulseViews = (function () {
                           ${p.nickname ? `<div class="muted" style="font-size:12px">“${esc(p.nickname)}”</div>` : ""}
                         </div>
                       </div>
+                      ${!p.is_me && h2hTot > 0 ? `<div style="background:var(--surface-2);border-radius:10px;padding:7px 10px">
+                        <div style="display:flex;justify-content:space-between;font-size:10.5px;margin-bottom:4px"><span class="muted">Head-to-Head (Them vs You)</span><strong class="num">${st.wins}W – ${st.losses}L – ${st.ties}T</strong></div>
+                        <div style="display:flex;height:7px;border-radius:99px;overflow:hidden;gap:1px">
+                          ${st.wins ? `<div style="flex:${st.wins};background:#ef4444" title="They won ${st.wins}"></div>` : ""}
+                          ${st.ties ? `<div style="flex:${st.ties};background:#64748b" title="Tied ${st.ties}"></div>` : ""}
+                          ${st.losses ? `<div style="flex:${st.losses};background:#00c805" title="You won ${st.losses}"></div>` : ""}
+                        </div>
+                      </div>` : ""}
+                      ${pDiffs.filter((v) => v != null).length >= 2 ? `<div style="background:var(--surface-2);border-radius:10px;padding:6px 10px"><div class="muted" style="font-size:10px;margin-bottom:2px">Score vs Par Trend</div>${svgSparkline(pDiffs)}</div>` : ""}
                       <div class="grid g-3" style="gap:8px">
                         <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Rounds</div><div class="num" style="font-weight:800;font-size:15px">${st.count}</div></div>
                         <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">${p.is_me ? "Best vs Par" : "Them vs You"}</div><div class="num" style="font-weight:800;font-size:14px">${p.is_me ? (st.bestDiff != null ? parTxt(st.bestDiff) : "—") : (st.wins || st.losses || st.ties ? `${st.wins}-${st.losses}-${st.ties}` : "—")}</div></div>
@@ -10224,6 +10299,135 @@ window.PulseViews = (function () {
                     </div>`).join("")}
                   </div>
                 </div>` : ""}`;
+            })()
+          : tab === "analytics"
+          ? (() => {
+              const rf = data.rolling_form || {};
+              const ss = data.shot_summary || {};
+              const sd = s.score_distribution || {};
+              const sdTot = Object.values(sd).reduce((a, b) => a + Number(b || 0), 0) || 1;
+              const holeMap = data.hole_stats_by_course || {};
+              const cNames = Object.keys(holeMap);
+              const selCourse = state.dgAnCourse && holeMap[state.dgAnCourse] ? state.dgAnCourse : (cNames[0] || "");
+              const holeRows = selCourse ? (holeMap[selCourse] || []) : [];
+              const discRows = data.disc_distance_stats || [];
+              const maxDiscFt = Math.max(1, ...discRows.map((d) => Number(d.max_ft || 0)));
+              const lieRows = data.lie_breakdown || [];
+              const shotRounds = (data.rounds || []).filter((r) => {
+                try { const arr = typeof r.shot_log_json === "string" ? JSON.parse(r.shot_log_json || "[]") : (r.shot_log_json || []); return Array.isArray(arr) && arr.length > 0; } catch { return false; }
+              });
+              return `
+                <div class="grid g-4 mb-16">
+                  <div class="kpi-card"><div class="kpi-label">Last 5 Form</div><div class="kpi-value num ${rf.last5_avg_to_par != null && rf.last5_avg_to_par <= 0 ? "pos" : ""}">${rf.last5_avg_to_par != null ? parTxt(rf.last5_avg_to_par) : "—"}</div><div class="kpi-meta">${rf.delta_last5_vs_prev5 != null ? `${rf.delta_last5_vs_prev5 <= 0 ? "Improving " : ""}${parTxt(rf.delta_last5_vs_prev5)} vs prev 5` : `${rf.last5_rounds || 0} recent round(s)`}</div></div>
+                  <div class="kpi-card"><div class="kpi-label">Shots &amp; GPS</div><div class="kpi-value num">${ss.total_shots || 0}</div><div class="kpi-meta">${ss.gps_shots || 0} GPS spots • ${ss.gps_rounds_count || 0} mapped round(s)</div></div>
+                  <div class="kpi-card"><div class="kpi-label">Distance Stats</div><div class="kpi-value num pos">${s.longest_throw_ft ? `${s.longest_throw_ft} ft` : "—"}</div><div class="kpi-meta">Avg throw: <strong>${s.avg_throw_ft ? `${s.avg_throw_ft} ft` : "—"}</strong>${ss.backfilled_count ? ` • ${ss.backfilled_count} backfilled` : ""}</div></div>
+                  <div class="kpi-card"><div class="kpi-label">Hazards &amp; Extras</div><div class="kpi-value num">${ss.water_count || 0} <span style="font-size:13px" class="muted">water</span></div><div class="kpi-meta">Mull: <strong>${ss.mulligan_count || 0}</strong> • Pen: <strong>${ss.penalty_count || 0}</strong> • OB: <strong>${s.total_obs || 0}</strong></div></div>
+                </div>
+                <div class="grid g-2 mb-16">
+                  <div class="card">
+                    <div class="card-header"><div class="card-title">📈 Score Trend (Counted Rounds)</div><span class="muted" style="font-size:11.5px">${s.rounds_played} counted${s.excluded_rounds_count ? ` • ${s.excluded_rounds_count} excluded` : ""}</span></div>
+                    <div class="chart-box" style="height:220px"><canvas id="dg-score-chart"></canvas></div>
+                  </div>
+                  <div class="card">
+                    <div class="card-header"><div class="card-title">🎯 Lifetime Score Distribution</div><span class="muted" style="font-size:11.5px">${sdTot} holes</span></div>
+                    <div style="display:flex;flex-direction:column;gap:6px">
+                      ${[
+                        ["Ace", sd.ace || 0, "#a78bfa"],
+                        ["Eagle (-2)", sd.eagle || 0, "#00e676"],
+                        ["Birdie (-1)", sd.birdie || 0, "#00c805"],
+                        ["Par (E)", sd.par || 0, "#94a3b8"],
+                        ["Bogey (+1)", sd.bogey || 0, "#f5b942"],
+                        ["Double (+2)", sd.double || 0, "#ef4444"],
+                        ["Triple (+3)", sd.triple || 0, "#a855f7"],
+                        ["Fly Bogey (+4+)", sd.fly_bogey || 0, "#ec4899"],
+                      ].map(([lbl, cnt, col]) => {
+                        const pct = (cnt / sdTot) * 100;
+                        return `<div class="hr-zone-row"><span style="color:${col};font-weight:700;font-size:12px">${lbl}</span><div class="hr-zone-track"><div class="hr-zone-fill" style="width:${pct.toFixed(1)}%;background:${col}"></div></div><span class="right num muted" style="font-size:11.5px">${pct.toFixed(1)}%</span><span class="right num" style="font-size:11.5px;font-weight:700">${cnt}</span></div>`;
+                      }).join("")}
+                    </div>
+                  </div>
+                </div>
+                <div class="grid g-2 mb-16">
+                  <div class="card">
+                    <div class="card-header"><div class="card-title">🥏 Disc Distance Comparison</div><span class="muted" style="font-size:11.5px">Avg vs Longest (ft)</span></div>
+                    ${discRows.length ? `<div style="display:flex;flex-direction:column;gap:8px">${discRows.slice(0, 12).map((dr) => {
+                      const maxPct = (Number(dr.max_ft || 0) / maxDiscFt) * 100;
+                      const avgPct = (Number(dr.avg_ft || 0) / maxDiscFt) * 100;
+                      return `<div>
+                        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px"><strong>${esc(dr.disc)} <span class="muted" style="font-weight:400">(${dr.throws} throws)</span></strong><span class="num">${dr.avg_ft ? `Avg ${dr.avg_ft} ft • ` : ""}<strong class="pos">${dr.max_ft ? `Max ${dr.max_ft} ft` : "—"}</strong></span></div>
+                        <div style="position:relative;height:9px;border-radius:99px;background:var(--surface-2);overflow:hidden">
+                          <div style="height:100%;width:${maxPct.toFixed(1)}%;background:linear-gradient(90deg,#38bdf8,#00c805);border-radius:99px"></div>
+                          ${avgPct > 0 ? `<span style="position:absolute;top:0;bottom:0;left:${avgPct.toFixed(1)}%;width:2px;background:#fff" title="Avg ${dr.avg_ft} ft"></span>` : ""}
+                        </div>
+                      </div>`;
+                    }).join("")}</div>` : `<div class="muted" style="font-size:12.5px">Log shots with discs in Live Round Mode to unlock distance bars!</div>`}
+                  </div>
+                  <div class="card">
+                    <div class="card-header"><div class="card-title">📍 Shot Lie &amp; Type Breakdown</div><span class="muted" style="font-size:11.5px">${ss.total_shots || 0} shots</span></div>
+                    ${lieRows.length ? `<div style="display:flex;flex-direction:column;gap:6px">${lieRows.map((lr) => `<div class="hr-zone-row"><span style="font-size:12px;font-weight:600">${esc(lr.lie)}</span><div class="hr-zone-track"><div class="hr-zone-fill" style="width:${lr.pct}%;background:#38bdf8"></div></div><span class="right num muted" style="font-size:11.5px">${lr.pct}%</span><span class="right num" style="font-size:11.5px;font-weight:700">${lr.count}</span></div>`).join("")}</div>` : `<div class="muted" style="font-size:12.5px">No shot-by-shot data logged yet. Use the <strong>🎯 Shots</strong> tab during live rounds!</div>`}
+                  </div>
+                </div>
+                ${cNames.length ? `<div class="card mb-16">
+                  <div class="card-header" style="flex-wrap:wrap;gap:10px">
+                    <div class="card-title">HOLE-BY-HOLE AVERAGES</div>
+                    <select id="dg-an-course-sel" style="padding:5px 10px;border-radius:8px;font-size:12.5px">${cNames.map((cn) => `<option value="${esc(cn)}" ${cn === selCourse ? "selected" : ""}>${esc(cn)}</option>`).join("")}</select>
+                  </div>
+                  <div class="table-wrap"><table>
+                    <thead><tr><th>Hole</th><th class="right">Par</th><th class="right">Rds</th><th class="right">Avg</th><th class="right">+/-</th><th class="right">Best/Worst</th><th style="width:160px">Bird / Par / Bog+</th></tr></thead>
+                    <tbody>${holeRows.map((h) => `<tr>
+                      <td><strong>H${h.hole}</strong></td><td class="right num muted">${h.par}</td><td class="right num muted">${h.rounds}</td>
+                      <td class="right num"><strong>${h.avg_score}</strong></td>
+                      <td class="right num ${h.avg_to_par <= 0 ? "pos" : "neg"}"><strong>${h.avg_to_par > 0 ? "+" : ""}${h.avg_to_par}</strong></td>
+                      <td class="right num muted">${h.best} / ${h.worst}</td>
+                      <td><div style="display:flex;height:8px;border-radius:99px;overflow:hidden;gap:1px" title="Birdie ${h.birdie_pct}% • Par ${h.par_pct}% • Bogey+ ${h.bogey_plus_pct}%">
+                        ${h.birdie_pct ? `<div style="flex:${h.birdie_pct};background:#00c805"></div>` : ""}
+                        ${h.par_pct ? `<div style="flex:${h.par_pct};background:#64748b"></div>` : ""}
+                        ${h.bogey_plus_pct ? `<div style="flex:${h.bogey_plus_pct};background:#ef4444"></div>` : ""}
+                      </div></td>
+                    </tr>`).join("")}</tbody>
+                  </table></div>
+                </div>` : ""}
+                <div class="card">
+                  <div class="card-header"><div class="card-title">🛰 Rounds with Shot-by-Shot / GPS Data (${shotRounds.length})</div><span class="muted" style="font-size:11.5px">Open connected flight paths on satellite map</span></div>
+                  ${shotRounds.length ? `<div class="table-wrap"><table>
+                    <thead><tr><th>Date</th><th>Course</th><th class="right">Shots</th><th class="right">Longest</th><th class="right">Actions</th></tr></thead>
+                    <tbody>${shotRounds.map((r) => `<tr>
+                      <td>${esc(r.date)}</td><td><strong>${esc(r.course_name)}</strong></td>
+                      <td class="right num">${(r.shot_analytics && r.shot_analytics.shot_count) || 0}</td>
+                      <td class="right num pos">${r.shot_analytics && r.shot_analytics.longest_throw_ft ? `${r.shot_analytics.longest_throw_ft} ft` : "—"}</td>
+                      <td class="right" style="white-space:nowrap">${hasGpsShots(r) ? `<button type="button" class="btn btn-primary btn-sm" data-dg-shotmap="${r.id}">🛰 Shot Map</button> ` : ""}<button type="button" class="btn btn-ghost btn-sm" data-view-dg-round="${r.id}">Details</button></td>
+                    </tr>`).join("")}</tbody>
+                  </table></div>` : `<div class="muted" style="font-size:12.5px">Log shots during a Mobile Live Round to view shot maps &amp; flight paths here!</div>`}
+                </div>`;
+            })()
+          : tab === "settings"
+          ? (() => {
+              const st = (state.meta && state.meta.settings) || {};
+              const isOn = (k, def) => st[k] != null ? (st[k] === "true" || st[k] === "1") : def;
+              const row = (k, lbl, desc, def) => `<label class="checkbox-row" style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle);justify-content:space-between;align-items:center;gap:12px">
+                <div><div style="font-weight:700;font-size:13px">${lbl}</div><div class="muted" style="font-size:11.5px">${desc}</div></div>
+                <input type="checkbox" data-dg-set-key="${k}" ${isOn(k, def) ? "checked" : ""} />
+              </label>`;
+              return `<div class="card mb-16">
+                <div class="card-header"><div><div class="card-title">⚙ Disc Golf Settings &amp; Rules</div><div class="card-subtitle">Optional scoring rules remain OFF by default. Preferences sync with your account.</div></div></div>
+                <div style="display:flex;flex-direction:column;gap:8px">
+                  ${row("dg_gps_enabled", "📍 Live GPS Pin, Tee & Shot Distance", "Enables live satellite mapping, tee/pin GPS, and Haversine shot distances.", true)}
+                  ${row("dg_opt_shot_tracking", "🎯 Default New Rounds to Shot-by-Shot", "Opens new live rounds directly on the dedicated Shots tab.", false)}
+                  ${row("dg_recent_discs_first", "🕒 Recent Discs First in Shot Picker", "Bubbles discs you throw most recently to the top of quick-pick lists.", true)}
+                  ${row("dg_opt_water_hazard", "🌊 Water Hazard (+1 stroke)", "Shows quick Water Hazard penalty button during live rounds.", false)}
+                  ${row("dg_opt_add_stroke", "➕ Add +1 Stroke Shortcut", "Shows quick +1 penalty stroke button during live rounds.", false)}
+                  ${row("dg_opt_mulligan", "🔁 Mulligan Logging", "Allow logging mulligans without adding strokes to your score.", false)}
+                  ${row("dg_opt_provisional", "❓ Provisional Throw Logging", "Track provisional throws separately inside the shot timeline.", false)}
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-header"><div class="card-title">Quick Tools</div></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-discgolf">⇪ Import UDisc CSV</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-dg-course-shared-pull="1">☁ Shared Server Courses</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-open-community="">🔒 Social Privacy &amp; Members</button>
+                </div>
+              </div>`;
             })()
           : tab === "social"
             ? `${renderPendingRoundTags()}${renderSocialPanel("disc_golf")}`

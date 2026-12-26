@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.32",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.32 — Disc Golf Analytics Tab, GPS Shot-Path Maps, Settings Tab & Card Visuals",
+        "highlights": [
+            "**Satellite GPS Shot-Path & Course Maps (`static/dg_map_picker.js`):** New **`🛰 Shot Map`** viewer connects every shot in chronological order with **glowing directional flight arrows, distance pills, Tee/Pin markers, dashed hole guide lines, hole filters (`All Holes` | `H1`..`H18`), and a clickable Shot Log sidebar**. Also added **`🛰 Course Map`** on the `Courses` tab showing every mapped Tee & Pin across the entire course at once.",
+            "**Dedicated `📊 Analytics` Tab (Desktop & Mobile):** Rolling Form (**Last 5 vs Prev 5 vs All-Time**), Score Trend chart, **Lifetime Score Distribution** (Ace → Fly Bogey +4+), **Disc Distance Comparison bars** (Avg marker + Max ft), **Shot Lie & Type Breakdown**, **Per-Course Hole-by-Hole Averages** (with Birdie / Par / Bogey+ bars), and a **Rounds with Shot/GPS Data** table with 1-click **`🛰 Shot Map`** links. Respects `exclude_from_stats`.",
+            "**Dedicated `⚙ Settings` Tab at End (Desktop & Mobile):** Moved Disc Golf rule & GPS toggles (`dg_gps_enabled`, `dg_opt_shot_tracking`, `dg_recent_discs_first`, `water_hazard`, `add_stroke`, `mulligan`, `provisional`) into their own clean tab at the end of the tab bar.",
+            "**Richer Visuals on `Courses`, `People`, and `Rounds`:** Added **GPS Coverage progress bars** + **Score-vs-Par SVG sparklines** on `Courses`, **Head-to-Head W-L-T bars** + **Score-vs-Par sparklines** on `People`, and colorful **per-hole +/- bar sparklines** + quick **`🛰 Map`** buttons on `Rounds`.",
+        ],
+    },
+    {
         "version": "7.10.31",
         "date": "2026-12-25",
         "channel": "release",

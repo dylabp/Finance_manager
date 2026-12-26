@@ -1640,6 +1640,8 @@
         state.lastData.disc_golf = data;
         content.innerHTML = V.renderModuleModeStrip("disc_golf", data, state) + V.renderDiscGolf(data, state);
         requestAnimationFrame(() => drawDiscGolfCharts(data));
+        const anSel = document.getElementById("dg-an-course-sel");
+        if (anSel) anSel.onchange = () => { state.dgAnCourse = anSel.value; renderCurrentView(); };
         if (!state.lastData.community && !state._commLoading) {
           refreshCommunityCache(true);
         }
@@ -5436,6 +5438,14 @@
               <span class="muted" style="font-size:12px">${V.esc(rd.date)} • ${rd.holes_count} holes (Par ${rd.course_par})${rd.weather ? ` • ${V.esc(rd.weather)}` : ""}${rd.wind ? ` • Wind: ${V.esc(rd.wind)}` : ""}</span>
               <button type="button" class="btn btn-ghost btn-sm" id="dg-det-exclude" title="Exclude skewed or bad imports from averages, PBs, and charts">${Number(rd.exclude_from_stats || 0) ? "↩ Count in Stats" : "🚫 Don't Count"}</button>
               <button type="button" class="btn btn-ghost btn-sm" id="dg-det-edit">Edit</button>
+              ${(() => {
+                try {
+                  const arr = typeof rd.shot_log_json === "string" ? JSON.parse(rd.shot_log_json || "[]") : (rd.shot_log_json || []);
+                  return Array.isArray(arr) && arr.some((s) => s && s.lat != null && s.lng != null)
+                    ? `<button type="button" class="btn btn-primary btn-sm" id="dg-det-shotmap">🛰 Shot Map</button>`
+                    : "";
+                } catch { return ""; }
+              })()}
             </div>
           </div>
 
@@ -5572,6 +5582,15 @@
       document.getElementById("dg-det-basic").onclick = () => { if (dMode !== "basic") { dMode = "basic"; renderView(); } };
       document.getElementById("dg-det-adv").onclick = () => { if (dMode !== "advanced") { dMode = "advanced"; renderView(); } };
       document.getElementById("dg-det-edit").onclick = () => openDiscRoundModal(rd);
+      const detMap = document.getElementById("dg-det-shotmap");
+      if (detMap) detMap.onclick = () => {
+        if (!window.LifeLedgerMapPicker || !window.LifeLedgerMapPicker.openShotMap) { toast("Shot map module not loaded.", true); return; }
+        const presets = (state.lastData.disc_golf && state.lastData.disc_golf.course_presets) || [];
+        const cp = presets.find((c) => String(c.name || "").trim().toLowerCase() === String(rd.course_name || "").trim().toLowerCase());
+        let pins = {};
+        if (cp && cp.hole_pins_json) { try { pins = typeof cp.hole_pins_json === "string" ? JSON.parse(cp.hole_pins_json) : cp.hole_pins_json; } catch {} }
+        window.LifeLedgerMapPicker.openShotMap({ round: rd, coursePins: pins, distUnit: (cp && cp.distance_unit) || "ft" });
+      };
       const detExc = document.getElementById("dg-det-exclude");
       if (detExc) detExc.onclick = async () => {
         try {
@@ -15790,6 +15809,37 @@
       openPeopleManagerModal("disc_golf", { name: dgPSaveFrom.dataset.dgPersonSaveFrom, sports: ["disc_golf"] });
       return;
     }
+    const dgShotMapBtn = e.target.closest("[data-dg-shotmap]");
+    if (dgShotMapBtn) {
+      const dg = state.lastData.disc_golf || {};
+      const rd = (dg.rounds || []).find((x) => String(x.id) === dgShotMapBtn.dataset.dgShotmap);
+      if (rd && window.LifeLedgerMapPicker && window.LifeLedgerMapPicker.openShotMap) {
+        const cp = (dg.course_presets || []).find((c) => String(c.name || "").trim().toLowerCase() === String(rd.course_name || "").trim().toLowerCase());
+        let pins = {};
+        if (cp && cp.hole_pins_json) { try { pins = typeof cp.hole_pins_json === "string" ? JSON.parse(cp.hole_pins_json) : cp.hole_pins_json; } catch {} }
+        window.LifeLedgerMapPicker.openShotMap({ round: rd, coursePins: pins, distUnit: (cp && cp.distance_unit) || "ft" });
+      }
+      return;
+    }
+    const dgCourseMapBtn = e.target.closest("[data-dg-course-map]");
+    if (dgCourseMapBtn) {
+      const dg = state.lastData.disc_golf || {};
+      const crs = (dg.course_presets || []).find((x) => String(x.id) === dgCourseMapBtn.dataset.dgCourseMap);
+      if (crs && window.LifeLedgerMapPicker && window.LifeLedgerMapPicker.openCourseMap) {
+        window.LifeLedgerMapPicker.openCourseMap({ course: crs });
+      }
+      return;
+    }
+    const dgSetChk = e.target.closest("[data-dg-set-key]");
+    if (dgSetChk) {
+      const k = dgSetChk.dataset.dgSetKey;
+      const v = dgSetChk.checked ? "true" : "false";
+      api("/api/settings", { method: "PUT", body: JSON.stringify({ [k]: v }) }).then(() => {
+        state.meta.settings = { ...(state.meta.settings || {}), [k]: v };
+        toast("Disc Golf setting saved!");
+      }).catch((err) => toast(err.message, true));
+      return;
+    }
     const dgTab = e.target.closest("[data-dg-tab]");
     if (dgTab) {
       state.dgTab = dgTab.dataset.dgTab;
@@ -19257,7 +19307,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.31";
+      s.src = "/ai_assistant.js?v=7.10.32";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
