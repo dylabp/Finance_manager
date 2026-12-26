@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.25",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.25 — Force Restart Mobile Clients in Desktop & Mobile Admin Panels",
+        "highlights": [
+            "**Desktop Server Admin (`static/server_admin.js`):** Added **`📱 Force Restart Mobile Clients`** button right beside `⟳ Restart Server` inside **Updates** (`POST /sync/v1/admin/updates/force-reload-mobile`).",
+            "**Mobile Server Admin (`mobile/server_admin_mobile.js`, `mobile/app.js`):** Added **`↻ Reload Mobile`** / **`📱 Reload Mobile`** buttons in both **Access & Relay Switches** and the **Server Updater** tab.",
+        ],
+    },
+    {
         "version": "8.2.24",
         "date": "2026-12-25",
         "channel": "release",

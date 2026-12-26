@@ -782,6 +782,7 @@ window.ServerAdminPanel = (function () {
               <option value="ALPHA" ${br === "ALPHA" ? "selected" : ""}>Alpha</option>
             </select>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-sa-upd-check">↻ Check Remote</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-sa-upd-force-mobile" title="Clears cached app shell &amp; reloads mobile clients safely — zero data loss">📱 Force Restart Mobile Clients</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-sa-upd-restart">⟳ Restart Server</button>
           </div>
         </div>
@@ -1256,6 +1257,11 @@ window.ServerAdminPanel = (function () {
     if (uRest) uRest.onclick = async () => {
       if (!confirm("Restart the LifeLedger Sync Server now?")) return;
       await _call("POST", "/sync/v1/admin/updates/restart", {}, "Server restarting…");
+    };
+    const uFMob = document.getElementById("btn-sa-upd-force-mobile");
+    if (uFMob) uFMob.onclick = async () => {
+      if (!confirm("Force restart all connected mobile clients?\n\nThis clears ONLY cached app files and reloads mobile devices safely. Encrypted data, unsynced edits, and sign-in sessions are NEVER touched.")) return;
+      await _call("POST", "/sync/v1/admin/updates/force-reload-mobile", {}, "Safe mobile client refresh queued!");
     };
     const uPull = document.getElementById("btn-sa-upd-pull");
     if (uPull) uPull.onclick = async () => {
