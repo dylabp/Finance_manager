@@ -4612,6 +4612,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                     res = sync_all_plaid(conn, enrollment_id=_to_int(body.get("enrollment_id")))
                     self._send_json(res)
                     return
+                if path == "/api/plaid/clean-descriptions":
+                    from .plaid_sync import clean_existing_plaid_transactions
+                    res = clean_existing_plaid_transactions(conn, dry_run=bool(body.get("dry_run", False)))
+                    self._send_json(res)
+                    return
                 m_pcm = re.fullmatch(r"/api/plaid/enrollments/(\d+)/create-missing-locals", path)
                 if m_pcm:
                     self._send_json(plaid_create_missing_locals(conn, int(m_pcm.group(1))))

@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.30",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.30 — Optional Plaid Description Parser (BHFCU / Credit Unions)",
+        "highlights": [
+            "**New Optional Plaid Description Parser (`plaid_clean_descriptions`, OFF by default):** Dedicated `backend/plaid_clean.py` + Mobile mirror shortens verbose credit-union strings like `Purchase Visa Cash Back / GOOGLE ONE SUPPORT.GOOGL CA Date 12/24/26 Card 45 #8300` → **`Google One`** and `Withdrawal Consumer Debit / APPLE CASH SENT MONEY 1INFINITELOOP CA Date 12/24/26 Card 15 #1314` → **`Apple Cash — Sent Money`**, stripping OFX timestamp headers, `Date`, `Card`, URL/support tokens, store numbers, and trailing state codes.",
+            "**Zero Data Loss:** Original raw bank strings are always preserved in **Notes** (`Raw: ...`), and manually edited transactions (`manual_override = 1`) are never overwritten.",
+            "**Preview & Clean Existing:** Added **`✨ Clean Existing`** right in **Bank Sync / Plaid** settings on Desktop (`POST /api/plaid/clean-descriptions` with `dry_run` preview) and Mobile.",
+        ],
+    },
+    {
         "version": "7.10.29",
         "date": "2026-12-25",
         "channel": "release",

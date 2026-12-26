@@ -471,7 +471,23 @@ def delete_plaid_enrollment(conn: sqlite3.Connection, enrollment_id: int) -> dic
     return {"ok": True}
 
 
-def normalize_plaid_transaction(raw_tx: dict[str, Any], account_type: str, rules: list[dict[str, Any]]) -> dict[str, Any] | None:
+def _plaid_clean_enabled(conn: sqlite3.Connection | None) -> bool:
+    if conn is None:
+        return False
+    try:
+        r = conn.execute("SELECT value FROM settings WHERE key = 'plaid_clean_descriptions'").fetchone()
+        return bool(r and str(r[0] or "").strip().lower() in ("true", "1", "yes", "on"))
+    except Exception:
+        return False
+
+
+def normalize_plaid_transaction(
+    raw_tx: dict[str, Any],
+    account_type: str,
+    rules: list[dict[str, Any]],
+    *,
+    clean_descriptions: bool = False,
+) -> dict[str, Any] | None:
     ext_id = str(raw_tx.get("transaction_id") or "").strip()
     if not ext_id:
         return None
@@ -482,8 +498,21 @@ def normalize_plaid_transaction(raw_tx: dict[str, Any], account_type: str, rules
     if abs(raw_amt) < 0.005:
         return None
     tx_date = parse_date_flex(raw_tx.get("date") or raw_tx.get("authorized_date")) or dt.date.today().isoformat()
-    desc = str(raw_tx.get("name") or raw_tx.get("merchant_name") or "Transaction").strip()
-    merchant = str(raw_tx.get("merchant_name") or desc).strip()[:120]
+    raw_desc = str(raw_tx.get("name") or raw_tx.get("merchant_name") or "Transaction").strip()
+    raw_merch = str(raw_tx.get("merchant_name") or "").strip()
+    desc = raw_desc
+    merchant = (raw_merch or raw_desc)[:120]
+    raw_note = ""
+    if clean_descriptions:
+        from .plaid_clean import clean_plaid_description
+        parsed = clean_plaid_description(raw_desc, raw_merch)
+        desc = parsed["description"]
+        merchant = parsed["merchant"]
+        if parsed["changed"]:
+            meta_bits = [f"Raw: {parsed['raw_text']}"]
+            if parsed.get("card_last4"):
+                meta_bits.append(f"Card #{parsed['card_last4']}")
+            raw_note = " • ".join(meta_bits)
     status = "pending" if raw_tx.get("pending") else "posted"
     is_liab = str(account_type or "").lower() in LIABILITY_ACCOUNT_TYPES
     # Plaid sign convention: positive = outflow/charge, negative = inflow/payment/refund
@@ -493,17 +522,57 @@ def normalize_plaid_transaction(raw_tx: dict[str, Any], account_type: str, rules
         tx_type = "payment" if is_liab else "income"
     amt = round(abs(raw_amt), 2)
     fallback_cat = "Income" if tx_type == "income" else ("Credit Card Payment" if tx_type == "payment" else "Other")
-    cat, _, _ = apply_rules(f"{desc} {merchant}", rules, fallback_cat=fallback_cat, default_type=tx_type)
+    cat, _, _ = apply_rules(f"{desc} {merchant} {raw_desc}", rules, fallback_cat=fallback_cat, default_type=tx_type)
     return {
         "external_id": f"plaid:{ext_id}",
         "date": tx_date,
         "description": desc,
         "merchant": merchant,
+        "notes": raw_note,
         "type": tx_type,
         "amount": amt,
         "category": cat,
         "status": status,
     }
+
+
+def clean_existing_plaid_transactions(conn: sqlite3.Connection, *, dry_run: bool = False) -> dict[str, Any]:
+    """Retroactively apply clean_plaid_description() to existing Plaid transactions without touching manual overrides."""
+    from .plaid_clean import clean_plaid_description
+    rows = conn.execute(
+        "SELECT id, description, merchant, notes, COALESCE(manual_override, 0) AS manual_override FROM transactions WHERE source = 'plaid'"
+    ).fetchall()
+    updated = 0
+    previews: list[dict[str, Any]] = []
+    for r in rows:
+        if int(r["manual_override"] or 0) == 1:
+            continue
+        raw_desc = str(r["description"] or "")
+        raw_merch = str(r["merchant"] or "")
+        parsed = clean_plaid_description(raw_desc, raw_merch)
+        if not parsed["changed"]:
+            continue
+        if len(previews) < 12:
+            previews.append({
+                "id": int(r["id"]),
+                "before": raw_desc,
+                "after_desc": parsed["description"],
+                "after_merchant": parsed["merchant"],
+            })
+        if not dry_run:
+            old_notes = str(r["notes"] or "").strip()
+            raw_line = f"Raw: {parsed['raw_text']}"
+            new_notes = old_notes if "Raw:" in old_notes else (f"{old_notes}\n{raw_line}" if old_notes else raw_line)
+            if parsed.get("card_last4") and f"#{parsed['card_last4']}" not in new_notes:
+                new_notes = f"{new_notes} • Card #{parsed['card_last4']}"
+            conn.execute(
+                "UPDATE transactions SET description=?, merchant=?, notes=? WHERE id=?",
+                (parsed["description"], parsed["merchant"], new_notes[:1000], int(r["id"])),
+            )
+        updated += 1
+    if not dry_run and updated > 0:
+        conn.commit()
+    return {"ok": True, "scanned": len(rows), "updated": updated, "dry_run": dry_run, "previews": previews}
 
 
 def _dev_allow_overwrite_manual(conn: sqlite3.Connection) -> bool:
@@ -546,6 +615,7 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
     errors: list[dict[str, Any]] = []
     try:
         allow_overwrite = _dev_allow_overwrite_manual(c)
+        clean_desc_on = _plaid_clean_enabled(c)
         rules = load_rules(c)
         q = "SELECT * FROM plaid_enrollments" + (" WHERE id = ?" if enrollment_id else "")
         enrs = c.execute(q, (enrollment_id,) if enrollment_id else ()).fetchall()
@@ -576,7 +646,12 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
                         ma = mapped.get(paid)
                         if not ma:
                             continue
-                        norm = normalize_plaid_transaction(raw_tx, ma.get("local_type") or ma.get("type") or "", rules)
+                        norm = normalize_plaid_transaction(
+                            raw_tx,
+                            ma.get("local_type") or ma.get("type") or "",
+                            rules,
+                            clean_descriptions=clean_desc_on,
+                        )
                         if not norm:
                             continue
                         local_id = int(ma["local_account_id"])
@@ -598,9 +673,9 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
                             updated += 1
                         else:
                             c.execute(
-                                """INSERT INTO transactions (date, account_id, description, merchant, category, type, amount, source, external_id, status, manual_override, is_demo)
-                                   VALUES (?, ?, ?, ?, ?, ?, ?, 'plaid', ?, ?, 0, 0)""",
-                                (norm["date"], local_id, norm["description"], norm["merchant"], norm["category"], norm["type"], norm["amount"], norm["external_id"], norm["status"]),
+                                """INSERT INTO transactions (date, account_id, description, merchant, category, type, amount, source, external_id, status, notes, manual_override, is_demo)
+                                   VALUES (?, ?, ?, ?, ?, ?, ?, 'plaid', ?, ?, ?, 0, 0)""",
+                                (norm["date"], local_id, norm["description"], norm["merchant"], norm["category"], norm["type"], norm["amount"], norm["external_id"], norm["status"], norm.get("notes") or ""),
                             )
                             if not _apply_delta(c, local_id, norm["type"], norm["amount"], +1, allow_overwrite=allow_overwrite, is_new_tx=True):
                                 bal_locked_seen.add(local_id)

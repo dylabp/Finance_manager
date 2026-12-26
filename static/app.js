@@ -19257,7 +19257,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.29";
+      s.src = "/ai_assistant.js?v=7.10.30";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -23324,6 +23324,49 @@
           state.meta.settings = { ...(state.meta.settings || {}), plaid_sync_keys_e2ee: val };
           if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = { ...(state.lastData.settingsBundle.settings || {}), plaid_sync_keys_e2ee: val };
           toast(pSyncChk.checked ? "E2EE Plaid key & bank sync enabled! (Encrypted client-side)" : "Plaid E2EE sync turned OFF — keys stay strictly local.");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const pCleanChk = document.getElementById("chk-plaid-clean-desc");
+    if (pCleanChk) {
+      pCleanChk.onchange = async () => {
+        const val = pCleanChk.checked ? "true" : "false";
+        try {
+          await api("/api/settings", { method: "PUT", body: JSON.stringify({ plaid_clean_descriptions: val }) });
+          state.meta.settings = { ...(state.meta.settings || {}), plaid_clean_descriptions: val };
+          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = { ...(state.lastData.settingsBundle.settings || {}), plaid_clean_descriptions: val };
+          toast(pCleanChk.checked ? "✨ Plaid description parser enabled for future syncs!" : "Plaid description parser turned OFF — raw bank names kept.");
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    const pCleanEx = document.getElementById("btn-plaid-clean-existing");
+    if (pCleanEx) {
+      pCleanEx.onclick = async () => {
+        try {
+          const prev = await api("/api/plaid/clean-descriptions", { method: "POST", body: JSON.stringify({ dry_run: true }) });
+          if (!prev || !prev.updated) {
+            toast(`All ${prev ? prev.scanned : 0} Plaid transaction(s) already look clean!`);
+            return;
+          }
+          const rowsHtml = (prev.previews || []).map((p) => `<div style="padding:7px 9px;border-radius:8px;background:var(--surface-2);font-size:12px">
+            <div class="muted" style="font-size:11px;text-decoration:line-through">${V.esc(p.before)}</div>
+            <div style="margin-top:2px"><strong>${V.esc(p.after_desc)}</strong> <span class="badge badge-green" style="font-size:9.5px">${V.esc(p.after_merchant)}</span></div>
+          </div>`).join("");
+          openModal(`✨ Preview Plaid Cleanup (${prev.updated} tx)`, `
+            <div class="muted mb-12" style="font-size:12px">Found <strong>${prev.updated}</strong> of ${prev.scanned} Plaid transactions to clean. Original bank strings are preserved inside <strong>Notes</strong> as <code>Raw: ...</code>. Manual edits are untouched.</div>
+            <div style="display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto">${rowsHtml}</div>
+            <div class="modal-actions mt-12">
+              <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+              <button type="button" class="btn btn-primary" id="btn-plaid-clean-apply">✓ Apply to ${prev.updated} Transaction(s)</button>
+            </div>
+          `, true, { skipAutoMode: true });
+          const applyBtn = document.getElementById("btn-plaid-clean-apply");
+          if (applyBtn) applyBtn.onclick = async () => {
+            const done = await api("/api/plaid/clean-descriptions", { method: "POST", body: JSON.stringify({ dry_run: false }) });
+            document.getElementById("modal-backdrop").classList.add("hidden");
+            toast(`✨ Cleaned ${done.updated} Plaid transaction(s)! Raw text preserved in Notes.`);
+            renderCurrentView();
+          };
         } catch (err) { toast(err.message, true); }
       };
     }

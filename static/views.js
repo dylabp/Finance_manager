@@ -3274,12 +3274,20 @@ window.PulseViews = (function () {
                     </label>
                     <div class="muted" style="font-size:11px;line-height:1.4">When enabled, your Plaid <code>client_id</code>, <code>secret</code>, and bank <code>access_token</code>s are encrypted client-side (AES-256-GCM) inside your sync snapshot so adding a bank on one device syncs it to the other. The server never sees plaintext. <strong>Risk:</strong> anyone who unlocks your E2EE vault can access these Plaid credentials &amp; bank read tokens.</div>
                   </div>
+                  <div class="form-field full" style="background:rgba(16,185,129,0.06);border:1px solid rgba(16,185,129,0.3);border-radius:10px;padding:9px 11px;gap:5px">
+                    <label class="checkbox-row" style="font-size:12px">
+                      <input type="checkbox" id="chk-plaid-clean-desc" ${(state.meta && state.meta.settings && (state.meta.settings.plaid_clean_descriptions === "true" || state.meta.settings.plaid_clean_descriptions === "1")) ? "checked" : ""} />
+                      <span><strong>✨ Optional Parser: Clean verbose bank descriptions (BHFCU / Credit Unions)</strong></span>
+                    </label>
+                    <div class="muted" style="font-size:11px;line-height:1.4">Shortens strings like <code>Purchase Visa Cash Back / GOOGLE ONE SUPPORT.GOOGL CA Date 12/24/26 Card 45 #8300</code> → <strong>Google One</strong> and <code>Withdrawal Consumer Debit / APPLE CASH SENT MONEY ...</code> → <strong>Apple Cash</strong>. Original bank text is always preserved inside Notes (<code>Raw: ...</code>).</div>
+                  </div>
                   <div class="form-field full" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
                     <button type="submit" class="btn btn-primary btn-sm">Save Plaid Settings</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-test">Test Connection</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-use-proxy-quick">Use My Sync Server (Easy Mode)</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-manual-token">Paste Access Token</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-match-transfers">⇄ Match Transfers</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-clean-existing">✨ Clean Existing</button>
                   </div>
                 </form>
               </div>
@@ -7616,7 +7624,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.29",
+                  appVersion: diag.app_version || "7.10.30",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
