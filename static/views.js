@@ -1040,6 +1040,7 @@ window.PulseViews = (function () {
         <h3 style="font-size:15px">Checking, Savings &amp; Deposits</h3>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn btn-ghost btn-sm" data-plaid-sync-now="1" title="Pull latest transactions from connected Plaid banks">🏦 Sync Plaid</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-plaid-link-inv="1" title="Link Robinhood, Fidelity, Vanguard, Schwab, IRAs &amp; 401(k)s via Plaid">📈 Link Brokerage / IRA</button>
           ${data.teller_connected_count ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-acc-sync-banks" title="Pull latest transactions from connected Teller banks">↻ Sync Banks</button>` : ""}
           <button type="button" class="btn btn-ghost btn-sm" data-action="transfer-funds" style="border-color:var(--blue);color:var(--blue)">⇄ Internal Transfer</button>
           <button class="btn btn-primary btn-sm" data-action="add-account">+ Add Account / Debt</button>
@@ -1959,6 +1960,8 @@ window.PulseViews = (function () {
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" data-plaid-sync-inv-now="1" title="Sync live holdings, prices, transactions &amp; IRA contributions from Plaid">↻ Sync Plaid Holdings</button>
+            <button type="button" class="btn btn-primary btn-sm" data-plaid-link-inv="1" title="Link Robinhood, Fidelity, Vanguard, Schwab, IRAs &amp; 401(k)s via Plaid">📈 Link Brokerage / IRA</button>
             <button class="btn btn-ghost btn-sm" data-action="refresh-prices" title="Pull latest prices from Yahoo Finance (auto-runs once per day)">↻ Refresh Live Prices</button>
             <button class="btn btn-ghost btn-sm" data-action="log-price-snapshot" title="Log prices & shares manually (e.g. weekly check-in)">+ Log Prices / Shares</button>
             <button class="btn btn-primary btn-sm" data-action="add-holding">+ Add Position</button>
@@ -2313,7 +2316,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.40")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.41")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -3286,6 +3289,8 @@ window.PulseViews = (function () {
                   </div>
                   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-sync-now" ${pEnrs.length ? "" : "disabled"}>↻ Sync Now</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-sync-inv" ${pEnrs.length ? "" : "disabled"} title="Sync live stock/ETF holdings, prices &amp; IRA contributions">📊 Sync Holdings</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-connect-inv" title="Link Robinhood, Fidelity, Vanguard, Schwab, IRAs &amp; 401(k)s">📈 Link Brokerage / IRA</button>
                     <button type="button" class="btn btn-primary btn-sm" id="btn-plaid-connect">＋ Add a Bank</button>
                   </div>
                 </div>
@@ -3391,6 +3396,7 @@ window.PulseViews = (function () {
                       </div>
                       <div style="display:flex;gap:6px;flex-wrap:wrap">
                         ${unmap ? `<button type="button" class="btn btn-primary btn-sm" data-plaid-create-missing="${e.id}">+ Add ${unmap} Missing</button>` : ""}
+                        ${accs.some((a) => String(a.type || "").toLowerCase() === "investment") ? `<button type="button" class="btn btn-ghost btn-sm" data-plaid-sync-inv-enr="${e.id}">📊 Holdings</button>` : ""}
                         <button type="button" class="btn btn-ghost btn-sm" data-plaid-sync-enr="${e.id}">↻ Sync</button>
                         <button type="button" class="btn btn-danger btn-sm" data-plaid-del-enr="${e.id}" data-plaid-inst="${esc(e.institution_name)}">Disconnect</button>
                       </div>
@@ -3403,7 +3409,7 @@ window.PulseViews = (function () {
                           ${accs.map((a) => `<tr>
                             <td><input type="checkbox" data-plaid-acc-tog="${a.id}" ${a.sync_enabled ? "checked" : ""} style="accent-color:var(--green)" /></td>
                             <td><strong>${esc(a.name)}</strong> ${a.last_four ? `<span class="muted">••••${esc(a.last_four)}</span>` : ""}</td>
-                            <td class="muted">${esc(a.type)}${a.subtype ? ` / ${esc(a.subtype)}` : ""}</td>
+                            <td class="muted">${esc(a.type)}${a.subtype ? ` / ${esc(a.subtype)}` : ""}${String(a.type || "").toLowerCase() === "investment" ? ` <span class="badge badge-blue" style="font-size:9px;margin-left:3px">📈 Holdings</span>` : ""}</td>
                             <td><select data-plaid-acc-map="${a.id}" style="min-width:170px;font-size:11.5px;padding:3px 6px"><option value="">— Unmapped —</option>${localAccs.map((la) => `<option value="${la.id}" ${String(a.local_account_id) === String(la.id) ? "selected" : ""}>${esc(la.name)} (${esc(la.type)})</option>`).join("")}</select></td>
                           </tr>`).join("")}
                         </tbody>
@@ -3653,7 +3659,7 @@ window.PulseViews = (function () {
                               <tr>
                                 <td><input type="checkbox" data-teller-acc-tog="${a.id}" ${a.sync_enabled ? "checked" : ""} style="accent-color:var(--green)" /></td>
                                 <td><strong>${esc(a.name)}</strong> ${a.last_four ? `<span class="muted">••••${esc(a.last_four)}</span>` : ""}</td>
-                                <td class="muted">${esc(a.type)}${a.subtype ? ` / ${esc(a.subtype)}` : ""}</td>
+                                <td class="muted">${esc(a.type)}${a.subtype ? ` / ${esc(a.subtype)}` : ""}${String(a.type || "").toLowerCase() === "investment" ? ` <span class="badge badge-blue" style="font-size:9px;margin-left:3px">📈 Holdings</span>` : ""}</td>
                                 <td>
                                   <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                                     <select data-teller-acc-map="${a.id}" style="min-width:170px;font-size:11.5px;padding:3px 6px">

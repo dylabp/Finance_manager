@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.40"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.41"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -18357,6 +18357,26 @@ Script.complete();`;
       if (item) openGoalModal(item);
       return;
     }
+    const plaidLinkInvBtn = e.target.closest("[data-plaid-link-inv]");
+    if (plaidLinkInvBtn) {
+      openPlaidLinkFlow("investments", plaidLinkInvBtn);
+      return;
+    }
+    const plaidSyncInvBtn = e.target.closest("[data-plaid-sync-inv-now]");
+    if (plaidSyncInvBtn) {
+      const origTxt = plaidSyncInvBtn.textContent;
+      plaidSyncInvBtn.disabled = true;
+      plaidSyncInvBtn.textContent = "Syncing Holdings…";
+      api("/api/plaid/sync-investments", { method: "POST", body: "{}" })
+        .then((res) => {
+          if ((res.errors || []).length && !res.holdings_synced) toast(res.errors[0].error || "Holdings sync error.", true);
+          else toast(`Plaid holdings synced: ${res.holdings_synced || 0} position(s), ${res.inv_transactions_imported || 0} tx, ${res.ira_contributions_added || 0} IRA contrib(s) ✓`);
+          renderCurrentView();
+        })
+        .catch((err) => toast(err.message, true))
+        .finally(() => { plaidSyncInvBtn.disabled = false; plaidSyncInvBtn.textContent = origTxt; });
+      return;
+    }
     const plaidQuickBtn = e.target.closest("[data-plaid-sync-now]");
     if (plaidQuickBtn) {
       const origTxt = plaidQuickBtn.textContent;
@@ -21245,7 +21265,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.40";
+      s.src = "/ai_assistant.js?v=8.2.41";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -26476,6 +26496,38 @@ Script.complete();`;
     };
   }
 
+  async function openPlaidLinkFlow(mode = "bank", btn = null) {
+    if (btn) btn.disabled = true;
+    try {
+      const ltRes = await api("/api/plaid/link-token", { method: "POST", body: JSON.stringify({ mode }) });
+      if (!ltRes.ok || !ltRes.link_token) throw new Error(ltRes.error || "Could not create Plaid link_token. Configure Plaid keys in Settings → Bank Sync first.");
+      const Plaid = await _loadPlaidLinkScript();
+      const handler = Plaid.create({
+        token: ltRes.link_token,
+        onSuccess: async (public_token, metadata) => {
+          try {
+            const inst = (metadata && metadata.institution && metadata.institution.name) || (mode === "investments" ? "Connected Brokerage" : "Connected Bank");
+            const res = await api("/api/plaid/enrollments", { method: "POST", body: JSON.stringify({ public_token, institution_name: inst }) });
+            if (!res.ok) throw new Error(res.error || "Failed to save link.");
+            if (mode === "investments" && res.id) {
+              // Automatically create mapped brokerage/IRA/401(k) accounts & pull live holdings right away!
+              await api(`/api/plaid/enrollments/${res.id}/create-missing-locals`, { method: "POST", body: "{}" }).catch(() => null);
+              const invRes = await api("/api/plaid/sync-investments", { method: "POST", body: JSON.stringify({ enrollment_id: res.id, days: 180 }) }).catch(() => null);
+              toast(`Linked ${res.institution_name}! ${(invRes && invRes.holdings_synced) || 0} holding(s), ${(invRes && invRes.ira_contributions_added) || 0} IRA contrib(s) synced ✓`);
+            } else {
+              toast(`Connected ${res.institution_name} (${(res.accounts || []).length} account(s) found)!`);
+            }
+            await loadTellerState({ rerender: state.view === "settings" });
+            if (state.view === "investments" || state.view === "accounts" || state.view === "overview") renderCurrentView();
+          } catch (err) { toast(err.message, true); }
+        },
+        onExit: () => {},
+      });
+      handler.open();
+    } catch (err) { toast(err.message, true); }
+    finally { if (btn) btn.disabled = false; }
+  }
+
   function bindTellerSettingsEvents() {
     // Primary Plaid Free-Tier Bank Sync handlers
     const pForm = document.getElementById("plaid-config-form");
@@ -26584,31 +26636,32 @@ Script.complete();`;
       };
     }
     const pConn = document.getElementById("btn-plaid-connect");
-    if (pConn) {
-      pConn.onclick = async () => {
-        pConn.disabled = true;
+    if (pConn) pConn.onclick = () => openPlaidLinkFlow("bank", pConn);
+    const pConnInv = document.getElementById("btn-plaid-connect-inv");
+    if (pConnInv) pConnInv.onclick = () => openPlaidLinkFlow("investments", pConnInv);
+    const pSyncInv = document.getElementById("btn-plaid-sync-inv");
+    if (pSyncInv) {
+      pSyncInv.onclick = async () => {
+        pSyncInv.disabled = true;
         try {
-          const ltRes = await api("/api/plaid/link-token", { method: "POST", body: "{}" });
-          if (!ltRes.ok || !ltRes.link_token) throw new Error(ltRes.error || "Could not create Plaid link_token.");
-          const Plaid = await _loadPlaidLinkScript();
-          const handler = Plaid.create({
-            token: ltRes.link_token,
-            onSuccess: async (public_token, metadata) => {
-              try {
-                const inst = (metadata && metadata.institution && metadata.institution.name) || "Connected Bank";
-                const res = await api("/api/plaid/enrollments", { method: "POST", body: JSON.stringify({ public_token, institution_name: inst }) });
-                if (!res.ok) throw new Error(res.error || "Failed to save bank link.");
-                toast(`Connected ${res.institution_name} (${(res.accounts || []).length} account(s) found)!`);
-                await loadTellerState({ rerender: true });
-              } catch (err) { toast(err.message, true); }
-            },
-            onExit: () => {},
-          });
-          handler.open();
+          const res = await api("/api/plaid/sync-investments", { method: "POST", body: "{}" });
+          toast(`Holdings synced: ${res.holdings_synced || 0} position(s), ${res.inv_transactions_imported || 0} tx, ${res.ira_contributions_added || 0} IRA contrib(s) ✓`);
+          await loadTellerState({ rerender: true });
         } catch (err) { toast(err.message, true); }
-        finally { pConn.disabled = false; }
+        finally { pSyncInv.disabled = false; }
       };
     }
+    document.querySelectorAll("[data-plaid-sync-inv-enr]").forEach((b) => {
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          const res = await api("/api/plaid/sync-investments", { method: "POST", body: JSON.stringify({ enrollment_id: Number(b.dataset.plaidSyncInvEnr) }) });
+          toast(`Holdings synced: ${res.holdings_synced || 0} position(s), ${res.ira_contributions_added || 0} IRA contrib(s) ✓`);
+          await loadTellerState({ rerender: true });
+        } catch (err) { toast(err.message, true); }
+        finally { b.disabled = false; }
+      };
+    });
     const pMan = document.getElementById("btn-plaid-manual-token");
     if (pMan) {
       pMan.onclick = () => {

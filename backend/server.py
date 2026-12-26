@@ -4849,7 +4849,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                         if enr_id:
                             erow = conn.execute("SELECT access_token FROM plaid_enrollments WHERE id = ?", (enr_id,)).fetchone()
                             acc_tok = str(erow["access_token"] or "") if erow else ""
-                        self._send_json(plaid_create_link_token(access_token=acc_tok))
+                        prods = body.get("products") if isinstance(body.get("products"), list) else None
+                        mode = str(body.get("mode") or "bank").strip().lower()
+                        self._send_json(plaid_create_link_token(access_token=acc_tok, products=prods, mode=mode))
                     except PlaidError as pe:
                         self._send_json({"ok": False, "error": str(pe)}, pe.status or 400)
                     return
@@ -4876,6 +4878,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
                 if path == "/api/plaid/sync":
                     res = sync_all_plaid(conn, enrollment_id=_to_int(body.get("enrollment_id")))
+                    self._send_json(res)
+                    return
+                if path == "/api/plaid/sync-investments":
+                    from .plaid_sync import sync_plaid_investments
+                    res = sync_plaid_investments(
+                        conn,
+                        enrollment_id=_to_int(body.get("enrollment_id")),
+                        days=_to_int(body.get("days")) or 90,
+                    )
                     self._send_json(res)
                     return
                 if path == "/api/plaid/clean-descriptions":

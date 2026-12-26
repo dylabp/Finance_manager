@@ -325,7 +325,7 @@ def test_plaid_connection() -> dict[str, Any]:
         return {"ok": False, "mode": "direct", "error": str(exc)}
 
 
-def create_link_token(access_token: str = "") -> dict[str, Any]:
+def create_link_token(access_token: str = "", products: list[str] | None = None, mode: str = "bank") -> dict[str, Any]:
     payload: dict[str, Any] = {
         "client_name": "LifeLedger",
         "language": "en",
@@ -335,9 +335,17 @@ def create_link_token(access_token: str = "") -> dict[str, Any]:
     if access_token:
         payload["access_token"] = access_token
     else:
-        payload["products"] = ["transactions"]
+        if products and isinstance(products, list):
+            clean = [str(p).strip().lower() for p in products if str(p).strip().lower() in ("transactions", "investments", "auth", "liabilities")]
+            payload["products"] = clean or ["transactions"]
+        elif str(mode or "").strip().lower() in ("investments", "investment", "brokerage", "ira"):
+            payload["products"] = ["investments"]
+        elif str(mode or "").strip().lower() in ("both", "all"):
+            payload["products"] = ["transactions", "investments"]
+        else:
+            payload["products"] = ["transactions"]
     res = PlaidClient().post("/link/token/create", payload)
-    return {"ok": True, "link_token": res.get("link_token", ""), "expiration": res.get("expiration", "")}
+    return {"ok": True, "link_token": res.get("link_token", ""), "expiration": res.get("expiration", ""), "products": payload.get("products", [])}
 
 
 def _map_plaid_local_type(p_type: str, p_subtype: str) -> str:
@@ -354,10 +362,39 @@ def _map_plaid_local_type(p_type: str, p_subtype: str) -> str:
             return "mortgage"
         return "loan"
     if t == "investment":
+        if "roth" in st and "401" not in st:
+            return "roth_ira"
+        if any(k in st for k in ("401k", "401(k)", "403b", "457b", "tsp", "pension", "retirement")):
+            return "401k"
+        if any(k in st for k in ("ira", "sep", "simple", "rollover", "keogh")):
+            return "traditional_ira"
+        if "crypto" in st:
+            return "crypto"
         return "brokerage"
     if "savings" in st or "money market" in st or "cd" in st:
         return "savings"
     return "checking"
+
+
+def _map_plaid_asset_type(sec_type: str, is_cash: bool = False) -> str:
+    if is_cash:
+        return "cash"
+    st = str(sec_type or "").lower()
+    if "etf" in st:
+        return "etf"
+    if "mutual" in st:
+        return "mutual_fund"
+    if "fixed income" in st or "bond" in st:
+        return "bond"
+    if "crypto" in st:
+        return "crypto"
+    if "cash" in st:
+        return "cash"
+    if "derivative" in st or "option" in st:
+        return "option"
+    if "equity" in st:
+        return "stock"
+    return "other"
 
 
 def exchange_and_create_enrollment(conn: sqlite3.Connection, public_token: str = "", access_token: str = "", institution_name: str = "") -> dict[str, Any]:
@@ -435,7 +472,7 @@ def create_missing_plaid_local_accounts(conn: sqlite3.Connection, enrollment_id:
         suffix = f" (••{pa['last_four']})" if pa["last_four"] else ""
         lname = f"{pa['name']}{suffix}"
         cur = conn.execute(
-            "INSERT INTO accounts (name, institution, type, balance, last_four, is_active, is_demo) VALUES (?, ?, ?, 0, ?, 1, 0)",
+            "INSERT INTO accounts (name, institution, type, balance, mask, is_active, is_demo) VALUES (?, ?, ?, 0, ?, 1, 0)",
             (lname, enr["institution_name"], ltype, pa["last_four"] or ""),
         )
         conn.execute("UPDATE plaid_accounts SET local_account_id = ?, sync_enabled = 1 WHERE id = ?", (int(cur.lastrowid), pa["id"]))
@@ -455,7 +492,7 @@ def update_plaid_account(conn: sqlite3.Connection, pa_id: int, patch: dict[str, 
         ltype = _map_plaid_local_type(row["type"], row["subtype"])
         suffix = f" (••{row['last_four']})" if row["last_four"] else ""
         cur = conn.execute(
-            "INSERT INTO accounts (name, institution, type, balance, last_four, is_active, is_demo) VALUES (?, ?, ?, 0, ?, 1, 0)",
+            "INSERT INTO accounts (name, institution, type, balance, mask, is_active, is_demo) VALUES (?, ?, ?, 0, ?, 1, 0)",
             (f"{row['name']}{suffix}", (enr["institution_name"] if enr else ""), ltype, row["last_four"] or ""),
         )
         local_id = int(cur.lastrowid)
@@ -643,12 +680,19 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
             has_more = True
             try:
                 pages = 0
+                tx_supported = True
                 while has_more and pages < 20:
                     pages += 1
                     payload: dict[str, Any] = {"count": 250}
                     if cursor:
                         payload["cursor"] = cursor
-                    res = client.post("/transactions/sync", payload, access_token=tok)
+                    try:
+                        res = client.post("/transactions/sync", payload, access_token=tok)
+                    except PlaidError as tpe:
+                        if tpe.code in ("PRODUCTS_NOT_SUPPORTED", "NO_AUTH_ACCOUNTS", "NO_TRANSACTION_ACCOUNTS"):
+                            tx_supported = False
+                            break
+                        raise
                     for raw_tx in (res.get("added") or []) + (res.get("modified") or []):
                         paid = str(raw_tx.get("account_id") or "")
                         ma = mapped.get(paid)
@@ -743,6 +787,8 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
                 c.execute("UPDATE plaid_enrollments SET status = ?, last_error = ? WHERE id = ?", (new_st, str(pe), eid))
                 c.commit()
                 errors.append({"enrollment_id": eid, "error": str(pe), "needs_relink": pe.needs_relink})
+        # Also pull investment holdings, prices & IRA contributions for any brokerage/IRA/401(k) enrollments
+        inv_res = sync_plaid_investments(c, enrollment_id=enrollment_id, days=90)
         matched_loan_payments = 0
         auto_categorized = 0
         if imported or updated:
@@ -762,7 +808,10 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
             "imported": imported,
             "updated": updated,
             "removed": removed_cnt,
-            "balances_updated": balances_updated,
+            "balances_updated": balances_updated + int(inv_res.get("balances_updated") or 0),
+            "holdings_synced": int(inv_res.get("holdings_synced") or 0),
+            "inv_transactions_imported": int(inv_res.get("inv_transactions_imported") or 0),
+            "ira_contributions_added": int(inv_res.get("ira_contributions_added") or 0),
             "skipped_protected": skipped_protected,
             "balance_locked_skipped": balance_locked_skipped,
             "matched_transfers": matched,
@@ -770,9 +819,253 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
             "auto_categorized": auto_categorized,
             "errors": len(errors),
         }
-        changed = bool(imported or updated or removed_cnt or balances_updated)
+        changed = bool(
+            imported or updated or removed_cnt or balances_updated
+            or inv_res.get("holdings_synced") or inv_res.get("inv_transactions_imported") or inv_res.get("ira_contributions_added")
+        )
         _record_sync_meta("error" if errors and not changed else "ok", errors[0]["error"] if errors else "", summary, dirty_push=changed)
         return {"ok": True, **summary, "sync_needed": changed, "errors": errors}
+    finally:
+        if own:
+            c.close()
+
+
+def sync_plaid_investments(
+    conn: sqlite3.Connection | None = None,
+    *,
+    enrollment_id: int | None = None,
+    days: int = 90,
+) -> dict[str, Any]:
+    """Sync live brokerage / IRA / 401(k) holdings, prices, transactions & IRA contributions from Plaid."""
+    own = conn is None
+    c = get_conn().__enter__() if own else conn
+    cfg = get_plaid_config()
+    client = PlaidClient(cfg)
+    holdings_synced = 0
+    k401_synced = 0
+    inv_tx_imported = 0
+    ira_contrib_added = 0
+    balances_updated = 0
+    skipped_items = 0
+    errors: list[dict[str, Any]] = []
+    today_iso = dt.date.today().isoformat()
+    start_iso = (dt.date.today() - dt.timedelta(days=max(7, min(730, int(days or 90))))).isoformat()
+    try:
+        allow_overwrite = _dev_allow_overwrite_manual(c)
+        q = "SELECT * FROM plaid_enrollments" + (" WHERE id = ?" if enrollment_id else "")
+        enrs = c.execute(q, (enrollment_id,) if enrollment_id else ()).fetchall()
+        for enr in enrs:
+            eid = int(enr["id"])
+            tok = str(enr["access_token"] or "")
+            mapped_rows = c.execute(
+                """SELECT pa.*, a.type AS local_type, COALESCE(a.balance_locked, 0) AS balance_locked, a.balance AS local_balance
+                   FROM plaid_accounts pa
+                   LEFT JOIN accounts a ON pa.local_account_id = a.id
+                   WHERE pa.enrollment_id = ? AND pa.sync_enabled = 1 AND pa.local_account_id IS NOT NULL""",
+                (eid,),
+            ).fetchall()
+            inv_mapped = {
+                str(r["plaid_account_id"]): dict(r)
+                for r in mapped_rows
+                if str(r["type"] or "").lower() == "investment"
+                or str(r["local_type"] or "").lower() in ("brokerage", "roth_ira", "traditional_ira", "401k", "crypto")
+            }
+            if not inv_mapped:
+                skipped_items += 1
+                continue
+
+            # 1) Pull live holdings + securities + balances
+            try:
+                h_res = client.post("/investments/holdings/get", {}, access_token=tok)
+            except PlaidError as pe:
+                if pe.code in ("PRODUCTS_NOT_SUPPORTED", "NO_INVESTMENT_ACCOUNTS", "PRODUCT_NOT_READY"):
+                    skipped_items += 1
+                    continue
+                errors.append({"enrollment_id": eid, "error": str(pe), "needs_relink": pe.needs_relink})
+                continue
+
+            sec_map = {
+                str(s.get("security_id") or ""): s
+                for s in (h_res.get("securities") or [])
+                if s.get("security_id")
+            }
+            for p_acc in (h_res.get("accounts") or []):
+                paid = str(p_acc.get("account_id") or "")
+                ma = inv_mapped.get(paid)
+                if not ma:
+                    continue
+                cur_bal = (p_acc.get("balances") or {}).get("current")
+                if cur_bal is None:
+                    continue
+                try:
+                    bal_val = round(float(cur_bal), 2)
+                except (TypeError, ValueError):
+                    continue
+                local_id = int(ma["local_account_id"])
+                if not allow_overwrite and (int(ma.get("balance_locked") or 0) == 1 or get_lock_info(c, "accounts", local_id)):
+                    continue
+                if abs(float(ma.get("local_balance") or 0.0) - bal_val) >= 0.005:
+                    c.execute("UPDATE accounts SET balance = ? WHERE id = ?", (bal_val, local_id))
+                    balances_updated += 1
+                # Snapshot daily balance for portfolio/account history chart
+                c.execute(
+                    """INSERT INTO balance_snapshots (account_id, date, balance)
+                       VALUES (?, ?, ?)
+                       ON CONFLICT(date, account_id) DO UPDATE SET balance = excluded.balance""",
+                    (local_id, today_iso, bal_val),
+                )
+
+            for h in (h_res.get("holdings") or []):
+                paid = str(h.get("account_id") or "")
+                ma = inv_mapped.get(paid)
+                if not ma:
+                    continue
+                local_id = int(ma["local_account_id"])
+                ltype = str(ma.get("local_type") or "brokerage").lower()
+                sec = sec_map.get(str(h.get("security_id") or "")) or {}
+                symbol = str(sec.get("ticker_symbol") or sec.get("name") or h.get("security_id") or "HOLDING").strip().upper()[:24]
+                name = str(sec.get("name") or symbol).strip()[:120]
+                is_cash = bool(sec.get("is_cash_equivalent"))
+                asset_type = _map_plaid_asset_type(str(sec.get("type") or ""), is_cash=is_cash)
+                qty = float(h.get("quantity") or 0.0)
+                price = float(h.get("institution_price") or sec.get("close_price") or 0.0)
+                inst_val = float(h.get("institution_value") or (qty * price) or 0.0)
+                cost_basis = h.get("cost_basis")
+                avg_cost = round(float(cost_basis) / qty, 4) if (cost_basis is not None and qty > 0) else 0.0
+                if price <= 0 and qty > 0 and inst_val > 0:
+                    price = round(inst_val / qty, 4)
+                price = round(price, 4)
+                qty = round(qty, 6)
+
+                ex_h = c.execute(
+                    "SELECT id FROM holdings WHERE account_id = ? AND UPPER(symbol) = ?",
+                    (local_id, symbol),
+                ).fetchone()
+                if ex_h:
+                    c.execute(
+                        """UPDATE holdings SET name=?, asset_type=?, shares=?, avg_cost=?, current_price=?, updated_at=datetime('now')
+                           WHERE id=?""",
+                        (name, asset_type, qty, avg_cost if avg_cost > 0 else 0.0, price, ex_h["id"]),
+                    )
+                else:
+                    c.execute(
+                        """INSERT INTO holdings (account_id, symbol, name, asset_type, shares, avg_cost, current_price, notes, is_demo)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, 'Synced via Plaid', 0)""",
+                        (local_id, symbol, name, asset_type, qty, avg_cost, price),
+                    )
+                holdings_synced += 1
+
+                # Mirror 401(k) positions into four01k_holdings for the 401(k) view
+                if ltype == "401k":
+                    ex_4 = c.execute("SELECT id FROM four01k_holdings WHERE UPPER(ticker) = ?", (symbol,)).fetchone()
+                    bal_4 = round(inst_val if inst_val > 0 else (qty * price), 2)
+                    if ex_4:
+                        c.execute(
+                            "UPDATE four01k_holdings SET name=?, shares=?, price=?, balance=?, updated_at=datetime('now') WHERE id=?",
+                            (name, qty, price, bal_4, ex_4["id"]),
+                        )
+                    else:
+                        c.execute(
+                            "INSERT INTO four01k_holdings (ticker, name, asset_class, shares, price, balance, notes, is_demo) VALUES (?, ?, ?, ?, ?, ?, 'Synced via Plaid', 0)",
+                            (symbol, name, "Cash" if is_cash else "US Equity", qty, price, bal_4),
+                        )
+                    k401_synced += 1
+
+            # 2) Pull investment transactions (buys, sells, dividends, fees, IRA contributions)
+            try:
+                tx_res = client.post(
+                    "/investments/transactions/get",
+                    {"start_date": start_iso, "end_date": today_iso, "options": {"count": 250, "offset": 0}},
+                    access_token=tok,
+                )
+                tx_secs = {str(s.get("security_id") or ""): s for s in (tx_res.get("securities") or []) if s.get("security_id")}
+                for itx in (tx_res.get("investment_transactions") or []):
+                    paid = str(itx.get("account_id") or "")
+                    ma = inv_mapped.get(paid)
+                    if not ma:
+                        continue
+                    itx_id = str(itx.get("investment_transaction_id") or "").strip()
+                    if not itx_id:
+                        continue
+                    ext_id = f"plaid_inv:{itx_id}"
+                    local_id = int(ma["local_account_id"])
+                    ltype = str(ma.get("local_type") or "brokerage").lower()
+                    t_date = str(itx.get("date") or today_iso)[:10]
+                    raw_amt = float(itx.get("amount") or 0.0)
+                    amt = round(abs(raw_amt), 2)
+                    it_type = str(itx.get("type") or "").lower()
+                    it_sub = str(itx.get("subtype") or "").lower()
+                    sec = tx_secs.get(str(itx.get("security_id") or "")) or {}
+                    sym = str(sec.get("ticker_symbol") or "").strip().upper()
+                    it_name = str(itx.get("name") or f"{it_type} {sym}").strip()[:140]
+                    if amt <= 0 and it_type not in ("buy", "sell"):
+                        continue
+
+                    if it_sub in ("dividend", "interest") or "dividend" in it_name.lower():
+                        tx_type, cat = "income", "Other Income"
+                    elif it_type == "fee" or "fee" in it_sub:
+                        tx_type, cat = "expense", "Taxes & Fees"
+                    elif it_sub in ("contribution", "deposit") or (it_type == "cash" and raw_amt < 0):
+                        tx_type, cat = "income", "Investment"
+                    elif it_type in ("buy", "sell"):
+                        tx_type, cat = ("expense" if it_type == "buy" else "income"), "Investment"
+                    else:
+                        tx_type, cat = ("income" if raw_amt < 0 else "expense"), "Investment"
+
+                    ex_tx = c.execute(
+                        "SELECT id FROM transactions WHERE account_id = ? AND external_id = ?",
+                        (local_id, ext_id),
+                    ).fetchone()
+                    if not ex_tx and amt > 0:
+                        c.execute(
+                            """INSERT INTO transactions (date, account_id, description, merchant, category, type, amount, source, external_id, status, notes, manual_override, is_demo)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, 'plaid_inv', ?, 'posted', ?, 0, 0)""",
+                            (t_date, local_id, it_name, sym or "Brokerage", cat, tx_type, amt, ext_id, f"Plaid {it_type}/{it_sub}"),
+                        )
+                        inv_tx_imported += 1
+
+                    # Auto-record IRA contributions toward annual Roth/Traditional IRA cap!
+                    if ltype in ("roth_ira", "traditional_ira") and amt > 0:
+                        is_contrib = (
+                            "contribution" in it_sub
+                            or "contribution" in it_name.lower()
+                            or (it_type == "cash" and raw_amt < 0 and "dividend" not in it_sub and "interest" not in it_sub)
+                        )
+                        if is_contrib:
+                            marker = f"[{ext_id}]"
+                            ex_c = c.execute(
+                                "SELECT id FROM ira_contributions WHERE notes LIKE ?",
+                                (f"%{marker}%",),
+                            ).fetchone()
+                            if not ex_c:
+                                try:
+                                    tyear = int(t_date[:4])
+                                except Exception:
+                                    tyear = dt.date.today().year
+                                ctype = "roth" if ltype == "roth_ira" else "traditional"
+                                c.execute(
+                                    """INSERT INTO ira_contributions (account_id, tax_year, date, amount, contribution_type, notes, is_demo)
+                                       VALUES (?, ?, ?, ?, ?, ?, 0)""",
+                                    (local_id, tyear, t_date, amt, ctype, f"Auto-synced from Plaid {marker}"),
+                                )
+                                ira_contrib_added += 1
+            except PlaidError as ipe:
+                if ipe.code not in ("PRODUCTS_NOT_SUPPORTED", "NO_INVESTMENT_ACCOUNTS", "PRODUCT_NOT_READY"):
+                    errors.append({"enrollment_id": eid, "error": f"Investment transactions: {ipe}"})
+
+            c.execute("UPDATE plaid_accounts SET last_synced_at = datetime('now') WHERE enrollment_id = ? AND sync_enabled = 1", (eid,))
+            c.commit()
+
+        return {
+            "ok": True,
+            "holdings_synced": holdings_synced,
+            "k401_holdings_synced": k401_synced,
+            "inv_transactions_imported": inv_tx_imported,
+            "ira_contributions_added": ira_contrib_added,
+            "balances_updated": balances_updated,
+            "skipped_items": skipped_items,
+            "errors": errors,
+        }
     finally:
         if own:
             c.close()

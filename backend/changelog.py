@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.41",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.41 — Full Plaid Brokerage, IRA & 401(k) Support (Robinhood, Fidelity, Vanguard, Schwab)",
+        "highlights": [
+            "**Link Brokerage, IRA & 401(k) Accounts via Plaid (`backend/plaid_sync.py`, `backend/server.py`, `static/views.js`, `static/app.js`, `mobile/app.js`):** Added **`📈 Link Brokerage / IRA`** buttons using Plaid `products: ['investments']` on Desktop (**Settings → Bank Sync**, **Accounts**, **IRAs & Stocks**) and **Mobile**. Automatically creates properly typed local accounts (`roth_ira`, `traditional_ira`, `401k`, `crypto`, `brokerage`).",
+            "**Full Holdings, Price, Transaction & IRA Contribution Sync (`POST /api/plaid/sync-investments`):** Pulls live positions via `/investments/holdings/get` into `holdings` (and mirrors `401k` positions into `four01k_holdings`), updates account balances & `balance_snapshots` history (respecting `balance_locked`), imports buys/sells/dividends/fees via `/investments/transactions/get`, and **auto-logs Roth/Traditional IRA contributions** into `ira_contributions` (fully deduplicated!).",
+            "**Bug Fix:** Fixed `create_missing_plaid_local_accounts()` and `update_plaid_account()` inserting `accounts.last_four` instead of `accounts.mask` when adding missing Plaid accounts on Desktop.",
+        ],
+    },
+    {
         "version": "8.2.40",
         "date": "2026-12-25",
         "channel": "release",
