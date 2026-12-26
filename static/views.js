@@ -2282,7 +2282,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.9")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.10")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -10625,6 +10625,13 @@ window.PulseViews = (function () {
                   ${row("dg_gps_enabled", "📍 Live GPS Pin, Tee & Shot Distance", "Enables live satellite mapping, tee/pin GPS, and Haversine shot distances.", true)}
                   ${row("dg_opt_shot_tracking", "🎯 Default New Rounds to Shot-by-Shot", "Opens new live rounds directly on the dedicated Shots tab.", false)}
                   ${row("dg_recent_discs_first", "🕒 Recent Discs First in Shot Picker", "Bubbles discs you throw most recently to the top of quick-pick lists.", true)}
+                  ${row("dg_flight_helper_enabled", "🧭 Flight Path &amp; Range Helper", "Shows first &amp; second direction (Turn → Fade), mini flight arc, and est. distance range in My Bag (respects Stability Override).", false)}
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle)">
+                    <div><div style="font-weight:700;font-size:13px">🤚 Default Throw Style (Flight Helper)</div><div class="muted" style="font-size:11.5px">Mirrors Left/Right directions for backhand vs forehand and right vs left hand.</div></div>
+                    <select id="dg-throw-style-sel" style="min-width:170px">
+                      ${[["rhbh", "RHBH (Right Backhand)"], ["lhbh", "LHBH (Left Backhand)"], ["rhfh", "RHFH (Right Forehand)"], ["lhfh", "LHFH (Left Forehand)"]].map(([v, l]) => `<option value="${v}" ${(st.dg_throw_style || "rhbh") === v ? "selected" : ""}>${l}</option>`).join("")}
+                    </select>
+                  </div>
                   ${row("dg_opt_water_hazard", "🌊 Water Hazard (+1 stroke)", "Shows quick Water Hazard penalty button during live rounds.", false)}
                   ${row("dg_opt_add_stroke", "➕ Add +1 Stroke Shortcut", "Shows quick +1 penalty stroke button during live rounds.", false)}
                   ${row("dg_opt_mulligan", "🔁 Mulligan Logging", "Allow logging mulligans without adding strokes to your score.", false)}
@@ -10681,6 +10688,9 @@ window.PulseViews = (function () {
                                ${d.aces > 0 ? `<span class="badge badge-amber">★ ${d.aces} Ace${d.aces === 1 ? "" : "s"}</span>` : ""}`}
                         </div>
                         <div class="list-sub mt-12" style="margin-top:8px" ${d.category_is_override ? `title="Manual override (flight numbers suggest ${esc((d.auto_category || "").replace(/_/g, " "))})"` : ""}>${esc(d.category.replace(/_/g, " "))}${d.category_is_override ? " *" : ""} • ${esc(d.status.replace(/_/g, " "))}${d.notes ? ` • ${esc(d.notes)}` : ""}</div>
+                        ${(!d.is_gear && state && state.meta && state.meta.settings && (state.meta.settings.dg_flight_helper_enabled === "true" || state.meta.settings.dg_flight_helper_enabled === "1") && window.LifeLedgerFlightHelper)
+                          ? window.LifeLedgerFlightHelper.renderHtml(d, state.meta.settings.dg_throw_style || "rhbh", false)
+                          : ""}
                       </div>`
                     )
                     .join("")

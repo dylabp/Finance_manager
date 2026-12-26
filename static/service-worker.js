@@ -1,4 +1,4 @@
-const APP_VER = "8.2.9";
+const APP_VER = "8.2.10";
 const CACHE_NAME = "lifeledger-shell-" + APP_VER;
 const APP_SHELL = [
   "/",
@@ -28,6 +28,7 @@ const APP_SHELL = [
   `/financial_plans_calc.js?v=${APP_VER}`,
   `/financial_plans.js?v=${APP_VER}`,
   `/dg_map_picker.js?v=${APP_VER}`,
+  `/dg_flight_helper.js?v=${APP_VER}`,
   `/wrapped.js?v=${APP_VER}`,
   `/dev_plans.js?v=${APP_VER}`,
   `/server_admin.js?v=${APP_VER}`,

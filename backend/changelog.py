@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.10",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.10 — Disc Golf Flight Path & Range Helper (Off by Default, Respects Throw Style & Stability Override)",
+        "highlights": [
+            "**Shared Flight Helper (`static/dg_flight_helper.js`, bundled to `/m/`):** Adds an optional helper (strictly **OFF by default** via `dg_flight_helper_enabled`) that computes each disc's **first & second flight direction** (Turn → Fade, e.g., `→ Slight Right, then ← Hard Left`), **estimated distance range** (`~315–430 ft` from Speed + Glide), and a crisp mini **flight-path SVG arc**.",
+            "**Throw Style Mirroring & Stability Override:** Supports **`RHBH` / `LHBH` / `RHFH` / `LHFH`** (`dg_throw_style`, automatically mirroring Left/Right) and adjusts curves & labels when a disc has a manual **`stability_override`** (beat-in / flippy / extra beefy). Safely hides itself for minis/gear and discs with no listed flight numbers or override.",
+            "**Desktop & Mobile Integration:** Toggleable in **Disc Golf → Settings** (Desktop & Mobile) and the Mobile Live Round **⚙ Rules** sheet; displays inside **My Bag** cards on Desktop & Mobile and updates live under the selected disc in Mobile Live Round (**Shots** tab & **Score** quick-disc selector).",
+        ],
+    },
+    {
         "version": "8.2.9",
         "date": "2026-12-25",
         "channel": "release",

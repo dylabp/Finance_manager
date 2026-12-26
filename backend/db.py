@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.2.9"
+APP_VERSION = "8.2.10"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -149,6 +149,8 @@ DEFAULT_SETTINGS = {
     "fitness_nav_mode": "combined",
     "dg_gps_enabled": "true",
     "dg_opt_shot_tracking": "false",
+    "dg_flight_helper_enabled": "false",
+    "dg_throw_style": "rhbh",
     "dg_opt_water_hazard": "false",
     "dg_opt_add_stroke": "false",
     "dg_opt_mulligan": "false",

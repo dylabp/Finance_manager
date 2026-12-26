@@ -16559,6 +16559,14 @@ Script.complete();`;
       }).catch((err) => toast(err.message, true));
       return;
     }
+    if (e.target.id === "dg-throw-style-sel") {
+      const v = e.target.value || "rhbh";
+      api("/api/settings", { method: "PUT", body: JSON.stringify({ dg_throw_style: v }) }).then(() => {
+        state.meta.settings = { ...(state.meta.settings || {}), dg_throw_style: v };
+        toast("Throw style updated!");
+      }).catch((err) => toast(err.message, true));
+      return;
+    }
     const dgHf = e.target.closest("[data-dg-hole-filter]");
     if (dgHf) {
       state.dgHoleFilter = dgHf.dataset.dgHoleFilter || "all";
@@ -20094,7 +20102,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.9";
+      s.src = "/ai_assistant.js?v=8.2.10";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
