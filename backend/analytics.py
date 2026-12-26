@@ -2974,6 +2974,8 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
     lifetime_water = lifetime_mull = lifetime_prov = lifetime_pen = lifetime_shots = lifetime_gps_shots = 0
     lifetime_missing_tee = lifetime_backfilled = gps_rounds_count = 0
     hole_agg_by_course: dict[str, dict[int, dict[str, Any]]] = {}
+    hole_agg_by_course_non18: dict[str, dict[int, dict[str, Any]]] = {}
+    non18_dist: dict[str, int] = {k: 0 for k in ("ace", "eagle", "birdie", "par", "bogey", "double", "triple", "fly_bogey")}
     course_map: dict[str, dict[str, Any]] = {}
     player_map: dict[str, dict[str, Any]] = {}
     trend = []
@@ -3112,8 +3114,17 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
             continue
 
         if me and not rd["is_partial"] and int(me["total_score"]) > 0:
-            _hc_r = int(rd.get("holes_count") or 18)
+            _hs_raw_str = str(me.get("hole_scores") or "").strip()
+            _hs_toks = _hs_raw_str.split(",") if _hs_raw_str else []
+            _hs_valid_cnt = sum(1 for _t in _hs_toks if _t.strip().isdigit() and int(_t.strip()) > 0)
+            _hc_declared = int(rd.get("holes_count") or 18)
+            _hc_r = max(_hc_declared, _hs_valid_cnt) if _hs_valid_cnt > 18 else _hc_declared
             _is_18 = (_hc_r == 18)
+            if _hc_r != _hc_declared:
+                rd["holes_count"] = _hc_r
+                rd["is_extra_holes"] = True
+            elif _hc_r > 18:
+                rd["is_extra_holes"] = True
             cand_tp = int(me["to_par"])
             cand_sc = int(me["total_score"])
             my_scores.append(cand_sc)
@@ -3136,6 +3147,10 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
                 my_to_par_18.append(cand_tp)
                 if best_round_18 is None or (cand_tp, cand_sc) < (best_round_18["to_par"], best_round_18["score"]):
                     best_round_18 = _rd_info
+                total_birdies += int(me.get("birdies") or 0)
+                total_aces += int(me.get("aces") or 0)
+                total_obs += int(me.get("ob_strokes") or 0)
+                total_holes += _hc_r
             else:
                 non18_rounds_count += 1
                 non18_by_holes[_hc_r] += 1
@@ -3152,13 +3167,7 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
                     "par": par,
                     "holes_count": _hc_r,
                 })
-            total_birdies += int(me.get("birdies") or 0)
-            total_aces += int(me.get("aces") or 0)
-            total_obs += int(me.get("ob_strokes") or 0)
-            total_holes += int(rd.get("holes_count") or 18)
             _par_arr = [int(x.strip()) if (x.strip().isdigit() and int(x.strip()) > 0) else 3 for x in str(rd.get("hole_pars") or "").split(",") if x.strip()]
-            _hs_raw_str = str(me.get("hole_scores") or "").strip()
-            _hs_toks = _hs_raw_str.split(",") if _hs_raw_str else []
             for _i, _tok in enumerate(_hs_toks):
                 _ts = _tok.strip()
                 if not _ts.isdigit():
@@ -3168,7 +3177,12 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
                     continue
                 _p = _par_arr[_i] if _i < len(_par_arr) else 3
                 _d = _v - _p
-                _hc_map = hole_agg_by_course.setdefault(rd["course_name"], {})
+                # Keep non-18 (e.g. Jackson Park 21H with 3 extra hard holes) in its OWN bucket so hole numbers never offset!
+                if _is_18:
+                    _hc_map = hole_agg_by_course.setdefault(rd["course_name"], {})
+                else:
+                    _n18_key = f"{rd['course_name']} ({_hc_r}H)"
+                    _hc_map = hole_agg_by_course_non18.setdefault(_n18_key, {})
                 _he = _hc_map.setdefault(_i + 1, {"hole": _i + 1, "pars": [], "scores": [], "diffs": [], "birdies": 0, "pars_hit": 0, "bogeys_plus": 0})
                 _he["pars"].append(_p)
                 _he["scores"].append(_v)
@@ -3179,25 +3193,29 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
                     _he["pars_hit"] += 1
                 else:
                     _he["bogeys_plus"] += 1
+                _dist_target = lifetime_dist if _is_18 else non18_dist
                 if _v == 1:
-                    lifetime_dist["ace"] += 1
+                    _dist_target["ace"] += 1
                 elif _d <= -2:
-                    lifetime_dist["eagle"] += 1
+                    _dist_target["eagle"] += 1
                 elif _d == -1:
-                    lifetime_dist["birdie"] += 1
+                    _dist_target["birdie"] += 1
                 elif _d == 0:
-                    lifetime_dist["par"] += 1
+                    _dist_target["par"] += 1
                 elif _d == 1:
-                    lifetime_dist["bogey"] += 1
+                    _dist_target["bogey"] += 1
                 elif _d == 2:
-                    lifetime_dist["double"] += 1
-                    total_doubles += 1
+                    _dist_target["double"] += 1
+                    if _is_18:
+                        total_doubles += 1
                 elif _d == 3:
-                    lifetime_dist["triple"] += 1
-                    total_triples += 1
+                    _dist_target["triple"] += 1
+                    if _is_18:
+                        total_triples += 1
                 else:
-                    lifetime_dist["fly_bogey"] += 1
-                    total_fly_bogeys += 1
+                    _dist_target["fly_bogey"] += 1
+                    if _is_18:
+                        total_fly_bogeys += 1
             _shots_raw = []
             try:
                 _shots_raw = json.loads(rd.get("shot_log_json") or "[]") if isinstance(rd.get("shot_log_json"), str) else (rd.get("shot_log_json") or [])
@@ -3286,28 +3304,29 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
             trend.append(_tr_pt)
             if int(rd.get("holes_count") or 18) == 18:
                 trend_18.append(_tr_pt)
-            cm = course_map.setdefault(rd["course_name"], {"course": rd["course_name"], "rounds": 0, "scores": [], "to_pars": []})
-            cm["rounds"] += 1
-            cm["scores"].append(int(me["total_score"]))
-            cm["to_pars"].append(int(me["to_par"]))
+                cm = course_map.setdefault(rd["course_name"], {"course": rd["course_name"], "rounds": 0, "scores": [], "to_pars": []})
+                cm["rounds"] += 1
+                cm["scores"].append(int(me["total_score"]))
+                cm["to_pars"].append(int(me["to_par"]))
 
-        for sc in sc_list:
-            if sc.get("is_partial"):
-                continue
-            _pk, _pn, _pis_me = _lb_key_and_name(sc)
-            pm = player_map.setdefault(_pk, {"player": _pn, "is_me": _pis_me, "rounds": 0, "wins": 0, "scores": [], "to_pars": [], "birdies": 0, "aces": 0})
-            if _pis_me:
-                pm["is_me"] = True
-                pm["player"] = preferred_me_name
-            elif pm["player"].islower() and _pn[:1].isupper():
-                pm["player"] = _pn
-            pm["rounds"] += 1
-            if winner_score is not None and sc["total_score"] == winner_score and len(sc_list) > 1:
-                pm["wins"] += 1
-            pm["scores"].append(int(sc["total_score"]))
-            pm["to_pars"].append(int(sc["to_par"]))
-            pm["birdies"] += int(sc.get("birdies") or 0)
-            pm["aces"] += int(sc.get("aces") or 0)
+        if int(rd.get("holes_count") or 18) == 18:
+            for sc in sc_list:
+                if sc.get("is_partial"):
+                    continue
+                _pk, _pn, _pis_me = _lb_key_and_name(sc)
+                pm = player_map.setdefault(_pk, {"player": _pn, "is_me": _pis_me, "rounds": 0, "wins": 0, "scores": [], "to_pars": [], "birdies": 0, "aces": 0})
+                if _pis_me:
+                    pm["is_me"] = True
+                    pm["player"] = preferred_me_name
+                elif pm["player"].islower() and _pn[:1].isupper():
+                    pm["player"] = _pn
+                pm["rounds"] += 1
+                if winner_score is not None and sc["total_score"] == winner_score and len(sc_list) > 1:
+                    pm["wins"] += 1
+                pm["scores"].append(int(sc["total_score"]))
+                pm["to_pars"].append(int(sc["to_par"]))
+                pm["birdies"] += int(sc.get("birdies") or 0)
+                pm["aces"] += int(sc.get("aces") or 0)
 
     trend.reverse()  # oldest -> newest
     trend_18.reverse()
@@ -3588,6 +3607,26 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
             })
         hole_stats_by_course[cname] = rows_h
 
+    non_18_hole_stats_by_course: dict[str, list[dict[str, Any]]] = {}
+    for cname, hmap in hole_agg_by_course_non18.items():
+        rows_h = []
+        for hnum in sorted(hmap.keys()):
+            he = hmap[hnum]
+            n = max(1, len(he["scores"]))
+            rows_h.append({
+                "hole": hnum,
+                "par": round(sum(he["pars"]) / len(he["pars"])),
+                "rounds": len(he["scores"]),
+                "avg_score": round(sum(he["scores"]) / n, 2),
+                "avg_to_par": round(sum(he["diffs"]) / n, 2),
+                "birdie_pct": round(he["birdies"] / n * 100, 1),
+                "par_pct": round(he["pars_hit"] / n * 100, 1),
+                "bogey_plus_pct": round(he["bogeys_plus"] / n * 100, 1),
+                "best": min(he["scores"]),
+                "worst": max(he["scores"]),
+            })
+        non_18_hole_stats_by_course[cname] = rows_h
+
     disc_distance_stats = sorted(
         [
             {
@@ -3716,6 +3755,7 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
             "attributed_holes": max(_d_tot, _a_tot, _p_tot),
         },
         "hole_stats_by_course": hole_stats_by_course,
+        "non_18_hole_stats_by_course": non_18_hole_stats_by_course,
         "disc_distance_stats": disc_distance_stats,
         "lie_breakdown": lie_breakdown,
         "rolling_form": rolling_form,

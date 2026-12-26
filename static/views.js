@@ -2316,7 +2316,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.52")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.53")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -10688,21 +10688,33 @@ window.PulseViews = (function () {
                 </div>` : ""}
                 ${(() => {
                   const n18 = data.non_18 || {};
-                  if (!n18.rounds_played) return "";
+                  const n18HolesMap = data.non_18_hole_stats_by_course || {};
+                  const n18Keys = Object.keys(n18HolesMap);
+                  if (!n18.rounds_played && !n18Keys.length) return "";
                   const lbls = (n18.by_holes || []).map((x) => `${x.count}× ${x.holes}H`).join(" • ");
+                  const hasExtra = (n18.by_holes || []).some((x) => Number(x.holes) > 18);
                   return `<div class="card mb-16">
                     <div class="card-header">
                       <div>
-                        <div class="card-title">⛳ 9-Hole &amp; Non-18 Layouts (${n18.rounds_played})</div>
-                        <div class="card-subtitle">Kept separate from 18-hole progression &amp; averages so shorter/longer courses never cause a fake dip • ${esc(lbls)}</div>
+                        <div class="card-title">⛳ ${hasExtra ? "Extra-Hole (21H+) &amp; Non-18 Layouts" : "9-Hole &amp; Non-18 Layouts"} (${n18.rounds_played || 0})</div>
+                        <div class="card-subtitle">Kept completely separate from standard 18-hole hole stats, averages &amp; leaderboards so extra hard holes (e.g. Jackson Park 21H) never offset hole numbers or skew data • ${esc(lbls)}</div>
                       </div>
-                      <span class="badge badge-neutral">${n18.rounds_played} round(s)</span>
+                      <span class="badge badge-amber">${n18.rounds_played || 0} round(s)</span>
                     </div>
-                    <div class="grid g-3">
+                    <div class="grid g-3 mb-12">
                       <div class="kpi-card"><div class="kpi-label">Avg Score</div><div class="kpi-value num">${n18.avg_score || "—"}</div><div class="kpi-meta">${esc(lbls)}</div></div>
                       <div class="kpi-card"><div class="kpi-label">Avg vs Par</div><div class="kpi-value num ${n18.avg_to_par <= 0 ? "pos" : ""}">${parTxt(n18.avg_to_par)}</div><div class="kpi-meta">Non-18H solo rounds</div></div>
                       <div class="kpi-card"><div class="kpi-label">Best Non-18H</div><div class="kpi-value num pos">${n18.best_round_info ? parTxt(n18.best_round_info.to_par) : "—"}</div><div class="kpi-meta">${n18.best_round_info ? `${n18.best_round_info.score} (${n18.best_round_info.holes_count}H) • ${esc(n18.best_round_info.course_name)}` : "—"}</div></div>
                     </div>
+                    ${n18Keys.length ? n18Keys.slice(0, 3).map((nk) => {
+                      const rows = n18HolesMap[nk] || [];
+                      return `<div style="margin-top:8px">
+                        <div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">Per-Hole Breakdown (Separate): ${esc(nk)}</div>
+                        <div class="table-wrap" style="max-height:200px;overflow:auto"><table><thead><tr><th>Hole</th><th class="right">Par</th><th class="right">Avg</th><th class="right">Avg +/-</th><th class="right">Best/Worst</th></tr></thead><tbody>
+                          ${rows.map((h) => `<tr><td><strong>#${h.hole}</strong></td><td class="right num">${h.par}</td><td class="right num">${h.avg_score}</td><td class="right num ${h.avg_to_par <= 0 ? "pos" : "neg"}">${parTxt(h.avg_to_par)}</td><td class="right num muted">${h.best} / ${h.worst}</td></tr>`).join("")}
+                        </tbody></table></div>
+                      </div>`;
+                    }).join("") : ""}
                   </div>`;
                 })()}
                 ${(() => {

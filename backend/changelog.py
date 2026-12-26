@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.53",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.53 — Separate Extra-Hole (21H+) & Non-18 Layouts from Analytics & Hole Stats",
+        "highlights": [
+            "**Auto-Detect Extra-Hole Rounds (e.g. Jackson Park 21H):** Detects non-18 rounds even when `holes_count` was mistakenly imported as `18` by checking actual recorded `hole_scores` length (`> 18` → treated as `21H`+ non-18) across `backend/analytics.py`, `static/community.js`, and `mobile/app.js`.",
+            "**Dedicated Non-18 / Extra-Hole Bucket (`backend/analytics.py`, `static/views.js`):** Keeps **21H+ / 9H** rounds completely out of standard 18-hole per-hole stats (`hole_stats_by_course`), Course Breakdown, Player Leaderboard, and lifetime score distribution so extra hard holes never offset hole numbering or skew averages. Added **`non_18_hole_stats_by_course`** rendered in its own **Extra-Hole (21H+) & Non-18 Layouts** card in Desktop Analytics.",
+            "**Social Summary Protection (`static/community.js`):** Keeps non-18 rounds out of 18-hole course bests/averages when publishing Social profiles.",
+        ],
+    },
+    {
         "version": "8.2.52",
         "date": "2026-12-26",
         "channel": "release",
