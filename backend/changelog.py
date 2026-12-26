@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.41",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.41 — Mobile App Icon Hub Default & Separate Themes / App Layout / Module Presets",
+        "highlights": [
+            "**Mobile Default Is Now the Simple App Icon Hub (`home_hub` + `hub`):** Like Kids / Simple Home Apps mode on Desktop, Mobile now defaults to the bar-free **`App Icon Hub (Default)`** with vibrant `60px` rounded squircle app icons, glossy subtle depth, bounce tap feedback, optional KPI pills (hidden when Money is disabled), and quick **`🎨 Themes` / `📐 Layout` / `🧩 Presets`** pill links.",
+            "**Cleanly Separated 3 Mobile Settings Pages:** Untangled themes, app layouts, and module presets into three dedicated pages:\n  - **`🎨 Themes & Style`** (`appearance`): Themes (Light/Dark), PWA App Icon & Theme Sync, readability, 10-color palette, card/border/font/background style studio & saved themes — no layout or preset pickers mixed in.\n  - **`📐 App Layout`** (`focus`): Only the actual layout of apps & navigation (App Icon Hub, Bottom Bars, Sidebars, Drawers, Top Tabs, Grid layouts), contextual Nav Bar Tab editor (only shown when using a bar layout), Phone Spacing, and Saved Layout Presets.\n  - **`🧩 Module Presets`** (`presets`): Only presets by module type (Daily Focus, Finance, Health, Student, Disc Golf, etc.), Workouts & Running split, Show/Hide Individual Tabs, and Advanced Depth / Sample Data. Switching a preset inside Settings now shows a toast instead of kicking you out of Settings.",
+        ],
+    },
+    {
         "version": "7.10.40",
         "date": "2026-12-25",
         "channel": "release",
