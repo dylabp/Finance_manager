@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.12",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.12 — Hotfix: Fix `parTxt is not defined` Crash in Disc Golf Analyst Mode",
+        "highlights": [
+            "**Root-Cause Fix (`static/views.js`):** Hoisted `parTxt()` from inside `renderDiscGolf()` to module scope inside `window.PulseViews` so `renderModuleModeStrip(\"disc_golf\", ...)` (Analyst mode header panel) can call `parTxt()` without throwing `ReferenceError: parTxt is not defined`.",
+            "**Verified All 36 Combinations:** Render-tested `renderModuleModeStrip(\"disc_golf\")` + `renderDiscGolf()` across all 4 modes (`simple`, `basic`, `advanced`, `analyst`) × all 9 subtabs (`metrics`, `rounds`, `courses`, `people`, `analytics`, `pbs`, `bag`, `social`, `settings`).",
+        ],
+    },
+    {
         "version": "8.2.11",
         "date": "2026-12-25",
         "channel": "release",

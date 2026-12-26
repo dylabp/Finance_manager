@@ -34,6 +34,16 @@ window.PulseViews = (function () {
     return s;
   };
 
+  const parTxt = (v) => {
+    if (v === null || v === undefined || v === "") return "—";
+    const n = Number(v);
+    if (!Number.isFinite(n)) return String(v);
+    if (Math.abs(n) < 0.05) return "E";
+    const r = Number.isInteger(n) ? n : Math.round(n * 10) / 10;
+    if (Math.abs(r) < 0.05) return "E";
+    return r > 0 ? `+${r}` : `${r}`;
+  };
+
   const ACC_ICON = {
     checking: "🏦",
     savings: "💰",
@@ -2282,7 +2292,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.11")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.12")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -9661,15 +9671,6 @@ window.PulseViews = (function () {
       : bagFilter === "gear"
         ? data.discs.filter((d) => Boolean(d.is_gear))
         : data.discs.filter((d) => d.status === bagFilter);
-    const parTxt = (v) => {
-      if (v === null || v === undefined || v === "") return "—";
-      const n = Number(v);
-      if (!Number.isFinite(n)) return String(v);
-      if (Math.abs(n) < 0.05) return "E";
-      const r = Number.isInteger(n) ? n : Math.round(n * 10) / 10;
-      if (Math.abs(r) < 0.05) return "E";
-      return r > 0 ? `+${r}` : `${r}`;
-    };
     const hasGpsShots = (rd) => {
       try {
         const arr = typeof rd.shot_log_json === "string" ? JSON.parse(rd.shot_log_json || "[]") : (rd.shot_log_json || []);
