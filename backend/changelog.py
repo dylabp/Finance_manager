@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.23",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.23 — Add \"No weight listed\" Checkmark Below Disc Weight Input (Desktop & Mobile)",
+        "highlights": [
+            "**Disc Golf My Bag (`static/app.js`, `mobile/app.js`):** Added an explicit **`No weight listed`** checkbox directly below the Weight textbox when adding or editing a disc. Checking it clears and disables the textbox and saves `weight_g: null`; editing a disc with no weight automatically pre-checks it.",
+        ],
+    },
+    {
         "version": "8.2.22",
         "date": "2026-12-25",
         "channel": "release",

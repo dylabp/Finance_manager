@@ -6549,7 +6549,7 @@
           <optgroup label="Minis &amp; Bag Gear">${DISC_CAT_GEAR.map((c) => `<option value="${c}" ${curCatOv === c ? "selected" : ""}>${DISC_CAT_LABELS[c]}</option>`).join("")}</optgroup>
         </select>
       </div>
-      <div class="form-field"><label>Weight (grams) <span class="muted" style="font-weight:400">(optional)</span></label><input type="number" name="weight_g" value="${V.esc(d.weight_g ?? "")}" placeholder="e.g. 175" /></div>
+      <div class="form-field"><label>Weight (grams) <span class="muted" style="font-weight:400">(optional)</span></label><input type="number" name="weight_g" id="disc-weight-inp" value="${V.esc(d.weight_g ?? "")}" placeholder="e.g. 175" ${existing && (d.weight_g == null || d.weight_g === "") ? "disabled" : ""} /><label class="checkbox-row" style="font-size:11.5px;margin-top:5px"><input type="checkbox" id="disc-no-weight" ${existing && (d.weight_g == null || d.weight_g === "") ? "checked" : ""} /> No weight listed</label></div>
       <div class="form-field"><label>Status</label>
         <select name="status">
           ${["in_bag", "backup", "lost", "sold", "retired"].map((st) => `<option value="${st}" ${d.status === st ? "selected" : ""}>${st.replace(/_/g, " ")}</option>`).join("")}
@@ -6621,6 +6621,14 @@
     };
     if (has5thChk) has5thChk.addEventListener("change", sync5th);
     sync5th();
+    const noWtChk = document.getElementById("disc-no-weight");
+    const wtInp = document.getElementById("disc-weight-inp");
+    if (noWtChk && wtInp) {
+      noWtChk.addEventListener("change", () => {
+        if (noWtChk.checked) { wtInp.value = ""; wtInp.disabled = true; }
+        else { wtInp.disabled = false; wtInp.focus(); }
+      });
+    }
     ["speed", "glide", "turn", "fade"].forEach((k) => discFormEl && discFormEl[k] && discFormEl[k].addEventListener("input", updateAutoCatOpt));
     discFormEl.onsubmit = async (e) => {
       e.preventDefault();
@@ -6635,7 +6643,7 @@
           glide: _optNum(raw.glide),
           turn: _optNum(raw.turn),
           fade: _optNum(raw.fade),
-          weight_g: _optNum(raw.weight_g),
+          weight_g: (noWtChk && noWtChk.checked) ? null : _optNum(raw.weight_g),
           stability_num: stabNum,
           category_override: catOv,
           category: catOv || autoDiscCategory(raw.speed, raw.glide, raw.turn, raw.fade),
@@ -20663,7 +20671,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.22";
+      s.src = "/ai_assistant.js?v=8.2.23";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
