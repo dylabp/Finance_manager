@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.52",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.52 — Merge Duplicate Starter & User Disc Golf Courses (Never Loses GPS)",
+        "highlights": [
+            "**Auto-Merge Duplicate Courses (`backend/starter_courses.py`, `backend/analytics.py`, `backend/server.py`):** Added `dedupe_courses_list()`, `_merge_hole_pins()`, and `dedupe_disc_golf_courses()` so duplicate courses like your `Jackson Park DGC` and starter `Jackson Park` merge into **one single course card** — keeping user-mapped Tee/Pin GPS coordinates, filling any missing pins/fields, and aligning round course names cleanly. Also prevents `POST /api/disc-golf/courses` from creating duplicate rows.",
+            "**Desktop & Mobile Course Tabs (`static/views.js`, `mobile/app.js`):** Switched Courses deduplication & round matching to suffix-stripping canonical course names (`normDgCourseName` / `normalize_course_name`), and updated `ensureStarterDgCourses()` + `getKnownCourses()` to merge duplicates automatically (preserving all mapped GPS pins).",
+        ],
+    },
+    {
         "version": "8.2.51",
         "date": "2026-12-26",
         "channel": "release",

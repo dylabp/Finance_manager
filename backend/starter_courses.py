@@ -206,8 +206,143 @@ def match_course_name(raw_name: str, courses: list[dict[str, Any]]) -> dict[str,
     return None
 
 
+def _count_pins(hole_pins_raw: Any) -> int:
+    obj = {}
+    if isinstance(hole_pins_raw, dict):
+        obj = hole_pins_raw
+    elif hole_pins_raw:
+        try:
+            obj = json.loads(str(hole_pins_raw))
+            if not isinstance(obj, dict):
+                obj = {}
+        except Exception:
+            obj = {}
+    cnt = 0
+    for h in obj.values():
+        if not isinstance(h, dict):
+            continue
+        if h.get("tee_lat") is not None and h.get("tee_lng") is not None:
+            cnt += 1
+        pins = h.get("pins")
+        if isinstance(pins, dict):
+            for p in pins.values():
+                if isinstance(p, dict) and p.get("lat") is not None and p.get("lng") is not None:
+                    cnt += 1
+    return cnt
+
+
+def _merge_hole_pins(keep_raw: Any, dup_raw: Any) -> str:
+    """Fill missing tees/pins in keep from dup WITHOUT ever overwriting user-mapped coordinates."""
+    def _load(x: Any) -> dict[str, Any]:
+        if isinstance(x, dict):
+            return dict(x)
+        try:
+            d = json.loads(str(x or "{}"))
+            return d if isinstance(d, dict) else {}
+        except Exception:
+            return {}
+    keep = _load(keep_raw)
+    dup = _load(dup_raw)
+    for hk, hv in dup.items():
+        if not isinstance(hv, dict):
+            continue
+        cur = keep.get(hk) if isinstance(keep.get(hk), dict) else {}
+        if (cur.get("tee_lat") is None or cur.get("tee_lng") is None) and hv.get("tee_lat") is not None and hv.get("tee_lng") is not None:
+            cur["tee_lat"] = hv["tee_lat"]
+            cur["tee_lng"] = hv["tee_lng"]
+            if not cur.get("source") and hv.get("source"):
+                cur["source"] = hv["source"]
+        if not cur.get("active") and hv.get("active"):
+            cur["active"] = hv["active"]
+        cur_pins = cur.get("pins") if isinstance(cur.get("pins"), dict) else {}
+        dup_pins = hv.get("pins") if isinstance(hv.get("pins"), dict) else {}
+        for pk, pv in dup_pins.items():
+            if not isinstance(pv, dict):
+                continue
+            ep = cur_pins.get(pk)
+            if (not isinstance(ep, dict) or ep.get("lat") is None or ep.get("lng") is None) and pv.get("lat") is not None and pv.get("lng") is not None:
+                cur_pins[pk] = dict(pv)
+        if cur_pins:
+            cur["pins"] = cur_pins
+        keep[hk] = cur
+    return json.dumps(keep)
+
+
+def dedupe_courses_list(courses: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Collapse duplicate course dicts by normalized name, preferring richest GPS & merging missing pins."""
+    by_key: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
+    for c in courses or []:
+        if not isinstance(c, dict):
+            continue
+        ck = normalize_course_name(c.get("name") or "") or str(c.get("name") or "").strip().lower()
+        if not ck:
+            continue
+        if ck not in by_key:
+            by_key[ck] = dict(c)
+            order.append(ck)
+            continue
+        keep = by_key[ck]
+        k_pins = _count_pins(keep.get("hole_pins_json"))
+        c_pins = _count_pins(c.get("hole_pins_json"))
+        k_rich = (k_pins, 1 if (keep.get("hole_distances") or "").strip() else 0, 1 if (keep.get("location") or "").strip() else 0)
+        c_rich = (c_pins, 1 if (c.get("hole_distances") or "").strip() else 0, 1 if (c.get("location") or "").strip() else 0)
+        primary, secondary = (dict(c), keep) if c_rich > k_rich else (keep, c)
+        primary["hole_pins_json"] = _merge_hole_pins(primary.get("hole_pins_json"), secondary.get("hole_pins_json"))
+        for fld in ("hole_distances", "hole_labels", "hole_pars", "location", "notes", "pin_config"):
+            if not str(primary.get(fld) or "").strip() and str(secondary.get(fld) or "").strip():
+                primary[fld] = secondary[fld]
+        # Prefer the cleaner canonical name (no trailing 'DGC' / 'Disc Golf Course')
+        p_nm = str(primary.get("name") or "").strip()
+        s_nm = str(secondary.get("name") or "").strip()
+        if len(s_nm) < len(p_nm) and normalize_course_name(s_nm) == ck and s_nm[:1].isupper():
+            primary["name"] = s_nm
+        by_key[ck] = primary
+    return [by_key[k] for k in order]
+
+
+def dedupe_disc_golf_courses(conn: sqlite3.Connection) -> int:
+    """Merge duplicate active disc_golf_courses rows safely (never loses user GPS pins or rounds)."""
+    rows = [dict(r) for r in conn.execute("SELECT * FROM disc_golf_courses WHERE COALESCE(is_active, 1) = 1 ORDER BY id ASC").fetchall()]
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        ck = normalize_course_name(r.get("name") or "") or str(r.get("name") or "").strip().lower()
+        if ck:
+            groups.setdefault(ck, []).append(r)
+    merged = 0
+    for ck, grp in groups.items():
+        if len(grp) < 2:
+            continue
+        winner = dedupe_courses_list(grp)[0]
+        win_id = int(winner["id"])
+        conn.execute(
+            """UPDATE disc_golf_courses SET name=?, hole_pins_json=?, hole_distances=?, hole_labels=?,
+                   hole_pars=?, location=?, notes=?, pin_config=? WHERE id=?""",
+            (
+                winner["name"], winner.get("hole_pins_json") or "{}", winner.get("hole_distances") or "",
+                winner.get("hole_labels") or "", winner.get("hole_pars") or "", winner.get("location") or "",
+                winner.get("notes") or "", winner.get("pin_config") or "", win_id,
+            ),
+        )
+        dup_names = {str(r.get("name") or "").strip().lower() for r in grp if int(r["id"]) != win_id}
+        for r in grp:
+            if int(r["id"]) == win_id:
+                continue
+            conn.execute("UPDATE disc_golf_courses SET is_active = 0 WHERE id = ?", (int(r["id"]),))
+            merged += 1
+        # Point any rounds using a merged duplicate name to the winning course name
+        for rrow in conn.execute("SELECT id, course_name FROM disc_golf_rounds").fetchall():
+            rn = str(rrow["course_name"] or "").strip()
+            if rn and rn != winner["name"] and (rn.lower() in dup_names or normalize_course_name(rn) == ck):
+                conn.execute("UPDATE disc_golf_rounds SET course_name = ? WHERE id = ?", (winner["name"], int(rrow["id"])))
+    if merged:
+        conn.commit()
+    return merged
+
+
 def seed_starter_disc_golf_courses(conn: sqlite3.Connection) -> int:
-    """Additively seed verified regional starter courses if not already saved locally."""
+    """Additively seed verified regional starter courses & merge any existing duplicate courses."""
+    dedupe_disc_golf_courses(conn)
     existing = {
         normalize_course_name(r["name"] or "")
         for r in conn.execute("SELECT name FROM disc_golf_courses WHERE COALESCE(is_active, 1) = 1").fetchall()

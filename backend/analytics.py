@@ -3561,7 +3561,9 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
     except Exception:
         dg_people = []
     try:
-        saved_courses = [dict(r) for r in conn.execute("SELECT * FROM disc_golf_courses WHERE is_active=1 ORDER BY name ASC").fetchall()]
+        from .starter_courses import dedupe_courses_list as _dedupe_dg_courses
+        saved_courses_raw = [dict(r) for r in conn.execute("SELECT * FROM disc_golf_courses WHERE COALESCE(is_active, 1)=1 ORDER BY id ASC").fetchall()]
+        saved_courses = sorted(_dedupe_dg_courses(saved_courses_raw), key=lambda x: str(x.get("name") or "").lower())
     except Exception:
         saved_courses = []
 

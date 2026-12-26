@@ -2316,7 +2316,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.51")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.52")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -10275,9 +10275,23 @@ window.PulseViews = (function () {
         `
           : tab === "courses"
           ? (() => {
-              const presets = Array.isArray(data.course_presets) ? data.course_presets : [];
+              const rawPresets = Array.isArray(data.course_presets) ? data.course_presets : [];
               const allRounds = Array.isArray(data.rounds) ? data.rounds : [];
-              const norm = (x) => String(x || "").trim().toLowerCase();
+              const norm = (x) => {
+                let s = String(x || "").toLowerCase().replace(/[^a-z0-9\s]+/g, " ").replace(/\s+/g, " ").trim();
+                for (const suf of ["disc golf course", "disc golf complex", "disc golf park", "disc golf area", "disc golf", "dgc"]) {
+                  if (s.endsWith(" " + suf)) { s = s.slice(0, -(suf.length + 1)).trim(); break; }
+                }
+                return s;
+              };
+              const presetByKey = new Map();
+              rawPresets.forEach((p) => {
+                if (!p) return;
+                const k = norm(p.name);
+                if (!k) return;
+                if (!presetByKey.has(k)) presetByKey.set(k, p);
+              });
+              const presets = Array.from(presetByKey.values());
               const findMySolo = (scores) => (scores || []).find((x) => Number(x.is_me || 0) === 1 && !Number(x.is_team || 0)) || null;
               const matchedKeys = new Set();
               const buildStats = (cName) => {

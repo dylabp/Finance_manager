@@ -1340,8 +1340,10 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/disc-golf/courses":
                     from .db import ensure_disc_golf_courses_schema as _ensure_dgc
+                    from .starter_courses import dedupe_courses_list as _dedupe_dg_courses
                     _ensure_dgc(conn)
-                    rows = [dict(r) for r in conn.execute("SELECT * FROM disc_golf_courses WHERE COALESCE(is_active, 1)=1 ORDER BY name ASC").fetchall()]
+                    rows = [dict(r) for r in conn.execute("SELECT * FROM disc_golf_courses WHERE COALESCE(is_active, 1)=1 ORDER BY id ASC").fetchall()]
+                    rows = sorted(_dedupe_dg_courses(rows), key=lambda x: str(x.get("name") or "").lower())
                     self._send_json({"courses": rows})
                     return
 
@@ -5293,6 +5295,7 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/disc-golf/courses":
                     from .db import ensure_disc_golf_courses_schema as _ensure_dgc
+                    from .starter_courses import normalize_course_name as _norm_cn, _merge_hole_pins as _merge_hp
                     _ensure_dgc(conn)
                     name = (body.get("name") or "").strip()
                     if not name:
@@ -5306,6 +5309,38 @@ class PulseHandler(BaseHTTPRequestHandler):
                     hn_str = json.dumps(hn_raw) if isinstance(hn_raw, dict) else (str(hn_raw).strip() if hn_raw else "{}")
                     hpins_raw = body.get("hole_pins_json")
                     hpins_str = json.dumps(hpins_raw) if isinstance(hpins_raw, dict) else (str(hpins_raw).strip() if hpins_raw else "{}")
+                    ck_new = _norm_cn(name)
+                    existing_c = None
+                    if ck_new:
+                        for cr in conn.execute("SELECT * FROM disc_golf_courses WHERE COALESCE(is_active, 1)=1 ORDER BY id ASC").fetchall():
+                            if _norm_cn(cr["name"] or "") == ck_new:
+                                existing_c = dict(cr)
+                                break
+                    if existing_c is not None:
+                        merged_pins = _merge_hp(hpins_str, existing_c.get("hole_pins_json"))
+                        conn.execute(
+                            """UPDATE disc_golf_courses SET name=?, layout=?, pin_config=?, holes_count=?, course_par=?,
+                                   hole_pars=?, hole_distances=?, hole_labels=?, hole_notes_json=?, hole_pins_json=?,
+                                   distance_unit=?, location=?, notes=? WHERE id=?""",
+                            (
+                                name,
+                                (body.get("layout") or existing_c.get("layout") or "Main 18").strip(),
+                                (body.get("pin_config") or existing_c.get("pin_config") or "").strip(),
+                                hc, cpar,
+                                hp_str or existing_c.get("hole_pars") or "",
+                                str(body.get("hole_distances") or existing_c.get("hole_distances") or "").strip(),
+                                str(body.get("hole_labels") or existing_c.get("hole_labels") or "").strip(),
+                                hn_str if hn_str != "{}" else (existing_c.get("hole_notes_json") or "{}"),
+                                merged_pins,
+                                "m" if str(body.get("distance_unit") or existing_c.get("distance_unit") or "ft").lower() == "m" else "ft",
+                                (body.get("location") or existing_c.get("location") or "").strip(),
+                                (body.get("notes") or existing_c.get("notes") or "").strip(),
+                                int(existing_c["id"]),
+                            ),
+                        )
+                        conn.commit()
+                        self._send_json({"id": int(existing_c["id"]), "ok": True, "merged_existing": True}, 200)
+                        return
                     cur = conn.execute(
                         """INSERT INTO disc_golf_courses (
                             name, layout, pin_config, holes_count, course_par, hole_pars,
