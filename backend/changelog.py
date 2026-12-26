@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.47",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.47 — Fix Desktop Home Page Import & Light/Dark Toggle Buttons",
+        "highlights": [
+            "**Fixed `⇪ Import` Button on Simple Home (`static/app.js`):** `#btn-quick-import` and `[data-goto-import]` handlers now clear `state.simpleHome = false` before navigating to **Settings → Imports**, matching `#btn-open-themes` (previously `.content` stayed hidden behind the Simple Mode Home launcher so clicking Import appeared to do nothing).",
+            "**Fixed Light / Dark Toggle Button (`static/app.js`):** Normalized `\"obsidian\"` (written by the Fresh Start prompt and synced from Mobile's Clean theme ID) to Desktop's `\"dark\"` theme ID inside `resolveThemeAndMode()`, and updated Fresh Start to write `theme: \"dark\"`. Previously `[data-theme=\"obsidian\"]` had no light-mode CSS rules, so toggling `data-polarity` between dark and light produced no visible change.",
+        ],
+    },
+    {
         "version": "8.2.46",
         "date": "2026-12-26",
         "channel": "release",

@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.46"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.47"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -674,6 +674,7 @@
     let theme = rawTheme || "dark";
     let inferredMode = null;
     if (theme === "light") { theme = "dark"; inferredMode = "light"; }
+    else if (theme === "obsidian") { theme = "dark"; }
     else if (theme === "apple_frosted_dark") { theme = "apple_frosted"; inferredMode = "dark"; }
     const mode = (rawMode === "light" || rawMode === "dark")
       ? rawMode
@@ -15410,6 +15411,7 @@ Script.complete();`;
     document.querySelectorAll("[data-help-card] [data-goto-import]").forEach((btn) => {
       btn.onclick = async () => {
         const targetId = btn.dataset.gotoImport;
+        state.simpleHome = false;
         state.view = "settings";
         state.settingsTab = "imports";
         await renderCurrentView();
@@ -17045,6 +17047,7 @@ Script.complete();`;
     const gotoImp = e.target.closest("[data-goto-import]");
     if (gotoImp) {
       const targetId = gotoImp.dataset.gotoImport;
+      state.simpleHome = false;
       state.view = "settings";
       state.settingsTab = "imports";
       await renderCurrentView();
@@ -18771,6 +18774,7 @@ Script.complete();`;
   document.getElementById("btn-quick-import").onclick = () => {
     const map = { running: "imp-sec-running", disc_golf: "imp-sec-discgolf", calendar: "imp-sec-calendar" };
     const secId = map[state.view] || "imp-sec-finance";
+    state.simpleHome = false;
     state.view = "settings";
     state.settingsTab = "imports";
     renderCurrentView().then(() => {
@@ -21389,7 +21393,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.46";
+      s.src = "/ai_assistant.js?v=8.2.47";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -27325,7 +27329,7 @@ Script.complete();`;
         ...resetWiz,
         layout_mode: "simple",
         mode: "simple",
-        theme: "obsidian",
+        theme: "dark",
         theme_mode: "dark",
         wizard_auto_prompt_enabled: "false",
       };
