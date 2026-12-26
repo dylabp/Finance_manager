@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.30",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.30 — Fix Server Admin Database Page & Full Desktop/Mobile Admin Parity",
+        "highlights": [
+            "**Fixed Database & Backups Tab (Desktop & Mobile):** Corrected mismatched response keys from `GET /sync/v1/admin/database` (`db.db.*`, `db.totals.*`, `db.table_counts.*`, `db.disk.*`, `db.users`, `db.objects`) and stopped silently swallowing relay errors so Database Inspector displays real WAL/SHM size, host disk free, reclaimable freelist, table row counts, per-user storage, recent metadata-only encrypted objects, and forgotten vault archives.",
+            "**Desktop & Mobile Admin Parity:** Added **Community Courses** (`community_enabled`) & **Auto-import Starter Courses** (`auto_import_starter_courses`) toggles to both Overview/Limits forms; added the **🧾 Whitelists** tab, **Backup Schedule** editor, **Per-User Storage**, and **Archived Vaults** controls to Mobile Server Admin.",
+        ],
+    },
+    {
         "version": "8.2.29",
         "date": "2026-12-25",
         "channel": "release",

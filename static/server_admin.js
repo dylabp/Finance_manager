@@ -197,15 +197,20 @@ window.ServerAdminPanel = (function () {
         }
       } else if (active === "database") {
         if (hasPerm(state, "view_database")) {
-          jobs.push(syncRelay("GET", "/sync/v1/admin/database?limit=60").then((r) => { if (r && r.ok) sa.database = r.data; }).catch(() => {}));
+          jobs.push(syncRelay("GET", "/sync/v1/admin/database?limit=60").then((r) => {
+            if (r && r.ok) sa.database = r.data;
+            else sa.err = (r && (r.error || (r.data && r.data.error))) || "Could not load database stats.";
+          }).catch((e) => { sa.err = (e && e.message) || "Could not load database stats."; }));
         }
         if (hasPerm(state, ["manage_backups", "view_database"])) {
           jobs.push(syncRelay("GET", "/sync/v1/admin/backups").then((r) => {
             if (r && r.ok) {
               sa.backups = r.data.backups || [];
               sa.backupCfg = r.data.settings || null;
+            } else if (!sa.err) {
+              sa.err = (r && (r.error || (r.data && r.data.error))) || "Could not load server backups.";
             }
-          }).catch(() => {}));
+          }).catch((e) => { if (!sa.err) sa.err = (e && e.message) || "Could not load server backups."; }));
         }
       } else if (active === "notifications") {
         jobs.push(syncRelay("GET", "/sync/v1/admin/notifications").then((r) => {
@@ -296,6 +301,8 @@ window.ServerAdminPanel = (function () {
             </div>
             <div class="form-field" style="justify-content:flex-end;gap:8px">
               <label class="checkbox-row"><input type="checkbox" name="public_signup_enabled" ${cfg.public_signup_enabled ? "checked" : ""} /> Allow Public Sign-Up (off by default)</label>
+              <label class="checkbox-row"><input type="checkbox" name="community_enabled" ${cfg.community_enabled ? "checked" : ""} /> Enable Community Courses &amp; Feed</label>
+              <label class="checkbox-row"><input type="checkbox" name="auto_import_starter_courses" ${cfg.auto_import_starter_courses !== false ? "checked" : ""} /> Auto-import Starter Disc Golf Courses</label>
               <label class="checkbox-row"><input type="checkbox" name="apply_quota_to_users" /> Apply quota to all existing users</label>
             </div>
             <div class="form-field full" style="display:flex;justify-content:flex-end">
@@ -556,24 +563,71 @@ window.ServerAdminPanel = (function () {
             </div>
           </div>
           ${sa.dbCheck ? `<div class="banner ${sa.dbCheck.ok ? "banner-secure" : "banner-danger"} mb-12" style="font-size:12px">${esc(sa.dbCheck.ok ? "SQLite integrity_check: OK" : (sa.dbCheck.messages || []).join("; "))}</div>` : ""}
-          ${db ? `
+          ${db ? (() => {
+            const dbMeta = db.db || {};
+            const totals = db.totals || {};
+            const counts = db.table_counts || {};
+            const disk = db.disk || {};
+            const perUser = Array.isArray(db.users) ? db.users : (Array.isArray(db.per_user) ? db.per_user : []);
+            const objs = Array.isArray(db.objects) ? db.objects : [];
+            const dbBytes = dbMeta.total_db_files_bytes || dbMeta.db_size_bytes || db.db_size_bytes || 0;
+            const blobBytes = totals.blob_bytes != null ? totals.blob_bytes : ((db.storage && db.storage.blobs_bytes) || 0);
+            const attBytes = totals.attachment_bytes != null ? totals.attachment_bytes : ((db.storage && db.storage.attachments_bytes) || 0);
+            const bakBytes = totals.backup_bytes != null ? totals.backup_bytes : ((db.storage && db.storage.backups_bytes) || 0);
+            const blobCnt = counts.sync_blobs != null ? counts.sync_blobs : ((db.counts && db.counts.sync_blobs) || 0);
+            const attCnt = counts.sync_attachments != null ? counts.sync_attachments : ((db.counts && db.counts.sync_attachments) || 0);
+            const bakCnt = counts.sync_backups != null ? counts.sync_backups : ((db.counts && db.counts.sync_backups) || 0);
+            return `
             <div class="kpi-grid mb-12">
-              <div class="kpi-card"><div class="kpi-label">DB File Size</div><div class="kpi-value">${fmtBytes(db.db_size_bytes || (db.file && db.file.db_bytes) || 0)}</div><div class="kpi-sub">SQLite WAL</div></div>
-              <div class="kpi-card"><div class="kpi-label">Sync Blobs</div><div class="kpi-value">${fmtBytes((db.storage && db.storage.blobs_bytes) || 0)}</div><div class="kpi-sub">${(db.counts && db.counts.sync_blobs) || 0} row(s)</div></div>
-              <div class="kpi-card"><div class="kpi-label">Attachments</div><div class="kpi-value">${fmtBytes((db.storage && db.storage.attachments_bytes) || 0)}</div><div class="kpi-sub">${(db.counts && db.counts.sync_attachments) || 0} row(s)</div></div>
-              <div class="kpi-card"><div class="kpi-label">Cloud Backups</div><div class="kpi-value">${fmtBytes((db.storage && db.storage.backups_bytes) || 0)}</div><div class="kpi-sub">${(db.counts && db.counts.sync_backups) || 0} row(s)</div></div>
+              <div class="kpi-card"><div class="kpi-label">SQLite DB (+WAL/SHM)</div><div class="kpi-value">${fmtBytes(dbBytes)}</div><div class="kpi-sub">${esc((dbMeta.journal_mode || "wal").toUpperCase())}${dbMeta.page_count ? ` • ${esc(dbMeta.page_count)} pages` : ""}</div></div>
+              <div class="kpi-card"><div class="kpi-label">Sync Blobs</div><div class="kpi-value">${fmtBytes(blobBytes)}</div><div class="kpi-sub">${blobCnt} row(s)${totals.avg_blob_bytes ? ` • avg ${fmtBytes(totals.avg_blob_bytes)}` : ""}</div></div>
+              <div class="kpi-card"><div class="kpi-label">Attachments</div><div class="kpi-value">${fmtBytes(attBytes)}</div><div class="kpi-sub">${attCnt} row(s)</div></div>
+              <div class="kpi-card"><div class="kpi-label">Cloud Backups</div><div class="kpi-value">${fmtBytes(bakBytes)}</div><div class="kpi-sub">${bakCnt} row(s)</div></div>
             </div>
-            ${Array.isArray(db.per_user) && db.per_user.length ? `
-              <div style="font-weight:700;font-size:12px;margin-bottom:6px">Per-User Storage</div>
+            <div class="grid g-2 mb-12" style="gap:10px">
+              <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px;font-size:12px">
+                <div class="list-row"><span class="secondary">Host Disk Free</span><strong class="num">${fmtBytes(disk.free_bytes || 0)}${disk.total_bytes ? ` / ${fmtBytes(disk.total_bytes)}` : ""}</strong></div>
+                <div class="list-row"><span class="secondary">Total Stored Ciphertext</span><strong class="num">${fmtBytes(totals.stored_bytes != null ? totals.stored_bytes : (blobBytes + attBytes + bakBytes))}</strong></div>
+                <div class="list-row"><span class="secondary">Reclaimable Freelist</span><strong class="num">${fmtBytes(dbMeta.reclaimable_bytes || 0)}</strong></div>
+                <div class="list-row"><span class="secondary">Server Backup Files</span><strong class="num">${esc(dbMeta.backups_dir_count || 0)} (${fmtBytes(dbMeta.backups_dir_bytes || 0)})</strong></div>
+                ${dbMeta.path ? `<div class="muted" style="font-size:10.5px;margin-top:6px;word-break:break-all"><code>${esc(dbMeta.path)}</code></div>` : ""}
+              </div>
+              <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;padding:10px;font-size:12px">
+                <div style="font-weight:700;font-size:11.5px;margin-bottom:6px">Table Row Counts</div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px">
+                  ${Object.entries(counts).map(([k, v]) => `<span class="badge badge-neutral" style="font-size:11px">${esc(k)}: <strong>${esc(v)}</strong></span>`).join("") || `<span class="muted">No table counts</span>`}
+                </div>
+              </div>
+            </div>
+            ${perUser.length ? `
+              <div style="font-weight:700;font-size:12px;margin-bottom:6px">Per-User Storage (${perUser.length})</div>
               <div class="table-wrap mb-12"><table>
-                <thead><tr><th>User</th><th class="right">Used</th><th class="right">Quota</th><th class="right">Blobs</th><th class="right">Backups</th></tr></thead>
+                <thead><tr><th>User</th><th>Status</th><th class="right">Used</th><th class="right">Quota</th><th class="right">Blobs</th><th class="right">Backups</th><th class="right">Attachments</th></tr></thead>
                 <tbody>
-                  ${db.per_user.map((u) => `<tr>
-                    <td><strong>${esc(u.username)}</strong></td>
-                    <td class="right num">${fmtBytes(u.total_bytes || u.storage_bytes || 0)}</td>
-                    <td class="right num muted">${fmtBytes(u.quota_bytes || 0)}</td>
+                  ${perUser.map((u) => `<tr>
+                    <td><strong>${esc(u.username)}</strong>${u.has_keystore ? ` <span class="badge badge-green" style="font-size:9px">E2EE</span>` : ""}</td>
+                    <td class="muted">${esc(u.status || "")} • ${esc(u.role || "user")}</td>
+                    <td class="right num">${fmtBytes(u.used_bytes != null ? u.used_bytes : (u.total_bytes || u.storage_bytes || 0))}</td>
+                    <td class="right num muted">${fmtBytes(u.quota_bytes || 0)}${u.quota_pct != null ? ` (${esc(u.quota_pct)}%)` : ""}</td>
                     <td class="right num">${esc(u.blob_count || 0)}</td>
                     <td class="right num">${esc(u.backup_count || 0)}</td>
+                    <td class="right num">${esc(u.attachment_count || 0)}</td>
+                  </tr>`).join("")}
+                </tbody>
+              </table></div>
+            ` : ""}
+            ${objs.length ? `
+              <div style="font-weight:700;font-size:12px;margin-bottom:6px">Recent Encrypted Objects (${objs.length}) <span class="muted" style="font-weight:400">— metadata only</span></div>
+              <div class="table-wrap mb-12" style="max-height:240px;overflow-y:auto"><table>
+                <thead><tr><th>Kind</th><th>User</th><th>Ref</th><th>Detail</th><th class="right">Size</th><th>Created</th></tr></thead>
+                <tbody>
+                  ${objs.slice(0, 60).map((o) => `<tr>
+                    <td><span class="badge badge-neutral" style="font-size:10px">${esc(o.kind || "")}</span></td>
+                    <td><strong>${esc(o.username || "")}</strong></td>
+                    <td><code style="font-size:10.5px">${esc(o.item_ref || "")}</code></td>
+                    <td class="muted" style="font-size:11.5px">${esc(o.detail || "")}</td>
+                    <td class="right num">${fmtBytes(o.size_bytes || 0)}</td>
+                    <td class="muted num" style="font-size:11px;white-space:nowrap">${esc(fmtTs(o.created_at))}</td>
                   </tr>`).join("")}
                 </tbody>
               </table></div>
@@ -593,7 +647,8 @@ window.ServerAdminPanel = (function () {
                 </tbody>
               </table></div>
             ` : ""}
-          ` : `<div class="muted">Loading database stats…</div>`}
+            `;
+          })() : `<div class="muted">${sa.loading ? "Loading database stats…" : (sa.err ? "Could not load database stats — see error above." : "No database stats loaded yet — click ↻ Refresh.")}</div>`}
         </div>
       ` : ""}
 
@@ -990,6 +1045,8 @@ window.ServerAdminPanel = (function () {
           max_backups_per_user: Number(fd.get("max_backups_per_user")),
           max_upload_mb: Number(fd.get("max_upload_mb")),
           public_signup_enabled: Boolean(fd.get("public_signup_enabled")),
+          community_enabled: Boolean(fd.get("community_enabled")),
+          auto_import_starter_courses: Boolean(fd.get("auto_import_starter_courses")),
           apply_quota_to_users: Boolean(fd.get("apply_quota_to_users")),
         };
         const d = await _call("PUT", "/sync/v1/admin/settings", payload, "Server limits updated!");
