@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.40",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.40 — Fix iPhone Top Safe Area & Clean Up Mobile Disc Golf / Live Round UI",
+        "highlights": [
+            "**Fixed iPhone Notch / Dynamic Island Blocking Live Round Top Buttons (`mobile/styles.css`, `mobile/app.js`):** `.dg-live-shell` previously omitted `env(safe-area-inset-top)`, letting the iPhone status bar/Dynamic Island cover `‹ Exit` and the top view tabs in standalone PWA mode. Added a frosted sticky header (`.dg-live-sticky-hdr`) with full `max(var(--safe-top), env(safe-area-inset-top)) + 10px` padding and balanced `‹ Exit` | Course | `⚙` (`#dgl-rules-btn`) layout.",
+            "**Cleaner Live Round Layout (`Score` / `🎯 Shots` / `Card`):** Replaced the stretched chip strip with a crisp iOS-style segmented control (`.dg-live-seg`), put **player scoring cards right below the hole/stats card** above the fold with roomier `52px` `− / +` tap targets, moved GPS into a compact 3-button row (`Tee`, `Pin`, `Dist`) beneath scoring, replaced the duplicate Classic/Shots log card on `Score` with a slim **Quick Disc & Track Shots** strip, and added a balanced `.dg-live-footer` (`Discard` + `✓ Finish & Save`).",
+            "**Cleaner Disc Golf Mobile Tab Header (`renderDiscGolfTab`):** Replaced the nested bordered header card with a sleek borderless scrollable subtab chip bar (`.dg-hub-nav`) and compact 2-button action row (`▶ Play Round` / `▶ Resume Round` + `+ Log Past`), freeing up vertical space across every Disc Golf subtab.",
+        ],
+    },
+    {
         "version": "7.10.39",
         "date": "2026-12-25",
         "channel": "release",
