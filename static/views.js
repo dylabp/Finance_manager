@@ -7616,7 +7616,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.26",
+                  appVersion: diag.app_version || "7.10.27",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
@@ -9619,19 +9619,56 @@ window.PulseViews = (function () {
         </div>`;
     };
 
+      const renderPendingRoundTags = () => {
+        const comm = (state.lastData && state.lastData.community) || null;
+        const pending = (comm && Array.isArray(comm.pendingRounds)) ? comm.pendingRounds : [];
+        if (!pending.length) return "";
+        return `<div class="card mb-16" style="border:1px solid var(--green);background:rgba(0,200,5,0.06)">
+          <div class="card-header" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">📥 Pending Round Approvals <span class="badge badge-green">${pending.length}</span></div>
+              <div class="card-subtitle">Friends tagged you in a round — nothing is added to your rounds until you approve it was you.</div>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            ${pending.map((tg) => {
+              const scs = Array.isArray(tg.scores) ? tg.scores : [];
+              const recSc = scs.find((x) => x.is_recipient) || scs[0];
+              const parTot = Number(tg.course_par || (Number(tg.holes_count || 18) * 3));
+              const diff = recSc && recSc.total_score ? (Number(recSc.total_score) - parTot) : null;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle)">
+                <div style="min-width:0">
+                  <div style="font-weight:700;font-size:13.5px">🥏 ${esc(tg.course_name)} <span class="muted" style="font-weight:500;font-size:12px">• ${esc(tg.layout || "Main 18")}</span></div>
+                  <div class="muted" style="font-size:11.5px;margin-top:2px">
+                    Tagged by <strong>@${esc(tg.from_username || "friend")}</strong> • ${esc(tg.date)} • ${tg.holes_count || 18}H (Par ${parTot})
+                    ${recSc ? ` • Your score: <strong>${recSc.total_score}</strong>${diff !== null ? ` (${parTxt(diff)})` : ""}` : ""}
+                    ${scs.length > 1 ? ` • ${scs.length} players` : ""}
+                  </div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-primary btn-sm" data-dg-approve-tag="${tg.id}">✓ Approve &amp; Sync</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-dg-decline-tag="${tg.id}">Decline</button>
+                </div>
+              </div>`;
+            }).join("")}
+          </div>
+        </div>`;
+      };
+      const pendingTagCount = ((state.lastData && state.lastData.community && Array.isArray(state.lastData.community.pendingRounds)) ? state.lastData.community.pendingRounds.length : 0);
+
     return `
       <div class="card mb-16">
-        <div class="card-header" style="margin-bottom:0;flex-wrap:wrap">
+        <div class="card-header" style="margin-bottom:0;flex-wrap:wrap;gap:10px">
           <div class="subtabs">
-            <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-dg-tab="metrics">Overview &amp; Metrics</button>
-            <button class="subtab-btn ${tab === "rounds" ? "active" : ""}" data-dg-tab="rounds">Rounds &amp; Scores (${s.rounds_played})</button>
-            <button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-dg-tab="pbs">Personal Bests</button>
+            <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-dg-tab="metrics">Overview</button>
+            <button class="subtab-btn ${tab === "rounds" ? "active" : ""}" data-dg-tab="rounds">Rounds (${s.rounds_played})</button>
+            <button class="subtab-btn ${tab === "courses" ? "active" : ""}" data-dg-tab="courses">📍 Courses (${(data.course_presets || []).length})</button>
+            <button class="subtab-btn ${tab === "people" ? "active" : ""}" data-dg-tab="people">👥 People (${(data.saved_people || []).length})${pendingTagCount ? ` <span class="badge badge-green" style="font-size:9px;margin-left:3px">${pendingTagCount}</span>` : ""}</button>
+            <button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-dg-tab="pbs">PBs</button>
             <button class="subtab-btn ${tab === "bag" ? "active" : ""}" data-dg-tab="bag">My Bag (${bag.in_bag_count})</button>
             <button class="subtab-btn ${tab === "social" ? "active" : ""}" data-dg-tab="social">🌐 Social</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-ghost btn-sm" data-action="manage-dg-courses">📍 Courses (${(data.course_presets || []).length})</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-action="manage-dg-people">👥 People (${(data.saved_people || []).length})</button>
             <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-discgolf">⇪ Import</button>
             <button class="btn btn-ghost btn-sm" data-action="add-disc">+ Add Disc</button>
             <button class="btn btn-primary btn-sm" data-action="add-dg-round">+ Log Round</button>
@@ -9807,6 +9844,7 @@ window.PulseViews = (function () {
         `
           : tab === "rounds"
           ? `
+        ${renderPendingRoundTags()}
         <div class="grid g-2">
           ${
             data.rounds.length
@@ -9967,8 +10005,218 @@ window.PulseViews = (function () {
             : `<div class="empty-state">Log a round or import a UDisc CSV to unlock per-course personal bests.</div>`}
         </div>
         `
+          : tab === "courses"
+          ? (() => {
+              const presets = Array.isArray(data.course_presets) ? data.course_presets : [];
+              const allRounds = Array.isArray(data.rounds) ? data.rounds : [];
+              const norm = (x) => String(x || "").trim().toLowerCase();
+              const matchedKeys = new Set();
+              const buildStats = (cName) => {
+                const key = norm(cName);
+                const rds = allRounds.filter((r) => norm(r.course_name) === key);
+                let bestDiff = null, bestSc = null, sumDiff = 0, sumSc = 0, cnt = 0;
+                rds.forEach((r) => {
+                  const me = (r.scores || []).find((x) => x.is_me) || (r.scores || [])[0];
+                  if (!me) return;
+                  const sc = Number(me.total_score || 0);
+                  const df = Number(me.to_par != null ? me.to_par : (sc - Number(r.course_par || 54)));
+                  if (sc > 0) {
+                    cnt++; sumSc += sc; sumDiff += df;
+                    if (bestDiff === null || df < bestDiff) { bestDiff = df; bestSc = sc; }
+                  }
+                });
+                return { rounds: rds, count: rds.length, bestSc, bestDiff, avgSc: cnt ? (sumSc / cnt).toFixed(1) : "—", avgDiff: cnt ? (sumDiff / cnt).toFixed(1) : null };
+              };
+              const gpsCounts = (c) => {
+                let obj = {};
+                try { obj = typeof c.hole_pins_json === "string" ? JSON.parse(c.hole_pins_json || "{}") : (c.hole_pins_json || {}); } catch {}
+                let tees = 0, pins = 0;
+                Object.values(obj || {}).forEach((h) => {
+                  if (!h || typeof h !== "object") return;
+                  if (h.tee_lat != null && h.tee_lng != null) tees++;
+                  Object.values(h.pins || {}).forEach((p) => { if (p && p.lat != null && p.lng != null) pins++; });
+                });
+                return { tees, pins };
+              };
+              const unsaved = [];
+              allRounds.forEach((r) => {
+                const k = norm(r.course_name);
+                if (!k || presets.some((p) => norm(p.name) === k) || matchedKeys.has(k)) return;
+                matchedKeys.add(k);
+                unsaved.push({ name: r.course_name, layout: r.layout || "Main 18", holes_count: r.holes_count || 18, course_par: r.course_par || 54 });
+              });
+              return `
+                <div class="card mb-16">
+                  <div class="card-header" style="flex-wrap:wrap;gap:10px;margin-bottom:0">
+                    <div>
+                      <div class="card-title">📍 Disc Golf Courses (${presets.length})</div>
+                      <div class="card-subtitle">Each course holds its rotating pins, Tee/Pin GPS coordinates, par history, and every round played there.</div>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                      <button type="button" class="btn btn-ghost btn-sm" data-dg-course-shared-pull="1">☁ Shared Courses</button>
+                      <button type="button" class="btn btn-primary btn-sm" data-dg-course-new="1">+ New Course</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="grid g-2">
+                  ${presets.length ? presets.map((c) => {
+                    const st = buildStats(c.name);
+                    const g = gpsCounts(c);
+                    return `<div class="card" style="display:flex;flex-direction:column;gap:10px">
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+                        <div style="min-width:0">
+                          <div style="font-weight:800;font-size:16px">${esc(c.name)}</div>
+                          <div class="muted" style="font-size:12px">${esc(c.layout || "Main 18")} • ${c.holes_count || 18}H • Par ${c.course_par || 54}${c.pin_config ? ` • Pins ${esc(c.pin_config)}` : ""}${c.location ? ` • ${esc(c.location)}` : ""}</div>
+                        </div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap">
+                          ${g.tees ? `<span class="badge badge-green" style="font-size:10px">Tee GPS ${g.tees}</span>` : ""}
+                          ${g.pins ? `<span class="badge badge-blue" style="font-size:10px">Pin GPS ${g.pins}</span>` : ""}
+                        </div>
+                      </div>
+                      <div class="grid g-3" style="gap:8px">
+                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Rounds Played</div><div class="num" style="font-weight:800;font-size:15px">${st.count}</div></div>
+                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Best</div><div class="num pos" style="font-weight:800;font-size:15px">${st.bestSc != null ? `${st.bestSc} (${parTxt(st.bestDiff)})` : "—"}</div></div>
+                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Avg Score</div><div class="num" style="font-weight:800;font-size:15px">${st.avgSc}${st.avgDiff !== null ? ` <span class="muted" style="font-size:11px">(${Number(st.avgDiff) > 0 ? "+" : ""}${st.avgDiff})</span>` : ""}</div></div>
+                      </div>
+                      ${st.rounds.length ? `<div style="display:flex;flex-direction:column;gap:4px">
+                        <div class="muted" style="font-size:11px;font-weight:700">Recent Rounds</div>
+                        ${st.rounds.slice(0, 4).map((r) => {
+                          const me = (r.scores || []).find((x) => x.is_me) || (r.scores || [])[0];
+                          const df = me ? Number(me.to_par || 0) : 0;
+                          return `<button type="button" class="btn btn-ghost btn-sm" style="justify-content:space-between;width:100%;font-size:12px;padding:6px 10px" data-view-dg-round="${r.id}">
+                            <span>${esc(r.date)} • ${esc(r.layout || "Main 18")}${(r.scores || []).length > 1 ? ` • ${r.scores.length}p` : ""}</span>
+                            <strong class="num ${df <= 0 ? "pos" : "neg"}">${me ? `${me.total_score} (${parTxt(df)})` : "—"}</strong>
+                          </button>`;
+                        }).join("")}
+                      </div>` : `<div class="muted" style="font-size:12px">No rounds logged here yet.</div>`}
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle)">
+                        <button type="button" class="btn btn-primary btn-sm" data-dg-course-edit="${c.id}">Edit / Holes &amp; GPS</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-dg-course-dup="${c.id}">Duplicate</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-dg-course-share="${c.id}">☁ Share</button>
+                        <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red);margin-left:auto" data-dg-course-del="${c.id}">Delete</button>
+                      </div>
+                    </div>`;
+                  }).join("") : `<div class="card empty-state" style="grid-column:1/-1"><p>No saved course objects yet.</p><button type="button" class="btn btn-primary btn-sm" data-dg-course-new="1">+ Create Your First Course</button></div>`}
+                  ${unsaved.map((u) => {
+                    const st = buildStats(u.name);
+                    return `<div class="card" style="opacity:0.9;border-style:dashed;display:flex;flex-direction:column;gap:8px">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                        <div><strong>${esc(u.name)}</strong> <span class="badge badge-neutral" style="font-size:9.5px">From History</span><div class="muted" style="font-size:11.5px">${st.count} round${st.count === 1 ? "" : "s"} • Best ${st.bestSc != null ? `${st.bestSc} (${parTxt(st.bestDiff)})` : "—"}</div></div>
+                        <button type="button" class="btn btn-ghost btn-sm" data-dg-course-save-from="${esc(u.name)}" data-dg-course-holes="${u.holes_count}" data-dg-course-par="${u.course_par}">+ Save Course</button>
+                      </div>
+                    </div>`;
+                  }).join("")}
+                </div>`;
+            })()
+          : tab === "people"
+          ? (() => {
+              const savedPeople = Array.isArray(data.saved_people) ? data.saved_people : [];
+              const allRounds = Array.isArray(data.rounds) ? data.rounds : [];
+              const Comm = window.LifeLedgerCommunity;
+              const comm = (state.lastData && state.lastData.community) || null;
+              const sentTags = (comm && Array.isArray(comm.sentRounds)) ? comm.sentRounds : [];
+              const norm = (x) => String(x || "").trim().toLowerCase();
+              const buildPersonStats = (pName) => {
+                const key = norm(pName);
+                const rds = allRounds.filter((r) => (r.scores || []).some((sc) => norm(sc.player_name) === key));
+                let wins = 0, losses = 0, ties = 0, bestDiff = null, sumDiff = 0, cnt = 0;
+                rds.forEach((r) => {
+                  const scs = r.scores || [];
+                  const them = scs.find((sc) => norm(sc.player_name) === key);
+                  const me = scs.find((sc) => sc.is_me);
+                  if (!them) return;
+                  const tSc = Number(them.total_score || 0);
+                  const tDf = Number(them.to_par != null ? them.to_par : (tSc - Number(r.course_par || 54)));
+                  if (tSc > 0) { cnt++; sumDiff += tDf; if (bestDiff === null || tDf < bestDiff) bestDiff = tDf; }
+                  if (me && norm(me.player_name) !== key && Number(me.total_score) > 0 && tSc > 0) {
+                    if (tSc < Number(me.total_score)) wins++;
+                    else if (tSc > Number(me.total_score)) losses++;
+                    else ties++;
+                  }
+                });
+                return { rounds: rds, count: rds.length, wins, losses, ties, bestDiff, avgDiff: cnt ? (sumDiff / cnt).toFixed(1) : null };
+              };
+              const seenNames = new Set(savedPeople.map((p) => norm(p.name)));
+              const historyOnly = [];
+              allRounds.forEach((r) => (r.scores || []).forEach((sc) => {
+                const k = norm(sc.player_name);
+                if (k && !seenNames.has(k)) { seenNames.add(k); historyOnly.push({ name: sc.player_name, is_me: sc.is_me }); }
+              }));
+              return `
+                ${renderPendingRoundTags()}
+                <div class="card mb-16">
+                  <div class="card-header" style="flex-wrap:wrap;gap:10px;margin-bottom:0">
+                    <div>
+                      <div class="card-title">👥 Players &amp; Teammates (${savedPeople.length})</div>
+                      <div class="card-subtitle">Player profiles store every round played together, H2H records, and optional social account links for opt-in round approvals.</div>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                      <button type="button" class="btn btn-ghost btn-sm" data-open-community="">🔒 Server Members</button>
+                      <button type="button" class="btn btn-primary btn-sm" data-dg-person-new="1">+ New Person</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="grid g-2">
+                  ${savedPeople.length ? savedPeople.map((p) => {
+                    const st = buildPersonStats(p.name);
+                    const lk = Comm ? Comm.getLinkedMember(p.name) : null;
+                    return `<div class="card" style="display:flex;flex-direction:column;gap:10px">
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+                        <div style="min-width:0">
+                          <div style="font-weight:800;font-size:16px;display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+                            <span style="width:11px;height:11px;border-radius:50%;background:${esc(p.color_hex || "#3b82f6")};display:inline-block"></span>
+                            ${esc(p.name)}
+                            ${p.is_me ? `<span class="badge badge-green" style="font-size:9.5px">You</span>` : ""}
+                            ${lk ? `<span class="badge badge-blue" style="font-size:9.5px">${esc(lk.avatar_emoji || "👤")} @${esc(lk.username)}</span>` : ""}
+                          </div>
+                          ${p.nickname ? `<div class="muted" style="font-size:12px">“${esc(p.nickname)}”</div>` : ""}
+                        </div>
+                      </div>
+                      <div class="grid g-3" style="gap:8px">
+                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Rounds</div><div class="num" style="font-weight:800;font-size:15px">${st.count}</div></div>
+                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">${p.is_me ? "Best vs Par" : "Them vs You"}</div><div class="num" style="font-weight:800;font-size:14px">${p.is_me ? (st.bestDiff != null ? parTxt(st.bestDiff) : "—") : (st.wins || st.losses || st.ties ? `${st.wins}-${st.losses}-${st.ties}` : "—")}</div></div>
+                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Avg vs Par</div><div class="num" style="font-weight:800;font-size:15px">${st.avgDiff !== null ? (Number(st.avgDiff) > 0 ? `+${st.avgDiff}` : st.avgDiff) : "—"}</div></div>
+                      </div>
+                      ${st.rounds.length ? `<div style="display:flex;flex-direction:column;gap:4px">
+                        <div class="muted" style="font-size:11px;font-weight:700">Recent Rounds ${p.is_me ? "" : "Together"}</div>
+                        ${st.rounds.slice(0, 4).map((r) => {
+                          const sc = (r.scores || []).find((x) => norm(x.player_name) === norm(p.name));
+                          const df = sc ? Number(sc.to_par || 0) : 0;
+                          return `<button type="button" class="btn btn-ghost btn-sm" style="justify-content:space-between;width:100%;font-size:12px;padding:6px 10px" data-view-dg-round="${r.id}">
+                            <span>${esc(r.date)} • ${esc(r.course_name)}</span>
+                            <strong class="num ${df <= 0 ? "pos" : "neg"}">${sc ? `${sc.total_score} (${parTxt(df)})` : "—"}</strong>
+                          </button>`;
+                        }).join("")}
+                      </div>` : `<div class="muted" style="font-size:12px">No rounds logged yet.</div>`}
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle)">
+                        <button type="button" class="btn btn-primary btn-sm" data-dg-person-edit="${p.id}">Edit</button>
+                        ${!p.is_me ? (lk
+                          ? `<button type="button" class="btn btn-ghost btn-sm" data-open-community="${lk.user_id}">Compare @${esc(lk.username)}</button>`
+                          : `<button type="button" class="btn btn-ghost btn-sm" data-open-community="">🔗 Link Social</button>`) : ""}
+                        <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red);margin-left:auto" data-dg-person-del="${p.id}">Delete</button>
+                      </div>
+                    </div>`;
+                  }).join("") : `<div class="card empty-state" style="grid-column:1/-1"><p>No saved players yet.</p><button type="button" class="btn btn-primary btn-sm" data-dg-person-new="1">+ Add Your First Teammate</button></div>`}
+                  ${historyOnly.map((h) => {
+                    const st = buildPersonStats(h.name);
+                    return `<div class="card" style="opacity:0.9;border-style:dashed;display:flex;justify-content:space-between;align-items:center;gap:8px">
+                      <div><strong>${esc(h.name)}</strong> <span class="badge badge-neutral" style="font-size:9.5px">From History</span><div class="muted" style="font-size:11.5px">${st.count} round${st.count === 1 ? "" : "s"} • Avg ${st.avgDiff !== null ? (Number(st.avgDiff) > 0 ? `+${st.avgDiff}` : st.avgDiff) : "—"}</div></div>
+                      <button type="button" class="btn btn-ghost btn-sm" data-dg-person-save-from="${esc(h.name)}">+ Save Person</button>
+                    </div>`;
+                  }).join("")}
+                </div>
+                ${sentTags.length ? `<div class="card mt-16">
+                  <div class="card-header"><div class="card-title">📤 Sent Round Approvals (${sentTags.length})</div><span class="muted" style="font-size:11.5px">Rounds only sync to friends after they approve</span></div>
+                  <div style="display:flex;flex-direction:column;gap:6px">
+                    ${sentTags.slice(0, 10).map((tg) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:9px;background:var(--surface-2);font-size:12.5px">
+                      <span><strong>${esc(tg.course_name)}</strong> • ${esc(tg.date)} → <strong>@${esc(tg.to_username || "member")}</strong></span>
+                      <span class="badge ${tg.status === "approved" ? "badge-green" : tg.status === "declined" ? "badge-red" : "badge-amber"}" style="font-size:10px;text-transform:capitalize">${esc(tg.status)}</span>
+                    </div>`).join("")}
+                  </div>
+                </div>` : ""}`;
+            })()
           : tab === "social"
-            ? renderSocialPanel("disc_golf")
+            ? `${renderPendingRoundTags()}${renderSocialPanel("disc_golf")}`
           : `
         <div class="card">
           <div class="filter-bar">

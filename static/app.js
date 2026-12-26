@@ -1640,6 +1640,9 @@
         state.lastData.disc_golf = data;
         content.innerHTML = V.renderModuleModeStrip("disc_golf", data, state) + V.renderDiscGolf(data, state);
         requestAnimationFrame(() => drawDiscGolfCharts(data));
+        if (!state.lastData.community && !state._commLoading) {
+          refreshCommunityCache(true);
+        }
       } else if (state.view === "wellness") {
         const [data, wpData, suppData] = await Promise.all([
           api("/api/wellness"),
@@ -5527,12 +5530,80 @@
             })()}
           ` : (isAdv && !hasHoles ? `<div class="card muted" style="font-size:12.5px">Switch this round to <strong>By Hole (Scorecard)</strong> in Edit to unlock hole-by-hole trajectories, bounce-back rates &amp; scoring distributions!</div>` : "")}
           ${rd.notes ? `<div style="padding:10px 12px;border-radius:8px;background:var(--surface-2);font-size:12.5px;margin-top:12px"><strong>Notes:</strong> ${V.esc(rd.notes)}</div>` : ""}
+          ${(() => {
+            const Comm = window.LifeLedgerCommunity;
+            const others = (rd.scores || []).filter((sc) => !sc.is_me);
+            if (!others.length) return "";
+            const linked = others.map((sc) => ({ sc, m: Comm ? Comm.getLinkedMember(sc.player_name) : null })).filter((x) => x.m);
+            if (!linked.length) {
+              return `<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px">
+                <span class="muted">Link friends to their sync server account in <strong>People</strong> to send this round for their approval.</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="dg-det-open-comm">🔗 Link Friends</button>
+              </div>`;
+            }
+            return `<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle)">
+              <div style="font-size:12px;font-weight:700;margin-bottom:6px">📤 Send Round to Linked Friends (Requires Their Approval)</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                ${linked.map(({ sc, m }) => `<button type="button" class="btn btn-primary btn-sm" data-dg-tag-uid="${m.user_id}" data-dg-tag-pname="${V.esc(sc.player_name)}" data-dg-tag-uname="${V.esc(m.username)}">📤 Send to @${V.esc(m.username)} (${V.esc(sc.player_name)})</button>`).join("")}
+              </div>
+            </div>`;
+          })()}
         </div>`;
 
       openModal(`${rd.course_name} • ${rd.layout}`, html, true, { skipAutoMode: true });
       document.getElementById("dg-det-basic").onclick = () => { if (dMode !== "basic") { dMode = "basic"; renderView(); } };
       document.getElementById("dg-det-adv").onclick = () => { if (dMode !== "advanced") { dMode = "advanced"; renderView(); } };
       document.getElementById("dg-det-edit").onclick = () => openDiscRoundModal(rd);
+      const detOpenComm = document.getElementById("dg-det-open-comm");
+      if (detOpenComm) detOpenComm.onclick = () => openCommunityModal();
+      document.querySelectorAll("[data-dg-tag-uid]").forEach((btn) => {
+        btn.onclick = async () => {
+          const toUid = Number(btn.dataset.dgTagUid);
+          const pname = btn.dataset.dgTagPname || "";
+          const uname = btn.dataset.dgTagUname || "member";
+          btn.disabled = true;
+          try {
+            const payload = {
+              to_user_id: toUid,
+              course_name: rd.course_name,
+              layout: rd.layout || "Main 18",
+              date: rd.date,
+              holes_count: rd.holes_count || 18,
+              course_par: rd.course_par || 54,
+              hole_pars: rd.hole_pars || "",
+              active_pins_json: rd.active_pins_json || "{}",
+              shot_log_json: rd.shot_log_json || "[]",
+              weather: rd.weather || "",
+              wind: rd.wind || "",
+              notes: rd.notes || "",
+              scores: (rd.scores || []).map((sc) => ({
+                player_name: sc.player_name,
+                is_me: sc.is_me ? 1 : 0,
+                is_recipient: String(sc.player_name || "").trim().toLowerCase() === pname.trim().toLowerCase() ? 1 : 0,
+                total_score: Number(sc.total_score || 0),
+                hole_scores: sc.hole_scores || "",
+                aces: Number(sc.aces || 0),
+                birdies: Number(sc.birdies || 0),
+                pars: Number(sc.pars || 0),
+                bogeys: Number(sc.bogeys || 0),
+                doubles: Number(sc.doubles || 0),
+                triples: Number(sc.triples || 0),
+                fly_bogeys: Number(sc.fly_bogeys || 0),
+                ob_strokes: Number(sc.ob_strokes || 0),
+                notes: sc.notes || "",
+              })),
+            };
+            const sr = await syncRelay("POST", "/sync/v1/community/rounds/tag", payload);
+            if (!sr || !sr.ok) throw new Error((sr && sr.data && sr.data.error) || "Could not send round tag (check Social is enabled on server).");
+            toast(`📤 Sent to @${uname}! Waiting for their approval.`);
+            btn.textContent = `✓ Sent to @${uname}`;
+            if (typeof window._llRefreshCommunity === "function") window._llRefreshCommunity(true);
+          } catch (err) {
+            btn.disabled = false;
+            toast(err.message, true);
+          }
+        };
+      });
 
       if (isAdv && hasHoles) {
         requestAnimationFrame(() => {
@@ -15540,29 +15611,152 @@
 
     // Disc Golf & Wellness sub-tabs / filters
     async function refreshCommunityCache(rerender = false) {
+      state._commLoading = true;
       try {
         const sr = await syncRelay("GET", "/sync/v1/community/status");
         if (!sr || !sr.ok) {
-          state.lastData.community = { error: true, enabled: false, members: [] };
+          state.lastData.community = { error: true, enabled: false, members: [], pendingRounds: [], sentRounds: [] };
         } else {
           const en = Boolean(sr.data && sr.data.enabled);
-          let members = [];
+          let members = [], pendingRounds = [], sentRounds = [];
           if (en) {
-            const mr = await syncRelay("GET", "/sync/v1/community/members").catch(() => null);
+            const [mr, pr, srr] = await Promise.all([
+              syncRelay("GET", "/sync/v1/community/members").catch(() => null),
+              syncRelay("GET", "/sync/v1/community/rounds/pending").catch(() => null),
+              syncRelay("GET", "/sync/v1/community/rounds/sent").catch(() => null),
+            ]);
             if (mr && mr.ok) members = (mr.data && mr.data.members) || [];
+            if (pr && pr.ok) pendingRounds = (pr.data && pr.data.tags) || [];
+            if (srr && srr.ok) sentRounds = (srr.data && srr.data.tags) || [];
           }
-          state.lastData.community = { enabled: en, my_profile: (sr.data && sr.data.my_profile) || {}, members };
+          state.lastData.community = { enabled: en, my_profile: (sr.data && sr.data.my_profile) || {}, members, pendingRounds, sentRounds };
         }
       } catch {
-        state.lastData.community = { error: true, enabled: false, members: [] };
+        state.lastData.community = { error: true, enabled: false, members: [], pendingRounds: [], sentRounds: [] };
+      } finally {
+        state._commLoading = false;
       }
       if (rerender) renderCurrentView();
+    }
+    window._llRefreshCommunity = refreshCommunityCache;
+    const dgApproveTag = e.target.closest("[data-dg-approve-tag]");
+    if (dgApproveTag) {
+      const tid = Number(dgApproveTag.dataset.dgApproveTag);
+      const tag = ((state.lastData.community && state.lastData.community.pendingRounds) || []).find((x) => Number(x.id) === tid);
+      if (tag) {
+        try {
+          const myProf = (state.lastData.community && state.lastData.community.my_profile) || {};
+          const scs = (Array.isArray(tag.scores) ? tag.scores : []).map((sc) => ({
+            player_name: sc.is_recipient ? (myProf.display_name || sc.player_name) : (sc.is_me ? (tag.from_username || sc.player_name) : sc.player_name),
+            is_me: sc.is_recipient ? 1 : 0,
+            total_score: Number(sc.total_score || 0),
+            hole_scores: sc.hole_scores || "",
+            aces: Number(sc.aces || 0),
+            birdies: Number(sc.birdies || 0),
+            pars: Number(sc.pars || 0),
+            bogeys: Number(sc.bogeys || 0),
+            doubles: Number(sc.doubles || 0),
+            triples: Number(sc.triples || 0),
+            fly_bogeys: Number(sc.fly_bogeys || 0),
+            ob_strokes: Number(sc.ob_strokes || 0),
+            notes: sc.notes || "",
+          }));
+          await api("/api/disc-golf/rounds", {
+            method: "POST",
+            body: JSON.stringify({
+              date: tag.date,
+              course_name: tag.course_name,
+              layout: tag.layout || "Main 18",
+              holes_count: tag.holes_count || 18,
+              course_par: tag.course_par || 54,
+              hole_pars: tag.hole_pars || "",
+              active_pins_json: tag.active_pins_json || "{}",
+              shot_log_json: tag.shot_log_json || "[]",
+              weather: tag.weather || "",
+              wind: tag.wind || "",
+              notes: `${tag.notes ? tag.notes + " • " : ""}Approved from @${tag.from_username || "friend"}`,
+              scores: scs,
+            }),
+          });
+          await syncRelay("POST", `/sync/v1/community/rounds/${tid}/respond`, { action: "approve" });
+          toast(`✓ Approved & synced "${tag.course_name}" to your rounds!`);
+          await refreshCommunityCache(true);
+        } catch (err) { toast(err.message, true); }
+      }
+      return;
+    }
+    const dgDeclineTag = e.target.closest("[data-dg-decline-tag]");
+    if (dgDeclineTag) {
+      const tid = Number(dgDeclineTag.dataset.dgDeclineTag);
+      try {
+        await syncRelay("POST", `/sync/v1/community/rounds/${tid}/respond`, { action: "decline" });
+        toast("Round tag declined.");
+        await refreshCommunityCache(true);
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
+    const dgCNew = e.target.closest("[data-dg-course-new]");
+    if (dgCNew) { openCourseManagerModal(null, false); return; }
+    const dgCEdit = e.target.closest("[data-dg-course-edit]");
+    if (dgCEdit) {
+      const hit = ((state.lastData.disc_golf && state.lastData.disc_golf.course_presets) || []).find((x) => String(x.id) === dgCEdit.dataset.dgCourseEdit);
+      if (hit) openCourseManagerModal(hit, true);
+      return;
+    }
+    const dgCDup = e.target.closest("[data-dg-course-dup]");
+    if (dgCDup) {
+      const hit = ((state.lastData.disc_golf && state.lastData.disc_golf.course_presets) || []).find((x) => String(x.id) === dgCDup.dataset.dgCourseDup);
+      if (hit) openCourseManagerModal({ ...hit, id: null, layout: `${hit.layout || "Main 18"} (Copy)` }, true);
+      return;
+    }
+    const dgCShare = e.target.closest("[data-dg-course-share]");
+    if (dgCShare) {
+      const hit = ((state.lastData.disc_golf && state.lastData.disc_golf.course_presets) || []).find((x) => String(x.id) === dgCShare.dataset.dgCourseShare);
+      if (hit) {
+        syncRelay("POST", "/sync/v1/community/courses", hit).then((sr) => {
+          if (!sr || !sr.ok) throw new Error((sr && sr.data && sr.data.error) || "Could not share course (check Social is enabled on server).");
+          toast(`☁ Shared "${hit.name}" (v${(sr.data && sr.data.course && sr.data.course.version) || 1}) to server!`);
+        }).catch((err) => toast(err.message, true));
+      }
+      return;
+    }
+    const dgCDel = e.target.closest("[data-dg-course-del]");
+    if (dgCDel) {
+      if (!confirm("Delete this saved course object? Existing rounds remain untouched.")) return;
+      api(`/api/disc-golf/courses/${dgCDel.dataset.dgCourseDel}`, { method: "DELETE" }).then(() => { toast("Course deleted"); renderCurrentView(); }).catch((err) => toast(err.message, true));
+      return;
+    }
+    const dgCShared = e.target.closest("[data-dg-course-shared-pull]");
+    if (dgCShared) { openSharedCoursesModal(); return; }
+    const dgCSaveFrom = e.target.closest("[data-dg-course-save-from]");
+    if (dgCSaveFrom) {
+      openCourseManagerModal({ name: dgCSaveFrom.dataset.dgCourseSaveFrom, layout: "Main 18", holes_count: Number(dgCSaveFrom.dataset.dgCourseHoles || 18), course_par: Number(dgCSaveFrom.dataset.dgCoursePar || 54) }, false);
+      return;
+    }
+    const dgPNew = e.target.closest("[data-dg-person-new]");
+    if (dgPNew) { openPeopleManagerModal("disc_golf"); return; }
+    const dgPEdit = e.target.closest("[data-dg-person-edit]");
+    if (dgPEdit) {
+      const hit = ((state.lastData.disc_golf && state.lastData.disc_golf.saved_people) || []).find((x) => String(x.id) === dgPEdit.dataset.dgPersonEdit);
+      openPeopleManagerModal("disc_golf", hit || null);
+      return;
+    }
+    const dgPDel = e.target.closest("[data-dg-person-del]");
+    if (dgPDel) {
+      if (!confirm("Delete this person profile? Historical rounds stay intact.")) return;
+      api(`/api/people/${dgPDel.dataset.dgPersonDel}`, { method: "DELETE" }).then(() => { toast("Person deleted"); renderCurrentView(); }).catch((err) => toast(err.message, true));
+      return;
+    }
+    const dgPSaveFrom = e.target.closest("[data-dg-person-save-from]");
+    if (dgPSaveFrom) {
+      openPeopleManagerModal("disc_golf", { name: dgPSaveFrom.dataset.dgPersonSaveFrom, sports: ["disc_golf"] });
+      return;
     }
     const dgTab = e.target.closest("[data-dg-tab]");
     if (dgTab) {
       state.dgTab = dgTab.dataset.dgTab;
       renderCurrentView();
-      if (state.dgTab === "social" && !state.lastData.community) refreshCommunityCache(true);
+      if ((state.dgTab === "social" || state.dgTab === "people" || state.dgTab === "rounds") && !state.lastData.community) refreshCommunityCache(true);
       return;
     }
     const socRef = e.target.closest("[data-social-refresh]");
@@ -19025,7 +19219,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.26";
+      s.src = "/ai_assistant.js?v=7.10.27";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -22200,16 +22394,97 @@
     await renderBody(preselectUserId);
   }
 
-  async function openPeopleManagerModal(defaultSport = "disc_golf") {
+  async function refreshCommunityCache(rerender = false) {
+    state._commLoading = true;
+    try {
+      const sr = await syncRelay("GET", "/sync/v1/community/status");
+      if (!sr || !sr.ok) {
+        state.lastData.community = { error: true, enabled: false, members: [], pendingRounds: [], sentRounds: [] };
+      } else {
+        const en = Boolean(sr.data && sr.data.enabled);
+        let members = [], pendingRounds = [], sentRounds = [];
+        if (en) {
+          const [mr, pr, srr] = await Promise.all([
+            syncRelay("GET", "/sync/v1/community/members").catch(() => null),
+            syncRelay("GET", "/sync/v1/community/rounds/pending").catch(() => null),
+            syncRelay("GET", "/sync/v1/community/rounds/sent").catch(() => null),
+          ]);
+          if (mr && mr.ok) members = (mr.data && mr.data.members) || [];
+          if (pr && pr.ok) pendingRounds = (pr.data && pr.data.tags) || [];
+          if (srr && srr.ok) sentRounds = (srr.data && srr.data.tags) || [];
+        }
+        state.lastData.community = { enabled: en, my_profile: (sr.data && sr.data.my_profile) || {}, members, pendingRounds, sentRounds };
+      }
+    } catch {
+      state.lastData.community = { error: true, enabled: false, members: [], pendingRounds: [], sentRounds: [] };
+    } finally {
+      state._commLoading = false;
+    }
+    if (rerender) renderCurrentView();
+  }
+
+  async function openSharedCoursesModal() {
+    try {
+      const [localRes, sr] = await Promise.all([
+        api("/api/disc-golf/courses").catch(() => ({ courses: [] })),
+        syncRelay("GET", "/sync/v1/community/courses"),
+      ]);
+      const courses = localRes.courses || [];
+      if (!sr || !sr.ok) throw new Error((sr && sr.data && sr.data.error) || "Community sharing disabled on server or not signed in.");
+      const sharedList = (sr.data && sr.data.courses) || [];
+      openModal("☁ Shared Server Courses", `
+        <div class="muted mb-12" style="font-size:12px">Courses shared by friends on your sync server (includes rotating pins A/B/C/D/E, pars, distances &amp; mapped GPS). Pulling merges pins without wiping your local mappings.</div>
+        <div style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto">
+          ${sharedList.length ? sharedList.map((sc, i) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elevated)">
+              <div>
+                <strong>${V.esc(sc.name)}</strong> <span class="badge badge-blue" style="font-size:9.5px">v${sc.version || 1}</span>
+                <div class="muted" style="font-size:11.5px">${V.esc(sc.layout || "Main 18")} • ${sc.holes_count || 18}H • Par ${sc.course_par || 54} • by ${V.esc(sc.updated_by_name || "Member")}</div>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" data-pull-sc-idx="${i}">⬇ Sync</button>
+            </div>`).join("") : `<div class="empty-state">No shared courses yet — click <strong>☁ Share</strong> on any course!</div>`}
+        </div>
+        <div class="modal-actions mt-12"><button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button></div>
+      `, true, { skipAutoMode: true });
+      document.querySelectorAll("[data-pull-sc-idx]").forEach((pb) => {
+        pb.onclick = async () => {
+          const sc = sharedList[Number(pb.dataset.pullScIdx)];
+          if (!sc) return;
+          const match = courses.find((x) => String(x.name || "").trim().toLowerCase() === String(sc.name || "").trim().toLowerCase() && String(x.layout || "Main 18").trim().toLowerCase() === String(sc.layout || "Main 18").trim().toLowerCase());
+          const payload = {
+            name: sc.name, layout: sc.layout || "Main 18", pin_config: sc.pin_config || "",
+            holes_count: sc.holes_count || 18, course_par: sc.course_par || 54,
+            hole_pars: sc.hole_pars || "", hole_distances: sc.hole_distances || "",
+            hole_labels: sc.hole_labels || "", hole_notes_json: sc.hole_notes_json || "{}",
+            hole_pins_json: sc.hole_pins_json || "{}", distance_unit: sc.distance_unit || "ft",
+            location: sc.location || "", notes: sc.notes || "",
+          };
+          if (match) {
+            await api(`/api/disc-golf/courses/${match.id}`, { method: "PUT", body: JSON.stringify(payload) });
+            toast(`Synced updates into "${sc.name}"!`);
+          } else {
+            await api("/api/disc-golf/courses", { method: "POST", body: JSON.stringify(payload) });
+            toast(`Added shared course "${sc.name}"!`);
+          }
+          renderCurrentView();
+        };
+      });
+    } catch (err) { toast(err.message, true); }
+  }
+
+  async function openPeopleManagerModal(defaultSport = "disc_golf", editingPerson = null) {
     const res = await api("/api/people").catch(() => ({ people: [] }));
     const people = res.people || [];
     const Comm = window.LifeLedgerCommunity;
+    const ep = editingPerson || null;
+    const epId = ep && ep.id ? ep.id : null;
+    const epSports = ep && Array.isArray(ep.sports) ? ep.sports : [defaultSport];
     const html = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-        <div class="muted" style="font-size:12.5px">Save teammates once — tap them as presets inside Disc Golf rounds and Running logs.</div>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-ppl-open-comm">🌐 Server Members &amp; Compare</button>
+        <div class="muted" style="font-size:12.5px">Save teammates once — their rounds, H2H record &amp; social links live on the <strong>People</strong> tab.</div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-ppl-open-comm">🌐 Server Members &amp; Link</button>
       </div>
-      <div style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;margin-bottom:14px">
+      <div style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto;margin-bottom:14px">
         ${people.length ? people.map((p) => {
           const lk = Comm ? Comm.getLinkedMember(p.name) : null;
           return `
@@ -22221,6 +22496,7 @@
               <div class="muted" style="font-size:11.5px">${p.nickname ? V.esc(p.nickname) + " • " : ""}${(p.sports || []).map((s) => s === "disc_golf" ? "🥏 Disc Golf" : s === "running" ? "🏃 Running" : s).join(" • ")}</div>
             </div>
             <div style="display:flex;gap:8px;align-items:center">
+              <button type="button" class="link-btn" data-edit-ppl-id="${p.id}">Edit</button>
               ${lk ? `<button type="button" class="btn btn-ghost btn-sm" data-ppl-compare="${lk.user_id}">Compare</button>` : ""}
               <button type="button" class="link-btn danger" data-del-ppl-id="${p.id}">Delete</button>
             </div>
@@ -22228,23 +22504,32 @@
         }).join("") : `<div class="empty-state" style="padding:14px">No people saved yet — add one below!</div>`}
       </div>
       <form id="desk-add-person-form" class="form-grid">
-        <div class="form-field"><label>Name</label><input name="name" required placeholder="e.g. Alex" /></div>
-        <div class="form-field"><label>Nickname (optional)</label><input name="nickname" placeholder="e.g. Lefty" /></div>
-        <div class="form-field"><label>Tag Color</label><input type="color" name="color_hex" value="#3b82f6" /></div>
+        <div class="form-field"><label>Name</label><input name="name" required value="${V.esc((ep && ep.name) || "")}" placeholder="e.g. Alex" /></div>
+        <div class="form-field"><label>Nickname (optional)</label><input name="nickname" value="${V.esc((ep && ep.nickname) || "")}" placeholder="e.g. Lefty" /></div>
+        <div class="form-field"><label>Tag Color</label><input type="color" name="color_hex" value="${V.esc((ep && ep.color_hex) || "#3b82f6")}" /></div>
         <div class="form-field" style="display:flex;align-items:center;gap:14px;padding-top:18px">
-          <label class="checkbox-row"><input type="checkbox" name="sp_dg" ${defaultSport === "disc_golf" ? "checked" : ""} /> 🥏 DG</label>
-          <label class="checkbox-row"><input type="checkbox" name="sp_run" ${defaultSport === "running" ? "checked" : ""} /> 🏃 Run</label>
-          <label class="checkbox-row"><input type="checkbox" name="is_me" /> Me</label>
+          <label class="checkbox-row"><input type="checkbox" name="sp_dg" ${epSports.includes("disc_golf") ? "checked" : ""} /> 🥏 DG</label>
+          <label class="checkbox-row"><input type="checkbox" name="sp_run" ${epSports.includes("running") ? "checked" : ""} /> 🏃 Run</label>
+          <label class="checkbox-row"><input type="checkbox" name="is_me" ${ep && ep.is_me ? "checked" : ""} /> Me</label>
         </div>
         <div class="modal-actions full">
+          ${epId ? `<button type="button" class="btn btn-ghost" id="btn-ppl-cancel-edit">Cancel Edit</button>` : ""}
           <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button>
-          <button type="submit" class="btn btn-primary">+ Save Person</button>
+          <button type="submit" class="btn btn-primary">${epId ? "Save Changes" : "+ Save Person"}</button>
         </div>
       </form>
     `;
-    openModal("👥 People & Teammate Presets", html, true, { skipAutoMode: true });
+    openModal(epId ? `👥 Edit ${ep.name}` : "👥 People & Teammate Profiles", html, true, { skipAutoMode: true });
     const commBtn = document.getElementById("btn-ppl-open-comm");
     if (commBtn) commBtn.onclick = () => openCommunityModal();
+    const cancelBtn = document.getElementById("btn-ppl-cancel-edit");
+    if (cancelBtn) cancelBtn.onclick = () => openPeopleManagerModal(defaultSport, null);
+    document.querySelectorAll("[data-edit-ppl-id]").forEach((b) => {
+      b.onclick = () => {
+        const hit = people.find((x) => String(x.id) === b.dataset.editPplId);
+        if (hit) openPeopleManagerModal(defaultSport, hit);
+      };
+    });
     document.querySelectorAll("[data-ppl-compare]").forEach((b) => {
       b.onclick = () => openCommunityModal(Number(b.dataset.pplCompare));
     });
@@ -22262,18 +22547,21 @@
       const sports = [];
       if (f.sp_dg.checked) sports.push("disc_golf");
       if (f.sp_run.checked) sports.push("running");
-      await api("/api/people", {
-        method: "POST",
-        body: JSON.stringify({
-          name: f.name.value.trim(),
-          nickname: f.nickname.value.trim(),
-          color_hex: f.color_hex.value || "#3b82f6",
-          is_me: f.is_me.checked,
-          sports: sports.length ? sports : ["disc_golf", "running"],
-        }),
-      });
-      toast(`Saved ${f.name.value.trim()}!`);
-      await openPeopleManagerModal(defaultSport);
+      const payload = {
+        name: f.name.value.trim(),
+        nickname: f.nickname.value.trim(),
+        color_hex: f.color_hex.value || "#3b82f6",
+        is_me: f.is_me.checked,
+        sports: sports.length ? sports : ["disc_golf", "running"],
+      };
+      if (epId) {
+        await api(`/api/people/${epId}`, { method: "PUT", body: JSON.stringify(payload) });
+        toast(`Updated ${payload.name}!`);
+      } else {
+        await api("/api/people", { method: "POST", body: JSON.stringify(payload) });
+        toast(`Saved ${payload.name}!`);
+      }
+      await openPeopleManagerModal(defaultSport, null);
       renderCurrentView();
     };
   }

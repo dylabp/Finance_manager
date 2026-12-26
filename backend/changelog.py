@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.27",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.27 — Disc Golf Courses & People Tabs + Opt-In Social Round Approvals",
+        "highlights": [
+            "**Dedicated `📍 Courses` Tab (Desktop & Mobile):** Courses are now first-class objects holding **rounds played**, **best & avg score**, clickable **recent rounds**, mapped **Tee/Pin GPS counts**, and quick actions (`Edit / Holes & GPS`, `Duplicate`, `☁ Share`, `Delete`, `+ New Course`, `☁ Shared Courses`, and `▶ Play` on Mobile). Unsaved courses from round history appear cleanly with 1-tap `+ Save Course`.",
+            "**Dedicated `👥 People` Tab (Desktop & Mobile):** Players are now first-class profiles showing **linked social account (`@username`)**, **rounds played together**, **H2H W-L-T vs you**, **avg vs par**, clickable **recent rounds together**, `Edit`, `Link Social / Compare`, and `Delete` (plus **Sent Round Approvals** status tracking).",
+            "**Opt-In Social Round Tagging & Approval Queue:** Tag linked friends from **Round Details** (Desktop) or **Edit Round** (Mobile) using **`📤 Send to @username`**. Nothing auto-injects into anyone's ledger — tagged players see a **Pending Round Approvals** banner and must explicitly click **`✓ Approve & Sync`** (which imports the round with *them* marked `is_me = 1`) or **`Decline`**.",
+        ],
+    },
+    {
         "version": "7.10.26",
         "date": "2026-12-25",
         "channel": "release",
