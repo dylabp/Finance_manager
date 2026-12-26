@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.42",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.42 — Developer Integration Simulator & Verification Lab (10 Sims, Desktop & Mobile)",
+        "highlights": [
+            "**Shared Dev Simulator Suite (`static/dev_sims.js`, bundled to Mobile PWA `/m/dev_sims.js`):** Added **`🧪 Integration Simulator & Verification Lab`** inside **Developer Mode** on both Desktop and Mobile with **▶ Run All Sims**, individual test chips, expandable per-test logs, millisecond timings, and **📋 Copy Report**.",
+            "**Covers 10 External / Hard-to-Test Features (Zero Junk Left Behind):** 🤝 Disc Golf Collab Rooms (runs real server round-trip + auto-cancel cleanup when signed in, local fallback offline), ⌚ Garmin/Strava & Fitness Sim, 📈 Plaid Bank + Robinhood/IRA/401(k) Sim, 🥏 Disc Golf Scoring/Scramble/Partial Guard, 🔒 Social Privacy Boundary Audit, 🔐 E2EE WebCrypto AES-256-GCM + Tamper Test, 📍 GPS Distance & Bearing Math, 🧾 Bank Description Cleaner, ✉ Mail Relay & Notification Probe, and 🌱 Minimal-First Defaults Check.",
+        ],
+    },
+    {
         "version": "8.2.41",
         "date": "2026-12-25",
         "channel": "release",

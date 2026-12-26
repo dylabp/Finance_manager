@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.41"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.42"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -10795,6 +10795,58 @@
         };
       }
     }
+    const _devSimCtx = () => ({
+      platform: "desktop",
+      canSyncServer: Boolean(state.sync && state.sync.config && state.sync.config.has_token),
+      syncFetch: syncRelay,
+      localApi: api,
+    });
+    const devSimsAllBtn = document.getElementById("btn-dev-sims-all");
+    if (devSimsAllBtn && window.LifeLedgerDevSims) {
+      devSimsAllBtn.onclick = async () => {
+        const resEl = document.getElementById("dev-sims-results");
+        devSimsAllBtn.disabled = true;
+        devSimsAllBtn.textContent = "Running…";
+        try {
+          const all = await window.LifeLedgerDevSims.runAll(_devSimCtx(), (_r, list, idx, tot) => {
+            devSimsAllBtn.textContent = `Running ${idx}/${tot}…`;
+            if (resEl) resEl.innerHTML = window.LifeLedgerDevSims.renderResultsHtml(list, { mobile: false });
+          });
+          window._llDevSimsLast = all;
+          if (resEl) resEl.innerHTML = window.LifeLedgerDevSims.renderResultsHtml(all, { mobile: false });
+          const pass = all.filter((x) => x.status === "PASS").length;
+          const fail = all.filter((x) => x.status === "FAIL").length;
+          toast(`Sims finished: ${pass} PASS / ${fail} FAIL`, fail > 0);
+        } finally {
+          devSimsAllBtn.disabled = false;
+          devSimsAllBtn.textContent = "▶ Run All Sims (10)";
+        }
+      };
+    }
+    const devSimsCopyBtn = document.getElementById("btn-dev-sims-copy");
+    if (devSimsCopyBtn && window.LifeLedgerDevSims) {
+      devSimsCopyBtn.onclick = () => {
+        const list = window._llDevSimsLast || [];
+        if (!list.length) return toast("Run sims first.", true);
+        try { navigator.clipboard.writeText(window.LifeLedgerDevSims.formatReport(list)); } catch {}
+        toast("Copied sim report ✓");
+      };
+    }
+    document.querySelectorAll("[data-dev-sim-run]").forEach((b) => {
+      b.onclick = async () => {
+        if (!window.LifeLedgerDevSims) return;
+        const orig = b.textContent;
+        b.disabled = true; b.textContent = "Running…";
+        try {
+          const r = await window.LifeLedgerDevSims.runOne(b.dataset.devSimRun, _devSimCtx());
+          const prev = (window._llDevSimsLast || []).filter((x) => x.id !== r.id);
+          window._llDevSimsLast = [r, ...prev];
+          const resEl = document.getElementById("dev-sims-results");
+          if (resEl) resEl.innerHTML = window.LifeLedgerDevSims.renderResultsHtml(window._llDevSimsLast, { mobile: false });
+          toast(`${r.ico} ${r.name}: ${r.status}`, r.status === "FAIL");
+        } finally { b.disabled = false; b.textContent = orig; }
+      };
+    });
     const devPullSampleBtn = document.getElementById("btn-dev-pull-sample");
     const devLoadPacksBtn = document.getElementById("btn-dev-load-packs");
     if (devLoadPacksBtn) {
@@ -21265,7 +21317,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.41";
+      s.src = "/ai_assistant.js?v=8.2.42";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

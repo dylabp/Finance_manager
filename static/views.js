@@ -2316,7 +2316,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.41")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.42")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -7351,6 +7351,22 @@ window.PulseViews = (function () {
                   ${settings.gulp_easter_egg_enabled === "true" ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-primary btn-sm" id="btn-dev-open-gulp">💦 Open Module →</button><span class="badge badge-neutral" id="dev-gulp-count-badge">Count: ${esc(settings.dih_sucked_count || "0")}</span></div>` : `<span class="badge badge-neutral" style="align-self:flex-start">Disabled</span>`}
                 </div>
               </div>
+            </div>
+            <div style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.38);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                <div>
+                  <div style="font-weight:700;font-size:13px;color:var(--green)">🧪 Integration Simulator &amp; Verification Lab</div>
+                  <div class="muted" style="font-size:11.5px">Tests <strong>every</strong> feature that&apos;s hard to verify locally (Disc Golf Collab Rooms, Garmin/Fitness, Plaid + Robinhood/IRA/401k, Partial Round Guard, Social Privacy, E2EE Crypto, GPS Math, Bank Cleaner, Mail Relay) with automatic cleanup — zero junk left in your data.</div>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-dev-sims-all">▶ Run All Sims (10)</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-sims-copy">📋 Copy Report</button>
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap" id="dev-sims-chips">
+                ${(window.LifeLedgerDevSims ? window.LifeLedgerDevSims.SIMS : []).map((s) => `<button type="button" class="btn btn-ghost btn-xs" data-dev-sim-run="${esc(s.id)}" title="${esc(s.desc)}">${s.ico} ${esc(s.name)}</button>`).join("")}
+              </div>
+              <div id="dev-sims-results">${window.LifeLedgerDevSims ? window.LifeLedgerDevSims.renderResultsHtml(window._llDevSimsLast || [], { mobile: false }) : `<div class="muted" style="font-size:11.5px">Reload app to load simulator module.</div>`}</div>
             </div>
             <div style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.4);border-radius:11px;padding:12px;grid-column:1 / -1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
               <div>
