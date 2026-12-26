@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.6",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.6 — Smarter Desktop & Mobile Search (Fuzzy/Typo-Tolerant) + Remove Redundant Simple Mode Home Button",
+        "highlights": [
+            "**Find `Analyst` / `Simple` / `Basic` / `Advanced` Mode Switcher Instantly:** Added rich keywords & synonyms across Desktop Settings Search (`customize` tab), Desktop Global Search (`static/global_search.js`), and Mobile Settings Search (`modes_depth` entry) so searching `analyst`, `mode toggle`, `mode switcher`, `data depth`, `simple`, `basic`, `advanced`, or `global search` jumps straight to the toggle.",
+            "**Typo-Tolerant Ranked Search (Desktop & Mobile):** Added punctuation-insensitive normalization, adjacent-transposition Damerau-Levenshtein matching (distance ≤ 1 for queries ≥ 5 chars, so typos like `anaylst` or `anlyst` still match `analyst`), and relevance scoring across Desktop Settings, Global Search (`Ctrl+K` / Sidebar), Mobile Settings, and Mobile More search.",
+            "**Full Recent Feature Coverage in Search:** Indexed Scramble/Doubles, GPS Tee/Pin, Bulk Player Linking, Medication Titration/Dose Changes, iPhone Scriptable Widgets, Server Whitelists, Crash Out Sync, Theme Sync, and PWA Shell Refresh across Desktop & Mobile search.",
+            "**Mobile `Global Detail Depth (Mode)` Always Reachable:** Exposed the `Simple / Basic / Advanced / Analyst` selector card directly in Mobile **Settings → Module Presets & Detail Mode** even outside Advanced Settings depth, so tapping the search hit always shows the control immediately.",
+            "**Cleanup:** Removed the redundant **📱 Open Simple Mode Home** button (`#btn-launch-simple-home`) from Desktop **Settings → App Layouts** since Simple Mode Home is now its own layout card.",
+            "**Desktop Settings Version Fallback:** Updated stale fallback `diag.app_version` / `schema_version` text in `static/views.js` to `v8.2.6` / `Schema v30`.",
+        ],
+    },
+    {
         "version": "8.2.5",
         "date": "2026-12-25",
         "channel": "release",

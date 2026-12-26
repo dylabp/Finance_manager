@@ -1,9 +1,9 @@
-# LifeLedger (`v8.2.5`)
+# LifeLedger (`v8.2.6`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v8.2.5` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v30`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.7`, bundles Mobile PWA `v8.2.5` at `/m/`)
+**Current Version:** `v8.2.6` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v30`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.8`, bundles Mobile PWA `v8.2.6` at `/m/`)
 
 ---
 
@@ -148,7 +148,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v8.2.5` (Current)** — Fixed Mobile PWA infinite update loop (`PWA_VERSION` locked to `APP_VERSION` via `package_pwa.py`, SW unregister + cache-bust reload, `static/index.html` aligned to `v8.2.5` / Schema `v30`, server `no-store` for `index.html`/`sw.js`/`pwa_version.json`) (`Life_Ledger_Server v6.0.7`).
+- **`v8.2.6` (Current)** — Smarter typo-tolerant Desktop & Mobile search (instant discovery for `analyst` / `mode toggle` / `scramble` / `bulk link` / `titration` / `whitelists` / `scriptable`), exposed Mobile `Global Detail Depth (Mode)` directly in Module Presets, and removed the redundant **Open Simple Mode Home** button (`Life_Ledger_Server v6.0.8`).
+- **`v8.2.5`** — Fixed Mobile PWA infinite update loop (`PWA_VERSION` locked to `APP_VERSION` via `package_pwa.py`, SW unregister + cache-bust reload, `static/index.html` aligned to `v8.2.5` / Schema `v30`, server `no-store` for `index.html`/`sw.js`/`pwa_version.json`) (`Life_Ledger_Server v6.0.7`).
 - **`v8.2.4`** — Fixed Mobile Live Round Tee & Pin GPS saving (defined missing `markDirty()` helper, added `localStorage` tee fallback, hole-index capture, double-tap guard & coarse GPS retry) (`Life_Ledger_Server v6.0.6`).
 - **`v8.2.3`** — Disc Golf polish: `0` / `0.0` formatted as **`E`** (Even) everywhere across Desktop, Mobile & Community; **18-hole** progression & averages cleanly separated from **9-hole / non-18** layouts (no more fake chart dips) with dedicated summary cards & length filters (`Life_Ledger_Server v6.0.5`).
 - **`v8.2.2`** — Revamped Social UX (Desktop & Mobile PWA): cleanly separated **Members & Compare**, **My Privacy Settings** (own account only), **Link Imported Players**, and admin-only **Server Admin** button (`Life_Ledger_Server v6.0.4`).
@@ -221,7 +222,7 @@ Open the **Changelog** tab inside the app for the complete history.
 - `app.py` — Entry point (`--no-browser`, port binding, Windows `CREATE_NO_WINDOW`, auto-backup, Plaid/legacy bank sync & notification schedulers).
 - `run.bat`, `LifeLedger.vbs`, `run.sh`, `Create Shortcut (Windows).bat`, `install-shortcut.sh` — Cross-platform silent launchers & taskbar shortcut creators (`System.AppUserModel.ID = "com.lifeledger.app"`).
 - `backend/` — Pure Python stdlib modules (zero pip dependencies):
-  - `db.py` — `APP_VERSION = "8.2.5"`, `93` core SQLite tables + `5` lazy opt-in AI tables (WAL mode, Schema `v30` with `disc_golf_rounds` scramble fields, `medication_plans`, `medication_dose_changes`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
+  - `db.py` — `APP_VERSION = "8.2.6"`, `93` core SQLite tables + `5` lazy opt-in AI tables (WAL mode, Schema `v30` with `disc_golf_rounds` scramble fields, `medication_plans`, `medication_dose_changes`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
   - `server.py` — HTTP routing, JSON API, static serving, strict input validation.
   - `joint.py` — Household members (`add_member`, `update_member`, `delete_member`), `list_records_for_table`, ownership/split scopes, and `compute_joint_summary` (with enriched `record_label`).
   - `git_updater.py` & `updater.py` — Smart Windows Git path discovery, `install_git_cli()` (`winget`), multi-branch switching/rollback, Direct Cloud ZIP & drop-in ZIP updates.

@@ -42,10 +42,10 @@
     { group: "Pages", icon: "🚗", title: "Vehicles", subtitle: "Odometer, maintenance & records", view: "vehicles", kw: "vehicles cars maintenance oil gas" },
     { group: "Pages", icon: "◷", title: "Upkeep & Appointments", subtitle: "Home tasks & scheduled appointments", view: "appointments", kw: "appointments upkeep dentist doctor home" },
     { group: "Pages", icon: "♥", title: "Health & Wellness", subtitle: "Sleep, vitals, mood & logs", view: "wellness", kw: "wellness health sleep vitals mood" },
-    { group: "Pages", icon: "💊", title: "Medications", subtitle: "Doses, schedules, refills & custom plans", view: "medications", kw: "medications meds pills prescriptions refills" },
+    { group: "Pages", icon: "💊", title: "Medications", subtitle: "Doses, schedules, titration/dose changes & refills", view: "medications", kw: "medications meds pills prescriptions refills titration dose change ramp taper glp-1 ssri side effect override" },
     { group: "Pages", icon: "💪", title: "Workouts", subtitle: "Workout plans, CSV/PDF guide & logs", view: "workouts", kw: "workouts gym strength pdf plan" },
-    { group: "Pages", icon: "🏃", title: "Running", subtitle: "Runs, shoes, PBs & Social compare", view: "running", kw: "running runs shoes garmin social" },
-    { group: "Pages", icon: "🥏", title: "Disc Golf", subtitle: "Rounds, bag, minis/gear, courses & Social", view: "disc_golf", kw: "disc golf bag discs mini marker rounds udisc social" },
+    { group: "Pages", icon: "🏃", title: "Running", subtitle: "Runs, shoes, PBs & Social compare", view: "running", kw: "running runs shoes garmin social bulk link" },
+    { group: "Pages", icon: "🥏", title: "Disc Golf", subtitle: "Rounds, scramble/doubles, bag, courses, GPS & Social", view: "disc_golf", kw: "disc golf bag discs mini marker rounds udisc social scramble doubles team 2v2 cali fly bogey triple bogey even 9 hole gps satellite map tee pin bulk link fuzzy" },
     { group: "Pages", icon: "🌸", title: "Cycle Tracker", subtitle: "Period, ovulation & symptom tracking", view: "cycle_tracker", kw: "cycle period tracker ovulation" },
     { group: "Pages", icon: "🥗", title: "Diet Tracker", subtitle: "Meals, calories & macros", view: "diet_tracker", kw: "diet food nutrition calories macros" },
     { group: "Pages", icon: "🗄", title: "File Cabinet", subtitle: "Documents, scans, PDFs & drawers", view: "file_cabinet", kw: "file cabinet scans pdf documents receipts" },
@@ -55,21 +55,26 @@
     { group: "Pages", icon: "✨", title: "Year Wrapped", subtitle: "Annual replay across your life data", view: "wrapped", kw: "wrapped replay spotify annual year" },
 
     // Deep Settings tabs
-    { group: "Settings", icon: "🎨", title: "Settings → Themes & Layouts", subtitle: "Themes, sidebar/topbar/dock layouts, search bar toggle", view: "settings", settingsTab: "themes", kw: "themes layouts sidebar topbar dock colors font search bar hide search" },
+    { group: "Settings", icon: "🎨", title: "Settings → Themes & Layouts", subtitle: "Themes, colors, fonts & theme sync", view: "settings", settingsTab: "themes", kw: "themes layouts sidebar topbar dock colors font sync theme" },
+    { group: "Settings", icon: "📐", title: "Settings → App Layouts", subtitle: "Sidebar, topbar, dock, Zen Focus & Simple Home Hub", view: "settings", settingsTab: "layouts", kw: "app layouts sidebar topbar dock zen focus floating dock simple home hub app launcher reorder menu" },
+    { group: "Settings", icon: "🎛", title: "Settings → Customize UI & Modes", subtitle: "Enable/disable Simple, Basic, Advanced & Analyst modes + search bar", view: "settings", settingsTab: "customize", kw: "simple basic advanced analyst mode toggle mode switcher show mode hide mode enable analyst disable analyst visible depth modes data depth detail depth complexity 4 modes beginner expert power user global search search bar hide search ctrl+k clutter accessible ultra clean text size font scale reduce motion high contrast" },
+    { group: "Settings", icon: "🖼", title: "Settings → App Icons", subtitle: "Custom taskbar, dock, PWA & server icons", view: "settings", settingsTab: "icons", kw: "app icon custom icon upload icon taskbar favicon logo pwa icon server icon" },
+    { group: "Settings", icon: "⚙", title: "Settings → General & Features", subtitle: "Currency, cycle/diet trackers, supplements, hydration & saved suggestions", view: "settings", settingsTab: "general", kw: "general currency date format cycle tracker diet tracker supplements hydration water bottle saved suggestions autocomplete titration dose change" },
     { group: "Settings", icon: "◫", title: "Settings → Sections & Modules", subtitle: "Enable/disable modules & customize sidebar", view: "settings", settingsTab: "sections", kw: "sections modules hide sidebar customize" },
     { group: "Settings", icon: "🔔", title: "Settings → Notifications & Autostart", subtitle: "Alerts, quiet hours, Off / Background / Full App startup", view: "settings", settingsTab: "notifications", kw: "notifications autostart background startup login alerts" },
-    { group: "Settings", icon: "🧩", title: "Settings → Widgets", subtitle: "KDE Plasma 6 suite (incl. Bottom Bar Strip) & Rainmeter skins", view: "settings", settingsTab: "widgets", kw: "widgets kde plasma bottom bar strip taskbar rainmeter windows skin" },
+    { group: "Settings", icon: "🧩", title: "Settings → Widgets", subtitle: "KDE Plasma 6, Rainmeter skins & iPhone Scriptable widgets", view: "settings", settingsTab: "widgets", kw: "widgets kde plasma bottom bar strip taskbar rainmeter windows skin iphone ios scriptable custom fields data fields" },
+    { group: "Settings", icon: "🔗", title: "Settings → Integrations (Garmin / UDisc)", subtitle: "UDisc scramble/doubles, GPS pin/tee maps & Garmin sync", view: "settings", settingsTab: "integrations", kw: "integrations garmin udisc stride gpx fit scramble doubles team round gps map satellite pin tee 9 hole even" },
     { group: "Settings", icon: "🏦", title: "Settings → Bank Sync (Plaid)", subtitle: "Connect banks, live balance & auto-sync", view: "settings", settingsTab: "bank_sync", kw: "plaid bank sync connect checking" },
-    { group: "Settings", icon: "⇪", title: "Settings → Imports", subtitle: "CSV/OFX/QFX/JSON import, logs & batch delete", view: "settings", settingsTab: "imports", kw: "imports csv ofx qfx delete import clean merchants bhfcu" },
+    { group: "Settings", icon: "⇪", title: "Settings → Imports", subtitle: "CSV/OFX/QFX/JSON import, logs & batch delete", view: "settings", settingsTab: "imports", kw: "imports csv ofx qfx delete import clean merchants bhfcu udisc scramble" },
     { group: "Settings", icon: "💳", title: "Settings → Finance, Subs & Credit", subtitle: "Smart detectors, auto-recognize loans & quick-pay links", view: "settings", settingsTab: "finance", kw: "smart detectors auto recognize loan quick pay credit" },
     { group: "Settings", icon: "✉", title: "Settings → Mail", subtitle: "IMAP/SMTP accounts, auto-load images & offline cache", view: "settings", settingsTab: "mail", kw: "mail email imap smtp images cache" },
-    { group: "Settings", icon: "🕵️", title: "Settings → Privacy Center", subtitle: "Visibility, tracking pixels, telemetry, cache & unencrypted pings", view: "settings", settingsTab: "privacy", kw: "privacy private visibility community profile public telemetry tracking images cache broadcast lockdown mask zero knowledge" },
-    { group: "Settings", icon: "👥", title: "Settings → Household & Shared", subtitle: "Local members, linked accounts & privacy", view: "settings", settingsTab: "joint", kw: "household joint family linked members" },
+    { group: "Settings", icon: "🕵️", title: "Settings → Privacy Center", subtitle: "My Privacy Settings, tracking pixels, telemetry & cache", view: "settings", settingsTab: "privacy", kw: "privacy private visibility community profile public telemetry tracking images cache broadcast lockdown mask zero knowledge my privacy settings own account" },
+    { group: "Settings", icon: "👥", title: "Settings → Household & Shared", subtitle: "Local members, bulk player linking & social accounts", view: "settings", settingsTab: "joint", kw: "household joint family linked members bulk link fuzzy alias aliases link players imported players partner synergy" },
     { group: "Settings", icon: "🔄", title: "Settings → Sync & Cloud (E2EE)", subtitle: "Zero-knowledge sync server & mobile PWA", view: "settings", settingsTab: "sync", kw: "sync cloud e2ee server mobile pwa" },
     { group: "Settings", icon: "💾", title: "Settings → Backups", subtitle: "Automatic & manual SQLite/JSON backups", view: "settings", settingsTab: "backups", kw: "backups restore export json sqlite" },
     { group: "Settings", icon: "📋", title: "Settings → Rules & Data", subtitle: "Auto-categorize rules, import history & cleanup", view: "settings", settingsTab: "rules", kw: "rules auto categorize clean merchants import logs" },
-    { group: "Settings", icon: "🔄", title: "Settings → Updates", subtitle: "Main/Beta/Alpha updater & auto-update", view: "settings", settingsTab: "updates", kw: "updates updater version beta alpha auto update" },
-    { group: "Settings", icon: "🛠", title: "Settings → Developer Mode", subtitle: "SQL Studio, simulations, sample packs & hidden tabs", view: "settings", settingsTab: "developer", kw: "developer dev mode sql studio anger hunter simulate" },
+    { group: "Settings", icon: "🔄", title: "Settings → Updates", subtitle: "Main/Beta/Alpha updater, auto-update & auto-restart", view: "settings", settingsTab: "updates", kw: "updates updater version beta alpha auto update auto restart popup" },
+    { group: "Settings", icon: "🛠", title: "Settings → Developer Mode", subtitle: "SQL Studio, whitelists, AI assistant & hidden easter egg tabs", view: "settings", settingsTab: "developer", kw: "developer dev mode sql studio anger hunter crash out easter egg whitelist whitelists ai assistant ollama simulate" },
     { group: "Settings", icon: "🐛", title: "Settings → Bug Reporter", subtitle: "Personal issue log, corner button & telemetry controls", view: "settings", settingsTab: "bug_reporter", kw: "bug report reporter issue log telemetry corner fab feedback" },
     { group: "Settings", icon: "ℹ", title: "Settings → About & Guided Setup", subtitle: "Full feature catalog & setup wizards", view: "settings", settingsTab: "about", kw: "about catalog help wizard setup" },
   ];
@@ -81,24 +86,58 @@
   let onNavigateCb = null;
   let isEnabledCb = () => true;
 
+  function normSearch(s) {
+    return String(s || "").toLowerCase().replace(/[^a-z0-9+]+/g, " ").trim();
+  }
+
+  function withinEditDist1(a, b) {
+    if (a === b) return true;
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0, j = 0, diff = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++diff > 1) return false;
+      if (a.length === b.length && a[i] === b[j + 1] && a[i + 1] === b[j]) { i += 2; j += 2; }
+      else if (a.length > b.length) i++;
+      else if (b.length > a.length) j++;
+      else { i++; j++; }
+    }
+    return diff + (a.length - i) + (b.length - j) <= 1;
+  }
+
   function matchStatic(q) {
-    const low = q.toLowerCase();
+    const low = normSearch(q);
     const tokens = low.split(/\s+/).filter(Boolean);
+    if (!tokens.length) return [];
     const scored = [];
     for (const it of STATIC_ITEMS) {
-      const hay = `${it.title} ${it.subtitle} ${it.kw || ""} ${it.group}`.toLowerCase();
-      if (!tokens.every((t) => hay.includes(t))) continue;
+      const hayNorm = normSearch(`${it.title} ${it.subtitle} ${it.kw || ""} ${it.group}`);
+      const hayWords = hayNorm.split(/\s+/).filter(Boolean);
+      const tLow = normSearch(it.title);
+      let allMatch = true;
+      let fuzzyPenalty = 0;
+      for (const t of tokens) {
+        if (hayNorm.includes(t)) continue;
+        if (t.length >= 5 && hayWords.some((w) => w.length >= 4 && withinEditDist1(t, w))) {
+          fuzzyPenalty += 6;
+          continue;
+        }
+        allMatch = false;
+        break;
+      }
+      if (!allMatch) continue;
       let sc = 0;
-      const tLow = it.title.toLowerCase();
       if (tLow === low) sc += 100;
-      else if (tLow.startsWith(low)) sc += 50;
-      else if (tLow.includes(low)) sc += 25;
-      else sc += 10;
+      else if (tLow.startsWith(low)) sc += 55;
+      else if (tLow.includes(low)) sc += 32;
+      else if (tokens.every((t) => tLow.includes(t))) sc += 26;
+      else sc += 12;
       if (it.group === "Pages") sc += 4;
+      sc -= fuzzyPenalty;
       scored.push({ sc, it });
     }
     scored.sort((a, b) => b.sc - a.sc);
-    return scored.slice(0, 10).map((x) => x.it);
+    return scored.slice(0, 12).map((x) => x.it);
   }
 
   function renderResultsHtml(items, query, loading) {

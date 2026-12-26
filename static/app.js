@@ -8452,17 +8452,40 @@
     // Deep live search filter for the grouped Settings sidebar (matches tab name, group, toggles, keywords & integrations)
     const setSearch = document.getElementById("settings-nav-search");
     const applySettingsFilter = () => {
-      const q = (state.settingsSearch || "").trim().toLowerCase();
+      const normSearch = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9+]+/g, " ").trim();
+      const editDist1 = (a, b) => {
+        if (a === b) return true;
+        if (Math.abs(a.length - b.length) > 1) return false;
+        let i = 0, j = 0, diff = 0;
+        while (i < a.length && j < b.length) {
+          if (a[i] === b[j]) { i++; j++; continue; }
+          if (++diff > 1) return false;
+          if (a.length === b.length && a[i] === b[j + 1] && a[i + 1] === b[j]) { i += 2; j += 2; }
+          else if (a.length > b.length) i++;
+          else if (b.length > a.length) j++;
+          else { i++; j++; }
+        }
+        return diff + (a.length - i) + (b.length - j) <= 1;
+      };
+      const tokenMatches = (term, hayNorm, words) => {
+        if (hayNorm.includes(term)) return true;
+        if (term.length >= 5) {
+          return words.some((w) => w.length >= 4 && editDist1(term, w));
+        }
+        return false;
+      };
+      const q = normSearch(state.settingsSearch || "");
       const terms = q ? q.split(/\s+/).filter(Boolean) : [];
       let totalVisible = 0;
       document.querySelectorAll(".settings-nav-group").forEach((grp) => {
         let any = false;
         grp.querySelectorAll("[data-settings-tab]").forEach((btn) => {
           const isAdv = btn.dataset.settingsIsAdv === "1";
-          const lbl = (btn.dataset.settingsLabel || btn.textContent || "").toLowerCase();
+          const lbl = normSearch(btn.dataset.settingsLabel || btn.textContent || "");
           const kwsRaw = btn.dataset.settingsKeywords || "";
           const kwsList = kwsRaw ? kwsRaw.split(",").map((s) => s.trim()).filter(Boolean) : [];
-          const hay = lbl + " " + kwsRaw;
+          const hayNorm = normSearch(lbl + " " + kwsRaw);
+          const hayWords = hayNorm.split(/\s+/).filter(Boolean);
           let show = true;
           let matchedKws = [];
           if (!q) {
@@ -8470,9 +8493,13 @@
               show = false;
             }
           } else {
-            show = terms.every((t) => hay.includes(t));
+            show = terms.every((t) => tokenMatches(t, hayNorm, hayWords));
             if (show) {
-              matchedKws = kwsList.filter((kw) => terms.some((t) => kw.includes(t))).slice(0, 3);
+              matchedKws = kwsList.filter((kw) => {
+                const kn = normSearch(kw);
+                const kwWords = kn.split(/\s+/).filter(Boolean);
+                return terms.some((t) => kn.includes(t) || (t.length >= 5 && kwWords.some((w) => editDist1(t, w))));
+              }).slice(0, 3);
             }
           }
           const matchEl = btn.querySelector(".settings-nav-match");
@@ -8497,6 +8524,14 @@
       }
     };
     if (setSearch) {
+      setSearch.onkeydown = (ev) => {
+        if (ev.key === "Escape" && setSearch.value) {
+          ev.preventDefault();
+          setSearch.value = "";
+          state.settingsSearch = "";
+          applySettingsFilter();
+        }
+      };
       setSearch.oninput = () => {
         const hadQ = Boolean((state.settingsSearch || "").trim());
         state.settingsSearch = setSearch.value;
@@ -11496,16 +11531,6 @@ Script.complete();`;
         toast(`Layout switched to ${btn.querySelector("strong")?.textContent || lm}!`);
       };
     });
-    const launchSimpleBtn = document.getElementById("btn-launch-simple-home");
-    if (launchSimpleBtn) {
-      launchSimpleBtn.onclick = async () => {
-        state.simpleHome = true;
-        await saveThemePrefs({ layout_mode: "simple" });
-        updateChrome();
-        toast("Simple Mode Home opened!");
-      };
-    }
-
     // Customize UI & Accessibility controls (v2.0.B-beta)
     const CLUTTER_PRESETS = {
       accessible: {
@@ -20053,7 +20078,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.5";
+      s.src = "/ai_assistant.js?v=8.2.6";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

@@ -2200,12 +2200,12 @@ window.PulseViews = (function () {
     });
 
     const SETTINGS_SEARCH_INDEX = {
-      themes: ["dark", "light", "obsidian", "robinhood", "catppuccin", "tokyo night", "dracula", "gruvbox", "apple", "vista", "paper sepia", "ocean breeze", "midnight", "accent", "color", "palette", "border", "radius", "blur", "font", "button shape", "density", "custom css", "theme editor", "wallpaper", "gradient"],
-      layouts: ["sidebar", "top bar", "topbar", "bottom bar", "compact", "split", "cards", "reorder", "tab order", "group order", "menu order", "layout preset", "mode", "simple", "basic", "advanced", "analyst"],
-      customize: ["header buttons", "mode toggle", "theme button", "import button", "add button", "show", "hide", "ui", "clutter", "toolbar", "widgets", "badges", "density", "labels"],
+      themes: ["dark", "light", "obsidian", "robinhood", "catppuccin", "tokyo night", "dracula", "gruvbox", "apple", "vista", "paper sepia", "ocean breeze", "midnight", "accent", "color", "palette", "border", "radius", "blur", "font", "button shape", "density", "custom css", "theme editor", "wallpaper", "gradient", "sync theme", "theme sync"],
+      layouts: ["sidebar", "top bar", "topbar", "bottom bar", "compact", "split", "cards", "reorder", "tab order", "group order", "menu order", "layout preset", "mode", "simple", "basic", "advanced", "analyst", "simple mode home", "home icon hub", "app launcher", "zen focus", "floating dock", "data depth", "depth mode"],
+      customize: ["header buttons", "mode toggle", "mode switcher", "show mode", "hide mode", "enable analyst", "disable analyst", "simple", "basic", "advanced", "analyst", "simple mode", "basic mode", "advanced mode", "analyst mode", "visible depth modes", "data depth", "detail depth", "complexity", "4 modes", "beginner", "expert", "power user", "global search", "search bar", "ctrl+k", "clutter preset", "accessible", "ultra clean", "theme button", "import button", "add button", "show", "hide", "ui", "clutter", "toolbar", "widgets", "badges", "density", "labels", "font scale", "text size", "high contrast", "reduce motion", "simple hints", "hide charts"],
       sidebar_style: ["sidebar color", "rename", "nav color", "icon color", "custom names", "menu names", "accent dot"],
-      icons: ["app icon", "custom icon", "upload icon", "taskbar", "favicon", "logo", "catppuccin", "png"],
-      general: ["currency", "usd", "date format", "week start", "monday", "sunday", "hub", "pizzahouse", "map", "personal hub", "mc world", "minecraft", "custom domain", "spark reminder", "my day", "startup", "default view", "first run", "setup wizard", "focus level", "master switches", "cycle tracker", "period tracker", "diet tracker", "nutrition", "wrapped", "year in review", "smart forms", "form fields", "protect manual", "sync overwrite", "saved suggestions", "autocomplete", "smart detector", "recurring", "auto recognize", "loan payment"],
+      icons: ["app icon", "custom icon", "upload icon", "taskbar", "favicon", "logo", "catppuccin", "png", "pwa icon", "server icon", "sync theme"],
+      general: ["currency", "usd", "date format", "week start", "monday", "sunday", "hub", "pizzahouse", "map", "personal hub", "mc world", "minecraft", "custom domain", "spark reminder", "my day", "startup", "default view", "first run", "setup wizard", "focus level", "master switches", "cycle tracker", "period tracker", "diet tracker", "nutrition", "wrapped", "year in review", "smart forms", "form fields", "protect manual", "sync overwrite", "saved suggestions", "autocomplete", "smart detector", "recurring", "auto recognize", "loan payment", "medications", "titration", "dose change", "glp-1", "taper", "supplements", "hydration", "water bottle"],
       region_setup: ["region", "regional", "units", "locale", "country", "currency", "euro", "gbp", "cad", "jpy", "miles", "kilometers", "km", "pounds", "kg", "celsius", "fahrenheit", "timezone", "date format", "time format", "12h", "24h", "number format", "guided setup", "setup studio", "tour", "onboarding", "per section", "section layout", "section color"],
       sections: ["enable", "disable", "hide tab", "master switch", "modules", "disc golf", "running", "workouts", "wellness", "medications", "routines", "shopping list", "school", "work", "spark", "vehicles", "email", "mail", "vault", "lockdown", "joint", "household", "sync", "calendar", "anger", "401k"],
       categories: ["category pack", "basic", "advanced", "max", "clean slate", "budget", "tags", "emoji", "group", "income category", "expense category", "rules"],
@@ -2215,13 +2215,13 @@ window.PulseViews = (function () {
       income: ["taxes", "w-2", "1099", "spark", "odometer", "irs", "mileage", "standard deduction", "tax bracket", "tax season", "shift", "hourly rate", "overtime", "time off", "paycheck", "withholding"],
       gig_work: ["gig", "spark", "walmart spark", "doordash", "instacart", "uber", "uber eats", "lyft", "grubhub", "amazon flex", "shipt", "stride", "mileage", "tips", "delivery", "rideshare", "preset", "every sunday", "daily", "custom days", "reminder", "custom platform"],
       notifications: ["focus level", "interactivity", "silent", "calm", "balanced", "active", "high focus", "frequency", "cooldown", "quiet hours", "do not disturb", "dnd", "interval", "push", "toast", "notify-send", "kdialog", "autostart", "background service", "launch on startup", "bills alert", "assignments alert", "reminders alert", "daily check-in", "medication", "vehicle maintenance", "spark odo", "gig", "doordash", "routines", "workouts", "shopping", "test notification"],
-      widgets: ["widget", "widgets", "kde", "plasma", "plasmoid", "bottom bar", "strip", "taskbar", "second monitor", "rainmeter", "windows widget", "skin", "dashboard widget", "bills widget", "meds widget", "reminders widget", "shifts widget", "panel"],
+      widgets: ["widget", "widgets", "kde", "plasma", "plasmoid", "bottom bar", "strip", "taskbar", "second monitor", "rainmeter", "windows widget", "skin", "dashboard widget", "bills widget", "meds widget", "reminders widget", "shifts widget", "panel", "iphone widget", "ios widget", "scriptable", "custom fields", "data fields", "running widget", "disc golf widget", "finances widget"],
       mail: ["email", "imap", "smtp", "gmail", "icloud", "yahoo", "outlook", "microsoft 365", "proton", "bridge", "fastmail", "zoho", "app password", "remote images", "auto load images", "html", "plain text", "threads", "sort", "group", "layout", "reader theme", "zoom", "shortcuts", "local cache", "offline mail", "store emails", "export mbox", "multiple accounts", "badge", "signature"],
-      integrations: ["garmin", "udisc", "stride", "spark", "gpx", "fit", "health", "disc golf", "running", "courses", "rotating holes", "api", "external"],
-      imports: ["csv", "ofx", "qfx", "json", "401k import", "bank statement", "chase", "apple card", "amex", "fidelity", "vanguard", "schwab", "udisc csv", "stride csv", "garmin csv", "duplicate", "column mapping"],
+      integrations: ["garmin", "udisc", "stride", "spark", "gpx", "fit", "health", "disc golf", "running", "courses", "rotating holes", "api", "external", "scramble", "doubles", "team round", "2v2", "udisc scramble", "fly bogey", "triple bogey", "gps map", "satellite map", "pin location", "tee location", "9 hole", "even"],
+      imports: ["csv", "ofx", "qfx", "json", "401k import", "bank statement", "chase", "apple card", "amex", "fidelity", "vanguard", "schwab", "udisc csv", "stride csv", "garmin csv", "duplicate", "column mapping", "delete import", "batch delete", "scramble"],
       vault: ["password manager", "passwords", "safe", "vault", "passphrase", "encryption", "aes-256", "auto lock", "clipboard", "secrets", "credentials", "totp", "2fa", "notes"],
-      joint: ["local users", "household", "joint account", "members", "partner", "spouse", "family", "assign person", "split", "linked accounts", "same server", "shared"],
-      privacy: ["privacy", "private", "visibility", "public", "profile", "community", "social", "telemetry", "tracking", "pixels", "remote images", "local cache", "unencrypted", "broadcast", "locked screen", "lock screen", "ai access", "sensitive", "mask", "hide balances", "footer privacy", "zero knowledge", "e2ee", "data controls"],
+      joint: ["local users", "household", "joint account", "members", "partner", "spouse", "family", "assign person", "split", "linked accounts", "same server", "shared", "bulk link", "fuzzy link", "alias", "aliases", "link imported players", "link players", "social compare", "partner synergy"],
+      privacy: ["privacy", "private", "visibility", "public", "profile", "community", "social", "telemetry", "tracking", "pixels", "remote images", "local cache", "unencrypted", "broadcast", "locked screen", "lock screen", "ai access", "sensitive", "mask", "hide balances", "footer privacy", "zero knowledge", "e2ee", "data controls", "my privacy settings", "own account"],
       protected: ["immutable", "locked data", "freeze", "prevent overwrite", "import protection", "shift lock", "read-only records", "protect dates"],
       lockdown: ["lockdown ledger", "hide finances", "privacy lock", "mask", "passphrase", "pin", "scopes", "panic lock", "blur balances", "auto unlock", "single password", "account key"],
       online_account: ["online account", "login", "sign in", "username", "password", "register", "request account", "email", "2fa", "totp", "authenticator", "email otp", "backup codes", "mode a", "mode b", "single password", "two password", "auto login", "recovery key", "forgot password", "email reset", "delete account", "devices", "sessions"],
@@ -2229,10 +2229,10 @@ window.PulseViews = (function () {
       storage: ["quota", "gb", "mb", "database size", "cloud backups", "upload backup", "max 3 backups", "attachments", "revision", "history", "clear oldest"],
       backups: ["auto backup", "export json", "restore", "backup folder", "interval", "keep count", "offline backup", "sqlite copy", "snapshot", "download"],
       rules: ["auto-categorize", "auto categorize", "rules engine", "merchant match", "regex", "keyword", "contains", "assign category", "split", "recurring rule", "recurring detector", "smart detector", "duplicate", "priority", "rule pack"],
-      updates: ["version", "changelog", "release notes", "branch", "main", "beta", "alpha", "git update", "cloud update", "zip package", "check on startup", "update popup", "don't show again", "installer", "appimage", "exe"],
+      updates: ["version", "changelog", "release notes", "branch", "main", "beta", "alpha", "git update", "cloud update", "zip package", "check on startup", "update popup", "auto restart", "wait", "don't show again", "don't ask again", "installer", "appimage", "exe"],
       advanced: ["server port", "host", "data directory", "paths", "shutdown", "stop server", "quit backend", "reset settings", "wipe local", "cache", "service worker", "cors", "logs", "diagnostics"],
-      developer: ["sql", "sqlite", "database inspector", "query runner", "sample data", "sample packs", "github packs", "test notification", "anger management", "hunter", "debug", "experimental", "raw tables", "complete shutdown"],
-      bug_reporter: ["bug", "bugs", "bug report", "bug reporter", "issue", "telemetry", "crash", "error log", "corner button", "floating button", "fab", "personal log"],
+      developer: ["sql", "sqlite", "database inspector", "query runner", "sample data", "sample packs", "github packs", "test notification", "anger management", "hunter", "hunter tracker", "crash out", "crash out sync", "easter egg", "whitelist", "whitelists", "ai assistant", "ollama", "debug", "experimental", "raw tables", "complete shutdown"],
+      bug_reporter: ["bug", "bugs", "bug report", "bug reporter", "issue", "telemetry", "crash", "error log", "corner button", "floating button", "fab", "always on button", "disabled by default", "personal log"],
       about: ["about", "features", "feature list", "version", "architecture", "security", "disclaimers", "zero knowledge", "e2ee", "setup wizard", "guided setup", "help", "everything", "documentation", "readme"],
     };
 
@@ -2282,7 +2282,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.0.0")} • Schema v${esc(diag.schema_version || 28)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.6")} • Schema v${esc(diag.schema_version || 30)}</span>
           </div>
 
       ${
@@ -2652,7 +2652,6 @@ window.PulseViews = (function () {
               <div class="card-title">🧩 App Layouts <span class="beta-pill">v2.0</span></div>
               <div class="card-subtitle">Completely change how you navigate LifeLedger — every layout honors your disabled sections and theme</div>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-launch-simple-home">📱 Open Simple Mode Home</button>
           </div>
 
           <div class="layout-gallery">
