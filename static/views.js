@@ -2653,7 +2653,7 @@ window.PulseViews = (function () {
 
           <div class="vault-security-banner" style="margin-top:16px">
             <span>💡</span>
-            <div><strong>Tip:</strong> Try <strong>Simplified / Kid Mode</strong> for friends, parents, or quick mobile-like checks — it replaces the sidebar with big colorful iPhone-style app tiles and puts a huge <strong>← Home Apps</strong> button at the top left of every screen.</div>
+            <div><strong>Tip:</strong> <strong>Simple Mode</strong> is the calm default for everyone — it replaces the sidebar with big colorful iPhone-style app icons and puts a clear <strong>← Home Apps</strong> button at the top left of every screen.</div>
           </div>
         </div>
 
@@ -7624,7 +7624,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "7.10.42",
+                  appVersion: diag.app_version || "7.10.43",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 27),
                   tableCount: String(diag.table_count || 73),
@@ -14116,8 +14116,8 @@ window.PulseViews = (function () {
       wire: `<div style="width:24%;background:var(--surface-2);border-radius:6px"></div><div style="flex:1;display:flex;flex-direction:column;gap:5px"><div style="height:16%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;background:var(--green-soft);border:1px solid var(--green);border-radius:6px"></div></div>`,
     },
     {
-      id: "simple", name: "Simplified / Kid Mode", badge: "New",
-      desc: "iPhone-style big vibrant app tiles with zero clutter and a 1-tap ← Home Apps button.",
+      id: "simple", name: "Simple Mode", badge: "Default",
+      desc: "iPhone-style big vibrant app icons with zero clutter and a 1-tap ← Home Apps button.",
       wire: `<div style="flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px;align-content:center">${["#00c805","#0a84ff","#ff9500","#af52de","#ff3b30","#30d158","#14b8a6","#f5b942"].map((c) => `<div style="height:26px;border-radius:8px;background:${c}"></div>`).join("")}</div>`,
     },
     {
@@ -14304,7 +14304,9 @@ window.PulseViews = (function () {
     { view: "diet_tracker", label: "Diet Tracker", icon: "🥗", grad: "linear-gradient(135deg,#10b981,#047857)" },
     { view: "running", label: "Running", icon: "🏃", grad: "linear-gradient(135deg,#fc4c02,#c23b00)", sec: "running" },
     { view: "household", label: "Household", icon: "👥", grad: "linear-gradient(135deg,#0ea5e9,#0284c7)" },
+    { view: "server_admin", label: "Server Admin", icon: "🛡", grad: "linear-gradient(135deg,#3b82f6,#1d4ed8)" },
     { view: "my_data", label: "My Data", icon: "💽", grad: "linear-gradient(135deg,#64748b,#334155)" },
+    { view: "ai_assistant", label: "AI Assistant", icon: "🤖", grad: "linear-gradient(135deg,#8b5cf6,#6366f1)" },
     { view: "dev_plans", label: "Roadmap", icon: "📋", grad: "linear-gradient(135deg,#8b5cf6,#4c1d95)" },
     { view: "settings", label: "Themes", icon: "🎨", grad: "linear-gradient(135deg,#a855f7,#7e22ce)", settingsTab: "themes" },
     { view: "settings", label: "Settings", icon: "⚙", grad: "linear-gradient(135deg,#6b7280,#374151)", settingsTab: "general" },
@@ -14317,12 +14319,26 @@ window.PulseViews = (function () {
     { label: "Work, Gig & School", views: ["spark", "paystubs", "tax_center", "school", "assignments"] },
     { label: "Health & Sports", views: ["wellness", "medications", "diet_tracker", "cycle_tracker", "running", "disc_golf"] },
     { label: "Life, Cars & Security", views: ["vehicles", "notes", "file_cabinet", "passwords"] },
-    { label: "System, Data & Help", views: ["household", "my_data", "settings", "dev_plans", "everything", "help"] },
+    { label: "System, Data & Help", views: ["household", "server_admin", "my_data", "settings", "ai_assistant", "dev_plans", "everything", "help"] },
   ];
 
   function renderSimpleLauncher(state, disabledSet) {
     const dis = disabledSet || new Set();
-    const apps = SIMPLE_APPS.filter((a) => !a.sec || !dis.has(a.sec));
+    const s = (state && state.meta && state.meta.settings) || {};
+    const isSrvStaff = Boolean(window.ServerAdminPanel && window.ServerAdminPanel.isStaff(state));
+    const showWrapped = Boolean(window.LifeLedgerWrapped && typeof window.LifeLedgerWrapped.shouldShowTab === "function" && window.LifeLedgerWrapped.shouldShowTab(s));
+    const isOptAllowed = (a) => {
+      if (a.view === "server_admin") return isSrvStaff;
+      if (a.view === "cycle_tracker") return s.feature_cycle_tracker_enabled === "true";
+      if (a.view === "diet_tracker") return s.feature_diet_tracker_enabled === "true";
+      if (a.view === "smart_detectors") return s.exp_smart_detectors_enabled === "true";
+      if (a.view === "wrapped") return showWrapped;
+      if (a.view === "dev_plans") return s.dev_plans_enabled === "true" || s.dev_mode === "true";
+      if (a.view === "ai_assistant") return s.dev_ai_integration_enabled === "true";
+      if (a.view === "everything") return s.dev_everything_tab_enabled === "true" && !dis.has("everything");
+      return true;
+    };
+    const apps = SIMPLE_APPS.filter((a) => (!a.sec || !dis.has(a.sec)) && isOptAllowed(a));
     const h = new Date().getHours();
     const greet = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
     const renderTile = (a) => `
@@ -14332,10 +14348,12 @@ window.PulseViews = (function () {
       </button>`;
     const groupedHtml = SIMPLE_DIVISIONS.map((div) => {
       const items = div.views.map((vw) => apps.find((a) => a.view === vw && (!a.settingsTab || a.settingsTab === "general"))).filter(Boolean);
-      if (div.label === "Settings & Full Archive") {
+      if (div.label === "System, Data & Help") {
         const themesTile = apps.find((a) => a.view === "settings" && a.settingsTab === "themes");
         if (themesTile) items.splice(1, 0, themesTile);
-        if (settings.dev_everything_tab_enabled === "true" && !dis.has("everything")) items.push({ view: "everything", label: "Everything", icon: "∞", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)" });
+        if (s.dev_everything_tab_enabled === "true" && !dis.has("everything") && !items.some((x) => x.view === "everything")) {
+          items.push({ view: "everything", label: "Everything", icon: "∞", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)" });
+        }
       }
       if (!items.length) return "";
       return `
@@ -14347,7 +14365,7 @@ window.PulseViews = (function () {
     return `
       <div class="simple-hero">
         <h2>${greet} 👋</h2>
-        <div class="muted" style="font-size:14px">Choose a division below — switch layouts anytime inside <strong>Themes</strong> or <strong>Settings</strong></div>
+        <div class="muted" style="font-size:14px">Tap an app icon to open it — customize anytime in <strong>Themes</strong> or <strong>Settings</strong></div>
       </div>
       ${groupedHtml}
     `;
@@ -15254,7 +15272,7 @@ window.PulseViews = (function () {
         tags: "theme layout simple basic advanced analyst mode customize sidebar color rename icon ctrl+b f12 ctrl+r shortcut",
         steps: [
           `<strong>4 Depth Modes (top bar):</strong> Switch anytime between <strong>Simple</strong> (calm, large buttons), <strong>Basic</strong> (everyday clean view), <strong>Advanced</strong> (extra fields &amp; controls), and <strong>Analyst</strong> (deep stats &amp; charts). Hide unused modes inside <strong>Settings → Customize UI</strong>.`,
-          `<strong>Make It Yours:</strong> Pick from <strong>9 Themes</strong> (Robinhood, Apple Frosted, Windows Vista Aero, Dark/Light &amp; Custom Hex), <strong>6 Layouts</strong> (including Simplified / Kid Mode), <strong>Sidebar Colors &amp; Custom Names</strong>, and upload custom <strong>Icons</strong>.`,
+          `<strong>Make It Yours:</strong> Pick from <strong>Themes</strong> (Obsidian, Robinhood, Apple Frosted, Windows Eras, Dark/Light &amp; Custom Hex), <strong>30+ Layouts</strong> (defaulting to calm <strong>Simple Mode</strong> app icons), <strong>Sidebar Colors &amp; Custom Names</strong>, and upload custom <strong>Icons</strong>.`,
           `<strong>Handy Shortcuts:</strong> <span class="help-code">Ctrl+B</span> slides the sidebar in/out • Click any sidebar header to collapse/expand it • <span class="help-code">Ctrl+R</span> / <span class="help-code">F5</span> reloads • <span class="help-code">F12</span> opens DevTools.`,
           `<strong>Internal Transfers:</strong> Use the dedicated <strong>⇄ Transfer</strong> button on Accounts &amp; Transactions so moving money between checking/savings/cards never inflates spending or income!`,
         ],

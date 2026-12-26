@@ -1324,7 +1324,7 @@
       b.classList.toggle("active", m === state.mode);
     });
     const tDef = TITLES[state.view] || ["LifeLedger", () => ""];
-    const inSimpleHome = (state.meta.settings.layout_mode || "sidebar") === "simple" && state.simpleHome;
+    const inSimpleHome = (state.meta.settings.layout_mode || "simple") === "simple" && state.simpleHome;
     const title = inSimpleHome ? "Home Apps" : (typeof tDef[0] === "function" ? tDef[0]() : tDef[0]);
     document.getElementById("page-title").textContent = title;
     document.getElementById("page-subtitle").textContent = inSimpleHome ? "Tap any big app tile to open it" : tDef[1]();
@@ -19459,7 +19459,7 @@
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=7.10.42";
+      s.src = "/ai_assistant.js?v=7.10.43";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -24214,7 +24214,83 @@
     const disabledSet = new Set(((state.meta.settings && state.meta.settings.disabled_sections) || "").split(",").map((x) => x.trim()).filter(Boolean));
     if (startView && !disabledSet.has(startView)) state.view = startView;
     await renderCurrentView();
+    maybeShowFreshStartSimpleModePopup();
     setTimeout(checkStartupUpdatesPopup, 1200);
     scheduleAutoUpdateCheck10m();
   })();
+
+  function maybeShowFreshStartSimpleModePopup() {
+    try {
+      const s = (state.meta && state.meta.settings) || {};
+      if (s.fresh_start_prompt_v71043_done === "true") return;
+      if (localStorage.getItem("ll_fresh_start_v71043_done") === "1") return;
+      // Stash previous layout, theme & wizard flags so "Keep My Current Setup" restores 100% cleanly!
+      const prevKeys = ["layout_mode", "theme", "theme_mode", "mode", "wizard_auto_prompt_enabled"];
+      const prevPatch = {};
+      prevKeys.forEach((k) => { if (s[k] !== undefined) prevPatch[k] = s[k]; });
+      const prevWiz = {};
+      Object.keys(s).forEach((k) => { if (k.startsWith("wiz_done_") || k.startsWith("fw_done_")) prevWiz[k] = s[k]; });
+      const backup = { ...prevPatch, ...prevWiz };
+      localStorage.setItem("ll_prev_setup_v71043", JSON.stringify(backup));
+
+      // Apply calm Simple Mode defaults + reset guided setup flags (NEVER touches user data!)
+      const FW = window.LifeLedgerFeatureWizards;
+      const resetWiz = FW && typeof FW.resetAllDonePatch === "function" ? FW.resetAllDonePatch("desktop") : {};
+      const freshPatch = {
+        ...resetWiz,
+        layout_mode: "simple",
+        mode: "simple",
+        theme: "obsidian",
+        theme_mode: "dark",
+        wizard_auto_prompt_enabled: "false",
+      };
+      Object.assign(state.meta.settings, freshPatch);
+      state.mode = "simple";
+      state.simpleHome = true;
+      api("/api/settings", { method: "POST", body: JSON.stringify(freshPatch) }).catch(() => {});
+      renderCurrentView();
+
+      openModal(
+        "✨ Fresh Start: Welcome to Simple Mode",
+        `
+          <div style="display:flex;flex-direction:column;gap:12px;font-size:13.5px;line-height:1.5">
+            <div>We updated LifeLedger to a cleaner, calmer <strong>Simple Mode</strong> home icon layout and reset per-feature setup flags so everything feels fresh and easy to navigate.</div>
+            <div class="vault-security-banner" style="margin:0">
+              <span>🛡</span>
+              <div><strong>Your data is 100% safe.</strong> Only layout, theme, and guided-setup defaults were refreshed — no transactions, accounts, notes, meds, or rounds were touched.</div>
+            </div>
+            <div class="muted" style="font-size:12px">Prefer how you had it before? Tap <strong>Keep My Current Setup</strong> to restore your exact previous layout, theme, and setup state immediately.</div>
+            <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px">
+              <button type="button" class="btn btn-ghost" id="btn-fs-keep-prev">Keep My Current Setup</button>
+              <button type="button" class="btn btn-primary" id="btn-fs-start-simple">Start Fresh in Simple Mode</button>
+            </div>
+          </div>
+        `,
+        false,
+        { skipDraft: true, skipAutoMode: true }
+      );
+      const finishFlag = async (patch) => {
+        try { localStorage.setItem("ll_fresh_start_v71043_done", "1"); } catch {}
+        const full = { ...patch, fresh_start_prompt_v71043_done: "true" };
+        Object.assign(state.meta.settings, full);
+        if (full.mode) state.mode = full.mode;
+        state.simpleHome = (full.layout_mode || state.meta.settings.layout_mode) === "simple";
+        await api("/api/settings", { method: "POST", body: JSON.stringify(full) }).catch(() => {});
+        closeModal();
+        renderCurrentView();
+      };
+      const keepBtn = document.getElementById("btn-fs-keep-prev");
+      const freshBtn = document.getElementById("btn-fs-start-simple");
+      if (keepBtn) keepBtn.onclick = async () => {
+        let restore = {};
+        try { restore = JSON.parse(localStorage.getItem("ll_prev_setup_v71043") || "{}") || {}; } catch {}
+        await finishFlag(restore);
+        toast("Restored your previous layout & theme ✓");
+      };
+      if (freshBtn) freshBtn.onclick = async () => {
+        await finishFlag({});
+        toast("Welcome to Simple Mode! Switch layouts anytime in Themes or Settings.");
+      };
+    } catch {}
+  }
 })();

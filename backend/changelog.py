@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "7.10.43",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v7.10.43 — Simple Mode Default, Admin & Gated Home Icons, Fresh-Start Popup & Theme Sync",
+        "highlights": [
+            "**Renamed `Simplified / Kid Mode` → `Simple Mode` (Default on Desktop & Mobile):** Switched `backend/db.py` `layout_mode` default to `simple` and Mobile `home_hub` label to **`Simple Mode (Default)`**. Polished Desktop `.simple-app-icon` (`68px` borderless squircle icons with glossy highlight and clean hover bounce) to match Mobile's iPhone-style home grid while keeping all advanced layouts intact.",
+            "**Admin Panel & Account-Gated Icons on Home Views:** Added **`🛡 Server Admin`** on both Desktop `SIMPLE_APPS` and Mobile `renderHomeHubTab()` (shown only when enabled for your account). Gated optional/dev tiles (`Cycle`, `Diet`, `Detectors`, `Wrapped`, `Roadmap`, `AI Assistant`, `Everything`, `Calm`, `Hunter`) so new users never get overwhelmed. Fixed stale `Settings & Full Archive` division check and undefined `settings` reference in `renderSimpleLauncher` (restoring the **`Themes`** tile too!).",
+            "**One-Time Fresh-Start Popup With `Keep My Current Setup` Bypass:** On first load after updating (`fresh_start_prompt_v71043_done`), snapshots your previous layout/theme/wizard preferences, switches UI defaults to **Simple Mode** + calm defaults and resets setup walkthrough flags (zero user data touched), and shows a friendly modal/sheet letting you **`Start Fresh in Simple Mode`** or **`Keep My Current Setup`** (restores everything instantly).",
+            "**Two-Way Toggleable Theme Sync (`theme_sync_enabled`):** Fixed Mobile so clean pulls (`pullLatestFromServer`) now also apply synced Desktop `theme` + `theme_mode` when enabled, and picking a theme on Mobile pushes it back into synced settings.",
+        ],
+    },
+    {
         "version": "7.10.42",
         "date": "2026-12-25",
         "channel": "release",

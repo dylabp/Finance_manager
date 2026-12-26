@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "7.10.42"
+APP_VERSION = "7.10.43"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -249,7 +249,7 @@ DEFAULT_SETTINGS = {
     "theme_blur_strength": "16",
     "theme_border_style": "subtle",
     "theme_density": "normal",
-    "layout_mode": "sidebar",
+    "layout_mode": "simple",
     "simple_hidden_apps": "",
     "mode_show_simple": "true",
     "mode_show_basic": "true",
