@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.80",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.80 — Fix Satellite 'Map data not yet available' Placeholder Tiles",
+        "highlights": [
+            "Fixed Gray Satellite Tiles at Close Zoom: Esri World Imagery returns blank 'Map data not yet available' placeholder images above zoom 18 in many areas (such as Rapid City, SD). The shared GPS map renderer now fetches native satellite tiles up to zoom 18 and smoothly overzooms them up to zoom 21 so imagery stays visible while placing tees and baskets.",
+            "Consistent Overzoom Across All Map Views: Applied the same seamless overzooming to the Satellite Pin & Tee Picker, inline round detail maps, live round GPS tab, and fullscreen shot map (with OpenStreetMap street tiles fetching natively up to zoom 19).",
+        ],
+    },
+    {
         "version": "8.2.79",
         "date": "2026-12-26",
         "channel": "release",
