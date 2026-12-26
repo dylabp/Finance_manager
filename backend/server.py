@@ -5226,13 +5226,22 @@ class PulseHandler(BaseHTTPRequestHandler):
                         (r["date"], (r["course_name"] or "").strip().lower(), (r["layout"] or "").strip().lower())
                         for r in conn.execute("SELECT date, course_name, layout FROM disc_golf_rounds").fetchall()
                     }
+                    from .starter_courses import match_course_name as _match_dg_course
+                    saved_courses = [dict(r) for r in conn.execute("SELECT * FROM disc_golf_courses WHERE COALESCE(is_active, 1)=1").fetchall()]
                     dup_count = 0
+                    matched_count = 0
                     for rd in parsed["rounds"]:
-                        k = (rd["date"], rd["course_name"].strip().lower(), rd["layout"].strip().lower())
+                        mc = _match_dg_course(rd["course_name"], saved_courses)
+                        if mc:
+                            rd["matched_course_name"] = mc["name"]
+                            rd["matched_course_id"] = mc["id"]
+                            matched_count += 1
+                        k = (rd["date"], (mc["name"] if mc else rd["course_name"]).strip().lower(), rd["layout"].strip().lower())
                         rd["is_duplicate"] = k in existing_keys
                         if rd["is_duplicate"]:
                             dup_count += 1
                     parsed["duplicate_count"] = dup_count
+                    parsed["matched_courses_count"] = matched_count
                     self._send_json(parsed)
                     return
 
@@ -5247,20 +5256,40 @@ class PulseHandler(BaseHTTPRequestHandler):
                         (r["date"], (r["course_name"] or "").strip().lower(), (r["layout"] or "").strip().lower())
                         for r in conn.execute("SELECT date, course_name, layout FROM disc_golf_rounds").fetchall()
                     }
-                    imported = skipped = 0
+                    from .starter_courses import match_course_name as _match_dg_course
+                    from .db import ensure_disc_golf_courses_schema as _ensure_dgc_imp
+                    _ensure_dgc_imp(conn)
+                    saved_courses = [dict(r) for r in conn.execute("SELECT * FROM disc_golf_courses WHERE COALESCE(is_active, 1)=1").fetchall()]
+                    st_imp = get_settings(conn)
+                    auto_create_course = str(st_imp.get("dg_auto_import_courses", "true")).strip().lower() not in ("0", "false", "no", "off")
+                    imported = skipped = auto_created_courses = 0
                     for rd in rounds_in:
-                        cname = (rd.get("course_name") or "").strip()
+                        raw_cname = (rd.get("course_name") or "").strip()
                         layout = (rd.get("layout") or "Main").strip()
                         rdate = (rd.get("date") or dt.date.today().isoformat()).strip()
-                        if not cname:
+                        if not raw_cname:
                             continue
+                        mc = _match_dg_course(raw_cname, saved_courses)
+                        cname = mc["name"] if mc else raw_cname
+                        holes_cnt = max(1, _to_int(rd.get("holes_count"), mc["holes_count"] if mc else 18) or 18)
+                        cpar = _to_int(rd.get("course_par"), mc["course_par"] if mc else (holes_cnt * 3)) or (holes_cnt * 3)
+                        hpars = (rd.get("hole_pars") or "").strip() or (mc.get("hole_pars") if mc else "") or ""
+                        if not mc and auto_create_course:
+                            cur_c = conn.execute(
+                                """INSERT INTO disc_golf_courses (
+                                    name, layout, pin_config, holes_count, course_par, hole_pars,
+                                    hole_distances, hole_labels, hole_notes_json, hole_pins_json,
+                                    distance_unit, location, notes, is_active
+                                ) VALUES (?, ?, 'A', ?, ?, ?, '', '', '{}', '{}', 'ft', '', 'Auto-created from UDisc CSV import', 1)""",
+                                (cname, layout, holes_cnt, cpar, hpars),
+                            )
+                            new_c = {"id": cur_c.lastrowid, "name": cname, "layout": layout, "holes_count": holes_cnt, "course_par": cpar, "hole_pars": hpars}
+                            saved_courses.append(new_c)
+                            auto_created_courses += 1
                         k = (rdate, cname.lower(), layout.lower())
                         if k in existing_keys and not allow_dup:
                             skipped += 1
                             continue
-                        holes_cnt = max(1, _to_int(rd.get("holes_count"), 18) or 18)
-                        cpar = _to_int(rd.get("course_par"), holes_cnt * 3) or holes_cnt * 3
-                        hpars = (rd.get("hole_pars") or "").strip()
                         rd_fmt = str(rd.get("round_format") or "singles").strip() or "singles"
                         is_scr = 1 if (rd.get("is_scramble") or rd_fmt != "singles") else 0
                         ts_raw = rd.get("team_stats_json")

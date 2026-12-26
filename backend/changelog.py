@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.24",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.24 — Auto-Assign Imported Courses by Name & Verified Starter Courses (Rapid City, Sioux Falls, Casper)",
+        "highlights": [
+            "**Auto-Assign Imported Courses by Name (`backend/starter_courses.py`, `backend/server.py`, `mobile/app.js`):** UDisc CSV imports now fuzzy-match course names against saved presets (ignoring case, extra spaces, punctuation, and suffixes like `DGC` / `Disc Golf Course`), reuse canonical names & pars, and automatically create a new course preset when none matches.",
+            "**Verified Regional Starter Courses (8 courses, real GPS pins):** Added **Jackson Park** & **Robbinsdale Park** (Rapid City, SD), **Tuthill Park**, **Spencer Park**, **Tomar Park** & **Big Sioux Recreation Area** (Sioux Falls / Brandon, SD), and **Casper Main Course** & **Bullsnake Alley** (Casper, WY — North Platte Park) with verified PDGA Hole 1 Tee / park entrance GPS pins (no fabricated per-hole coordinates).",
+            "**Auto-Import ON by Default (`dg_auto_import_courses`):** Additively seeds starter courses on Desktop & Mobile without ever overwriting user-mapped pins. Disablable anytime in **Disc Golf → Settings**.",
+        ],
+    },
+    {
         "version": "8.2.23",
         "date": "2026-12-25",
         "channel": "release",

@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.2.23"
+APP_VERSION = "8.2.24"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -270,6 +270,7 @@ DEFAULT_SETTINGS = {
     "app_icon_mode": "theme",
     "app_icon_preset": "default",
     "theme_sync_enabled": "true",
+    "dg_auto_import_courses": "true",
     "ui_show_themes_btn": "true",
     "ui_show_theme_cycle_btn": "true",
     "ui_show_import_btn": "true",
@@ -2512,6 +2513,11 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             already_cleared = bool(sf_row and sf_row["value"] == "true")
         if not already_cleared:
             seed_demo_data()
+    with get_conn() as conn:
+        _dg_ai_row = conn.execute("SELECT value FROM settings WHERE key = 'dg_auto_import_courses'").fetchone()
+        if _dg_ai_row is None or str(_dg_ai_row["value"]).strip().lower() not in ("0", "false", "no", "off"):
+            from .starter_courses import seed_starter_disc_golf_courses
+            seed_starter_disc_golf_courses(conn)
 
 
 def get_settings(conn: sqlite3.Connection | None = None) -> dict[str, str]:
