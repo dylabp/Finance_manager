@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.57",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.57 — Fix Empty Balance History Graphs & Backfill from Transactions",
+        "highlights": [
+            "**Fixed Blank Balance History Chart (`static/app.js`):** Fixed wrong argument order in `drawRobinhoodLine(cvs, pts, ...)` → `drawRobinhoodLine(cvs, { points: pts, ... })` that made the **Account / Loan Balance History** modal always display `\"No data yet for this period\"` even when snapshots existed.",
+            "**Transaction-Backed Account History (`backend/analytics.py`, `backend/server.py`, `mobile/app.js`):** Added `build_account_history_series()` on `GET /api/accounts/<id>/history` and mirrored the logic in Mobile's `openMobileAccountHistorySheet()`. Graphs now combine saved `balance_snapshots`, pulled/manual `transactions` (matching both `account_id` and `to_account_id` transfers/payments), an opening point before the earliest transaction, and today's live balance—while keeping **Fix Past Entries** limited to real editable snapshots.",
+            "**Trend Polarity & Badge:** Set `invertTrend: isLiab` so paying down a loan renders green downward, and added a `N tx backfilled` badge when reconstructed transaction points are shown.",
+        ],
+    },
+    {
         "version": "8.2.56",
         "date": "2026-12-26",
         "channel": "release",

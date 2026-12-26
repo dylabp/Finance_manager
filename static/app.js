@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.56"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.57"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -3526,23 +3526,27 @@
     }
     const acc = data.account || {};
     const snaps = Array.isArray(data.snapshots) ? data.snapshots : [];
+    const txCount = Number(data.tx_count || 0);
+    const todayIso = new Date().toISOString().slice(0, 10);
     const isLiab = ["credit_card", "pay_in_4", "student_loan", "car_loan", "auto_loan", "loan", "mortgage", "debt", "personal_loan"].includes(String(acc.type || "").toLowerCase());
     const origAmt = Number(acc.original_amount || 0);
     const curBal = Number(acc.balance || 0);
     const subBadge = acc.loan_subsidy_type === "subsidized"
       ? `<span class="badge badge-green">Subsidized</span>`
       : (acc.loan_subsidy_type === "unsubsidized" ? `<span class="badge badge-amber">Unsubsidized</span>` : "");
-    const defBadge = (Number(acc.is_deferred) === 1 || (acc.payment_start_date && acc.payment_start_date > new Date().toISOString().slice(0, 10)))
+    const defBadge = (Number(acc.is_deferred) === 1 || (acc.payment_start_date && acc.payment_start_date > todayIso))
       ? `<span class="badge badge-blue">${acc.payment_start_date ? `Deferred until ${V.esc(acc.payment_start_date)}` : "Deferred"}</span>`
       : "";
-    const firstBal = snaps.length ? Number(snaps[0].balance || 0) : curBal;
-    const lastBal = snaps.length ? Number(snaps[snaps.length - 1].balance || 0) : curBal;
+    const pts = (Array.isArray(data.points) && data.points.length)
+      ? data.points.map((p) => ({ date: p.date, label: p.label || p.date, value: Number(p.value || 0), source: p.source || "snapshot" }))
+      : [
+          ...snaps.map((s) => ({ date: s.date, label: s.date, value: Number(s.balance || 0), source: "snapshot" })),
+          ...(!snaps.some((s) => s.date === todayIso) ? [{ date: todayIso, label: todayIso, value: curBal, source: "current" }] : []),
+        ].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const firstBal = pts.length ? Number(pts[0].value || 0) : curBal;
+    const lastBal = pts.length ? Number(pts[pts.length - 1].value || 0) : curBal;
     const delta = lastBal - firstBal;
-    const pts = snaps.map((s) => ({
-      date: s.date,
-      label: s.date,
-      value: Number(s.balance || 0),
-    }));
+    const hasTxPts = pts.some((p) => p.source === "tx");
     const canBackfillOrig = isLiab && origAmt > 0 && !snaps.some((s) => Math.abs(Number(s.balance || 0) - origAmt) < 0.01);
 
     openModal(`📈 Balance History — ${acc.name || "Account"}`, `
@@ -3550,7 +3554,7 @@
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
           <span class="badge badge-neutral">${V.esc(String(acc.type || "").replace(/_/g, " "))}</span>
           ${subBadge}${defBadge}
-          <span class="muted" style="font-size:12px">Current: <strong>${V.money(curBal)}</strong>${origAmt > 0 ? ` • Original: ${V.money(origAmt)}` : ""}${snaps.length >= 2 ? ` • Change: <strong class="${isLiab ? (delta <= 0 ? "pos" : "neg") : (delta >= 0 ? "pos" : "neg")}">${V.money(delta, true)}</strong>` : ""}</span>
+          <span class="muted" style="font-size:12px">Current: <strong>${V.money(curBal)}</strong>${origAmt > 0 ? ` • Original: ${V.money(origAmt)}` : ""}${pts.length >= 2 ? ` • Change: <strong class="${isLiab ? (delta <= 0 ? "pos" : "neg") : (delta >= 0 ? "pos" : "neg")}">${V.money(delta, true)}</strong>` : ""}${hasTxPts ? ` • <span class="badge badge-blue" style="font-size:10px">${txCount} tx backfilled</span>` : ""}</span>
         </div>
         ${canBackfillOrig ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-hist-add-orig">+ Add Original Balance (${V.money(origAmt)})</button>` : ""}
       </div>
@@ -3593,11 +3597,13 @@
     requestAnimationFrame(() => {
       const cvs = document.getElementById("acc-hist-canvas");
       if (cvs && window.PulseCharts && typeof window.PulseCharts.drawRobinhoodLine === "function") {
-        window.PulseCharts.drawRobinhoodLine(cvs, pts, {
+        window.PulseCharts.drawRobinhoodLine(cvs, {
+          points: pts,
           valueKey: "value",
           height: 185,
           showYAxis: true,
           showPoints: true,
+          invertTrend: isLiab,
           color: isLiab ? (delta <= 0 ? "#00c805" : "#ff5000") : (delta >= 0 ? "#00c805" : "#ff5000"),
           seriesName: acc.name || "Balance",
         });
@@ -21598,7 +21604,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.56";
+      s.src = "/ai_assistant.js?v=8.2.57";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

@@ -187,6 +187,101 @@ def fetch_accounts_summary(conn: sqlite3.Connection) -> dict[str, Any]:
     }
 
 
+def build_account_history_series(conn: sqlite3.Connection, account_id: int) -> dict[str, Any]:
+    """Return editable snapshots plus a chart series combining snapshots, transactions, and current balance."""
+    acc_row = conn.execute("SELECT * FROM accounts WHERE id = ?", (int(account_id),)).fetchone()
+    if not acc_row:
+        return {"account": None, "snapshots": [], "points": [], "tx_count": 0}
+    acc = dict(acc_row)
+    aid = int(acc["id"])
+    is_liab = is_liability_type(acc.get("type"))
+    today_iso = dt.date.today().isoformat()
+
+    snap_rows = conn.execute(
+        "SELECT id, date, account_id, balance FROM balance_snapshots WHERE account_id = ? ORDER BY date ASC, id ASC",
+        (aid,),
+    ).fetchall()
+    snaps = [dict(r) for r in snap_rows]
+    snap_by_date: dict[str, float] = {}
+    for s in snaps:
+        ds = str(s.get("date") or "")[:10]
+        if ds:
+            snap_by_date[ds] = _safe_float(s.get("balance"))
+
+    tx_rows = conn.execute(
+        """SELECT date, account_id, to_account_id, type, amount
+           FROM transactions
+           WHERE (account_id = ? OR to_account_id = ?)
+             AND date IS NOT NULL AND date != ''
+           ORDER BY date DESC, id DESC""",
+        (aid, aid),
+    ).fetchall()
+    delta_by_date: dict[str, float] = defaultdict(float)
+    for r in tx_rows:
+        ds = str(r["date"] or "")[:10]
+        if not ds or ds > today_iso:
+            continue
+        amt = abs(_safe_float(r["amount"]))
+        if amt <= 0:
+            continue
+        typ = str(r["type"] or "").lower()
+        src_id = int(r["account_id"]) if r["account_id"] is not None else -1
+        dst_id = int(r["to_account_id"]) if r["to_account_id"] is not None else -1
+        chg = 0.0
+        if src_id == aid and dst_id != aid:
+            if is_liab:
+                chg = amt if typ in ("expense", "charge", "fee", "interest", "transfer") else (-amt if typ in ("payment", "refund", "income", "deposit") else 0.0)
+            else:
+                chg = amt if typ in ("income", "deposit", "refund", "interest", "dividend") else (-amt if typ in ("expense", "payment", "withdrawal", "fee", "transfer") else 0.0)
+        elif dst_id == aid and src_id != aid:
+            chg = -amt if is_liab else amt
+        if chg != 0.0:
+            delta_by_date[ds] += chg
+
+    # Collect every relevant date (snapshots + tx dates + today's live balance)
+    all_dates = sorted({d for d in list(snap_by_date.keys()) + list(delta_by_date.keys()) + [today_iso] if d})
+    # Walk backward from today's live balance, snapping to real balance_snapshots whenever present
+    cur_bal = _safe_float(acc.get("balance"))
+    running = cur_bal
+    points_rev: list[dict[str, Any]] = []
+    for ds in reversed(all_dates):
+        if ds in snap_by_date:
+            running = snap_by_date[ds]
+            src = "snapshot"
+        elif ds == today_iso:
+            running = cur_bal
+            src = "current"
+        else:
+            src = "tx"
+        points_rev.append({
+            "date": ds,
+            "label": ds,
+            "value": round(running, 2),
+            "source": src,
+        })
+        if ds in delta_by_date:
+            running -= delta_by_date[ds]
+    # Include opening balance right before the earliest transaction so single-tx accounts show the real drop/rise
+    if all_dates and all_dates[0] in delta_by_date and all_dates[0] not in snap_by_date:
+        try:
+            prev_ds = (dt.date.fromisoformat(all_dates[0]) - dt.timedelta(days=1)).isoformat()
+            points_rev.append({
+                "date": prev_ds,
+                "label": prev_ds,
+                "value": round(running, 2),
+                "source": "tx",
+            })
+        except Exception:
+            pass
+    points = list(reversed(points_rev))
+    return {
+        "account": acc,
+        "snapshots": snaps,
+        "points": points,
+        "tx_count": len(tx_rows),
+    }
+
+
 def build_net_worth_series(conn: sqlite3.Connection, range_key: str = "3M") -> list[dict[str, Any]]:
     """Build rich, timeframe-responsive financial time series from snapshots + transaction history backfill."""
     rk = (range_key or "3M").upper()

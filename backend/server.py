@@ -577,15 +577,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                 m_acc_hist = re.fullmatch(r"/api/accounts/(\d+)/history", path)
                 if m_acc_hist:
                     aid = int(m_acc_hist.group(1))
-                    acc_row = conn.execute("SELECT * FROM accounts WHERE id = ?", (aid,)).fetchone()
-                    if not acc_row:
+                    from backend.analytics import build_account_history_series
+                    res = build_account_history_series(conn, aid)
+                    if not res.get("account"):
                         self._send_error("Account not found", 404)
                         return
-                    snaps = conn.execute(
-                        "SELECT id, date, account_id, balance FROM balance_snapshots WHERE account_id = ? ORDER BY date ASC, id ASC",
-                        (aid,),
-                    ).fetchall()
-                    self._send_json({"account": dict(acc_row), "snapshots": [dict(r) for r in snaps]})
+                    self._send_json(res)
                     return
 
                 if path == "/api/accounts":
