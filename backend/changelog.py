@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.75",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.75 — Clear All & Per-Item Dismiss in Mobile Notification Center",
+        "highlights": [
+            "Prominent Clear All Button: Upgraded the mobile bell Notification Center button to a clear red-outlined Clear All button alongside Mark Read so you can wipe both phone alerts and server alerts in one tap.",
+            "Persistent Server Alert Clearing: Cleared server alerts stay hidden across future sync polls until a newer alert arrives, keeping the bell badge at zero.",
+            "Per-Item Dismiss Buttons: Added a remove button to every individual server alert and phone alert row inside the Notification Center.",
+        ],
+    },
+    {
         "version": "8.2.74",
         "date": "2026-12-26",
         "channel": "release",
