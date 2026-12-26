@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.71",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.71 — Live GPS Pin Data Moved Out of Dev Settings into Normal Disc Golf",
+        "highlights": [
+            "Graduated Live GPS from Developer Mode: Removed the old Disc Golf GPS (Dev Beta) card and toggle from Mobile Developer Settings and updated the Disc Golf setup wizard so Live GPS Pin, Tee, and Shot Distance is a normal built-in feature (ON by default) for both solo rounds and collaborative room rounds.",
+            "Import Pin / Tee GPS CSV in Disc Golf Settings: Added the Import Pin / Tee GPS CSV button directly inside Disc Golf Settings (alongside the live-round menu) so you no longer need Developer Mode to import pin coordinates.",
+        ],
+    },
+    {
         "version": "8.2.70",
         "date": "2026-12-26",
         "channel": "release",
