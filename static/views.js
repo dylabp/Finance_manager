@@ -2313,7 +2313,7 @@ window.PulseViews = (function () {
               <span class="muted">›</span>
               <span>${activeTabIcon} ${esc(activeTabLabel)}</span>
             </div>
-            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.32")} • Schema v${esc(diag.schema_version || 31)}</span>
+            <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.33")} • Schema v${esc(diag.schema_version || 31)}</span>
           </div>
 
       ${
@@ -14900,7 +14900,7 @@ window.PulseViews = (function () {
     };
 
     const renderIconTile = (a) => wrapTile(a, `
-      <button type="button" class="simple-app-tile" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""} data-simple-key="${esc(a.key)}">
+      <button type="button" class="simple-app-tile" draggable="false" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""} data-simple-key="${esc(a.key)}">
         <div class="simple-app-icon" style="background:${a.grad}">${renderAppIconContent(a.icon)}</div>
         <div class="simple-app-label">${esc(a.label)}</div>
       </button>`);

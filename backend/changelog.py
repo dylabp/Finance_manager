@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.33",
+        "date": "2026-12-25",
+        "channel": "release",
+        "title": "Release v8.2.33 — Fix Home Screen Edit Mode Freezes, Stuck Icons & Leaked Timers (Desktop & Mobile)",
+        "highlights": [
+            "**Mobile Home Edit Freeze Fix (`mobile/app.js`):** Deferred `setPointerCapture` until drag crosses `10px`, added explicit `releasePointerCapture`, handled `lostpointercapture` / `blur` / `pagehide` / `visibilitychange` / `Escape`, swept orphaned `.m-hub-drag-ghost` nodes on every `render()`, guarded rapid drop races, and prevented long-press timers from firing on other tabs.",
+            "**Desktop Home Edit Freeze Fix (`static/app.js`, `static/views.js`):** Set `draggable=\"false\"` on inner icon buttons, prevented drag starts from `×`/`✎` badges, added global `blur`/`scroll`/`visibilitychange`/`Escape` cleanup for stuck drag highlights & long-press timers, and wrapped drop saves in a `try/finally` concurrency guard so slow or interrupted drops never lock the Home screen.",
+        ],
+    },
+    {
         "version": "8.2.32",
         "date": "2026-12-25",
         "channel": "release",

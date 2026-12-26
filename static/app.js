@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.32"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.33"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -1310,23 +1310,60 @@
       };
     });
 
-    let pressTimer = null;
+    if (window._llDeskHomePressTimer) {
+      clearTimeout(window._llDeskHomePressTimer);
+      window._llDeskHomePressTimer = null;
+    }
+    const clearDeskDragVisuals = () => {
+      document.querySelectorAll(".home-dragging,.home-drag-over,.zone-drag-over").forEach((x) => {
+        x.classList.remove("home-dragging", "home-drag-over", "zone-drag-over");
+      });
+      window._llDeskHomeDragKey = "";
+    };
+    clearDeskDragVisuals();
+
     let didLongPress = false;
+    const clrPress = () => {
+      if (window._llDeskHomePressTimer) {
+        clearTimeout(window._llDeskHomePressTimer);
+        window._llDeskHomePressTimer = null;
+      }
+    };
+    if (!window._llDeskHomeGlobalBound) {
+      window._llDeskHomeGlobalBound = true;
+      window.addEventListener("blur", () => { clrPress(); clearDeskDragVisuals(); });
+      window.addEventListener("pointerup", clrPress, { passive: true });
+      window.addEventListener("pointercancel", clrPress, { passive: true });
+      window.addEventListener("scroll", clrPress, { passive: true, capture: true });
+      document.addEventListener("visibilitychange", () => { if (document.hidden) { clrPress(); clearDeskDragVisuals(); } });
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && state.homeEditMode && document.getElementById("modal-backdrop")?.classList.contains("hidden")) {
+          clearDeskDragVisuals();
+          state.homeEditMode = false;
+          rerenderDesktopLauncher();
+        }
+      });
+    }
     launcher.querySelectorAll("[data-simple-open]").forEach((tile) => {
-      tile.addEventListener("pointerdown", () => {
-        if (state.homeEditMode) return;
+      tile.addEventListener("pointerdown", (ev) => {
+        if (state.homeEditMode || ev.button !== 0) return;
         didLongPress = false;
-        pressTimer = setTimeout(() => {
+        clrPress();
+        window._llDeskHomePressTimer = setTimeout(() => {
+          window._llDeskHomePressTimer = null;
+          if (!state.simpleHome || !document.body.contains(tile)) return;
+          const modalHidden = document.getElementById("modal-backdrop")?.classList.contains("hidden");
+          if (!modalHidden) return;
           didLongPress = true;
           state.homeEditMode = true;
           rerenderDesktopLauncher();
-        }, 500);
+        }, 520);
       });
-      const clr = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
-      tile.addEventListener("pointerup", clr);
-      tile.addEventListener("pointerleave", clr);
-      tile.addEventListener("pointercancel", clr);
+      tile.addEventListener("pointerup", clrPress);
+      tile.addEventListener("pointerleave", clrPress);
+      tile.addEventListener("pointercancel", clrPress);
       tile.onclick = (ev) => {
+        clrPress();
         if (didLongPress) { ev.preventDefault(); didLongPress = false; return; }
         if (state.homeEditMode) {
           ev.preventDefault();
@@ -1342,52 +1379,68 @@
     });
 
     if (state.homeEditMode) {
-      let dragKey = "";
+      let savingDrop = false;
+      const finishDrop = async (mutator) => {
+        if (savingDrop) return;
+        savingDrop = true;
+        clearDeskDragVisuals();
+        try {
+          await mutator();
+        } catch (err) {
+          toast((err && err.message) || "Could not move app — try again.", true);
+        } finally {
+          savingDrop = false;
+          clearDeskDragVisuals();
+          rerenderDesktopLauncher();
+        }
+      };
       launcher.querySelectorAll(".home-tile-wrap[draggable='true']").forEach((wrap) => {
         wrap.addEventListener("dragstart", (ev) => {
-          dragKey = wrap.dataset.homeKey || "";
+          if (ev.target && ev.target.closest && ev.target.closest(".home-edit-x,.home-edit-pen")) {
+            ev.preventDefault();
+            return;
+          }
+          window._llDeskHomeDragKey = wrap.dataset.homeKey || "";
           wrap.classList.add("home-dragging");
-          try { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", dragKey); } catch {}
+          try { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", window._llDeskHomeDragKey); } catch {}
         });
         wrap.addEventListener("dragend", () => {
-          wrap.classList.remove("home-dragging");
-          launcher.querySelectorAll(".home-drag-over").forEach((x) => x.classList.remove("home-drag-over"));
-          dragKey = "";
+          clearDeskDragVisuals();
         });
         wrap.addEventListener("dragover", (ev) => {
-          ev.preventDefault();
+          const dKey = window._llDeskHomeDragKey || "";
           const tKey = wrap.dataset.homeKey || "";
-          if (!dragKey || dragKey === tKey) return;
+          if (!dKey || dKey === tKey) return;
+          ev.preventDefault();
           launcher.querySelectorAll(".home-drag-over").forEach((x) => { if (x !== wrap) x.classList.remove("home-drag-over"); });
           wrap.classList.add("home-drag-over");
         });
         wrap.addEventListener("dragleave", () => wrap.classList.remove("home-drag-over"));
-        wrap.addEventListener("drop", async (ev) => {
+        wrap.addEventListener("drop", (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
-          wrap.classList.remove("home-drag-over");
-          const fromKey = dragKey || (ev.dataTransfer && ev.dataTransfer.getData("text/plain")) || "";
+          const fromKey = window._llDeskHomeDragKey || (ev.dataTransfer && ev.dataTransfer.getData("text/plain")) || "";
           const toKey = wrap.dataset.homeKey || "";
-          if (!fromKey || !toKey || fromKey === toKey) return;
-          const allOrdered = getDesktopHomeAppsList(dis).map((x) => x.key);
-          const fIdx = allOrdered.indexOf(fromKey);
-          const tIdx = allOrdered.indexOf(toKey);
-          if (fIdx < 0 || tIdx < 0) return;
-          const [moved] = allOrdered.splice(fIdx, 1);
-          allOrdered.splice(tIdx, 0, moved);
-          const c = V.parseHomeCustom(state.meta.settings);
-          c.order = allOrdered;
           const targetZoneEl = wrap.closest("[data-home-drop-zone]");
-          if (targetZoneEl && targetZoneEl.dataset.homeDropZone) {
-            applyDesktopAppZone(c, fromKey, targetZoneEl.dataset.homeDropZone);
-          }
-          await saveHomeCustom(c);
-          rerenderDesktopLauncher();
+          const targetZone = targetZoneEl ? targetZoneEl.dataset.homeDropZone : "";
+          if (!fromKey || !toKey || fromKey === toKey) { clearDeskDragVisuals(); return; }
+          finishDrop(async () => {
+            const allOrdered = getDesktopHomeAppsList(dis).map((x) => x.key);
+            const fIdx = allOrdered.indexOf(fromKey);
+            const tIdx = allOrdered.indexOf(toKey);
+            if (fIdx < 0 || tIdx < 0) return;
+            const [moved] = allOrdered.splice(fIdx, 1);
+            allOrdered.splice(tIdx, 0, moved);
+            const c = V.parseHomeCustom(state.meta.settings);
+            c.order = allOrdered;
+            if (targetZone) applyDesktopAppZone(c, fromKey, targetZone);
+            await saveHomeCustom(c);
+          });
         });
       });
       launcher.querySelectorAll("[data-home-drop-zone]").forEach((zoneEl) => {
         zoneEl.addEventListener("dragover", (ev) => {
-          if (!dragKey) return;
+          if (!window._llDeskHomeDragKey) return;
           ev.preventDefault();
           launcher.querySelectorAll(".zone-drag-over").forEach((x) => { if (x !== zoneEl) x.classList.remove("zone-drag-over"); });
           zoneEl.classList.add("zone-drag-over");
@@ -1395,16 +1448,16 @@
         zoneEl.addEventListener("dragleave", (ev) => {
           if (!zoneEl.contains(ev.relatedTarget)) zoneEl.classList.remove("zone-drag-over");
         });
-        zoneEl.addEventListener("drop", async (ev) => {
+        zoneEl.addEventListener("drop", (ev) => {
           ev.preventDefault();
-          zoneEl.classList.remove("zone-drag-over");
-          const fromKey = dragKey || (ev.dataTransfer && ev.dataTransfer.getData("text/plain")) || "";
+          const fromKey = window._llDeskHomeDragKey || (ev.dataTransfer && ev.dataTransfer.getData("text/plain")) || "";
           const targetZone = zoneEl.dataset.homeDropZone;
-          if (!fromKey || !targetZone) return;
-          const c = V.parseHomeCustom(state.meta.settings);
-          applyDesktopAppZone(c, fromKey, targetZone);
-          await saveHomeCustom(c);
-          rerenderDesktopLauncher();
+          if (!fromKey || !targetZone) { clearDeskDragVisuals(); return; }
+          finishDrop(async () => {
+            const c = V.parseHomeCustom(state.meta.settings);
+            applyDesktopAppZone(c, fromKey, targetZone);
+            await saveHomeCustom(c);
+          });
         });
       });
     }
@@ -21123,7 +21176,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.32";
+      s.src = "/ai_assistant.js?v=8.2.33";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
