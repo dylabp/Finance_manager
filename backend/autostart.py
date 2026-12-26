@@ -72,6 +72,7 @@ def get_autostart_status() -> dict[str, Any]:
     return {
         "enabled": mode != "off",
         "mode": mode,
+        "background_enabled": paths["background"].is_file(),
         "platform": sys.platform,
         "path": str(active_path),
         "background_path": str(paths["background"]),
@@ -112,61 +113,62 @@ def set_autostart_mode(mode: str) -> dict[str, Any]:
         }
 
     is_bg = norm == "background"
-    target = paths[norm]
     app_dir = PROJECT_ROOT.resolve()
     app_py = app_dir / "app.py"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    extra_args = " --no-browser" if is_bg else ""
 
-    if sys.platform.startswith("linux"):
-        py_bin = shutil.which("python3") or sys.executable
-        icon_path = app_dir / "electron" / "icon.png"
-        icon_val = str(icon_path) if icon_path.is_file() else "lifeledger"
-        entry_name = "LifeLedger Background Service" if is_bg else "LifeLedger"
-        entry_comment = (
-            "Runs LifeLedger silently for desktop notifications, sync & auto-backups"
-            if is_bg
-            else "Launches LifeLedger desktop app window automatically on login"
-        )
-        wm_line = "" if is_bg else "StartupWMClass=lifeledger\n"
-        content = (
-            "[Desktop Entry]\n"
-            "Type=Application\n"
-            f"Name={entry_name}\n"
-            f"Comment={entry_comment}\n"
-            f"Path={app_dir}\n"
-            f'Exec="{py_bin}" "{app_py}"{extra_args}\n'
-            f"Icon={icon_val}\n"
-            "Terminal=false\n"
-            f"{wm_line}"
-            "X-KDE-autostart-after=panel\n"
-            "X-GNOME-Autostart-enabled=true\n"
-            "Categories=Office;Finance;\n"
-        )
-        target.write_text(content, encoding="utf-8")
-        try:
-            target.chmod(target.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-        except OSError:
-            pass
-    elif sys.platform == "win32":
-        pyw = shutil.which("pythonw") or sys.executable
-        # Use VBS window style 0 so neither mode flashes a console window
-        vbs_cmd = f'"{pyw}" "{app_py}"{extra_args}'.replace('"', '""')
-        vbs = (
-            'Set WshShell = CreateObject("WScript.Shell")\n'
-            f'WshShell.CurrentDirectory = "{str(app_dir)}"\n'
-            f'WshShell.Run "{vbs_cmd}", 0, False\n'
-        )
-        target.write_text(vbs, encoding="utf-8")
-    elif sys.platform == "darwin":
-        py_bin = shutil.which("python3") or sys.executable
-        label = "com.lifeledger.background" if is_bg else "com.lifeledger.app"
-        arg_xml = (
-            f"    <string>{py_bin}</string><string>{app_py}</string><string>--no-browser</string>\n"
-            if is_bg
-            else f"    <string>{py_bin}</string><string>{app_py}</string>\n"
-        )
-        plist = f"""<?xml version="1.0" encoding="UTF-8"?>
+    def _write_entry(entry_mode: str) -> Path:
+        entry_is_bg = entry_mode == "background"
+        tgt = paths[entry_mode]
+        tgt.parent.mkdir(parents=True, exist_ok=True)
+        extra_args = " --no-browser" if entry_is_bg else ""
+        if sys.platform.startswith("linux"):
+            py_bin = shutil.which("python3") or sys.executable
+            icon_path = app_dir / "electron" / "icon.png"
+            icon_val = str(icon_path) if icon_path.is_file() else "lifeledger"
+            entry_name = "LifeLedger Background Service" if entry_is_bg else "LifeLedger"
+            entry_comment = (
+                "Runs LifeLedger silently for widgets, desktop notifications, sync & auto-backups"
+                if entry_is_bg
+                else "Launches LifeLedger desktop app window automatically on login"
+            )
+            wm_line = "" if entry_is_bg else "StartupWMClass=lifeledger\n"
+            content = (
+                "[Desktop Entry]\n"
+                "Type=Application\n"
+                f"Name={entry_name}\n"
+                f"Comment={entry_comment}\n"
+                f"Path={app_dir}\n"
+                f'Exec="{py_bin}" "{app_py}"{extra_args}\n'
+                f"Icon={icon_val}\n"
+                "Terminal=false\n"
+                f"{wm_line}"
+                "X-KDE-autostart-after=panel\n"
+                "X-GNOME-Autostart-enabled=true\n"
+                "Categories=Office;Finance;\n"
+            )
+            tgt.write_text(content, encoding="utf-8")
+            try:
+                tgt.chmod(tgt.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+            except OSError:
+                pass
+        elif sys.platform == "win32":
+            pyw = shutil.which("pythonw") or sys.executable
+            vbs_cmd = f'"{pyw}" "{app_py}"{extra_args}'.replace('"', '""')
+            vbs = (
+                'Set WshShell = CreateObject("WScript.Shell")\n'
+                f'WshShell.CurrentDirectory = "{str(app_dir)}"\n'
+                f'WshShell.Run "{vbs_cmd}", 0, False\n'
+            )
+            tgt.write_text(vbs, encoding="utf-8")
+        elif sys.platform == "darwin":
+            py_bin = shutil.which("python3") or sys.executable
+            label = "com.lifeledger.background" if entry_is_bg else "com.lifeledger.app"
+            arg_xml = (
+                f"    <string>{py_bin}</string><string>{app_py}</string><string>--no-browser</string>\n"
+                if entry_is_bg
+                else f"    <string>{py_bin}</string><string>{app_py}</string>\n"
+            )
+            plist = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>{label}</string>
@@ -176,19 +178,25 @@ def set_autostart_mode(mode: str) -> dict[str, Any]:
   <key>RunAtLoad</key><true/>
 </dict></plist>
 """
-        target.write_text(plist, encoding="utf-8")
-    else:
-        raise RuntimeError(f"Unsupported platform: {sys.platform}")
+            tgt.write_text(plist, encoding="utf-8")
+        else:
+            raise RuntimeError(f"Unsupported platform: {sys.platform}")
+        return tgt
+
+    # Always write the background service so widgets, alerts & sync stay alive even if the window closes.
+    bg_target = _write_entry("background")
+    target = bg_target if is_bg else _write_entry("app")
 
     label_msg = (
-        "Background-only autostart enabled (notifications & sync, zero window)."
+        "Background-only autostart enabled (widgets, notifications & sync, zero window)."
         if is_bg
-        else "Full app window autostart enabled (opens LifeLedger on login)."
+        else "Full app + background autostart enabled (widgets, notifications & sync stay active even if the window closes)."
     )
     return {
         "ok": True,
         "enabled": True,
         "mode": norm,
+        "background_enabled": True,
         "path": str(target),
         "background_path": str(paths["background"]),
         "app_path": str(paths["app"]),

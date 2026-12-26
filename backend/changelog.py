@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.70",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.70 — Full App Autostart Keeps Background Alive & Fix Mobile Developer Settings Bounce",
+        "highlights": [
+            "Full App Autostart Now Includes Background Service: Choosing Full App autostart now installs both the silent background service and the desktop app launcher so desktop widgets, notifications, sync, and auto-backups stay active even if you close the window. Turning autostart off removes both entries.",
+            "Safe Concurrent Startup Attachment: If the background service and full app start simultaneously at login, the app now waits briefly and attaches cleanly to port 8742 instead of spinning up a second server on another port where widgets cannot reach it.",
+            "Fixed Mobile Developer Settings Bounce: Guarded every async toggle inside the Developer Mode sheet so it never re-opens after you close it, removed the stale mail-relay callback re-open, fixed Legacy Vault toggle string truthiness (where off evaluated as true), and cleared stale Developer Settings sub-routes when switching tabs.",
+        ],
+    },
+    {
         "version": "8.2.69",
         "date": "2026-12-26",
         "channel": "release",

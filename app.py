@@ -206,6 +206,18 @@ def main() -> None:
             break
         except OSError as exc:
             if exc.errno in (errno.EADDRINUSE, 98, 10048):
+                # If the background service is starting up concurrently at login, attach to it instead of drifting ports
+                cand_url = f"http://{args.host}:{candidate}"
+                import time as _t
+                for _ in range(6):
+                    if _is_pulse_running(cand_url):
+                        msg = f"LifeLedger is already running at {cand_url}"
+                        print(msg)
+                        _log(msg)
+                        if should_open:
+                            _open_standalone(cand_url, force_browser=args.browser)
+                        return
+                    _t.sleep(0.25)
                 continue
             raise
     if server is None:
