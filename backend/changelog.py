@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.100",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.100 — Auto-Populate People With Social Members & Defaults On",
+        "highlights": [
+            "People Tab Auto-Populates From Social Directory: Both Desktop and Mobile Disc Golf People tabs now automatically display other members from your sync server (with rounds, best, and average vs par plus a one-click Compare button) even before you log or import local rounds.",
+            "Disc Golf & Running Social Enabled by Default: Default client profile fallbacks now enable Disc Golf and Running sharing (with auto-publish and leaderboards on), paired with Sync Server v6.0.102 while still respecting Private/Hidden privacy settings.",
+        ],
+    },
+    {
         "version": "8.2.99",
         "date": "2026-12-26",
         "channel": "release",

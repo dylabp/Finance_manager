@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.99"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.100"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -22652,7 +22652,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.99";
+      s.src = "/ai_assistant.js?v=8.2.100";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -25958,11 +25958,11 @@ Script.complete();`;
     const sData = (statusRes && statusRes.data) || {};
     const enabled = Boolean(statusRes && statusRes.ok && sData.enabled);
     const myProf = sData.my_profile || {
-      is_public: false, visibility_mode: "server", display_name: "", avatar_emoji: "👤", bio: "",
-      share_disc_golf: false, share_running: false, share_wellness: false,
-      share_dg_bag: false, share_dg_extras: false, share_dg_rounds: false, share_dg_round_players: false, share_dg_courses: false,
-      share_runs_detail: false, share_running_shoes: false, share_prs: false, share_goals_habits: false,
-      show_on_leaderboards: false, allow_follows: true, hide_from_directory: false, allow_round_tags: true, share_auto_publish: false,
+      is_public: true, visibility_mode: "server", display_name: "", avatar_emoji: "👤", bio: "",
+      share_disc_golf: true, share_running: true, share_wellness: false,
+      share_dg_bag: false, share_dg_extras: false, share_dg_rounds: true, share_dg_round_players: false, share_dg_courses: false,
+      share_runs_detail: true, share_running_shoes: false, share_prs: false, share_goals_habits: false,
+      show_on_leaderboards: true, allow_follows: true, hide_from_directory: false, allow_round_tags: true, share_auto_publish: true,
       summary: {},
     };
     const isAdmin = Boolean(sData.is_admin || (state.sync && state.sync.me && state.sync.me.role === "admin") || (state.meta && state.meta.sync_is_admin));

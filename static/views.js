@@ -2349,7 +2349,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.99")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.100")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -10874,12 +10874,25 @@ window.PulseViews = (function () {
                   if (k && !seenNames.has(k)) { seenNames.add(k); historyOnly.push({ name: pt, is_me: sc.is_me && parts.length === 1 }); }
                 });
               }));
+              const commStateD = state.lastData.community || null;
+              const myUidDir = Number(((commStateD && commStateD.my_profile) || {}).user_id || 0);
+              const coveredUids = new Set();
+              [...savedPeople, ...historyOnly].forEach((x) => {
+                const lk = Comm ? Comm.getLinkedMember(x.name) : null;
+                if (lk && lk.user_id) coveredUids.add(Number(lk.user_id));
+              });
+              const socialOnly = ((commStateD && Array.isArray(commStateD.members)) ? commStateD.members : []).filter((m) => {
+                if (!m || !m.user_id) return false;
+                if (m.is_self || (myUidDir > 0 && Number(m.user_id) === myUidDir)) return false;
+                if (coveredUids.has(Number(m.user_id))) return false;
+                return Boolean(m.share_disc_golf || m.share_running || m.is_dummy || (m.summary && m.summary.disc_golf));
+              });
               return `
                 ${renderPendingRoundTags()}
                 <div class="card mb-16">
                   <div class="card-header" style="flex-wrap:wrap;gap:10px;margin-bottom:0">
                     <div>
-                      <div class="card-title">👥 Players &amp; Teammates (${savedPeople.length})</div>
+                      <div class="card-title">👥 Players &amp; Teammates (${savedPeople.length}${socialOnly.length ? ` • ${socialOnly.length} social` : ""})</div>
                       <div class="card-subtitle">Fuzzy-matches case, spaces &amp; typos so imported players like <code>Tristan</code> / <code>tristan</code> / <code>Tristn</code> all link to one social account in one click.</div>
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -10961,7 +10974,35 @@ window.PulseViews = (function () {
                         `}
                       </div>
                     </div>`;
-                  }).join("") : `<div class="card empty-state" style="grid-column:1/-1"><p>No saved players yet.</p><button type="button" class="btn btn-primary btn-sm" data-dg-person-new="1">+ Add Your First Teammate</button></div>`}
+                  }).join("") : (socialOnly.length ? `` : `<div class="card empty-state" style="grid-column:1/-1"><p>No saved players yet.</p><button type="button" class="btn btn-primary btn-sm" data-dg-person-new="1">+ Add Your First Teammate</button></div>`)}
+                  ${socialOnly.map((m) => {
+                    const dg = (m.summary && m.summary.disc_golf) || {};
+                    const rCnt = Number(dg.rounds_count || 0);
+                    const bDiff = dg.best_diff != null ? parTxt(dg.best_diff) : "—";
+                    const aDiff = dg.avg_diff != null ? parTxt(dg.avg_diff) : "—";
+                    const isDummy = Boolean(m.is_dummy || Number(m.user_id) < 0);
+                    return `<div class="card" style="display:flex;flex-direction:column;gap:10px">
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+                        <div style="min-width:0">
+                          <div style="font-weight:800;font-size:16px;display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+                            <span>${isDummy ? "👻" : esc(m.avatar_emoji || "👤")}</span>
+                            ${esc(m.display_name || m.username || "Member")}
+                            <span class="badge ${isDummy ? "badge-amber" : "badge-blue"}" style="font-size:9.5px">@${esc(m.username || "")}</span>
+                            <span class="badge badge-neutral" style="font-size:9px">From Social</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="grid g-3" style="gap:8px">
+                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Rounds</div><div class="num" style="font-weight:800;font-size:15px">${rCnt}</div></div>
+                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Best vs Par</div><div class="num" style="font-weight:800;font-size:15px">${bDiff}</div></div>
+                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Avg vs Par</div><div class="num" style="font-weight:800;font-size:15px">${aDiff}</div></div>
+                      </div>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle);align-items:center">
+                        ${isDummy ? `<span class="badge badge-amber" style="font-size:9.5px">Unclaimed Placeholder</span>` : `<span class="badge badge-neutral" style="font-size:10px" title="Identity links for other members' social accounts can only be changed in Server Admin">🔒 Linked Account</span>`}
+                        <button type="button" class="btn btn-primary btn-sm" data-open-community="${m.user_id}">Compare @${esc(m.username || "")}</button>
+                      </div>
+                    </div>`;
+                  }).join("")}
                   ${historyOnly.map((h) => {
                     const st = buildPersonStats(h.name);
                     const hLk = Comm ? Comm.getLinkedMember(h.name) : null;
