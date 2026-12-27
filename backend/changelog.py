@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "9.0.0",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v9.0.0 — School Manager B2: grades, GPA and what-do-I-need (schema 32)",
+        "highlights": [
+            "New Grades tab in School on desktop and mobile: set what each kind of work is worth (homework, exams...), enter scores, and see your current weighted grade and letter per class",
+            "'What do I need?' calculator: tells you the score needed on the next exam or final to finish with the grade you want",
+            "One-tap 'typical categories' starter, drop-lowest-scores option, and 'use this as my final grade' to feed GPA",
+            "Schema 32 adds two tables (grade categories and scores); they are included in backups, sync and Lockdown, and deleting a class removes its grades",
+        ],
+    },
+    {
         "version": "8.15.0",
         "date": "2026-12-27",
         "channel": "release",

@@ -32,7 +32,7 @@ LOCKDOWN_GROUPS: dict[str, dict[str, Any]] = {
     "school": {
         "label": "School & Assignments",
         "desc": "Semesters, courses, itemized costs, scholarships/aid & assignments",
-        "tables": ["school_semesters", "school_items", "school_aid", "school_courses", "assignments"],
+        "tables": ["school_semesters", "school_items", "school_aid", "school_courses", "school_grade_categories", "school_grades", "assignments"],
     },
     "life": {
         "label": "Life, Vehicles & Notes",

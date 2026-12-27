@@ -13,8 +13,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.15.0"
-SCHEMA_VERSION = 31
+APP_VERSION = "9.0.0"
+SCHEMA_VERSION = 32
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -179,6 +179,7 @@ DEFAULT_SETTINGS = {
     "school_sem_notify_enabled": "true",
     "school_sem_notify_days_before": "14",
     "school_sem_notify_time": "09:00",
+    "school_grade_scale": "",  # JSON [[min_pct,"A"],...]; blank = standard US scale
     "school_layout": "auto",  # auto | single | apps (auto = one School app in basic/simple, separate School apps in advanced/analyst)
     "school_sem_notify_dates_json": "",
     "school_sem_notify_dismissed": "",
@@ -964,6 +965,33 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
                 FOREIGN KEY (semester_id) REFERENCES school_semesters(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS school_grade_categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                course_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                weight_pct REAL NOT NULL DEFAULT 0,
+                drop_lowest INTEGER NOT NULL DEFAULT 0,
+                is_demo INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (course_id) REFERENCES school_courses(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS school_grades (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                course_id INTEGER NOT NULL,
+                category_id INTEGER,
+                assignment_id INTEGER,
+                title TEXT NOT NULL,
+                score REAL,
+                out_of REAL NOT NULL DEFAULT 100,
+                date TEXT DEFAULT '',
+                notes TEXT DEFAULT '',
+                is_demo INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (course_id) REFERENCES school_courses(id) ON DELETE CASCADE,
+                FOREIGN KEY (category_id) REFERENCES school_grade_categories(id) ON DELETE SET NULL
             );
 
             CREATE TABLE IF NOT EXISTS note_folders (
@@ -2657,7 +2685,7 @@ NON_ESSENTIAL_SECTION_TABLES: dict[str, tuple[str, ...]] = {
     "paystubs": ("paystubs", "jobs"),
     "work_schedule": ("work_shifts", "work_time_off"),
     "taxes": (),
-    "school": ("school_semesters", "school_courses", "school_items", "school_aid"),
+    "school": ("school_semesters", "school_courses", "school_items", "school_aid", "school_grade_categories", "school_grades"),
     "assignments": ("assignments",),
     "vehicles": ("vehicles", "vehicle_maintenance", "vehicle_odometer_logs", "vehicle_records"),
     "schedule": ("upkeep_items", "appointments"),
@@ -2982,6 +3010,8 @@ BACKUP_TABLES = [
     "school_items",
     "school_aid",
     "school_courses",
+    "school_grade_categories",
+    "school_grades",
     "note_folders",
     "notes",
     "email_accounts",

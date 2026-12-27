@@ -187,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.15.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "9.0.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2707,9 +2707,10 @@
         state.lastData.goals = data;
         content.innerHTML = V.renderModuleModeStrip("goals", data, state) + V.renderGoals(data);
       } else if (state.view === "school") {
-        const [data, accRes] = await Promise.all([api("/api/school"), api("/api/accounts")]);
+        const [data, accRes, gradeData] = await Promise.all([api("/api/school"), api("/api/accounts"), api("/api/school/grades").catch(() => ({ categories: [], grades: [] }))]);
         state.accounts = accRes.accounts;
         state.lastData.school = data;
+        state.lastData.schoolGrades = gradeData;
         content.innerHTML = V.renderModuleModeStrip("school", data, state) + V.renderSchoolStrip(state, "school") + V.renderSchoolApps(state) + V.renderSchool(data, state);
         if ((state.schoolTab || "overview") === "overview") requestAnimationFrame(() => drawSchoolCharts(data));
       } else if (state.view === "spark") {
@@ -4830,6 +4831,84 @@
     };
   }
 
+  // ---- School grades (desktop) ----
+  const _gradeData = () => (state.lastData.schoolGrades || { categories: [], grades: [] });
+  async function gradeSave(method, path, body) {
+    await api(path, { method, body: body ? JSON.stringify(body) : undefined });
+    closeModal();
+    renderCurrentView();
+  }
+  function openGradeCategoryModal(courseId, existing = null) {
+    const c = existing || {};
+    openModal(existing ? "Edit Category" : "Add Category", `<form id="grade-cat-form" class="form-grid">
+      <div class="form-field full"><label>Name</label><input name="name" value="${esc(c.name || "")}" placeholder="Homework, Exams, Labs…" required /></div>
+      <div class="form-field"><label>Worth (% of final grade)</label><input type="number" step="0.5" min="0" max="100" name="weight_pct" value="${esc(c.weight_pct ?? 20)}" required /></div>
+      <div class="form-field"><label>Drop lowest scores</label><input type="number" min="0" max="10" name="drop_lowest" value="${esc(c.drop_lowest ?? 0)}" /></div>
+      <div class="form-actions full">${existing ? `<button type="button" class="btn btn-danger" id="grade-cat-del">Delete</button>` : ""}<button type="submit" class="btn btn-primary">Save</button></div>
+    </form>`, false, { skipAutoMode: true });
+    document.getElementById("grade-cat-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const body = { name: f.name.value, weight_pct: Number(f.weight_pct.value), drop_lowest: Number(f.drop_lowest.value || 0) };
+      await gradeSave(existing ? "PUT" : "POST", existing ? `/api/school/grade-categories/${existing.id}` : "/api/school/grade-categories", existing ? body : { ...body, course_id: courseId });
+    };
+    const del = document.getElementById("grade-cat-del");
+    if (del) del.onclick = async () => { if (confirm("Delete this category? Its scores stay on the class as uncategorised.")) await gradeSave("DELETE", `/api/school/grade-categories/${existing.id}`); };
+  }
+  function openGradeScoreModal(courseId, categoryId = null, existing = null) {
+    const gd = _gradeData();
+    const cats = gd.categories.filter((x) => String(x.course_id) === String(courseId));
+    const g = existing || {};
+    const selCat = existing ? g.category_id : categoryId;
+    openModal(existing ? "Edit Score" : "Add Score", `<form id="grade-score-form" class="form-grid">
+      <div class="form-field full"><label>What was it?</label><input name="title" value="${esc(g.title || "")}" placeholder="Midterm 1, HW 3…" required /></div>
+      <div class="form-field"><label>Category</label><select name="category_id"><option value="">None</option>${cats.map((x) => `<option value="${x.id}" ${String(x.id) === String(selCat) ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
+      <div class="form-field"><label>Date</label><input type="date" name="date" value="${esc(g.date || "")}" /></div>
+      <div class="form-field"><label>Score</label><input type="number" step="any" name="score" value="${esc(g.score ?? "")}" placeholder="blank = not graded yet" /></div>
+      <div class="form-field"><label>Out of</label><input type="number" step="any" min="0.01" name="out_of" value="${esc(g.out_of ?? 100)}" required /></div>
+      <div class="form-actions full">${existing ? `<button type="button" class="btn btn-danger" id="grade-score-del">Delete</button>` : ""}<button type="submit" class="btn btn-primary">Save</button></div>
+    </form>`, false, { skipAutoMode: true });
+    document.getElementById("grade-score-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const body = { title: f.title.value, category_id: f.category_id.value ? Number(f.category_id.value) : null, date: f.date.value, score: f.score.value === "" ? null : Number(f.score.value), out_of: Number(f.out_of.value || 100) };
+      await gradeSave(existing ? "PUT" : "POST", existing ? `/api/school/grades/${existing.id}` : "/api/school/grades", existing ? body : { ...body, course_id: courseId });
+    };
+    const del = document.getElementById("grade-score-del");
+    if (del) del.onclick = async () => { if (confirm("Delete this score?")) await gradeSave("DELETE", `/api/school/grades/${existing.id}`); };
+  }
+  function openGradeWhatIfModal(courseId) {
+    const gd = _gradeData();
+    const G = window.LL_GRADES;
+    const scale = G.parseScale(state.meta.settings.school_grade_scale);
+    const course = ((state.lastData.school && state.lastData.school.semesters) || []).flatMap((s) => s.courses || []).find((x) => String(x.id) === String(courseId)) || { id: courseId };
+    const cats = gd.categories.filter((x) => String(x.course_id) === String(courseId));
+    const targets = [...new Set(scale.map((r) => r[1]))].filter((l) => l !== "F");
+    openModal("🎯 What do I need?", `<div class="form-grid">
+      <div class="form-field"><label>Next score is in</label><select id="wi-cat">${cats.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select></div>
+      <div class="form-field"><label>Worth (points)</label><input id="wi-out" type="number" step="any" min="0.01" value="100" /></div>
+      <div class="form-field full"><label>I want to finish with</label><select id="wi-target">${targets.map((l) => `<option value="${esc(l)}">${esc(l)}</option>`).join("")}</select></div>
+      <div class="form-field full"><div id="wi-result" class="ios-status" style="font-size:14px"></div></div></div>`, false, { skipAutoMode: true });
+    const upd = () => {
+      const letter = document.getElementById("wi-target").value;
+      const min = (scale.find((r) => r[1] === letter) || [90])[0];
+      const r = G.whatIf(course, gd.categories, gd.grades, document.getElementById("wi-cat").value, Number(document.getElementById("wi-out").value), min);
+      const box = document.getElementById("wi-result");
+      if (r.needed === null) box.textContent = r.reason || "";
+      else if (r.already) box.textContent = `${letter} is already locked in, even with a 0 on this one.`;
+      else if (!r.possible) box.textContent = `Finishing with ${letter} (${min}%) isn't reachable using only this one: you'd need ${r.needed.toFixed(1)}%. Try a bigger category, like the final.`;
+      else box.textContent = `You need ${r.needed.toFixed(1)}% on it (${((r.needed / 100) * Number(document.getElementById("wi-out").value)).toFixed(1)} points) to finish with a ${letter} (${min}%+).`;
+    };
+    ["wi-cat", "wi-out", "wi-target"].forEach((id) => document.getElementById(id).addEventListener("input", upd));
+    upd();
+  }
+  async function gradeTemplate(courseId) {
+    for (const [name, w, drop] of [["Homework", 20, 0], ["Quizzes", 10, 0], ["Midterm", 30, 0], ["Final exam", 40, 0]]) {
+      await api("/api/school/grade-categories", { method: "POST", body: JSON.stringify({ course_id: courseId, name, weight_pct: w, drop_lowest: drop }) });
+    }
+    toast("Added typical categories. Edit the names and weights to match your syllabus.");
+    renderCurrentView();
+  }
   function openCourseModal(semesterId, existingCourse = null) {
     const c = existingCourse || {};
     const isEdit = Boolean(c.id);
@@ -20194,6 +20273,25 @@ Script.complete();`;
       openSchoolAidModal(addSchoolAid.dataset.addSchoolAid);
       return;
     }
+    const gAddCat = e.target.closest("[data-grade-add-cat]");
+    if (gAddCat) { openGradeCategoryModal(Number(gAddCat.dataset.gradeAddCat)); return; }
+    const gCatEdit = e.target.closest("[data-grade-cat-edit]");
+    if (gCatEdit) { const cat = _gradeData().categories.find((x) => String(x.id) === gCatEdit.dataset.gradeCatEdit); if (cat) openGradeCategoryModal(cat.course_id, cat); return; }
+    const gAdd = e.target.closest("[data-grade-add]");
+    if (gAdd) { openGradeScoreModal(Number(gAdd.dataset.gradeAdd), gAdd.dataset.gradeCat || null); return; }
+    const gEdit = e.target.closest("[data-grade-edit]");
+    if (gEdit) { const gr = _gradeData().grades.find((x) => String(x.id) === gEdit.dataset.gradeEdit); if (gr) openGradeScoreModal(gr.course_id, gr.category_id, gr); return; }
+    const gWhat = e.target.closest("[data-grade-whatif]");
+    if (gWhat) { openGradeWhatIfModal(Number(gWhat.dataset.gradeWhatif)); return; }
+    const gTpl = e.target.closest("[data-grade-template]");
+    if (gTpl) { await gradeTemplate(Number(gTpl.dataset.gradeTemplate)); return; }
+    const gApply = e.target.closest("[data-grade-apply]");
+    if (gApply) {
+      await api(`/api/school/courses/${gApply.dataset.gradeApply}`, { method: "PUT", body: JSON.stringify({ grade: gApply.dataset.gradeLetter }) });
+      toast(`Saved ${gApply.dataset.gradeLetter} as the final grade.`);
+      renderCurrentView();
+      return;
+    }
     const schLay = e.target.closest("[data-school-layout]");
     if (schLay) {
       const val = schLay.dataset.schoolLayout === "single" ? "single" : "apps";
@@ -23722,7 +23820,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.15.0";
+      s.src = "/ai_assistant.js?v=9.0.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

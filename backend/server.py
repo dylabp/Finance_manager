@@ -811,6 +811,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_goals(conn))
                     return
 
+                if path == "/api/school/grades":
+                    self._send_json({
+                        "categories": [dict(r) for r in conn.execute("SELECT * FROM school_grade_categories ORDER BY course_id, id").fetchall()],
+                        "grades": [dict(r) for r in conn.execute("SELECT * FROM school_grades ORDER BY course_id, date, id").fetchall()],
+                    })
+                    return
+
                 if path == "/api/school":
                     res = compute_school(conn)
                     res["semester_notify"] = compute_semester_notify_status(conn, get_settings(conn))
@@ -7318,6 +7325,37 @@ class PulseHandler(BaseHTTPRequestHandler):
                     }, 201)
                     return
 
+                if path == "/api/school/grade-categories":
+                    cid = _to_int(body.get("course_id"))
+                    name = (body.get("name") or "").strip()
+                    if not cid or not name:
+                        self._send_error("Course and category name are required")
+                        return
+                    cur = conn.execute(
+                        "INSERT INTO school_grade_categories (course_id, name, weight_pct, drop_lowest, is_demo) VALUES (?, ?, ?, ?, 0)",
+                        (cid, name[:60], max(0.0, min(100.0, _to_float(body.get("weight_pct")))), max(0, min(10, _to_int(body.get("drop_lowest")) or 0))),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid})
+                    return
+
+                if path == "/api/school/grades":
+                    cid = _to_int(body.get("course_id"))
+                    title = (body.get("title") or "").strip()
+                    if not cid or not title:
+                        self._send_error("Course and title are required")
+                        return
+                    sc = body.get("score")
+                    cur = conn.execute(
+                        "INSERT INTO school_grades (course_id, category_id, assignment_id, title, score, out_of, date, notes, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
+                        (cid, _to_int(body.get("category_id")) or None, _to_int(body.get("assignment_id")) or None, title[:100],
+                         None if sc in (None, "") else _to_float(sc), max(0.01, _to_float(body.get("out_of"), 100.0)),
+                         str(body.get("date") or "")[:10], (body.get("notes") or "").strip()),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid})
+                    return
+
                 if path == "/api/school/courses":
                     sid = _to_int(body.get("semester_id"))
                     name = (body.get("name") or "").strip()
@@ -9672,6 +9710,43 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                m = re.fullmatch(r"/api/school/grade-categories/(\d+)", path)
+                if m:
+                    gid = int(m.group(1))
+                    row = conn.execute("SELECT * FROM school_grade_categories WHERE id = ?", (gid,)).fetchone()
+                    if not row:
+                        self._send_error("Category not found", 404)
+                        return
+                    conn.execute(
+                        "UPDATE school_grade_categories SET name=?, weight_pct=?, drop_lowest=? WHERE id=?",
+                        ((body.get("name", row["name"]) or "").strip()[:60] or row["name"],
+                         max(0.0, min(100.0, _to_float(body.get("weight_pct"), row["weight_pct"]))),
+                         max(0, min(10, (_to_int(body.get("drop_lowest")) or 0) if body.get("drop_lowest") is not None else row["drop_lowest"])), gid),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": gid})
+                    return
+
+                m = re.fullmatch(r"/api/school/grades/(\d+)", path)
+                if m:
+                    gid = int(m.group(1))
+                    row = conn.execute("SELECT * FROM school_grades WHERE id = ?", (gid,)).fetchone()
+                    if not row:
+                        self._send_error("Grade not found", 404)
+                        return
+                    sc = body.get("score", row["score"])
+                    conn.execute(
+                        "UPDATE school_grades SET category_id=?, title=?, score=?, out_of=?, date=?, notes=? WHERE id=?",
+                        (_to_int(body.get("category_id")) if "category_id" in body else row["category_id"],
+                         (body.get("title", row["title"]) or "").strip()[:100] or row["title"],
+                         None if sc in (None, "") else _to_float(sc),
+                         max(0.01, _to_float(body.get("out_of"), row["out_of"])),
+                         str(body.get("date", row["date"]) or "")[:10], (body.get("notes", row["notes"]) or "").strip(), gid),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": gid})
+                    return
+
                 m = re.fullmatch(r"/api/school/courses/(\d+)", path)
                 if m:
                     cid = int(m.group(1))
@@ -10139,6 +10214,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/school/items/(\d+)", "school_items"),
                     (r"/api/school/aid/(\d+)", "school_aid"),
                     (r"/api/school/courses/(\d+)", "school_courses"),
+                    (r"/api/school/grade-categories/(\d+)", "school_grade_categories"),
+                    (r"/api/school/grades/(\d+)", "school_grades"),
                     (r"/api/assignments/(\d+)", "assignments"),
                     (r"/api/note-folders/(\d+)", "note_folders"),
                     (r"/api/notes/(\d+)", "notes"),

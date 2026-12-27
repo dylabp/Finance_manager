@@ -1544,6 +1544,46 @@ window.PulseViews = (function () {
     if (schoolLayout(state) !== "apps") return "";
     return `<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button type="button" class="link-btn" data-school-layout="single" title="Bundle all School screens into one app with a tab strip">⇄ Bundle School into one app</button></div>`;
   }
+  // Grades tab: per-course weighted grade, categories, scores and a "what do I need" calculator. Math lives in school_grades.js.
+  function renderSchoolGrades(courses, state) {
+    const G = window.LL_GRADES;
+    const gd = (state.lastData && state.lastData.schoolGrades) || { categories: [], grades: [] };
+    const scale = G ? G.parseScale(state.meta && state.meta.settings && state.meta.settings.school_grade_scale) : null;
+    if (!G) return `<div class="card"><div class="muted">Grade tools are still loading. Reload the page.</div></div>`;
+    if (!courses.length) return `<div class="card"><div class="empty-state"><div class="empty-state-icon">📈</div><div class="empty-state-title">Add a class first</div><div class="empty-state-text">Grades are tracked per class. Add your classes on the Classes tab, then come back to enter scores and see your current grade.</div><button type="button" class="btn btn-primary btn-sm" data-school-tab="classes">Go to Classes</button></div></div>`;
+    const adv = state.mode === "advanced" || state.mode === "analyst";
+    const intro = `<div class="muted" style="font-size:12.5px;margin:0 0 12px;max-width:70ch">Enter your scores and what each kind of work is worth (homework, exams…). LifeLedger works out your current grade and can tell you what you need on the next exam to hit a target.</div>`;
+    const cards = courses.map((c) => {
+      const cats = gd.categories.filter((x) => String(x.course_id) === String(c.id));
+      const g = G.courseGrade(c, gd.categories, gd.grades, { scale });
+      const pctTxt = g.pct === null ? "No scores yet" : `${g.pct.toFixed(1)}% · ${esc(g.letter)}`;
+      const rows = g.cats.map((r) => {
+        const own = gd.grades.filter((x) => String(x.category_id) === String(r.id));
+        return `<tr><td><strong>${esc(r.name)}</strong></td><td class="num">${r.weight}%</td><td class="num">${r.pct === null ? "—" : r.pct.toFixed(1) + "%"}</td><td class="num">${own.length}</td>
+          <td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-grade-add="${c.id}" data-grade-cat="${r.id}">+ Score</button> <button type="button" class="btn btn-ghost btn-sm" data-grade-cat-edit="${r.id}">✎</button></td></tr>
+          ${own.map((x) => `<tr style="opacity:.85"><td colspan="2" style="padding-left:22px">${esc(x.title)}${x.date ? ` <span class="muted">${esc(x.date)}</span>` : ""}</td><td class="num">${x.score === null || x.score === undefined ? "—" : esc(x.score) + " / " + esc(x.out_of)}</td><td></td><td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-grade-edit="${x.id}">✎</button></td></tr>`).join("")}`;
+      }).join("");
+      const loose = gd.grades.filter((x) => String(x.course_id) === String(c.id) && !cats.some((k) => String(k.id) === String(x.category_id)));
+      const looseRows = loose.map((x) => `<tr style="opacity:.85"><td colspan="2">${esc(x.title)}${x.date ? ` <span class="muted">${esc(x.date)}</span>` : ""}</td><td class="num">${x.score === null || x.score === undefined ? "—" : esc(x.score) + " / " + esc(x.out_of)}</td><td></td><td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-grade-edit="${x.id}">✎</button></td></tr>`).join("");
+      const wtWarn = cats.length && Math.abs(g.totalWeight - 100) > 0.5 ? `<div class="badge badge-amber" style="margin-top:6px">Weights add up to ${g.totalWeight}% (should be 100%)</div>` : "";
+      return `<div class="card mb-16">
+        <div class="card-header" style="flex-wrap:wrap;gap:8px">
+          <div><div class="card-title">${esc((c.code ? c.code + " — " : "") + c.name)}</div><div class="muted" style="font-size:12px">${esc(c.semester_name || "")} • ${c.credits} credits${c.grade ? ` • Final grade saved: <strong>${esc(c.grade)}</strong>` : ""}</div></div>
+          <div style="font-size:22px;font-weight:800">${pctTxt}</div>
+        </div>
+        ${cats.length || loose.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Category</th><th class="num">Weight</th><th class="num">Score</th><th class="num">Items</th><th></th></tr></thead><tbody>${rows}${looseRows}</tbody></table></div>` : `<div class="muted" style="font-size:12.5px;margin:6px 0">Start by adding categories (what each kind of work is worth), or just add scores.</div>`}
+        ${wtWarn}
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
+          ${cats.length ? "" : `<button type="button" class="btn btn-primary btn-sm" data-grade-template="${c.id}">✨ Add typical categories</button>`}
+          <button type="button" class="btn btn-ghost btn-sm" data-grade-add-cat="${c.id}">+ Category</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-grade-add="${c.id}">+ Score</button>
+          ${cats.length && g.pct !== null ? `<button type="button" class="btn btn-ghost btn-sm" data-grade-whatif="${c.id}">🎯 What do I need?</button>` : ""}
+          ${g.letter && g.letter !== c.grade ? `<button type="button" class="btn btn-ghost btn-sm" data-grade-apply="${c.id}" data-grade-letter="${esc(g.letter)}" title="Save ${esc(g.letter)} as this class's final grade (used for GPA)">Use ${esc(g.letter)} as final grade</button>` : ""}
+        </div>
+      </div>`;
+    }).join("");
+    return intro + cards;
+  }
   function renderSchool(data, state) {
     const s = data.summary;
     const semesters = data.semesters || [];
@@ -1696,6 +1736,7 @@ window.PulseViews = (function () {
           <button type="button" class="subtab-btn ${tab === "overview" ? "active" : ""}" data-school-tab="overview">📊 Overview</button>
           <button type="button" class="subtab-btn ${tab === "schedule" ? "active" : ""}" data-school-tab="schedule">🗓 Schedule${totalScheduled ? ` (${totalScheduled})` : ""}</button>
           <button type="button" class="subtab-btn ${tab === "classes" ? "active" : ""}" data-school-tab="classes">📚 Classes (${allCourses.length})</button>
+          <button type="button" class="subtab-btn ${tab === "grades" ? "active" : ""}" data-school-tab="grades">📈 Grades</button>
           <button type="button" class="subtab-btn ${tab === "costs" ? "active" : ""}" data-school-tab="costs">💰 Costs &amp; Aid</button>
           ${schoolLayout(state) === "single" ? "" : `<button type="button" class="subtab-btn" data-nav="assignments">📝 Homework →</button>`}
         </div>
@@ -1712,6 +1753,9 @@ window.PulseViews = (function () {
       </div>
       ${semNotifyBanner}`;
 
+    if (tab === "grades") {
+      return `${headerBar}${renderSchoolGrades(allCourses, state)}`;
+    }
     if (tab === "schedule") {
       return `${headerBar}
         <div class="card mb-16">
@@ -2506,7 +2550,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.15.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "9.0.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -19344,6 +19388,7 @@ window.PulseViews = (function () {
     renderGoals,
     renderSchool,
     renderSchoolStrip,
+    renderSchoolGrades,
     renderSchoolApps,
     schoolLayout,
     renderSpark,
