@@ -336,7 +336,6 @@ DEFAULT_SETTINGS = {
     "plaid_clean_descriptions": "true",
     "bank_desc_cleaner_v1_migrated": "false",
     "feature_sync_enabled": "true",
-    "feature_lockdown_enabled": "true",
     "feature_vault_enabled": "false",
     "dev_legacy_vault_enabled": "false",
     "dev_auto_restart_after_update": "false",

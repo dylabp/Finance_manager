@@ -17,7 +17,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 MOBILE_DIR = ROOT / "mobile"
 STATIC_DIR = ROOT / "static"
-DEFAULT_TARGET = ROOT.parent / "lifeledger-sync-server" / "pwa"
+def _default_target() -> Path:
+    for name in ("life_ledger_server", "Life_Ledger_Server", "lifeledger-sync-server"):
+        cand = ROOT.parent / name
+        if cand.is_dir():
+            return cand / "pwa"
+    return ROOT.parent / "life_ledger_server" / "pwa"
+
+
+DEFAULT_TARGET = _default_target()
 
 
 def read_app_version() -> str:
