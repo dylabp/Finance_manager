@@ -5,9 +5,9 @@ Bumps versions in BOTH repos, adds changelog + README entries, rebundles the
 Mobile PWA, runs syntax checks, then commits and pushes both repos.
 
 Versioning policy (semver):
-  patch  bug fixes, copy/doc tweaks, no new behaviour          8.14.0 -> 8.3.1
-  minor  new features, new toggles, UI changes, backward-compatible  8.3.1 -> 8.14.0
-  major  schema / sync-format / updater changes needing care   8.14.0 -> 9.0.0
+  patch  bug fixes, copy/doc tweaks, no new behaviour          8.14.1 -> 8.3.1
+  minor  new features, new toggles, UI changes, backward-compatible  8.3.1 -> 8.14.1
+  major  schema / sync-format / updater changes needing care   8.14.1 -> 9.0.0
 The server bumps with the same kind (6.x.y) since it bundles the PWA.
 
 Usage:
@@ -31,7 +31,7 @@ APP = Path(__file__).resolve().parent
 SERVER = next((APP.parent / n for n in ("life_ledger_server", "Life_Ledger_Server", "lifeledger-sync-server") if (APP.parent / n).is_dir()), None)
 SKIP_DIRS = {".git", "node_modules", "__pycache__", "pwa", "data", "dist"}
 SKIP_FILES = {"changelog.py", "README.md"}
-TRAILER = "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+TRAILER = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 
 def read_ver(path: Path, name: str) -> str:
@@ -160,7 +160,56 @@ def checks() -> None:
             d.rmdir()
 
 
+def promote(src: str, dst: str, dry: bool) -> None:
+    """Fast-forward dst to src in both repos (ALPHA->Beta or Beta->main), run checks, push. Never force-pushes."""
+    if (src, dst) not in (("ALPHA", "Beta"), ("Beta", "main")):
+        raise SystemExit("promote supports: ALPHA Beta | Beta main")
+    if SERVER is None:
+        raise SystemExit("Sync server repo folder not found next to this one.")
+    plan = []
+    for repo in (APP, SERVER):
+        s_b = "master" if src == "main" else src
+        d_b = "master" if (dst == "main" and repo is SERVER) else dst
+        if repo is SERVER and src == "main":
+            s_b = "master"
+        if run(["git", "status", "--porcelain"], repo).stdout.strip():
+            raise SystemExit(f"{repo.name} has uncommitted changes; commit or stash first.")
+        orig = run(["git", "symbolic-ref", "--short", "-q", "HEAD"], repo, check=False).stdout.strip() or "ALPHA"
+        run(["git", "fetch", "-q", "origin"], repo)
+        ok = run(["git", "merge-base", "--is-ancestor", f"origin/{d_b}", f"origin/{s_b}"], repo, check=False).returncode == 0
+        if not ok:
+            raise SystemExit(f"{repo.name}: origin/{d_b} is not an ancestor of origin/{s_b}; cannot fast-forward. Merge by hand.")
+        n = run(["git", "rev-list", "--count", f"origin/{d_b}..origin/{s_b}"], repo).stdout.strip()
+        print(f"{repo.name}: {d_b} <- {s_b} ({n} commit(s))")
+        plan.append((repo, s_b, d_b, orig))
+    if dry:
+        print("dry run complete — nothing changed.")
+        return
+    for repo, s_b, d_b, orig in plan:
+        run(["git", "checkout", "-q", d_b], repo)
+        run(["git", "merge", "--ff-only", "-q", f"origin/{s_b}"], repo)
+    try:
+        checks()
+    except SystemExit:
+        for repo, s_b, d_b, orig in plan:
+            run(["git", "checkout", "-q", orig], repo, check=False)
+        raise
+    for repo, s_b, d_b, orig in plan:
+        run(["git", "push", "-q", "origin", d_b], repo)
+        run(["git", "checkout", "-q", orig], repo)
+        print(f"{repo.name}: pushed {d_b}, back on {orig}")
+
+
 def main() -> None:
+    if len(sys.argv) > 1 and sys.argv[1] == "promote":
+        pa = argparse.ArgumentParser(prog="release.py promote")
+        pa.add_argument("cmd")
+        pa.add_argument("src", choices=("ALPHA", "Beta"))
+        pa.add_argument("dst", choices=("Beta", "main"))
+        pa.add_argument("--dry-run", action="store_true")
+        pr = pa.parse_args()
+        promote(pr.src, pr.dst, pr.dry_run)
+        return
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("kind", choices=("patch", "minor", "major"))
     ap.add_argument("title")

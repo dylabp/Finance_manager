@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "8.14.1",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v8.14.1 — Release tool: promote ALPHA to Beta to main",
+        "highlights": [
+            "release.py promote ALPHA Beta and promote Beta main fast-forward both repos, run the checks, then push (never force-pushes)",
+        ],
+    },
+    {
         "version": "8.14.0",
         "date": "2026-12-27",
         "channel": "release",
