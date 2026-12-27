@@ -187,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.5.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.5.1"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2645,6 +2645,7 @@
     }, 1500);
   }
   async function renderCurrentView() {
+    await flushNoteAutosave(); // never drop unsaved note edits when the view re-renders
     window.__llCurrentView = state.view;
     _recordDesktopModuleInteraction(state.view);
     const _mySeq = ++_renderSeq;
@@ -4946,12 +4947,60 @@
     drawCourseModal();
   }
 
+  // ── Notes auto-save: edits are saved shortly after you stop typing, and flushed before the editor
+  // goes away (switching notes/views, hiding or closing the window), so a note is never lost to a missed Save click.
+  let _noteSaveTimer = null;
+  let _noteSaveForm = null;
+  let _noteSaveDirty = false;
+  function _noteStatus(txt, bad) {
+    const el = document.getElementById("note-save-status");
+    if (el) { el.textContent = txt; el.style.color = bad ? "var(--red, #ff5000)" : ""; }
+  }
+  async function saveNoteNow(opts = {}) {
+    const ed = _noteSaveForm;
+    clearTimeout(_noteSaveTimer);
+    _noteSaveTimer = null;
+    if (!ed || !_noteSaveDirty) return;
+    const payload = formToObj(ed);
+    if (!payload.id) return;
+    _noteSaveDirty = false;
+    if (!String(payload.title || "").trim()) payload.title = "Untitled note";
+    try {
+      _noteStatus("Saving…");
+      await api(`/api/notes/${payload.id}`, { method: "PUT", body: JSON.stringify(payload), keepalive: Boolean(opts.keepalive) });
+      _noteStatus("Auto-saved ✓ " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+    } catch (err) {
+      const gone = /not found|404/i.test(String(err && err.message));
+      _noteSaveDirty = !gone; // keep it pending for retry, unless the note was deleted meanwhile
+      if (!gone) _noteStatus("Auto-save failed — will retry (use Save Note)", true);
+    }
+  }
+  async function flushNoteAutosave() {
+    if (_noteSaveDirty) await saveNoteNow();
+  }
+  window.addEventListener("pagehide", () => { if (_noteSaveDirty) saveNoteNow({ keepalive: true }); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && _noteSaveDirty) saveNoteNow({ keepalive: true }); });
+
   function bindNotesEvents() {
     const ed = document.getElementById("note-editor-form");
+    if (ed) {
+      _noteSaveForm = ed;
+      _noteSaveDirty = false;
+      const queueSave = () => {
+        _noteSaveDirty = true;
+        _noteStatus("Unsaved changes…");
+        clearTimeout(_noteSaveTimer);
+        _noteSaveTimer = setTimeout(() => saveNoteNow(), 800);
+      };
+      ed.addEventListener("input", queueSave);
+      ed.addEventListener("change", queueSave);
+    }
     if (ed) {
       ed.onsubmit = async (e) => {
         e.preventDefault();
         const payload = formToObj(ed);
+        clearTimeout(_noteSaveTimer);
+        _noteSaveDirty = false;
         try {
           await api(`/api/notes/${payload.id}`, { method: "PUT", body: JSON.stringify(payload) });
           toast("Note saved!");
@@ -23457,7 +23506,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.5.0";
+      s.src = "/ai_assistant.js?v=8.5.1";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

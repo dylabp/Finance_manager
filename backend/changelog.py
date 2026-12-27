@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.5.1",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v8.5.1 — Notes auto-save on desktop and mobile (no more lost notes)",
+        "highlights": [
+            "Desktop notes now save automatically ~1s after you stop typing, and are flushed before switching notes/views or closing the window; a status line shows 'Auto-saved ✓'",
+            "Mobile notes save as you type (a new note is created on the first keystroke), and closing the editor any way (Done, ✕, Esc, tapping outside) saves and syncs it",
+            "Untitled notes get a default title instead of blocking the save",
+        ],
+    },
+    {
         "version": "8.5.0",
         "date": "2026-12-27",
         "channel": "release",

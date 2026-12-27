@@ -2482,7 +2482,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.5.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.5.1")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8550,7 +8550,8 @@ window.PulseViews = (function () {
                   </div>
                   <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle)">
                     <span class="muted" style="font-size:11.5px">Updated ${esc((activeNote.updated_at || "").slice(0, 16))} • <span id="note-word-count">${(String(activeNote.content || "").trim().match(/\S+/g) || []).length} words</span></span>
-                    <div style="display:flex;gap:8px">
+                    <div style="display:flex;gap:8px;align-items:center">
+                      <span id="note-save-status" class="muted" style="font-size:11.5px" aria-live="polite">Auto-saves as you type</span>
                       <button type="button" class="btn btn-danger btn-sm" data-del-note="${activeNote.id}">Delete</button>
                       <button type="submit" class="btn btn-primary btn-sm">Save Note</button>
                     </div>
