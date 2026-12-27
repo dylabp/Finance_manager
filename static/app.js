@@ -187,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.129"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.130"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -18794,6 +18794,7 @@ Script.complete();`;
           const summary = Comm.buildPublicSummary({
             disc_golf_rounds: dgData.rounds || [],
             disc_golf_scores: dgData.scores || [],
+            disc_golf_courses: await _dgCoursesForShare(),
             disc_golf_discs: myDiscs,
             runs: rnData.runs || [],
             running_shoes: myShoes,
@@ -20692,6 +20693,22 @@ Script.complete();`;
   // =========================================================
   // Zero-Knowledge E2EE Sync Controller (ALPHA 2.3.A)
   // =========================================================
+  // Open a friend's shared feed item (round: scorecard + shots + full GPS map; run: stats) in a modal.
+  function openSharedItemModal(item, backFn) {
+    const Comm = window.LifeLedgerCommunity;
+    if (!Comm || !item) return;
+    const kindLbl = item.kind === "run" ? "🏃 Run" : "🥏 Round";
+    openModal(`${kindLbl} • ${item.title || ""}`, `${backFn ? `<button type="button" class="btn btn-ghost btn-sm" id="ssi-back" style="margin-bottom:10px">‹ Back</button>` : ""}${Comm.sharedItemDetailHtml(item)}`, true, { skipAutoMode: true });
+    const root = document.querySelector(".ll-srd");
+    const back = document.getElementById("ssi-back");
+    if (back && backFn) back.onclick = () => backFn();
+    try { Comm.mountSharedItemDetail(root, item); } catch (e) { console.warn("shared detail map", e); }
+  }
+
+  // Local disc golf courses (pins/tees) used to build the optional shared round detail map.
+  async function _dgCoursesForShare() {
+    try { const r = await api("/api/disc-golf/courses"); return Array.isArray(r && r.courses) ? r.courses : []; } catch (_) { return []; }
+  }
   async function syncRelay(method, path, body = null, serverUrlOverride = null, extraHeaders = null) {
     const payload = { method, path };
     if (extraHeaders) payload.headers = extraHeaders;
@@ -23346,7 +23363,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.129";
+      s.src = "/ai_assistant.js?v=8.2.130";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -26668,7 +26685,7 @@ Script.complete();`;
     const myProf = sData.my_profile || {
       is_public: true, visibility_mode: "server", display_name: "", avatar_emoji: "👤", bio: "",
       share_disc_golf: true, share_running: true, share_wellness: false,
-      share_dg_bag: false, share_dg_extras: false, share_dg_rounds: true, share_dg_round_players: false, share_dg_courses: false,
+      share_dg_bag: false, share_dg_extras: false, share_dg_rounds: true, share_dg_round_players: false, share_dg_round_detail: false, share_dg_courses: false,
       share_runs_detail: true, share_running_shoes: false, share_prs: false, share_goals_habits: false,
       show_on_leaderboards: true, allow_follows: true, hide_from_directory: false, allow_round_tags: true, share_auto_publish: true,
       summary: {},
@@ -26686,6 +26703,7 @@ Script.complete();`;
     const myLiveSum = Comm.buildPublicSummary({
       disc_golf_rounds: dgData.rounds || [],
       disc_golf_scores: dgData.scores || [],
+            disc_golf_courses: await _dgCoursesForShare(),
       disc_golf_discs: myDiscs,
       runs: rnData.runs || [],
       running_shoes: myShoes,
@@ -26828,12 +26846,12 @@ Script.complete();`;
             ${[["all", "All Activity"], ["following", "Following"], ["disc_golf", "🥏 Disc Golf"], ["running", "🏃 Running"], ["aces", "★ Aces"]].map(([k, l]) => `<button type="button" class="btn ${feedFilter === k ? "btn-primary" : "btn-ghost"} btn-sm" data-comm-ff="${k}">${l}</button>`).join("")}
           </div>
           <div style="display:flex;flex-direction:column;gap:10px;max-height:56vh;overflow-y:auto">
-            ${feedItems.length ? feedItems.map((it) => {
+            ${feedItems.length ? feedItems.map((it, fi) => {
               const a = it.author || {};
               const st = it.stats || {};
               const isDG = it.kind === "disc_golf_round" || it.kind === "ace";
               const keyMatch = openCommentsKey === `${a.user_id}|${it.item_key}`;
-              return `<div style="padding:12px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--surface-2)">
+              return `<div data-comm-open="${fi}" title="Click to open" style="padding:12px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--surface-2);cursor:pointer">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                   <div style="display:flex;align-items:center;gap:8px">
                     <span style="font-size:20px">${V.esc(a.avatar_emoji || "👤")}</span>
@@ -26842,7 +26860,7 @@ Script.complete();`;
                       <span class="muted" style="font-size:11px"> • ${V.esc(it.date || "")}</span>
                     </div>
                   </div>
-                  <span class="badge ${it.kind === "ace" ? "badge-amber" : (isDG ? "badge-green" : "badge-blue")}">${it.kind === "ace" ? "★ ACE" : (isDG ? "🥏 Round" : "🏃 Run")}</span>
+                  <span style="display:flex;gap:6px;align-items:center"><span class="badge ${it.kind === "ace" ? "badge-amber" : (isDG ? "badge-green" : "badge-blue")}">${it.kind === "ace" ? "★ ACE" : (isDG ? "🥏 Round" : "🏃 Run")}</span>${it.detail ? `<span class="badge badge-blue" title="Scorecard & GPS map shared">🗺 Map</span>` : ""}<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 9px;font-size:11px" data-comm-open="${fi}">Open ›</button></span>
                 </div>
                 <div style="font-weight:700;font-size:14px;margin-top:6px">${V.esc(it.title)}${it.subtitle ? ` <span class="muted" style="font-weight:400;font-size:12px">• ${V.esc(it.subtitle)}</span>` : ""}</div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:5px;font-size:12px">
@@ -26949,6 +26967,7 @@ Script.complete();`;
                     <label class="checkbox-row"><input type="checkbox" name="share_dg_extras" ${myProf.share_dg_extras ? "checked" : ""} /> Include Extras discs in shared bag</label>
                     <label class="checkbox-row"><input type="checkbox" name="share_dg_rounds" ${myProf.share_dg_rounds ? "checked" : ""} /> Recent rounds (last 50)</label>
                     <label class="checkbox-row"><input type="checkbox" name="share_dg_round_players" ${myProf.share_dg_round_players ? "checked" : ""} /> Show cardmates&apos; names on rounds</label>
+                    <label class="checkbox-row"><input type="checkbox" name="share_dg_round_detail" ${myProf.share_dg_round_detail ? "checked" : ""} /> Share round detail — scorecards, shot GPS &amp; pins so friends can open your rounds (includes course location data)</label>
                     <label class="checkbox-row"><input type="checkbox" name="share_dg_courses" ${myProf.share_dg_courses ? "checked" : ""} /> Per-course breakdown &amp; bests</label>
                   </div>
                   <div class="card" style="padding:10px">
@@ -27255,6 +27274,15 @@ Script.complete();`;
           renderBody(undefined);
         };
       });
+      document.querySelectorAll("[data-comm-open]").forEach((el) => {
+        el.onclick = (ev) => {
+          if (ev.target.closest("[data-comm-rx], [data-comm-cmt-open], [data-comm-view-profile], input, textarea, select") ) return;
+          const it = feedItems[Number(el.dataset.commOpen)];
+          if (!it) return;
+          ev.stopPropagation();
+          openSharedItemModal(it, () => { if (pageHost) closeModal(); else openCommunityModal(null, "feed"); });
+        };
+      });
       document.querySelectorAll("[data-comm-rx]").forEach((b) => {
         b.onclick = async () => {
           await syncRelay("POST", "/sync/v1/community/reactions", { target_user_id: Number(b.dataset.commRxUid), item_key: b.dataset.commRxKey, emoji: b.dataset.commRx });
@@ -27316,7 +27344,7 @@ Script.complete();`;
         if (!confirm("Set your profile to completely PRIVATE and wipe all shared summary data from the server?")) return;
         await syncRelay("PUT", "/sync/v1/community/profile", {
           is_public: false, visibility_mode: "private", share_disc_golf: false, share_dg_bag: false, share_dg_extras: false,
-          share_dg_rounds: false, share_dg_round_players: false, share_dg_courses: false, share_running: false,
+          share_dg_rounds: false, share_dg_round_players: false, share_dg_round_detail: false, share_dg_courses: false, share_running: false,
           share_runs_detail: false, share_running_shoes: false, share_prs: false, share_wellness: false, show_on_leaderboards: false, summary: {},
         });
         toast("Profile set to private & shared data wiped 🔒");
@@ -27345,6 +27373,7 @@ Script.complete();`;
           share_dg_extras: f.share_dg_extras.checked,
           share_dg_rounds: f.share_dg_rounds.checked,
           share_dg_round_players: f.share_dg_round_players.checked,
+          share_dg_round_detail: f.share_dg_round_detail.checked,
           share_dg_courses: f.share_dg_courses.checked,
           share_running: f.share_running.checked,
           share_runs_detail: f.share_runs_detail.checked,
@@ -27357,6 +27386,7 @@ Script.complete();`;
         const summary = opts.is_public ? Comm.buildPublicSummary({
           disc_golf_rounds: dgData.rounds || [],
           disc_golf_scores: dgData.scores || [],
+            disc_golf_courses: await _dgCoursesForShare(),
           disc_golf_discs: myDiscs,
           runs: rnData.runs || [],
           running_shoes: myShoes,

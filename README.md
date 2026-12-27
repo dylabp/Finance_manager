@@ -1,9 +1,9 @@
-# LifeLedger (`v8.2.129`)
+# LifeLedger (`v8.2.130`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v8.2.129` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.58`, bundles Mobile PWA `v8.2.129` at `/m/`)
+**Current Version:** `v8.2.130` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.130`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -148,7 +148,12 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v8.2.36` (Current)** — Removed the Mobile `.slice(0, 30)` cap on **Disc Golf → Rounds** so every round is visible locally, added **`⚠ Partial`** & **`🚫 Excluded`** filter chips on Desktop & Mobile, and badged `Scramble`/`Partial` rounds honestly in Social Hub (`Life_Ledger_Server v6.0.38`).
+- **`v8.2.130` (Current)** — **Open friends' rounds & runs from the Social feed** (desktop + mobile): scorecard, shot list and a full-screen-capable **GPS map**; new opt-in **Share round detail** privacy toggle (off by default; run routes never shared); **Live Round GPS** now zooms closer to the tee/pin.
+- **`v8.2.129`** — Mobile **Disc Golf** Courses/Bag/Stats/Settings cleanup with collapsible cards and a tappable **Par ✎** pill to fix par on any hole in a live round.
+- **`v8.2.128`** — Mobile **Disc Golf** Rounds filter sheet + rebuilt compact **Live Round** (sticky header, hole bar, bottom Next/Finish bar, swipe between holes).
+- **`v8.2.127`** — Desktop **Settings** overhaul: task-based sidebar, sub-tabs instead of hidden dropdowns, per-tab tips, Developer Mode **Classic Power-User layout** kept.
+- **`v8.2.120–126`** — Mobile PWA overhaul (Home, More, Calendar, Check-In, Planner), desktop **Social** full page and **Disc Golf** view-first rounds, E2EE sync fixes.
+- **`v8.2.36`** — Removed the Mobile `.slice(0, 30)` cap on **Disc Golf → Rounds** so every round is visible locally, added **`⚠ Partial`** & **`🚫 Excluded`** filter chips on Desktop & Mobile, and badged `Scramble`/`Partial` rounds honestly in Social Hub (`Life_Ledger_Server v6.0.38`).
 - **`v8.2.35`** — Fixed wrong **Disc Golf** best/avg scores across **Social Hub Comparisons**, **Leaderboards**, **Courses**, and **People H2H** on Desktop & Mobile (removed `|| scList[0]` friend fallback, excluded scrambles/teams/partial rounds, and separated non-18H from 18H solo stats) (`Life_Ledger_Server v6.0.37`).
 - **`v8.2.34`** — Fixed **Link & Send N Rounds** (excludes self, real error/duplicate counts, `👤 Mark Me → "You"`), auto-replaces your name with **`You`** on UDisc CSV imports (solo & scrambles), and added **automatic Social Hub syncing** (`share_auto_publish`, live counts & `Sync Social Profile Now`) (`Life_Ledger_Server v6.0.36`).
 - **`v8.2.33`** — Fixed **Edit Home** UI freezes, stuck floating drag ghosts, premature pointer capture, leaked long-press timers, and drop save races on Desktop & Mobile (added global `blur`/`visibilitychange`/`scroll`/`Escape` cleanup) (`Life_Ledger_Server v6.0.35`).

@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.130",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v8.2.130 — Open Friends' Rounds & Runs From the Feed, Full GPS Map, Closer Live-Round Map",
+        "highlights": [
+            "Open From The Feed: Tap any round, ace or run in the Social feed (desktop and mobile) to open it. Rounds show who/when/score, a per-hole scorecard (birdies, bogeys and aces colour-coded), the shot list and a full GPS map with Sat/Map layers, hole filters, tees/pins/shots/distance toggles and a Full-screen button. Runs show distance, time, pace, elevation and shoe.",
+            "New Privacy Toggle — Share round detail: Off by default. When on, your latest 10 rounds include the scorecard, your shot GPS and course pin/tee positions so friends can open them. Cardmate names still follow the separate 'cardmates' names' setting (otherwise shown as Player 2, 3...). Turning it off removes the detail from the server on your next publish.",
+            "Runs Stay Private: Run routes are never shared, only the summary stats already on the feed.",
+            "Live Round GPS Zoomed In: The Live Round map now frames the tee and pin with much tighter margins and a higher single-point zoom, so you see the hole instead of the neighbourhood.",
+            "Backward Compatible: Friends without the toggle simply see a 'hasn't shared round detail' note. Older apps and servers ignore the new fields, and no existing data or settings changed.",
+        ],
+    },
+    {
         "version": "8.2.129",
         "date": "2026-12-27",
         "channel": "release",
