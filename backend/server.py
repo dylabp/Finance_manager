@@ -144,6 +144,7 @@ from .udisc import parse_udisc_csv
 from .db import (
     ACCOUNT_TYPES,
     APP_VERSION,
+    SCHEMA_VERSION,
     DATA_DIR,
     DEFAULT_CATEGORIES,
     PROJECT_ROOT,
@@ -516,7 +517,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(
                         {
                             "app_version": APP_VERSION,
-                            "schema_version": 28,
+                            "schema_version": SCHEMA_VERSION,
                             "account_types": ACCOUNT_TYPES,
                             "categories": cat_names,
                             "category_objects": cat_rows,
@@ -1333,7 +1334,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     bundle = {
                         "app": "LifeLedger",
                         "type": "encrypted_vault_backup",
-                        "schema_version": 28,
+                        "schema_version": SCHEMA_VERSION,
                         "exported_at": dt.datetime.now().isoformat(timespec="seconds"),
                         "vault_config": dict(cfg) if cfg else None,
                         "vault_items": items,

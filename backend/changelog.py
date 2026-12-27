@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.3.0",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v8.3.0 — Accurate schema version everywhere, precise chart axes, one-command releases",
+        "highlights": [
+            "Schema: the app, diagnostics, vault backups and mobile exports now report the real schema version (v31) instead of a hardcoded v28, so sync no longer shows false 'older schema' warnings.",
+            "Charts: y-axis labels gain decimals on narrow ranges so ticks like 22.0k-22.4k no longer all read 22k.",
+            "Releases: new release.py bumps both repos, changelogs and READMEs, rebundles the PWA, runs checks and pushes. Versioning is now semver (patch = fixes, minor = features, major = schema/sync changes).",
+        ],
+    },
+    {
         "version": "8.2.131",
         "date": "2026-12-27",
         "channel": "release",

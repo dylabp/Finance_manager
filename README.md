@@ -1,9 +1,9 @@
-# LifeLedger (`v8.2.131`)
+# LifeLedger (`v8.3.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v8.2.131` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.131`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v8.3.0` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.1.0`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -148,7 +148,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v8.2.131` (Current)** — Maintenance release: `package_pwa.py` auto-detects the sync server folder, removed a duplicate `feature_lockdown_enabled` default (effective default unchanged), refreshed architecture docs, and rebundled the Mobile PWA (`Life_Ledger_Server v6.0.131`).
+- **`v8.3.0` (Current)** — Schema: the app, diagnostics, vault backups and mobile exports now report the real schema version (v31) instead of a hardcoded v28, so sync no longer shows false 'older schema' warnings.; Charts: y-axis labels gain decimals on narrow ranges so ticks like 22.0k-22.4k no longer all read 22k.; Releases: new release.py bumps both repos, changelogs and READMEs, rebundles the PWA, runs checks and pushes. Versioning is now semver (patch = fixes, minor = features, major = schema/sync changes). (`Life_Ledger_Server v6.1.0`).
+- **`v8.2.131`** — Maintenance release: `package_pwa.py` auto-detects the sync server folder, removed a duplicate `feature_lockdown_enabled` default (effective default unchanged), refreshed architecture docs, and rebundled the Mobile PWA (`Life_Ledger_Server v6.0.131`).
 - **`v8.2.130`** — **Open friends' rounds & runs from the Social feed** (desktop + mobile): scorecard, shot list and a full-screen-capable **GPS map**; new opt-in **Share round detail** privacy toggle (off by default; run routes never shared); **Live Round GPS** now zooms closer to the tee/pin.
 - **`v8.2.129`** — Mobile **Disc Golf** Courses/Bag/Stats/Settings cleanup with collapsible cards and a tappable **Par ✎** pill to fix par on any hole in a live round.
 - **`v8.2.128`** — Mobile **Disc Golf** Rounds filter sheet + rebuilt compact **Live Round** (sticky header, hole bar, bottom Next/Finish bar, swipe between holes).
