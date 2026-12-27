@@ -1,9 +1,9 @@
-# LifeLedger (`v9.1.0`)
+# LifeLedger (`v10.0.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v9.1.0` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v7.1.0`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v10.0.0` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v8.0.0`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -148,7 +148,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v9.1.0` (Current)** — Upcoming Exams & Quizzes card on the School Overview (desktop and mobile) with days remaining; A numeric grade on an assignment (like 88 or 45/50) now also lands in that class's Grades, matched to the right category; Importing a syllabus now creates the class's grade categories and weights automatically (`Life_Ledger_Server v7.1.0`).
+- **`v10.0.0` (Current)** — New Degree tab in School on desktop and mobile: group your degree requirements (math, physics, electives...), add the courses in each, and see credits done, in progress and left; Prerequisite warnings when a class is planned before (or without) its prerequisite, plus a plan-by-term view; Paste-in CSV import and a one-tap sample engineering plan to try it; Schema 33 adds two tables (requirements and plan courses); included in backups, sync and Lockdown (`Life_Ledger_Server v8.0.0`).
+- **`v9.1.0`** — Upcoming Exams & Quizzes card on the School Overview (desktop and mobile) with days remaining; A numeric grade on an assignment (like 88 or 45/50) now also lands in that class's Grades, matched to the right category; Importing a syllabus now creates the class's grade categories and weights automatically (`Life_Ledger_Server v7.1.0`).
 - **`v9.0.0`** — New Grades tab in School on desktop and mobile: set what each kind of work is worth (homework, exams...), enter scores, and see your current weighted grade and letter per class; 'What do I need?' calculator: tells you the score needed on the next exam or final to finish with the grade you want; One-tap 'typical categories' starter, drop-lowest-scores option, and 'use this as my final grade' to feed GPA; Schema 32 adds two tables (grade categories and scores); they are included in backups, sync and Lockdown, and deleting a class removes its grades (`Life_Ledger_Server v7.0.0`).
 - **`v8.15.0`** — New School layout setting: bundle School and Assignments into one app with a tab strip (default in Basic and Simple), or keep them as separate sidebar apps (default in Advanced and Analyst); switch any time with the link at the top of the School pages; Nothing is deleted when you switch layouts; it only changes how the same screens are arranged (`Life_Ledger_Server v6.13.0`).
 - **`v8.14.1`** — release.py promote ALPHA Beta and promote Beta main fast-forward both repos, run the checks, then push (never force-pushes) (`Life_Ledger_Server v6.12.1`).

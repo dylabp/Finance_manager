@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "10.0.0",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v10.0.0 — School Manager B4: degree planner (schema 33)",
+        "highlights": [
+            "New Degree tab in School on desktop and mobile: group your degree requirements (math, physics, electives...), add the courses in each, and see credits done, in progress and left",
+            "Prerequisite warnings when a class is planned before (or without) its prerequisite, plus a plan-by-term view",
+            "Paste-in CSV import and a one-tap sample engineering plan to try it",
+            "Schema 33 adds two tables (requirements and plan courses); included in backups, sync and Lockdown",
+        ],
+    },
+    {
         "version": "9.1.0",
         "date": "2026-12-27",
         "channel": "release",

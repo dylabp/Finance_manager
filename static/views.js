@@ -1545,6 +1545,34 @@ window.PulseViews = (function () {
     return `<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button type="button" class="link-btn" data-school-layout="single" title="Bundle all School screens into one app with a tab strip">⇄ Bundle School into one app</button></div>`;
   }
   // Grades tab: per-course weighted grade, categories, scores and a "what do I need" calculator. Math lives in school_grades.js.
+  // Degree tab: requirement checklist with progress, prerequisite warnings and a term-by-term plan. Logic lives in school_degree.js.
+  function renderSchoolDegree(state) {
+    const D = window.LL_DEGREE;
+    if (!D) return `<div class="card"><div class="muted">Degree tools are still loading. Reload the page.</div></div>`;
+    const dd = (state.lastData && state.lastData.schoolDegree) || { requirements: [], courses: [] };
+    if (!dd.requirements.length) {
+      return `<div class="card"><div class="empty-state"><div class="empty-state-icon">🎯</div><div class="empty-state-title">Plan your degree</div>
+        <div class="empty-state-text">List the groups of courses your degree needs (math, physics, electives…), add the courses in each, and LifeLedger shows how many credits you have left and warns you if a class is planned before its prerequisite.</div>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button type="button" class="btn btn-primary btn-sm" data-degree-add-req>+ Add requirement group</button><button type="button" class="btn btn-ghost btn-sm" data-degree-import>⇪ Import CSV</button><button type="button" class="btn btn-ghost btn-sm" data-degree-sample>Try a sample engineering plan</button></div></div></div>`;
+    }
+    const pr = D.progress(dd.requirements, dd.courses);
+    const warns = D.prereqWarnings(dd.courses);
+    const plan = D.planByTerm(dd.courses);
+    const stBadge = (s) => s === "done" ? `<span class="badge badge-green">Done</span>` : s === "taking" ? `<span class="badge badge-amber">Taking</span>` : `<span class="badge badge-neutral">Planned</span>`;
+    return `<div class="card mb-16"><div class="card-header" style="flex-wrap:wrap;gap:8px"><div><div class="card-title">Degree progress</div><div class="muted" style="font-size:12px">${pr.done} done • ${pr.taking} in progress • ${pr.left} credits still to plan or take (of ${pr.need})</div></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn btn-ghost btn-sm" data-degree-add-req>+ Requirement</button><button type="button" class="btn btn-ghost btn-sm" data-degree-import>⇪ Import CSV</button></div></div>
+        <div class="ios-bar"><i style="width:${pr.pct.toFixed(0)}%"></i></div><div style="font-weight:800">${pr.pct.toFixed(0)}% complete</div></div>
+      ${warns.length ? `<div class="card mb-16" style="border-color:var(--amber,#f59e0b)"><div class="card-title">⚠ Check your order</div>${warns.slice(0, 8).map((w) => `<div style="font-size:13px;padding:3px 0">${esc(w.why)}</div>`).join("")}</div>` : ""}
+      ${dd.requirements.map((r) => {
+        const p = pr.rows.find((x) => String(x.id) === String(r.id)) || { pct: 0, done: 0, need: 0 };
+        const cs = dd.courses.filter((c) => String(c.requirement_id) === String(r.id));
+        return `<div class="card mb-16"><div class="card-header" style="flex-wrap:wrap;gap:8px"><div><div class="card-title">${esc(r.name)}</div><div class="muted" style="font-size:12px">${p.done} of ${p.need} credits done</div></div>
+          <div style="display:flex;gap:6px"><button type="button" class="btn btn-ghost btn-sm" data-degree-add-course="${r.id}">+ Course</button><button type="button" class="btn btn-ghost btn-sm" data-degree-edit-req="${r.id}">✎</button></div></div>
+          <div class="ios-bar"><i style="width:${p.pct.toFixed(0)}%"></i></div>
+          ${cs.length ? `<table class="data-table"><tbody>${cs.map((c) => `<tr><td><strong>${esc(c.code)}</strong> ${esc(c.name)}${c.prereq_codes ? `<div class="muted" style="font-size:11.5px">needs ${esc(c.prereq_codes)}</div>` : ""}</td><td class="num">${c.credits} cr</td><td>${esc(c.planned_term || "")}</td><td>${stBadge(c.status)}</td><td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-degree-edit-course="${c.id}">✎</button></td></tr>`).join("")}</tbody></table>` : `<div class="muted" style="font-size:12.5px">No courses yet.</div>`}</div>`;
+      }).join("")}
+      <div class="card"><div class="card-title">🗓 Plan by term</div>${plan.map((t) => `<div style="padding:8px 0;border-top:1px solid var(--border-subtle,rgba(128,128,128,.2))"><strong>${esc(t.term)}</strong> <span class="muted">${t.credits} credits</span><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px">${t.courses.map((c) => `<span class="badge badge-neutral">${esc(c.code || c.name)}</span>`).join("")}</div></div>`).join("")}</div>`;
+  }
   function renderSchoolGrades(courses, state) {
     const G = window.LL_GRADES;
     const gd = (state.lastData && state.lastData.schoolGrades) || { categories: [], grades: [] };
@@ -1737,6 +1765,7 @@ window.PulseViews = (function () {
           <button type="button" class="subtab-btn ${tab === "schedule" ? "active" : ""}" data-school-tab="schedule">🗓 Schedule${totalScheduled ? ` (${totalScheduled})` : ""}</button>
           <button type="button" class="subtab-btn ${tab === "classes" ? "active" : ""}" data-school-tab="classes">📚 Classes (${allCourses.length})</button>
           <button type="button" class="subtab-btn ${tab === "grades" ? "active" : ""}" data-school-tab="grades">📈 Grades</button>
+          <button type="button" class="subtab-btn ${tab === "degree" ? "active" : ""}" data-school-tab="degree">🎯 Degree</button>
           <button type="button" class="subtab-btn ${tab === "costs" ? "active" : ""}" data-school-tab="costs">💰 Costs &amp; Aid</button>
           ${schoolLayout(state) === "single" ? "" : `<button type="button" class="subtab-btn" data-nav="assignments">📝 Homework →</button>`}
         </div>
@@ -1755,6 +1784,9 @@ window.PulseViews = (function () {
 
     if (tab === "grades") {
       return `${headerBar}${renderSchoolGrades(allCourses, state)}`;
+    }
+    if (tab === "degree") {
+      return `${headerBar}${renderSchoolDegree(state)}`;
     }
     if (tab === "schedule") {
       return `${headerBar}
@@ -2557,7 +2589,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "9.1.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "10.0.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -19396,6 +19428,7 @@ window.PulseViews = (function () {
     renderSchool,
     renderSchoolStrip,
     renderSchoolGrades,
+    renderSchoolDegree,
     renderSchoolApps,
     schoolLayout,
     renderSpark,

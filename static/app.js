@@ -187,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "9.1.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "10.0.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2707,11 +2707,12 @@
         state.lastData.goals = data;
         content.innerHTML = V.renderModuleModeStrip("goals", data, state) + V.renderGoals(data);
       } else if (state.view === "school") {
-        const [data, accRes, gradeData, asgData] = await Promise.all([api("/api/school"), api("/api/accounts"), api("/api/school/grades").catch(() => ({ categories: [], grades: [] })), api("/api/assignments").catch(() => ({ assignments: [] }))]);
+        const [data, accRes, gradeData, asgData, degData] = await Promise.all([api("/api/school"), api("/api/accounts"), api("/api/school/grades").catch(() => ({ categories: [], grades: [] })), api("/api/assignments").catch(() => ({ assignments: [] })), api("/api/school/degree").catch(() => ({ requirements: [], courses: [] }))]);
         state.accounts = accRes.accounts;
         state.lastData.school = data;
         state.lastData.schoolGrades = gradeData;
         state.lastData.schoolAssignments = (asgData && asgData.assignments) || [];
+        state.lastData.schoolDegree = degData || { requirements: [], courses: [] };
         content.innerHTML = V.renderModuleModeStrip("school", data, state) + V.renderSchoolStrip(state, "school") + V.renderSchoolApps(state) + V.renderSchool(data, state);
         if ((state.schoolTab || "overview") === "overview") requestAnimationFrame(() => drawSchoolCharts(data));
       } else if (state.view === "spark") {
@@ -4902,6 +4903,47 @@
     };
     ["wi-cat", "wi-out", "wi-target"].forEach((id) => document.getElementById(id).addEventListener("input", upd));
     upd();
+  }
+  // ---- Degree planner (desktop) ----
+  const _degData = () => (state.lastData.schoolDegree || { requirements: [], courses: [] });
+  function openDegreeReqModal(ex = null) {
+    openModal(ex ? "Edit Requirement" : "Add Requirement Group", `<form id="deg-req-form" class="form-grid">
+      <div class="form-field full"><label>Name</label><input name="name" value="${esc(ex ? ex.name : "")}" placeholder="Math core, Tech electives…" required /></div>
+      <div class="form-field full"><label>Credits needed</label><input type="number" step="0.5" min="0" name="credits_needed" value="${esc(ex ? ex.credits_needed : 0)}" /><div class="muted" style="font-size:11.5px">Leave 0 to use the total of the courses you add.</div></div>
+      <div class="form-actions full">${ex ? `<button type="button" class="btn btn-danger" id="deg-req-del">Delete</button>` : ""}<button type="submit" class="btn btn-primary">Save</button></div></form>`, false, { skipAutoMode: true });
+    document.getElementById("deg-req-form").onsubmit = async (e) => {
+      e.preventDefault(); const f = e.target;
+      await gradeSave(ex ? "PUT" : "POST", ex ? `/api/school/requirements/${ex.id}` : "/api/school/requirements", { name: f.name.value, credits_needed: Number(f.credits_needed.value || 0) });
+    };
+    const d = document.getElementById("deg-req-del");
+    if (d) d.onclick = async () => { if (confirm("Delete this group and the courses in it?")) await gradeSave("DELETE", `/api/school/requirements/${ex.id}`); };
+  }
+  function openDegreeCourseModal(reqId, ex = null) {
+    const c = ex || {};
+    openModal(ex ? "Edit Course" : "Add Course to Plan", `<form id="deg-course-form" class="form-grid">
+      <div class="form-field"><label>Code</label><input name="code" value="${esc(c.code || "")}" placeholder="MATH 1220" /></div>
+      <div class="form-field"><label>Credits</label><input type="number" step="0.5" min="0" name="credits" value="${esc(c.credits ?? 3)}" /></div>
+      <div class="form-field full"><label>Name</label><input name="name" value="${esc(c.name || "")}" required /></div>
+      <div class="form-field"><label>Prerequisites (codes)</label><input name="prereq_codes" value="${esc(c.prereq_codes || "")}" placeholder="MATH 1210, PHYS 2210" /></div>
+      <div class="form-field"><label>Planned term</label><input name="planned_term" value="${esc(c.planned_term || "")}" placeholder="Fall 2026" /></div>
+      <div class="form-field full"><label>Status</label><select name="status">${["planned", "taking", "done"].map((s) => `<option value="${s}" ${(c.status || "planned") === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>
+      <div class="form-actions full">${ex ? `<button type="button" class="btn btn-danger" id="deg-course-del">Delete</button>` : ""}<button type="submit" class="btn btn-primary">Save</button></div></form>`, false, { skipAutoMode: true });
+    document.getElementById("deg-course-form").onsubmit = async (e) => {
+      e.preventDefault(); const f = e.target;
+      const body = { code: f.code.value, name: f.name.value, credits: Number(f.credits.value || 3), prereq_codes: f.prereq_codes.value, planned_term: f.planned_term.value, status: f.status.value };
+      await gradeSave(ex ? "PUT" : "POST", ex ? `/api/school/req-courses/${ex.id}` : "/api/school/req-courses", ex ? body : { ...body, requirement_id: reqId });
+    };
+    const d = document.getElementById("deg-course-del");
+    if (d) d.onclick = async () => { if (confirm("Remove this course from the plan?")) await gradeSave("DELETE", `/api/school/req-courses/${ex.id}`); };
+  }
+  function openDegreeImportModal(prefill = "") {
+    openModal("Import degree plan (CSV)", `<div class="muted" style="font-size:12.5px;margin-bottom:8px">Paste rows as: <code>Requirement, Code, Name, Credits, Prereqs, Term, Status</code>. A header row is optional. Status is planned, taking or done.</div>
+      <textarea id="deg-csv" rows="10" style="width:100%;font-family:monospace;font-size:12px">${esc(prefill)}</textarea>
+      <div class="form-actions"><button type="button" class="btn btn-primary" id="deg-csv-go">Import</button></div>`, true, { skipAutoMode: true });
+    document.getElementById("deg-csv-go").onclick = async () => {
+      const r = await api("/api/school/degree/import-csv", { method: "POST", body: JSON.stringify({ csv: document.getElementById("deg-csv").value }) });
+      toast(`Imported ${r.added} course(s).`); closeModal(); renderCurrentView();
+    };
   }
   async function gradeTemplate(courseId) {
     for (const [name, w, drop] of [["Homework", 20, 0], ["Quizzes", 10, 0], ["Midterm", 30, 0], ["Final exam", 40, 0]]) {
@@ -20274,6 +20316,15 @@ Script.complete();`;
       openSchoolAidModal(addSchoolAid.dataset.addSchoolAid);
       return;
     }
+    if (e.target.closest("[data-degree-add-req]")) { openDegreeReqModal(); return; }
+    if (e.target.closest("[data-degree-import]")) { openDegreeImportModal(); return; }
+    if (e.target.closest("[data-degree-sample]")) { openDegreeImportModal(window.LL_DEGREE ? window.LL_DEGREE.SAMPLE_CSV : ""); return; }
+    const dEditReq = e.target.closest("[data-degree-edit-req]");
+    if (dEditReq) { const r = _degData().requirements.find((x) => String(x.id) === dEditReq.dataset.degreeEditReq); if (r) openDegreeReqModal(r); return; }
+    const dAddCourse = e.target.closest("[data-degree-add-course]");
+    if (dAddCourse) { openDegreeCourseModal(Number(dAddCourse.dataset.degreeAddCourse)); return; }
+    const dEditCourse = e.target.closest("[data-degree-edit-course]");
+    if (dEditCourse) { const c = _degData().courses.find((x) => String(x.id) === dEditCourse.dataset.degreeEditCourse); if (c) openDegreeCourseModal(c.requirement_id, c); return; }
     const gAddCat = e.target.closest("[data-grade-add-cat]");
     if (gAddCat) { openGradeCategoryModal(Number(gAddCat.dataset.gradeAddCat)); return; }
     const gCatEdit = e.target.closest("[data-grade-cat-edit]");
@@ -23821,7 +23872,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=9.1.0";
+      s.src = "/ai_assistant.js?v=10.0.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

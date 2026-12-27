@@ -848,6 +848,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_goals(conn))
                     return
 
+                if path == "/api/school/degree":
+                    self._send_json({
+                        "requirements": [dict(r) for r in conn.execute("SELECT * FROM school_requirements ORDER BY sort_order, id").fetchall()],
+                        "courses": [dict(r) for r in conn.execute("SELECT * FROM school_req_courses ORDER BY requirement_id, id").fetchall()],
+                    })
+                    return
+
                 if path == "/api/school/grades":
                     self._send_json({
                         "categories": [dict(r) for r in conn.execute("SELECT * FROM school_grade_categories ORDER BY course_id, id").fetchall()],
@@ -7371,6 +7378,64 @@ class PulseHandler(BaseHTTPRequestHandler):
                     }, 201)
                     return
 
+                if path == "/api/school/requirements":
+                    name = (body.get("name") or "").strip()
+                    if not name:
+                        self._send_error("Requirement name is required")
+                        return
+                    cur = conn.execute("INSERT INTO school_requirements (name, credits_needed, sort_order, is_demo) VALUES (?, ?, ?, 0)",
+                                       (name[:80], max(0.0, _to_float(body.get("credits_needed"))), _to_int(body.get("sort_order")) or 0))
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid})
+                    return
+
+                if path == "/api/school/req-courses":
+                    rid = _to_int(body.get("requirement_id"))
+                    name = (body.get("name") or "").strip()
+                    if not rid or not name:
+                        self._send_error("Requirement and course name are required")
+                        return
+                    st = str(body.get("status") or "planned").lower()
+                    cur = conn.execute(
+                        "INSERT INTO school_req_courses (requirement_id, code, name, credits, prereq_codes, planned_term, status, course_id, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
+                        (rid, str(body.get("code") or "").strip().upper()[:20], name[:100], max(0.0, _to_float(body.get("credits"), 3.0)),
+                         str(body.get("prereq_codes") or "").strip().upper()[:100], str(body.get("planned_term") or "").strip()[:20],
+                         st if st in ("planned", "taking", "done") else "planned", _to_int(body.get("course_id")) or None),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid})
+                    return
+
+                if path == "/api/school/degree/import-csv":
+                    # Columns: Requirement, Code, Name, Credits, Prereqs, Term, Status (header row optional; first row is skipped if it says Requirement)
+                    import csv as _csv, io as _io
+                    rows = list(_csv.reader(_io.StringIO(str(body.get("csv") or ""))))
+                    if rows and rows[0] and rows[0][0].strip().lower().startswith("requirement"):
+                        rows = rows[1:]
+                    reqs = {r["name"].lower(): r["id"] for r in conn.execute("SELECT id, name FROM school_requirements").fetchall()}
+                    added = 0
+                    for r in rows[:500]:
+                        r = [c.strip() for c in r] + [""] * 7
+                        if not r[0] or not (r[1] or r[2]):
+                            continue
+                        rid = reqs.get(r[0].lower())
+                        if not rid:
+                            rid = conn.execute("INSERT INTO school_requirements (name, credits_needed, sort_order, is_demo) VALUES (?, 0, ?, 0)", (r[0][:80], len(reqs))).lastrowid
+                            reqs[r[0].lower()] = rid
+                        st = r[6].lower()
+                        conn.execute(
+                            "INSERT INTO school_req_courses (requirement_id, code, name, credits, prereq_codes, planned_term, status, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
+                            (rid, r[1].upper()[:20], (r[2] or r[1])[:100], max(0.0, _to_float(r[3], 3.0)), r[4].upper()[:100], r[5][:20], st if st in ("planned", "taking", "done") else "planned"),
+                        )
+                        added += 1
+                    # A requirement with no explicit credit target defaults to the sum of its courses.
+                    for q in conn.execute("SELECT id FROM school_requirements WHERE credits_needed = 0").fetchall():
+                        tot = conn.execute("SELECT COALESCE(SUM(credits),0) AS t FROM school_req_courses WHERE requirement_id = ?", (q["id"],)).fetchone()["t"]
+                        conn.execute("UPDATE school_requirements SET credits_needed = ? WHERE id = ?", (tot, q["id"]))
+                    conn.commit()
+                    self._send_json({"ok": True, "added": added})
+                    return
+
                 if path == "/api/school/grade-categories":
                     cid = _to_int(body.get("course_id"))
                     name = (body.get("name") or "").strip()
@@ -9760,6 +9825,37 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                m = re.fullmatch(r"/api/school/requirements/(\d+)", path)
+                if m:
+                    rid = int(m.group(1))
+                    row = conn.execute("SELECT * FROM school_requirements WHERE id = ?", (rid,)).fetchone()
+                    if not row:
+                        self._send_error("Requirement not found", 404)
+                        return
+                    conn.execute("UPDATE school_requirements SET name=?, credits_needed=? WHERE id=?",
+                                 ((body.get("name", row["name"]) or "").strip()[:80] or row["name"], max(0.0, _to_float(body.get("credits_needed"), row["credits_needed"])), rid))
+                    conn.commit()
+                    self._send_json({"ok": True, "id": rid})
+                    return
+
+                m = re.fullmatch(r"/api/school/req-courses/(\d+)", path)
+                if m:
+                    rcid = int(m.group(1))
+                    row = conn.execute("SELECT * FROM school_req_courses WHERE id = ?", (rcid,)).fetchone()
+                    if not row:
+                        self._send_error("Course not found", 404)
+                        return
+                    st = str(body.get("status", row["status"]) or "planned").lower()
+                    conn.execute(
+                        "UPDATE school_req_courses SET code=?, name=?, credits=?, prereq_codes=?, planned_term=?, status=? WHERE id=?",
+                        (str(body.get("code", row["code"]) or "").strip().upper()[:20], (body.get("name", row["name"]) or "").strip()[:100] or row["name"],
+                         max(0.0, _to_float(body.get("credits"), row["credits"])), str(body.get("prereq_codes", row["prereq_codes"]) or "").strip().upper()[:100],
+                         str(body.get("planned_term", row["planned_term"]) or "").strip()[:20], st if st in ("planned", "taking", "done") else "planned", rcid),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": rcid})
+                    return
+
                 m = re.fullmatch(r"/api/school/grade-categories/(\d+)", path)
                 if m:
                     gid = int(m.group(1))
@@ -10266,6 +10362,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/school/courses/(\d+)", "school_courses"),
                     (r"/api/school/grade-categories/(\d+)", "school_grade_categories"),
                     (r"/api/school/grades/(\d+)", "school_grades"),
+                    (r"/api/school/requirements/(\d+)", "school_requirements"),
+                    (r"/api/school/req-courses/(\d+)", "school_req_courses"),
                     (r"/api/assignments/(\d+)", "assignments"),
                     (r"/api/note-folders/(\d+)", "note_folders"),
                     (r"/api/notes/(\d+)", "notes"),
