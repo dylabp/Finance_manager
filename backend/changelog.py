@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "11.2.0",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v11.2.0 — Smart Detectors made plain: clear names, what each looks for, double-charge compare",
+        "highlights": [
+            "Every detector now has a plain-language name and a one-line 'what this looks for', on desktop and mobile (Repeating charges, Possible double charges, Fees & surprises, Sort my spending, Money in & cushion, Reminders from your data)",
+            "A short intro explains that detectors only look and never change anything on their own",
+            "Double charges now show a verdict (probably the same purchase recorded twice, could be two real purchases, or a pending charge that settled) with a side-by-side First/Second table showing date, shop and where each came from",
+            "Buttons are clearer: 'Remove the second one' (saves a backup first) and 'They're different, keep both' (remembered)",
+        ],
+    },
+    {
         "version": "11.1.0",
         "date": "2026-12-27",
         "channel": "release",

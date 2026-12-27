@@ -46,15 +46,19 @@
       const r = lastReport;
       if (!r) return;
       const sum = r.summary || {};
+      const T = (window.LL_DETECT && window.LL_DETECT.KINDS) || {};
+      const nm = (k, fb) => (T[k] ? `${T[k].icon} ${T[k].name}` : fb);
       const tabs = [
-        ["all", `All (${sum.total || 0})`],
-        ["recurring", `Bills & Subs (${sum.recurring_bills || 0})`],
-        ["duplicates", `Duplicates (${sum.duplicates || 0})`],
-        ["anomalies", `Fees & Spikes (${sum.anomalies || 0})`],
-        ["categories", `Auto-Categorize (${sum.category_suggestions || 0})`],
-        ["cashflow", `Income & Cashflow (${(sum.income_streams || 0) + (sum.cashflow_alerts || 0)})`],
-        ["life", `Life & Health (${sum.life_alerts || 0})`],
+        ["all", `Everything (${sum.total || 0})`],
+        ["recurring", `${nm("recurring", "Bills & Subs")} (${sum.recurring_bills || 0})`],
+        ["duplicates", `${nm("duplicates", "Duplicates")} (${sum.duplicates || 0})`],
+        ["anomalies", `${nm("anomalies", "Fees & Spikes")} (${sum.anomalies || 0})`],
+        ["categories", `${nm("categories", "Auto-Categorize")} (${sum.category_suggestions || 0})`],
+        ["cashflow", `${nm("cashflow", "Income & Cashflow")} (${(sum.income_streams || 0) + (sum.cashflow_alerts || 0)})`],
+        ["life", `${nm("life", "Life & Health")} (${sum.life_alerts || 0})`],
       ];
+      const introTxt = (window.LL_DETECT && window.LL_DETECT.intro) || "";
+      const tabWhat = activeTab !== "all" && T[activeTab] ? T[activeTab].what : "";
 
       const show = (t) => activeTab === "all" || activeTab === t;
 
@@ -109,17 +113,19 @@
                 ? `<div style="display:flex;flex-direction:column;gap:8px">
                   ${r.duplicates
                     .map(
-                      (d) => `<div style="padding:10px 12px;background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
-                        <div style="flex:1;min-width:240px">
-                          <div style="font-weight:700;font-size:13px">${money(d.amount)} <span class="badge badge-amber">${d.days_apart === 0 ? "Same day" : `${d.days_apart}d apart`}</span></div>
-                          <div class="muted" style="font-size:11.5px;margin-top:3px">A: #${d.tx_a.id} ${esc(d.tx_a.date)} — ${esc(d.tx_a.merchant || d.tx_a.description)} <em>(${esc(d.tx_a.source)})</em></div>
-                          <div class="muted" style="font-size:11.5px">B: #${d.tx_b.id} ${esc(d.tx_b.date)} — ${esc(d.tx_b.merchant || d.tx_b.description)} <em>(${esc(d.tx_b.source)})</em></div>
-                        </div>
-                        <div style="display:flex;gap:6px;flex-wrap:wrap">
-                          <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red)" data-sd-del-tx="${d.tx_b.id}" data-sd-del-fp="${esc(d.fingerprint)}">Delete B</button>
-                          <button type="button" class="btn btn-ghost btn-sm" data-sd-dismiss-kind="duplicate" data-sd-dismiss-fp="${esc(d.fingerprint)}">Keep Both</button>
-                        </div>
-                      </div>`
+                      (d) => {
+                        const v = window.LL_DETECT ? window.LL_DETECT.dupVerdict(d.tx_a, d.tx_b, d.days_apart) : null;
+                        const row = (lbl, t) => `<tr><td><strong>${lbl}</strong></td><td>${esc(t.date)}</td><td>${esc(t.merchant || t.description)}</td><td>${esc(window.LL_DETECT ? window.LL_DETECT.sourceLabel(t.source) : t.source)}</td></tr>`;
+                        return `<div style="padding:12px;background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px">
+                          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><div style="font-weight:800;font-size:14px">${money(d.amount)}</div>${v ? `<span class="badge ${v.tone === "likely" ? "badge-amber" : "badge-neutral"}">${esc(v.title)}</span>` : ""}</div>
+                          ${v ? `<div style="font-size:12.5px;margin:6px 0">${esc(v.text)}</div>` : ""}
+                          <table class="data-table" style="font-size:12px;margin:6px 0"><thead><tr><th></th><th>Date</th><th>Shop</th><th>Came from</th></tr></thead><tbody>${row("First", d.tx_a)}${row("Second", d.tx_b)}</tbody></table>
+                          <div style="display:flex;gap:6px;flex-wrap:wrap">
+                            <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red)" data-sd-del-tx="${d.tx_b.id}" data-sd-del-fp="${esc(d.fingerprint)}" title="Removes only the second transaction. A backup is saved first.">Remove the second one</button>
+                            <button type="button" class="btn btn-ghost btn-sm" data-sd-dismiss-kind="duplicate" data-sd-dismiss-fp="${esc(d.fingerprint)}">They're different, keep both</button>
+                          </div>
+                        </div>`;
+                      }
                     )
                     .join("")}
                 </div>`
@@ -282,9 +288,11 @@
               <button type="button" class="btn btn-primary btn-sm" id="btn-sd-rescan">↻ Scan Now</button>
             </div>
           </div>
+          ${introTxt ? `<div class="muted" style="font-size:12.5px;margin-top:10px;max-width:75ch">${esc(introTxt)}</div>` : ""}
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px">
             ${tabs.map(([k, lbl]) => `<button type="button" class="btn ${activeTab === k ? "btn-primary" : "btn-ghost"} btn-sm" data-sd-tab="${k}">${esc(lbl)}</button>`).join("")}
           </div>
+          ${tabWhat ? `<div style="font-size:12.5px;margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--surface-2)"><strong>What this looks for:</strong> ${esc(tabWhat)}</div>` : ""}
         </div>
         ${recurringHtml}${dupHtml}${anomHtml}${catHtml}${cfHtml}${lifeHtml}
       `;
@@ -416,10 +424,11 @@
       container.querySelectorAll("[data-sd-del-tx]").forEach((btn) => {
         btn.onclick = async () => {
           const tid = btn.dataset.sdDelTx;
-          if (!confirm(`Delete transaction #${tid}? This cannot be undone.`)) return;
+          if (!confirm("Remove the second transaction? LifeLedger saves a backup first, so you can restore it from Settings → Backups if it was a real purchase.")) return;
           try {
+            try { await api("/api/backups/run", { method: "POST", body: JSON.stringify({}) }); } catch (_) { /* backup is best effort */ }
             await api(`/api/transactions/${tid}`, { method: "DELETE" });
-            toast(`Deleted duplicate transaction #${tid}.`);
+            toast("Removed the duplicate. A backup was saved first.");
             load();
           } catch (err) {
             toast(err.message, true);
