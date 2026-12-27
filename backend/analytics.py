@@ -2649,10 +2649,122 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
     for u in compute_schedule(conn)["upkeep"]:
         _add(u["next_due_date"], "upkeep", u["title"], "#f5b942", f"{u['interval_label']} ({u['status']})", "schedule")
 
-    # 7. School semester start & tuition due dates
+    # 7. School semester start & tuition due dates + recurring class meetings
     for r in conn.execute("SELECT name, start_date, payment_due_date FROM school_semesters").fetchall():
         _add(r["start_date"], "school", f"Starts: {r['name']}", "#3b82f6", "Semester start", "school")
         _add(r["payment_due_date"], "school", f"Tuition Due: {r['name']}", "#ff5000", "Payment deadline", "school")
+
+    import re as _re
+    _DOW_MAP = {"mon": 0, "mo": 0, "monday": 0, "tue": 1, "tu": 1, "tues": 1, "tuesday": 1, "wed": 2, "we": 2, "wednesday": 2, "thu": 3, "th": 3, "thur": 3, "thurs": 3, "thursday": 3, "fri": 4, "fr": 4, "friday": 4, "sat": 5, "sa": 5, "saturday": 5, "sun": 6, "su": 6, "sunday": 6}
+    def _to_24h(t_raw: str, fallback_meridiem: str = "") -> str:
+        ts = (t_raw or "").strip().upper()
+        m24 = _re.match(r"^(\d{1,2}):(\d{2})$", ts)
+        if m24:
+            hh = int(m24.group(1))
+            mm = m24.group(2)
+            if fallback_meridiem == "PM" and 1 <= hh < 12:
+                hh += 12
+            elif fallback_meridiem == "AM" and hh == 12:
+                hh = 0
+            return f"{hh:02d}:{mm}"
+        m12 = _re.match(r"^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$", ts)
+        if m12:
+            hh = int(m12.group(1))
+            mm = int(m12.group(2) or 0)
+            if m12.group(3) == "PM" and hh < 12:
+                hh += 12
+            if m12.group(3) == "AM" and hh == 12:
+                hh = 0
+            return f"{hh:02d}:{mm:02d}"
+        if fallback_meridiem:
+            m_bare = _re.match(r"^(\d{1,2})(?::(\d{2}))?$", ts)
+            if m_bare:
+                hh = int(m_bare.group(1))
+                mm = int(m_bare.group(2) or 0)
+                if fallback_meridiem == "PM" and hh < 12:
+                    hh += 12
+                elif fallback_meridiem == "AM" and hh == 12:
+                    hh = 0
+                return f"{hh:02d}:{mm:02d}"
+        return ""
+
+    def _fmt_12h(hhmm: str) -> str:
+        if not hhmm or ":" not in hhmm:
+            return ""
+        try:
+            hh, mm = [int(x) for x in hhmm.split(":", 1)]
+            suf = "PM" if hh >= 12 else "AM"
+            h12 = hh % 12 or 12
+            return f"{h12}:{mm:02d} {suf}"
+        except Exception:
+            return hhmm
+
+    try:
+        course_rows = conn.execute(
+            """SELECT c.code, c.name, c.meeting_days, c.start_time, c.end_time, c.room, c.instructor, c.is_online, c.notes,
+                      s.start_date AS sem_start, s.end_date AS sem_end, s.status AS sem_status
+               FROM school_courses c
+               LEFT JOIN school_semesters s ON s.id = c.semester_id"""
+        ).fetchall()
+    except Exception:
+        course_rows = []
+    for cr in course_rows:
+        if int(cr["is_online"] or 0) == 1:
+            continue
+        days_set: set[int] = set()
+        st_24 = _to_24h(str(cr["start_time"] or ""))
+        en_24 = _to_24h(str(cr["end_time"] or ""))
+        raw_days = str(cr["meeting_days"] or "").strip()
+        if raw_days:
+            for tok in _re.split(r"[\s,/|]+", raw_days):
+                dk = tok.strip().lower()
+                if dk in _DOW_MAP:
+                    days_set.add(_DOW_MAP[dk])
+        elif cr["notes"]:
+            # Fallback: parse legacy "Schedule: MWF 10:00 AM" / "TR 1:30–2:45 PM"
+            ms = _re.search(r"Schedule\s*:\s*([^\n]+)", str(cr["notes"]), _re.I)
+            if ms:
+                stxt = ms.group(1)
+                if not _re.search(r"\bonline\b|\basync\b", stxt, _re.I):
+                    m_tok = _re.match(r"^\s*([A-Za-z/, ]+?)(?:\s+(\d{1,2}(?::\d{2})?\s*(?:AM|PM)?)(?:\s*[-–to]+\s*(\d{1,2}(?::\d{2})?\s*(?:AM|PM)?))?)?$", stxt.strip(), _re.I)
+                    if m_tok:
+                        code_blk = m_tok.group(1).strip()
+                        if _re.fullmatch(r"[MTWRFSUmtwrfsu]+", code_blk):
+                            char_map = {"M": 0, "T": 1, "W": 2, "R": 3, "F": 4, "S": 5, "U": 6}
+                            for ch in code_blk.upper():
+                                if ch in char_map:
+                                    days_set.add(char_map[ch])
+                        else:
+                            for tok in _re.split(r"[\s,/]+", code_blk):
+                                dk = tok.lower()
+                                if dk in _DOW_MAP:
+                                    days_set.add(_DOW_MAP[dk])
+                        end_raw = m_tok.group(3) or ""
+                        end_mer = _re.search(r"(AM|PM)", end_raw, _re.I)
+                        fb_mer = end_mer.group(1).upper() if end_mer else ""
+                        if not st_24 and m_tok.group(2):
+                            st_24 = _to_24h(m_tok.group(2), fb_mer)
+                        if not en_24 and end_raw:
+                            en_24 = _to_24h(end_raw)
+        if not days_set:
+            continue
+        sem_st = _parse_date(cr["sem_start"]) if cr["sem_start"] else None
+        sem_en = _parse_date(cr["sem_end"]) if cr["sem_end"] else None
+        if not sem_st and (cr["sem_status"] or "").lower() not in ("active", "planned", "in_progress"):
+            continue
+        span_lo = max(_parse_date(start_s), sem_st) if sem_st else _parse_date(start_s)
+        span_hi = min(_parse_date(end_s), sem_en) if sem_en else _parse_date(end_s)
+        c_title = f"📚 {cr['code'] or cr['name']}"
+        time_lbl = _fmt_12h(st_24)
+        if time_lbl and en_24:
+            time_lbl = f"{time_lbl}–{_fmt_12h(en_24)}"
+        sub_parts = [p for p in [time_lbl, str(cr["room"] or "").strip(), str(cr["name"] if cr["code"] else "").strip()] if p]
+        sub_txt = " • ".join(sub_parts)
+        d_it = span_lo
+        while d_it <= span_hi:
+            if d_it.weekday() in days_set:
+                _add(d_it.isoformat(), "school", c_title, "#3b82f6", sub_txt, "school", None, st_24, en_24)
+            d_it += dt.timedelta(days=1)
 
     # 8. Vehicle registration & inspection dates
     for r in conn.execute("SELECT name, registration_due, inspection_due FROM vehicles").fetchall():

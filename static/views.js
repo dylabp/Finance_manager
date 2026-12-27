@@ -1669,15 +1669,31 @@ window.PulseViews = (function () {
               ? `<div style="display:flex;flex-wrap:wrap;gap:8px">
                   ${sem.courses
                     .map(
-                      (c) => `<div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:7px 11px;font-size:12px;display:flex;align-items:center;gap:8px">
-                        <strong style="color:var(--blue)">${esc(c.code || "COURSE")}</strong>
-                        <span>${esc(c.name)}</span>
-                        <span class="muted">${c.credits} cr</span>
-                        ${c.grade ? `<span class="badge ${c.grade === "IP" ? "badge-neutral" : "badge-green"}">${esc(c.grade)}</span>` : ""}
-                        ${c.book_cost > 0 ? `<span class="muted num">📚 ${money(c.book_cost)}</span>` : ""}
-                        <button type="button" class="icon-pick-btn" data-pick-icon="school_courses:${c.id}" data-cur-icon="${esc(c.icon || "")}" title="Change class icon">${formatIcon(c.icon, "🎓")}</button>
-                        <button class="link-btn danger" data-del-course="${c.id}" style="margin-left:2px">×</button>
-                      </div>`
+                      (c) => {
+                        const fmtT = (hhmm) => {
+                          const m = String(hhmm || "").match(/^(\d{1,2}):(\d{2})$/);
+                          if (!m) return hhmm || "";
+                          const h = Number(m[1]);
+                          return `${h % 12 || 12}:${m[2]} ${h >= 12 ? "PM" : "AM"}`;
+                        };
+                        const schedTxt = Number(c.is_online || 0) === 1
+                          ? "Online"
+                          : c.meeting_days
+                            ? `${String(c.meeting_days).replace(/,/g, "/")}${c.start_time ? ` ${fmtT(c.start_time)}${c.end_time ? `–${fmtT(c.end_time)}` : ""}` : ""}`
+                            : "";
+                        return `<div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:7px 11px;font-size:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                          <strong style="color:var(--blue)">${esc(c.code || "COURSE")}</strong>
+                          <span>${esc(c.name)}</span>
+                          <span class="muted">${c.credits} cr</span>
+                          ${schedTxt ? `<span class="badge badge-blue" style="font-size:10px">🗓 ${esc(schedTxt)}</span>` : ""}
+                          ${c.room ? `<span class="muted" style="font-size:11px">📍 ${esc(c.room)}</span>` : ""}
+                          ${c.grade ? `<span class="badge ${c.grade === "IP" ? "badge-neutral" : "badge-green"}">${esc(c.grade)}</span>` : ""}
+                          ${c.book_cost > 0 ? `<span class="muted num">📚 ${money(c.book_cost)}</span>` : ""}
+                          <button type="button" class="icon-pick-btn" data-pick-icon="school_courses:${c.id}" data-cur-icon="${esc(c.icon || "")}" title="Change class icon">${formatIcon(c.icon, "🎓")}</button>
+                          <button type="button" class="link-btn" data-edit-course="${c.id}" style="font-size:11px" title="Edit class &amp; schedule">✎</button>
+                          <button class="link-btn danger" data-del-course="${c.id}" style="margin-left:2px">×</button>
+                        </div>`;
+                      }
                     )
                     .join("")}
                 </div>`
@@ -2349,7 +2365,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.106")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.107")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 

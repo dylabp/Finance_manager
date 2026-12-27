@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.2.106"
+APP_VERSION = "8.2.107"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -1609,6 +1609,20 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             _ic_cols = [r["name"] for r in conn.execute(f"PRAGMA table_info({_ic_tbl})").fetchall()]
             if _ic_cols and "icon" not in _ic_cols:
                 conn.execute(f"ALTER TABLE {_ic_tbl} ADD COLUMN icon TEXT DEFAULT ''")
+
+        # Structured class schedule columns on school_courses for Calendar/Planner integration
+        _sc_cols = [r["name"] for r in conn.execute("PRAGMA table_info(school_courses)").fetchall()]
+        if _sc_cols:
+            for _col_name, _col_def in (
+                ("meeting_days", "TEXT DEFAULT ''"),
+                ("start_time", "TEXT DEFAULT ''"),
+                ("end_time", "TEXT DEFAULT ''"),
+                ("room", "TEXT DEFAULT ''"),
+                ("instructor", "TEXT DEFAULT ''"),
+                ("is_online", "INTEGER NOT NULL DEFAULT 0"),
+            ):
+                if _col_name not in _sc_cols:
+                    conn.execute(f"ALTER TABLE school_courses ADD COLUMN {_col_name} {_col_def}")
 
         # v2.1.A-beta: Planner module tables (Schema v18)
         conn.execute(

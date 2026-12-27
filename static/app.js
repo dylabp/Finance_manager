@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.106"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.107"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -4707,49 +4707,132 @@
     };
   }
 
-  function openCourseModal(semesterId) {
-    const html = `<form id="school-course-form" class="form-grid">
-      <input type="hidden" name="semester_id" value="${semesterId}" />
-      <div class="form-field">
-        <label>Course Code</label>
-        <input name="code" placeholder="e.g. CS 2420" />
-      </div>
-      <div class="form-field">
-        <label>Credits</label>
-        <input type="number" step="0.5" name="credits" value="3" required />
-      </div>
-      <div class="form-field full">
-        <label>Course Name</label>
-        <input name="name" placeholder="Data Structures & Algorithms" required />
-      </div>
-      <div class="form-field">
-        <label>Grade (optional — for GPA)</label>
-        <select name="grade">
-          <option value="IP">In Progress (IP)</option>
-          ${["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "F", ""].map((g) => `<option value="${g}">${g || "None"}</option>`).join("")}
-        </select>
-      </div>
-      <div class="form-field">
-        <label>Est. Book Cost ($)</label>
-        <input type="number" step="0.01" name="book_cost" value="0" />
-      </div>
-      <div class="modal-actions full">
-        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
-        <button type="submit" class="btn btn-primary">Add Course</button>
-      </div>
-    </form>`;
-    openModal("Add Course", html);
-    document.getElementById("school-course-form").onsubmit = async (e) => {
-      e.preventDefault();
-      try {
-        await api("/api/school/courses", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
-        closeModal();
-        toast("Course added!");
-        await renderCurrentView();
-      } catch (err) {
-        toast(err.message, true);
-      }
+  function openCourseModal(semesterId, existingCourse = null) {
+    const c = existingCourse || {};
+    const isEdit = Boolean(c.id);
+    const dayOrder = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let selDays = new Set(String(c.meeting_days || "").split(",").map((x) => x.trim()).filter(Boolean));
+    let isOnline = Number(c.is_online || 0) === 1;
+    let startTime = String(c.start_time || "");
+    let endTime = String(c.end_time || "");
+    const drawCourseModal = (draft = null) => {
+      const val = (k, fb = "") => (draft && draft[k] !== undefined ? draft[k] : (c[k] !== undefined && c[k] !== null ? c[k] : fb));
+      const fmt12 = (hhmm) => {
+        const m = String(hhmm || "").match(/^(\d{1,2}):(\d{2})$/);
+        if (!m) return hhmm || "";
+        const h = Number(m[1]);
+        return `${h % 12 || 12}:${m[2]} ${h >= 12 ? "PM" : "AM"}`;
+      };
+      const previewTxt = isOnline
+        ? "Online / Async — No fixed class time"
+        : selDays.size
+          ? `${dayOrder.filter((d) => selDays.has(d)).join(", ")} • ${startTime ? `${fmt12(startTime)}${endTime ? ` – ${fmt12(endTime)}` : ""}` : "pick a time"} • Shows on Calendar ✓`
+          : "Pick days below to add this class to your Calendar";
+      const html = `<form id="school-course-form" class="form-grid">
+        <input type="hidden" name="semester_id" value="${semesterId || c.semester_id || ""}" />
+        <div class="form-field">
+          <label>Course Code</label>
+          <input name="code" value="${esc(val("code", ""))}" placeholder="e.g. CS 2420" />
+        </div>
+        <div class="form-field">
+          <label>Credits</label>
+          <input type="number" step="0.5" name="credits" value="${esc(val("credits", 3))}" required />
+        </div>
+        <div class="form-field full">
+          <label>Course Name</label>
+          <input name="name" value="${esc(val("name", ""))}" placeholder="Data Structures & Algorithms" required />
+        </div>
+        <div class="form-field">
+          <label>Instructor</label>
+          <input name="instructor" value="${esc(val("instructor", ""))}" placeholder="Dr. Smith" />
+        </div>
+        <div class="form-field">
+          <label>Room / Link</label>
+          <input name="room" value="${esc(val("room", ""))}" placeholder="Hall 204 or Zoom URL" />
+        </div>
+        <div class="form-field full" style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px 12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <label style="margin:0;font-weight:700">Class Schedule (Syncs to Calendar)</label>
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px" data-cm-pre="Mon,Wed,Fri">M/W/F</button>
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px" data-cm-pre="Tue,Thu">Tu/Th</button>
+              <button type="button" class="btn ${isOnline ? "btn-primary" : "btn-ghost"} btn-sm" style="padding:2px 7px;font-size:11px" id="btn-cm-online">${isOnline ? "✓ Online / Async" : "Online / Async"}</button>
+            </div>
+          </div>
+          ${!isOnline ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div style="display:flex;gap:4px;flex-wrap:wrap">
+              ${dayOrder.map((d) => `<button type="button" class="btn ${selDays.has(d) ? "btn-primary" : "btn-ghost"} btn-sm" style="padding:4px 8px;font-size:11.5px;min-width:42px" data-cm-day="${d}">${d}</button>`).join("")}
+            </div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <input type="time" id="cm-start-time" value="${esc(startTime)}" style="width:120px" />
+              <span class="muted" style="font-size:12px">to</span>
+              <input type="time" id="cm-end-time" value="${esc(endTime)}" style="width:120px" />
+            </div>
+          </div>` : ""}
+          <div class="muted" style="font-size:11px;margin-top:6px">${esc(previewTxt)}</div>
+        </div>
+        <div class="form-field">
+          <label>Grade (optional — for GPA)</label>
+          <select name="grade">
+            <option value="IP" ${val("grade", "IP") === "IP" ? "selected" : ""}>In Progress (IP)</option>
+            ${["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "F", ""].map((g) => `<option value="${g}" ${val("grade", "IP") === g ? "selected" : ""}>${g || "None"}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Est. Book Cost ($)</label>
+          <input type="number" step="0.01" name="book_cost" value="${esc(val("book_cost", 0))}" />
+        </div>
+        <div class="modal-actions full">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+          <button type="submit" class="btn btn-primary">${isEdit ? "Save Course" : "Add Course"}</button>
+        </div>
+      </form>`;
+      openModal(isEdit ? "Edit Course & Schedule" : "Add Course", html, true, { skipAutoMode: true });
+      const snap = () => formToObj(document.getElementById("school-course-form"));
+      document.querySelectorAll("[data-cm-day]").forEach((b) => {
+        b.onclick = () => {
+          const cur = snap();
+          isOnline = false;
+          const d = b.dataset.cmDay;
+          if (selDays.has(d)) selDays.delete(d); else selDays.add(d);
+          drawCourseModal(cur);
+        };
+      });
+      document.querySelectorAll("[data-cm-pre]").forEach((b) => {
+        b.onclick = () => {
+          const cur = snap();
+          isOnline = false;
+          selDays = new Set(b.dataset.cmPre.split(","));
+          drawCourseModal(cur);
+        };
+      });
+      const onlB = document.getElementById("btn-cm-online");
+      if (onlB) onlB.onclick = () => { const cur = snap(); isOnline = !isOnline; drawCourseModal(cur); };
+      const stI = document.getElementById("cm-start-time");
+      if (stI) stI.onchange = () => { startTime = stI.value; };
+      const enI = document.getElementById("cm-end-time");
+      if (enI) enI.onchange = () => { endTime = enI.value; };
+      document.getElementById("school-course-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const payload = {
+          ...formToObj(e.target),
+          meeting_days: isOnline ? "" : dayOrder.filter((d) => selDays.has(d)).join(","),
+          start_time: isOnline ? "" : (document.getElementById("cm-start-time")?.value || startTime),
+          end_time: isOnline ? "" : (document.getElementById("cm-end-time")?.value || endTime),
+          is_online: isOnline ? 1 : 0,
+        };
+        try {
+          if (isEdit) await api(`/api/school/courses/${c.id}`, { method: "PUT", body: JSON.stringify(payload) });
+          else await api("/api/school/courses", { method: "POST", body: JSON.stringify(payload) });
+          closeModal();
+          toast(isEdit ? "Course & schedule updated ✓" : "Course added & synced to Calendar ✓");
+          await renderCurrentView();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
     };
+    drawCourseModal();
   }
 
   function bindNotesEvents() {
@@ -19557,6 +19640,18 @@ Script.complete();`;
       openCourseModal(addCourse.dataset.addCourse);
       return;
     }
+    const editCourse = e.target.closest("[data-edit-course]");
+    if (editCourse) {
+      const cid = Number(editCourse.dataset.editCourse);
+      const sems = (state.lastData.school && state.lastData.school.semesters) || [];
+      let found = null;
+      for (const sm of sems) {
+        const hit = (sm.courses || []).find((x) => Number(x.id) === cid);
+        if (hit) { found = hit; break; }
+      }
+      if (found) openCourseModal(found.semester_id, found);
+      return;
+    }
     const disSemNotif = e.target.closest("[data-dismiss-sem-notify]");
     if (disSemNotif) {
       const key = disSemNotif.dataset.dismissSemNotify || "";
@@ -22941,7 +23036,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.106";
+      s.src = "/ai_assistant.js?v=8.2.107";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.107",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.107 — Visual Class Schedule Picker & Calendar Integration",
+        "highlights": [
+            "No More Typing MWF/TR/TWF Codes: Replaced the free-text Schedule field in the Desktop Semester Setup Wizard, Add/Edit Course modal, and Mobile Semester Setup Wizard with clickable Mon–Sun day pills, quick M/W/F, Tu/Th, and Online / Async presets, native Start/End time pickers, and a live schedule preview.",
+            "Classes Automatically Show on Your Calendar: Added structured schedule fields (meeting days, start time, end time, room, instructor, and online flag) to School Courses, plus a new Edit button on Desktop course chips. Both Desktop and Mobile Calendars now automatically plot every class meeting between semester start and end dates.",
+            "Smart Legacy & Syllabus Support: Importing a syllabus automatically fills the day pills and time pickers (including smart AM/PM detection like 1:30–2:45 PM), and older classes that only saved Schedule text in notes still appear on the Desktop Calendar automatically.",
+        ],
+    },
+    {
         "version": "8.2.106",
         "date": "2026-12-26",
         "channel": "release",

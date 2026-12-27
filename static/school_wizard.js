@@ -375,7 +375,14 @@
           if (res.course.credits) cls.credits = res.course.credits;
           if (res.course.instructor) cls.instructor = res.course.instructor;
           if (res.course.room) cls.room = res.course.room;
-          if (res.course.schedule) cls.schedule = res.course.schedule;
+          if (res.course.schedule) {
+            cls.schedule = res.course.schedule;
+            const p = parseScheduleToFields(res.course.schedule);
+            if (p.meeting_days && !cls.meeting_days) cls.meeting_days = p.meeting_days;
+            if (p.start_time && !cls.start_time) cls.start_time = p.start_time;
+            if (p.end_time && !cls.end_time) cls.end_time = p.end_time;
+            if (p.is_online) cls.is_online = true;
+          }
           if (res.course.book_cost) cls.book_cost = res.course.book_cost;
         }
         cls.grade_weights = Array.isArray(res.grade_weights) ? res.grade_weights : [];
@@ -434,8 +441,17 @@
             <button type="button" class="btn btn-primary btn-sm" id="btn-swz-add-cls">+ Add Class</button>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px;max-height:330px;overflow-y:auto">
-            ${classes.map((c, idx) => `
-              <div class="swz-cls-card">
+            ${classes.map((c, idx) => {
+              const dSet = new Set(String(c.meeting_days || "").split(",").map((x) => x.trim()).filter(Boolean));
+              const isOnl = Boolean(c.is_online);
+              const fmtPreview = () => {
+                if (isOnl) return "Online / Async — No fixed class time";
+                if (!dSet.size) return "Pick days below to add this class to your Calendar";
+                const dTxt = Array.from(dSet).join(", ");
+                const tTxt = c.start_time ? `${fmtTime12(c.start_time)}${c.end_time ? ` – ${fmtTime12(c.end_time)}` : ""}` : "time not set";
+                return `${dTxt} • ${tTxt} • Shows on Calendar ✓`;
+              };
+              return `<div class="swz-cls-card">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
                   <strong style="font-size:12.5px">Class ${idx + 1}${c.code ? ` • ${esc(c.code)}` : ""}</strong>
                   ${classes.length > 1 ? `<button type="button" class="link-btn danger" data-swz-del-cls="${idx}">Remove</button>` : ""}
@@ -446,10 +462,31 @@
                   <div class="form-field"><label>Credits</label><input type="number" step="0.5" data-swz-cls="${idx}|credits" value="${esc(c.credits)}" /></div>
                   <div class="form-field"><label>Instructor</label><input data-swz-cls="${idx}|instructor" value="${esc(c.instructor)}" placeholder="Dr. Smith" /></div>
                   <div class="form-field"><label>Room / Link</label><input data-swz-cls="${idx}|room" value="${esc(c.room)}" placeholder="Hall 204" /></div>
-                  <div class="form-field"><label>Schedule</label><input data-swz-cls="${idx}|schedule" value="${esc(c.schedule)}" placeholder="MWF 10:00 AM" /></div>
                   <div class="form-field"><label>Books ($)</label><input type="number" step="1" data-swz-cls="${idx}|book_cost" value="${esc(c.book_cost || 0)}" /></div>
+                  <div class="form-field" style="grid-column:1/-1;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:8px 10px">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+                      <label style="margin:0;font-weight:700;font-size:11.5px">Class Schedule (Syncs to Calendar)</label>
+                      <div style="display:flex;gap:5px;flex-wrap:wrap">
+                        <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px" data-swz-sched-pre="${idx}|Mon,Wed,Fri">M/W/F</button>
+                        <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px" data-swz-sched-pre="${idx}|Tue,Thu">Tu/Th</button>
+                        <button type="button" class="btn ${isOnl ? "btn-primary" : "btn-ghost"} btn-sm" style="padding:2px 7px;font-size:10.5px" data-swz-online="${idx}">${isOnl ? "✓ Online / Async" : "Online / Async"}</button>
+                      </div>
+                    </div>
+                    ${!isOnl ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+                      <div style="display:flex;gap:4px;flex-wrap:wrap">
+                        ${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<button type="button" class="btn ${dSet.has(d) ? "btn-primary" : "btn-ghost"} btn-sm" style="padding:3px 8px;font-size:11px;min-width:40px" data-swz-day="${idx}|${d}">${d}</button>`).join("")}
+                      </div>
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                        <input type="time" data-swz-cls="${idx}|start_time" value="${esc(c.start_time || "")}" style="width:118px;padding:4px 7px;font-size:12px" title="Start time" />
+                        <span class="muted" style="font-size:11.5px">to</span>
+                        <input type="time" data-swz-cls="${idx}|end_time" value="${esc(c.end_time || "")}" style="width:118px;padding:4px 7px;font-size:12px" title="End time" />
+                      </div>
+                    </div>` : ""}
+                    <div class="muted" style="font-size:11px;margin-top:5px">${esc(fmtPreview())}</div>
+                  </div>
                 </div>
-              </div>`).join("")}
+              </div>`;
+            }).join("")}
           </div>`;
       } else if (step === 3) {
         body = `
@@ -548,17 +585,52 @@
         }
       } else if (step === 2) {
         document.getElementById("btn-swz-add-cls").onclick = () => {
-          classes.push({ code: "", name: "", credits: 3, book_cost: 0, instructor: "", room: "", schedule: "", grade_weights: [], items: [] });
+          classes.push({ code: "", name: "", credits: 3, book_cost: 0, instructor: "", room: "", schedule: "", meeting_days: "", start_time: "", end_time: "", is_online: false, grade_weights: [], items: [] });
           render();
         };
         document.querySelectorAll("[data-swz-del-cls]").forEach((b) => {
           b.onclick = () => { classes.splice(Number(b.dataset.swzDelCls), 1); activeClassIdx = Math.max(0, Math.min(activeClassIdx, classes.length - 1)); render(); };
+        });
+        document.querySelectorAll("[data-swz-day]").forEach((b) => {
+          b.onclick = () => {
+            const [i, d] = b.dataset.swzDay.split("|");
+            const cls = classes[Number(i)];
+            cls.is_online = false;
+            const order = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+            const set = new Set(String(cls.meeting_days || "").split(",").map((x) => x.trim()).filter(Boolean));
+            if (set.has(d)) set.delete(d); else set.add(d);
+            cls.meeting_days = order.filter((x) => set.has(x)).join(",");
+            render();
+          };
+        });
+        document.querySelectorAll("[data-swz-sched-pre]").forEach((b) => {
+          b.onclick = () => {
+            const [i, days] = b.dataset.swzSchedPre.split("|");
+            const cls = classes[Number(i)];
+            cls.is_online = false;
+            cls.meeting_days = days;
+            render();
+          };
+        });
+        document.querySelectorAll("[data-swz-online]").forEach((b) => {
+          b.onclick = () => {
+            const cls = classes[Number(b.dataset.swzOnline)];
+            cls.is_online = !cls.is_online;
+            render();
+          };
         });
         document.querySelectorAll("[data-swz-cls]").forEach((inp) => {
           inp.oninput = () => {
             const [i, k] = inp.dataset.swzCls.split("|");
             classes[Number(i)][k] = (k === "credits" || k === "book_cost") ? Number(inp.value || 0) : inp.value;
           };
+          if (inp.type === "time") {
+            inp.onchange = () => {
+              const [i, k] = inp.dataset.swzCls.split("|");
+              classes[Number(i)][k] = inp.value;
+              render();
+            };
+          }
         });
       } else if (step === 3) {
         document.querySelectorAll("[data-swz-pick-cls]").forEach((b) => {
@@ -633,9 +705,60 @@
     render();
   }
 
+  function fmtTime12(hhmm) {
+    const s = String(hhmm || "").trim();
+    const m = s.match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return s;
+    const h = Number(m[1]);
+    return `${h % 12 || 12}:${m[2]} ${h >= 12 ? "PM" : "AM"}`;
+  }
+
+  function parseScheduleToFields(raw) {
+    const txt = String(raw || "").trim();
+    if (!txt) return { meeting_days: "", start_time: "", end_time: "", is_online: false };
+    if (/\bonline\b|\basync/i.test(txt)) return { meeting_days: "", start_time: "", end_time: "", is_online: true };
+    const to24 = (t, fbMer) => {
+      const s = String(t || "").trim().toUpperCase();
+      const m24 = s.match(/^(\d{1,2}):(\d{2})$/);
+      if (m24) {
+        let hh = Number(m24[1]);
+        if (fbMer === "PM" && hh >= 1 && hh < 12) hh += 12;
+        else if (fbMer === "AM" && hh === 12) hh = 0;
+        return `${String(hh).padStart(2, "0")}:${m24[2]}`;
+      }
+      const m12 = s.match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$/);
+      if (!m12) return "";
+      let hh = Number(m12[1]); const mm = m12[2] || "00";
+      if (m12[3] === "PM" && hh < 12) hh += 12;
+      if (m12[3] === "AM" && hh === 12) hh = 0;
+      return `${String(hh).padStart(2, "0")}:${mm}`;
+    };
+    const order = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const found = new Set();
+    const fullMap = { mon: "Mon", mo: "Mon", monday: "Mon", tue: "Tue", tu: "Tue", tues: "Tue", tuesday: "Tue", wed: "Wed", we: "Wed", wednesday: "Wed", thu: "Thu", th: "Thu", thur: "Thu", thurs: "Thu", thursday: "Thu", fri: "Fri", fr: "Fri", friday: "Fri", sat: "Sat", sa: "Sat", saturday: "Sat", sun: "Sun", su: "Sun", sunday: "Sun" };
+    const m = txt.match(/^\s*([A-Za-z/, ]+?)(?:\s+(\d{1,2}(?::\d{2})?\s*(?:AM|PM)?)(?:\s*[-–to]+\s*(\d{1,2}(?::\d{2})?\s*(?:AM|PM)?))?)?$/i);
+    let st = "", en = "";
+    if (m) {
+      const dPart = m[1].trim();
+      if (/^[MTWRFSUmtwrfsu]+$/.test(dPart)) {
+        const cm = { M: "Mon", T: "Tue", W: "Wed", R: "Thu", F: "Fri", S: "Sat", U: "Sun" };
+        dPart.toUpperCase().split("").forEach((ch) => { if (cm[ch]) found.add(cm[ch]); });
+      } else {
+        dPart.split(/[\s,/]+/).forEach((tok) => { const k = tok.toLowerCase(); if (fullMap[k]) found.add(fullMap[k]); });
+      }
+      const endMerMatch = String(m[3] || "").match(/(AM|PM)/i);
+      const fbMer = endMerMatch ? endMerMatch[1].toUpperCase() : "";
+      st = to24(m[2] || "", fbMer);
+      en = to24(m[3] || "", "");
+    }
+    return { meeting_days: order.filter((d) => found.has(d)).join(","), start_time: st, end_time: en, is_online: false };
+  }
+
   global.LifeLedgerSchoolWizard = {
     openSemesterWizard,
     openSyllabusImporterModal,
     openSemesterNotifySettingsModal,
+    parseScheduleToFields,
+    fmtTime12,
   };
 })(window);

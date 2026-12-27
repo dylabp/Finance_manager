@@ -7123,12 +7123,39 @@ class PulseHandler(BaseHTTPRequestHandler):
                             note_parts.append(extra_note)
                         c_notes = "\n".join(note_parts)
 
+                        c_meeting_days = str(cmeta.get("meeting_days") or "").strip()
+                        c_start_time = str(cmeta.get("start_time") or "").strip()
+                        c_end_time = str(cmeta.get("end_time") or "").strip()
+                        c_room = str(cmeta.get("room") or "").strip()
+                        c_instructor = str(cmeta.get("instructor") or "").strip()
+                        c_is_online = 1 if cmeta.get("is_online") in (True, 1, "1", "true") else 0
+                        if c_meeting_days and not cmeta.get("schedule"):
+                            c_sched_txt = f"{c_meeting_days.replace(',', '/')}{(' ' + c_start_time + ('–' + c_end_time if c_end_time else '')) if c_start_time else ''}"
+                            cmeta["schedule"] = c_sched_txt
+                        elif c_is_online and not cmeta.get("schedule"):
+                            cmeta["schedule"] = "Online / Async"
                         if cid:
                             courses_reused += 1
-                            if c_notes:
-                                prev_r = conn.execute("SELECT notes FROM school_courses WHERE id = ?", (cid,)).fetchone()
-                                if prev_r and not str(prev_r["notes"] or "").strip():
-                                    conn.execute("UPDATE school_courses SET notes = ? WHERE id = ?", (c_notes, cid))
+                            prev_r = conn.execute("SELECT notes, meeting_days, start_time, end_time, room, instructor, is_online FROM school_courses WHERE id = ?", (cid,)).fetchone()
+                            if prev_r:
+                                upd_cols = {}
+                                if c_notes and not str(prev_r["notes"] or "").strip():
+                                    upd_cols["notes"] = c_notes
+                                if c_meeting_days and not str(prev_r["meeting_days"] or "").strip():
+                                    upd_cols["meeting_days"] = c_meeting_days
+                                if c_start_time and not str(prev_r["start_time"] or "").strip():
+                                    upd_cols["start_time"] = c_start_time
+                                if c_end_time and not str(prev_r["end_time"] or "").strip():
+                                    upd_cols["end_time"] = c_end_time
+                                if c_room and not str(prev_r["room"] or "").strip():
+                                    upd_cols["room"] = c_room
+                                if c_instructor and not str(prev_r["instructor"] or "").strip():
+                                    upd_cols["instructor"] = c_instructor
+                                if c_is_online and not int(prev_r["is_online"] or 0):
+                                    upd_cols["is_online"] = 1
+                                if upd_cols:
+                                    sets = ", ".join(f"{k} = ?" for k in upd_cols)
+                                    conn.execute(f"UPDATE school_courses SET {sets} WHERE id = ?", (*upd_cols.values(), cid))
                         else:
                             # Reuse existing course with same code in same semester if present
                             ex = None
@@ -7143,9 +7170,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                             else:
                                 cur_c = conn.execute(
                                     """INSERT INTO school_courses (
-                                        semester_id, code, name, credits, grade, book_cost, notes, is_demo
-                                    ) VALUES (?, ?, ?, ?, '', ?, ?, 0)""",
-                                    (sem_id, c_code, c_name, c_cr, c_book, c_notes),
+                                        semester_id, code, name, credits, grade, book_cost, notes,
+                                        meeting_days, start_time, end_time, room, instructor, is_online, is_demo
+                                    ) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                                    (sem_id, c_code, c_name, c_cr, c_book, c_notes,
+                                     c_meeting_days, c_start_time, c_end_time, c_room, c_instructor, c_is_online),
                                 )
                                 cid = int(cur_c.lastrowid)
                                 courses_created += 1
@@ -7232,10 +7261,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if not sid or not name:
                         self._send_error("Semester and course name are required")
                         return
+                    is_online = 1 if body.get("is_online") in (True, 1, "1", "true", "on") else 0
                     cur = conn.execute(
                         """INSERT INTO school_courses (
-                            semester_id, code, name, credits, grade, book_cost, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0)""",
+                            semester_id, code, name, credits, grade, book_cost, notes,
+                            meeting_days, start_time, end_time, room, instructor, is_online, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             sid,
                             (body.get("code") or "").strip().upper(),
@@ -7244,6 +7275,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                             (body.get("grade") or "").strip().upper(),
                             round(max(0.0, _to_float(body.get("book_cost"))), 2),
                             (body.get("notes") or "").strip(),
+                            "" if is_online else str(body.get("meeting_days") or "").strip(),
+                            "" if is_online else str(body.get("start_time") or "").strip(),
+                            "" if is_online else str(body.get("end_time") or "").strip(),
+                            str(body.get("room") or "").strip(),
+                            str(body.get("instructor") or "").strip(),
+                            is_online,
                         ),
                     )
                     conn.commit()
@@ -9567,6 +9604,39 @@ class PulseHandler(BaseHTTPRequestHandler):
                     )
                     conn.commit()
                     self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/school/courses/(\d+)", path)
+                if m:
+                    cid = int(m.group(1))
+                    row = conn.execute("SELECT * FROM school_courses WHERE id = ?", (cid,)).fetchone()
+                    if not row:
+                        self._send_error("Course not found", 404)
+                        return
+                    is_online = 1 if body.get("is_online", row["is_online"]) in (True, 1, "1", "true", "on") else 0
+                    conn.execute(
+                        """UPDATE school_courses SET
+                            code=?, name=?, credits=?, grade=?, book_cost=?, notes=?,
+                            meeting_days=?, start_time=?, end_time=?, room=?, instructor=?, is_online=?
+                           WHERE id=?""",
+                        (
+                            (body.get("code", row["code"]) or "").strip().upper(),
+                            (body.get("name", row["name"]) or "").strip() or row["name"],
+                            _to_float(body.get("credits"), row["credits"]),
+                            (body.get("grade", row["grade"]) or "").strip().upper(),
+                            round(max(0.0, _to_float(body.get("book_cost"), row["book_cost"])), 2),
+                            (body.get("notes", row["notes"]) or "").strip(),
+                            "" if is_online else str(body.get("meeting_days", row["meeting_days"]) or "").strip(),
+                            "" if is_online else str(body.get("start_time", row["start_time"]) or "").strip(),
+                            "" if is_online else str(body.get("end_time", row["end_time"]) or "").strip(),
+                            str(body.get("room", row["room"]) or "").strip(),
+                            str(body.get("instructor", row["instructor"]) or "").strip(),
+                            is_online,
+                            cid,
+                        ),
+                    )
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cid})
                     return
 
                 m = re.fullmatch(r"/api/school/items/(\d+)/toggle-paid", path)
