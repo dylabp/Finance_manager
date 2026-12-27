@@ -465,6 +465,54 @@ class PulseHandler(BaseHTTPRequestHandler):
                     joint_scopes_meta = {}
                     for jr in conn.execute("SELECT table_name, record_id, scope, member_id, split_pct FROM joint_scopes WHERE table_name IN ('jobs','accounts','transactions','subscriptions','goals')").fetchall():
                         joint_scopes_meta[f"{jr['table_name']}:{jr['record_id']}"] = dict(jr)
+                    home_tel = {}
+                    try:
+                        d7_s = (td_obj - dt.timedelta(days=6)).isoformat()
+                        plus7_s = (td_obj + dt.timedelta(days=7)).isoformat()
+                        mo_s = td_obj.replace(day=1).isoformat()
+                        yr_s = td_obj.replace(month=1, day=1).isoformat()
+                        rem_open = conn.execute("SELECT COUNT(*) FROM reminders WHERE COALESCE(is_completed,0)=0").fetchone()[0]
+                        rem_overdue = conn.execute("SELECT COUNT(*) FROM reminders WHERE COALESCE(is_completed,0)=0 AND due_date IS NOT NULL AND due_date != '' AND due_date < ?", (today_s,)).fetchone()[0]
+                        bills_row = conn.execute("SELECT COUNT(*), COALESCE(SUM(amount),0) FROM subscriptions WHERE COALESCE(status,'active')='active' AND next_due_date IS NOT NULL AND next_due_date >= ? AND next_due_date <= ?", (today_s, plus7_s)).fetchone()
+                        goals_row = conn.execute("SELECT COUNT(*), COALESCE(SUM(current_amount),0), COALESCE(SUM(target_amount),0) FROM goals").fetchone()
+                        cred_row = conn.execute("SELECT score, bureau, date FROM credit_scores ORDER BY date DESC, id DESC LIMIT 1").fetchone()
+                        rt_tot = conn.execute("SELECT COUNT(*) FROM routines WHERE COALESCE(is_active,1)=1").fetchone()[0]
+                        rt_done = conn.execute("SELECT COUNT(DISTINCT routine_id) FROM routine_logs WHERE log_date = ? AND status = 'completed'", (today_s,)).fetchone()[0]
+                        shop_open = conn.execute("SELECT COUNT(*) FROM shopping_items WHERE COALESCE(is_checked,0)=0").fetchone()[0]
+                        run_wk = conn.execute("SELECT COALESCE(SUM(distance_mi),0) FROM runs WHERE date >= ?", (d7_s,)).fetchone()[0]
+                        run_mo = conn.execute("SELECT COALESCE(SUM(distance_mi),0) FROM runs WHERE date >= ?", (mo_s,)).fetchone()[0]
+                        dg_tot = conn.execute("SELECT COUNT(*) FROM disc_golf_rounds").fetchone()[0]
+                        med_tot = conn.execute("SELECT COUNT(*) FROM medications WHERE COALESCE(is_active,1)=1").fetchone()[0]
+                        med_done = conn.execute("SELECT COUNT(DISTINCT med_id) FROM medication_logs WHERE log_date = ? AND status = 'taken'", (today_s,)).fetchone()[0]
+                        well_row = conn.execute("SELECT date, steps, sleep_hours, water_oz, weight_lbs FROM wellness_daily ORDER BY date DESC, id DESC LIMIT 1").fetchone()
+                        spk_ytd = conn.execute("SELECT COALESCE(SUM(COALESCE(base_pay,0)+COALESCE(tips,0)+COALESCE(incentives,0)),0) FROM spark_entries WHERE week_start >= ? OR week_end >= ?", (yr_s, yr_s)).fetchone()[0]
+                        hw_open = conn.execute("SELECT COUNT(*) FROM assignments WHERE COALESCE(status,'todo') NOT IN ('done','completed','submitted','graded')").fetchone()[0]
+                        home_tel = {
+                            "reminders_open": int(rem_open or 0),
+                            "reminders_overdue": int(rem_overdue or 0),
+                            "bills_7d_count": int((bills_row[0] if bills_row else 0) or 0),
+                            "bills_7d_total": round(float((bills_row[1] if bills_row else 0) or 0), 2),
+                            "goals_count": int((goals_row[0] if goals_row else 0) or 0),
+                            "goals_current": round(float((goals_row[1] if goals_row else 0) or 0), 2),
+                            "goals_target": round(float((goals_row[2] if goals_row else 0) or 0), 2),
+                            "credit_score": int(cred_row["score"]) if cred_row and cred_row["score"] is not None else None,
+                            "credit_bureau": str(cred_row["bureau"] or "") if cred_row else "",
+                            "routines_total": int(rt_tot or 0),
+                            "routines_done": int(rt_done or 0),
+                            "shopping_open": int(shop_open or 0),
+                            "run_week_mi": round(float(run_wk or 0), 2),
+                            "run_month_mi": round(float(run_mo or 0), 2),
+                            "dg_rounds": int(dg_tot or 0),
+                            "meds_total": int(med_tot or 0),
+                            "meds_done": int(med_done or 0),
+                            "wellness_steps": int(well_row["steps"]) if well_row and well_row["steps"] is not None else None,
+                            "wellness_sleep": round(float(well_row["sleep_hours"]), 1) if well_row and well_row["sleep_hours"] is not None else None,
+                            "wellness_date": str(well_row["date"] or "") if well_row else "",
+                            "spark_ytd": round(float(spk_ytd or 0), 2),
+                            "homework_open": int(hw_open or 0),
+                        }
+                    except Exception:
+                        home_tel = {}
                     self._send_json(
                         {
                             "app_version": APP_VERSION,
@@ -482,6 +530,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             "email_telemetry": email_tel,
                             "joint_members": joint_members_meta,
                             "joint_scopes_map": joint_scopes_meta,
+                            "home_telemetry": home_tel,
                         }
                     )
                     return

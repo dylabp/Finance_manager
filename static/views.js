@@ -2349,7 +2349,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.105")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.106")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -15391,17 +15391,44 @@ window.PulseViews = (function () {
   }
 
   const HOME_OVERVIEW_CATALOG = [
-    { id: "net_worth", label: "Net Worth", view: "accounts" },
-    { id: "cash", label: "Cash", view: "accounts" },
-    { id: "debt", label: "Debt", view: "subscriptions" },
-    { id: "accounts", label: "Accounts", view: "accounts" },
-    { id: "checkin", label: "Check-In", view: "daily_checkin" },
-    { id: "sync", label: "Sync", view: "settings", settingsTab: "sync" },
-    { id: "categories", label: "Categories", view: "transactions" },
-    { id: "mail", label: "Mail", view: "email" },
-    { id: "household", label: "Household", view: "household" },
+    // Finance
+    { id: "net_worth", label: "Net Worth", icon: "◈", cat: "Finance", accent: "#00c805", view: "accounts" },
+    { id: "cash", label: "Liquid Cash", icon: "💵", cat: "Finance", accent: "#10b981", view: "accounts" },
+    { id: "investments", label: "Investments", icon: "📈", cat: "Finance", accent: "#3b82f6", view: "investments" },
+    { id: "debt", label: "Total Debt", icon: "💳", cat: "Finance", accent: "#ef4444", view: "subscriptions" },
+    { id: "accounts", label: "Accounts", icon: "🏦", cat: "Finance", accent: "#06b6d4", view: "accounts" },
+    { id: "bills_7d", label: "Bills (7d)", icon: "↻", cat: "Finance", accent: "#8b5cf6", view: "subscriptions" },
+    { id: "goals_progress", label: "Goals", icon: "🎯", cat: "Finance", accent: "#ec4899", view: "goals" },
+    { id: "credit_score", label: "Credit", icon: "★", cat: "Finance", accent: "#38bdf8", view: "credit" },
+    { id: "categories", label: "Categories", icon: "🏷", cat: "Finance", accent: "#64748b", view: "transactions" },
+    // Daily & Productivity
+    { id: "clock_date", label: "Clock & Date", icon: "🕒", cat: "Daily", accent: "#f59e0b", view: "my_day" },
+    { id: "checkin", label: "Check-In", icon: "✓", cat: "Daily", accent: "#10b981", view: "daily_checkin" },
+    { id: "tasks_due", label: "Reminders", icon: "☑", cat: "Daily", accent: "#0a84ff", view: "reminders" },
+    { id: "routines_today", label: "Routines", icon: "🔁", cat: "Daily", accent: "#22c55e", view: "routines" },
+    { id: "shopping_open", label: "Shopping", icon: "🛒", cat: "Daily", accent: "#eab308", view: "shopping" },
+    { id: "custom_note", label: "Focus Note", icon: "📌", cat: "Daily", accent: "#a855f7", view: "notes" },
+    // Health & Sports
+    { id: "run_week", label: "Run (7d)", icon: "🏃", cat: "Health & Sports", accent: "#fc4c02", view: "running" },
+    { id: "run_month", label: "Run (Month)", icon: "📅", cat: "Health & Sports", accent: "#f97316", view: "running" },
+    { id: "dg_rounds", label: "Disc Golf", icon: "🥏", cat: "Health & Sports", accent: "#84cc16", view: "disc_golf" },
+    { id: "meds_due", label: "Meds Today", icon: "💊", cat: "Health & Sports", accent: "#f43f5e", view: "medications" },
+    { id: "wellness_steps", label: "Steps / Sleep", icon: "♥", cat: "Health & Sports", accent: "#ec4899", view: "wellness" },
+    // Work, School & System
+    { id: "spark_ytd", label: "Gig YTD", icon: "⚡", cat: "Work & System", accent: "#f59e0b", view: "spark" },
+    { id: "school_due", label: "Homework", icon: "📝", cat: "Work & System", accent: "#6366f1", view: "assignments" },
+    { id: "sync", label: "Sync", icon: "☁", cat: "Work & System", accent: "#0ea5e9", view: "settings", settingsTab: "sync" },
+    { id: "mail", label: "Mail", icon: "✉", cat: "Work & System", accent: "#2563eb", view: "email" },
+    { id: "household", label: "Household", icon: "👥", cat: "Work & System", accent: "#14b8a6", view: "household" },
   ];
-  const HOME_OVERVIEW_DEFAULT_FIELDS = ["net_worth", "cash", "debt", "checkin", "sync"];
+  const HOME_OVERVIEW_DEFAULT_FIELDS = ["clock_date", "net_worth", "cash", "checkin", "tasks_due", "sync"];
+  const HOME_OVERVIEW_PRESETS = {
+    balanced: { label: "Balanced", fields: ["clock_date", "net_worth", "cash", "checkin", "tasks_due", "sync"], layout: "cards", style: "solid", cols: "auto" },
+    finance: { label: "Finance", fields: ["net_worth", "cash", "investments", "debt", "bills_7d", "goals_progress"], layout: "cards", style: "accent", cols: "3" },
+    fitness: { label: "Health & Sports", fields: ["clock_date", "run_week", "run_month", "dg_rounds", "meds_due", "wellness_steps"], layout: "large", style: "glass", cols: "3" },
+    minimal: { label: "Minimal", fields: ["clock_date", "net_worth", "cash"], layout: "pills", style: "minimal", cols: "auto" },
+    max: { label: "Full Board", fields: ["clock_date", "net_worth", "cash", "investments", "debt", "bills_7d", "goals_progress", "checkin", "tasks_due", "routines_today", "run_week", "dg_rounds"], layout: "cards", style: "accent", cols: "4" },
+  };
 
   function parseHomeOverviewFields(s) {
     try {
@@ -15412,6 +15439,26 @@ window.PulseViews = (function () {
     return [...HOME_OVERVIEW_DEFAULT_FIELDS];
   }
 
+  function parseHomeOverviewCfg(s) {
+    let parsed = {};
+    try {
+      const raw = s && s.home_overview_cfg_json;
+      parsed = (typeof raw === "string" ? JSON.parse(raw || "{}") : raw) || {};
+    } catch {}
+    const validLayouts = ["cards", "pills", "scroll", "large"];
+    const validStyles = ["solid", "glass", "minimal", "accent"];
+    const validCols = ["auto", "2", "3", "4", "5"];
+    return {
+      layout: validLayouts.includes(parsed.layout) ? parsed.layout : "cards",
+      style: validStyles.includes(parsed.style) ? parsed.style : "solid",
+      cols: validCols.includes(String(parsed.cols)) ? String(parsed.cols) : "auto",
+      show_icons: parsed.show_icons !== false,
+      show_subs: parsed.show_subs !== false,
+      show_bars: parsed.show_bars !== false,
+      pinned_note: String(parsed.pinned_note || "").trim(),
+    };
+  }
+
   function renderSimpleLauncher(state, disabledSet) {
     const dis = disabledSet || new Set();
     const s = (state && state.meta && state.meta.settings) || {};
@@ -15419,6 +15466,7 @@ window.PulseViews = (function () {
     const custom = parseHomeCustom(s);
     const ovEnabled = s.home_overview_enabled !== "false";
     const ovFields = parseHomeOverviewFields(s);
+    const ovCfg = parseHomeOverviewCfg(s);
     const isSrvStaff = Boolean(window.ServerAdminPanel && window.ServerAdminPanel.isStaff(state));
     const showWrapped = Boolean(window.LifeLedgerWrapped && typeof window.LifeLedgerWrapped.shouldShowTab === "function" && window.LifeLedgerWrapped.shouldShowTab(s));
     const isOptAllowed = (a) => {
@@ -15461,7 +15509,7 @@ window.PulseViews = (function () {
     const accs = (state && Array.isArray(state.accounts))
       ? state.accounts.filter((ac) => ac && (ac.is_active === undefined || Number(ac.is_active) !== 0))
       : [];
-    let netWorth = 0, cashTot = 0, debtTot = 0;
+    let netWorth = 0, cashTot = 0, invTot = 0, debtTot = 0;
     accs.forEach((ac) => {
       const bal = Number(ac.balance || 0);
       const t = String(ac.type || "").toLowerCase();
@@ -15469,39 +15517,75 @@ window.PulseViews = (function () {
       const isDebt = ac.is_liability === true || ac.is_liability === 1 || grp === "debt" || /credit|loan|mortgage|debt|pay_in_4|bnpl/i.test(t);
       const isInv = !isDebt && (grp === "investments" || /^(roth_ira|traditional_ira|brokerage|401k|403b|529|crypto)$|ira|brokerage|401k|retire|invest|crypto/i.test(t));
       if (isDebt) { debtTot += Math.abs(bal); netWorth -= Math.abs(bal); }
-      else if (isInv) { netWorth += bal; }
+      else if (isInv) { invTot += bal; netWorth += bal; }
       else { cashTot += bal; netWorth += bal; }
     });
+    const ht = (state && state.meta && state.meta.home_telemetry) || {};
+    const nowDt = new Date();
+    const timeStr = nowDt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const dateSub = nowDt.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
     const catCount = (state && state.meta && Array.isArray(state.meta.categories)) ? state.meta.categories.length : 0;
     const ciDone = Boolean(state && state.meta && state.meta.checkin_completed_today);
     const mailAccs = Number((state && state.meta && state.meta.email_telemetry && state.meta.email_telemetry.account_count) || 0);
     const hhCount = (state && state.meta && Array.isArray(state.meta.joint_members)) ? state.meta.joint_members.length : 0;
     const syncRev = state && state.sync && state.sync.lastRev ? `r${state.sync.lastRev}` : (state && state.sync && state.sync.connected ? "Connected" : "Local");
+    const goalTarget = Number(ht.goals_target || 0);
+    const goalCur = Number(ht.goals_current || 0);
+    const goalPct = goalTarget > 0 ? Math.min(100, Math.round((goalCur / goalTarget) * 100)) : 0;
+    const rtTot = Number(ht.routines_total || 0);
+    const rtDone = Number(ht.routines_done || 0);
+    const rtPct = rtTot > 0 ? Math.min(100, Math.round((rtDone / rtTot) * 100)) : 0;
+    const medTot = Number(ht.meds_total || 0);
+    const medDone = Number(ht.meds_done || 0);
+    const medPct = medTot > 0 ? Math.min(100, Math.round((medDone / medTot) * 100)) : 0;
+    const remOpen = Number(ht.reminders_open || 0);
+    const remOver = Number(ht.reminders_overdue || 0);
 
     const ovValMap = {
-      net_worth: { val: money(netWorth), cls: netWorth >= 0 ? "pos" : "neg" },
-      cash: { val: money(cashTot), cls: cashTot >= 0 ? "pos" : "neg" },
-      debt: { val: money(debtTot), cls: debtTot > 0 ? "neg" : "" },
-      accounts: { val: String(accs.length), cls: "" },
-      checkin: { val: ciDone ? "✓ Done" : "Pending", cls: ciDone ? "pos" : "" },
-      sync: { val: esc(syncRev), cls: "" },
-      categories: { val: String(catCount), cls: "" },
-      mail: { val: `${mailAccs} acct${mailAccs === 1 ? "" : "s"}`, cls: "" },
-      household: { val: String(hhCount), cls: "" },
+      net_worth: { val: money(netWorth), cls: netWorth >= 0 ? "pos" : "neg", sub: `Inv ${money(invTot)}` },
+      cash: { val: money(cashTot), cls: cashTot >= 0 ? "pos" : "neg", sub: "Checking & Savings" },
+      investments: { val: money(invTot), cls: invTot >= 0 ? "pos" : "neg", sub: "Brokerage & IRA" },
+      debt: { val: money(debtTot), cls: debtTot > 0 ? "neg" : "", sub: debtTot > 0 ? "Active balance" : "Debt free!" },
+      accounts: { val: String(accs.length), cls: "", sub: `${accs.length === 1 ? "1 active" : `${accs.length} active`}` },
+      bills_7d: { val: money(ht.bills_7d_total || 0), cls: Number(ht.bills_7d_count || 0) > 0 ? "neg" : "", sub: `${Number(ht.bills_7d_count || 0)} due in 7d` },
+      goals_progress: { val: goalTarget > 0 ? `${goalPct}%` : `${Number(ht.goals_count || 0)} goals`, cls: goalPct >= 100 ? "pos" : "", sub: goalTarget > 0 ? `${money(goalCur)} / ${money(goalTarget)}` : "No target set", pct: goalTarget > 0 ? goalPct : null },
+      credit_score: { val: ht.credit_score != null ? String(ht.credit_score) : "—", cls: ht.credit_score >= 700 ? "pos" : "", sub: ht.credit_bureau ? esc(ht.credit_bureau) : "No score yet" },
+      categories: { val: String(catCount), cls: "", sub: "Active tags" },
+      clock_date: { val: esc(timeStr), cls: "", sub: esc(dateSub) },
+      checkin: { val: ciDone ? "✓ Done" : "Pending", cls: ciDone ? "pos" : "", sub: ciDone ? "Logged today" : "Tap to check in" },
+      tasks_due: { val: `${remOpen} open`, cls: remOver > 0 ? "neg" : "", sub: remOver > 0 ? `${remOver} overdue` : "All caught up" },
+      routines_today: { val: rtTot > 0 ? `${rtDone}/${rtTot}` : "—", cls: rtTot > 0 && rtDone >= rtTot ? "pos" : "", sub: rtTot > 0 ? `${rtPct}% today` : "No active", pct: rtTot > 0 ? rtPct : null },
+      shopping_open: { val: String(Number(ht.shopping_open || 0)), cls: "", sub: "Items to buy" },
+      custom_note: { val: ovCfg.pinned_note ? esc(ovCfg.pinned_note) : "Set note…", cls: "", sub: "Pinned focus" },
+      run_week: { val: `${Number(ht.run_week_mi || 0).toFixed(1)} mi`, cls: "", sub: "Last 7 days" },
+      run_month: { val: `${Number(ht.run_month_mi || 0).toFixed(1)} mi`, cls: "", sub: "This month" },
+      dg_rounds: { val: `${Number(ht.dg_rounds || 0)} rds`, cls: "", sub: "Total logged" },
+      meds_due: { val: medTot > 0 ? `${medDone}/${medTot}` : "—", cls: medTot > 0 && medDone >= medTot ? "pos" : "", sub: medTot > 0 ? `${medPct}% taken` : "No active", pct: medTot > 0 ? medPct : null },
+      wellness_steps: { val: ht.wellness_steps != null ? Number(ht.wellness_steps).toLocaleString() : "—", cls: "", sub: ht.wellness_sleep != null ? `Sleep ${ht.wellness_sleep}h` : "Steps snapshot" },
+      spark_ytd: { val: money(ht.spark_ytd || 0), cls: Number(ht.spark_ytd || 0) > 0 ? "pos" : "", sub: "Year to date" },
+      school_due: { val: `${Number(ht.homework_open || 0)} due`, cls: Number(ht.homework_open || 0) > 0 ? "" : "pos", sub: "Assignments" },
+      sync: { val: esc(syncRev), cls: "", sub: state && state.sync && state.sync.connected ? "Cloud active" : "Local device" },
+      mail: { val: `${mailAccs} acct${mailAccs === 1 ? "" : "s"}`, cls: "", sub: "Connected" },
+      household: { val: String(hhCount), cls: "", sub: "Members" },
     };
     const activeOvItems = ovFields
       .map((fid) => HOME_OVERVIEW_CATALOG.find((c) => c.id === fid))
       .filter(Boolean);
-    const overviewHtml = (ovEnabled && activeOvItems.length) ? `
-      <div class="home-overview-strip" id="home-overview-strip">
+    const showBannerNote = Boolean(ovEnabled && ovCfg.pinned_note && !ovFields.includes("custom_note"));
+    const overviewHtml = ovEnabled ? `${showBannerNote ? `<div class="home-ov-banner"><span>📌</span><span>${esc(ovCfg.pinned_note)}</span></div>` : ""}${activeOvItems.length ? `
+      <div class="home-overview-strip" id="home-overview-strip" data-ov-layout="${esc(ovCfg.layout)}" data-ov-style="${esc(ovCfg.style)}" data-ov-cols="${esc(ovCfg.cols)}">
         ${activeOvItems.map((it) => {
-          const v = ovValMap[it.id] || { val: "—", cls: "" };
-          return `<button type="button" class="home-ov-card" data-home-ov-open="${esc(it.view)}" ${it.settingsTab ? `data-home-ov-stab="${esc(it.settingsTab)}"` : ""}>
-            <span class="home-ov-lbl">${esc(it.label)}</span>
+          const v = ovValMap[it.id] || { val: "—", cls: "", sub: "" };
+          const barHtml = (ovCfg.show_bars && typeof v.pct === "number")
+            ? `<div class="home-ov-bar"><span style="width:${v.pct}%"></span></div>` : "";
+          return `<button type="button" class="home-ov-card" style="--ov-accent:${esc(it.accent || "#00c805")}" data-home-ov-open="${esc(it.view)}" ${it.settingsTab ? `data-home-ov-stab="${esc(it.settingsTab)}"` : ""}>
+            <span class="home-ov-top">${ovCfg.show_icons ? `<span class="home-ov-ico">${esc(it.icon || "•")}</span>` : ""}<span class="home-ov-lbl">${esc(it.label)}</span></span>
             <strong class="home-ov-val num ${v.cls}">${v.val}</strong>
+            ${ovCfg.show_subs && v.sub ? `<span class="home-ov-sub">${v.sub}</span>` : ""}
+            ${barHtml}
           </button>`;
         }).join("")}
-      </div>` : "";
+      </div>` : ""}` : "";
 
     const editToolbarHtml = editing ? `
       <div class="home-edit-bar">
@@ -18800,7 +18884,9 @@ window.PulseViews = (function () {
     renderAppIconContent,
     applyHomeCustomToApps,
     HOME_OVERVIEW_CATALOG,
+    HOME_OVERVIEW_PRESETS,
     parseHomeOverviewFields,
+    parseHomeOverviewCfg,
     renderSimpleLauncher,
     setChartPrefs,
     renderModuleModeStrip,

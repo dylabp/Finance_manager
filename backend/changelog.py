@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.106",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.106 — Expanded Home Overlay & Customizable Widgets",
+        "highlights": [
+            "25 Desktop & 21 Mobile Home Widgets: Expanded the top Home overlay with live Clock & Date, Liquid Cash, Investments, Bills Due (7d), Savings Goals (with progress bar), Credit Score, Reminders (with overdue count), Routines (with progress bar), Shopping List, Pinned Focus Note, Running (7d & Month), Disc Golf, Meds Today (with progress bar), Steps & Sleep, Gig YTD, Homework Due, Accounts, Categories, Mail, Household, and Sync.",
+            "Rich Customization Options: Choose between Cards Grid, Large Widgets, Compact Pills, or Horizontal Scroll Strip layouts; Solid, Glass Frosted, Accent Top, or Minimal Soft card styles; custom column counts; and toggles for icons, subtitles, and progress bars.",
+            "Quick Presets, Search & Reordering: Added one-tap Balanced, Finance, Health & Sports, Minimal, and Full Board / Swipe Bar presets, widget search by name or category, and up/down/remove reordering right inside the Overlay Customizer on both Desktop and Mobile.",
+            "Pinned Focus Note / Banner: Add an optional daily focus message or reminder right in the top overlay (as a card widget or sleek top banner).",
+        ],
+    },
+    {
         "version": "8.2.105",
         "date": "2026-12-26",
         "channel": "release",

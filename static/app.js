@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.105"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.106"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -1493,43 +1493,183 @@
 
   function openHomeOverviewConfigModal() {
     const s = state.meta.settings || {};
-    const on = s.home_overview_enabled !== "false";
-    const active = new Set(V.parseHomeOverviewFields(s));
     const cat = V.HOME_OVERVIEW_CATALOG || [];
-    openModal("⚙ Home Screen Overview", `
-      <label class="checkbox-row" style="font-weight:700;margin-bottom:12px">
-        <input type="checkbox" id="chk-home-ov-on" ${on ? "checked" : ""} />
-        Show Overview strip at top of Home screen
-      </label>
-      <div class="muted mb-8" style="font-size:12px">Pick which quick stats appear at the top of your Home icon menu:</div>
-      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px">
-        ${cat.map((it) => `
-          <label class="checkbox-row" style="padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elevated);font-size:12.5px;margin:0">
-            <input type="checkbox" data-home-ov-field="${esc(it.id)}" ${active.has(it.id) ? "checked" : ""} />
-            ${esc(it.label)}
-          </label>`).join("")}
-      </div>
-      <div class="modal-actions mt-12">
-        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
-        <button type="button" class="btn btn-primary" id="btn-home-ov-save">Save</button>
-      </div>
-    `, true, { skipAutoMode: true });
-    document.getElementById("btn-home-ov-save").onclick = async () => {
-      const enabled = document.getElementById("chk-home-ov-on").checked;
-      const fields = [...document.querySelectorAll("[data-home-ov-field]")].filter((c) => c.checked).map((c) => c.dataset.homeOvField);
-      const patch = {
-        home_overview_enabled: enabled ? "true" : "false",
-        home_overview_fields_json: JSON.stringify(fields.length ? fields : ["net_worth", "cash", "debt"]),
+    const presets = V.HOME_OVERVIEW_PRESETS || {};
+    let draftOn = s.home_overview_enabled !== "false";
+    let draftFields = [...V.parseHomeOverviewFields(s)].filter((id) => cat.some((c) => c.id === id));
+    let draftCfg = V.parseHomeOverviewCfg ? V.parseHomeOverviewCfg(s) : { layout: "cards", style: "solid", cols: "auto", show_icons: true, show_subs: true, show_bars: true, pinned_note: "" };
+    let searchQ = "";
+    const categories = Array.from(new Set(cat.map((c) => c.cat || "General")));
+
+    const renderOvModal = () => {
+      const activeSet = new Set(draftFields);
+      const qLow = searchQ.toLowerCase();
+      const filteredCat = qLow ? cat.filter((it) => it.label.toLowerCase().includes(qLow) || String(it.cat || "").toLowerCase().includes(qLow)) : cat;
+      openModal("⚙ Customize Home Overlay & Widgets", `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+          <label class="checkbox-row" style="font-weight:700;margin:0">
+            <input type="checkbox" id="chk-home-ov-on" ${draftOn ? "checked" : ""} />
+            Show top overlay &amp; widgets on Home
+          </label>
+          <span class="badge badge-neutral">${draftFields.length} active</span>
+        </div>
+        <div style="margin-bottom:10px">
+          <div class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:5px">Quick Presets</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${Object.entries(presets).map(([pk, pv]) => `<button type="button" class="btn btn-ghost btn-sm" data-ov-preset="${esc(pk)}">${esc(pv.label)}</button>`).join("")}
+          </div>
+        </div>
+        <div class="form-grid mb-12" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+          <div class="form-field">
+            <label>Layout</label>
+            <select id="ov-cfg-layout">
+              <option value="cards" ${draftCfg.layout === "cards" ? "selected" : ""}>Cards Grid</option>
+              <option value="large" ${draftCfg.layout === "large" ? "selected" : ""}>Large Widgets</option>
+              <option value="pills" ${draftCfg.layout === "pills" ? "selected" : ""}>Compact Pills</option>
+              <option value="scroll" ${draftCfg.layout === "scroll" ? "selected" : ""}>Scroll Strip</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>Card Style</label>
+            <select id="ov-cfg-style">
+              <option value="solid" ${draftCfg.style === "solid" ? "selected" : ""}>Solid</option>
+              <option value="glass" ${draftCfg.style === "glass" ? "selected" : ""}>Glass Frosted</option>
+              <option value="accent" ${draftCfg.style === "accent" ? "selected" : ""}>Accent Top</option>
+              <option value="minimal" ${draftCfg.style === "minimal" ? "selected" : ""}>Minimal Soft</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>Columns</label>
+            <select id="ov-cfg-cols">
+              <option value="auto" ${draftCfg.cols === "auto" ? "selected" : ""}>Auto Fit</option>
+              <option value="2" ${draftCfg.cols === "2" ? "selected" : ""}>2 Columns</option>
+              <option value="3" ${draftCfg.cols === "3" ? "selected" : ""}>3 Columns</option>
+              <option value="4" ${draftCfg.cols === "4" ? "selected" : ""}>4 Columns</option>
+              <option value="5" ${draftCfg.cols === "5" ? "selected" : ""}>5 Columns</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px">
+          <label class="checkbox-row" style="font-size:12px;margin:0"><input type="checkbox" id="ov-cfg-icons" ${draftCfg.show_icons ? "checked" : ""} /> Icons</label>
+          <label class="checkbox-row" style="font-size:12px;margin:0"><input type="checkbox" id="ov-cfg-subs" ${draftCfg.show_subs ? "checked" : ""} /> Subtitles</label>
+          <label class="checkbox-row" style="font-size:12px;margin:0"><input type="checkbox" id="ov-cfg-bars" ${draftCfg.show_bars ? "checked" : ""} /> Progress Bars</label>
+        </div>
+        <div class="form-field mb-12">
+          <label>Pinned Focus Note / Banner (optional)</label>
+          <input type="text" id="ov-cfg-note" value="${esc(draftCfg.pinned_note || "")}" maxlength="120" placeholder="e.g. Stay focused — pay off Civic Loan & run 15 mi this week!" />
+        </div>
+        <div style="margin-bottom:10px">
+          <div class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:5px">Active Widgets Order (${draftFields.length})</div>
+          ${draftFields.length ? `<div class="home-ov-cfg-active">
+            ${draftFields.map((fid, idx) => {
+              const it = cat.find((c) => c.id === fid);
+              if (!it) return "";
+              return `<div class="home-ov-cfg-row">
+                <span>${esc(it.icon || "•")} <strong>${esc(it.label)}</strong> <span class="muted" style="font-size:10.5px">${esc(it.cat || "")}</span></span>
+                <span style="display:flex;gap:4px">
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px" data-ov-up="${idx}" ${idx === 0 ? "disabled" : ""}>↑</button>
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px" data-ov-dn="${idx}" ${idx === draftFields.length - 1 ? "disabled" : ""}>↓</button>
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;color:#f87171" data-ov-rm="${esc(fid)}">×</button>
+                </span>
+              </div>`;
+            }).join("")}
+          </div>` : `<div class="muted mb-8" style="font-size:12px">Pick widgets below to add them to your Home overlay.</div>`}
+        </div>
+        <div class="form-field mb-8">
+          <input type="text" id="ov-cfg-search" value="${esc(searchQ)}" placeholder="Search all ${cat.length} widgets…" />
+        </div>
+        <div style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:2px">
+          ${categories.map((grp) => {
+            const items = filteredCat.filter((it) => (it.cat || "General") === grp);
+            if (!items.length) return "";
+            return `<div>
+              <div class="muted" style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:4px">${esc(grp)}</div>
+              <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">
+                ${items.map((it) => `
+                  <label class="checkbox-row" style="padding:7px 9px;border:1px solid ${activeSet.has(it.id) ? "var(--green)" : "var(--border)"};border-radius:9px;background:var(--bg-elevated);font-size:12px;margin:0">
+                    <input type="checkbox" data-home-ov-field="${esc(it.id)}" ${activeSet.has(it.id) ? "checked" : ""} />
+                    <span>${esc(it.icon || "•")} ${esc(it.label)}</span>
+                  </label>`).join("")}
+              </div>
+            </div>`;
+          }).join("")}
+        </div>
+        <div class="modal-actions mt-12">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+          <button type="button" class="btn btn-primary" id="btn-home-ov-save">Save Overlay</button>
+        </div>
+      `, true, { skipAutoMode: true });
+
+      document.getElementById("chk-home-ov-on").onchange = (e) => { draftOn = e.target.checked; };
+      document.getElementById("ov-cfg-layout").onchange = (e) => { draftCfg.layout = e.target.value; };
+      document.getElementById("ov-cfg-style").onchange = (e) => { draftCfg.style = e.target.value; };
+      document.getElementById("ov-cfg-cols").onchange = (e) => { draftCfg.cols = e.target.value; };
+      document.getElementById("ov-cfg-icons").onchange = (e) => { draftCfg.show_icons = e.target.checked; };
+      document.getElementById("ov-cfg-subs").onchange = (e) => { draftCfg.show_subs = e.target.checked; };
+      document.getElementById("ov-cfg-bars").onchange = (e) => { draftCfg.show_bars = e.target.checked; };
+      document.getElementById("ov-cfg-note").oninput = (e) => { draftCfg.pinned_note = e.target.value; };
+      const qInp = document.getElementById("ov-cfg-search");
+      qInp.oninput = () => {
+        searchQ = qInp.value;
+        renderOvModal();
+        const f2 = document.getElementById("ov-cfg-search");
+        if (f2) { f2.focus(); try { f2.setSelectionRange(f2.value.length, f2.value.length); } catch {} }
       };
-      Object.assign(state.meta.settings, patch);
-      if (state.lastData && state.lastData.settingsBundle && state.lastData.settingsBundle.settings) {
-        Object.assign(state.lastData.settingsBundle.settings, patch);
-      }
-      await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) }).catch(() => {});
-      document.getElementById("modal-backdrop").classList.add("hidden");
-      toast(enabled ? "Home Overview updated!" : "Home Overview hidden.");
-      rerenderDesktopLauncher();
+      document.querySelectorAll("[data-ov-preset]").forEach((b) => {
+        b.onclick = () => {
+          const pv = presets[b.dataset.ovPreset];
+          if (!pv) return;
+          draftOn = true;
+          draftFields = [...pv.fields];
+          draftCfg.layout = pv.layout;
+          draftCfg.style = pv.style;
+          draftCfg.cols = pv.cols;
+          renderOvModal();
+        };
+      });
+      document.querySelectorAll("[data-home-ov-field]").forEach((cb) => {
+        cb.onchange = () => {
+          const id = cb.dataset.homeOvField;
+          if (cb.checked) { if (!draftFields.includes(id)) draftFields.push(id); }
+          else draftFields = draftFields.filter((x) => x !== id);
+          renderOvModal();
+        };
+      });
+      document.querySelectorAll("[data-ov-up]").forEach((b) => {
+        b.onclick = () => {
+          const i = Number(b.dataset.ovUp);
+          if (i > 0) { const t = draftFields[i - 1]; draftFields[i - 1] = draftFields[i]; draftFields[i] = t; renderOvModal(); }
+        };
+      });
+      document.querySelectorAll("[data-ov-dn]").forEach((b) => {
+        b.onclick = () => {
+          const i = Number(b.dataset.ovDn);
+          if (i < draftFields.length - 1) { const t = draftFields[i + 1]; draftFields[i + 1] = draftFields[i]; draftFields[i] = t; renderOvModal(); }
+        };
+      });
+      document.querySelectorAll("[data-ov-rm]").forEach((b) => {
+        b.onclick = () => {
+          draftFields = draftFields.filter((x) => x !== b.dataset.ovRm);
+          renderOvModal();
+        };
+      });
+      document.getElementById("btn-home-ov-save").onclick = async () => {
+        const patch = {
+          home_overview_enabled: draftOn ? "true" : "false",
+          home_overview_fields_json: JSON.stringify(draftFields.length ? draftFields : ["clock_date", "net_worth", "cash"]),
+          home_overview_cfg_json: JSON.stringify({ ...draftCfg, pinned_note: String(draftCfg.pinned_note || "").trim() }),
+        };
+        Object.assign(state.meta.settings, patch);
+        if (state.lastData && state.lastData.settingsBundle && state.lastData.settingsBundle.settings) {
+          Object.assign(state.lastData.settingsBundle.settings, patch);
+        }
+        await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) }).catch(() => {});
+        document.getElementById("modal-backdrop").classList.add("hidden");
+        toast(draftOn ? "Home Overlay & widgets saved!" : "Home Overlay hidden.");
+        rerenderDesktopLauncher();
+      };
     };
+    renderOvModal();
   }
 
   function getDesktopAppZone(custom, key, viewName) {
@@ -22801,7 +22941,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.105";
+      s.src = "/ai_assistant.js?v=8.2.106";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
