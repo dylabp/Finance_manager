@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.115"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.116"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -648,35 +648,50 @@
     const on = (sec) => !sec || !dis.has(sec);
     const featOn = (fk) => st[fk] === "true";
     const items = [
-      { key: "tx", label: "⇄ Transaction", sec: null, open: () => openTransactionModal() },
-      { key: "account", label: "🏦 Account / Loan / Debt", sec: null, open: () => openAccountModal() },
-      { key: "reminder", label: "☑ Reminder", sec: "reminders", open: () => { closeModal(); state.view = "reminders"; renderCurrentView().then(() => document.querySelector("[data-action='add-reminder'], #rem-add-btn, #btn-add-reminder")?.click()); } },
-      { key: "note", label: "✎ Note", sec: "notes", open: () => { closeModal(); state.view = "notes"; renderCurrentView().then(() => document.querySelector("[data-action='add-note']")?.click()); } },
-      { key: "shopping", label: "🛒 Shopping Item", sec: "shopping", open: () => openShoppingItemModal(null) },
-      { key: "routine", label: "🔁 Routine", sec: "routines", open: () => openRoutineModal(null) },
-      { key: "goal", label: "◎ Savings Goal", sec: "goals", open: () => openGoalModal() },
-      { key: "subscription", label: "↻ Subscription / Bill", sec: "subscriptions", open: () => openSubscriptionModal() },
-      { key: "holding", label: "📈 Stock / ETF Holding", sec: "investments", open: () => openHoldingModal() },
-      { key: "ira", label: "🏛 IRA Contribution", sec: "investments", open: () => openIraModal() },
-      { key: "k401", label: "🏛 401(k) Contribution", sec: "k401", open: () => open401kContribModal() },
-      { key: "credit", label: "★ Credit Score", sec: "credit", open: () => openCreditModal() },
-      { key: "paystub", label: "◫ Paystub", sec: "paystubs", open: () => openPaystubModal() },
-      { key: "job", label: "💼 Job", sec: "paystubs", open: () => openJobModal() },
-      { key: "shift", label: "◴ Work Shift", sec: "work_schedule", open: () => openShiftModal() },
-      { key: "spark", label: "⚡ Spark / Gig Shift", sec: "spark", open: () => openSparkModal() },
-      { key: "semester", label: "🎓 Semester", sec: "school", open: () => openSemesterModal() },
-      { key: "assignment", label: "📝 Assignment", sec: "assignments", open: () => openAssignmentModal() },
-      { key: "vehicle", label: "🚗 Vehicle", sec: "vehicles", open: () => openVehicleModal() },
-      { key: "upkeep", label: "◷ Upkeep Item", sec: "schedule", open: () => openUpkeepModal() },
-      { key: "appointment", label: "📅 Appointment / Event", sec: "calendar", open: () => openAppointmentModal() },
-      { key: "password", label: "🔑 Password", sec: "passwords", feat: "feature_lockdown_enabled", open: () => openPasswordModal() },
-      { key: "workout", label: "💪 Workout", sec: "wellness", open: () => openWorkoutModal() },
-      { key: "wellness_daily", label: "♥ Daily Vitals / Sleep", sec: "wellness", open: () => openDailyWellnessModal() },
-      { key: "run", label: "🏃 Run", sec: "running", open: () => openRunModal() },
-      { key: "shoe", label: "👟 Running Shoe", sec: "running", open: () => openShoeModal() },
-      { key: "dg_round", label: "🥏 Disc Golf Round", sec: "disc_golf", open: () => openDiscRoundModal() },
-      { key: "dg_disc", label: "🛸 Disc in Bag", sec: "disc_golf", open: () => openDiscModal() },
-      { key: "email", label: "✉ Email", sec: null, feat: "feature_mail_enabled", open: () => openEmailComposeModal() },
+      // Daily & Calendar
+      { key: "appointment", group: "Daily & Calendar", label: "📅 Appointment / Event", kw: "calendar event doctor dentist meeting checkup schedule", sec: "calendar", open: () => openAppointmentModal() },
+      { key: "reminder", group: "Daily & Calendar", label: "☑ Reminder / Task", kw: "todo task checklist due alert", sec: "reminders", open: () => { closeModal(); state.view = "reminders"; renderCurrentView().then(() => document.querySelector("[data-action='add-reminder'], #rem-add-btn, #btn-add-reminder")?.click()); } },
+      { key: "planner_block", group: "Daily & Calendar", label: "🗓 Planner Block", kw: "timeblock calendar schedule week", sec: "planner", open: () => openPlannerBlockModal({ block_date: state.calSelectedDay || state.plannerDate || new Date().toISOString().slice(0, 10) }) },
+      { key: "note", group: "Daily & Calendar", label: "✎ Note", kw: "memo journal text folder", sec: "notes", open: () => { closeModal(); state.view = "notes"; renderCurrentView().then(() => document.querySelector("[data-action='add-note']")?.click()); } },
+      { key: "routine", group: "Daily & Calendar", label: "🔁 Routine / Habit", kw: "habit daily checklist timer", sec: "routines", open: () => openRoutineModal(null) },
+      { key: "shopping", group: "Daily & Calendar", label: "🛒 Shopping Item", kw: "grocery buy store list", sec: "shopping", open: () => openShoppingItemModal(null) },
+
+      // Money & Banking
+      { key: "tx", group: "Money & Banking", label: "⇄ Transaction", kw: "expense income purchase deposit spend bank", sec: null, open: () => openTransactionModal() },
+      { key: "account", group: "Money & Banking", label: "🏦 Account / Loan / Debt", kw: "checking savings credit card loan bank", sec: null, open: () => openAccountModal() },
+      { key: "subscription", group: "Money & Banking", label: "↻ Subscription / Bill", kw: "recurring bill autopay monthly due", sec: "subscriptions", open: () => openSubscriptionModal() },
+      { key: "goal", group: "Money & Banking", label: "◎ Savings Goal", kw: "target emergency fund save", sec: "goals", open: () => openGoalModal() },
+      { key: "holding", group: "Money & Banking", label: "📈 Stock / ETF Holding", kw: "invest brokerage equity crypto share", sec: "investments", open: () => openHoldingModal() },
+      { key: "ira", group: "Money & Banking", label: "🏛 IRA Contribution", kw: "roth traditional retirement tax", sec: "investments", open: () => openIraModal() },
+      { key: "k401", group: "Money & Banking", label: "🏛 401(k) Contribution", kw: "retirement employer match", sec: "k401", open: () => open401kContribModal() },
+      { key: "credit", group: "Money & Banking", label: "★ Credit Score", kw: "fico equifax experian transunion", sec: "credit", open: () => openCreditModal() },
+
+      // Work & School
+      { key: "shift", group: "Work & School", label: "◴ Work Shift", kw: "schedule hours clock pay", sec: "work_schedule", open: () => openShiftModal() },
+      { key: "spark", group: "Work & School", label: "⚡ Spark / Gig Shift", kw: "walmart doordash delivery miles tips", sec: "spark", open: () => openSparkModal() },
+      { key: "paystub", group: "Work & School", label: "◫ Paystub", kw: "paycheck wages tax gross net", sec: "paystubs", open: () => openPaystubModal() },
+      { key: "job", group: "Work & School", label: "💼 Job", kw: "employer work wage salary", sec: "paystubs", open: () => openJobModal() },
+      { key: "semester", group: "Work & School", label: "🎓 Semester / Term", kw: "school college fall spring term", sec: "school", open: () => openSemesterModal() },
+      { key: "course", group: "Work & School", label: "📚 Class / Course", kw: "school class lecture syllabus schedule", sec: "school", open: () => { const semId = state.schoolSemesterId || (state.lastData.school && state.lastData.school.active_semester && state.lastData.school.active_semester.id) || null; if (semId) openCourseModal(semId, null); else { closeModal(); state.view = "school"; renderCurrentView(); toast("Pick or create a semester first to add a class."); } } },
+      { key: "assignment", group: "Work & School", label: "📝 Assignment / Homework", kw: "school quiz exam essay project due", sec: "assignments", open: () => openAssignmentModal() },
+
+      // Vehicles & Home
+      { key: "vehicle", group: "Vehicles & Home", label: "🚗 Vehicle", kw: "car truck auto garage odometer", sec: "vehicles", open: () => openVehicleModal() },
+      { key: "upkeep", group: "Vehicles & Home", label: "🔧 Upkeep Item", kw: "maintenance recurring chore home filter oil wash", sec: "vehicles", open: () => openUpkeepModal() },
+
+      // Health & Sports
+      { key: "medication", group: "Health & Sports", label: "💊 Medication", kw: "med pill rx prescription refill dose", sec: "medications", open: () => openMedicationModal(null) },
+      { key: "med_onetime", group: "Health & Sports", label: "⚡ Log One-Time / PRN Dose", kw: "med pill tylenol advil as needed dose", sec: "medications", open: () => openOneTimeMedModal() },
+      { key: "workout", group: "Health & Sports", label: "💪 Workout", kw: "gym strength lift exercise", sec: "wellness", open: () => openWorkoutModal() },
+      { key: "wellness_daily", group: "Health & Sports", label: "♥ Daily Vitals / Sleep", kw: "health weight mood sleep steps", sec: "wellness", open: () => openDailyWellnessModal() },
+      { key: "run", group: "Health & Sports", label: "🏃 Run", kw: "jog cardio miles pace garmin", sec: "running", open: () => openRunModal() },
+      { key: "shoe", group: "Health & Sports", label: "👟 Running Shoe", kw: "gear mileage sneakers", sec: "running", open: () => openShoeModal() },
+      { key: "dg_round", group: "Health & Sports", label: "🥏 Disc Golf Round", kw: "frolf scorecard course holes udisc", sec: "disc_golf", open: () => openDiscRoundModal() },
+      { key: "dg_disc", group: "Health & Sports", label: "🛸 Disc in Bag", kw: "frolf driver putter midrange", sec: "disc_golf", open: () => openDiscModal() },
+
+      // Tools
+      { key: "password", group: "Tools", label: "🔑 Password", kw: "login vault credential secret", sec: "passwords", feat: "feature_lockdown_enabled", open: () => openPasswordModal() },
+      { key: "email", group: "Tools", label: "✉ Email", kw: "mail compose send message", sec: null, feat: "feature_mail_enabled", open: () => openEmailComposeModal() },
     ];
     return items.filter((it) => on(it.sec) && (!it.feat || featOn(it.feat)));
   }
@@ -697,16 +712,78 @@
     const titleEl = document.getElementById("modal-title");
     const qaKey = (!opts.disableTypeSwitcher && _llQuickAddActiveKey) ? _llQuickAddActiveKey : null;
     const qaCat = qaKey ? _getUniversalAddCatalog() : [];
-    const showSwitcher = Boolean(qaKey && qaCat.length > 1 && qaCat.some((x) => x.key === qaKey));
+    const qaCur = qaCat.find((x) => x.key === qaKey) || null;
+    const showSwitcher = Boolean(qaKey && qaCur && qaCat.length > 1);
     if (showSwitcher && titleEl) {
-      titleEl.innerHTML = `<select id="modal-type-switcher" aria-label="Choose entry type" style="font-size:15px;font-weight:800;padding:4px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);cursor:pointer;max-width:260px">${qaCat.map((it) => `<option value="${V.esc(it.key)}" ${it.key === qaKey ? "selected" : ""}>${V.esc(it.label)}</option>`).join("")}</select>`;
-      const sw = document.getElementById("modal-type-switcher");
-      if (sw) {
-        sw.onchange = () => {
-          const next = sw.value;
-          _openUniversalAdd(next);
-        };
-      }
+      titleEl.innerHTML = `<div id="modal-type-wrap" style="position:relative;display:inline-block">
+        <button type="button" id="modal-type-btn" aria-haspopup="listbox" aria-expanded="false" style="display:inline-flex;align-items:center;gap:8px;font-size:14.5px;font-weight:800;padding:5px 12px;border-radius:9px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);cursor:pointer;max-width:300px">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${V.esc(qaCur.label)}</span>
+          <span style="font-size:11px;opacity:0.7">▾</span>
+        </button>
+        <div id="modal-type-menu" class="hidden" style="position:absolute;top:calc(100% + 6px);left:0;width:300px;max-width:85vw;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:0 18px 42px rgba(0,0,0,0.45);z-index:2000;overflow:hidden">
+          <div style="padding:8px;border-bottom:1px solid var(--border-subtle)">
+            <input type="search" id="modal-type-search" placeholder="Search entry type (e.g. appt, med, car)…" autocomplete="off" style="width:100%;padding:7px 10px;font-size:12.5px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--text)" />
+          </div>
+          <div id="modal-type-list" style="max-height:320px;overflow-y:auto;padding:6px"></div>
+        </div>
+      </div>`;
+      const btn = document.getElementById("modal-type-btn");
+      const menu = document.getElementById("modal-type-menu");
+      const sInp = document.getElementById("modal-type-search");
+      const listEl = document.getElementById("modal-type-list");
+      let shownItems = [];
+      let hiIdx = 0;
+      const paintList = (q = "") => {
+        const toks = String(q || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+        shownItems = qaCat.filter((it) => {
+          if (!toks.length) return true;
+          const hay = `${it.label} ${it.group || ""} ${it.kw || ""}`.toLowerCase();
+          return toks.every((t) => hay.includes(t));
+        });
+        if (hiIdx >= shownItems.length) hiIdx = 0;
+        if (!shownItems.length) {
+          listEl.innerHTML = `<div class="muted" style="padding:14px;text-align:center;font-size:12px">No matching entry types.</div>`;
+          return;
+        }
+        let lastGrp = "";
+        let out = "";
+        shownItems.forEach((it, idx) => {
+          const g = it.group || "Other";
+          if (g !== lastGrp) {
+            lastGrp = g;
+            out += `<div style="font-size:10px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-muted);padding:7px 8px 3px">${V.esc(g)}</div>`;
+          }
+          const isCur = it.key === qaKey;
+          const isHi = idx === hiIdx;
+          out += `<button type="button" data-qa-pick="${V.esc(it.key)}" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border:none;border-radius:8px;font-size:13px;font-weight:${isCur ? "700" : "500"};text-align:left;cursor:pointer;background:${isHi ? "var(--surface-2)" : "transparent"};color:${isCur ? "var(--green)" : "var(--text)"}"><span>${V.esc(it.label)}</span>${isCur ? `<span style="font-size:11px">✓</span>` : ""}</button>`;
+        });
+        listEl.innerHTML = out;
+        listEl.querySelectorAll("[data-qa-pick]").forEach((pb) => {
+          pb.onclick = () => { menu.classList.add("hidden"); _openUniversalAdd(pb.dataset.qaPick); };
+        });
+      };
+      const toggleMenu = (force) => {
+        const open = force !== undefined ? force : menu.classList.contains("hidden");
+        menu.classList.toggle("hidden", !open);
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+        if (open) { sInp.value = ""; hiIdx = 0; paintList(""); setTimeout(() => sInp.focus(), 10); }
+      };
+      btn.onclick = (e) => { e.stopPropagation(); toggleMenu(); };
+      menu.onclick = (e) => e.stopPropagation();
+      sInp.oninput = () => { hiIdx = 0; paintList(sInp.value); };
+      sInp.onkeydown = (e) => {
+        if (e.key === "Escape") { e.preventDefault(); toggleMenu(false); }
+        else if (e.key === "ArrowDown" && shownItems.length) { e.preventDefault(); hiIdx = (hiIdx + 1) % shownItems.length; paintList(sInp.value); }
+        else if (e.key === "ArrowUp" && shownItems.length) { e.preventDefault(); hiIdx = (hiIdx - 1 + shownItems.length) % shownItems.length; paintList(sInp.value); }
+        else if (e.key === "Enter" && shownItems[hiIdx]) { e.preventDefault(); toggleMenu(false); _openUniversalAdd(shownItems[hiIdx].key); }
+      };
+      const closeOutside = () => {
+        const wrap = document.getElementById("modal-type-wrap");
+        if (!wrap) { document.removeEventListener("click", closeOutside); return; }
+        menu.classList.add("hidden");
+        btn.setAttribute("aria-expanded", "false");
+      };
+      document.addEventListener("click", closeOutside);
     } else if (titleEl) {
       titleEl.textContent = title;
     }
@@ -23174,7 +23251,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.115";
+      s.src = "/ai_assistant.js?v=8.2.116";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

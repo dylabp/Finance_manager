@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.116",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.116 — Searchable & Categorized Add Entry Picker",
+        "highlights": [
+            "Searchable, Organized + Add Entry Switcher: Replaced the flat, hard-to-read dropdown in the global + Add Entry modal with a searchable, keyboard-friendly picker grouped into Daily & Calendar, Money & Banking, Work & School, Vehicles & Home, Health & Sports, and Tools.",
+            "Added Missing Entry Types & Fixed Upkeep Gate: Added Planner Block, Class / Course, Medication, and One-Time / PRN Dose alongside Appointment / Event at the top of Daily & Calendar, and updated Upkeep Item to follow the Vehicles section instead of the old Schedule key.",
+        ],
+    },
+    {
         "version": "8.2.115",
         "date": "2026-12-26",
         "channel": "release",
