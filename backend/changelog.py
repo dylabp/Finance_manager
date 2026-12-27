@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.90",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.90 — Disc Golf Live Shot Colors, Round-Only Par Override, Tee/Pin Confirm & Tree Reshoot",
+        "highlights": [
+            "Live Shot Screen Hole Colors Fixed: Hole pills on the Shots tab now color-code by your actual score relative to par (matching the Score tab) instead of highlighting every hole green after a shot is logged, and tapping a hole pill keeps you on the Shots tab.",
+            "Round-Only Per-Hole Par Override: Tap the Par pill on Score, Shots, or GPS tabs to override a hole's par for this round only (e.g., temporary pin move) without changing your saved or synced course. Shows an amber Par indicator and a Reset to Course Par button.",
+            "Overwrite Confirmation for Marked Tees & Pins: Re-marking or moving an already-placed Tee or Pin (via GPS buttons, Manual GPS entry, or the satellite map picker) now asks for confirmation showing the existing coordinates before overwriting.",
+            "New House Rule — Stuck in Tree (Free Reshoot): Enable Stuck in Tree under Round Rules to log a 0-stroke free reshoot directly from the Shots or Score tab without adding to your hole score.",
+            "Shot Deletion Score Recalc: Deleting a shot from the live shot log now recalculates the hole score cleanly.",
+        ],
+    },
+    {
         "version": "8.2.89",
         "date": "2026-12-26",
         "channel": "release",
