@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "11.7.0",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v11.7.0 — Mail setup made simple: 3 steps, auto-detected provider, hidden server details",
+        "highlights": [
+            "Adding a mail account opens with a plain 3-step guide (type your email, paste an app password, test and add) on desktop and mobile",
+            "Typing your email address picks the right provider automatically (Gmail, iCloud, Outlook, Yahoo, Fastmail, Zoho, GMX) and fills in the server settings",
+            "Server host/port/TLS details are folded away for known providers and open automatically for Custom. Nothing about how passwords are stored or relayed changed (still encrypted, never stored in plain text)",
+        ],
+    },
+    {
         "version": "11.6.0",
         "date": "2026-12-27",
         "channel": "release",

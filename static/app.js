@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "11.6.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "11.7.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -23956,7 +23956,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=11.6.0";
+      s.src = "/ai_assistant.js?v=11.7.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -25017,7 +25017,12 @@ Script.complete();`;
     const defaultEncMode = a.cred_enc_mode === "none" ? "none" : (a.cred_enc_mode === "account_dek" || (hasAcctKey && !existing)) ? "account_dek" : "passphrase";
     const isCryptoUnlocked = window.PulseMailCrypto && window.PulseMailCrypto.isUnlocked();
     const curPresetNote = (presets[a.provider] && presets[a.provider].note) || "";
+    const knownPreset = a.provider && a.provider !== "custom" && presets[a.provider] && presets[a.provider].imap_host;
     const html = `<form id="mail-acc-form" class="form-grid">
+      ${existing ? "" : `<div class="form-field full" style="font-size:12.5px;background:var(--surface-2);padding:10px 12px;border-radius:10px;border:1px solid var(--border-subtle)">
+        <strong>Connect your mail in 3 steps</strong><br />
+        1. Type your email address (we'll guess the provider). &nbsp;2. Paste an <em>app password</em>, a special one-time password from your provider, not your normal password. Tap "How to get an App Password" if you need help. &nbsp;3. Press <strong>Test Connection</strong>, then <strong>Add Account</strong>.<br />
+        <span class="muted">Your password is saved encrypted and is never sent anywhere except your own mail provider.</span></div>`}
       <div class="form-field">
         <label>Provider Preset</label>
         <select name="provider" id="ma-provider">
@@ -25045,6 +25050,9 @@ Script.complete();`;
         <label>Badge Color</label>
         <input type="color" name="color_hex" value="${V.esc(a.color_hex || "#0ea5e9")}" style="height:38px;padding:2px" />
       </div>
+      <details class="form-field full" ${knownPreset && existing ? "" : knownPreset ? "" : "open"} id="ma-server-details">
+        <summary style="cursor:pointer;font-size:12.5px;font-weight:700">Server settings ${knownPreset ? "(filled in automatically for this provider)" : "(enter these from your provider's help page)"}</summary>
+        <div class="form-grid" style="margin-top:8px">
       <div class="form-field">
         <label>IMAP Host</label>
         <input name="imap_host" id="ma-imap-host" value="${V.esc(a.imap_host || "")}" required />
@@ -25061,6 +25069,8 @@ Script.complete();`;
         <div style="display:flex;flex-direction:column;gap:5px"><label>SMTP Port</label><input type="number" name="smtp_port" id="ma-smtp-port" value="${V.esc(a.smtp_port || 465)}" required /></div>
         <div style="display:flex;flex-direction:column;gap:5px"><label>SMTP TLS</label><select name="smtp_tls" id="ma-smtp-tls">${["ssl", "starttls", "none"].map((t) => `<option value="${t}" ${a.smtp_tls === t ? "selected" : ""}>${t.toUpperCase()}</option>`).join("")}</select></div>
       </div>
+        </div>
+      </details>
       <div class="form-field full">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <label for="ma-password" style="margin:0">${existing ? "New App Password / Password (leave blank to keep current)" : "App Password / IMAP-SMTP Password"}</label>
@@ -25099,10 +25109,20 @@ Script.complete();`;
     openModal(existing ? `Edit ${existing.label}` : "Add Mail Account", html, true, { skipAutoMode: true });
 
     const provSel = document.getElementById("ma-provider");
+    const emailInp = document.querySelector('#mail-acc-form [name="email_address"]');
+    if (emailInp && !existing) {
+      const DOM = { "gmail.com": "gmail", "googlemail.com": "gmail", "icloud.com": "icloud", "me.com": "icloud", "mac.com": "icloud", "outlook.com": "outlook", "hotmail.com": "outlook", "live.com": "outlook", "msn.com": "outlook", "yahoo.com": "yahoo", "ymail.com": "yahoo", "fastmail.com": "fastmail", "zoho.com": "zoho", "gmx.com": "gmx", "gmx.net": "gmx" };
+      emailInp.addEventListener("blur", () => {
+        const dom = String(emailInp.value.split("@")[1] || "").toLowerCase().trim();
+        const key = DOM[dom];
+        if (key && presets[key] && provSel.value !== key) { provSel.value = key; provSel.onchange(); toast(`Looks like ${presets[key].label}. Server settings filled in.`); }
+      });
+    }
     provSel.onchange = () => {
       const p = presets[provSel.value];
       if (!p) return;
       document.getElementById("ma-provider-note").textContent = p.note || "";
+      const sd = document.getElementById("ma-server-details"); if (sd) sd.open = !(p.imap_host && provSel.value !== "custom");
       if (p.imap_host) document.getElementById("ma-imap-host").value = p.imap_host;
       document.getElementById("ma-imap-port").value = p.imap_port || 993;
       document.getElementById("ma-imap-tls").value = p.imap_tls || "ssl";
