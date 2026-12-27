@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.2.94"
+APP_VERSION = "8.2.95"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -161,6 +161,7 @@ DEFAULT_SETTINGS = {
     "dg_opt_stuck_in_tree": "false",
     "dg_opt_mulligan": "false",
     "dg_opt_provisional": "false",
+    "dg_opt_practice_multi": "false",
     "checkin_water_goal_oz": "80",
     "hydration_unit": "oz",
     "hydration_presets_json": '[{"id":"glass","name":"Glass","icon":"🥛","amount":8,"unit":"oz"},{"id":"can","name":"Can","icon":"🥤","amount":12,"unit":"oz"},{"id":"bottle_sm","name":"Water Bottle","icon":"🧴","amount":16.9,"unit":"oz"},{"id":"bottle_lg","name":"Big Bottle","icon":"💧","amount":32,"unit":"oz"}]',

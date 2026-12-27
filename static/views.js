@@ -2349,7 +2349,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.94")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.95")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -6008,6 +6008,7 @@ window.PulseViews = (function () {
             <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_opt_add_stroke" ${settings.dg_opt_add_stroke === "true" ? "checked" : ""} /> ➕ Add Penalty Stroke</label>
             <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_opt_mulligan" ${settings.dg_opt_mulligan === "true" ? "checked" : ""} /> 🔁 Mulligan (Free Re-Throw)</label>
             <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_opt_provisional" ${settings.dg_opt_provisional === "true" ? "checked" : ""} /> ❓ Provisional Throw</label>
+            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_opt_practice_multi" ${settings.dg_opt_practice_multi === "true" ? "checked" : ""} /> 🎯 Practice / Multi-Disc Throws</label>
           </div>
         </div>
 
@@ -11166,6 +11167,7 @@ window.PulseViews = (function () {
                   ${row("dg_opt_stuck_in_tree", "🌳 Stuck in Tree (Free Reshoot)", "House rule: shots stuck in a tree count as 0 strokes and allow a free reshoot.", false)}
                   ${row("dg_opt_mulligan", "🔁 Mulligan Logging", "Allow logging mulligans without adding strokes to your score.", false)}
                   ${row("dg_opt_provisional", "❓ Provisional Throw Logging", "Track provisional throws separately inside the shot timeline.", false)}
+                  ${row("dg_opt_practice_multi", "🎯 Practice / Multi-Disc Throws", "OFF by default. Lets you throw multiple discs off the tee or lie in live mode, record each disc's distance, and mark which one you play or pick up.", false)}
                   ${row("social_auto_approve_matches", "⚡ Auto-Approve Incoming Social Matches", "OFF by default. Automatically approves &amp; syncs tagged rounds/matches from friends on your server without prompting.", false)}
                 </div>
               </div>

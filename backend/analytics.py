@@ -3465,7 +3465,7 @@ def compute_disc_golf(conn: sqlite3.Connection) -> dict[str, Any]:
                     if "water" in _tag or "water" in _lie.lower():
                         _water += 1
                         lifetime_water += 1
-                    if _s.get("is_mulligan") and "provisional" not in _tag:
+                    if _s.get("is_mulligan") and "provisional" not in _tag and not _s.get("is_practice"):
                         _mull += 1
                         lifetime_mull += 1
                     if "provisional" in _tag:

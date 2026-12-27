@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.95",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.95 — Optional Practice / Multi-Disc Live Round Mode",
+        "highlights": [
+            "Optional Practice / Multi-Disc Throws (OFF by default): Enable under Disc Golf Live Round Rules (or Desktop/Mobile Disc Golf Settings) to throw multiple discs off the tee or any lie during a live round without adding strokes to your score.",
+            "Play or Pick Up Each Disc: On the Shots tab, toggle Multi-Disc Practice ON (or tap + Extra Practice Throw) to record each extra disc and its distance directly from the tee. Every practice throw stays in the shot log with one-tap Play and Pick Up buttons so you can choose which disc counts toward your hole score.",
+            "Clean Stats & Map View: Picked-up practice throws stay excluded from your hole score, mulligan counts, and missing-tee warnings, and appear as subtle dashed purple paths from the tee on the satellite shot map.",
+        ],
+    },
+    {
         "version": "8.2.94",
         "date": "2026-12-26",
         "channel": "release",
