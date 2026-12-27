@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.92",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.92 — Optional Challenge Tees (Unobtrusive & Synced)",
+        "highlights": [
+            "Optional Challenge / Extra Tees: Add named challenge tees (like Challenge, Long, Pro, or Short) tucked cleanly inside Adjust Hole on Mobile and via the subtle + Tee button in the satellite Map Picker.",
+            "Zero Clutter on Normal Holes: Holes without extra tees look completely unchanged. When a hole has challenge tees, compact tee chips appear so you can switch tees in one tap, with automatic shot/hole distance calculation from the active tee and amber map markers.",
+        ],
+    },
+    {
         "version": "8.2.91",
         "date": "2026-12-26",
         "channel": "release",
