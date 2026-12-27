@@ -2482,7 +2482,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.5.1")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.6.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -10230,12 +10230,14 @@ window.PulseViews = (function () {
           data.daily_checkin || data.my_day
             ? `<div class="card">
                 <div class="card-header">
-                  <div class="card-title">☀ Today &amp; Check-In</div>
-                  <button class="link-btn" data-nav="my_day">My Day →</button>
+                  <div class="card-title">☀ Today</div>
+                  <button class="link-btn" data-nav="my_day">Plan →</button>
                 </div>
                 ${data.my_day ? `<div class="list-row"><span class="muted">Items left today</span><strong class="num ${data.my_day.summary.overdue_count > 0 ? "neg" : ""}">${data.my_day.summary.items_left}${data.my_day.summary.overdue_count ? ` (${data.my_day.summary.overdue_count} overdue)` : ""}</strong></div>` : ""}
+                ${((data.my_day && data.my_day.top_items) || []).map((it) => `<div class="list-row"><div class="list-title today-ellipsis">${it.icon} ${esc(it.title)}</div>${it.overdue ? `<span class="badge badge-red">Overdue</span>` : ""}</div>`).join("")}
+                ${data.my_day && !(data.my_day.top_items || []).length ? `<div class="today-clear">✓ Nothing due today</div>` : ""}
                 ${data.daily_checkin ? `<div class="list-row"><span class="muted">Check-In streak</span><strong class="pos num">${data.daily_checkin.streak_days}d (${data.daily_checkin.completion_pct}% today)</strong></div>` : ""}
-                <div style="margin-top:10px"><button class="btn btn-primary btn-sm" data-nav="daily_checkin" style="width:100%;justify-content:center">✓ Open Daily Check-In</button></div>
+                <div class="today-sep"><button class="btn btn-primary btn-sm today-cta" data-nav="daily_checkin">${data.daily_checkin && data.daily_checkin.completed_today ? "✓ Checked in — review" : "✓ Start Wrap-up (Check-In)"}</button></div>
               </div>`
             : ""
         }
@@ -13005,114 +13007,131 @@ window.PulseViews = (function () {
   /* =====================================================
    * 21. MY DAY AT A GLANCE (Calm Daily Sheet)
    * ===================================================== */
-  function renderMyDay(data) {
+
+  /* =====================================================
+   * 21. TODAY — "Plan" half (My Day). "Wrap-up" is the Daily Check-In below; both share todaySeg().
+   * ===================================================== */
+  // Segmented switch shared by My Day (Plan) and Daily Check-In (Wrap-up): one Today experience, two focused views.
+  function todaySeg(active) {
+    return `<div class="today-seg" role="tablist" aria-label="Today">
+      <button type="button" role="tab" aria-selected="${active === "my_day"}" class="${active === "my_day" ? "active" : ""}" data-nav="my_day">☀ Plan <span class="today-seg-sub">what's due</span></button>
+      <button type="button" role="tab" aria-selected="${active === "daily_checkin"}" class="${active === "daily_checkin" ? "active" : ""}" data-nav="daily_checkin">✓ Wrap-up <span class="today-seg-sub">check-in</span></button>
+    </div>`;
+  }
+
+  // One card renderer for every Today section: empty sections return "" (they're summarised in a single "all clear" line instead).
+  function todayCard({ icon, title, nav, navLabel = "All →", rows, footer = "" }) {
+    if (!rows.length) return "";
+    return `<div class="card today-card">
+      <div class="card-header"><div class="card-title">${icon} ${esc(title)} <span class="badge badge-neutral">${rows.length}</span></div>${nav ? `<button class="link-btn" data-nav="${nav}">${esc(navLabel)}</button>` : ""}</div>
+      ${rows.join("")}${footer}
+    </div>`;
+  }
+
+  function todayStrip(html, btn, tone = "") {
+    return `<div class="mail-privacy-bar today-strip ${tone}"><span>${html}</span>${btn || ""}</div>`;
+  }
+
+  function renderMyDay(data, state) {
+    const mode = (state && state.mode) || "basic";
+    const simple = mode !== "basic";
+    const adv = mode === "advanced" || mode === "analyst";
     const s = data.summary || {};
-    return `
-      <div class="hub-banner" style="margin-bottom:16px">
-        <div>
-          <div class="hub-greeting">☀ ${esc(data.day_label)}</div>
-          <div class="hub-sub">${s.items_left} item(s) due or scheduled today${s.overdue_count ? ` • <strong class="neg">${s.overdue_count} overdue</strong>` : " • Nothing overdue 🎉"}</div>
-        </div>
-        <div class="hub-quick-actions">
-          <button class="btn btn-primary btn-sm" data-nav="daily_checkin">✓ Start Daily Check-In</button>
-          <button class="btn btn-ghost btn-sm" data-nav="email">✉ Mail${data.email_telemetry && data.email_telemetry.total_unread > 0 ? ` (${data.email_telemetry.total_unread})` : ""}</button>
-          ${data.routines_summary && data.routines_summary.due_today > 0 ? `<button class="btn btn-ghost btn-sm" data-nav="routines">🔁 Routines (${data.routines_summary.completed_today}/${data.routines_summary.due_today})</button>` : ""}
-          <button class="btn btn-ghost btn-sm" data-action="add-tx">+ Transaction</button>
-          <button class="btn btn-ghost btn-sm" data-nav="calendar">📅 Calendar</button>
-        </div>
+    const isIn = (t) => t.type === "income" || t.type === "deposit" || t.type === "refund";
+    const tomorrowNote = (label, text) => (text ? `<div class="today-note">${esc(label)}: ${text}</div>` : "");
+
+    // ── Row builders (one per source; each returns a string) ──
+    const R = {
+      reminder: (r) => `<div class="list-row"><div class="list-left"><input type="checkbox" class="today-check" data-rem-toggle="${r.id}" aria-label="Complete ${esc(r.title)}" /><div><div class="list-title">${r.is_flagged ? "⚑ " : ""}${esc(r.title)}</div><div class="list-sub">${esc(r.list_name)}${r.due_time ? ` • ${esc(r.due_time)}` : ""}</div></div></div><span class="badge ${r.overdue ? "badge-red" : "badge-blue"}">${r.overdue ? "Overdue" : "Today"}</span></div>`,
+      bill: (b) => `<div class="list-row"><div class="today-grow"><div class="list-title today-ellipsis">${esc(b.title)}${b.needs_due_date ? ` <span class="badge badge-amber">Set due date</span>` : ""}</div><div class="list-sub">${esc(b.account)} • ${b.auto_deduct ? "Auto-Pay" : "Manual"}${b.overdue ? ` • <span class="neg">${Math.abs(b.days_until)}d overdue</span>` : " • Due today"}</div></div><div class="today-actions"><strong class="num neg">${money(b.amount)}</strong>${b.kind === "subscription" ? `<button class="btn btn-ghost btn-sm" data-quick-pay-sub="${b.id}">Pay</button>` : `<button class="btn btn-ghost btn-sm" data-nav="accounts">Open</button>`}</div></div>`,
+      paid: (b) => `<div class="list-row"><div class="today-grow"><div class="list-title today-ellipsis">✓ ${esc(b.title)} <span class="badge badge-green">${b.days_early > 0 ? `Paid early (${b.days_early}d)` : "Paid"}</span></div><div class="list-sub">${b.paid_source === "plaid" ? "via Plaid" : b.paid_source === "import" ? "via Import" : "Recorded"} on ${esc(b.paid_date || b.due_date)}${b.due_date && b.days_early > 0 ? ` • Due ${esc(b.due_date)}` : ""}</div></div><strong class="num pos">${money(b.amount)}</strong></div>`,
+      shift: (sh) => `<div class="list-row"><div class="list-left"><span class="today-dot" style="background:${esc(sh.job_color)}"></span><div><div class="list-title">${esc(sh.job_name)}</div><div class="list-sub">${esc(sh.start_time)}–${esc(sh.end_time)} (${sh.hours}h) • ${esc(sh.status)}</div></div></div><strong class="num pos">${money(sh.est_gross)}</strong></div>`,
+      assignment: (a) => `<div class="list-row"><div class="list-left"><input type="checkbox" class="today-check" data-toggle-assign="${a.id}" aria-label="Complete ${esc(a.title)}" /><div><div class="list-title">${esc(a.title)}</div><div class="list-sub">${esc(a.course_code)} • ${esc(a.priority)} priority</div></div></div><span class="badge ${a.is_overdue ? "badge-red" : "badge-amber"}">${a.is_overdue ? `${Math.abs(a.days_left)}d late` : "Today"}</span></div>`,
+      appt: (ap) => `<div class="list-row"><div><div class="list-title">${ap.is_external ? "📆" : "📅"} ${esc(ap.title)}</div><div class="list-sub">${esc(ap.date)} ${esc(ap.time || "")} ${esc(ap.location || "")}</div></div><span class="badge badge-blue">${ap.days_until === 0 ? "Today" : `in ${ap.days_until}d`}</span></div>`,
+      upkeep: (u) => `<div class="list-row"><div><div class="list-title">🧹 ${esc(u.title)}</div><div class="list-sub">${esc(u.interval_label)}</div></div><span class="badge badge-red">${u.days_left < 0 ? `${Math.abs(u.days_left)}d late` : "Today"}</span></div>`,
+      vehicle: (v) => `<div class="list-row"><div><div class="list-title">🚗 ${esc(v.vehicle_name)}: ${esc(v.name)}</div><div class="list-sub">Vehicle maintenance overdue</div></div><span class="badge badge-red">Overdue</span></div>`,
+      tx: (t) => `<div class="list-row"><div><div class="list-title">${esc(t.merchant || t.description)}</div><div class="list-sub">${esc(t.category)} • ${esc(t.account_name || "No account")}</div></div><strong class="num ${isIn(t) ? "pos" : "neg"}">${isIn(t) ? "+" : "-"}${money(Math.abs(Number(t.amount) || 0))}</strong></div>`,
+      run: (r) => `<div class="list-row"><div><div class="list-title">🏃 ${esc(r.title)}</div><div class="list-sub">${esc(r.pace_str)} • ${esc(r.duration_str)}</div></div><strong class="num">${Number(r.distance_mi || 0).toFixed(2)} mi</strong></div>`,
+      workout: (w) => `<div class="list-row"><div><div class="list-title">💪 ${esc(w.title)}</div><div class="list-sub">${esc(w.workout_type)} • ${esc(w.intensity)}</div></div><strong class="num">${w.duration_mins}m</strong></div>`,
+      gig: (r) => `<div class="list-row"><div><div class="list-title">${esc(r.emoji || "🚗")} ${esc(r.name || "Gig")}</div><div class="list-sub">${esc(r.message || "Log earnings & miles")}</div></div><button type="button" class="btn btn-primary btn-sm" data-action="add-spark">+ Log</button></div>`,
+    };
+
+    const reminders = (data.reminders_due || []).map(R.reminder);
+    const bills = (data.bills_due || []).map(R.bill);
+    const paid = (data.bills_due_paid || []).map(R.paid);
+    const shifts = (data.shifts_today || []).map(R.shift);
+    const assigns = (data.assignments_due || []).map(R.assignment);
+    const upcoming = [...(data.appointments || []).map(R.appt), ...(data.upkeep_due || []).map(R.upkeep), ...(data.vehicle_alerts || []).map(R.vehicle)];
+    const gigs = (data.gig_reminders || []).filter((r) => r.enabled && r.due_today).map(R.gig);
+    const txRows = (data.transactions_today || []).map(R.tx);
+    const moveRows = [...(data.runs_today || []).map(R.run), ...(data.workouts_today || []).map(R.workout)];
+
+    const em = data.email_telemetry || {};
+    const rt = data.routines_summary || {};
+    const sp = data.spark_reminder || {};
+    const spark = sp.enabled && sp.due_today ? todayStrip(`⚡ <strong>Spark Reminder:</strong> ${esc(sp.message)} <span class="muted">(${esc(sp.schedule)} • Settings → Taxes &amp; Work)</span>`, `<button type="button" class="btn btn-primary btn-sm" data-nav="spark">+ Log Spark</button>`, "is-warn") : "";
+    const routines = rt.due_today > 0 ? todayStrip(`🔁 <strong>Routines Today:</strong> <strong class="${rt.pct === 100 ? "pos" : ""}">${rt.completed_today}/${rt.due_today}</strong> (${rt.pct}%) <span class="progress-track today-mini-track"><span class="progress-fill" style="width:${rt.pct}%;background:var(--green)"></span></span>`, `<button type="button" class="btn btn-ghost btn-sm" data-nav="routines">Open Routines →</button>`) : "";
+    const mail = simple && em.account_count > 0 ? todayStrip(`✉ <strong>Mail:</strong> ${em.unlocked_count > 0 ? `<strong class="${em.total_unread > 0 ? "pos" : ""}">${em.total_unread} unread</strong> across ${em.unlocked_count}/${em.account_count} unlocked` : `Locked (${em.account_count} configured) — unlock in Mail`}`, `<button type="button" class="btn btn-ghost btn-sm" data-nav="email">${em.unlocked_count > 0 ? "Open Inbox →" : "Unlock Mail →"}</button>`) : "";
+
+    // ── Banner ──
+    const banner = `<div class="hub-banner today-banner">
+      <div>
+        <div class="hub-greeting">☀ ${esc(data.day_label)}</div>
+        <div class="hub-sub">${s.items_left} item(s) due or scheduled today${s.overdue_count ? ` • <strong class="neg">${s.overdue_count} overdue</strong>` : " • Nothing overdue 🎉"}</div>
       </div>
+      <div class="hub-quick-actions">
+        <button class="btn btn-primary btn-sm" data-nav="daily_checkin">✓ Start Wrap-up</button>
+        <button class="btn btn-ghost btn-sm" data-nav="calendar">📅 Calendar</button>
+        ${simple ? `<button class="btn btn-ghost btn-sm" data-nav="reminders">☑ Reminders</button>` : ""}
+        ${simple && em.account_count > 0 ? `<button class="btn btn-ghost btn-sm" data-nav="email">✉ Mail${em.total_unread > 0 ? ` (${em.total_unread})` : ""}</button>` : ""}
+        ${simple ? `<button class="btn btn-ghost btn-sm" data-action="add-tx">+ Transaction</button>` : ""}
+      </div>
+    </div>`;
 
-      ${data.email_telemetry && data.email_telemetry.account_count > 0 ? `
-        <div class="mail-privacy-bar" style="margin-bottom:16px">
-          <span>✉ <strong>Mail (Live RAM)</strong>: ${data.email_telemetry.unlocked_count > 0
-            ? `<strong class="${data.email_telemetry.total_unread > 0 ? "pos" : ""}">${data.email_telemetry.total_unread} unread</strong> across ${data.email_telemetry.unlocked_count}/${data.email_telemetry.account_count} unlocked account(s)`
-            : `Locked (${data.email_telemetry.account_count} account(s) configured) — unlock in Mail to check inbox`}</span>
-          <button type="button" class="btn btn-ghost btn-sm" data-nav="email">${data.email_telemetry.unlocked_count > 0 ? "Open Inbox →" : "Unlock Mail →"}</button>
-        </div>
-      ` : ""}
+    // ── Basic: a single merged "what needs me" list ──
+    if (!simple) {
+      const items = [
+        ...(data.reminders_due || []).map((r) => ({ ico: "☑", t: r.title, sub: r.list_name, bad: r.overdue, nav: "reminders" })),
+        ...(data.bills_due || []).map((b) => ({ ico: "💳", t: b.title, sub: money(b.amount), bad: b.overdue, nav: "accounts" })),
+        ...(data.assignments_due || []).map((a) => ({ ico: "📝", t: a.title, sub: a.course_code, bad: a.is_overdue, nav: "assignments" })),
+        ...(data.shifts_today || []).map((x) => ({ ico: "💼", t: x.job_name, sub: `${x.start_time}–${x.end_time}`, bad: false, nav: "work_schedule" })),
+        ...(data.appointments || []).map((x) => ({ ico: "📅", t: x.title, sub: `${x.date} ${x.time || ""}`.trim(), bad: false, nav: "calendar" })),
+        ...(data.upkeep_due || []).map((x) => ({ ico: "🧹", t: x.title, sub: x.interval_label, bad: x.days_left < 0, nav: "vehicles" })),
+      ];
+      const shown = items.slice(0, 10);
+      return `${todaySeg("my_day")}${banner}${spark}${routines}
+        <div class="card today-card">
+          <div class="card-header"><div class="card-title">Today's list</div></div>
+          ${shown.length ? shown.map((it) => `<div class="list-row"><div><div class="list-title">${it.ico} ${esc(it.t)}</div><div class="list-sub">${esc(it.sub || "")}</div></div><div class="today-actions">${it.bad ? `<span class="badge badge-red">Overdue</span>` : ""}<button class="btn btn-ghost btn-sm" data-nav="${it.nav}">Open</button></div></div>`).join("") : `<div class="today-clear">✓ Nothing due today. Enjoy your day!</div>`}
+          ${items.length > shown.length ? `<div class="today-note">+${items.length - shown.length} more — switch to Simple mode in the header to see everything.</div>` : ""}
+        </div>`;
+    }
 
-      ${data.spark_reminder && data.spark_reminder.enabled && data.spark_reminder.due_today ? `
-        <div class="mail-privacy-bar" style="margin-bottom:16px;border-left:4px solid var(--amber)">
-          <span>⚡ <strong>Spark Reminder:</strong> ${esc(data.spark_reminder.message)} <span class="muted">(${esc(data.spark_reminder.schedule)} • configure in Settings → Taxes &amp; Work)</span></span>
-          <button type="button" class="btn btn-primary btn-sm" data-nav="spark">+ Log Spark</button>
-        </div>
-      ` : ""}
-
-      ${data.routines_summary && data.routines_summary.due_today > 0 ? `
-        <div class="mail-privacy-bar" style="margin-bottom:16px">
-          <span style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-            <span>🔁 <strong>Routines Today</strong>: <strong class="${data.routines_summary.pct === 100 ? "pos" : ""}">${data.routines_summary.completed_today}/${data.routines_summary.due_today}</strong> completed (${data.routines_summary.pct}%)</span>
-            <span class="progress-track" style="width:120px;height:6px;display:inline-block"><span class="progress-fill" style="width:${data.routines_summary.pct}%;background:var(--green)"></span></span>
-          </span>
-          <button type="button" class="btn btn-ghost btn-sm" data-nav="routines">Open Routines →</button>
-        </div>
-      ` : ""}
-
-      <div class="grid g-4 mb-16">
+    // ── Simple / Advanced / Analyst ──
+    const kpis = adv ? `<div class="grid g-4 mb-16">
         <div class="kpi-card"><div class="kpi-label">Items Left Today</div><div class="kpi-value num ${s.overdue_count > 0 ? "neg" : ""}">${s.items_left}</div><div class="kpi-meta">${s.overdue_count} overdue</div></div>
         <div class="kpi-card"><div class="kpi-label">Today's Spending</div><div class="kpi-value neg num">${money(s.today_spending)}</div><div class="kpi-meta">${s.tx_count} transaction(s) logged</div></div>
         <div class="kpi-card"><div class="kpi-label">Today's Income</div><div class="kpi-value pos num">${money(s.today_income)}</div><div class="kpi-meta">Net: ${money(s.today_net, true)}</div></div>
         <div class="kpi-card"><div class="kpi-label">Activity Logged</div><div class="kpi-value num">${s.activity_count}</div><div class="kpi-meta">${data.wellness_today ? "Wellness checked in ✓" : "No wellness log yet"}</div></div>
-      </div>
+      </div>` : "";
 
-      <div class="grid g-2 mb-16">
-        <div class="card">
-          <div class="card-header"><div class="card-title">↻ Bills, Subscriptions &amp; Debt Due</div><button class="link-btn" data-nav="subscriptions">All →</button></div>
-          ${data.bills_due.length ? data.bills_due.map((b) => `<div class="list-row">
-            <div style="min-width:0;flex:1"><div class="list-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(b.title)}${b.needs_due_date ? ` <span class="badge badge-amber" style="font-size:9px">Set due date</span>` : ""}</div><div class="list-sub">${esc(b.account)} • ${b.auto_deduct ? "Auto-Pay" : "Manual"}${b.overdue ? ` • <span class="neg">${Math.abs(b.days_until)}d overdue</span>` : " • Due today"}</div></div>
-            <div style="display:flex;align-items:center;gap:8px;flex-shrink:0"><strong class="num neg">${money(b.amount)}</strong>${b.kind === "subscription" ? `<button class="btn btn-ghost btn-sm" data-quick-pay-sub="${b.id}">Pay</button>` : `<button class="btn btn-ghost btn-sm" data-nav="accounts">Open</button>`}</div>
-          </div>`).join("") : `<div class="muted" style="font-size:13px">${(data.bills_due_paid || []).length ? "✓ All due bills already paid!" : "No bills or subscriptions due today!"}</div>`}
-          ${(data.bills_due_paid || []).length ? `<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border-subtle)">
-            <div class="muted" style="font-size:10.5px;font-weight:700;letter-spacing:.04em;margin-bottom:4px">ALREADY PAID / RECOGNIZED</div>
-            ${(data.bills_due_paid || []).map((b) => `<div class="list-row" style="opacity:0.9">
-              <div style="min-width:0;flex:1"><div class="list-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">✓ ${esc(b.title)} <span class="badge badge-green" style="font-size:9.5px">${b.days_early > 0 ? `Paid early (${b.days_early}d)` : "Paid"}</span></div><div class="list-sub">${b.paid_source === "plaid" ? "via Plaid" : b.paid_source === "import" ? "via Import" : "Recorded"} on ${esc(b.paid_date || b.due_date)}${b.due_date && b.days_early > 0 ? ` • Due ${esc(b.due_date)}` : ""}</div></div>
-              <strong class="num pos" style="flex-shrink:0">${money(b.amount)}</strong>
-            </div>`).join("")}
-          </div>` : ""}
-        </div>
+    const cards = [
+      todayCard({ icon: "☑", title: "Reminders", nav: "reminders", rows: reminders }),
+      todayCard({ icon: "↻", title: "Bills, Subscriptions & Debt Due", nav: "subscriptions", rows: bills, footer: adv && paid.length ? `<div class="today-sep"><div class="today-eyebrow">Already paid / recognized</div>${paid.join("")}</div>` : "" }),
+      todayCard({ icon: "◴", title: "Work Shifts Today", nav: "work_schedule", navLabel: "Schedule →", rows: shifts, footer: adv ? tomorrowNote(`Tomorrow (${data.tomorrow_label})`, (data.shifts_tomorrow || []).map((x) => `${esc(x.job_name)} ${esc(x.start_time)}–${esc(x.end_time)}`).join(", ")) : "" }),
+      todayCard({ icon: "📝", title: "Assignments Due", nav: "assignments", rows: assigns, footer: adv ? tomorrowNote("Tomorrow", (data.assignments_tomorrow || []).map((a) => esc(a.title)).join(", ")) : "" }),
+      todayCard({ icon: "◷", title: "Appointments, Upkeep & Auto", nav: "calendar", navLabel: "Calendar →", rows: upcoming }),
+      todayCard({ icon: "🚗", title: "Gig & Job Earnings Due", nav: "spark", navLabel: "Spark →", rows: gigs }),
+      todayCard({ icon: "⇄", title: "Today's Transactions", nav: "transactions", rows: txRows, footer: `<div class="today-sep"><button class="btn btn-ghost btn-sm" data-action="add-tx">+ Add</button></div>` }),
+      todayCard({ icon: "♥", title: "Movement & Wellness", nav: "wellness", navLabel: "Wellness →", rows: moveRows, footer: `<div class="today-sep"><button class="btn btn-ghost btn-sm" data-action="add-workout">+ Workout</button></div>` }),
+    ];
+    const clear = [
+      ["Reminders", reminders], ["Bills", bills], ["Shifts", shifts], ["Assignments", assigns], ["Appointments & upkeep", upcoming], ["Transactions", txRows], ["Movement", moveRows],
+    ].filter(([, rows]) => !rows.length).map(([n]) => n);
 
-        <div class="card">
-          <div class="card-header"><div class="card-title">◴ Work Shifts Today</div><button class="link-btn" data-nav="work_schedule">Schedule →</button></div>
-          ${data.shifts_today.length ? data.shifts_today.map((sh) => `<div class="list-row">
-            <div class="list-left"><span style="width:9px;height:9px;border-radius:50%;background:${esc(sh.job_color)}"></span><div><div class="list-title">${esc(sh.job_name)}</div><div class="list-sub">${esc(sh.start_time)}–${esc(sh.end_time)} (${sh.hours}h) • ${esc(sh.status)}</div></div></div>
-            <strong class="num pos">${money(sh.est_gross)}</strong>
-          </div>`).join("") : `<div class="muted" style="font-size:13px">No work shifts scheduled today.</div>`}
-          ${data.shifts_tomorrow.length ? `<div class="muted" style="font-size:11.5px;margin-top:10px;padding-top:8px;border-top:1px solid var(--border-subtle)">Tomorrow (${esc(data.tomorrow_label)}): ${data.shifts_tomorrow.map((s) => `${esc(s.job_name)} ${esc(s.start_time)}–${esc(s.end_time)}`).join(", ")}</div>` : ""}
-        </div>
-
-        <div class="card">
-          <div class="card-header"><div class="card-title">☑ Assignments Due</div><button class="link-btn" data-nav="assignments">All →</button></div>
-          ${data.assignments_due.length ? data.assignments_due.map((a) => `<div class="list-row">
-            <div class="list-left"><input type="checkbox" data-toggle-assign="${a.id}" style="width:16px;height:16px;accent-color:var(--green);cursor:pointer" /><div><div class="list-title">${esc(a.title)}</div><div class="list-sub">${esc(a.course_code)} • ${esc(a.priority)} priority</div></div></div>
-            <span class="badge ${a.is_overdue ? "badge-red" : "badge-amber"}">${a.is_overdue ? `${Math.abs(a.days_left)}d late` : "Today"}</span>
-          </div>`).join("") : `<div class="muted" style="font-size:13px">No assignments due today!</div>`}
-          ${data.assignments_tomorrow.length ? `<div class="muted" style="font-size:11.5px;margin-top:10px;padding-top:8px;border-top:1px solid var(--border-subtle)">Tomorrow: ${data.assignments_tomorrow.map((a) => esc(a.title)).join(", ")}</div>` : ""}
-        </div>
-
-        <div class="card">
-          <div class="card-header"><div class="card-title">◷ Appointments, Upkeep &amp; Auto</div><button class="link-btn" data-nav="calendar">Calendar →</button></div>
-          ${[
-            ...data.appointments.map((ap) => `<div class="list-row"><div><div class="list-title">📅 ${esc(ap.title)}</div><div class="list-sub">${esc(ap.date)} ${esc(ap.time || "")} ${esc(ap.location || "")}</div></div><span class="badge badge-blue">${ap.days_until === 0 ? "Today" : `in ${ap.days_until}d`}</span></div>`),
-            ...data.upkeep_due.map((u) => `<div class="list-row"><div><div class="list-title">🧹 ${esc(u.title)}</div><div class="list-sub">${esc(u.interval_label)}</div></div><span class="badge badge-red">${u.days_left < 0 ? `${Math.abs(u.days_left)}d late` : "Today"}</span></div>`),
-            ...data.vehicle_alerts.map((v) => `<div class="list-row"><div><div class="list-title">🚗 ${esc(v.vehicle_name)}: ${esc(v.name)}</div><div class="list-sub">Vehicle maintenance overdue</div></div><span class="badge badge-red">Overdue</span></div>`),
-          ].join("") || `<div class="muted" style="font-size:13px">All caught up on appointments, upkeep &amp; vehicles!</div>`}
-        </div>
-      </div>
-
-      <div class="grid g-2">
-        <div class="card">
-          <div class="card-header"><div class="card-title">⇄ Today's Transactions (${data.transactions_today.length})</div><button class="btn btn-ghost btn-sm" data-action="add-tx">+ Add</button></div>
-          ${data.transactions_today.length ? data.transactions_today.map((t) => `<div class="list-row"><div><div class="list-title">${esc(t.merchant || t.description)}</div><div class="list-sub">${esc(t.category)} • ${esc(t.account_name || "No account")}</div></div><strong class="num ${t.type === "income" || t.type === "deposit" || t.type === "refund" ? "pos" : "neg"}">${t.type === "income" || t.type === "deposit" || t.type === "refund" ? "+" : "-"}${money(t.amount)}</strong></div>`).join("") : `<div class="muted" style="font-size:13px">No transactions logged yet today.</div>`}
-        </div>
-        <div class="card">
-          <div class="card-header"><div class="card-title">♥ Today's Movement &amp; Wellness</div><button class="btn btn-ghost btn-sm" data-action="add-workout">+ Workout</button></div>
-          ${[
-            ...data.runs_today.map((r) => `<div class="list-row"><div><div class="list-title">🏃 ${esc(r.title)}</div><div class="list-sub">${esc(r.pace_str)} • ${esc(r.duration_str)}</div></div><strong class="num">${r.distance_mi.toFixed(2)} mi</strong></div>`),
-            ...data.workouts_today.map((w) => `<div class="list-row"><div><div class="list-title">💪 ${esc(w.title)}</div><div class="list-sub">${esc(w.workout_type)} • ${esc(w.intensity)}</div></div><strong class="num">${w.duration_mins}m</strong></div>`),
-          ].join("") || `<div class="muted" style="font-size:13px">No workouts or runs logged yet today.</div>`}
-        </div>
-      </div>
-    `;
+    return `${todaySeg("my_day")}${banner}${spark}${routines}${mail}${kpis}
+      <div class="grid g-2 mb-16 today-grid">${cards.join("")}</div>
+      ${clear.length ? `<div class="today-clear">✓ All clear: ${clear.map(esc).join(", ")}</div>` : ""}`;
   }
 
   /* =====================================================
@@ -13143,6 +13162,7 @@ window.PulseViews = (function () {
     };
 
     return `
+      ${todaySeg("daily_checkin")}
       <div class="card mb-16">
         <div class="card-header" style="margin-bottom:10px;flex-wrap:wrap;gap:10px">
           <div>

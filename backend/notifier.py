@@ -248,7 +248,7 @@ def check_and_send_notifications(force: bool = False) -> dict[str, Any]:
             try:
                 ch, cm = [int(x) for x in ci_time.split(":")[:2]]
                 if (now.hour * 60 + now.minute) >= (ch * 60 + cm) or focus_lvl == "5" or force:
-                    ci = compute_daily_checkin(conn, today_s)
+                    ci = compute_daily_checkin(conn, today_s, my_day=md)
                     if ci.get("needs_attention"):
                         msg = "High Focus check-in: wrap up your unfinished items for today!" if focus_lvl == "5" else "Take 60 seconds to wrap up today's check-in!"
                         queued.append(("daily-checkin", "Daily Check-In — LifeLedger", msg, "normal"))

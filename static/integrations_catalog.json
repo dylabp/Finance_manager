@@ -14,6 +14,7 @@
   "sources": [
     { "id": "reminders", "label": "Reminders", "icon": "☑", "module": "reminders", "desc": "Your own reminders that have a due date.",
       "calendar": { "key": "cal_show_reminders", "default": true, "kinds": ["reminder"], "platforms": ["desktop", "mobile"] },
+      "my_day": { "key": "myday_show_reminders", "default": true, "platforms": ["desktop", "mobile"] },
       "notifications": { "key": "notif_reminders", "default": true, "platforms": ["desktop"] } },
     { "id": "bills", "label": "Bills, debts & Pay-in-4", "icon": "💳", "module": "accounts", "desc": "Due dates for loans, credit cards and Pay-in-4 plans.",
       "calendar": { "key": "cal_show_bills", "default": true, "kinds": ["bill"], "platforms": ["desktop", "mobile"] },

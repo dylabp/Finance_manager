@@ -183,6 +183,43 @@ def _find_matching_early_payment(
     return best
 
 
+_RECON_SEEN: dict[str, tuple[str, float]] = {}
+_RECON_MAX_AGE_S = 300.0
+
+
+def _reconcile_signature(conn: sqlite3.Connection, today: dt.date) -> str:
+    """Cheap fingerprint of everything reconcile_early_payments reads: changes when a transaction is added/removed
+    or an active subscription's amount/dates change."""
+    t = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM transactions").fetchone()
+    s = conn.execute(
+        "SELECT COUNT(*), COALESCE(SUM(amount), 0), COALESCE(MIN(next_due_date), ''), COALESCE(MAX(next_due_date), ''), COALESCE(SUM(id), 0) "
+        "FROM subscriptions WHERE status IN ('active', 'trial')"
+    ).fetchone()
+    return f"{today.isoformat()}|{tuple(t)}|{tuple(s)}"
+
+
+def reconcile_early_payments_if_changed(conn: sqlite3.Connection, as_of_date: dt.date | None = None) -> dict[str, Any]:
+    """Read-path friendly wrapper: My Day / Life Hub load often, and reconcile WRITES to the DB. Skip the work when nothing it
+    reads has changed since the last run (new transactions or subscription edits invalidate immediately; max age 5 min)."""
+    import time as _t
+    today = as_of_date or dt.date.today()
+    try:
+        key = str(conn.execute("PRAGMA database_list").fetchone()[2])
+        sig = _reconcile_signature(conn, today)
+    except Exception:
+        return reconcile_early_payments(conn, as_of_date=today)
+    seen = _RECON_SEEN.get(key)
+    now = _t.monotonic()
+    if seen and seen[0] == sig and now - seen[1] < _RECON_MAX_AGE_S:
+        return {"ok": True, "skipped": True, "matched_count": 0, "items": []}
+    res = reconcile_early_payments(conn, as_of_date=today)
+    try:
+        _RECON_SEEN[key] = (_reconcile_signature(conn, today), now)  # post-write state, so our own changes don't re-trigger
+    except Exception:
+        pass
+    return res
+
+
 def reconcile_early_payments(
     conn: sqlite3.Connection,
     as_of_date: dt.date | None = None,

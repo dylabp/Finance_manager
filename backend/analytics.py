@@ -3005,6 +3005,25 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
     }
 
 
+def my_day_top_items(md: dict[str, Any], n: int = 3) -> list[dict[str, Any]]:
+    """The few most pressing items from a My Day payload (overdue first), for compact 'Today' strips."""
+    items: list[dict[str, Any]] = []
+    for r in md.get("reminders_due") or []:
+        items.append({"icon": "☑", "title": r.get("title"), "overdue": bool(r.get("overdue")), "nav": "reminders"})
+    for b in md.get("bills_due") or []:
+        items.append({"icon": "💳", "title": b.get("title"), "overdue": bool(b.get("overdue")), "nav": "accounts"})
+    for a in md.get("assignments_due") or []:
+        items.append({"icon": "📝", "title": a.get("title"), "overdue": bool(a.get("is_overdue")), "nav": "assignments"})
+    for sh in md.get("shifts_today") or []:
+        items.append({"icon": "💼", "title": f"{sh.get('job_name')} {sh.get('start_time')}", "overdue": False, "nav": "work_schedule"})
+    for ap in md.get("appointments") or []:
+        items.append({"icon": "📅", "title": ap.get("title"), "overdue": False, "nav": "calendar"})
+    for u in md.get("upkeep_due") or []:
+        items.append({"icon": "🧹", "title": u.get("title"), "overdue": u.get("status") == "overdue", "nav": "vehicles"})
+    items.sort(key=lambda i: not i["overdue"])  # stable: overdue first, then the order above
+    return items[:n]
+
+
 def compute_complete_overview(conn: sqlite3.Connection, range_key: str = "3M") -> dict[str, Any]:
     """Master hub combining every enabled section across finance, work, school & life."""
     settings = get_settings(conn)
@@ -3143,10 +3162,10 @@ def compute_complete_overview(conn: sqlite3.Connection, range_key: str = "3M") -
 
     if "my_day" not in disabled:
         md = compute_my_day(conn)
-        out["my_day"] = {"summary": md["summary"]}
+        out["my_day"] = {"summary": md["summary"], "top_items": my_day_top_items(md)}
 
     if "daily_checkin" not in disabled:
-        dc = compute_daily_checkin(conn)
+        dc = compute_daily_checkin(conn, my_day=md if "my_day" not in disabled else None)
         out["daily_checkin"] = {"streak_days": dc["streak_days"], "completion_pct": dc["completion_pct"], "completed_today": dc["completed_today"]}
 
     return out
@@ -5507,9 +5526,9 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
 
     # Bills / Debt due today or overdue + Subscriptions due today/overdue
     # First auto-reconcile any Plaid/bank/imported payments made early or on time so My Day never prompts to double-pay!
-    from .subscriptions import find_account_payment_in_cycle, reconcile_early_payments
+    from .subscriptions import find_account_payment_in_cycle, reconcile_early_payments_if_changed
     try:
-        reconcile_early_payments(conn, as_of_date=today)
+        reconcile_early_payments_if_changed(conn, as_of_date=today)
     except Exception:
         pass
     bills_due = []
@@ -5721,11 +5740,28 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
     well_row = conn.execute("SELECT * FROM wellness_daily WHERE date = ?", (today_s,)).fetchone()
     well_today = dict(well_row) if well_row else None
 
+    # Native Reminders due today or overdue (Integrations hub: My Day -> Reminders)
+    reminders_due: list[dict[str, Any]] = []
+    if "reminders" not in disabled and md_on("reminders"):
+        for r in conn.execute(
+            """SELECT r.id, r.title, r.due_date, r.due_time, r.priority, r.is_flagged,
+                      COALESCE(l.name, 'Inbox') AS list_name, COALESCE(l.color_hex, '#0a84ff') AS color_hex
+               FROM reminders r LEFT JOIN reminder_lists l ON l.id = r.list_id
+               WHERE r.is_completed = 0 AND r.due_date != '' AND substr(r.due_date, 1, 10) <= ?
+                 AND (r.snoozed_until IS NULL OR r.snoozed_until = '' OR substr(r.snoozed_until, 1, 10) <= ?)
+               ORDER BY r.due_date ASC, r.due_time ASC, r.id ASC LIMIT 50""",
+            (today_s, today_s),
+        ).fetchall():
+            rd = dict(r)
+            rd["overdue"] = str(rd["due_date"])[:10] < today_s
+            reminders_due.append(rd)
+
     overdue_cnt = (
         sum(1 for b in bills_due if b["overdue"])
         + sum(1 for a in assign_due if a.get("is_overdue"))
         + sum(1 for u in upkeep_due if u["status"] == "overdue")
         + len(veh_alerts)
+        + sum(1 for r in reminders_due if r["overdue"])
     )
     items_left = (
         sum(1 for s in shifts_today if s["status"] == "scheduled")
@@ -5734,6 +5770,7 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
         + sum(1 for ap in appts if ap["date"] == today_s)
         + len(upkeep_due)
         + len(veh_alerts)
+        + len(reminders_due)
     )
 
     return {
@@ -5748,6 +5785,7 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
         "assignments_tomorrow": assign_tomorrow,
         "appointments": appts,
         "upkeep_due": upkeep_due,
+        "reminders_due": reminders_due,
         "vehicle_alerts": veh_alerts,
         "transactions_today": tx_today,
         "workouts_today": workouts_today,
@@ -5767,13 +5805,14 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
     }
 
 
-def compute_daily_checkin(conn: sqlite3.Connection, target_date: str | None = None) -> dict[str, Any]:
+def compute_daily_checkin(conn: sqlite3.Connection, target_date: str | None = None, *, my_day: dict[str, Any] | None = None) -> dict[str, Any]:
     today = dt.date.today()
     d_obj = _parse_date(target_date) if target_date else today
     ds = d_obj.isoformat()
     settings = get_settings(conn)
 
-    day_data = compute_my_day(conn, ds)
+    # Callers that already computed My Day for this date (Life Hub, Planner) pass it in so it is only built once.
+    day_data = my_day if my_day is not None and my_day.get("date") == ds else compute_my_day(conn, ds)
     ci_row = conn.execute("SELECT * FROM daily_checkins WHERE date = ?", (ds,)).fetchone()
     checkin = dict(ci_row) if ci_row else None
 
