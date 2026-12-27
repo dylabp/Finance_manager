@@ -14,6 +14,10 @@ const PORT = parseInt(process.env.PULSE_PORT || "8742", 10);
 const TARGET_URL = process.env.PULSE_APP_URL || `http://${HOST}:${PORT}`;
 
 app.setName(APP_TITLE);
+if (process.platform === "win32" && process.env.LIFELEDGER_HW_ACCEL !== "1") {
+  // Prevent Electron/Chromium DirectComposition white-window deadlocks when opening DevTools on Windows
+  app.commandLine.appendSwitch("disable-gpu-compositing");
+}
 if (typeof app.setAppUserModelId === "function") {
   app.setAppUserModelId("com.lifeledger.app");
 }
@@ -191,6 +195,33 @@ function watchDynamicIcon(win) {
   }, 3000);
 }
 
+function writeAppLog(line) {
+  try {
+    const dataDir = resolveDataDir();
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.appendFileSync(path.join(dataDir, "pulse-finance.log"), `[electron] ${new Date().toISOString()} ${line}\n`, "utf8");
+  } catch {}
+}
+
+function safeToggleDevTools(win) {
+  if (!win || win.isDestroyed()) return;
+  const wc = win.webContents;
+  if (!wc || wc.isDestroyed()) return;
+  try {
+    if (wc.isDevToolsOpened()) {
+      wc.closeDevTools();
+      return;
+    }
+    if (process.platform === "win32") {
+      wc.openDevTools({ mode: "detach", activate: true });
+    } else {
+      wc.toggleDevTools();
+    }
+  } catch (err) {
+    writeAppLog(`DevTools toggle failed: ${err && err.message ? err.message : err}`);
+  }
+}
+
 function openPersonalHubWin(targetUrl) {
   const win = new BrowserWindow({
     width: 1280,
@@ -275,13 +306,38 @@ function createWindow(url) {
   // Keyboard shortcuts: Ctrl+R / F5 reload, F12 / Ctrl+Shift+I DevTools
   mainWindow.webContents.on("before-input-event", (e, input) => {
     if (input.type !== "keyDown") return;
-    if (input.key === "F5" || ((input.control || input.meta) && input.key.toLowerCase() === "r")) {
+    const key = String(input.key || "").toLowerCase();
+    if (input.key === "F5" || ((input.control || input.meta) && key === "r")) {
       mainWindow.webContents.reload();
       e.preventDefault();
-    } else if (input.key === "F12" || ((input.control || input.meta) && input.shift && input.key.toLowerCase() === "i")) {
-      mainWindow.webContents.toggleDevTools();
+    } else if (
+      input.key === "F12" ||
+      ((input.control || input.meta) && input.shift && key === "i") ||
+      (process.platform === "darwin" && input.meta && input.alt && key === "i")
+    ) {
+      safeToggleDevTools(mainWindow);
       e.preventDefault();
     }
+  });
+
+  mainWindow.webContents.on("render-process-gone", (_ev, details) => {
+    const reason = (details && details.reason) || "unknown";
+    writeAppLog(`render-process-gone: reason=${reason} exitCode=${details && details.exitCode}`);
+    if (reason === "clean-exit" || isQuitting || !mainWindow || mainWindow.isDestroyed()) return;
+    try { mainWindow.webContents.closeDevTools(); } catch {}
+    dialog.showMessageBox(mainWindow, {
+      type: "warning",
+      title: APP_TITLE,
+      message: `The window stopped responding (${reason}).`,
+      detail: "Your saved data is safe. Click Reload to recover (if this happened when opening DevTools on Windows, it will now open in a detached window).",
+      buttons: ["Reload", "Close"],
+      defaultId: 0,
+    }).then((res) => {
+      if (res.response === 0 && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
+    }).catch(() => {});
+  });
+  mainWindow.on("unresponsive", () => {
+    writeAppLog("mainWindow unresponsive");
   });
 
   // Handle .json backup downloads smoothly
@@ -302,6 +358,11 @@ function createWindow(url) {
     mainWindow = null;
   });
 }
+
+app.on("child-process-gone", (_ev, details) => {
+  if (!details) return;
+  writeAppLog(`child-process-gone: type=${details.type} reason=${details.reason} exitCode=${details.exitCode}`);
+});
 
 app.whenReady().then(async () => {
   buildMacMenu();

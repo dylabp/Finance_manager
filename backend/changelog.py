@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.104",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.104 — Fix Windows DevTools Freeze & White Window",
+        "highlights": [
+            "Fixed DevTools Freeze & White Window on Windows: Opening Developer Tools on Windows now opens in a detached window instead of splitting the main window compositor, and disables problematic GPU compositing on Windows (override with LIFELEDGER_HW_ACCEL=1 if needed).",
+            "Renderer Crash Recovery & Diagnostics: Added crash and freeze logging to the local app log plus a safe Reload recovery prompt so the window never stays stuck on a blank white screen.",
+        ],
+    },
+    {
         "version": "8.2.103",
         "date": "2026-12-26",
         "channel": "release",
