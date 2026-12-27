@@ -8532,3 +8532,17 @@ body.sidebar-collapsed .topbar-sync-btn {
 /* Settings nav: consistent row height, sticky under the header */
 .settings-nav-btn { min-height: 38px; }
 .settings-nav-search { text-overflow: ellipsis; }
+
+/* ===== v8.3 D2: round cards open on click; overflow menu ===== */
+.dg-round-card[data-dg-card-round] { cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.dg-round-card[data-dg-card-round]:hover { border-color: color-mix(in srgb, var(--green, #00c805) 45%, var(--border)); box-shadow: 0 2px 14px rgba(0,0,0,.25); }
+.dg-round-card .table-wrap, .dg-round-card details:not(.dg-more) { cursor: default; }
+details.dg-more { position: relative; display: inline-block; }
+details.dg-more > summary { list-style: none; cursor: pointer; min-width: 34px; text-align: center; }
+details.dg-more > summary::-webkit-details-marker { display: none; }
+.dg-more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 170px; padding: 6px; display: flex; flex-direction: column; gap: 2px; background: var(--surface, #111); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.dg-more-item { text-align: left; background: transparent; border: 0; color: inherit; padding: 8px 10px; border-radius: 7px; font-size: 13px; cursor: pointer; }
+.dg-more-item:hover { background: var(--surface-2, #1a1a1a); }
+.dg-more-item.danger { color: #ef4444; }
+.dg-disc-card[data-dg-card-disc] { cursor: pointer; transition: border-color .15s; }
+.dg-disc-card[data-dg-card-disc]:hover { border-color: color-mix(in srgb, var(--green, #00c805) 45%, var(--border)); }

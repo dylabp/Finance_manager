@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.126",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v8.2.126 — Disc Golf & Social: View First, Edit Second",
+        "highlights": [
+            "Tap A Round, See The Round: On mobile, tapping a disc golf round or disc now opens a read-only view (scores, scorecard, hole counts; flight numbers for discs) instead of jumping into the edit form. Edit and Delete are buttons at the bottom of the view. Advanced/Analyst modes add OB, aces, front/back 9 and birdie rate.",
+            "Desktop Rounds & Discs: Whole round cards and disc cards are clickable and open their details. Each round has a clear View button, with Edit and Delete tucked into a ⋯ menu so they can't be hit by accident. Discs get a new details window (flight numbers, stability, measured throw distances).",
+            "Courses: One main action per course (Overview or Map Tees & Pins) and Edit / Holes, with Duplicate, Share and Delete in a ⋯ menu.",
+            "Clearer Empty Analytics: If your rounds only have totals, Score Distribution and Best Front/Back 9 now say they need hole-by-hole scores instead of showing empty bars. Your calculations and data are unchanged.",
+            "Social: Compare shows the comparison right away when there's one other player, and Players rows open that player's profile when clicked.",
+        ],
+    },
+    {
         "version": "8.2.125",
         "date": "2026-12-27",
         "channel": "release",

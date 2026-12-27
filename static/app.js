@@ -187,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.125"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.126"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -7483,6 +7483,44 @@
     };
 
     renderView();
+  }
+
+  function openDiscDetailModal(d) {
+    if (!d) return;
+    const esc = V.esc;
+    const dg = state.lastData.disc_golf || {};
+    const ds = (dg.disc_distance_stats || []).find((x) => String(x.disc || "").toLowerCase() === String(d.name || "").toLowerCase());
+    const fl = [d.speed, d.glide, d.turn, d.fade];
+    const hasFl = fl.some((v) => v != null && v !== "");
+    const rounds = Array.isArray(dg.rounds) ? dg.rounds.length : 0;
+    const row = (k, v) => (v == null || v === "" ? "" : `<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--border-subtle)"><span class="muted">${esc(k)}</span><strong style="text-align:right">${v}</strong></div>`);
+    const flight = hasFl ? `<div style="display:flex;gap:8px;margin:10px 0 4px;flex-wrap:wrap">${[["Speed", d.speed], ["Glide", d.glide], ["Turn", d.turn], ["Fade", d.fade]].map(([l, v]) => `<div class="card" style="padding:10px 14px;text-align:center;min-width:70px;background:var(--surface-2)"><div class="muted" style="font-size:10.5px;text-transform:uppercase">${l}</div><div style="font-size:20px;font-weight:800">${v ?? "—"}</div></div>`).join("")}</div>` : `<div class="muted" style="margin:8px 0">No flight numbers saved for this disc.</div>`;
+    const stab = d.stability && d.stability !== "Unlisted" ? `<span class="badge ${String(d.stability).startsWith("Over") ? "badge-red" : String(d.stability).startsWith("U") ? "badge-blue" : "badge-green"}">${esc(d.stability)}</span>` : "";
+    const helper = (!d.is_gear && window.LifeLedgerFlightHelper && state.meta && state.meta.settings && (state.meta.settings.dg_flight_helper_enabled === "true" || state.meta.settings.dg_flight_helper_enabled === "1"))
+      ? window.LifeLedgerFlightHelper.renderHtml(d, state.meta.settings.dg_throw_style || "rhbh", false) : "";
+    const photo = d.photo_data && String(d.photo_data).startsWith("data:image/") ? `<img src="${esc(d.photo_data)}" alt="${esc(d.name)}" style="width:72px;height:72px;object-fit:cover;border-radius:12px">` : `<div style="width:14px;align-self:stretch;border-radius:6px;background:${esc(d.color_hex || "#3b82f6")}"></div>`;
+    openModal(`🥏 ${d.name}`, `
+      <div style="display:flex;gap:14px;align-items:center;margin-bottom:6px">${photo}
+        <div><div style="font-size:17px;font-weight:800">${esc(d.name)}</div>
+        <div class="muted">${esc([d.brand, d.plastic, d.weight_g ? `${d.weight_g}g` : ""].filter(Boolean).join(" • ") || "—")}</div>
+        <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">${stab}${d.aces > 0 ? `<span class="badge badge-amber">★ ${d.aces} Ace${d.aces === 1 ? "" : "s"}</span>` : ""}<span class="badge badge-neutral">${esc(String(d.status || "in_bag").replace(/_/g, " "))}</span></div></div></div>
+      ${d.is_gear ? "" : flight}
+      <div style="margin-top:8px">
+        ${row("Category", esc(String(d.category || "").replace(/_/g, " ")))}
+        ${row("Color", esc(d.color_name || ""))}
+        ${row("Price", d.price ? `$${Number(d.price).toFixed(2)}` : "")}
+        ${ds ? row("Measured throws", `${ds.throws || 0}`) + row("Avg distance", `${ds.avg_ft} ft`) + row("Longest throw", `${ds.max_ft} ft`) + (ds.min_ft ? row("Shortest throw", `${ds.min_ft} ft`) : "") : (d.is_gear ? "" : `<div class="muted" style="padding:8px 0;font-size:12.5px">No measured throws yet. Log shots with this disc in Live Round Mode to see distances${rounds ? "" : " (no rounds logged yet)"}.</div>`)}
+        ${d.notes ? `<div style="padding:10px 0"><div class="muted" style="font-size:11.5px;margin-bottom:3px">Notes</div>${esc(d.notes)}</div>` : ""}
+      </div>
+      ${helper}
+      <div class="modal-actions" style="margin-top:14px">
+        <button type="button" class="btn btn-ghost danger" id="dg-disc-det-del">Delete</button>
+        <button type="button" class="btn btn-primary" id="dg-disc-det-edit">✎ Edit Disc</button>
+      </div>`, false, { skipAutoMode: true, skipDraft: true });
+    const eb = document.getElementById("dg-disc-det-edit");
+    if (eb) eb.onclick = () => { closeModal(); openDiscModal(d); };
+    const db = document.getElementById("dg-disc-det-del");
+    if (db) db.onclick = () => { closeModal(); const t = document.querySelector(`[data-del-disc="${d.id}"]`); if (t) t.click(); };
   }
 
   function openDiscRoundDetailModal(rd) {
@@ -19201,6 +19239,11 @@ Script.complete();`;
     }
     const dgBagF = e.target.closest("[data-dg-bag-filter]");
     if (dgBagF) { state.dgBagFilter = dgBagF.dataset.dgBagFilter; renderCurrentView(); return; }
+    const discCard = e.target.closest("[data-dg-card-disc]");
+    if (discCard && !e.target.closest("button, a, input, select, textarea, label, details, summary")) {
+      const itD = (state.lastData.disc_golf?.discs || []).find((x) => String(x.id) === discCard.dataset.dgCardDisc);
+      if (itD) { openDiscDetailModal(itD); return; }
+    }
     const editDisc = e.target.closest("[data-edit-disc]");
     if (editDisc) {
       const it = (state.lastData.disc_golf?.discs || []).find((x) => String(x.id) === editDisc.dataset.editDisc);
@@ -19387,6 +19430,14 @@ Script.complete();`;
       renderCurrentView();
       return;
     }
+    // Whole round card opens the read-only details (ignore clicks on controls inside it)
+    const dgCard = e.target.closest("[data-dg-card-round]");
+    if (dgCard && !e.target.closest("button, a, summary, details, input, select, textarea, label, [data-view-dg-round], [data-edit-dg-round], [data-del-dg-round]")) {
+      const rid0 = Number(dgCard.dataset.dgCardRound);
+      const rd0 = ((state.lastData.disc_golf && state.lastData.disc_golf.rounds) || []).find((x) => x.id === rid0);
+      if (rd0) { openDiscRoundDetailModal(rd0); return; }
+    }
+    document.querySelectorAll("details.dg-more[open]").forEach((d) => { if (!d.contains(e.target)) d.open = false; });
     const viewDgBtn = e.target.closest("[data-view-dg-round]");
     if (viewDgBtn) {
       const rid = Number(viewDgBtn.dataset.viewDgRound);
@@ -23273,7 +23324,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.125";
+      s.src = "/ai_assistant.js?v=8.2.126";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -26704,6 +26755,16 @@ Script.complete();`;
       } else if (activeUid === null) {
         selectedDetail = null;
       }
+      // Compare: with exactly one real player available, show the comparison immediately (no dropdown click)
+      if (enabled && activeTab === "compare" && !selectedDetail) {
+        const _cands = members.filter((m) => !isSelfMember(m) && !isDummyMember(m));
+        if (_cands.length === 1) {
+          try {
+            const cr = await syncRelay("GET", `/sync/v1/community/members/${_cands[0].user_id}`);
+            if (cr && cr.ok) selectedDetail = (cr.data && cr.data.member) || null;
+          } catch { /* picker still works */ }
+        }
+      }
 
       if (!statusRes || !statusRes.ok) {
         paint("🌐 Social Hub", `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div>Sign in to a <strong>LifeLedger Sync Server</strong> in <strong>Settings → Cloud Sync</strong> to connect with friends, view shared bags, rounds, runs &amp; leaderboards.</div></div><div class="modal-actions">${pageHost ? `<button type="button" class="btn btn-primary" id="comm-open-cloud-sync">☁ Open Cloud Sync Settings</button>` : `<button type="button" class="btn btn-primary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button>`}</div>`);
@@ -27082,7 +27143,7 @@ Script.complete();`;
               const rn = m.summary && m.summary.running;
               const wl = m.summary && m.summary.wellness;
               const dm = isDummyMember(m);
-              return `<div style="padding:10px 12px;border:1px solid ${selectedDetail && selectedDetail.user_id === m.user_id ? "var(--green)" : "var(--border-subtle)"};border-radius:10px;background:var(--surface-2);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              return `<div ${!m.locked_friends_only ? `data-comm-row="${m.user_id}" title="Open profile"` : ""} style="${!m.locked_friends_only ? "cursor:pointer;" : ""}padding:10px 12px;border:1px solid ${selectedDetail && selectedDetail.user_id === m.user_id ? "var(--green)" : "var(--border-subtle)"};border-radius:10px;background:var(--surface-2);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                 <div>
                   <div style="font-weight:700;font-size:13.5px">${V.esc(m.avatar_emoji || (dm ? "👻" : "👤"))} ${V.esc(lbl)} <span class="muted" style="font-size:11px">@${V.esc(m.username)}</span>${dm ? ` <span class="badge badge-amber" style="font-size:9px">Unclaimed</span>` : ""}${m.is_mutual ? ` <span class="badge badge-green" style="font-size:9px">Mutual</span>` : ""}${m.locked_friends_only ? ` <span class="badge badge-amber" style="font-size:9px">Friends Only</span>` : ""}</div>
                   <div class="muted" style="font-size:11.5px">${m.locked_friends_only ? "Request follow to view profile" : ([dg && dg.bag_count ? `🎒 ${dg.bag_count} discs` : "", dg && dg.rounds_count != null ? `🥏 ${dg.rounds_count} rds` : "", dg && dg.best_diff != null ? `Best ${Comm.fmtDiff(dg.best_diff)}` : "", rn && rn.total_miles != null ? `🏃 ${rn.total_miles} mi` : "", wl && wl.active_streak_days ? `💪 ${wl.active_streak_days}d` : ""].filter(Boolean).join(" • ") || (dm ? "Unclaimed placeholder — compare stats" : "Profile shared"))}</div>
@@ -27111,6 +27172,9 @@ Script.complete();`;
       });
       document.querySelectorAll("[data-comm-psub]").forEach((b) => {
         b.onclick = () => { profileSubTab = b.dataset.commPsub; renderBody(undefined); };
+      });
+      document.querySelectorAll("[data-comm-row]").forEach((r) => {
+        r.onclick = (ev) => { if (ev.target.closest("button, a, input, select")) return; profileSubTab = "rounds"; renderBody(Number(r.dataset.commRow)); };
       });
       document.querySelectorAll("[data-comm-view-profile]").forEach((b) => {
         b.onclick = () => { profileSubTab = "rounds"; renderBody(Number(b.dataset.commViewProfile)); };

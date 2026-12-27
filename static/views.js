@@ -2338,7 +2338,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.125")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.126")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -10698,7 +10698,7 @@ window.PulseViews = (function () {
                           </div>
                         </details>`
                       : "";
-                    return `<div class="card" style="${Number(rd.exclude_from_stats || 0) ? "opacity:0.65;border-style:dashed" : ""}">
+                    return `<div class="card dg-round-card" data-dg-card-round="${rd.id}" title="Click to open round details" style="${Number(rd.exclude_from_stats || 0) ? "opacity:0.65;border-style:dashed" : ""}">
                       <div class="card-header">
                         <div>
                           <div class="card-title">${esc(rd.course_name)} <span class="muted" style="font-weight:400">• ${esc(rd.layout)}</span> ${Number(rd.holes_count || 18) !== 18 ? `<span class="badge badge-neutral" style="font-size:10px;margin-left:4px">${rd.holes_count}H</span>` : ""}${rd.is_scramble ? `<span class="badge badge-blue" style="font-size:10px;margin-left:4px">${fmtLbl(rd.round_format)}</span>` : ""}${hasHoles ? `<span class="badge badge-neutral" style="font-size:10px;margin-left:4px">By Hole</span>` : ""}${rd.is_partial ? ` <span class="badge badge-amber" style="font-size:10px;margin-left:4px">Partial</span>` : ""}${Number(rd.exclude_from_stats || 0) ? ` <span class="badge badge-amber" style="font-size:10px;margin-left:4px">🚫 Excluded</span>` : ""}</div>
@@ -10706,9 +10706,14 @@ window.PulseViews = (function () {
                         </div>
                         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                           <button type="button" class="btn ${hasGpsShots(rd) ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-shotmap="${rd.id}" title="View shots &amp; course layout on satellite GPS map">🛰 Map</button>
-                          <button type="button" class="btn btn-ghost btn-sm" data-view-dg-round="${rd.id}">Details</button>
-                          <button type="button" class="link-btn" data-edit-dg-round="${rd.id}">Edit</button>
-                          <button type="button" class="link-btn danger" data-del-dg-round="${rd.id}">Del</button>
+                          <button type="button" class="btn btn-primary btn-sm" data-view-dg-round="${rd.id}">View</button>
+                          <details class="dg-more">
+                            <summary class="btn btn-ghost btn-sm" aria-label="More actions" title="More actions">⋯</summary>
+                            <div class="dg-more-menu">
+                              <button type="button" class="dg-more-item" data-edit-dg-round="${rd.id}">✎ Edit round</button>
+                              <button type="button" class="dg-more-item danger" data-del-dg-round="${rd.id}">🗑 Delete round</button>
+                            </div>
+                          </details>
                         </div>
                       </div>
                       ${hasHoles ? (() => {
@@ -10766,7 +10771,7 @@ window.PulseViews = (function () {
                 return `<div class="kpi-card" style="padding:14px;border-left:3px solid ${pb.is_override ? "#f5b942" : pb.display_value ? "var(--green)" : "var(--border)"}">
                   <div class="kpi-label" style="margin-bottom:4px"><span>${esc(pb.label)}</span>${badge}</div>
                   <div class="kpi-value num" style="font-size:22px;margin:2px 0">${pb.display_value ? esc(pb.display_value) : "—"}</div>
-                  <div class="kpi-meta" style="min-height:16px">${pb.title ? `${esc(pb.title)}${pb.date ? ` • ${esc(pb.date)}` : ""}` : "Log rounds or set manually"}</div>
+                  <div class="kpi-meta" style="min-height:16px">${pb.title ? `${esc(pb.title)}${pb.date ? ` • ${esc(pb.date)}` : ""}` : (/front9|back9/.test(String(pb.key || pb.id || "")) ? "Needs a round scored hole-by-hole" : "Log rounds or set manually")}</div>
                   ${pb.is_override && pb.auto_label ? `<div class="muted" style="font-size:10.5px;margin-top:3px">Auto detected: ${esc(pb.auto_label)}</div>` : ""}
                   <div style="display:flex;gap:8px;margin-top:10px;align-items:center">
                     <button type="button" class="btn btn-ghost btn-sm" data-edit-pb="disc_golf:${esc(pb.key)}">${pb.is_override ? "Edit Override" : "Override"}</button>
@@ -10928,12 +10933,19 @@ window.PulseViews = (function () {
                         }).join("")}
                       </div>` : `<div class="muted" style="font-size:12px">No rounds logged here yet.</div>`}
                       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle)">
-                        <button type="button" class="btn btn-primary btn-sm" data-dg-course-drop="${c.id}" title="Drop Tee &amp; Pin markers directly on satellite map">🛰 Map Tees &amp; Pins</button>
+                        ${(g.tees || g.pins)
+                          ? `<button type="button" class="btn btn-primary btn-sm" data-dg-course-map="${c.id}">🗺 Overview</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-dg-course-drop="${c.id}" title="Drop Tee &amp; Pin markers directly on satellite map">🛰 Map Tees &amp; Pins</button>`
+                          : `<button type="button" class="btn btn-primary btn-sm" data-dg-course-drop="${c.id}" title="Drop Tee &amp; Pin markers directly on satellite map">🛰 Map Tees &amp; Pins</button>`}
                         <button type="button" class="btn btn-ghost btn-sm" data-dg-course-edit="${c.id}">Edit / Holes</button>
-                        ${(g.tees || g.pins) ? `<button type="button" class="btn btn-ghost btn-sm" data-dg-course-map="${c.id}">Overview</button>` : ""}
-                        <button type="button" class="btn btn-ghost btn-sm" data-dg-course-dup="${c.id}">Dup</button>
-                        <button type="button" class="btn btn-ghost btn-sm" data-dg-course-share="${c.id}">☁ Share</button>
-                        <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red);margin-left:auto" data-dg-course-del="${c.id}">Delete</button>
+                        <details class="dg-more" style="margin-left:auto">
+                          <summary class="btn btn-ghost btn-sm" aria-label="More actions" title="More actions">⋯</summary>
+                          <div class="dg-more-menu">
+                            <button type="button" class="dg-more-item" data-dg-course-dup="${c.id}">⧉ Duplicate</button>
+                            <button type="button" class="dg-more-item" data-dg-course-share="${c.id}">☁ Share course</button>
+                            <button type="button" class="dg-more-item danger" data-dg-course-del="${c.id}">🗑 Delete course</button>
+                          </div>
+                        </details>
                       </div>
                     </div>`;
                   }).join("") : `<div class="card empty-state" style="grid-column:1/-1"><p>No saved course objects yet.</p><button type="button" class="btn btn-primary btn-sm" data-dg-course-new="1">+ Create Your First Course</button></div>`}
@@ -11258,6 +11270,7 @@ window.PulseViews = (function () {
                   </div>
                   <div class="card">
                     <div class="card-header"><div class="card-title">🎯 Lifetime Score Distribution</div><span class="muted" style="font-size:11.5px">${sdTot} holes</span></div>
+                    ${(!((data.rounds || []).some((r0) => (r0.scores || []).some((sc0) => String(sc0.hole_scores || "").trim()))) && (data.rounds || []).length) ? `<div class="muted" style="font-size:12.5px;padding:2px 0 10px">Needs hole-by-hole scores — your ${(data.rounds || []).length} rounds only have totals. Log a round with <strong>By Hole (Scorecard)</strong> to fill this in.</div>` : ""}
                     <div style="display:flex;flex-direction:column;gap:6px">
                       ${[
                         ["Ace", sd.ace || 0, "#a78bfa"],
@@ -11458,7 +11471,7 @@ window.PulseViews = (function () {
               filteredDiscs.length
                 ? filteredDiscs
                     .map(
-                      (d) => `<div class="card" style="padding:14px;background:var(--surface-2);border-left:4px solid ${esc(d.color_hex || "#3b82f6")}">
+                      (d) => `<div class="card dg-disc-card" data-dg-card-disc="${d.id}" title="Click for disc details" style="padding:14px;background:var(--surface-2);border-left:4px solid ${esc(d.color_hex || "#3b82f6")}">
                         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px 10px;flex-wrap:wrap">
                           <div style="display:flex;align-items:flex-start;gap:10px;min-width:0;flex:1 1 150px">
                             ${d.photo_data && String(d.photo_data).startsWith("data:image/") ? `<img src="${esc(d.photo_data)}" alt="${esc(d.name)}" style="width:52px;height:52px;object-fit:cover;border-radius:10px;border:1px solid var(--border);flex-shrink:0" />` : ""}
