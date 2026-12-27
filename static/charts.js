@@ -120,14 +120,25 @@ window.PulseCharts = (function () {
     return { ctx, width, height };
   }
 
-  function fmtMoney(v, compact) {
+  // Decimals needed so neighbouring axis ticks stay distinguishable (a narrow
+  // 22.0k-22.4k axis must not label every tick "22k"). `step` is the gap between
+  // ticks in raw units; `scale` converts it to the displayed unit (1000 for "k").
+  function stepDecimals(step, scale) {
+    const st = Math.abs(Number(step)) / (scale || 1);
+    if (!isFinite(st) || st <= 0) return 0;
+    return Math.max(0, Math.min(3, Math.ceil(-Math.log10(st) - 1e-9)));
+  }
+
+  function fmtMoney(v, compact, step) {
     const n = Number(v || 0);
     const sign = n < 0 ? "-" : "";
     const abs = Math.abs(n);
     if (compact && abs >= 1000) {
-      return `${sign}$${(abs / 1000).toFixed(abs >= 10000 ? 0 : 1)}k`;
+      const dec = Math.max(abs >= 10000 ? 0 : 1, stepDecimals(step, 1000));
+      return `${sign}$${(abs / 1000).toFixed(dec)}k`;
     }
-    return `${sign}$${abs.toLocaleString("en-US", { minimumFractionDigits: compact ? 0 : 2, maximumFractionDigits: compact ? 0 : 2 })}`;
+    const dec = compact ? Math.min(2, stepDecimals(step, 1)) : 2;
+    return `${sign}$${abs.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
   }
 
   function fmtPace(sec) {
@@ -136,8 +147,8 @@ window.PulseCharts = (function () {
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}/mi`;
   }
 
-  function fmtValue(v, opts, compact) {
-    if (opts && typeof opts.formatValue === "function") return opts.formatValue(v, compact);
+  function fmtValue(v, opts, compact, step) {
+    if (opts && typeof opts.formatValue === "function") return opts.formatValue(v, compact, step);
     const fmt = (opts && opts.valueFormat) || "money";
     const unit = (opts && opts.unit) || "";
     const n = Number(v || 0);
@@ -146,18 +157,21 @@ window.PulseCharts = (function () {
       return compact ? `${Math.round(n)}m` : `${Math.round(n).toLocaleString("en-US")} min`;
     }
     if (fmt === "miles") {
-      return `${n.toFixed(compact && n >= 10 ? 0 : 1)} mi`;
+      return `${n.toFixed(Math.max(compact && n >= 10 ? 0 : 1, Math.min(2, stepDecimals(step, 1))))} mi`;
     }
     if (fmt === "score" || fmt === "integer") {
-      return `${Math.round(n).toLocaleString("en-US")}${unit}`;
+      const d = Math.min(2, stepDecimals(step, 1));
+      return `${n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d })}${unit}`;
     }
     if (fmt === "percent") {
-      return `${n.toFixed(compact ? 0 : 1)}%`;
+      return `${n.toFixed(compact ? Math.min(2, stepDecimals(step, 1)) : 1)}%`;
     }
     if (fmt === "number") {
-      return `${Math.abs(n) >= 100 ? Math.round(n).toLocaleString("en-US") : Number(n.toFixed(1))}${unit}`;
+      const d = Math.min(2, stepDecimals(step, 1));
+      const dec = Math.max(d, Math.abs(n) >= 100 ? 0 : 1);
+      return `${Number(n.toFixed(dec)).toLocaleString("en-US", { maximumFractionDigits: 3 })}${unit}`;
     }
-    return fmtMoney(n, compact);
+    return fmtMoney(n, compact, step);
   }
 
   function tracePath(ctx, pts, smooth) {
@@ -334,7 +348,7 @@ window.PulseCharts = (function () {
           }
           if (showYAxis) {
             ctx.fillStyle = mutedText;
-            ctx.fillText(fmtValue(val, opts, true), pad.left - 7, y + 4);
+            ctx.fillText(fmtValue(val, opts, true, (maxV - minV) / 4), pad.left - 7, y + 4);
           }
         }
       }
@@ -384,7 +398,7 @@ window.PulseCharts = (function () {
             ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(width - pad.right, y); ctx.stroke();
           }
           if (showYAxis) {
-            ctx.fillStyle = mutedText; ctx.fillText(fmtValue(v, opts, true), pad.left - 7, y + 4);
+            ctx.fillStyle = mutedText; ctx.fillText(fmtValue(v, opts, true, ((mmMax + mmPad) - (mmMin - mmPad)) / 4), pad.left - 7, y + 4);
           }
         }
         const zy = yM(0);
@@ -710,7 +724,7 @@ window.PulseCharts = (function () {
           ctx.lineTo(width - pad.right, y);
           ctx.stroke();
         }
-        ctx.fillText(fmtValue(val, opts, true), pad.left - 7, y + 4);
+        ctx.fillText(fmtValue(val, opts, true, maxVal / 4), pad.left - 7, y + 4);
       }
 
       const hoverLocal = hoverGlobal !== null && hoverGlobal >= sIdx && hoverGlobal <= eIdx ? hoverGlobal - sIdx : null;
@@ -956,7 +970,7 @@ window.PulseCharts = (function () {
           const val = minV + ((maxV - minV) * g) / 4;
           const y = yOf(val);
           ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(pad.left + plotW, y); ctx.stroke();
-          ctx.fillText(fmtValue(val, opts, true), pad.left - 8, y + 3.5);
+          ctx.fillText(fmtValue(val, opts, true, (maxV - minV) / 4), pad.left - 8, y + 3.5);
         }
       }
       // X-axis labels (up to 6 evenly spaced)
