@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.118",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.118 — Full Mobile Calendar Rebuild",
+        "highlights": [
+            "Month, Week, Agenda & Appointments Views on Mobile Calendar: Added a clean top view switcher (Month, Week with 7-day strip, 30-day Agenda grouped by day, and dedicated Upcoming/Past Appointments list) plus a tappable month title picker to jump directly to any month.",
+            "Category Filters & Full Data Parity: Added filter chips (All, Appts, Bills/Work, Money, School, Fitness, Tasks) and added every missing data source — Appointments, synced External Calendar Events (.ics), Upkeep Items, Planner Blocks, Paydays, Credit Card / Loan / Pay-in-4 due dates, Semester start/tuition dates, and cross-month recurring classes.",
+            "Quick-Add & Appointment Editing on Mobile: Added a + Add chooser sheet (Appointment / Event, Reminder, Transaction, Workout) and full add/edit/done/delete support for Appointments right inside Calendar.",
+        ],
+    },
+    {
         "version": "8.2.117",
         "date": "2026-12-26",
         "channel": "release",
