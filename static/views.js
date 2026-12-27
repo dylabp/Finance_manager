@@ -2349,7 +2349,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.90")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.91")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -11159,6 +11159,7 @@ window.PulseViews = (function () {
                   </div>
                   ${row("dg_opt_water_hazard", "🌊 Water Hazard (+1 stroke)", "Shows quick Water Hazard penalty button during live rounds.", false)}
                   ${row("dg_opt_add_stroke", "➕ Add +1 Stroke Shortcut", "Shows quick +1 penalty stroke button during live rounds.", false)}
+                  ${row("dg_opt_stuck_in_tree", "🌳 Stuck in Tree (Free Reshoot)", "House rule: shots stuck in a tree count as 0 strokes and allow a free reshoot.", false)}
                   ${row("dg_opt_mulligan", "🔁 Mulligan Logging", "Allow logging mulligans without adding strokes to your score.", false)}
                   ${row("dg_opt_provisional", "❓ Provisional Throw Logging", "Track provisional throws separately inside the shot timeline.", false)}
                   ${row("social_auto_approve_matches", "⚡ Auto-Approve Incoming Social Matches", "OFF by default. Automatically approves &amp; syncs tagged rounds/matches from friends on your server without prompting.", false)}

@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.91",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.91 — Per-Pin Par Linking & Synced Disc Golf House Rules",
+        "highlights": [
+            "Link Specific Pins to Their Own Par: Inside Adjust Hole (live rounds) and the satellite Map Picker, you can now link a par directly to the active pin (for example Pin B = Par 4 on holes 2, 6, and 14 at Jackson Park). New pins default to Par 3, switching pins automatically updates the hole par, and saving a pin GPS never overwrites the base course par with a temporary round override.",
+            "Disc Golf House Rules Sync Across Devices: Round Rules changes (including Stuck in Tree free reshoot, Flight Helper, Mulligan, Water Hazard, Provisional, and GPS) now persist to your synced ledger settings and sync automatically across Mobile and Desktop.",
+            "Desktop Stuck in Tree Toggle: Added the Stuck in Tree (Free Reshoot) toggle under Disc Golf Settings on Desktop.",
+        ],
+    },
+    {
         "version": "8.2.90",
         "date": "2026-12-26",
         "channel": "release",
