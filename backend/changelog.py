@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "11.8.0",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v11.8.0 — Mobile Calendar simplified to match desktop",
+        "highlights": [
+            "Mobile calendar opens with a one-line explanation and plain names (Upcoming, Appointments, Bills & work)",
+            "In Basic and Simple modes only the All filter shows, with a Fine-tune button that reveals the other groups; Advanced and Analyst keep every filter",
+            "No data or setting changes",
+        ],
+    },
+    {
         "version": "11.7.0",
         "date": "2026-12-27",
         "channel": "release",
