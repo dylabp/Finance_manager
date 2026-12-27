@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.110"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.111"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -16479,7 +16479,7 @@ Script.complete();`;
           });
           mid = created.id;
         }
-        await api(`/api/medications/${mid}/log`, {
+        const resLog = await api(`/api/medications/${mid}/log`, {
           method: "POST",
           body: JSON.stringify({
             status: "taken", log_date: f.log_date, log_time: f.log_time,
@@ -16487,7 +16487,8 @@ Script.complete();`;
           }),
         });
         closeModal();
-        toast("Dose logged!");
+        const slotHint = resLog && resLog.scheduled_slot ? ` (${resLog.scheduled_slot})` : "";
+        toast(`Dose logged${slotHint}!`);
         renderCurrentView();
       } catch (err) {
         toast(err.message, true);
@@ -16574,6 +16575,28 @@ Script.complete();`;
       const h = Number(m[1]), mn = m[2];
       return `${h % 12 || 12}:${mn} ${h >= 12 ? "PM" : "AM"}`;
     };
+    const _resolveNextPendingMedSlot = (mid, targetDate, refHHMM = "") => {
+      const mData = state.lastData.medications || {};
+      const focusD = mData.focus_date || mData.today || "";
+      if (targetDate && focusD && targetDate !== focusD) return "";
+      const due = mData.due_today || [];
+      const pend = due.filter((x) => String(x.med_id) === String(mid) && x.status === "pending" && x.scheduled_slot);
+      if (!pend.length) return "";
+      const toMins = (hhmm) => {
+        const m = String(hhmm || "").match(/^(\d{1,2}):(\d{2})$/);
+        return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+      };
+      const nowD = new Date();
+      const refM = toMins(refHHMM) ?? (nowD.getHours() * 60 + nowD.getMinutes());
+      let best = pend[0];
+      let bestDist = Infinity;
+      for (const it of pend) {
+        const sm = toMins(it.scheduled_slot);
+        const dist = sm === null ? 9999 : Math.abs(sm - refM);
+        if (dist < bestDist) { bestDist = dist; best = it; }
+      }
+      return best.scheduled_slot || "";
+    };
     const _commitMedTake = async (mid, slot, logTime = "") => {
       const payload = { status: "taken", log_date: md, scheduled_slot: slot || "" };
       if (logTime) payload.log_time = logTime;
@@ -16650,8 +16673,14 @@ Script.complete();`;
     });
     document.querySelectorAll("[data-med-quick-take]").forEach((b) => {
       b.onclick = async () => {
-        await api(`/api/medications/${b.dataset.medQuickTake}/log`, { method: "POST", body: JSON.stringify({ status: "taken", log_date: md }) });
-        toast("Dose logged!");
+        const mid = b.dataset.medQuickTake;
+        const matchedSlot = _resolveNextPendingMedSlot(mid, md);
+        const resLog = await api(`/api/medications/${mid}/log`, {
+          method: "POST",
+          body: JSON.stringify({ status: "taken", log_date: md, scheduled_slot: matchedSlot || "" }),
+        });
+        const effSlot = (resLog && resLog.scheduled_slot) || matchedSlot || "";
+        toast(effSlot ? `Marked ${_fmtMedTime12(effSlot)} dose taken!` : "Dose logged!");
         renderCurrentView();
       };
     });
@@ -16795,8 +16824,13 @@ Script.complete();`;
       b.onclick = async () => {
         const mid = b.dataset.planMed;
         const dose = b.dataset.planDose || "";
-        await api(`/api/medications/${mid}/log`, { method: "POST", body: JSON.stringify({ status: "taken", log_date: md, dose_taken: dose, notes: "Logged from medication plan" }) });
-        toast(`Logged ${dose || "dose"}!`);
+        const matchedSlot = _resolveNextPendingMedSlot(mid, md);
+        const resLog = await api(`/api/medications/${mid}/log`, {
+          method: "POST",
+          body: JSON.stringify({ status: "taken", log_date: md, scheduled_slot: matchedSlot || "", dose_taken: dose, notes: "Logged from medication plan" }),
+        });
+        const effSlot = (resLog && resLog.scheduled_slot) || matchedSlot || "";
+        toast(effSlot ? `Logged ${dose || "dose"} (${_fmtMedTime12(effSlot)} slot)!` : `Logged ${dose || "dose"}!`);
         renderCurrentView();
       };
     });
@@ -23058,7 +23092,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.110";
+      s.src = "/ai_assistant.js?v=8.2.111";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

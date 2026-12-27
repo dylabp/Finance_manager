@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.111",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.111 — Medication Log Dose Marks Off Scheduled Slot",
+        "highlights": [
+            "Log Dose Now Marks Off Scheduled Daily Doses: Clicking Log Dose on an active medication plan banner, Log Today's Dose on the Plans tab, Take on a medication card, or logging an existing scheduled medication via One-Time / PRN now automatically marks off the closest remaining pending scheduled slot (for example, an unlogged 8:00 PM dose) instead of leaving it pending.",
+            "Retroactive Matching for Already-Logged Doses: Any previously logged unslotted dose (or legacy plan-dose log on Mobile) now automatically pairs with the closest remaining pending scheduled slot for that day using global closest-time matching, keeping adherence and Undo accurate.",
+            "Clearer Confirmation Toasts: Logging a dose from a plan or quick button now tells you which scheduled time slot was marked off.",
+        ],
+    },
+    {
         "version": "8.2.110",
         "date": "2026-12-26",
         "channel": "release",

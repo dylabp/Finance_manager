@@ -4612,6 +4612,28 @@ class PulseHandler(BaseHTTPRequestHandler):
                     side_effect_note = str(body.get("side_effect_note") or "").strip()[:300]
                     rating_raw = body.get("rating")
                     rating_val = max(1, min(5, _to_int(rating_raw, 0))) if rating_raw not in (None, "", 0, "0") else None
+                    # If no explicit scheduled_slot was passed (e.g. Plan "Log Dose", card quick-take, or One-Time picker
+                    # on a scheduled med), automatically mark off the closest remaining pending scheduled slot for this date!
+                    if not slot and status == "taken":
+                        try:
+                            due_rows = (compute_medications(conn, target_date_str=ld) or {}).get("due_today") or []
+                            pend_slots = [
+                                str(it.get("scheduled_slot") or "").strip()
+                                for it in due_rows
+                                if int(it.get("med_id") or 0) == mid
+                                and it.get("status") == "pending"
+                                and str(it.get("scheduled_slot") or "").strip()
+                            ]
+                            if pend_slots:
+                                def _slot_dist(s_hhmm: str) -> int:
+                                    m1 = re.fullmatch(r"(\d{1,2}):(\d{2})", s_hhmm)
+                                    m2 = re.fullmatch(r"(\d{1,2}):(\d{2})", lt)
+                                    if not m1 or not m2:
+                                        return 9999
+                                    return abs((int(m1.group(1)) * 60 + int(m1.group(2))) - (int(m2.group(1)) * 60 + int(m2.group(2))))
+                                slot = min(pend_slots, key=_slot_dist)
+                        except Exception:
+                            pass
                     # Replace existing log for same (med, date, slot) if slot specified
                     if slot:
                         existing = conn.execute(
@@ -4631,7 +4653,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                                 elif prev_st == "taken" and status != "taken":
                                     conn.execute("UPDATE medications SET pills_remaining = ? WHERE id = ?", (round(rem + 1, 2), mid))
                             conn.commit()
-                            self._send_json({"ok": True, "id": existing["id"], "status": status})
+                            self._send_json({"ok": True, "id": existing["id"], "status": status, "scheduled_slot": slot})
                             return
                     cur = conn.execute(
                         """INSERT INTO medication_logs (med_id, log_date, log_time, scheduled_slot, status, dose_taken, notes, side_effect_note, rating)
@@ -4642,7 +4664,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                         rem = float(mrow["pills_remaining"])
                         conn.execute("UPDATE medications SET pills_remaining = MAX(0, ?) WHERE id = ?", (round(rem - 1, 2), mid))
                     conn.commit()
-                    self._send_json({"ok": True, "id": cur.lastrowid, "status": status}, 201)
+                    self._send_json({"ok": True, "id": cur.lastrowid, "status": status, "scheduled_slot": slot}, 201)
                     return
 
                 if path == "/api/planner/blocks":

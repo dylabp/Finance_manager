@@ -6648,6 +6648,54 @@ def compute_medications(conn: sqlite3.Connection, target_date_str: str | None = 
             slot_log_map[slot_key] = lg
         logs_by_date_med[(lg["log_date"], int(lg["med_id"]))].append(lg)
 
+    def _hhmm_to_mins(val: str) -> int | None:
+        import re as _re
+        m_t = _re.match(r"^(\d{1,2}):(\d{2})$", (val or "").strip())
+        if not m_t:
+            return None
+        return int(m_t.group(1)) * 60 + int(m_t.group(2))
+
+    def _match_slot_logs(med_id: int, ds: str, slots: list[str]) -> dict[str, dict[str, Any]]:
+        """Match scheduled slots to logs, letting leftover unslotted 'taken' logs satisfy remaining pending slots."""
+        matched: dict[str, dict[str, Any]] = {}
+        used_ids: set[int] = set()
+        for sl in slots:
+            lg = slot_log_map.get((med_id, ds, sl))
+            if lg:
+                matched[sl] = lg
+                if lg.get("id") is not None:
+                    used_ids.add(int(lg["id"]))
+        unmatched_slots = [sl for sl in slots if sl not in matched]
+        if unmatched_slots:
+            unslotted = [
+                lg
+                for lg in logs_by_date_med.get((ds, med_id), [])
+                if not (lg.get("scheduled_slot") or "").strip()
+                and lg.get("status") == "taken"
+                and (lg.get("id") is None or int(lg["id"]) not in used_ids)
+            ]
+            # Pair globally closest (slot_time, log_time) first so a 19:50 log claims 20:00 rather than 08:00
+            pairs: list[tuple[int, int, int]] = []
+            for s_idx, sl in enumerate(unmatched_slots):
+                sl_m = _hhmm_to_mins(sl)
+                for l_idx, lg in enumerate(unslotted):
+                    lg_m = _hhmm_to_mins(lg.get("log_time") or "")
+                    dist = abs(lg_m - sl_m) if (sl_m is not None and lg_m is not None) else 9999
+                    pairs.append((dist, s_idx, l_idx))
+            pairs.sort()
+            used_s: set[int] = set()
+            used_l: set[int] = set()
+            for _, s_idx, l_idx in pairs:
+                if s_idx in used_s or l_idx in used_l:
+                    continue
+                used_s.add(s_idx)
+                used_l.add(l_idx)
+                pick = unslotted[l_idx]
+                matched[unmatched_slots[s_idx]] = pick
+                if pick.get("id") is not None:
+                    used_ids.add(int(pick["id"]))
+        return matched
+
     def _is_due_on_date(m: dict[str, Any], d: dt.date) -> list[str]:
         if not m.get("is_active"):
             return []
@@ -6786,9 +6834,10 @@ def compute_medications(conn: sqlite3.Connection, target_date_str: str | None = 
             for i in range(30):
                 d_chk = today - dt.timedelta(days=i)
                 slots = _is_due_on_date(m, d_chk)
+                matched_30 = _match_slot_logs(m["id"], d_chk.isoformat(), slots)
                 for sl in slots:
                     due_30 += 1
-                    lg = slot_log_map.get((m["id"], d_chk.isoformat(), sl))
+                    lg = matched_30.get(sl)
                     if lg and lg.get("status") == "taken":
                         taken_30 += 1
         m["due_30d"] = due_30
@@ -6803,8 +6852,9 @@ def compute_medications(conn: sqlite3.Connection, target_date_str: str | None = 
         ap_cur = m.get("active_plan")
         if ap_cur and ap_cur.get("times"):
             slots_today = [str(t).strip() for t in ap_cur["times"] if str(t).strip()] or slots_today
+        matched_today = _match_slot_logs(m["id"], focus_s, slots_today)
         for sl in slots_today:
-            lg = slot_log_map.get((m["id"], focus_s, sl))
+            lg = matched_today.get(sl)
             due_today.append(
                 {
                     "med_id": m["id"],
@@ -6854,9 +6904,11 @@ def compute_medications(conn: sqlite3.Connection, target_date_str: str | None = 
         d_taken = 0
         d_skip = 0
         for m in active_sched:
-            for sl in _is_due_on_date(m, d_chk):
+            d_slots = _is_due_on_date(m, d_chk)
+            d_matched = _match_slot_logs(m["id"], ds, d_slots)
+            for sl in d_slots:
                 d_due += 1
-                lg = slot_log_map.get((m["id"], ds, sl))
+                lg = d_matched.get(sl)
                 if lg:
                     if lg["status"] == "taken":
                         d_taken += 1
