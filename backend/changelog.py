@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.13.0",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v8.13.0 — Overhaul: full round detail for your own Disc Golf rounds on mobile",
+        "highlights": [
+            "Tapping one of your own Disc Golf rounds on mobile now shows all round data, not just the scorecard: course info with weather, wind and format, players with aces, birdies, bogeys and OB, the full scorecard with Out/In and +/-, highlights, score breakdown, score-to-par line, GPS map with shots and pins, and shot analytics by disc",
+            "Your private round notes stay in the sheet (never shared); Edit and Delete are unchanged; every mode sees all the data",
+            "Rounds that only have a total score still open fine, and very old score-only rounds keep the previous simple view",
+        ],
+    },
+    {
         "version": "8.12.0",
         "date": "2026-12-27",
         "channel": "release",
