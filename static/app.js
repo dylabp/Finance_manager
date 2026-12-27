@@ -185,9 +185,10 @@
     dev_plans: ["Plans & GitHub Roadmap", () => "Multi-phase feature roadmap synced with Finance_manager & Life_Ledger_Server GitHub Issues"],
     ai_assistant: ["AI Assistant (Experimental)", () => "Opt-in Desktop AI • Hardware calculator, Ollama/API setup, non-sensitive context, pre-AI backups & review queue"],
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
+    trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "11.3.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "11.4.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -1232,6 +1233,7 @@
       if (a.view === "cycle_tracker") return s.feature_cycle_tracker_enabled === "true";
       if (a.view === "diet_tracker") return s.feature_diet_tracker_enabled === "true";
       if (a.view === "smart_detectors") return s.exp_smart_detectors_enabled === "true";
+      if (a.view === "trends") return s.feature_trends_enabled === "true";
       if (a.view === "wrapped") return showWrapped;
       if (a.view === "dev_plans") return s.dev_plans_enabled === "true" || s.dev_mode === "true";
       if (a.view === "ai_assistant") return s.dev_ai_integration_enabled === "true";
@@ -2097,7 +2099,7 @@
   const DEFAULT_SB_ASSIGNMENTS = {
     complete_overview: "daily", my_day: "daily", email: "daily", daily_checkin: "daily", calendar: "daily",
     reminders: "daily", planner: "daily", notes: "daily", routines: "daily", shopping: "daily", wrapped: "daily",
-    overview: "money", transactions: "money", accounts: "money", subscriptions: "money", smart_detectors: "money",
+    overview: "money", transactions: "money", accounts: "money", subscriptions: "money", smart_detectors: "money", trends: "daily",
     goals: "money", financial_plans: "money", credit: "money", investments: "money", k401: "money", metrics: "money",
     paystubs: "work", work_schedule: "work", spark: "work", "tree:taxes": "work",
     wellness: "health", cycle_tracker: "health", diet_tracker: "health", medications: "health", "tree:wellness": "health", "tree:running": "health", "tree:disc_golf": "health",
@@ -2502,6 +2504,8 @@
     const sdNavBtn = document.getElementById("nav-smart-detectors-btn");
     const sdOn = stAll.exp_smart_detectors_enabled === "true";
     if (sdNavBtn) sdNavBtn.classList.toggle("hidden", !sdOn);
+    const trNavBtn = document.getElementById("nav-trends-btn");
+    if (trNavBtn) trNavBtn.classList.toggle("hidden", stAll.feature_trends_enabled !== "true");
     // Hide/show section-gated nav buttons & footer calendar button
     document.querySelectorAll("[data-section-key]").forEach((el) => {
       el.classList.toggle("hidden", disabled.has(el.dataset.sectionKey));
@@ -3051,6 +3055,28 @@
         const c = document.getElementById("content");
         if (c && window.FinancialPlansView) {
           window.FinancialPlansView.render(c, { api, toast, openModal, closeModal });
+        }
+      } else if (state.view === "trends") {
+        const c = document.getElementById("content");
+        if (c && window.LL_TRENDS) {
+          c.innerHTML = `<div class="card muted">Loading trends…</div>`;
+          let tables = {};
+          try { tables = await api("/api/trends/data"); } catch (err) { toast(err.message, true); }
+          const st = state.meta.settings || {};
+          const dis = new Set(String(st.disabled_sections || "").split(",").map((x) => x.trim()).filter(Boolean));
+          const on = new Set();
+          if (!dis.has("wellness")) on.add("wellness");
+          if (!dis.has("running")) on.add("running");
+          if (!dis.has("school")) on.add("school");
+          c.innerHTML = "";
+          window.LL_TRENDS.mount(c, {
+            getTables: () => tables,
+            modulesOn: () => on,
+            mode: () => st.mode || "basic",
+            todayIso: () => todayISO(),
+            loadConfig: () => { try { return st.trends_config ? JSON.parse(st.trends_config) : null; } catch (_) { return null; } },
+            saveConfig: async (cfg) => { st.trends_config = JSON.stringify(cfg); try { await api("/api/settings", { method: "PUT", body: JSON.stringify({ trends_config: st.trends_config }) }); } catch (err) { toast(err.message, true); } },
+          });
         }
       } else if (state.view === "smart_detectors") {
         const c = document.getElementById("content");
@@ -10510,6 +10536,7 @@
 
         <div class="form-field full" style="border-bottom:1px solid var(--border-subtle);padding:6px 0 4px"><strong>4. v7.0 Smart Features &amp; Modules</strong></div>
         <div class="form-field full" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px">
+          <label class="checkbox-row"><input type="checkbox" name="feature_trends_enabled" ${s.feature_trends_enabled === "true" ? "checked" : ""} /> 📈 Trends page (changes over time)</label>
           <label class="checkbox-row"><input type="checkbox" name="exp_smart_detectors_enabled" ${s.exp_smart_detectors_enabled === "true" ? "checked" : ""} /> 🛰️ Smart Detectors (bills, dupes, fees)</label>
           <label class="checkbox-row"><input type="checkbox" name="exp_auto_categorize_on_sync" ${s.exp_auto_categorize_on_sync === "true" ? "checked" : ""} /> 🏷️ Auto-categorize on bank sync</label>
           <label class="checkbox-row"><input type="checkbox" name="exp_quick_links_enabled" ${s.exp_quick_links_enabled === "true" ? "checked" : ""} /> 🔗 Quick-Pay / bank app links</label>
@@ -10557,6 +10584,7 @@
         ui_border_style: f.ui_border_style || "default",
         ui_bg_pattern: f.ui_bg_pattern || "none",
         exp_smart_detectors_enabled: formEl.exp_smart_detectors_enabled.checked ? "true" : "false",
+        feature_trends_enabled: formEl.feature_trends_enabled.checked ? "true" : "false",
         exp_auto_categorize_on_sync: formEl.exp_auto_categorize_on_sync.checked ? "true" : "false",
         exp_quick_links_enabled: formEl.exp_quick_links_enabled.checked ? "true" : "false",
         exp_auto_loan_payment_enabled: formEl.exp_auto_loan_payment_enabled.checked ? "true" : "false",
@@ -23921,7 +23949,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=11.3.0";
+      s.src = "/ai_assistant.js?v=11.4.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

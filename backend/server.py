@@ -848,6 +848,22 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_goals(conn))
                     return
 
+                if path == "/api/trends/data":
+                    # Slim, read-only slice of the tables the Trends page charts (no descriptions, notes or account details).
+                    def _rows(sql):
+                        try:
+                            return [dict(r) for r in conn.execute(sql).fetchall()]
+                        except Exception:
+                            return []
+                    self._send_json({
+                        "transactions": _rows("SELECT date, amount, type, is_transfer FROM transactions"),
+                        "wellness_daily": _rows("SELECT date, weight_lbs, sleep_hours, water_oz, steps, energy, mood FROM wellness_daily"),
+                        "wellness_workouts": _rows("SELECT date, duration_mins, effort FROM wellness_workouts"),
+                        "runs": _rows("SELECT date, distance_mi FROM runs"),
+                        "school_study_sessions": _rows("SELECT date, minutes FROM school_study_sessions"),
+                    })
+                    return
+
                 if path == "/api/school/study":
                     self._send_json({
                         "sessions": [dict(r) for r in conn.execute("SELECT * FROM school_study_sessions ORDER BY date DESC, id DESC LIMIT 2000").fetchall()],
