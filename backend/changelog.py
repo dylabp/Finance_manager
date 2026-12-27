@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.117",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.117 — Fix Appointments & Upkeep Hidden Behind Legacy Schedule Flag",
+        "highlights": [
+            "Appointments Now Always Appear in Calendar, Overview & My Day: Fixed a bug where Appointments and Upkeep were still gated by the old schedule disabled_sections key, causing Calendar to show 0 appointments even right after adding one from + Add Entry. Appointments now follow the Calendar section and Upkeep follows the Vehicles section.",
+            "Immediate Refresh After Adding an Appointment: Saving a new appointment now updates the Appointments list immediately and switches to the Calendar Appointments tab when added from Calendar.",
+        ],
+    },
+    {
         "version": "8.2.116",
         "date": "2026-12-26",
         "channel": "release",

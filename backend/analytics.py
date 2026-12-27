@@ -2638,16 +2638,16 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
             continue
         _add(r["due_date"], "assignment", f"{r['course_label'] or 'Class'}: {r['title']}", "#a78bfa", f"{r['priority']} priority {r['due_time'] or ''}".strip(), "assignments")
 
-    # 5. Appointments
+    # 5. Appointments (live inside Calendar — never hide behind legacy 'schedule' key)
     for r in conn.execute("SELECT title, date, time, location, status FROM appointments WHERE date BETWEEN ? AND ?", (start_s, end_s)).fetchall():
         if r["status"] == "cancelled":
             continue
         ap_t = (r["time"] or "").strip()
-        _add(r["date"], "appointment", r["title"], "#14b8a6", f"{ap_t} {r['location'] or ''}".strip(), "schedule", None, ap_t, "")
+        _add(r["date"], "appointment", r["title"], "#14b8a6", f"{ap_t} {r['location'] or ''}".strip(), "calendar", None, ap_t, "")
 
-    # 6. Recurring Upkeep
+    # 6. Recurring Upkeep (live inside Vehicles & Upkeep — never hide behind legacy 'schedule' key)
     for u in compute_schedule(conn)["upkeep"]:
-        _add(u["next_due_date"], "upkeep", u["title"], "#f5b942", f"{u['interval_label']} ({u['status']})", "schedule")
+        _add(u["next_due_date"], "upkeep", u["title"], "#f5b942", f"{u['interval_label']} ({u['status']})", "vehicles")
 
     # 7. School semester start & tuition due dates + recurring class meetings
     for r in conn.execute("SELECT name, start_date, payment_due_date FROM school_semesters").fetchall():
@@ -3061,7 +3061,7 @@ def compute_complete_overview(conn: sqlite3.Connection, range_key: str = "3M") -
             ],
         }
 
-    if "schedule" not in disabled:
+    if "calendar" not in disabled or "vehicles" not in disabled:
         sch = compute_schedule(conn)
         out["schedule"] = {
             "summary": sch["summary"],
@@ -5334,13 +5334,14 @@ def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
             if sb["status"] in ("active", "trial") and sb.get("days_until") is not None and sb["days_until"] <= 30:
                 _ext("subscriptions", str(sb["id"]), f"{sb['name']} renewal", sb["next_due_date"], "", f"${sb['effective_charge']:,.2f} • {'Auto-pay' if sb['auto_deduct'] else 'Manual'}", "#ec4899", "↻", 2, "subscriptions", sb["effective_charge"])
 
-    # 4. Schedule & Upkeep
-    if "schedule" not in disabled:
+    # 4. Appointments (Calendar) & Upkeep (Vehicles)
+    if "vehicles" not in disabled:
         for u in compute_schedule(conn)["upkeep"]:
             if u.get("days_left") is not None and u["days_left"] <= 30:
-                _ext("upkeep", str(u["id"]), u["title"], u["next_due_date"], "", u.get("interval_label") or "Recurring upkeep", "#f5b942", "🧹", 3 if u["status"] == "overdue" else 1, "schedule")
+                _ext("upkeep", str(u["id"]), u["title"], u["next_due_date"], "", u.get("interval_label") or "Recurring upkeep", "#f5b942", "🧹", 3 if u["status"] == "overdue" else 1, "vehicles")
+    if "calendar" not in disabled:
         for ap in conn.execute("SELECT id, title, date, time, location FROM appointments WHERE status='upcoming' AND date >= ? AND date <= ?", (minus7_s, (today + dt.timedelta(days=45)).isoformat())).fetchall():
-            _ext("appointments", str(ap["id"]), ap["title"], ap["date"], ap["time"] or "", ap["location"] or "Appointment", "#14b8a6", "◷", 2, "schedule")
+            _ext("appointments", str(ap["id"]), ap["title"], ap["date"], ap["time"] or "", ap["location"] or "Appointment", "#14b8a6", "◷", 2, "calendar")
 
     # 5. Vehicle Maintenance Due Soon / Overdue
     if "vehicles" not in disabled:
@@ -5550,7 +5551,7 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
 
     # Appointments today or next 3d + synced external calendar events (iCloud / Google / .ics)
     appts = []
-    if "schedule" not in disabled:
+    if "calendar" not in disabled:
         for ap in compute_schedule(conn)["upcoming_appointments"]:
             if today_s <= ap["date"] <= plus3_s:
                 appts.append(ap)
@@ -5578,7 +5579,7 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
 
     # Upkeep due/overdue
     upkeep_due = []
-    if "schedule" not in disabled:
+    if "vehicles" not in disabled:
         for u in compute_schedule(conn)["upkeep"]:
             if u["status"] == "overdue" or u["days_left"] <= 0:
                 upkeep_due.append(u)
