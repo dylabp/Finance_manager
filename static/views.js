@@ -2349,7 +2349,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.98")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.99")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8404,6 +8404,7 @@ window.PulseViews = (function () {
               <button class="subtab-btn ${vTab === "records" ? "active" : ""}" data-veh-tab="records">Service Records (${activeV.records.length})</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-ghost btn-sm" data-veh-catalog="${activeV.id}" title="Load specs &amp; recommended maintenance schedule for this vehicle">📚 Vehicle Database &amp; Schedule</button>
               <button class="btn btn-ghost btn-sm" data-update-odo="${activeV.id}">↻ Update Odometer</button>
               <button class="btn btn-ghost btn-sm" data-add-maint="${activeV.id}">+ Maintenance Item</button>
               <button class="btn btn-primary btn-sm" data-add-vrec="${activeV.id}">+ Add Record / Part</button>
@@ -8426,6 +8427,20 @@ window.PulseViews = (function () {
                 <div class="muted">Linked Car Loan</div>
                 ${activeV.linked_loan_name ? `<strong class="neg num">${esc(activeV.linked_loan_name)} (${money(activeV.linked_loan_balance)})</strong> <button class="link-btn" data-make-payment="${activeV.linked_loan_id}">Pay</button>` : `<span class="muted">None</span>`}
               </div>
+              ${(() => {
+                const VCat = window.LifeLedgerVehicleCatalog;
+                const catInfo = VCat ? VCat.getSchedule(activeV) : null;
+                const sp = catInfo && catInfo.specs;
+                if (!sp) return "";
+                return `<div style="grid-column:1 / -1;display:flex;gap:12px;flex-wrap:wrap;padding-top:8px;margin-top:4px;border-top:1px solid var(--border);font-size:11.5px">
+                  <span class="badge badge-blue">📚 DB Match: ${esc(catInfo.match.make)} ${esc(catInfo.match.model)} (${esc(catInfo.match.years || "")})</span>
+                  ${sp.coolant_spec ? `<span><strong>Coolant:</strong> ${esc(sp.coolant_spec)}</span>` : ""}
+                  ${sp.trans_fluid ? `<span><strong>Trans:</strong> ${esc(sp.trans_fluid)}</span>` : ""}
+                  ${sp.brake_fluid ? `<span><strong>Brakes:</strong> ${esc(sp.brake_fluid)}</span>` : ""}
+                  ${sp.wiper_sizes ? `<span><strong>Wipers:</strong> ${esc(sp.wiper_sizes)}</span>` : ""}
+                  ${sp.battery_group ? `<span><strong>Battery:</strong> ${esc(sp.battery_group)}</span>` : ""}
+                </div>`;
+              })()}
             </div>
 
             <!-- Repeating Maintenance Checklist -->

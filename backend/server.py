@@ -6725,6 +6725,68 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"id": vid, "ok": True}, 201)
                     return
 
+                m = re.fullmatch(r"/api/vehicles/(\d+)/seed-maintenance", path)
+                if m:
+                    vid = int(m.group(1))
+                    vrow = conn.execute("SELECT id, odometer, fuel_type, oil_spec, tire_size FROM vehicles WHERE id = ?", (vid,)).fetchone()
+                    if not vrow:
+                        self._send_error("Vehicle not found", 404)
+                        return
+                    specs = body.get("specs") if isinstance(body.get("specs"), dict) else {}
+                    if specs:
+                        upd_fuel = (vrow["fuel_type"] or "").strip() or str(specs.get("fuel_type") or "").strip()
+                        upd_oil = (vrow["oil_spec"] or "").strip() or str(specs.get("oil_spec") or "").strip()
+                        upd_tire = (vrow["tire_size"] or "").strip() or str(specs.get("tire_size") or "").strip()
+                        conn.execute(
+                            "UPDATE vehicles SET fuel_type=?, oil_spec=?, tire_size=? WHERE id=?",
+                            (upd_fuel or "Gasoline", upd_oil, upd_tire, vid),
+                        )
+                    items = body.get("items") if isinstance(body.get("items"), list) else []
+                    exist_rows = conn.execute("SELECT name FROM vehicle_maintenance WHERE vehicle_id = ?", (vid,)).fetchall()
+                    exist_norm = {re.sub(r"[^a-z0-9]+", " ", str(r["name"] or "").lower()).strip() for r in exist_rows}
+                    added = 0
+                    skipped = 0
+                    odo = int(vrow["odometer"] or 0)
+                    today_s = dt.date.today().isoformat()
+                    for it in items:
+                        if not isinstance(it, dict):
+                            continue
+                        nm = str(it.get("name") or "").strip()
+                        nk = re.sub(r"[^a-z0-9]+", " ", nm.lower()).strip()
+                        if not nm or not nk:
+                            continue
+                        dup = nk in exist_norm
+                        if not dup:
+                            for en in exist_norm:
+                                if any(tok in nk and tok in en for tok in ("oil", "tire rotation", "cabin air", "engine air", "wiper", "brake fluid", "spark plug", "coolant", "registration")):
+                                    dup = True
+                                    break
+                        if dup:
+                            skipped += 1
+                            continue
+                        conn.execute(
+                            """INSERT INTO vehicle_maintenance (
+                                vehicle_id, name, category, interval_miles, interval_months,
+                                last_done_date, last_done_miles, est_cost, notes, is_demo
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            (
+                                vid,
+                                nm,
+                                str(it.get("category") or "general").strip()[:40],
+                                _to_int(it.get("interval_miles")),
+                                _to_int(it.get("interval_months")),
+                                it.get("last_done_date") or today_s,
+                                _to_int(it.get("last_done_miles"), odo),
+                                round(max(0.0, _to_float(it.get("est_cost"))), 2),
+                                str(it.get("notes") or "").strip(),
+                            ),
+                        )
+                        exist_norm.add(nk)
+                        added += 1
+                    conn.commit()
+                    self._send_json({"ok": True, "added": added, "skipped": skipped})
+                    return
+
                 if path == "/api/vehicles/odometer":
                     vid = _to_int(body.get("vehicle_id"))
                     odo = _to_int(body.get("odometer"))

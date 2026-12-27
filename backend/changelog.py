@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.99",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.99 — Vehicle Database, VIN Lookup & Maintenance Schedules",
+        "highlights": [
+            "Built-In Vehicle Specs & Maintenance Database (Desktop & Mobile): Pick from 50+ popular vehicles across Honda, Toyota, Ford, Chevrolet, GMC, Ram, Jeep, Subaru, Nissan, Mazda, Hyundai, Kia, VW, BMW, Audi, Mercedes-Benz, Lexus, and Tesla to auto-fill fuel type, oil weight and capacity, tire size, coolant, transmission fluid, brake fluid, wiper sizes, battery group, and a full maintenance schedule.",
+            "Works Offline & With Any Car: Vehicles not in the built-in list automatically receive a tailored Gas, Hybrid, EV, Truck/4WD, or Diesel maintenance schedule, and every field remains fully editable manually.",
+            "Free VIN Lookup on Desktop: Enter a 17-character VIN and tap Lookup (uses the public NHTSA vPIC decoder, no API key required) to fill Year, Make, Model, Trim, and Fuel Type and match specs automatically.",
+            "Duplicate-Safe Schedule Loader & Mobile Upgrade: Added Vehicle Database & Schedule checklist modals on Desktop and Mobile to apply missing specs or add selected items without duplicates, plus upgraded the Mobile Vehicles screen with overdue badges, oil/tire pills, and one-tap Done buttons.",
+        ],
+    },
+    {
         "version": "8.2.98",
         "date": "2026-12-26",
         "channel": "release",

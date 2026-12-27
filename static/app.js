@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.98"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.99"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -4572,7 +4572,17 @@
   function openVehicleModal(existing = null) {
     const v = existing || { year: new Date().getFullYear(), fuel_type: "87 Octane Gas", odometer: 0 };
     const loans = state.accounts.filter((a) => ["car_loan", "loan"].includes(a.type));
+    const VCat = window.LifeLedgerVehicleCatalog;
+    const catModels = (VCat && Array.isArray(VCat.MODELS)) ? VCat.MODELS : [];
     const html = `<form id="veh-modal-form" class="form-grid">
+      ${catModels.length ? `<div class="form-field full" style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px 12px">
+        <label style="font-weight:700">📚 Quick-Fill From Vehicle Database <span class="muted" style="font-weight:400">(optional — fills specs &amp; common maintenance; you can still edit everything manually)</span></label>
+        <select id="veh-db-pick" style="margin-top:4px">
+          <option value="">— Choose a Make / Model (or type manually below) —</option>
+          ${catModels.map((m, i) => `<option value="${i}">${V.esc(m.make)} ${V.esc(m.model)} (${V.esc(m.years || "")}) — ${V.esc(m.powertrain.toUpperCase())}</option>`).join("")}
+        </select>
+        <div id="veh-db-hint" class="muted" style="font-size:11.5px;margin-top:4px"></div>
+      </div>` : ""}
       <div class="form-field">
         <label>Vehicle Nickname</label>
         <input name="name" value="${V.esc(v.name || "")}" placeholder="e.g. Daily Civic, Weekend Truck" required />
@@ -4599,7 +4609,10 @@
       </div>
       <div class="form-field">
         <label>VIN</label>
-        <input name="vin" value="${V.esc(v.vin || "")}" placeholder="17-character VIN" />
+        <div style="display:flex;gap:6px">
+          <input name="vin" id="veh-vin-inp" value="${V.esc(v.vin || "")}" placeholder="17-character VIN" style="flex:1" />
+          <button type="button" class="btn btn-ghost btn-sm" id="veh-vin-lookup" title="Free NHTSA VIN decode (fills Year/Make/Model/Fuel + matches maintenance DB)">Lookup</button>
+        </div>
       </div>
       <div class="form-field">
         <label>License Plate</label>
@@ -4636,19 +4649,79 @@
         <label>Insurance Info / Notes</label>
         <input name="insurance_info" value="${V.esc(v.insurance_info || "")}" placeholder="Provider, policy #, deductible..." />
       </div>
+      ${!existing && VCat ? `<div class="form-field full">
+        <label class="checkbox-row" style="font-size:12.5px"><input type="checkbox" id="veh-auto-seed" checked /> ⚡ Automatically load recommended maintenance schedule (oil, tires, filters, brakes, fluids, wipers, battery, etc.)</label>
+      </div>` : ""}
       <div class="modal-actions full">
         <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
         <button type="submit" class="btn btn-primary">${existing ? "Save Vehicle" : "Add Vehicle"}</button>
       </div>
     </form>`;
     openModal(existing ? `Edit ${v.name}` : "Add Vehicle", html, true);
-    document.getElementById("veh-modal-form").onsubmit = async (e) => {
+    const vForm = document.getElementById("veh-modal-form");
+    const dbPick = document.getElementById("veh-db-pick");
+    const dbHint = document.getElementById("veh-db-hint");
+    if (dbPick && VCat) {
+      dbPick.onchange = () => {
+        const idx = dbPick.value;
+        if (idx === "") { if (dbHint) dbHint.textContent = ""; return; }
+        const entry = catModels[Number(idx)];
+        if (!entry) return;
+        vForm.make.value = entry.make;
+        vForm.model.value = entry.model;
+        if (entry.fuel_type) vForm.fuel_type.value = entry.fuel_type;
+        if (entry.oil_spec) vForm.oil_spec.value = entry.oil_spec;
+        if (entry.tire_size) vForm.tire_size.value = entry.tire_size;
+        if (!vForm.name.value.trim()) vForm.name.value = `${vForm.year.value || ""} ${entry.make} ${entry.model}`.trim();
+        const sched = VCat.getSchedule(entry);
+        if (dbHint) dbHint.textContent = `Loaded specs • Oil: ${entry.oil_spec || "—"} • Tires: ${entry.tire_size || "—"} • ${sched.items.length} common maintenance items ready!`;
+      };
+    }
+    const vinBtn = document.getElementById("veh-vin-lookup");
+    if (vinBtn && VCat) {
+      vinBtn.onclick = async () => {
+        const vinVal = (document.getElementById("veh-vin-inp")?.value || "").trim();
+        if (!vinVal) { toast("Enter a 17-character VIN first.", true); return; }
+        vinBtn.disabled = true; vinBtn.textContent = "Looking up…";
+        try {
+          const { decoded, catalog } = await VCat.decodeVin(vinVal);
+          if (decoded.year) vForm.year.value = decoded.year;
+          if (decoded.make) vForm.make.value = decoded.make;
+          if (decoded.model) vForm.model.value = decoded.model;
+          if (decoded.trim) vForm.trim.value = decoded.trim;
+          if (decoded.fuel_type) vForm.fuel_type.value = decoded.fuel_type;
+          if (decoded.oil_spec && !vForm.oil_spec.value.trim()) vForm.oil_spec.value = decoded.oil_spec;
+          if (decoded.tire_size && !vForm.tire_size.value.trim()) vForm.tire_size.value = decoded.tire_size;
+          if (!vForm.name.value.trim()) vForm.name.value = `${decoded.year || ""} ${decoded.make} ${decoded.model}`.trim();
+          if (dbHint) dbHint.textContent = `VIN decoded (${decoded.engine || ""} ${decoded.drive_type || ""}) • ${catalog.items.length} recommended maintenance items matched!`;
+          toast(`Decoded ${decoded.year || ""} ${decoded.make} ${decoded.model} ✓`);
+        } catch (err) {
+          toast(err.message || "VIN lookup failed (try Database picker or enter manually).", true);
+        } finally {
+          vinBtn.disabled = false; vinBtn.textContent = "Lookup";
+        }
+      };
+    }
+    vForm.onsubmit = async (e) => {
       e.preventDefault();
       try {
-        if (existing) await api(`/api/vehicles/${existing.id}`, { method: "PUT", body: JSON.stringify(formToObj(e.target)) });
+        const payload = formToObj(e.target);
+        if (existing) await api(`/api/vehicles/${existing.id}`, { method: "PUT", body: JSON.stringify(payload) });
         else {
-          const r = await api("/api/vehicles", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+          const r = await api("/api/vehicles", { method: "POST", body: JSON.stringify(payload) });
           state.selectedVehicleId = r.id;
+          const autoSeed = document.getElementById("veh-auto-seed");
+          if (autoSeed && autoSeed.checked && VCat) {
+            const sched = VCat.getSchedule(payload);
+            const sr = await api(`/api/vehicles/${r.id}/seed-maintenance`, {
+              method: "POST",
+              body: JSON.stringify({ items: sched.items, specs: sched.specs }),
+            }).catch(() => null);
+            closeModal();
+            toast(`Vehicle added${sr && sr.added ? ` + ${sr.added} maintenance items loaded!` : "!"}`);
+            await renderCurrentView();
+            return;
+          }
         }
         closeModal();
         toast(existing ? "Vehicle updated!" : "Vehicle added!");
@@ -4657,6 +4730,117 @@
         toast(err.message, true);
       }
     };
+  }
+
+  function openVehicleCatalogModal(vehicle) {
+    const VCat = window.LifeLedgerVehicleCatalog;
+    if (!VCat || !vehicle) { toast("Vehicle database unavailable.", true); return; }
+    let selectedEntry = VCat.findMatch(vehicle);
+    let activePt = selectedEntry ? selectedEntry.powertrain : VCat.detectPowertrain(vehicle);
+    const renderCat = () => {
+      const cat = selectedEntry ? VCat.getSchedule(selectedEntry) : { powertrain: activePt, match: null, specs: null, items: (VCat.BASE_SCHEDULES[activePt] || VCat.BASE_SCHEDULES.gas).map((x) => ({ ...x })) };
+      const existing = vehicle.maintenance || [];
+      const missingSet = new Set(VCat.missingItems(cat.items, existing).map((x) => x.name));
+      const html = `
+        <div class="form-grid" style="margin-bottom:10px">
+          <div class="form-field">
+            <label>Database Model (optional)</label>
+            <select id="vcat-model">
+              <option value="">— Generic ${V.esc(activePt.toUpperCase())} Schedule —</option>
+              ${VCat.MODELS.map((m, i) => `<option value="${i}" ${selectedEntry === m ? "selected" : ""}>${V.esc(m.make)} ${V.esc(m.model)} (${V.esc(m.years || "")})</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-field">
+            <label>Powertrain Schedule</label>
+            <select id="vcat-pt">
+              ${[["gas", "Gasoline"], ["hybrid", "Hybrid / PHEV"], ["ev", "Electric (EV)"], ["truck", "Truck / 4WD SUV"], ["diesel", "Diesel + DEF"]].map(([k, l]) => `<option value="${k}" ${activePt === k ? "selected" : ""}>${l}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+        ${cat.specs ? `<div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+            <strong>📋 Specs — ${V.esc(cat.match.make)} ${V.esc(cat.match.model)} (${V.esc(cat.match.years || "")})</strong>
+            <button type="button" class="btn btn-ghost btn-sm" id="vcat-apply-specs">Apply Missing Specs</button>
+          </div>
+          <div class="grid g-3" style="gap:6px">
+            <div><span class="muted">Fuel:</span> <strong>${V.esc(cat.specs.fuel_type)}</strong></div>
+            <div><span class="muted">Oil:</span> <strong>${V.esc(cat.specs.oil_spec)}</strong></div>
+            <div><span class="muted">Tires:</span> <strong>${V.esc(cat.specs.tire_size)}</strong></div>
+            <div><span class="muted">Coolant:</span> <strong>${V.esc(cat.specs.coolant_spec)}</strong></div>
+            <div><span class="muted">Trans:</span> <strong>${V.esc(cat.specs.trans_fluid)}</strong></div>
+            <div><span class="muted">Wipers:</span> <strong>${V.esc(cat.specs.wiper_sizes)}</strong></div>
+            <div><span class="muted">Brakes:</span> <strong>${V.esc(cat.specs.brake_fluid)}</strong></div>
+            <div><span class="muted">Battery:</span> <strong>${V.esc(cat.specs.battery_group)}</strong></div>
+          </div>
+        </div>` : `<div class="muted" style="font-size:12px;margin-bottom:8px">Pick your exact model above for oil/tire/fluid specs, or load the full generic <strong>${V.esc(activePt.toUpperCase())}</strong> schedule below!</div>`}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px">
+          <strong style="font-size:12.5px">Common Maintenance Items (${cat.items.length})</strong>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="btn btn-ghost btn-sm" id="vcat-sel-missing">Select Missing (${missingSet.size})</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="vcat-sel-none">Clear</button>
+          </div>
+        </div>
+        <div style="max-height:290px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;border:1px solid var(--border);border-radius:10px;padding:8px;background:var(--surface-2)">
+          ${cat.items.map((it, i) => {
+            const isMiss = missingSet.has(it.name);
+            return `<label class="checkbox-row" style="justify-content:space-between;gap:8px;background:var(--bg-elevated);padding:7px 10px;border-radius:8px;opacity:${isMiss ? "1" : "0.62"}">
+              <span style="display:flex;align-items:flex-start;gap:8px">
+                <input type="checkbox" data-vcat-chk="${i}" ${isMiss ? "checked" : ""} />
+                <span>
+                  <strong>${V.esc(it.name)}</strong> ${isMiss ? "" : `<span class="badge badge-green" style="font-size:9px">Already Added</span>`}
+                  <div class="muted" style="font-size:11px">${it.interval_miles ? `${Number(it.interval_miles).toLocaleString()} mi` : "Time-based"}${it.interval_months ? ` • ${it.interval_months} mo` : ""}${it.est_cost ? ` • ~${V.money(it.est_cost)}` : ""}${it.notes ? ` — ${V.esc(it.notes)}` : ""}</div>
+                </span>
+              </span>
+            </label>`;
+          }).join("")}
+        </div>
+        <div class="modal-actions" style="margin-top:12px">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Close</button>
+          <button type="button" class="btn btn-primary" id="vcat-add-sel">⚡ Add Selected Items</button>
+        </div>
+      `;
+      openModal(`📚 Vehicle Database — ${vehicle.name}`, html, true, { skipAutoMode: true });
+      const mSel = document.getElementById("vcat-model");
+      if (mSel) mSel.onchange = () => {
+        selectedEntry = mSel.value === "" ? null : VCat.MODELS[Number(mSel.value)];
+        if (selectedEntry) activePt = selectedEntry.powertrain;
+        renderCat();
+      };
+      const ptSel = document.getElementById("vcat-pt");
+      if (ptSel) ptSel.onchange = () => { selectedEntry = null; activePt = ptSel.value || "gas"; renderCat(); };
+      document.getElementById("vcat-sel-missing").onclick = () => {
+        document.querySelectorAll("[data-vcat-chk]").forEach((cb) => { cb.checked = missingSet.has(cat.items[Number(cb.dataset.vcatChk)].name); });
+      };
+      document.getElementById("vcat-sel-none").onclick = () => {
+        document.querySelectorAll("[data-vcat-chk]").forEach((cb) => { cb.checked = false; });
+      };
+      const appSp = document.getElementById("vcat-apply-specs");
+      if (appSp && cat.specs) appSp.onclick = async () => {
+        try {
+          await api(`/api/vehicles/${vehicle.id}/seed-maintenance`, { method: "POST", body: JSON.stringify({ items: [], specs: cat.specs }) });
+          toast("Applied missing specs to vehicle ✓");
+          await renderCurrentView();
+        } catch (err) { toast(err.message, true); }
+      };
+      document.getElementById("vcat-add-sel").onclick = async () => {
+        const chosen = [];
+        document.querySelectorAll("[data-vcat-chk]:checked").forEach((cb) => {
+          const it = cat.items[Number(cb.dataset.vcatChk)];
+          if (it) chosen.push(it);
+        });
+        if (!chosen.length) { toast("Select at least one maintenance item.", true); return; }
+        try {
+          const r = await api(`/api/vehicles/${vehicle.id}/seed-maintenance`, {
+            method: "POST",
+            body: JSON.stringify({ items: chosen, specs: cat.specs || undefined }),
+          });
+          closeModal();
+          toast(`Added ${r.added || 0} maintenance item(s)${r.skipped ? ` (${r.skipped} already existed)` : ""} 🚗`);
+          await renderCurrentView();
+        } catch (err) { toast(err.message, true); }
+      };
+    };
+    renderCat();
   }
 
   function openOdometerModal(vehicle) {
@@ -19025,6 +19209,12 @@ Script.complete();`;
       if (v) openOdometerModal(v);
       return;
     }
+    const vehCatBtn = e.target.closest("[data-veh-catalog]");
+    if (vehCatBtn) {
+      const v = (state.lastData.vehicles?.vehicles || []).find((x) => String(x.id) === vehCatBtn.dataset.vehCatalog);
+      if (v) openVehicleCatalogModal(v);
+      return;
+    }
     const addMaint = e.target.closest("[data-add-maint]");
     if (addMaint) {
       const v = (state.lastData.vehicles?.vehicles || []).find((x) => String(x.id) === addMaint.dataset.addMaint);
@@ -22462,7 +22652,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.98";
+      s.src = "/ai_assistant.js?v=8.2.99";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
