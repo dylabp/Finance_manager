@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.127",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v8.2.127 — Settings Overhaul: Organized By Task, Easy For New Users",
+        "highlights": [
+            "Settings Sidebar By Task: Look & Feel, Home & Sections, Money, Notifications & Connections, Account & Sync, Privacy & Security, Data & Backups and System. Cloud Sync (E2EE) now has its own entry. Search still finds the old names.",
+            "No More Hidden Dropdown: Online Account, Notifications, Bank Sync, Sync, Backups and Privacy now show clear sub-tabs (for example Security & 2FA, Devices & Sessions) instead of one collapsed menu. Advanced options appear in Advanced/Analyst mode or via a Show Advanced Options link.",
+            "General & Storage Split Up: General opens on the everyday basics (name, currency, goals, budgets), with Optional Modules, Wellness & Disc Golf and Feature Switches as tabs. Storage is split into Overview, Local Files, Database, Browser Cache and Cloud.",
+            "Plain-Language Tips: Each Settings page starts with a short, dismissible explanation of what it is for.",
+            "Nothing Removed: every setting and control is still there, and the Developer Mode Classic Power-User Settings layout still shows the original dense layout.",
+        ],
+    },
+    {
         "version": "8.2.126",
         "date": "2026-12-27",
         "channel": "release",

@@ -187,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.126"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.127"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -19431,6 +19431,28 @@ Script.complete();`;
       return;
     }
     // Whole round card opens the read-only details (ignore clicks on controls inside it)
+    // Settings in-page sub-tabs (pills) — show one section, keep all others in the DOM
+    const introX = e.target.closest("[data-sset-intro-x]");
+    if (introX) {
+      try { const m = JSON.parse(localStorage.getItem("ll_settings_intro_off") || "{}") || {}; m[introX.dataset.ssetIntroX] = 1; localStorage.setItem("ll_settings_intro_off", JSON.stringify(m)); } catch (_) {}
+      const box = introX.closest("[data-sset-intro]"); if (box) box.remove();
+      return;
+    }
+    const ssPill = e.target.closest("[data-sset-pill]");
+    if (ssPill) {
+      const tId = ssPill.dataset.ssetTab, key = ssPill.dataset.ssetPill;
+      state.settingsSub = Object.assign({}, state.settingsSub || {}, { [tId]: key });
+      const bar = ssPill.closest("[data-sset-bar]");
+      if (bar) bar.querySelectorAll("[data-sset-pill]").forEach((b) => b.classList.toggle("active", b === ssPill));
+      document.querySelectorAll(`[data-sset-for="${tId}"]`).forEach((sec) => { sec.hidden = sec.dataset.ssetSec !== key; });
+      return;
+    }
+    if (e.target.closest("[data-sset-show-adv]")) {
+      state.showAllSettings = true;
+      if (state.lastData && state.lastData.settingsBundle) rerenderSettingsCached(); else renderCurrentView();
+      toast("Showing advanced options.");
+      return;
+    }
     const dgCard = e.target.closest("[data-dg-card-round]");
     if (dgCard && !e.target.closest("button, a, summary, details, input, select, textarea, label, [data-view-dg-round], [data-edit-dg-round], [data-del-dg-round]")) {
       const rid0 = Number(dgCard.dataset.dgCardRound);
@@ -23324,7 +23346,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.126";
+      s.src = "/ai_assistant.js?v=8.2.127";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

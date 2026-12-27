@@ -2144,7 +2144,7 @@ window.PulseViews = (function () {
 
     const SETTINGS_GROUPS = [
       {
-        label: "Appearance",
+        label: "Look & Feel",
         items: [
           ["themes", "🎨", "Themes"],
           ["layouts", "🧩", "Layouts"],
@@ -2154,47 +2154,58 @@ window.PulseViews = (function () {
         ],
       },
       {
-        label: "Workspace",
+        label: "Home & Sections",
         items: [
           ["general", "⚙", "General & Hub"],
+          ["sections", "🗂", "Turn Sections On/Off"],
           ["region_setup", "🌍", "Region, Units & Setup Studio"],
-          ["sections", "🗂", "Sections"],
-          ["categories", "🏷", "Categories"],
-          ["graphs", "📈", "Graphs"],
+          ["widgets", "🧩", "Widgets"],
         ],
       },
       {
-        label: "Finance & Tools",
+        label: "Money",
         items: [
           ["finance", "💳", "Finance, Subs & Credit"],
           ["bank_sync", "🏦", "Bank Sync (Free • Plaid)"],
           ["income", "💼", "Taxes & Work"],
           ["gig_work", "🚗", "Gig Work & Mileage"],
-          ["notifications", "🔔", "Notifications"],
-          ["widgets", "🧩", "Widgets"],
-          ["mail", "✉", "Mail"],
-          ["integrations", "🔗", "Integrations"],
+          ["categories", "🏷", "Categories"],
+          ["rules", "📋", "Auto-Categorize Rules"],
           ["imports", "⇪", "Imports"],
+          ["graphs", "📈", "Graphs"],
         ],
       },
       {
-        label: "Privacy",
+        label: "Notifications & Connections",
+        items: [
+          ["notifications", "🔔", "Notifications"],
+          ["mail", "✉", "Mail"],
+          ["integrations", "🔗", "Integrations"],
+        ],
+      },
+      {
+        label: "Account & Sync",
+        items: [
+          ["online_account", "👤", "Online Account"],
+          ["sync", "☁", "Cloud Sync (E2EE)"],
+          ["joint", "👥", "Household & Shared"],
+          ["social", "🌐", "Social & Sharing"],
+        ],
+      },
+      {
+        label: "Privacy & Security",
         items: [
           ["privacy", "🕵️", "Privacy Center"],
           ["protected", "🔒", "Protected Data"],
           ["lockdown", "🛡️", "Lockdown Ledger"],
+          ["vault", "🔐", "Safe & Vault"],
         ],
       },
       {
-        label: "Security & Data",
+        label: "Data & Backups",
         items: [
-          ["vault", "🔐", "Safe & Vault"],
-          ["joint", "👥", "Household & Shared"],
-          ["online_account", "👤", "Online Account"],
-          ["social", "🌐", "Social & Sharing"],
-          ["storage", "💽", "My Data & Storage"],
           ["backups", "💾", "Backups"],
-          ["rules", "📋", "Rules & Data"],
+          ["storage", "💽", "Cloud Storage & Quota"],
         ],
       },
       {
@@ -2251,7 +2262,7 @@ window.PulseViews = (function () {
       icons: ["app icon", "custom icon", "upload icon", "taskbar", "favicon", "logo", "catppuccin", "png", "pwa icon", "server icon", "sync theme"],
       general: ["currency", "usd", "date format", "week start", "monday", "sunday", "hub", "pizzahouse", "map", "personal hub", "mc world", "minecraft", "custom domain", "spark reminder", "my day", "startup", "default view", "first run", "setup wizard", "focus level", "master switches", "cycle tracker", "period tracker", "diet tracker", "nutrition", "wrapped", "year in review", "smart forms", "form fields", "protect manual", "sync overwrite", "saved suggestions", "autocomplete", "smart detector", "recurring", "auto recognize", "loan payment", "medications", "titration", "dose change", "glp-1", "taper", "supplements", "hydration", "water bottle"],
       region_setup: ["region", "regional", "units", "locale", "country", "currency", "euro", "gbp", "cad", "jpy", "miles", "kilometers", "km", "pounds", "kg", "celsius", "fahrenheit", "timezone", "date format", "time format", "12h", "24h", "number format", "guided setup", "setup studio", "tour", "onboarding", "per section", "section layout", "section color"],
-      sections: ["enable", "disable", "hide tab", "master switch", "modules", "disc golf", "running", "workouts", "wellness", "medications", "routines", "shopping list", "school", "work", "spark", "vehicles", "email", "mail", "vault", "lockdown", "joint", "household", "sync", "calendar", "anger", "401k"],
+      sections: ["turn on", "turn off", "sections on off", "enable", "disable", "hide tab", "master switch", "modules", "disc golf", "running", "workouts", "wellness", "medications", "routines", "shopping list", "school", "work", "spark", "vehicles", "email", "mail", "vault", "lockdown", "joint", "household", "sync", "calendar", "anger", "401k"],
       categories: ["category pack", "basic", "advanced", "max", "clean slate", "budget", "tags", "emoji", "group", "income category", "expense category", "rules"],
       graphs: ["chart", "analytics", "sparkline", "trend", "line graph", "bar chart", "pie", "forecast", "net worth chart", "tooltip", "analyst"],
       finance: ["accounts", "credit card", "utilization", "subscriptions", "recurring bills", "recurring transaction", "smart detector", "smart detectors", "auto recognize", "loan payment", "auto categorize", "duplicate", "fee alert", "price hike", "quick pay", "bank app link", "credit helper", "credit monitoring", "alert parser", "goals", "savings", "debt", "pay in 4", "401k", "ira", "roth", "investments", "brokerage", "budget", "cashflow", "net worth", "shopping prices"],
@@ -2270,9 +2281,9 @@ window.PulseViews = (function () {
       lockdown: ["lockdown ledger", "hide finances", "privacy lock", "mask", "passphrase", "pin", "scopes", "panic lock", "blur balances", "auto unlock", "single password", "account key"],
       online_account: ["online account", "login", "sign in", "username", "password", "register", "request account", "email", "2fa", "totp", "authenticator", "email otp", "backup codes", "mode a", "mode b", "single password", "two password", "auto login", "recovery key", "forgot password", "email reset", "delete account", "devices", "sessions"],
       sync: ["e2ee", "end-to-end", "cloud sync", "server url", "stay signed in", "keep signed in", "reprompt", "auto sync", "conflict", "recovery key", "reset key", "forgotten passkey", "archive", "delete account", "revoke device", "sessions", "mobile pwa", "iphone", "server updater"],
-      storage: ["quota", "gb", "mb", "database size", "cloud backups", "upload backup", "max 3 backups", "attachments", "revision", "history", "clear oldest"],
+      storage: ["my data", "my data & storage", "cloud storage", "quota", "gb", "mb", "database size", "cloud backups", "upload backup", "max 3 backups", "attachments", "revision", "history", "clear oldest"],
       backups: ["auto backup", "export json", "restore", "backup folder", "interval", "keep count", "offline backup", "sqlite copy", "snapshot", "download"],
-      rules: ["auto-categorize", "auto categorize", "rules engine", "merchant match", "regex", "keyword", "contains", "assign category", "split", "recurring rule", "recurring detector", "smart detector", "duplicate", "priority", "rule pack"],
+      rules: ["rules & data", "auto-categorize rules", "auto-categorize", "auto categorize", "rules engine", "merchant match", "regex", "keyword", "contains", "assign category", "split", "recurring rule", "recurring detector", "smart detector", "duplicate", "priority", "rule pack"],
       updates: ["version", "changelog", "release notes", "branch", "main", "beta", "alpha", "git update", "cloud update", "zip package", "check on startup", "update popup", "auto restart", "wait", "don't show again", "don't ask again", "installer", "appimage", "exe"],
       advanced: ["server port", "host", "data directory", "paths", "shutdown", "stop server", "quit backend", "reset settings", "wipe local", "cache", "service worker", "cors", "logs", "diagnostics"],
       developer: ["sql", "sqlite", "database inspector", "query runner", "sample data", "sample packs", "github packs", "test notification", "anger management", "hunter", "hunter tracker", "crash out", "crash out sync", "easter egg", "whitelist", "whitelists", "ai assistant", "ollama", "debug", "experimental", "raw tables", "complete shutdown", "classic power-user settings", "classic settings", "simple settings", "developer settings layout"],
@@ -2280,7 +2291,7 @@ window.PulseViews = (function () {
       about: ["about", "features", "feature list", "version", "architecture", "security", "disclaimers", "zero knowledge", "e2ee", "setup wizard", "guided setup", "help", "everything", "documentation", "readme"],
     };
 
-    const ADV_SETTINGS_TABS = new Set(["customize", "sidebar_style", "graphs", "lockdown", "rules", "advanced", "developer"]);
+    const ADV_SETTINGS_TABS = new Set(["customize", "sidebar_style", "graphs", "lockdown", "rules", "sync", "advanced", "developer"]);
     const showAllSettings = (state && (state.mode === "advanced" || state.mode === "analyst" || state.showAllSettings)) || ADV_SETTINGS_TABS.has(tab);
     const devModeVisible = true;
     const curSearchQ = (state && state.settingsSearch || "").trim();
@@ -2295,6 +2306,69 @@ window.PulseViews = (function () {
 
     const classicSettings = settings.dev_classic_settings_layout === "true";
     const keepClassicTab = tab === "storage" || tab === "developer" || tab === "about";
+    // ---- In-page sub-tabs (replace the old "everything under one dropdown" pattern) ----
+    // Sections always stay in the DOM (so every handler binds); only the active one is visible.
+    // Classic Power-User layout never uses sub-tabs: all sections render open, exactly as before.
+    const ssCur = (tabId, subs) => {
+      const vis = subs.filter(([, , adv]) => !adv || showAllSettings);
+      const want = (state && state.settingsSub && state.settingsSub[tabId]) || subs[0][0];
+      return vis.some(([k]) => k === want) ? want : (vis[0] ? vis[0][0] : subs[0][0]);
+    };
+    const ssBar = (tabId, subs) => {
+      if (classicSettings) return "";
+      const vis = subs.filter(([, , adv]) => !adv || showAllSettings);
+      const cur = ssCur(tabId, subs);
+      return `<div class="sset-subbar" data-sset-bar="${tabId}">${vis.map(([k, l, adv]) => `<button type="button" class="sset-pill ${k === cur ? "active" : ""}" data-sset-pill="${k}" data-sset-tab="${tabId}">${esc(l)}${adv ? ` <span class="settings-nav-adv-tag">Adv</span>` : ""}</button>`).join("")}${vis.length < subs.length ? `<button type="button" class="sset-pill sset-more" data-sset-show-adv="1" title="Show the advanced options for this page">＋ Advanced options</button>` : ""}</div>`;
+    };
+    const ssOpen = (tabId, subs, key) => (classicSettings
+      ? `<section class="sset-sec" data-sset-sec="${key}">`
+      : `<section class="sset-sec" data-sset-sec="${key}" data-sset-for="${tabId}" ${key === ssCur(tabId, subs) ? "" : "hidden"}>`);
+    const ssClose = "</section>";
+    // Plain-language one-liners so a new user can tell what each page is for (dismissible per page)
+    const SETTINGS_TAB_INTRO = {
+      themes: ["Change the colors and overall look of the app.", "Pick a theme and light/dark mode — everything else is optional fine-tuning."],
+      layouts: ["Choose how the app is arranged: sidebar, top bar, bottom dock or the icon Home screen.", "Most people keep the default. You can switch back anytime."],
+      customize: ["Fine-tune header buttons and which modes (Simple / Basic / Advanced / Analyst) you can switch between.", "Safe to skip."],
+      sidebar_style: ["Rename sidebar groups and recolor menu items to your taste.", "Purely cosmetic."],
+      icons: ["Change the app icon and menu icons.", ""],
+      general: ["Everyday basics: currency, dates, your Home screen and optional modules.", "Start with currency and date format — everything else is optional."],
+      sections: ["Turn whole parts of the app on or off (Disc Golf, Running, Meds, School…).", "Hiding a section never deletes its data."],
+      region_setup: ["Set your country and units (miles/km, lb/kg) or re-run the guided setup.", ""],
+      widgets: ["Small always-visible widgets for your desktop or taskbar.", "Optional."],
+      finance: ["Settings for accounts, credit cards, subscriptions and recurring bills.", ""],
+      bank_sync: ["Automatically pull transactions from your bank using your own free Plaid account.", "New to this? Open the Setup Guide tab first."],
+      income: ["Your tax profile and work/pay settings.", ""],
+      gig_work: ["Mileage and income tracking for gig jobs like delivery driving.", "Only needed if you do gig work."],
+      categories: ["Choose and edit the categories that label your spending and income.", "The default pack works for most people."],
+      rules: ["Rules that automatically categorize imported transactions by merchant or keyword.", "Advanced: the defaults already cover common merchants."],
+      imports: ["Bring in data from CSV, OFX, bank statements, UDisc, Stride and other files.", ""],
+      graphs: ["Control which charts appear and how they look.", "Advanced."],
+      notifications: ["Choose which alerts you get, when (quiet hours) and whether LifeLedger runs in the background.", "Most people only need the first tab."],
+      mail: ["Read your email inside LifeLedger without storing it locally.", "Optional."],
+      integrations: ["Connect outside apps and files such as Garmin, UDisc and Stride.", "Optional."],
+      online_account: ["Your LifeLedger Sync account: sign in, secure it with 2FA and manage your devices.", "Optional — the app works fully offline without it."],
+      sync: ["The detailed view of end-to-end encrypted sync: keys, revisions and cloud backups.", "Advanced — most people only need Online Account."],
+      joint: ["Share with a partner or household using local users and linked accounts.", "Optional."],
+      social: ["Control what friends can see and open the Social page.", ""],
+      privacy: ["See and control what is shared, tracked or stored.", "Defaults are private and local-first."],
+      protected: ["Lock records so imports and edits cannot overwrite them.", "Optional."],
+      lockdown: ["Hide balances and sensitive screens behind a passphrase.", "Advanced."],
+      vault: ["Settings for the encrypted password safe.", ""],
+      backups: ["Save and restore copies of your data on this computer.", "Automatic backups are already on by default."],
+      storage: ["See how much cloud space you use and manage cloud copies.", "Only relevant if you use Online Account sync."],
+      updates: ["Check for new versions and choose a release channel.", ""],
+      advanced: ["Server, files and reset tools for power users.", "Advanced."],
+      developer: ["Experimental features and tools, including the Classic Power-User Settings layout.", "Advanced."],
+      bug_reporter: ["Report problems and control error logging.", ""],
+      about: ["Version info, the full feature list and the guided setup.", ""],
+    };
+    let _introDismissed = {};
+    try { _introDismissed = JSON.parse(localStorage.getItem("ll_settings_intro_off") || "{}") || {}; } catch { _introDismissed = {}; }
+    const settingsIntroHtml = (() => {
+      const it = SETTINGS_TAB_INTRO[tab];
+      if (!it || _introDismissed[tab] || classicSettings) return "";
+      return `<div class="sset-intro" data-sset-intro="${tab}"><span class="sset-intro-ico">💡</span><div><strong>${esc(it[0])}</strong>${it[1] ? ` <span class="muted">${esc(it[1])}</span>` : ""}</div><button type="button" class="sset-intro-x" data-sset-intro-x="${tab}" aria-label="Hide this tip" title="Hide this tip">×</button></div>`;
+    })();
 
     return `
       <div class="settings-shell">
@@ -2338,10 +2412,11 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.126")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.127")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
+      ${settingsIntroHtml}
       ${
         tab === "themes"
           ? (() => {
@@ -3160,6 +3235,7 @@ window.PulseViews = (function () {
             ];
             const curFM = FOCUS_META.find(([v]) => v === focusLvl) || FOCUS_META[2];
             const notifEnabled = settings.notif_enabled !== "false";
+            const NOTIF_SUBS = [["alerts", "🔔 Alerts & Quiet Hours"], ["startup", "🚀 Startup & Background"], ["history", "🕒 Recent History"]];
             return `
         ${!classicSettings ? `
         <div class="card mb-16 upd-hero ${!caps.supported ? "is-error" : (!notifEnabled ? "is-behind" : "")}">
@@ -3194,11 +3270,10 @@ window.PulseViews = (function () {
             </label>
           </div>
         </div>
-        <details class="simple-settings-adv">
-          <summary><span>⚙ Alert Categories, Quiet Hours, Autostart &amp; History</span><span class="simple-adv-chevron">▾</span></summary>
-          <div class="simple-settings-adv-body">
+        ${ssBar("notifications", NOTIF_SUBS)}
         ` : ""}
-        <div class="grid g-2 mb-16">
+        <div class="${classicSettings ? "grid g-2 mb-16" : "sset-body"}">
+          ${ssOpen("notifications", NOTIF_SUBS, "alerts")}
           <div class="card">
             <div class="card-header">
               <div>
@@ -3273,7 +3348,9 @@ window.PulseViews = (function () {
               </div>
             </form>
           </div>
+          ${ssClose}
 
+          ${ssOpen("notifications", NOTIF_SUBS, "startup")}
           <div class="card">
             ${(() => {
               const autoMode = auto.mode || (auto.enabled ? "background" : "off");
@@ -3304,8 +3381,10 @@ window.PulseViews = (function () {
             </div>`;
             })()}
           </div>
+          ${ssClose}
         </div>
 
+        ${ssOpen("notifications", NOTIF_SUBS, "history")}
         <div class="card">
           <div class="card-header"><div class="card-title">Recent Notification History (Session)</div></div>
           ${recent.length
@@ -3321,7 +3400,7 @@ window.PulseViews = (function () {
               </div>`).join("")
             : `<div class="muted" style="font-size:12px;padding:10px 0">No notifications sent in this session yet. Click <strong>🔔 Send Test</strong> above to verify!</div>`}
         </div>
-        ${!classicSettings ? `</div></details>` : ""}
+        ${ssClose}
         `;
           })()
           : tab === "bank_sync"
@@ -3353,6 +3432,7 @@ window.PulseViews = (function () {
             const sum = tc.last_sync_summary || {};
             const canConnect = mode === "proxy" ? Boolean(tc.proxy_ready) : Boolean(tc.direct_ready);
             const showGuideOpen = !canConnect || enrs.length === 0;
+            const BANK_SUBS = [["banks", "🏦 Banks & Sync"], ["guide", "📖 Setup Guide"], ["matching", "⚡ After-Sync Matching"], ["adv", "Legacy Teller", true]];
             return `
               ${!classicSettings ? `
               <div class="card mb-16 upd-hero ${pc.last_sync_error ? "is-error" : (!pCanConn ? "is-behind" : "")}">
@@ -3387,13 +3467,9 @@ window.PulseViews = (function () {
                   <span class="muted" style="font-size:11.5px;margin-left:auto">${pSum && (pSum.imported || pSum.updated) ? `Last run: +${pSum.imported || 0} new • ${pSum.updated || 0} updated` : "Free Trial gives 10 live banks per Plaid account"}</span>
                 </div>
               </div>
-              <details class="simple-settings-adv" ${!pCanConn || !pEnrs.length ? "open" : ""}>
-                <summary>
-                  <span>⚙ Plaid Keys, Connected Accounts &amp; Setup Guide</span>
-                  <span style="display:flex;align-items:center;gap:8px"><span class="badge badge-neutral">${pEnrs.length} bank${pEnrs.length === 1 ? "" : "s"}</span><span class="simple-adv-chevron">▾</span></span>
-                </summary>
-                <div class="simple-settings-adv-body">
+              ${ssBar("bank_sync", BANK_SUBS)}
               ` : ""}
+              ${ssOpen("bank_sync", BANK_SUBS, "banks")}
               <div class="card mb-16" style="${classicSettings ? "border-left:4px solid var(--green)" : "padding:14px 16px"}">
                 ${classicSettings ? `<div class="card-header">
                   <div>
@@ -3468,6 +3544,8 @@ window.PulseViews = (function () {
                 </form>
               </div>
 
+              ${ssClose}
+              ${ssOpen("bank_sync", BANK_SUBS, "guide")}
               <div class="card mb-16" style="border-left:4px solid var(--purple, #8b5cf6)">
                 <div class="card-header" style="flex-wrap:wrap;gap:8px;align-items:flex-start">
                   <div>
@@ -3521,6 +3599,8 @@ window.PulseViews = (function () {
                 ` : `<div class="muted" style="font-size:12px">Turn on the switch above to add a second free Plaid developer account, view step-by-step setup instructions, and link up to <strong>20</strong> banks/brokerages across Desktop &amp; Mobile.</div>`}
               </div>
 
+              ${ssClose}
+              ${ssOpen("bank_sync", BANK_SUBS, "matching")}
               <div class="card mb-16" style="border-left:4px solid var(--blue)">
                 <div class="card-header" style="flex-wrap:wrap;gap:10px">
                   <div>
@@ -3539,6 +3619,8 @@ window.PulseViews = (function () {
                 </div>
               </div>
 
+              ${ssClose}
+              ${ssOpen("bank_sync", BANK_SUBS, "guide")}
               <details class="card mb-16" ${!pCanConn || !pEnrs.length ? "open" : ""}>
                 <summary style="cursor:pointer;font-weight:700;font-size:13.5px;list-style:none">📖 4-Step Free Setup Guide (Personal Use → Trial Plan, $0/mo)</summary>
                 <ol style="margin:10px 0 0;padding-left:18px;font-size:12.5px;line-height:1.55;display:flex;flex-direction:column;gap:5px">
@@ -3549,7 +3631,9 @@ window.PulseViews = (function () {
                 </ol>
                 <div class="muted" style="font-size:11.5px;margin-top:8px"><strong>⚠ 10-Item Cap Note:</strong> Plaid's docs note that calling <code>/item/remove</code> does <strong>not</strong> reset your 10-Item Trial count — keep Environment on <code>sandbox</code> if you're only testing, and switch to <code>production</code> when linking real banks. <strong>Optional Shared Host Key:</strong> If the admin granted you <em>Shared Plaid Key</em> permission, use <strong>Mode B → Use My Sync Server</strong>. <strong>Unlimited Free Fallback:</strong> CSV / OFX / QFX import always works.</div>
               </details>
+              ${ssClose}
 
+              ${ssOpen("bank_sync", BANK_SUBS, "banks")}
               <div class="card mb-16">
                 <div class="card-header">
                   <div>
@@ -3592,6 +3676,8 @@ window.PulseViews = (function () {
                 }).join("") : `<div class="empty-state" style="padding:18px">No Plaid banks connected yet. Set up your free keys or click <strong>Use My Sync Server</strong>, then tap <strong>＋ Add a Bank</strong>!</div>`}
               </div>
 
+              ${ssClose}
+              ${ssOpen("bank_sync", BANK_SUBS, "adv")}
               <details class="card mb-16">
                 <summary style="cursor:pointer;font-weight:700;font-size:13px;list-style:none">🕰 Legacy / Deprecated: Teller.io <span class="badge badge-amber" style="margin-left:6px">API Shut Down</span></summary>
                 <div class="muted" style="font-size:12px;margin:8px 0 12px">Teller.io discontinued its developer API / public signups. This section is kept strictly for legacy users who already hold old certificates. Use <strong>Plaid Free Tier</strong> above for all new connections.</div>
@@ -3875,7 +3961,7 @@ window.PulseViews = (function () {
                 ` : ""}
               `}
               </details>
-              ${!classicSettings ? `</div></details>` : ""}
+              ${ssClose}
             `;
           })()
           : tab === "joint"
@@ -4317,6 +4403,9 @@ window.PulseViews = (function () {
               if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`;
               return `${n} B`;
             };
+            const ACCT_SUBS = signedIn
+              ? [["security", "🔐 Security & 2FA"], ["devices", "💻 Devices & Sessions"], ["adv", "Server & Password Mode", true]]
+              : [["adv", "Server & Password Mode", true]];
             const showSimplify1pw = signedIn && !isSingle && settings.sync_simplify_1pw_dismissed !== "true";
             const acctPrimaryBtn = !signedIn
               ? `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-easy-wizard">✨ Easy Setup (1 Password)</button>`
@@ -4418,12 +4507,13 @@ window.PulseViews = (function () {
             </div>
           </form>
         </div>` : ""}
-        <details class="simple-settings-adv" id="acct-adv-details" ${classicSettings && signedIn ? "open" : ""}>
+        ${classicSettings ? `<details class="simple-settings-adv" id="acct-adv-details" ${signedIn ? "open" : ""}>
           <summary>
             <span>⚙ Advanced Sync, 2-Password Mode, 2FA, Recovery Key &amp; Devices</span>
             <span style="display:flex;align-items:center;gap:8px"><span class="badge badge-neutral">${signedIn ? `${actDevCnt} device${actDevCnt === 1 ? "" : "s"}` : "Optional"}</span><span class="simple-adv-chevron">▾</span></span>
           </summary>
-          <div class="simple-settings-adv-body">
+          <div class="simple-settings-adv-body">` : `${signedIn ? ssBar("online_account", ACCT_SUBS) : ""}<div class="sset-body" id="acct-adv-details">`}
+        ${ssOpen("online_account", ACCT_SUBS, "adv")}
         <div class="vault-security-banner secure mb-16" style="margin-top:0">
           <span>👤</span>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;width:100%">
@@ -4514,8 +4604,10 @@ window.PulseViews = (function () {
             `}
           </div>
         </div>
+        ${ssClose}
 
         ${signedIn ? `
+        ${ssOpen("online_account", ACCT_SUBS, "security")}
         <div class="card mb-16">
           <div class="card-header">
             <div>
@@ -4560,6 +4652,8 @@ window.PulseViews = (function () {
             </div>
           </div>
         </div>
+        ${ssClose}
+        ${ssOpen("online_account", ACCT_SUBS, "devices")}
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:8px">
             <div>
@@ -4580,8 +4674,9 @@ window.PulseViews = (function () {
             </tbody>
           </table></div>` : `<div class="muted" style="font-size:12px">No active devices reported yet.</div>`}
         </div>
+        ${ssClose}
         ` : ""}
-        </div></details>
+        ${classicSettings ? "</div></details>" : "</div>"}
         `;
           })()
           : tab === "social"
@@ -4656,6 +4751,9 @@ window.PulseViews = (function () {
               return `${n} B`;
             };
             const isSingleSync = Boolean(me && me.auth_mode === "single_password");
+            const SYNC_SUBS = [["status", "☁ Status & Encryption Key"], ["controls", "↻ Sync Controls & Devices"]]
+              .concat(signedIn ? [["backups", "💾 Cloud Backups & History"], ["extras", "📱 iPhone & Apple Health"]] : [])
+              .concat(isStaff ? [["adv", "Server Admin", true]] : []);
             const showSimplify1pwSync = signedIn && !isSingleSync && settings.sync_simplify_1pw_dismissed !== "true";
             const syncPrimaryBtn = !signedIn
               ? `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-easy-wizard">✨ Easy Setup (1 Password)</button>`
@@ -4709,13 +4807,10 @@ window.PulseViews = (function () {
             <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-simplify-dismiss">Keep 2 Passwords</button>
           </div>
         </div>` : ""}
-        <details class="simple-settings-adv" id="sync-adv-details" ${signedIn && (!hasKeystore || !unlocked) ? "open" : ""}>
-          <summary>
-            <span>⚙ More Sync Options, Backups, Devices &amp; Revisions</span>
-            <span style="display:flex;align-items:center;gap:8px"><span class="badge badge-neutral">${signedIn ? `${revisions.length} revs • ${backups.length} backups` : "Advanced"}</span><span class="simple-adv-chevron">▾</span></span>
-          </summary>
-          <div class="simple-settings-adv-body">
+        ${ssBar("sync", SYNC_SUBS)}
         ` : ""}
+        <div class="sset-body" id="sync-adv-details">
+        ${ssOpen("sync", SYNC_SUBS, "status")}
         <div class="vault-security-banner secure mb-16" style="margin-top:0">
           <span>🔒</span>
           <div>
@@ -4833,6 +4928,9 @@ window.PulseViews = (function () {
           </div>
         </div>
 
+        ${ssClose}
+
+        ${ssOpen("sync", SYNC_SUBS, "controls")}
         <!-- Sync Controls & Revisions -->
         <div class="grid g-2 mb-16">
           <div class="card">
@@ -4883,8 +4981,10 @@ window.PulseViews = (function () {
               : `<div class="empty-state" style="padding:18px">No device sessions loaded yet.</div>`}
           </div>
         </div>
+        ${ssClose}
 
         ${signedIn ? `
+        ${ssOpen("sync", SYNC_SUBS, "backups")}
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:8px">
             <div>
@@ -4932,9 +5032,11 @@ window.PulseViews = (function () {
               </tr>`).join("")}
             </tbody>
           </table></div>` : `<div class="empty-state" style="padding:18px">No encrypted snapshots uploaded yet. Click <strong>⇧ Push Local Snapshot</strong> once unlocked.</div>`}
-        </div>` : ""}
+        </div>
+        ${ssClose}` : ""}
 
         ${signedIn ? `
+        ${ssOpen("sync", SYNC_SUBS, "extras")}
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:8px">
             <div>
@@ -4949,9 +5051,11 @@ window.PulseViews = (function () {
           <div class="muted" style="font-size:11.5px;line-height:1.5">
             <strong>Quick setup:</strong> 1) Click <strong>＋ New Shortcut Token</strong> → 2) POST JSON to <code>${esc((cfg.server_url || "https://your-server").replace(/\/+$/, ""))}/sync/v1/ingest/{health|workout|transaction|medication|reminder|note|shift|gig}</code> with header <code>X-Shortcut-Token</code> → 3) Click <strong>⬇ Pull Shortcut Inbox</strong> to save &amp; auto-purge from the server.
           </div>
-        </div>` : ""}
+        </div>
+        ${ssClose}` : ""}
 
         ${isStaff ? `
+        ${ssOpen("sync", SYNC_SUBS, "adv")}
         <div class="card" style="border-color:rgba(59,130,246,0.45)">
           <div class="card-header" style="flex-wrap:wrap;gap:8px">
             <div>
@@ -5098,8 +5202,9 @@ window.PulseViews = (function () {
               </tr>`).join("")}
             </tbody>
           </table></div>` : `<div class="muted" style="font-size:11.5px">${state.sync && state.sync.adminAuditEnabled === false ? "Audit logging is currently paused." : "No audit events recorded yet."}</div>`}
-        </div>` : ""}
-        ${!classicSettings ? `</div></details>` : ""}
+        </div>
+        ${ssClose}` : ""}
+        </div>
         `;
           })()
           : tab === "backups"
@@ -5110,6 +5215,7 @@ window.PulseViews = (function () {
             const ivHrs = String(bData.auto_backup_interval_hours ?? settings.auto_backup_interval_hours ?? "24");
             const keepN = String(bData.auto_backup_keep_count ?? settings.auto_backup_keep_count ?? "10");
             const lastBak = bList.length ? bList[0] : null;
+            const BAK_SUBS = [["now", "💾 Back Up & Restore"], ["schedule", "⏱ Automatic Schedule"], ["saved", `🗂 Saved Backups (${bList.length})`]];
             return `
         ${!classicSettings ? `
         <div class="card mb-16 upd-hero ${!bList.length ? "is-behind" : ""}">
@@ -5138,11 +5244,10 @@ window.PulseViews = (function () {
             <span class="muted" style="font-size:11.5px">Runs every <strong>${esc(ivHrs)}h</strong> automatically</span>
           </div>
         </div>
-        <details class="simple-settings-adv">
-          <summary><span>⚙ Backup Schedule, Restore &amp; Saved Snapshots (${bList.length})</span><span class="simple-adv-chevron">▾</span></summary>
-          <div class="simple-settings-adv-body">
+        ${ssBar("backups", BAK_SUBS)}
         ` : ""}
-        <div class="grid g-2 mb-16">
+        <div class="${classicSettings ? "grid g-2 mb-16" : "sset-body"}">
+          ${ssOpen("backups", BAK_SUBS, "now")}
           <div class="card">
             <div class="card-header">
               <div>
@@ -5159,7 +5264,9 @@ window.PulseViews = (function () {
             </div>
             <div class="muted mt-12" style="font-size:11.5px">Automatic safety backups are also created right before any GitHub update, branch switch, or commit rollback.</div>
           </div>
+          ${ssClose}
 
+          ${ssOpen("backups", BAK_SUBS, "schedule")}
           <div class="card">
             <div class="card-header">
               <div>
@@ -5194,8 +5301,10 @@ window.PulseViews = (function () {
               </div>
             </form>
           </div>
+          ${ssClose}
         </div>
 
+        ${ssOpen("backups", BAK_SUBS, "saved")}
         <div class="card">
           <div class="card-header">
             <div>
@@ -5223,7 +5332,7 @@ window.PulseViews = (function () {
               </table></div>`
             : `<div class="empty-state">No saved local backups yet. Click <strong>↻ Backup Now</strong> above to create your first snapshot.</div>`}
         </div>
-        ${!classicSettings ? `</div></details>` : ""}
+        ${ssClose}
         `;
           })()
           : tab === "updates"
@@ -5984,7 +6093,10 @@ window.PulseViews = (function () {
                 ],
               },
             ];
+            const GEN_SUBS = [["basics", "👤 Basics & Budgets"], ["modules", "🧩 Optional Modules"], ["tracking", "♥ Wellness & Disc Golf"], ["master", "🎚 Feature Switches"]];
             return `
+        ${ssBar("general", GEN_SUBS)}
+        ${ssOpen("general", GEN_SUBS, "modules")}
         <div class="card mb-16" style="border-left:4px solid var(--blue)">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
@@ -6031,7 +6143,9 @@ window.PulseViews = (function () {
             </div>
           </div>
         </div>
+        ${ssClose}
 
+        ${ssOpen("general", GEN_SUBS, "tracking")}
         <div class="card mb-16" style="border-left:4px solid #06b6d4">
           <div class="card-header" style="flex-wrap:wrap;gap:8px;margin-bottom:8px">
             <div>
@@ -6067,7 +6181,9 @@ window.PulseViews = (function () {
             <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_opt_practice_multi" ${settings.dg_opt_practice_multi === "true" ? "checked" : ""} /> 🎯 Practice / Multi-Disc Throws</label>
           </div>
         </div>
+        ${ssClose}
 
+        ${ssOpen("general", GEN_SUBS, "master")}
         <div class="card mb-16" style="border-left:4px solid var(--green)">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
@@ -6089,7 +6205,7 @@ window.PulseViews = (function () {
             ${masterGroups.map((grp) => `
               <div>
                 <div style="font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;opacity:0.78;margin-bottom:8px">${esc(grp.title)}</div>
-                <div class="grid g-2">
+        <div class="grid g-2">
                   ${grp.items.map(([k, title, desc]) => {
                     const defaultOnFeat = new Set(["feature_sync_enabled", "feature_notifications_enabled"]);
                     const enabled = grp.kind === "feature"
@@ -6110,7 +6226,9 @@ window.PulseViews = (function () {
             `).join("")}
           </form>
         </div>
+        ${ssClose}
 
+        ${ssOpen("general", GEN_SUBS, "basics")}
         <div class="grid g-2">
           <div class="card">
             <div class="card-header"><div class="card-title">Personal Profile, Startup &amp; Alert Thresholds</div></div>
@@ -6269,6 +6387,7 @@ window.PulseViews = (function () {
             }
           </div>
         </div>
+        ${ssClose}
         `;
           })()
           : tab === "finance"
@@ -6972,7 +7091,10 @@ window.PulseViews = (function () {
             const brEstUsed = br && br.estimate && br.estimate.usage != null ? Number(br.estimate.usage) : null;
             const brEstQuota = br && br.estimate && br.estimate.quota != null ? Number(br.estimate.quota) : null;
             const totalBrowserBytes = brLsBytes + brSsBytes;
+            const STOR_SUBS = [["overview", "💽 Overview"]].concat(ov ? [["local", "📁 Local Files & Backups"], ["database", "🗄 Database Tables"]] : []).concat([["browser", "🌐 Browser Cache"], ["cloud", "☁️ What's In The Cloud"]]);
             return `
+        ${ssBar("storage", STOR_SUBS)}
+        ${ssOpen("storage", STOR_SUBS, "overview")}
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
@@ -7036,8 +7158,10 @@ window.PulseViews = (function () {
             <div class="muted mt-12" style="font-size:11.5px">Data dir: <code>${esc(ov.data_dir || "")}</code> • Mail on disk: <strong class="pos">0 B</strong> (${esc(mailRam.ram_cache_entries || 0)} volatile RAM cache entries)</div>
           `}
         </div>
+        ${ssClose}
 
         ${ov ? `
+        ${ssOpen("storage", STOR_SUBS, "local")}
         <div class="grid g-2 mb-16">
           <!-- Disk Files & Quick Actions -->
           <div class="card">
@@ -7143,7 +7267,9 @@ window.PulseViews = (function () {
           </div>
         </div>
 
+        ${ssClose}
         <!-- SQLite Table Sizes -->
+        ${ssOpen("storage", STOR_SUBS, "database")}
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:8px">
             <div>
@@ -7170,9 +7296,11 @@ window.PulseViews = (function () {
             </table>
           </div>
         </div>
+        ${ssClose}
         ` : ""}
 
         <!-- Browser Local Storage & Caches -->
+        ${ssOpen("storage", STOR_SUBS, "browser")}
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:8px">
             <div>
@@ -7213,8 +7341,10 @@ window.PulseViews = (function () {
             </table>
           </div>
         </div>
+        ${ssClose}
 
         <!-- What Is Stored on Sync (E2EE Cloud) -->
+        ${ssOpen("storage", STOR_SUBS, "cloud")}
         <div class="card mb-16" style="border-left:4px solid var(--blue)">
           <div class="card-header" style="flex-wrap:wrap;gap:8px">
             <div>
@@ -7352,6 +7482,7 @@ window.PulseViews = (function () {
             ` : ""}
           `}
         </div>
+        ${ssClose}
         `;
           })()
           : tab === "rules"
@@ -7980,6 +8111,7 @@ window.PulseViews = (function () {
               : myProf.is_public
               ? `<span class="badge badge-amber">Public Profile</span>`
               : `<span class="badge badge-green">Private</span>`;
+            const PRIV_SUBS = [["overview", "🕵️ Privacy Overview"], ["sharing", "👥 Sharing & Notifications"], ["tracking", "✉ Tracking & Telemetry"], ["adv", "Audit, Screen & AI Privacy", true]];
             return `
         ${!classicSettings ? `
         <div class="card mb-16 upd-hero">
@@ -8008,10 +8140,9 @@ window.PulseViews = (function () {
             <span class="badge ${mailLocal ? "badge-amber" : "badge-green"}">Mail Cache: ${mailLocal ? "Disk" : "RAM Only"}</span>
           </div>
         </div>
-        <details class="simple-settings-adv">
-          <summary><span>⚙ Detailed Privacy, Tracking, Audit &amp; AI Controls</span><span class="simple-adv-chevron">▾</span></summary>
-          <div class="simple-settings-adv-body">
+        ${ssBar("privacy", PRIV_SUBS)}
         ` : ""}
+        ${ssOpen("privacy", PRIV_SUBS, "overview")}
         <div class="card mb-16">
           <div class="card-header">
             <div>
@@ -8027,6 +8158,8 @@ window.PulseViews = (function () {
           </div>
         </div>
 
+        ${ssClose}
+        ${ssOpen("privacy", PRIV_SUBS, "sharing")}
         <div class="card mb-16">
           <div class="card-header">
             <div>
@@ -8058,6 +8191,8 @@ window.PulseViews = (function () {
           </div>
         </div>
 
+        ${ssClose}
+        ${ssOpen("privacy", PRIV_SUBS, "tracking")}
         <div class="card mb-16">
           <div class="card-header">
             <div>
@@ -8097,6 +8232,8 @@ window.PulseViews = (function () {
           </div>
         </div>
 
+        ${ssClose}
+        ${ssOpen("privacy", PRIV_SUBS, "adv")}
         <div class="card mb-16">
           <div class="card-header">
             <div>
@@ -8126,6 +8263,8 @@ window.PulseViews = (function () {
           </div>
         </div>
 
+        ${ssClose}
+        ${ssOpen("privacy", PRIV_SUBS, "overview")}
         <div class="card">
           <div class="card-header">
             <div class="card-title">🔐 Related Security &amp; Data Controls</div>
@@ -8139,7 +8278,7 @@ window.PulseViews = (function () {
             <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="storage">💽 My Data &amp; Storage</button>
           </div>
         </div>
-        ${!classicSettings ? `</div></details>` : ""}`;
+        ${ssClose}`;
           })()
           : tab === "bug_reporter"
           ? (() => {
