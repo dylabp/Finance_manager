@@ -187,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "9.0.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "9.1.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2707,10 +2707,11 @@
         state.lastData.goals = data;
         content.innerHTML = V.renderModuleModeStrip("goals", data, state) + V.renderGoals(data);
       } else if (state.view === "school") {
-        const [data, accRes, gradeData] = await Promise.all([api("/api/school"), api("/api/accounts"), api("/api/school/grades").catch(() => ({ categories: [], grades: [] }))]);
+        const [data, accRes, gradeData, asgData] = await Promise.all([api("/api/school"), api("/api/accounts"), api("/api/school/grades").catch(() => ({ categories: [], grades: [] })), api("/api/assignments").catch(() => ({ assignments: [] }))]);
         state.accounts = accRes.accounts;
         state.lastData.school = data;
         state.lastData.schoolGrades = gradeData;
+        state.lastData.schoolAssignments = (asgData && asgData.assignments) || [];
         content.innerHTML = V.renderModuleModeStrip("school", data, state) + V.renderSchoolStrip(state, "school") + V.renderSchoolApps(state) + V.renderSchool(data, state);
         if ((state.schoolTab || "overview") === "overview") requestAnimationFrame(() => drawSchoolCharts(data));
       } else if (state.view === "spark") {
@@ -23820,7 +23821,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=9.0.0";
+      s.src = "/ai_assistant.js?v=9.1.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

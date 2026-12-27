@@ -310,6 +310,43 @@ def _to_float(v: Any, default: float = 0.0) -> float:
         return default
 
 
+def _parse_grade_received(raw: Any) -> tuple[float, float] | None:
+    """'88' -> (88, 100); '45/50' -> (45, 50); '92%' -> (92, 100); letters/blank -> None."""
+    t = str(raw or "").strip().replace("%", "")
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)", t)
+    if m and float(m.group(2)) > 0:
+        return float(m.group(1)), float(m.group(2))
+    m = re.fullmatch(r"\d+(?:\.\d+)?", t)
+    return (float(t), 100.0) if m else None
+
+
+def _sync_assignment_grade(conn: Any, aid: int) -> None:
+    """Mirror a numeric grade_received on an assignment into school_grades (one row per assignment)."""
+    a = conn.execute("SELECT id, course_id, title, assignment_type, due_date, grade_received FROM assignments WHERE id = ?", (aid,)).fetchone()
+    if not a or not a["course_id"]:
+        return
+    parsed = _parse_grade_received(a["grade_received"])
+    existing = conn.execute("SELECT id FROM school_grades WHERE assignment_id = ?", (aid,)).fetchone()
+    if not parsed:
+        return
+    score, out_of = parsed
+    typ = str(a["assignment_type"] or "").lower()
+    cat_id = None
+    if typ:
+        for c in conn.execute("SELECT id, name FROM school_grade_categories WHERE course_id = ?", (a["course_id"],)).fetchall():
+            if typ in str(c["name"]).lower() or str(c["name"]).lower().rstrip("s") in typ:
+                cat_id = c["id"]
+                break
+    if existing:
+        conn.execute("UPDATE school_grades SET score=?, out_of=?, title=? WHERE id=?", (score, out_of, a["title"], existing["id"]))
+    else:
+        conn.execute(
+            "INSERT INTO school_grades (course_id, category_id, assignment_id, title, score, out_of, date, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
+            (a["course_id"], cat_id, aid, str(a["title"])[:100], score, out_of, str(a["due_date"] or "")[:10]),
+        )
+    conn.commit()
+
+
 def _to_int(v: Any, default: int | None = None) -> int | None:
     try:
         if v is None or v == "":
@@ -6624,6 +6661,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                         ),
                     )
                     conn.commit()
+                    try:
+                        _sync_assignment_grade(conn, int(cur.lastrowid))
+                    except Exception:
+                        pass
                     self._send_json({"id": cur.lastrowid, "ok": True}, 201)
                     return
 
@@ -7250,6 +7291,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                                 courses_created += 1
 
                         c_label = c_code or c_name
+                        if gws and not conn.execute("SELECT 1 FROM school_grade_categories WHERE course_id = ? LIMIT 1", (cid,)).fetchone():
+                            for g in gws[:12]:
+                                if isinstance(g, dict) and str(g.get("label") or "").strip() and _to_float(g.get("weight_pct")) > 0:
+                                    conn.execute("INSERT INTO school_grade_categories (course_id, name, weight_pct, drop_lowest, is_demo) VALUES (?, ?, ?, 0, 0)",
+                                                 (cid, str(g["label"]).strip()[:60], max(0.0, min(100.0, _to_float(g.get("weight_pct"))))))
                         items_in = entry.get("items") if isinstance(entry.get("items"), list) else []
                         for it in items_in:
                             if not isinstance(it, dict):
@@ -9526,6 +9572,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                         ),
                     )
                     conn.commit()
+                    try:
+                        _sync_assignment_grade(conn, aid)
+                    except Exception:
+                        pass
                     self._send_json({"ok": True})
                     return
 

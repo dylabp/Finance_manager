@@ -1851,6 +1851,13 @@ window.PulseViews = (function () {
         </div>
       </div>
 
+      ${(() => {
+        const G = window.LL_GRADES; if (!G) return "";
+        const ex = G.upcomingExams((state.lastData && state.lastData.schoolAssignments) || [], null, 21).slice(0, 5);
+        if (!ex.length) return "";
+        return `<div class="card mt-16"><div class="card-header"><div class="card-title">⏳ Upcoming Exams &amp; Quizzes</div><button type="button" class="link-btn" data-nav="assignments">All →</button></div>
+          ${ex.map((x) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border-subtle,rgba(128,128,128,.2))"><div><strong>${esc(x.title)}</strong><div class="muted" style="font-size:12px">${esc(x.course)} • ${esc(x.date)}${x.time ? " " + esc(x.time) : ""}</div></div><span class="badge ${x.days <= 3 ? "badge-red" : x.days <= 7 ? "badge-amber" : "badge-neutral"}">${x.days === 0 ? "Today" : x.days === 1 ? "Tomorrow" : "in " + x.days + " days"}</span></div>`).join("")}</div>`;
+      })()}
       ${todayClasses.length ? `<div class="card mt-16">
         <div class="card-header"><div class="card-title">📅 Today's Classes (${todayDayKey})</div><button type="button" class="link-btn" data-school-tab="schedule">Full Weekly Schedule →</button></div>
         <div style="display:flex;flex-wrap:wrap;gap:8px">${todayClasses.map(renderCourseChip).join("")}</div>
@@ -2550,7 +2557,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "9.0.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "9.1.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
