@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.131",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v8.2.131 — Maintenance: Packager Path, Settings Cleanup, Docs Refresh",
+        "highlights": [
+            "Packager: package_pwa.py now auto-detects the sync server folder instead of assuming a fixed name.",
+            "Settings: Removed a duplicate feature_lockdown_enabled default. The effective default (off) is unchanged, so no existing setting or data is affected.",
+            "Docs: Refreshed table counts, schema version and companion-server version in README and ARCHITECTURE.",
+            "Mobile PWA rebundled as v8.2.131 with the matching Sync Server release.",
+        ],
+    },
+    {
         "version": "8.2.130",
         "date": "2026-12-27",
         "channel": "release",

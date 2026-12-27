@@ -1,9 +1,9 @@
-# LifeLedger (`v8.2.130`)
+# LifeLedger (`v8.2.131`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v8.2.130` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.130`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v8.2.131` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.131`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -148,7 +148,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v8.2.130` (Current)** — **Open friends' rounds & runs from the Social feed** (desktop + mobile): scorecard, shot list and a full-screen-capable **GPS map**; new opt-in **Share round detail** privacy toggle (off by default; run routes never shared); **Live Round GPS** now zooms closer to the tee/pin.
+- **`v8.2.131` (Current)** — Maintenance release: `package_pwa.py` auto-detects the sync server folder, removed a duplicate `feature_lockdown_enabled` default (effective default unchanged), refreshed architecture docs, and rebundled the Mobile PWA (`Life_Ledger_Server v6.0.131`).
+- **`v8.2.130`** — **Open friends' rounds & runs from the Social feed** (desktop + mobile): scorecard, shot list and a full-screen-capable **GPS map**; new opt-in **Share round detail** privacy toggle (off by default; run routes never shared); **Live Round GPS** now zooms closer to the tee/pin.
 - **`v8.2.129`** — Mobile **Disc Golf** Courses/Bag/Stats/Settings cleanup with collapsible cards and a tappable **Par ✎** pill to fix par on any hole in a live round.
 - **`v8.2.128`** — Mobile **Disc Golf** Rounds filter sheet + rebuilt compact **Live Round** (sticky header, hole bar, bottom Next/Finish bar, swipe between holes).
 - **`v8.2.127`** — Desktop **Settings** overhaul: task-based sidebar, sub-tabs instead of hidden dropdowns, per-tab tips, Developer Mode **Classic Power-User layout** kept.
@@ -257,7 +258,7 @@ Open the **Changelog** tab inside the app for the complete history.
 - `app.py` — Entry point (`--no-browser`, port binding, Windows `CREATE_NO_WINDOW`, auto-backup, Plaid/legacy bank sync & notification schedulers).
 - `run.bat`, `LifeLedger.vbs`, `run.sh`, `Create Shortcut (Windows).bat`, `install-shortcut.sh` — Cross-platform silent launchers & taskbar shortcut creators (`System.AppUserModel.ID = "com.lifeledger.app"`).
 - `backend/` — Pure Python stdlib modules (zero pip dependencies):
-  - `db.py` — `APP_VERSION` (currently `"8.2.130"`), `93` core SQLite tables + `5` lazy opt-in AI tables (WAL mode, Schema `v31` with `disc_golf_rounds` scramble fields, `medication_plans`, `medication_dose_changes`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
+  - `db.py` — `APP_VERSION` (currently `"8.2.131"`), `93` core SQLite tables + `5` lazy opt-in AI tables (WAL mode, Schema `v31` with `disc_golf_rounds` scramble fields, `medication_plans`, `medication_dose_changes`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
   - `server.py` — HTTP routing, JSON API, static serving, strict input validation.
   - `joint.py` — Household members (`add_member`, `update_member`, `delete_member`), `list_records_for_table`, ownership/split scopes, and `compute_joint_summary` (with enriched `record_label`).
   - `git_updater.py` & `updater.py` — Smart Windows Git path discovery, `install_git_cli()` (`winget`), multi-branch switching/rollback, Direct Cloud ZIP & drop-in ZIP updates.
