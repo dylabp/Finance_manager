@@ -187,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "11.2.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "11.3.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -8373,7 +8373,7 @@
               <button type="button" class="subtab-btn ${!isAdv ? "active" : ""}" id="wk-det-basic">Basic</button>
               <button type="button" class="subtab-btn ${isAdv ? "active" : ""}" id="wk-det-adv">Advanced</button>
             </div>
-            <span class="muted" style="font-size:12px">${V.esc(w.date)} • ${V.esc((w.workout_type || "").replace(/_/g, " "))} • ${V.esc(w.intensity || "")}</span>
+            <span class="muted" style="font-size:12px">${V.esc(w.date)} • ${V.esc((w.workout_type || "").replace(/_/g, " "))} • ${V.esc(w.intensity || "")}${w.effort ? ` • effort ${V.esc(w.effort)}/10` : ""}</span>
           </div>
           <div class="grid g-4 mb-16" style="gap:10px">
             <div class="kpi-card" style="padding:10px 12px"><div class="kpi-label">Duration</div><div class="kpi-value num">${w.duration_mins} min</div></div>
@@ -9473,8 +9473,8 @@
       </div>
       <div class="form-field"><label>Date</label><input type="date" name="date" value="${todayISO()}" required /></div>
       <div class="form-field"><label>Duration (minutes)</label><input type="number" name="duration_mins" value="45" required /></div>
-      <div class="form-field"><label>Intensity</label>
-        <select name="intensity"><option value="low">low</option><option value="moderate" selected>moderate</option><option value="high">high</option><option value="max">max</option></select>
+      <div class="form-field"><label>Effort (how hard it felt)</label>
+        ${window.LL_EFFORT ? window.LL_EFFORT.sliderHtml({ value: 5, id: "wk-effort" }) : `<select name="intensity"><option value="low">low</option><option value="moderate" selected>moderate</option><option value="high">high</option><option value="max">max</option></select>`}
       </div>
       <div class="form-field"><label>Est. Calories Burned (optional)</label><input type="number" name="calories" placeholder="300" /></div>
       <div class="form-field"><label>Distance (mi, optional)</label><input type="number" step="0.1" name="distance_mi" placeholder="3.1" /></div>
@@ -9487,6 +9487,7 @@
       </div>
     </form>`;
     openModal("Log Workout", html);
+    if (window.LL_EFFORT) window.LL_EFFORT.wire(document.getElementById("workout-form"));
     document.getElementById("workout-form").onsubmit = async (e) => {
       e.preventDefault();
       try {
@@ -23920,7 +23921,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=11.2.0";
+      s.src = "/ai_assistant.js?v=11.3.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

@@ -6557,8 +6557,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                     cur = conn.execute(
                         """INSERT INTO wellness_workouts (
                             date, workout_type, title, duration_mins, intensity, calories,
-                            distance_mi, exercises, mood_after, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            distance_mi, exercises, mood_after, notes, effort, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             body.get("date") or dt.date.today().isoformat(),
                             body.get("workout_type") or "strength",
@@ -6570,6 +6570,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             (body.get("exercises") or "").strip(),
                             _to_int(body.get("mood_after")),
                             (body.get("notes") or "").strip(),
+                            (lambda e: e if e and 1 <= e <= 10 else None)(_to_int(body.get("effort"))),
                         ),
                     )
                     conn.commit()

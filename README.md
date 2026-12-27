@@ -1,9 +1,9 @@
-# LifeLedger (`v11.2.0`)
+# LifeLedger (`v11.3.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v11.2.0` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v9.2.0`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v11.3.0` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v9.3.0`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -148,7 +148,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v11.2.0` (Current)** — Every detector now has a plain-language name and a one-line 'what this looks for', on desktop and mobile (Repeating charges, Possible double charges, Fees & surprises, Sort my spending, Money in & cushion, Reminders from your data); A short intro explains that detectors only look and never change anything on their own; Double charges now show a verdict (probably the same purchase recorded twice, could be two real purchases, or a pending charge that settled) with a side-by-side First/Second table showing date, shop and where each came from; Buttons are clearer: 'Remove the second one' (saves a backup first) and 'They're different, keep both' (remembered) (`Life_Ledger_Server v9.2.0`).
+- **`v11.3.0` (Current)** — Logging a workout now has an Effort slider from 1 to 10 with plain labels (easy, moderate, hard, all out) on desktop and mobile; The older low/moderate/high/max intensity is kept in step automatically, so existing lists and charts keep working; effort shows in workout lists; Adds an optional effort column to workouts (additive, backward compatible) (`Life_Ledger_Server v9.3.0`).
+- **`v11.2.0`** — Every detector now has a plain-language name and a one-line 'what this looks for', on desktop and mobile (Repeating charges, Possible double charges, Fees & surprises, Sort my spending, Money in & cushion, Reminders from your data); A short intro explains that detectors only look and never change anything on their own; Double charges now show a verdict (probably the same purchase recorded twice, could be two real purchases, or a pending charge that settled) with a side-by-side First/Second table showing date, shop and where each came from; Buttons are clearer: 'Remove the second one' (saves a backup first) and 'They're different, keep both' (remembered) (`Life_Ledger_Server v9.2.0`).
 - **`v11.1.0`** — The School Overview now opens with a quick row: current grade average, degree progress, study time this week and open assignments (desktop and mobile), each tappable through to its tab (`Life_Ledger_Server v9.1.0`).
 - **`v11.0.0`** — New Study & Labs tab in School on desktop and mobile: a study timer (survives reloads) per class, last-7-days summary with a daily bar strip, and manual time logging; Lab and project logs with date, partners and results; Analyst mode adds study time vs. current grade per class; Schema 34 adds two tables (study sessions and lab logs); included in backups, sync and Lockdown, and a deleted class keeps its logs (`Life_Ledger_Server v9.0.0`).
 - **`v10.0.0`** — New Degree tab in School on desktop and mobile: group your degree requirements (math, physics, electives...), add the courses in each, and see credits done, in progress and left; Prerequisite warnings when a class is planned before (or without) its prerequisite, plus a plan-by-term view; Paste-in CSV import and a one-tap sample engineering plan to try it; Schema 33 adds two tables (requirements and plan courses); included in backups, sync and Lockdown (`Life_Ledger_Server v8.0.0`).

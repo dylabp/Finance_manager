@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "11.2.0"
+APP_VERSION = "11.3.0"
 SCHEMA_VERSION = 34
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -1408,6 +1408,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 title TEXT NOT NULL,
                 duration_mins INTEGER NOT NULL DEFAULT 45,
                 intensity TEXT NOT NULL DEFAULT 'moderate',
+                effort INTEGER,
                 calories INTEGER,
                 distance_mi REAL,
                 exercises TEXT DEFAULT '',
@@ -1758,6 +1759,11 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             ):
                 if _col_name not in _sc_cols:
                     conn.execute(f"ALTER TABLE school_courses ADD COLUMN {_col_name} {_col_def}")
+
+        # Workout effort rating (1-10) for the Apple-Fitness-style slider (additive)
+        _wk_cols = [r["name"] for r in conn.execute("PRAGMA table_info(wellness_workouts)").fetchall()]
+        if _wk_cols and "effort" not in _wk_cols:
+            conn.execute("ALTER TABLE wellness_workouts ADD COLUMN effort INTEGER")
 
         # v2.1.A-beta: Planner module tables (Schema v18)
         conn.execute(
