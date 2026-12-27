@@ -2251,6 +2251,7 @@ window.PulseViews = (function () {
           ["notifications", "🔔", "Notifications"],
           ["mail", "✉", "Mail"],
           ["integrations", "🔗", "Integrations"],
+          ["iphone", "📱", "iPhone & Automations"],
         ],
       },
       {
@@ -2349,6 +2350,7 @@ window.PulseViews = (function () {
       privacy: ["privacy", "private", "visibility", "public", "profile", "community", "social", "telemetry", "tracking", "pixels", "remote images", "local cache", "unencrypted", "broadcast", "locked screen", "lock screen", "ai access", "sensitive", "mask", "hide balances", "footer privacy", "zero knowledge", "e2ee", "data controls", "my privacy settings", "own account"],
       protected: ["immutable", "locked data", "freeze", "prevent overwrite", "import protection", "shift lock", "read-only records", "protect dates"],
       lockdown: ["lockdown ledger", "hide finances", "privacy lock", "mask", "passphrase", "pin", "scopes", "panic lock", "blur balances", "auto unlock", "single password", "account key"],
+      iphone: ["iphone", "shortcuts", "shortcut", "apple health", "health export", "automation", "automations", "siri", "apple pay", "wallet", "steps", "sleep", "private link", "token", "ingest", "workout"],
       online_account: ["online account", "login", "sign in", "username", "password", "register", "request account", "email", "2fa", "totp", "authenticator", "email otp", "backup codes", "mode a", "mode b", "single password", "two password", "auto login", "recovery key", "forgot password", "email reset", "delete account", "devices", "sessions"],
       sync: ["e2ee", "end-to-end", "cloud sync", "server url", "stay signed in", "keep signed in", "reprompt", "auto sync", "conflict", "recovery key", "reset key", "forgotten passkey", "archive", "delete account", "revoke device", "sessions", "mobile pwa", "iphone", "server updater"],
       storage: ["my data", "my data & storage", "cloud storage", "quota", "gb", "mb", "database size", "cloud backups", "upload backup", "max 3 backups", "attachments", "revision", "history", "clear oldest"],
@@ -2429,6 +2431,7 @@ window.PulseViews = (function () {
       updates: ["Check for new versions and choose a release channel.", ""],
       advanced: ["Server, files and reset tools for power users.", "Advanced."],
       developer: ["Experimental features and tools, including the Classic Power-User Settings layout.", "Advanced."],
+      iphone: ["Send Apple Health, Apple Pay, workouts and more from your iPhone, step by step.", "Start with a goal below; no technical knowledge needed."],
       bug_reporter: ["Report problems and control error logging.", ""],
       about: ["Version info, the full feature list and the guided setup.", ""],
     };
@@ -2482,7 +2485,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.11.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.12.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -5114,7 +5117,8 @@ window.PulseViews = (function () {
               <div class="card-subtitle">Three easy ways to sync Apple Health: (1) One-time <code>export.xml</code> import, (2) Free nightly Apple Shortcut, or (3) Health Auto Export app. Full step-by-step instructions &amp; copy buttons live in <strong>Mobile → Settings → Shortcuts &amp; Apple Health</strong>.</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn btn-primary btn-sm" id="btn-sync-sc-pull">⬇ Pull Shortcut Inbox</button>
+              <button type="button" class="btn btn-primary btn-sm" data-settings-tab="iphone">📱 Guided setup →</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-sc-pull">⬇ Pull Shortcut Inbox</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-sc-new-tok">＋ New Shortcut Token</button>
             </div>
           </div>
@@ -8356,6 +8360,8 @@ window.PulseViews = (function () {
         </div>
         ${ssClose}`;
           })()
+          : tab === "iphone"
+          ? `<div id="ios-hub-root"><div class="muted" style="padding:16px">Loading…</div></div>`
           : tab === "bug_reporter"
           ? (() => {
             const brEn = settings.bug_reporter_enabled === "true";

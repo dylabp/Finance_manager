@@ -6565,7 +6565,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             energy=COALESCE(excluded.energy, wellness_daily.energy),
                             mood=COALESCE(excluded.mood, wellness_daily.mood),
                             soreness=COALESCE(excluded.soreness, wellness_daily.soreness),
-                            notes=excluded.notes""",
+                            notes=CASE WHEN excluded.notes != '' THEN excluded.notes ELSE wellness_daily.notes END""",
                         (
                             d,
                             _to_float(body.get("weight_lbs")) if body.get("weight_lbs") not in (None, "") else None,

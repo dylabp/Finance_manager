@@ -187,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.11.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.12.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -22668,6 +22668,106 @@ Script.complete();`;
     };
   }
 
+  // Pull queued iPhone Shortcut items into this device, then purge them from the server (used by Sync tab + iPhone & Automations tab).
+  async function pullShortcutInbox() {
+    const r = await syncRelay("GET", "/sync/v1/shortcuts/inbox");
+    if (!r || !r.ok) { const m = (r && r.error) || "Could not load Shortcut inbox."; toast(m, true); return m; }
+    const items = (r.data && r.data.items) || [];
+    if (!items.length) { toast("Shortcut inbox is empty."); return "Inbox is empty — nothing queued."; }
+    const ackIds = [];
+    const scMatchAcc = (label) => {
+      const raw = String(label || "").trim().toLowerCase();
+      if (!raw) return null;
+      const accs = Array.isArray(state.accounts) ? state.accounts : [];
+      return accs.find((a) => String(a.name || "").trim().toLowerCase() === raw)
+        || accs.find((a) => raw.length >= 3 && String(a.name || "").toLowerCase().includes(raw))
+        || accs.find((a) => a.payment_match_code && String(a.payment_match_code).toLowerCase().split(/[,;|]/).some((c) => c.trim().length >= 3 && raw.includes(c.trim())))
+        || accs.find((a) => a.mask && String(a.mask).trim().length >= 4 && raw.includes(String(a.mask).trim().toLowerCase()))
+        || accs.find((a) => raw.length >= 3 && String(a.institution || "").toLowerCase().includes(raw))
+        || null;
+    };
+    let balUpdated = 0;
+      let healthAdded = 0;
+    let txAdded = 0;
+    for (const it of items) {
+      const k = String(it.kind || "generic").toLowerCase();
+      const p = it.payload || {};
+      // Undated items (the beginner Shortcut sends no date) take the LOCAL day they were sent; the server stamps UTC.
+      const _scLocalDay = (iso) => { const r = String(iso || "").trim(); if (!r) return ""; const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(r) ? r : r.replace(" ", "T") + "Z"); return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+      const _scToday = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+      const dt = String(p.date || (p.timestamp ? String(p.timestamp).slice(0, 10) : "") || _scLocalDay(it.created_at) || _scToday).slice(0, 10);
+      try {
+        if (k === "transaction") {
+          const rawAmt = Number(String(p.amount ?? 0).replace(/[^0-9.-]/g, "")) || 0;
+          const amt = Math.abs(rawAmt);
+          let type = String(p.type || "").toLowerCase();
+          if (!["expense", "income", "payment", "refund", "deposit", "transfer"].includes(type)) {
+            type = (rawAmt > 0 && p.is_income) ? "income" : "expense";
+          }
+          const matchedAcc = scMatchAcc(p.card || p.account || p.account_name);
+          const merch = String(p.merchant || p.payee || p.name || "Apple Pay").trim();
+          const desc = String(p.description || merch).trim();
+          const noteParts = [p.notes || "iPhone Shortcut"];
+          if (p.card && !matchedAcc) noteParts.push(`Card: ${p.card}`);
+          await api("/api/transactions", {
+            method: "POST",
+            body: JSON.stringify({
+              date: dt,
+              account_id: matchedAcc ? Number(matchedAcc.id) : null,
+              description: desc,
+              merchant: merch,
+              amount: amt,
+              type,
+              category: p.category || "Uncategorized",
+              source: "ios_shortcut",
+              update_balance: true,
+              notes: noteParts.join(" • "),
+            }),
+          });
+          txAdded++;
+        } else if (k === "balance") {
+          const matchedAcc = scMatchAcc(p.card || p.account || p.account_name || p.name);
+          const nextBal = Number(String(p.balance ?? p.amount ?? "").replace(/[^0-9.-]/g, ""));
+          if (!matchedAcc || !Number.isFinite(nextBal)) {
+            throw new Error("Balance update needs matching account name/card and numeric balance.");
+          }
+          await api(`/api/accounts/${matchedAcc.id}`, {
+            method: "PUT",
+            body: JSON.stringify({
+              balance: Math.round(nextBal * 100) / 100,
+              balance_as_of_date: dt,
+              notes: p.notes ? `${matchedAcc.notes ? matchedAcc.notes + "\n" : ""}${p.notes}`.slice(0, 500) : matchedAcc.notes,
+            }),
+          });
+          balUpdated++;
+        } else if (k === "health") {
+              await api("/api/wellness/daily", { method: "POST", body: JSON.stringify({ date: dt, steps: p.steps, sleep_hours: p.sleep_hours, weight_lbs: p.weight_lbs != null && p.weight_lbs !== "" ? p.weight_lbs : p.weight, water_oz: p.water_oz, notes: p.notes ? String(p.notes).slice(0, 300) : "" }) });
+              healthAdded++;
+            } else if (k === "reminder") {
+          await api("/api/reminders", { method: "POST", body: JSON.stringify({ title: p.title || "Shortcut Reminder", due_date: p.due_date || dt, priority: p.priority || "medium", notes: p.notes || "" }) });
+        } else if (k === "workout") {
+          await api("/api/wellness/workouts", { method: "POST", body: JSON.stringify({ date: dt, type: p.type || "Workout", duration_min: Number(p.duration_min || 0), distance_mi: Number(p.distance_mi || 0), calories: Number(p.calories || 0), notes: p.notes || "iPhone Shortcut" }) });
+        } else {
+          await api("/api/notes", { method: "POST", body: JSON.stringify({ title: p.title || `iPhone Shortcut (${k} — ${dt})`, content: p.content || JSON.stringify(p, null, 2), category: k === "health" ? "Health" : k === "shift" ? "Shifts" : k === "gig" ? "Gig Work" : "Shortcuts" }) });
+        }
+        ackIds.push(it.id);
+      } catch (err) {
+        console.warn("Shortcut import item failed:", it, err);
+      }
+    }
+    if (ackIds.length) {
+      await syncRelay("POST", "/sync/v1/shortcuts/inbox/ack", { ids: ackIds });
+      if (txAdded || balUpdated) {
+        const accRes = await api("/api/accounts").catch(() => null);
+        if (accRes && Array.isArray(accRes.accounts)) state.accounts = accRes.accounts;
+      }
+      const extras = [txAdded ? `${txAdded} tx` : "", balUpdated ? `${balUpdated} balance(s) updated` : "", healthAdded ? `${healthAdded} health day(s)` : ""].filter(Boolean).join(", ");
+      toast(`Imported & purged ${ackIds.length}/${items.length} Shortcut item(s)${extras ? ` (${extras})` : ""}!`);
+    } else {
+      toast("Could not import queued items — check console.", true);
+    }
+  }
+
   function bindSyncSettingsEvents(rerenderSettingsCached) {
     const easyWizBtn = document.getElementById("btn-sync-easy-wizard");
     if (easyWizBtn) easyWizBtn.onclick = () => openEasySyncWizardModal(rerenderSettingsCached);
@@ -22874,101 +22974,16 @@ Script.complete();`;
       };
     }
     const scPullBtn = document.getElementById("btn-sync-sc-pull");
-    if (scPullBtn) {
-      scPullBtn.onclick = async () => {
-        const r = await syncRelay("GET", "/sync/v1/shortcuts/inbox");
-        if (!r || !r.ok) { toast((r && r.error) || "Could not load Shortcut inbox.", true); return; }
-        const items = (r.data && r.data.items) || [];
-        if (!items.length) { toast("Shortcut inbox is empty."); return; }
-        const ackIds = [];
-        const scMatchAcc = (label) => {
-          const raw = String(label || "").trim().toLowerCase();
-          if (!raw) return null;
-          const accs = Array.isArray(state.accounts) ? state.accounts : [];
-          return accs.find((a) => String(a.name || "").trim().toLowerCase() === raw)
-            || accs.find((a) => raw.length >= 3 && String(a.name || "").toLowerCase().includes(raw))
-            || accs.find((a) => a.payment_match_code && String(a.payment_match_code).toLowerCase().split(/[,;|]/).some((c) => c.trim().length >= 3 && raw.includes(c.trim())))
-            || accs.find((a) => a.mask && String(a.mask).trim().length >= 4 && raw.includes(String(a.mask).trim().toLowerCase()))
-            || accs.find((a) => raw.length >= 3 && String(a.institution || "").toLowerCase().includes(raw))
-            || null;
-        };
-        let balUpdated = 0;
-        let txAdded = 0;
-        for (const it of items) {
-          const k = String(it.kind || "generic").toLowerCase();
-          const p = it.payload || {};
-          // Undated items (the beginner Shortcut sends no date) take the LOCAL day they were sent; the server stamps UTC.
-          const _scLocalDay = (iso) => { const r = String(iso || "").trim(); if (!r) return ""; const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(r) ? r : r.replace(" ", "T") + "Z"); return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-          const _scToday = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
-          const dt = String(p.date || (p.timestamp ? String(p.timestamp).slice(0, 10) : "") || _scLocalDay(it.created_at) || _scToday).slice(0, 10);
-          try {
-            if (k === "transaction") {
-              const rawAmt = Number(String(p.amount ?? 0).replace(/[^0-9.-]/g, "")) || 0;
-              const amt = Math.abs(rawAmt);
-              let type = String(p.type || "").toLowerCase();
-              if (!["expense", "income", "payment", "refund", "deposit", "transfer"].includes(type)) {
-                type = (rawAmt > 0 && p.is_income) ? "income" : "expense";
-              }
-              const matchedAcc = scMatchAcc(p.card || p.account || p.account_name);
-              const merch = String(p.merchant || p.payee || p.name || "Apple Pay").trim();
-              const desc = String(p.description || merch).trim();
-              const noteParts = [p.notes || "iPhone Shortcut"];
-              if (p.card && !matchedAcc) noteParts.push(`Card: ${p.card}`);
-              await api("/api/transactions", {
-                method: "POST",
-                body: JSON.stringify({
-                  date: dt,
-                  account_id: matchedAcc ? Number(matchedAcc.id) : null,
-                  description: desc,
-                  merchant: merch,
-                  amount: amt,
-                  type,
-                  category: p.category || "Uncategorized",
-                  source: "ios_shortcut",
-                  update_balance: true,
-                  notes: noteParts.join(" • "),
-                }),
-              });
-              txAdded++;
-            } else if (k === "balance") {
-              const matchedAcc = scMatchAcc(p.card || p.account || p.account_name || p.name);
-              const nextBal = Number(String(p.balance ?? p.amount ?? "").replace(/[^0-9.-]/g, ""));
-              if (!matchedAcc || !Number.isFinite(nextBal)) {
-                throw new Error("Balance update needs matching account name/card and numeric balance.");
-              }
-              await api(`/api/accounts/${matchedAcc.id}`, {
-                method: "PUT",
-                body: JSON.stringify({
-                  balance: Math.round(nextBal * 100) / 100,
-                  balance_as_of_date: dt,
-                  notes: p.notes ? `${matchedAcc.notes ? matchedAcc.notes + "\n" : ""}${p.notes}`.slice(0, 500) : matchedAcc.notes,
-                }),
-              });
-              balUpdated++;
-            } else if (k === "reminder") {
-              await api("/api/reminders", { method: "POST", body: JSON.stringify({ title: p.title || "Shortcut Reminder", due_date: p.due_date || dt, priority: p.priority || "medium", notes: p.notes || "" }) });
-            } else if (k === "workout") {
-              await api("/api/wellness/workouts", { method: "POST", body: JSON.stringify({ date: dt, type: p.type || "Workout", duration_min: Number(p.duration_min || 0), distance_mi: Number(p.distance_mi || 0), calories: Number(p.calories || 0), notes: p.notes || "iPhone Shortcut" }) });
-            } else {
-              await api("/api/notes", { method: "POST", body: JSON.stringify({ title: p.title || `iPhone Shortcut (${k} — ${dt})`, content: p.content || JSON.stringify(p, null, 2), category: k === "health" ? "Health" : k === "shift" ? "Shifts" : k === "gig" ? "Gig Work" : "Shortcuts" }) });
-            }
-            ackIds.push(it.id);
-          } catch (err) {
-            console.warn("Shortcut import item failed:", it, err);
-          }
-        }
-        if (ackIds.length) {
-          await syncRelay("POST", "/sync/v1/shortcuts/inbox/ack", { ids: ackIds });
-          if (txAdded || balUpdated) {
-            const accRes = await api("/api/accounts").catch(() => null);
-            if (accRes && Array.isArray(accRes.accounts)) state.accounts = accRes.accounts;
-          }
-          const extras = [txAdded ? `${txAdded} tx` : "", balUpdated ? `${balUpdated} balance(s) updated` : ""].filter(Boolean).join(", ");
-          toast(`Imported & purged ${ackIds.length}/${items.length} Shortcut item(s)${extras ? ` (${extras})` : ""}!`);
-        } else {
-          toast("Could not import queued items — check console.", true);
-        }
-      };
+    if (scPullBtn) scPullBtn.onclick = () => { pullShortcutInbox(); };
+    const iosHubRoot = document.getElementById("ios-hub-root");
+    if (iosHubRoot && window.LifeLedgerIosHub) {
+      window.LifeLedgerIosHub.mount(iosHubRoot, {
+        syncRelay,
+        toast,
+        getCfg: () => (state.sync && state.sync.config) || {},
+        mode: () => state.mode || "basic",
+        pull: pullShortcutInbox,
+      });
     }
     const openSaTabBtn = document.getElementById("btn-open-server-admin-tab");
     if (openSaTabBtn) {
@@ -23692,7 +23707,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.11.0";
+      s.src = "/ai_assistant.js?v=8.12.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
