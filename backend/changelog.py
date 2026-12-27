@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.125",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v8.2.125 — Desktop Overhaul: Social Page, Disc Golf & Settings Layout",
+        "highlights": [
+            "Social Is Now A Full Page: Profile, Players, Compare, Feed, Boards, Friends and Privacy live on their own desktop page (sidebar → Social, or More Apps on Home) instead of a cramped popup. Every old button that opened the popup now lands on the right Social tab. Signed-out and Community-disabled states link straight to Cloud Sync / Server Admin.",
+            "Disc Golf Tidy-Up: The Rounds search bar no longer becomes a giant empty card, the setup banner only appears on Overview, and in Analyst mode the tab bar sits above the telemetry panel instead of being pushed down the page.",
+            "Wider Pages In Simple Mode: Opened pages (Settings, Disc Golf, Social…) now use the full desktop width. Only the Home launcher stays a narrow centered column. Opened pages in the default layout are also a bit wider in every mode (1320px).",
+            "Settings: Search box text is no longer cut off and sidebar rows have a consistent height.",
+        ],
+    },
+    {
         "version": "8.2.124",
         "date": "2026-12-26",
         "channel": "release",

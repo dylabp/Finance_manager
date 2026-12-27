@@ -3260,7 +3260,7 @@ html[data-layout="simple"][data-simple-home="false"] .simple-home-btn,
 html[data-layout="simple_sidebar"][data-simple-home="false"] .simple-home-btn { display: inline-flex !important; }
 html[data-layout="simple"][data-simple-home="false"] .simple-launcher,
 html[data-layout="simple_sidebar"][data-simple-home="false"] .simple-launcher { display: none !important; }
-html[data-layout="simple"][data-simple-home="false"] .content { max-width: 1120px; }
+html[data-layout="simple"][data-simple-home="false"] .content { max-width: 1320px; }
 html[data-layout="simple_sidebar"][data-simple-home="true"] #btn-sidebar-home-apps {
   background: var(--green-soft);
   color: var(--green);
@@ -7258,7 +7258,9 @@ html[data-mode="simple"][data-layout="focus"] .content,
 html[data-mode="simple"][data-layout="zen_narrow"] .content,
 html[data-mode="simple"][data-layout="topbar_centered"] .content,
 html[data-mode="simple"][data-layout="dock_minimal"] .content,
-html[data-mode="simple"][data-layout="simple"] .content { max-width: 900px; }
+html[data-mode="simple"][data-layout="simple"][data-simple-home="true"] .content { max-width: 900px; }
+/* Opened pages in the default Simple layout use the full desktop width (only the Home launcher stays a narrow column) */
+html[data-mode="simple"][data-layout="simple"][data-simple-home="false"] .content { max-width: 1320px; }
 
 html[data-mode="advanced"][data-layout="focus"] .content,
 html[data-mode="advanced"][data-layout="topbar_centered"] .content,
@@ -8514,3 +8516,19 @@ body.sidebar-collapsed .topbar-sync-btn {
   background: color-mix(in srgb, var(--green, #00c805) 9%, var(--surface-2));
   border: 1px solid color-mix(in srgb, var(--green, #00c805) 30%, var(--border-subtle));
 }
+
+/* ===== v8.3 desktop: filter bars span full grid rows; slimmer setup banner ===== */
+.grid > .ll-filter-bar, .grid > .ll-filter-bar-wrap { grid-column: 1 / -1; align-self: start; }
+.fw-banner { padding: 9px 14px; margin-bottom: 12px; }
+.fw-banner-title { font-size: 13px; }
+.fw-banner-sub { font-size: 11.5px; margin-top: 1px; }
+
+/* ===== v8.3 desktop: Social as a full page ===== */
+.social-page { width: 100%; max-width: 1360px; margin: 0 auto; }
+.social-page [style*="max-height"] { max-height: none !important; }
+.social-page > div:first-child { position: sticky; top: 0; z-index: 6; background: var(--bg, #000); padding: 6px 0 10px; margin-bottom: 4px; }
+.social-page .grid.g-3 { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+
+/* Settings nav: consistent row height, sticky under the header */
+.settings-nav-btn { min-height: 38px; }
+.settings-nav-search { text-overflow: ellipsis; }

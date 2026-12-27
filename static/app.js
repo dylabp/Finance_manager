@@ -176,6 +176,7 @@
     shopping: ["Shopping List", () => "Multi-store grocery & shopping lists with aisle grouping & expense checkout"],
     email: ["Mail", () => "Zero-storage live IMAP/SMTP inbox • 5 layouts & smart sorting"],
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
+    social: ["Social", () => "Profile, players, compare, feed, leaderboards, friends & privacy"],
     wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     cycle_tracker: ["Cycle & Period Tracker", () => "Private local-first period, symptom, intimacy, IUD & contraception tracker linked to meds & reminders"],
@@ -186,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.124"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.125"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2929,6 +2930,17 @@
         const data = await api("/api/disc-golf");
         state.lastData.disc_golf = data;
         content.innerHTML = V.renderModuleModeStrip("disc_golf", data, state) + V.renderDiscGolf(data, state);
+        // Keep the Disc Golf tab bar at the top: Analyst/Advanced telemetry follows it (Overview) or trails the page (other tabs).
+        try {
+          const strip = content.querySelector(":scope > .mode-strip.analyst, :scope > .mode-strip.advanced");
+          let tabsHost = content.querySelector("[data-dg-tab]");
+          while (tabsHost && tabsHost.parentElement !== content) tabsHost = tabsHost.parentElement;
+          if (strip && tabsHost) {
+            if ((state.dgTab || "metrics") === "metrics") tabsHost.after(strip);
+            else content.appendChild(strip);
+            strip.classList.add("mb-16");
+          }
+        } catch (_) { /* layout nicety only */ }
         requestAnimationFrame(() => drawDiscGolfCharts(data));
         const anSel = document.getElementById("dg-an-course-sel");
         if (anSel) anSel.onchange = () => { state.dgAnCourse = anSel.value; renderCurrentView(); };
@@ -2992,6 +3004,12 @@
           window.DevPlansView.bind({ state, api, toast, reload: (rf) => paintDp(rf) });
         };
         if (window.DevPlansView) paintDp(false);
+      } else if (state.view === "social") {
+        content.innerHTML = `<div class="social-page" id="social-page"><div class="card muted">Loading Social…</div></div>`;
+        const _host = document.getElementById("social-page");
+        const _uid = state.socialUid || null;
+        state.socialUid = null;
+        await openCommunityModal(_uid, state.socialTab || "profile", state.socialSub || "rounds", { host: _host });
       } else if (state.view === "ai_assistant") {
         const c = document.getElementById("content");
         if (state.meta.settings.dev_ai_integration_enabled !== "true") {
@@ -10278,6 +10296,8 @@
     if (state.view === "settings") {
       const target = contentEl.querySelector(".settings-main") || contentEl;
       target.prepend(wrap);
+    } else if (state.view === "disc_golf" && (state.dgTab || "metrics") !== "metrics") {
+      // Setup banner only on the Overview tab; other Disc Golf tabs start with their content.
     } else {
       contentEl.prepend(wrap);
     }
@@ -23253,7 +23273,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.124";
+      s.src = "/ai_assistant.js?v=8.2.125";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -26551,7 +26571,21 @@ Script.complete();`;
     if (mode === "room" && activeRoom) startPoll();
   }
 
-  async function openCommunityModal(preselectUserId = null, initialTab = "members", initialProfileSub = "rounds") {
+  async function openCommunityModal(preselectUserId = null, initialTab = "members", initialProfileSub = "rounds", pageOpts = null) {
+    // pageOpts.host: render inline as the Social page instead of a popup
+    const pageHost = (pageOpts && pageOpts.host) || null;
+    if (!pageHost) {
+      // Desktop: Social is a full page now. Every old popup entry point lands here.
+      state.socialTab = (initialTab === "members" && !preselectUserId) ? "profile" : initialTab;
+      state.socialUid = preselectUserId || null;
+      state.socialSub = initialProfileSub;
+      state.simpleHome = false;
+      state.view = "social";
+      try { closeModal(); } catch (_) {}
+      renderCurrentView();
+      return;
+    }
+    const paint = (_title, html) => { if (pageHost) { pageHost.innerHTML = html; } else { openModal("🌐 Social Hub", html, true, { skipAutoMode: true, skipDraft: true }); } };
     const Comm = window.LifeLedgerCommunity;
     if (!Comm) return toast("Community module not loaded.", true);
     let statusRes = null;
@@ -26672,13 +26706,15 @@ Script.complete();`;
       }
 
       if (!statusRes || !statusRes.ok) {
-        openModal("🌐 Social Hub", `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div>Sign in to a <strong>LifeLedger Sync Server</strong> in <strong>Settings → Cloud Sync</strong> to connect with friends, view shared bags, rounds, runs &amp; leaderboards.</div></div><div class="modal-actions"><button type="button" class="btn btn-primary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button></div>`, true, { skipAutoMode: true, skipDraft: true });
+        paint("🌐 Social Hub", `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div>Sign in to a <strong>LifeLedger Sync Server</strong> in <strong>Settings → Cloud Sync</strong> to connect with friends, view shared bags, rounds, runs &amp; leaderboards.</div></div><div class="modal-actions">${pageHost ? `<button type="button" class="btn btn-primary" id="comm-open-cloud-sync">☁ Open Cloud Sync Settings</button>` : `<button type="button" class="btn btn-primary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button>`}</div>`);
+        const oCloud = document.getElementById("comm-open-cloud-sync");
+        if (oCloud) oCloud.onclick = () => { state.view = "settings"; state.settingsTab = "sync"; renderCurrentView(); };
         return;
       }
       if (!enabled) {
-        openModal("🌐 Social Hub", `<div class="vault-security-banner warn" style="margin-top:0"><span>🔒</span><div><strong>Social / Community features are disabled on this sync server.</strong><br/>Enable <strong>Enable Community Courses &amp; Feed</strong> in Server Admin → Overview &amp; Limits.</div></div><div class="modal-actions">${isAdmin ? `<button type="button" class="btn btn-ghost" id="comm-open-admin">🛡 Open Server Admin</button>` : ""}<button type="button" class="btn btn-primary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button></div>`, true, { skipAutoMode: true, skipDraft: true });
+        paint("🌐 Social Hub", `<div class="vault-security-banner warn" style="margin-top:0"><span>🔒</span><div><strong>Social / Community features are disabled on this sync server.</strong><br/>Enable <strong>Enable Community Courses &amp; Feed</strong> in Server Admin → Overview &amp; Limits.</div></div><div class="modal-actions">${isAdmin ? `<button type="button" class="btn btn-ghost" id="comm-open-admin">🛡 Open Server Admin</button>` : ""}${pageHost ? "" : `<button type="button" class="btn btn-primary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button>`}</div>`);
         const oAdm = document.getElementById("comm-open-admin");
-        if (oAdm) oAdm.onclick = () => { closeModal(); state.view = "server_admin"; renderCurrentView(); };
+        if (oAdm) oAdm.onclick = () => { if (!pageHost) closeModal(); state.view = "server_admin"; renderCurrentView(); };
         return;
       }
 
@@ -27061,7 +27097,8 @@ Script.complete();`;
           ${detHtml}`;
       }
 
-      openModal("🌐 Social Hub", `${tabBar}${mainHtml}`, true, { skipAutoMode: true, skipDraft: true });
+      if (pageHost) { state.socialTab = activeTab; }
+      paint("🌐 Social Hub", `${tabBar}${mainHtml}`);
 
       document.querySelectorAll("[data-comm-nav]").forEach((b) => {
         b.onclick = async () => { activeTab = b.dataset.commNav; await loadTabData(activeTab); renderBody(undefined); };
@@ -27187,7 +27224,7 @@ Script.complete();`;
       const oBulk = document.getElementById("comm-open-bulk-link");
       if (oBulk) oBulk.onclick = () => openBulkLinkPlayersModal();
       const oAdm = document.getElementById("comm-open-admin");
-      if (oAdm) oAdm.onclick = () => { closeModal(); state.view = "server_admin"; renderCurrentView(); };
+      if (oAdm) oAdm.onclick = () => { if (!pageHost) closeModal(); state.view = "server_admin"; renderCurrentView(); };
       const panicBtn = document.getElementById("btn-comm-panic-private");
       if (panicBtn) panicBtn.onclick = async () => {
         if (!confirm("Set your profile to completely PRIVATE and wipe all shared summary data from the server?")) return;
@@ -27197,7 +27234,7 @@ Script.complete();`;
           share_runs_detail: false, share_running_shoes: false, share_prs: false, share_wellness: false, show_on_leaderboards: false, summary: {},
         });
         toast("Profile set to private & shared data wiped 🔒");
-        await openCommunityModal(null, "privacy");
+        await openCommunityModal(null, "privacy", "rounds", pageOpts);
       };
       const syncNowC = document.getElementById("btn-comm-sync-now");
       if (syncNowC) syncNowC.onclick = async () => {
@@ -27243,7 +27280,7 @@ Script.complete();`;
           const sv = await syncRelay("PUT", "/sync/v1/community/profile", { ...opts, summary });
           if (!sv || !sv.ok) throw new Error((sv && sv.data && sv.data.error) || "Could not save privacy settings.");
           toast(opts.is_public ? "Social profile & privacy saved ✓" : "Profile set to private & shared data wiped ✓");
-          await openCommunityModal(null, "privacy");
+          await openCommunityModal(null, "privacy", "rounds", pageOpts);
         } catch (err) { toast(err.message, true); }
       };
     };

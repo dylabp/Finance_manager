@@ -2299,7 +2299,7 @@ window.PulseViews = (function () {
     return `
       <div class="settings-shell">
         <aside class="settings-nav" aria-label="Settings categories">
-          <input type="search" class="settings-nav-search" id="settings-nav-search" placeholder="Search settings, toggles, apps…" value="${esc((state && state.settingsSearch) || "")}" autocomplete="off" />
+          <input type="search" class="settings-nav-search" id="settings-nav-search" placeholder="Search settings…" value="${esc((state && state.settingsSearch) || "")}" autocomplete="off" />
           ${visibleGroups.map((grp) => `
             <div class="settings-nav-group" data-settings-group="${esc(grp.label)}">
               <div class="settings-nav-group-label">${esc(grp.label)}</div>
@@ -2338,7 +2338,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.124")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.125")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -15370,6 +15370,7 @@ window.PulseViews = (function () {
     { view: "file_cabinet", label: "Files", icon: "🗄", grad: "linear-gradient(135deg,#0f766e,#115e59)", sec: "file_cabinet" },
     { view: "passwords", label: "Passwords", icon: "🔑", grad: "linear-gradient(135deg,#475569,#1e293b)", sec: "passwords" },
     { view: "disc_golf", label: "Disc Golf", icon: "🥏", grad: "linear-gradient(135deg,#84cc16,#4d7c0f)", sec: "disc_golf" },
+    { view: "social", label: "Social", icon: "🌐", grad: "linear-gradient(135deg,#38bdf8,#0369a1)" },
     { view: "wellness", label: "Health", icon: "♥", grad: "linear-gradient(135deg,#f43f5e,#be123c)", sec: "wellness" },
     { view: "medications", label: "Meds", icon: "💊", grad: "linear-gradient(135deg,#0a84ff,#5e5ce6)", sec: "medications" },
     { view: "cycle_tracker", label: "Cycle Tracker", icon: "🌸", grad: "linear-gradient(135deg,#f472b6,#db2777)" },
