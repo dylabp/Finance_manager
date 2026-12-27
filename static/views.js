@@ -2482,7 +2482,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.6.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.7.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -6372,6 +6372,11 @@ window.PulseViews = (function () {
               </div>
               <div class="form-field full">
                 <label class="checkbox-row"><input type="checkbox" name="checkin_auto_meds" ${settings.checkin_auto_meds !== "false" ? "checked" : ""} /> <strong>Auto-create Medication Check-Ins</strong> — show meds due today inside Daily Check-In and alert at each med's exact scheduled time (even if it's the only thing due then)</label>
+              </div>
+              <div class="form-field full">
+                <div class="form-label-strong">Check-In sections</div>
+                <div class="muted" style="font-size:12px;margin:2px 0 8px">Choose what your daily wrap-up asks about. New to this? Leave the defaults. Hiding a section only hides the question; anything you already saved is kept. These choices are shared with the mobile app.</div>
+                ${renderCheckinSectionToggles(settings)}
               </div>
               <div class="form-field full">
                 <label class="checkbox-row"><input type="checkbox" name="checkin_show_tx_adder" ${settings.checkin_show_tx_adder === "true" ? "checked" : ""} /> <strong>Show Quick Transaction Adder in Daily Check-In</strong> — off by default since bank sync imports transactions automatically; check to add the manual transaction form back to Daily Check-In</label>
@@ -13135,25 +13140,75 @@ window.PulseViews = (function () {
   }
 
   /* =====================================================
-   * 22. DAILY CHECK-IN (Fast End-of-Day Logging Hub)
+   * 22. DAILY CHECK-IN — the "Wrap-up" half of Today.
+   *   Basic/Simple  -> guided stepper (one short question group at a time)
+   *   Advanced/Analyst -> one page, collapsible sections + progress checklist
+   * Sections are modular: Settings -> Notifications -> "Check-In sections" (or ⚙ Customize) toggles each one (setting
+   * `checkin_fields`, shared with the phone). Hiding a section never deletes saved data.
    * ===================================================== */
+  // [key, icon, label, hint]
+  const CHECKIN_FIELD_DEFS = [
+    ["mood", "😊", "Mood & day vibe", "how the day felt"],
+    ["energy", "⚡", "Energy", "1–5"],
+    ["sleep", "🌙", "Sleep", "hours last night"],
+    ["water", "💧", "Water", "with quick-add buttons"],
+    ["steps", "👟", "Steps", ""],
+    ["weight", "⚖", "Weight", "optional"],
+    ["shift", "💼", "Actual shift time", "only if different from schedule"],
+    ["reflection", "📝", "Highlight & reflection", "win of the day + notes"],
+  ];
+  const CHECKIN_FIELDS_DEFAULT = "sleep,water,steps,weight,mood,energy,shift,reflection";
+  // Older per-metric switches keep working as a second gate, so nothing regresses.
+  const CHECKIN_LEGACY_GATE = { sleep: "wellness_sleep_enabled", water: "wellness_hydration_enabled", steps: "wellness_steps_enabled", weight: "wellness_weight_enabled", mood: "wellness_mood_enabled", energy: "wellness_mood_enabled" };
+
+  function ciFieldSet(settings) {
+    const raw = String((settings && settings.checkin_fields) || "").trim() || CHECKIN_FIELDS_DEFAULT;
+    return new Set(raw.split(",").map((x) => x.trim()).filter((x) => x && x !== "none"));
+  }
+  function ciFieldOn(settings, key) {
+    if (!ciFieldSet(settings).has(key)) return false;
+    const legacy = CHECKIN_LEGACY_GATE[key];
+    return !(legacy && settings && settings[legacy] === "false");
+  }
+  function ciHydrationPresets(settings) {
+    let ps = [];
+    try { ps = JSON.parse((settings && settings.hydration_presets_json) || "[]"); } catch { ps = []; }
+    if (!Array.isArray(ps) || !ps.length) ps = [{ id: "glass", name: "Glass", icon: "🥛", amount: 8, unit: "oz" }, { id: "bottle_sm", name: "Water Bottle", icon: "🧴", amount: 16.9, unit: "oz" }, { id: "bottle_lg", name: "Big Bottle", icon: "💧", amount: 32, unit: "oz" }];
+    return ps.map((p) => {
+      const ml = String(p.unit || "oz").toLowerCase() === "ml";
+      return { name: p.name || "Drink", icon: p.icon || "💧", oz: (ml ? Number(p.amount || 0) * 0.033814 : Number(p.amount || 0)).toFixed(2) };
+    });
+  }
+  function ciSecOpen(id) {
+    try { return localStorage.getItem("ll_ci_sec_" + id) !== "0"; } catch { return true; }
+  }
+  // Used by Settings and the ⚙ Customize modal; changes are saved instantly by the data-ci-field-toggle handler in app.js.
+  function renderCheckinSectionToggles(settings) {
+    const set = ciFieldSet(settings);
+    return `<div class="ci-sec-toggles">${CHECKIN_FIELD_DEFS.map(([k, ico, lbl, hint]) => `<label class="checkbox-row"><input type="checkbox" data-ci-field-toggle="${k}" ${set.has(k) ? "checked" : ""} /><span>${ico} <strong>${esc(lbl)}</strong>${hint ? ` <span class="muted">— ${esc(hint)}</span>` : ""}</span></label>`).join("")}</div>`;
+  }
+
   function renderDailyCheckin(data, state) {
     const c = data.checkin || {};
     const w = data.wellness || {};
     const g = data.goals || {};
     const ch = data.checks || {};
     const md = data.my_day || {};
-    const stAll = (state.meta && state.meta.settings) || {};
+    const mds = md.summary || {};
+    const st = (state.meta && state.meta.settings) || {};
+    const mode = state.mode || "basic";
+    const guided = mode === "basic" || mode === "simple";
     const accounts = state.accounts || [];
     const cats = (state.meta && state.meta.categories) || ["Groceries", "Dining & Fast Food", "Gas & Fuel", "Shopping & Retail", "Other"];
-    const medsEnabled = data.meds_enabled !== undefined ? Boolean(data.meds_enabled) : stAll.checkin_auto_meds !== "false";
+    const medsEnabled = data.meds_enabled !== undefined ? Boolean(data.meds_enabled) : st.checkin_auto_meds !== "false";
     const medsDue = Array.isArray(data.meds_due_today) ? data.meds_due_today : [];
     const medsStats = data.meds_stats || {};
     const medsActiveTotal = Number(data.meds_total_active || medsStats.active_count || 0);
     const medsDone = medsDue.filter((m) => m.status === "taken" || m.status === "skipped").length;
     const medsPending = medsDue.filter((m) => m.status !== "taken" && m.status !== "skipped");
-    const showTxAdder = data.show_tx_adder !== undefined ? Boolean(data.show_tx_adder) : stAll.checkin_show_tx_adder === "true";
-
+    const showTxAdder = data.show_tx_adder !== undefined ? Boolean(data.show_tx_adder) : st.checkin_show_tx_adder === "true";
+    const on = (k) => ciFieldOn(st, k);
+    const isIn = (t) => t.type === "income" || t.type === "deposit" || t.type === "refund";
     const fmtSlot12 = (hhmm) => {
       const m = String(hhmm || "").match(/^(\d{1,2}):(\d{2})$/);
       if (!m) return hhmm || "Anytime";
@@ -13161,221 +13216,163 @@ window.PulseViews = (function () {
       return `${h % 12 || 12}:${m[2]} ${h >= 12 ? "PM" : "AM"}`;
     };
 
-    return `
-      ${todaySeg("daily_checkin")}
-      <div class="card mb-16">
-        <div class="card-header" style="margin-bottom:10px;flex-wrap:wrap;gap:10px">
+    // ── Field builders (one per section; each returns "" when that section is switched off) ──
+    const F = {
+      mood: () => (on("mood") ? `<div class="form-field"><label>Overall day vibe</label><select name="mood_label">${["", "great", "good", "okay", "stressed", "tired"].map((v) => `<option value="${v}" ${c.mood_label === v ? "selected" : ""}>${v ? v[0].toUpperCase() + v.slice(1) : "— Pick —"}</option>`).join("")}</select></div>
+        <div class="form-field"><label>Mood (1–5)</label><input type="number" min="1" max="5" name="mood" value="${w.mood ?? ""}" /></div>` : ""),
+      energy: () => (on("energy") ? `<div class="form-field"><label>Energy (1–5)</label><input type="number" min="1" max="5" name="energy" value="${w.energy ?? ""}" /></div>` : ""),
+      soreness: () => `<div class="form-field"><label>Soreness (1–5)</label><input type="number" min="1" max="5" name="soreness" value="${w.soreness ?? ""}" /></div>`,
+      sleepField: () => (on("sleep") ? `<div class="form-field"><label>Sleep last night (hrs)</label><input type="number" step="0.25" min="0" max="24" name="sleep_hours" value="${w.sleep_hours ?? ""}" placeholder="goal ${g.sleep_hrs}h" /></div>` : ""),
+      water: () => (on("water") ? `<div class="form-field"><label>Water (oz)</label><input type="number" name="water_oz" value="${w.water_oz ?? ""}" placeholder="${g.water_oz}" />
+        <div class="ci-water-presets">${ciHydrationPresets(st).map((p) => `<button type="button" class="btn btn-ghost btn-sm" data-water-add-oz="${p.oz}" data-water-label="${esc(p.name)}">${esc(p.icon)} +${esc(p.name)}</button>`).join("")}</div></div>` : ""),
+      steps: () => (on("steps") ? `<div class="form-field"><label>Steps</label><input type="number" name="steps" value="${w.steps ?? ""}" placeholder="${g.steps}" /></div>` : ""),
+      weight: () => (on("weight") ? `<div class="form-field"><label>Weight (lbs, optional)</label><input type="number" step="0.1" name="weight_lbs" value="${w.weight_lbs ?? ""}" /></div>` : ""),
+      shift: () => {
+        if (!on("shift")) return "";
+        const ss = data.shift_summary || {};
+        if (guided && !ss.has_scheduled && ss.actual_hours == null && !ss.actual_start) return ""; // beginners only see it when a shift exists
+        const known = ss.has_scheduled ? `${esc(ss.job_name || "Shift")}: ${esc(ss.scheduled_start)}–${esc(ss.scheduled_end)} (${ss.scheduled_hours}h)` : "No shift scheduled today";
+        return `<div class="form-field full ci-shift">
+          <div class="ci-shift-head"><span><strong>Actual shift time worked</strong> <span class="muted">(optional — uses scheduled shift if blank)</span></span><span class="muted">${ss.used_fallback ? `Using: <strong>${known}</strong>` : `Override active: <strong>${ss.effective_hours}h</strong>`}</span></div>
+          <div class="ci-shift-grid">
+            <input type="time" name="actual_shift_start" value="${esc(ss.actual_start || "")}" title="Actual start time (optional)" />
+            <input type="time" name="actual_shift_end" value="${esc(ss.actual_end || "")}" title="Actual end time (optional)" />
+            <input type="number" step="0.25" min="0" max="24" name="actual_shift_hours" value="${ss.actual_hours ?? ""}" placeholder="${ss.has_scheduled ? `Hours (${ss.scheduled_hours}h sched.)` : "Actual hours (opt.)"}" />
+          </div></div>`;
+      },
+      reflection: () => (on("reflection") ? `<div class="form-field full"><label>Highlight / win of the day</label><input name="highlight" value="${esc(c.highlight || "")}" placeholder="What went well today?" /></div>
+        <div class="form-field full"><label>Quick reflection / notes</label><textarea name="reflection" rows="2" placeholder="Anything to remember for tomorrow?">${esc(c.reflection || "")}</textarea></div>` : ""),
+      reviewed: () => `<div class="form-field full ci-reviewed">
+        <label class="checkbox-row"><input type="checkbox" name="tx_reviewed" ${c.tx_reviewed ? "checked" : ""} /> Reviewed today's spending</label>
+        <label class="checkbox-row"><input type="checkbox" name="bills_reviewed" ${c.bills_reviewed ? "checked" : ""} /> Checked due bills</label>
+        <label class="checkbox-row"><input type="checkbox" name="assignments_reviewed" ${c.assignments_reviewed ? "checked" : ""} /> Checked school/tasks</label></div>`,
+      actions: () => `<div class="form-field full ci-actions"><button type="submit" class="btn btn-ghost">Save Progress</button><button type="submit" data-complete="1" class="btn btn-primary">✓ Complete Check-In</button></div>`,
+    };
+
+    // ── Shared blocks ──
+    const headerCard = (withChecklist) => `<div class="card mb-16 ci-head">
+        <div class="card-header ci-head-row">
           <div>
             <div class="card-title">✓ Daily Check-In — ${esc(data.day_label)}</div>
-            <div class="card-subtitle">Wrap up medications, spending review, wellness, workouts, bills &amp; reflection in one fast stop</div>
+            <div class="card-subtitle">${guided ? "A quick wrap-up of your day — answer what you like, skip the rest" : "Wrap up medications, wellness, activity and reflection in one fast stop"}</div>
           </div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <input type="date" id="checkin-date-picker" value="${esc(data.date)}" class="input" style="width:auto" />
+          <div class="ci-head-tools">
+            <input type="date" id="checkin-date-picker" value="${esc(data.date)}" class="input ci-date" />
             <span class="badge badge-green">🔥 ${data.streak_days}d streak</span>
             <span class="badge ${data.completion_pct === 100 ? "badge-green" : "badge-blue"}">${data.completion_pct}% complete</span>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-ci-customize" title="Show/hide Transaction Adder, Medications, and Check-In options">⚙ Customize</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-ci-customize" title="Choose which Check-In sections you see">⚙ Customize</button>
             ${data.completed_today
               ? `<span class="badge badge-green">✓ Done Today</span>`
               : data.blink_overridden
                 ? `<button type="button" class="btn btn-ghost btn-sm" data-checkin-override="0" title="Re-enable orange sidebar blink for today">🔔 Muted — Re-enable Blink</button>`
-                : `<button type="button" class="btn btn-ghost btn-sm" data-checkin-override="1" style="border-color:rgba(255,136,0,0.5);color:#ffb052" title="Stop the orange sidebar blink for today without marking complete">🔕 Override Blink Today</button>`}
+                : `<button type="button" class="btn btn-ghost btn-sm ci-mute" data-checkin-override="1" title="Stop the orange sidebar blink for today without marking complete">🔕 Override Blink Today</button>`}
           </div>
         </div>
-        <div class="progress-bar" style="height:8px;margin-bottom:12px"><div class="progress-fill" style="width:${data.completion_pct}%;background:var(--green)"></div></div>
-        <div class="checkin-checklist">
-          ${[
-            ["wellness", "Wellness & Habits"],
-            ...(medsEnabled && medsDue.length ? [["medications", `Medications (${medsDone}/${medsDue.length})`]] : []),
-            ["transactions", "Transactions"],
-            ["activity", "Workout / Run"],
-            ["bills", "Due Bills"],
-            ["assignments", "Assignments"],
-            ["reflection", "Reflection"],
-          ].map(([k, lbl]) => `<div class="checkin-step ${ch[k] ? "done" : ""}"><span class="dot">${ch[k] ? "✓" : "•"}</span><span>${lbl}</span></div>`).join("")}
-        </div>
+        <div class="progress-bar ci-progress"><div class="progress-fill" style="width:${data.completion_pct}%;background:var(--green)"></div></div>
+        ${withChecklist ? `<div class="checkin-checklist">${[
+          ["wellness", "Wellness & Habits"],
+          ...(medsEnabled && medsDue.length ? [["medications", `Medications (${medsDone}/${medsDue.length})`]] : []),
+          ["transactions", "Transactions"], ["activity", "Workout / Run"], ["bills", "Due Bills"], ["assignments", "Assignments"], ["reflection", "Reflection"],
+        ].map(([k, lbl]) => `<div class="checkin-step ${ch[k] ? "done" : ""}"><span class="dot">${ch[k] ? "✓" : "•"}</span><span>${lbl}</span></div>`).join("")}</div>` : ""}
+      </div>`;
+
+    const planLine = `<div class="ci-planline"><span>${mds.items_left || 0} item(s) due today${mds.overdue_count ? ` • <strong class="neg">${mds.overdue_count} overdue</strong>` : ""} — bills, assignments and reminders live in your Plan.</span><button type="button" class="btn btn-ghost btn-sm" data-nav="my_day">☀ Open Plan →</button></div>`;
+
+    const medsBody = () => `
+      <div class="ci-medhead">
+        <div class="card-subtitle">${medsDue.length ? "Mark each scheduled dose taken or skipped (late doses prompt for the actual time)." : (medsActiveTotal ? `${medsActiveTotal} active medication(s) tracked — none scheduled for this date.` : "Add daily, weekly, or twice-daily meds to track them here.")}</div>
+        <div class="ci-medbtns">${medsPending.length > 1 ? `<button type="button" class="btn btn-primary btn-sm" id="btn-ci-med-log-all">✓ Log All Taken</button>` : ""}<button type="button" class="btn btn-ghost btn-sm" data-nav="medications">Medications →</button></div>
       </div>
+      ${medsDue.length ? medsDue.map((m) => `
+        <div class="list-row ci-medrow">
+          <div class="today-grow">
+            <div class="list-title">${esc(m.icon || "💊")} ${esc(m.name)}${m.dosage_display ? ` <span class="muted ci-dose">${esc(m.dosage_display)}</span>` : ""}</div>
+            <div class="list-sub">${esc(m.slot_label || "Dose")} • ${esc(fmtSlot12(m.scheduled_slot))}${m.take_with_food ? " • With food" : ""}${m.status === "taken" && m.logged_time ? ` • Logged ${esc(fmtSlot12(m.logged_time))}` : ""}</div>
+          </div>
+          <div class="today-actions">
+            ${m.status === "taken"
+              ? `<span class="badge badge-green">Taken ✓</span><button type="button" class="btn btn-ghost btn-xs" data-ci-med-undo="${m.log_id}">Undo</button>`
+              : m.status === "skipped"
+                ? `<span class="badge badge-amber">Skipped</span><button type="button" class="btn btn-ghost btn-xs" data-ci-med-undo="${m.log_id}">Undo</button>`
+                : `<button type="button" class="btn btn-primary btn-sm" data-ci-med-take="${m.med_id}|${esc(m.scheduled_slot || "")}|${esc(m.name)}">Take</button><button type="button" class="btn btn-ghost btn-sm" data-ci-med-skip="${m.med_id}|${esc(m.scheduled_slot || "")}">Skip</button>`}
+          </div>
+        </div>`).join("") : `<div class="ci-medempty"><span class="muted">${medsStats.as_needed_count ? `✓ Nothing scheduled today (${medsStats.as_needed_count} as-needed med(s) in Medications).` : "✓ No scheduled medications due for this date."}</span><button type="button" class="btn btn-ghost btn-sm" data-action="add-medication">+ Add Medication</button></div>`}`;
 
-      <div class="grid g-2 mb-16">
-        ${medsEnabled ? `
-        <!-- Medications Due Today -->
-        <div class="card" style="border-left:4px solid #f43f5e">
-          <div class="card-header" style="flex-wrap:wrap;gap:8px">
-            <div>
-              <div class="card-title">💊 Medications Due Today (${medsDone}/${medsDue.length})</div>
-              <div class="card-subtitle">${medsDue.length ? "Mark each scheduled dose taken or skipped (late doses prompt for actual time)." : (medsActiveTotal ? `${medsActiveTotal} active medication(s) tracked — none scheduled for this date.` : "Add daily, weekly, or twice-daily meds to track them here.")}</div>
-            </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
-              ${medsPending.length > 1 ? `<button type="button" class="btn btn-primary btn-sm" id="btn-ci-med-log-all">✓ Log All Taken</button>` : ""}
-              <button type="button" class="btn btn-ghost btn-sm" data-nav="medications">Medications →</button>
-            </div>
-          </div>
-          ${medsDue.length ? medsDue.map((m) => `
-            <div class="list-row" style="gap:10px;align-items:center">
-              <div style="min-width:0;flex:1">
-                <div class="list-title">${esc(m.icon || "💊")} ${esc(m.name)}${m.dosage_display ? ` <span class="muted" style="font-weight:400;font-size:12px">${esc(m.dosage_display)}</span>` : ""}</div>
-                <div class="list-sub">${esc(m.slot_label || "Dose")} • ${esc(fmtSlot12(m.scheduled_slot))}${m.take_with_food ? " • With food" : ""}${m.status === "taken" && m.logged_time ? ` • Logged ${esc(fmtSlot12(m.logged_time))}` : ""}</div>
-              </div>
-              <div style="display:flex;gap:5px;flex-shrink:0;align-items:center">
-                ${m.status === "taken"
-                  ? `<span class="badge badge-green">Taken ✓</span><button type="button" class="btn btn-ghost btn-xs" data-ci-med-undo="${m.log_id}">Undo</button>`
-                  : m.status === "skipped"
-                    ? `<span class="badge badge-amber">Skipped</span><button type="button" class="btn btn-ghost btn-xs" data-ci-med-undo="${m.log_id}">Undo</button>`
-                    : `<button type="button" class="btn btn-primary btn-sm" data-ci-med-take="${m.med_id}|${esc(m.scheduled_slot || "")}|${esc(m.name)}">Take</button><button type="button" class="btn btn-ghost btn-sm" data-ci-med-skip="${m.med_id}|${esc(m.scheduled_slot || "")}">Skip</button>`}
-              </div>
-            </div>`).join("") : `
-            <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:6px 0">
-              <span class="muted" style="font-size:12.5px">${medsStats.as_needed_count ? `✓ Nothing scheduled today (${medsStats.as_needed_count} as-needed med(s) in Medications).` : "✓ No scheduled medications due for this date."}</span>
-              <button type="button" class="btn btn-ghost btn-sm" data-action="add-medication">+ Add Medication</button>
-            </div>`}
-        </div>` : ""}
+    const gRems = (md.gig_reminders || []).filter((r) => r.enabled && r.due_today);
+    const gigStrip = gRems.length ? `<div class="ci-gig"><div class="today-eyebrow">🚗 Gig & job earnings due today</div>${gRems.map((r) => `<div class="ci-gig-row"><span>${esc(r.emoji || "🚗")} <strong>${esc(r.name || "Gig")}</strong> — ${esc(r.message || "Log earnings & miles")}</span><button type="button" class="btn btn-primary btn-sm" data-action="add-spark">+ Log</button></div>`).join("")}</div>` : "";
+    const dietLine = data.diet_enabled && data.diet_summary ? `<div class="ci-diet"><span>🥗 <strong>Diet today:</strong> ${Math.round(data.diet_summary.calories)} / ${Math.round(data.diet_summary.target_calories)} kcal • P ${Math.round(data.diet_summary.protein_g)}g / C ${Math.round(data.diet_summary.carbs_g)}g / F ${Math.round(data.diet_summary.fat_g)}g</span><button type="button" class="btn btn-ghost btn-xs" data-nav="diet_tracker">Open →</button></div>` : "";
+    const quickLogBody = () => `${gigStrip}
+      <div class="ci-quick"><button class="btn btn-ghost btn-sm" data-action="add-workout">+ Log Workout</button><button class="btn btn-ghost btn-sm" data-action="add-run">+ Log Run</button><button class="btn btn-ghost btn-sm" data-action="add-spark">+ Gig / Spark Entry</button><button class="btn btn-ghost btn-sm" data-nav="paystubs">💼 Paystubs</button><button class="btn btn-ghost btn-sm" data-action="add-note">+ Quick Note</button><button class="btn btn-ghost btn-sm" data-nav="transactions">⇄ Transactions</button></div>
+      <div class="ci-txsum muted">${(md.transactions_today || []).length} transaction(s) today • Net ${money(mds.today_net || 0, true)}${showTxAdder ? "" : " • bank auto-sync handles entry (⚙ Customize to add a manual logger)"}</div>
+      ${dietLine}`;
 
-        <!-- Quick Actions: Workout / Run / Bills / Assignments + Spending Summary -->
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">Activity, Jobs, Bills &amp; Tasks</div>
-            <span class="muted num" style="font-size:12px">${md.transactions_today.length} tx today • Net ${money(md.summary.today_net, true)}</span>
-          </div>
-          ${(() => {
-            const gRems = (md.gig_reminders || []).filter((r) => r.enabled && r.due_today);
-            if (!gRems.length) return "";
-            return `<div style="margin-bottom:10px;padding:9px 11px;border-radius:10px;background:rgba(245,185,66,0.12);border:1px solid rgba(245,185,66,0.45)">
-              <div style="font-size:11.5px;font-weight:700;color:#f5b942;margin-bottom:4px">🚗 GIG &amp; JOB EARNINGS DUE TODAY</div>
-              ${gRems.map((r) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;margin-top:3px"><span>${esc(r.emoji || "🚗")} <strong>${esc(r.name || "Gig")}</strong> — ${esc(r.message || "Log earnings & miles")}</span><button type="button" class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11px" data-action="add-spark">+ Log</button></div>`).join("")}
-            </div>`;
-          })()}
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-            <button class="btn btn-ghost btn-sm" data-action="add-workout">+ Log Workout</button>
-            <button class="btn btn-ghost btn-sm" data-action="add-run">+ Log Run</button>
-            <button class="btn btn-ghost btn-sm" data-action="add-spark">+ Gig / Spark Entry</button>
-            <button class="btn btn-ghost btn-sm" data-nav="paystubs">💼 Paystubs</button>
-            <button class="btn btn-ghost btn-sm" data-action="add-note">+ Quick Note</button>
-            <button class="btn btn-ghost btn-sm" data-nav="transactions">⇄ Transactions</button>
-          </div>
-          ${!showTxAdder && md.transactions_today.length ? `<div style="margin-bottom:10px"><div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">SYNCED / LOGGED TODAY (${md.transactions_today.length})</div>${md.transactions_today.slice(0, 4).map((t) => `<div class="list-row"><div><div class="list-title">${esc(t.merchant || t.description)}</div><div class="list-sub">${esc(t.category)} • ${esc(t.account_name || "—")}</div></div><strong class="num ${t.type === "income" || t.type === "deposit" ? "pos" : "neg"}">${t.type === "income" || t.type === "deposit" ? "+" : "-"}${money(t.amount)}</strong></div>`).join("")}</div>` : (!showTxAdder ? `<div class="muted" style="font-size:12px;margin-bottom:10px">⇄ Bank auto-sync handles transactions. Need manual entry here? Click <strong>⚙ Customize</strong> above.</div>` : "")}
-          ${md.bills_due.length ? `<div style="margin-bottom:10px"><div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">DUE BILLS / SUBS</div>${md.bills_due.map((b) => `<div class="list-row"><span>${esc(b.title)} <strong class="num neg">${money(b.amount)}</strong></span>${b.kind === "subscription" ? `<button class="btn btn-ghost btn-sm" data-quick-pay-sub="${b.id}">Pay</button>` : `<button class="btn btn-ghost btn-sm" data-nav="accounts">Open</button>`}</div>`).join("")}</div>` : `<div class="muted" style="font-size:12.5px;margin-bottom:10px">✓ ${(md.bills_due_paid || []).length ? "All due bills already paid!" : "No bills or subscriptions due today."}</div>`}
-          ${(md.bills_due_paid || []).length ? `<div style="margin-bottom:10px"><div class="muted" style="font-size:10.5px;font-weight:700;margin-bottom:3px">PAID EARLY / RECORDED</div>${(md.bills_due_paid || []).map((b) => `<div class="list-row"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">✓ ${esc(b.title)} <span class="badge badge-green" style="font-size:9px">${b.paid_source === "plaid" ? "Plaid" : "Paid"}${b.days_early > 0 ? ` • ${b.days_early}d early` : ""}</span></span><strong class="num pos">${money(b.amount)}</strong></div>`).join("")}</div>` : ""}
-          ${md.assignments_due.length ? `<div><div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">DUE ASSIGNMENTS</div>${md.assignments_due.map((a) => `<div class="list-row"><div class="list-left"><input type="checkbox" data-toggle-assign="${a.id}" style="width:16px;height:16px;accent-color:var(--green);cursor:pointer" /><span>${esc(a.title)}</span></div><span class="badge badge-red">${a.is_overdue ? "Late" : "Today"}</span></div>`).join("")}</div>` : `<div class="muted" style="font-size:12.5px">✓ No assignments due today.</div>`}
-          ${data.diet_enabled && data.diet_summary ? `<div style="margin-top:10px;padding:8px 11px;border-radius:9px;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.3);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px"><span>🥗 <strong>Diet Today:</strong> ${Math.round(data.diet_summary.calories)} / ${Math.round(data.diet_summary.target_calories)} kcal • P ${Math.round(data.diet_summary.protein_g)}g / C ${Math.round(data.diet_summary.carbs_g)}g / F ${Math.round(data.diet_summary.fat_g)}g</span><button type="button" class="btn btn-ghost btn-xs" data-nav="diet_tracker">Open →</button></div>` : ""}
-        </div>
-      </div>
-
-      ${showTxAdder ? `
-      <!-- Optional Quick Transaction Logger (off by default — re-enabled via Customize / Settings) -->
-      <div class="card mb-16">
-        <div class="card-header">
-          <div class="card-title">Quick Transaction Log (${md.transactions_today.length} today)</div>
-          <div style="display:flex;gap:10px;align-items:center">
-            <span class="muted num" style="font-size:12px">Net: ${money(md.summary.today_net, true)}</span>
-            <button type="button" class="btn btn-ghost btn-xs" id="btn-ci-hide-tx-adder" title="Hide this form (re-enable anytime in Customize)">Hide</button>
-          </div>
-        </div>
-        <form id="checkin-tx-form" class="form-grid" style="margin-bottom:12px">
+    const txAdder = showTxAdder ? `<div class="card mb-16">
+        <div class="card-header"><div class="card-title">Quick Transaction Log (${(md.transactions_today || []).length} today)</div><div class="ci-head-tools"><span class="muted num">Net: ${money(mds.today_net || 0, true)}</span><button type="button" class="btn btn-ghost btn-xs" id="btn-ci-hide-tx-adder" title="Hide this form (re-enable anytime in Customize)">Hide</button></div></div>
+        <form id="checkin-tx-form" class="form-grid ci-txform">
           <div class="form-field"><label>What / Merchant</label><input name="merchant" placeholder="e.g. Chipotle, Shell Gas" required /></div>
-          <div class="form-field"><label>Amount (\$)</label><input type="number" step="0.01" min="0.01" name="amount" placeholder="12.50" required /></div>
-          <div class="form-field"><label>Type</label>
-            <select name="type"><option value="expense">Expense</option><option value="income">Income</option><option value="payment">Payment</option><option value="deposit">Deposit</option></select>
-          </div>
-          <div class="form-field"><label>Category</label>
-            <select name="category">${cats.map((ct) => `<option value="${esc(ct)}">${esc(ct)}</option>`).join("")}</select>
-          </div>
-          <div class="form-field"><label>Account</label>
-            <select name="account_id"><option value="">— Optional —</option>${accounts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select>
-          </div>
-          <div class="form-field" style="display:flex;align-items:flex-end">
-            <button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">+ Log Transaction</button>
-          </div>
+          <div class="form-field"><label>Amount ($)</label><input type="number" step="0.01" min="0.01" name="amount" placeholder="12.50" required /></div>
+          <div class="form-field"><label>Type</label><select name="type"><option value="expense">Expense</option><option value="income">Income</option><option value="payment">Payment</option><option value="deposit">Deposit</option></select></div>
+          <div class="form-field"><label>Category</label><select name="category">${cats.map((ct) => `<option value="${esc(ct)}">${esc(ct)}</option>`).join("")}</select></div>
+          <div class="form-field"><label>Account</label><select name="account_id"><option value="">— Optional —</option>${accounts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></div>
+          <div class="form-field ci-txsubmit"><button type="submit" class="btn btn-primary btn-sm">+ Log Transaction</button></div>
         </form>
-        ${md.transactions_today.slice(0, 5).map((t) => `<div class="list-row"><div><div class="list-title">${esc(t.merchant || t.description)}</div><div class="list-sub">${esc(t.category)} • ${esc(t.account_name || "—")}</div></div><strong class="num ${t.type === "income" || t.type === "deposit" ? "pos" : "neg"}">${t.type === "income" || t.type === "deposit" ? "+" : "-"}${money(t.amount)}</strong></div>`).join("")}
-      </div>` : ""}
+        ${(md.transactions_today || []).slice(0, 5).map((t) => `<div class="list-row"><div><div class="list-title">${esc(t.merchant || t.description)}</div><div class="list-sub">${esc(t.category)} • ${esc(t.account_name || "—")}</div></div><strong class="num ${isIn(t) ? "pos" : "neg"}">${isIn(t) ? "+" : "-"}${money(Math.abs(Number(t.amount) || 0))}</strong></div>`).join("")}
+      </div>` : "";
 
-      <!-- Separate Previous Night's Sleep Card (auto-saves independently) -->
-      ${((state && state.meta && state.meta.settings && state.meta.settings.wellness_sleep_enabled) !== "false") ? `<div class="card mb-16" style="border-left:4px solid var(--purple,#a78bfa)">
-        <div class="card-header" style="margin-bottom:8px">
-          <div>
-            <div class="card-title">🌙 ${(new Date().getHours() >= 12 || (w.sleep_hours == null || w.sleep_hours === "")) ? "Previous Night's Sleep" : "Last Night's Sleep"}</div>
-            <div class="card-subtitle">Auto-saves separately as soon as you enter it — no need to finish the rest of Daily Check-In yet.</div>
-          </div>
-          <span id="ci-sleep-quick-status" class="badge ${w.sleep_hours != null && w.sleep_hours !== "" ? "badge-green" : "badge-neutral"}">${w.sleep_hours != null && w.sleep_hours !== "" ? `Saved ✓ (${w.sleep_hours}h)` : "Not logged"}</span>
-        </div>
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-          <input type="number" step="0.25" min="0" max="24" id="ci-sleep-quick-inp" value="${w.sleep_hours ?? ""}" placeholder="Hours slept (goal: ${g.sleep_hrs}h)" style="max-width:220px" />
-          <button type="button" class="btn btn-primary btn-sm" id="btn-ci-sleep-quick-save">Save Sleep</button>
-          <span class="muted" style="font-size:11.5px">Tip: Sync sleep from iPhone via <strong>Mobile → Shortcuts &amp; Apple Health</strong> or Garmin sync.</span>
-        </div>
-      </div>` : ""}
+    const history = (data.history || []).length ? `<div class="table-wrap"><table>
+        <thead><tr><th>Date</th><th>Vibe</th><th>Highlight</th><th>Reflection</th><th>Status</th></tr></thead>
+        <tbody>${data.history.map((h) => `<tr><td class="muted num">${esc(h.date)}</td><td class="ci-cap">${esc(h.mood_label || "—")}</td><td><strong>${esc(h.highlight || "—")}</strong></td><td class="muted ci-refl">${esc((h.reflection || "").slice(0, 80))}</td><td>${h.completed_at ? `<span class="badge badge-green">Done</span>` : `<span class="badge badge-neutral">Draft</span>`}</td></tr>`).join("")}</tbody></table></div>` : "";
 
-      <!-- Unified Wellness + Reflection Form -->
-      <div class="card mb-16">
-        <div class="card-header">
-          <div><div class="card-title">3. Wellness, Habits &amp; Evening Reflection</div><div class="card-subtitle">Goals: ${g.water_oz} oz water • ${Number(g.steps).toLocaleString()} steps • ${g.sleep_hrs}h sleep (any field auto-saves as draft)</div></div>
-        </div>
-        <form id="checkin-save-form" class="form-grid">
-          ${((state && state.meta && state.meta.settings && state.meta.settings.wellness_hydration_enabled) !== "false") ? `<div class="form-field"><label>Water (oz)</label><input type="number" name="water_oz" value="${w.water_oz ?? ""}" placeholder="${g.water_oz}" />${(() => {
-            const _st = (state && state.meta && state.meta.settings) || {};
-            let _ps = [];
-            try { _ps = JSON.parse(_st.hydration_presets_json || "[]"); } catch {}
-            if (!Array.isArray(_ps) || !_ps.length) _ps = [{ id: "glass", name: "Glass", icon: "🥛", amount: 8, unit: "oz" }, { id: "bottle_sm", name: "Water Bottle", icon: "🧴", amount: 16.9, unit: "oz" }, { id: "bottle_lg", name: "Big Bottle", icon: "💧", amount: 32, unit: "oz" }];
-            return `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px">${_ps.map((p) => { const u = (p.unit || "oz").toLowerCase() === "ml" ? "ml" : "oz"; const dz = u === "ml" ? Number(p.amount || 0) * 0.033814 : Number(p.amount || 0); return `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px;border-color:rgba(6,182,212,0.45)" data-water-add-oz="${dz.toFixed(2)}" data-water-label="${esc(p.name || "Drink")}">${esc(p.icon || "💧")} +${esc(p.name || "Drink")}</button>`; }).join("")}</div>`;
-          })()}</div>` : ""}
-          ${((state && state.meta && state.meta.settings && state.meta.settings.wellness_steps_enabled) !== "false") ? `<div class="form-field"><label>Steps</label><input type="number" name="steps" value="${w.steps ?? ""}" placeholder="${g.steps}" /></div>` : ""}
-          ${((state && state.meta && state.meta.settings && state.meta.settings.wellness_weight_enabled) !== "false") ? `<div class="form-field"><label>Weight (lbs, optional)</label><input type="number" step="0.1" name="weight_lbs" value="${w.weight_lbs ?? ""}" /></div>` : ""}
-          ${((state && state.meta && state.meta.settings && state.meta.settings.wellness_mood_enabled) !== "false") ? `<div class="form-field"><label>Energy (1–5)</label><input type="number" min="1" max="5" name="energy" value="${w.energy ?? ""}" /></div>
-          <div class="form-field"><label>Mood (1–5)</label><input type="number" min="1" max="5" name="mood" value="${w.mood ?? ""}" /></div>` : ""}
-          <div class="form-field"><label>Soreness (1–5)</label><input type="number" min="1" max="5" name="soreness" value="${w.soreness ?? ""}" /></div>
-          <div class="form-field"><label>Overall Day Vibe</label>
-            <select name="mood_label">
-              ${["", "great", "good", "okay", "stressed", "tired"].map((v) => `<option value="${v}" ${c.mood_label === v ? "selected" : ""}>${v ? v[0].toUpperCase() + v.slice(1) : "— Pick —"}</option>`).join("")}
-            </select>
-          </div>
-          <div class="form-field full"><label>Highlight / Win of the Day</label><input name="highlight" value="${esc(c.highlight || "")}" placeholder="What went well today?" /></div>
-          <div class="form-field full"><label>Quick Reflection / Notes</label><textarea name="reflection" rows="2" placeholder="Anything to remember for tomorrow?">${esc(c.reflection || "")}</textarea></div>
-          <div class="form-field full" style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:9px;padding:9px 12px">
-            ${(() => {
-              const ss = data.shift_summary || {};
-              const knownLbl = ss.has_scheduled
-                ? `${esc(ss.job_name || "Shift")}: ${esc(ss.scheduled_start)}–${esc(ss.scheduled_end)} (${ss.scheduled_hours}h)`
-                : "No shift scheduled today";
-              return `
-                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
-                  <span style="font-size:11.5px;font-weight:700;color:var(--text-secondary)">Actual Shift Time Worked <span class="muted" style="font-weight:400">(optional — uses known shift data if blank)</span></span>
-                  <span class="muted" style="font-size:11px">${ss.used_fallback ? `Using: <strong>${knownLbl}</strong>` : `Override active: <strong>${ss.effective_hours}h</strong>`}</span>
-                </div>
-                <div class="grid g-3" style="gap:8px">
-                  <input type="time" name="actual_shift_start" value="${esc(ss.actual_start || "")}" title="Actual start time (optional)" />
-                  <input type="time" name="actual_shift_end" value="${esc(ss.actual_end || "")}" title="Actual end time (optional)" />
-                  <input type="number" step="0.25" min="0" max="24" name="actual_shift_hours" value="${ss.actual_hours ?? ""}" placeholder="${ss.has_scheduled ? `Hours (${ss.scheduled_hours}h sched.)` : "Actual hours (opt.)"}" />
-                </div>
-              `;
-            })()}
-          </div>
-          <div class="form-field full" style="display:flex;gap:18px;flex-wrap:wrap">
-            <label class="checkbox-row"><input type="checkbox" name="tx_reviewed" ${c.tx_reviewed ? "checked" : ""} /> Reviewed today's spending</label>
-            <label class="checkbox-row"><input type="checkbox" name="bills_reviewed" ${c.bills_reviewed ? "checked" : ""} /> Checked due bills</label>
-            <label class="checkbox-row"><input type="checkbox" name="assignments_reviewed" ${c.assignments_reviewed ? "checked" : ""} /> Checked school/tasks</label>
-          </div>
-          <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
-            <button type="submit" class="btn btn-ghost">Save Progress</button>
-            <button type="submit" data-complete="1" class="btn btn-primary">✓ Complete Check-In</button>
-          </div>
+    const section = (id, title, body, meta = "") => `<details class="card ci-sec" data-ci-sec="${id}" ${ciSecOpen(id) ? "open" : ""}><summary><span class="card-title">${title}</span>${meta ? `<span class="ci-sec-meta">${meta}</span>` : ""}</summary><div class="ci-sec-body">${body}</div></details>`;
+
+    // ════════ Basic / Simple: guided stepper ════════
+    if (guided) {
+      if (data.completed_today && !state.ciEdit) {
+        const bits = [c.mood_label ? `Vibe: ${esc(c.mood_label)}` : "", w.sleep_hours != null && w.sleep_hours !== "" ? `Sleep ${esc(w.sleep_hours)}h` : "", w.water_oz ? `${esc(w.water_oz)} oz water` : "", w.steps ? `${Number(w.steps).toLocaleString()} steps` : ""].filter(Boolean);
+        return `${todaySeg("daily_checkin")}${headerCard(false)}
+          <div class="card ci-done"><div class="ci-done-ico">🎉</div><div class="ci-done-title">You're all wrapped up for today!</div>
+            <div class="ci-done-sub">🔥 ${data.streak_days}-day streak${bits.length ? ` • ${bits.join(" • ")}` : ""}</div>
+            ${c.highlight ? `<div class="ci-done-hl">“${esc(c.highlight)}”</div>` : ""}
+            <div class="ci-done-actions"><button type="button" class="btn btn-ghost" data-ci-nav="edit">✎ Edit answers</button><button type="button" class="btn btn-primary" data-nav="my_day">☀ Back to Plan</button></div>
+          </div>${planLine}`;
+      }
+      const medsStep = medsEnabled && medsDue.length ? [`<div class="ci-medlist">${medsBody()}</div>`, `💊 Medications (${medsDone}/${medsDue.length})`, "Mark each dose you took today."] : null;
+      const grid = (...b) => b.join("");
+      const panels = [
+        { title: "How's your day going?", sub: "A quick feel — skip anything you like.", html: grid(F.mood(), F.energy()) },
+        { title: "Sleep, water & steps", sub: `Goals: ${g.sleep_hrs}h sleep • ${g.water_oz} oz water • ${Number(g.steps).toLocaleString()} steps.`, html: grid(F.sleepField(), F.water(), F.steps(), F.weight()) },
+        medsStep ? { title: medsStep[1], sub: medsStep[2], html: medsStep[0], raw: true } : null,
+        { title: "Wrap up", sub: "A win and a note for tomorrow, then you're done.", html: grid(F.reflection(), F.shift(), F.reviewed(), F.actions()), last: true },
+      ].filter((p) => p && (p.last || String(p.html).trim()));
+      const cur = Math.max(0, Math.min(Number(state.ciStep) || 0, panels.length - 1));
+      return `${todaySeg("daily_checkin")}${headerCard(false)}
+        <form id="checkin-save-form" class="card ci-stepper" data-ci-count="${panels.length}">
+          <div class="ci-dots" role="tablist" aria-label="Check-in steps">${panels.map((p, i) => `<button type="button" role="tab" class="ci-dot ${i === cur ? "active" : i < cur ? "done" : ""}" data-ci-nav="goto" data-ci-goto="${i}" title="${esc(p.title)}"><span class="ci-dot-n">${i + 1}</span><span class="ci-dot-l">${esc(String(p.title).replace(/^[^A-Za-z]+/, "").split(/[,&:(]/)[0].trim().slice(0, 22))}</span></button>`).join("")}</div>
+          ${panels.map((p, i) => `<div class="ci-step-panel ${i === cur ? "active" : ""}" data-ci-panel="${i}">
+            <div class="ci-step-title">${esc(p.title)}</div><div class="ci-step-sub">${esc(p.sub)}</div>
+            ${p.raw ? p.html : `<div class="form-grid">${p.html}</div>`}</div>`).join("")}
+          <div class="ci-nav"><button type="button" class="btn btn-ghost" data-ci-nav="back" ${cur === 0 ? "disabled" : ""}>‹ Back</button><span class="ci-nav-count">Step ${cur + 1} of ${panels.length}</span><button type="button" class="btn btn-primary" data-ci-nav="next" ${cur === panels.length - 1 ? "hidden" : ""}>Next ›</button></div>
         </form>
-      </div>
+        ${txAdder}
+        ${mode === "simple" ? `<div class="card ci-quicklog"><div class="card-header"><div class="card-title">⚡ Quick log</div></div>${quickLogBody()}</div>` : ""}
+        ${planLine}`;
+    }
 
-      ${(data.history || []).length ? `<div class="card">
-        <div class="card-header"><div class="card-title">Recent Check-Ins (Last 14)</div></div>
-        <div class="table-wrap"><table>
-          <thead><tr><th>Date</th><th>Vibe</th><th>Highlight</th><th>Reflection</th><th>Status</th></tr></thead>
-          <tbody>
-            ${data.history.map((h) => `<tr>
-              <td class="muted num">${esc(h.date)}</td>
-              <td style="text-transform:capitalize">${esc(h.mood_label || "—")}</td>
-              <td><strong>${esc(h.highlight || "—")}</strong></td>
-              <td class="muted" style="font-size:12px">${esc((h.reflection || "").slice(0, 80))}</td>
-              <td>${h.completed_at ? `<span class="badge badge-green">Done</span>` : `<span class="badge badge-neutral">Draft</span>`}</td>
-            </tr>`).join("")}
-          </tbody>
-        </table></div>
-      </div>` : ""}
-    `;
+    // ════════ Advanced / Analyst: single page ════════
+    const wellnessForm = `<form id="checkin-save-form" class="form-grid">
+        ${F.mood()}${F.energy()}${F.soreness()}${F.water()}${F.steps()}${F.weight()}${F.reflection()}${F.shift()}${F.reviewed()}${F.actions()}
+      </form>`;
+    const sleepCard = on("sleep") ? `<div class="card mb-16 ci-sleep">
+        <div class="card-header"><div><div class="card-title">🌙 ${(new Date().getHours() >= 12 || (w.sleep_hours == null || w.sleep_hours === "")) ? "Previous Night's Sleep" : "Last Night's Sleep"}</div><div class="card-subtitle">Saves on its own as soon as you enter it — no need to finish the rest first.</div></div>
+          <span id="ci-sleep-quick-status" class="badge ${w.sleep_hours != null && w.sleep_hours !== "" ? "badge-green" : "badge-neutral"}">${w.sleep_hours != null && w.sleep_hours !== "" ? `Saved ✓ (${w.sleep_hours}h)` : "Not logged"}</span></div>
+        <div class="ci-sleep-row"><input type="number" step="0.25" min="0" max="24" id="ci-sleep-quick-inp" value="${w.sleep_hours ?? ""}" placeholder="Hours slept (goal: ${g.sleep_hrs}h)" /><button type="button" class="btn btn-primary btn-sm" id="btn-ci-sleep-quick-save">Save Sleep</button><span class="muted">Tip: sync sleep from iPhone via <strong>Mobile → Shortcuts &amp; Apple Health</strong> or Garmin.</span></div>
+      </div>` : "";
+    return `${todaySeg("daily_checkin")}${headerCard(true)}${planLine}
+      ${medsEnabled ? section("meds", `💊 Medications Due Today (${medsDone}/${medsDue.length})`, medsBody()) : ""}
+      ${section("quicklog", "⚡ Quick log", quickLogBody())}
+      ${txAdder}${sleepCard}
+      ${section("wellness", "♥ Wellness, habits & reflection", `<div class="card-subtitle ci-autosave">Goals: ${g.water_oz} oz water • ${Number(g.steps).toLocaleString()} steps • ${g.sleep_hrs}h sleep. Every field saves as a draft when you leave it.</div>${wellnessForm}`)}
+      ${history ? section("history", "Recent Check-Ins (last 14)", history) : ""}`;
   }
 
   /* =====================================================
@@ -19320,6 +19317,7 @@ window.PulseViews = (function () {
     renderSubscriptions,
     renderCredit,
     renderMyDay,
+    renderCheckinSectionToggles,
     renderDailyCheckin,
     renderAnalystPanel,
     renderChangelog,

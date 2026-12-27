@@ -187,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.6.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.7.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -6502,7 +6502,55 @@
     };
   }
 
+  // Check-In sections (setting `checkin_fields`, shared with the phone). Saves instantly; hiding never deletes data.
+  async function saveCiFieldToggle(key, checked) {
+    const cur = String((state.meta.settings || {}).checkin_fields || "").trim() || "sleep,water,steps,weight,mood,energy,shift,reflection";
+    const set = new Set(cur.split(",").map((x) => x.trim()).filter((x) => x && x !== "none"));
+    if (checked) set.add(key); else set.delete(key);
+    const val = set.size ? [...set].join(",") : "none"; // "none" = all sections off (an empty value would mean "use defaults")
+    await api("/api/settings", { method: "PUT", body: JSON.stringify({ checkin_fields: val }) });
+    state.meta.settings.checkin_fields = val;
+    if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) state.lastData.settingsBundle.settings.checkin_fields = val;
+  }
+  function bindCiFieldToggles(root) {
+    (root || document).querySelectorAll("[data-ci-field-toggle]").forEach((cb) => {
+      cb.onchange = async () => {
+        try {
+          await saveCiFieldToggle(cb.dataset.ciFieldToggle, cb.checked);
+          toast(cb.checked ? "Section shown in Check-In ✓" : "Section hidden (your saved data is kept)");
+          if (state.view === "daily_checkin") renderCurrentView();
+        } catch (err) { cb.checked = !cb.checked; toast(err.message, true); }
+      };
+    });
+  }
+
   function wireDailyCheckinUI(data) {
+    // Guided stepper (Basic/Simple): Back / Next / jump-to-step just show and hide panels; fields autosave as before.
+    const ciPanels = [...document.querySelectorAll("[data-ci-panel]")];
+    const ciShow = (i) => {
+      if (!ciPanels.length) return;
+      i = Math.max(0, Math.min(i, ciPanels.length - 1));
+      state.ciStep = i;
+      ciPanels.forEach((p, k) => p.classList.toggle("active", k === i));
+      document.querySelectorAll(".ci-dot").forEach((d, k) => { d.classList.toggle("active", k === i); d.classList.toggle("done", k < i); });
+      const back = document.querySelector("[data-ci-nav=back]"); if (back) back.disabled = i === 0;
+      const next = document.querySelector("[data-ci-nav=next]"); if (next) next.hidden = i === ciPanels.length - 1;
+      const cnt = document.querySelector(".ci-nav-count"); if (cnt) cnt.textContent = `Step ${i + 1} of ${ciPanels.length}`;
+    };
+    document.querySelectorAll("[data-ci-nav]").forEach((b) => {
+      b.onclick = () => {
+        const k = b.dataset.ciNav;
+        const curIdx = Math.max(0, ciPanels.findIndex((p) => p.classList.contains("active")));
+        if (k === "edit") { state.ciEdit = true; state.ciStep = 0; renderCurrentView(); return; }
+        if (k === "next") ciShow(curIdx + 1);
+        else if (k === "back") ciShow(curIdx - 1);
+        else if (k === "goto") ciShow(Number(b.dataset.ciGoto) || 0);
+      };
+    });
+    // Collapsible sections (Advanced/Analyst) remember their open/closed state
+    document.querySelectorAll("details[data-ci-sec]").forEach((d) => {
+      d.addEventListener("toggle", () => { try { localStorage.setItem("ll_ci_sec_" + d.dataset.ciSec, d.open ? "1" : "0"); } catch {} });
+    });
     const dp = document.getElementById("checkin-date-picker");
     if (dp) {
       dp.onchange = () => {
@@ -6524,11 +6572,16 @@
               <input type="checkbox" name="checkin_show_tx_adder" ${s.checkin_show_tx_adder === "true" ? "checked" : ""} />
               <span><strong>Show Quick Transaction Adder</strong> (off by default since bank auto-sync imports transactions)</span>
             </label>
+            <div>
+              <div style="font-size:12px;font-weight:700;margin-bottom:6px">Sections to show <span class="muted" style="font-weight:400">(saved instantly; hiding keeps your data)</span></div>
+              ${V.renderCheckinSectionToggles(s)}
+            </div>
             <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px">
               <button type="button" class="btn btn-ghost btn-sm" id="ci-cust-cancel">Cancel</button>
               <button type="submit" class="btn btn-primary btn-sm">Save Check-In Layout</button>
             </div>
           </form>`, false, { skipAutoMode: true, skipDraft: true });
+        bindCiFieldToggles(document.getElementById("ci-customize-form"));
         document.getElementById("ci-cust-cancel")?.addEventListener("click", closeModal);
         document.getElementById("ci-customize-form")?.addEventListener("submit", async (ev) => {
           ev.preventDefault();
@@ -6743,6 +6796,7 @@
             state.meta.checkin_needs_attention = Boolean(res.checkin.needs_attention);
             updateChrome();
           }
+          if (markDone) { state.ciEdit = false; state.ciStep = 0; }
           toast(markDone ? "Daily Check-In completed! Streak updated 🔥" : "Check-in progress saved");
           renderCurrentView();
         } catch (err) {
@@ -10674,6 +10728,7 @@
   }
 
   function bindSettingsEvents() {
+    bindCiFieldToggles(document);
     const toggleAdvBtn = document.getElementById("btn-toggle-adv-settings");
     if (toggleAdvBtn) {
       toggleAdvBtn.onclick = () => {
@@ -23506,7 +23561,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.6.0";
+      s.src = "/ai_assistant.js?v=8.7.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
