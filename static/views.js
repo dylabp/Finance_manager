@@ -1546,6 +1546,38 @@ window.PulseViews = (function () {
   }
   // Grades tab: per-course weighted grade, categories, scores and a "what do I need" calculator. Math lives in school_grades.js.
   // Degree tab: requirement checklist with progress, prerequisite warnings and a term-by-term plan. Logic lives in school_degree.js.
+  // Study & Labs tab: timer, last-7-days summary, Analyst study-vs-grade, and lab/project logs. Logic lives in school_study.js.
+  function renderSchoolStudy(courses, state) {
+    const S = window.LL_STUDY, G = window.LL_GRADES;
+    if (!S) return `<div class="card"><div class="muted">Study tools are still loading. Reload the page.</div></div>`;
+    const sd = (state.lastData && state.lastData.schoolStudy) || { sessions: [], labs: [] };
+    const today = new Date(); const todayIso = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
+    const sum = S.rangeSummary(sd.sessions, courses, todayIso, 7);
+    const t = S.timer.get();
+    const analyst = state.mode === "analyst";
+    const opts = courses.map((c) => `<option value="${c.id}" ${t && String(t.courseId) === String(c.id) ? "selected" : ""}>${esc(c.code || c.name)}</option>`).join("");
+    const maxDay = Math.max(30, ...sum.strip.map((d) => d.minutes));
+    const gd = (state.lastData && state.lastData.schoolGrades) || { categories: [], grades: [] };
+    const pctMap = {};
+    if (analyst && G) courses.forEach((c) => { const g = G.courseGrade(c, gd.categories, gd.grades); if (g.pct !== null) pctMap[String(c.id)] = g.pct; });
+    const svg = analyst ? S.studyVsGrade(sum, pctMap) : [];
+    return `<div class="muted" style="font-size:12.5px;margin:0 0 12px;max-width:70ch">Time how long you study for each class, keep a log of labs and projects, and see where your week is going.</div>
+      <div class="card mb-16"><div class="card-header"><div class="card-title">⏱ Study timer</div></div>
+        ${t ? `<div style="font-size:15px;margin-bottom:8px">Running: <strong>${esc(S.fmtMin(S.timer.elapsedMin()))}</strong> so far</div><button type="button" class="btn btn-primary btn-sm" data-study-stop>■ Stop &amp; save</button>`
+            : `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="study-course" class="input" style="max-width:220px"><option value="">No class</option>${opts}</select>
+                <select id="study-kind" class="input" style="max-width:140px">${["study", "lab", "project", "class"].map((k) => `<option>${k}</option>`).join("")}</select>
+                <button type="button" class="btn btn-primary btn-sm" data-study-start>▶ Start</button><button type="button" class="btn btn-ghost btn-sm" data-study-add>+ Log time</button></div>`}
+      </div>
+      <div class="card mb-16"><div class="card-header"><div class="card-title">Last 7 days</div><div style="font-weight:800">${esc(S.fmtMin(sum.total))}</div></div>
+        <div style="display:flex;gap:6px;align-items:flex-end;height:70px;margin-bottom:8px">${sum.strip.map((d) => `<div title="${esc(d.date)}: ${esc(S.fmtMin(d.minutes))}" style="flex:1;background:var(--accent,#00c805);opacity:.85;border-radius:4px 4px 0 0;height:${Math.max(3, (d.minutes / maxDay) * 100)}%"></div>`).join("")}</div>
+        ${sum.rows.length ? sum.rows.map((r) => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-top:1px solid var(--border-subtle,rgba(128,128,128,.2))"><span>${esc(r.name)}</span><strong>${esc(S.fmtMin(r.minutes))}</strong></div>`).join("") : `<div class="muted" style="font-size:12.5px">Nothing logged this week yet. Start the timer when you sit down to study.</div>`}
+        ${analyst && svg.length ? `<div class="card-title" style="margin-top:12px">Study time vs. current grade</div>${svg.map((r) => `<div style="display:flex;justify-content:space-between;padding:3px 0"><span>${esc(r.name)}</span><span>${esc(S.fmtMin(r.minutes))} → ${r.pct.toFixed(1)}%</span></div>`).join("")}` : ""}
+      </div>
+      <div class="card mb-16"><div class="card-header"><div class="card-title">Recent sessions</div></div>${sd.sessions.slice(0, 8).map((x) => { const c = courses.find((k) => String(k.id) === String(x.course_id)); return `<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px solid var(--border-subtle,rgba(128,128,128,.2))"><span>${esc(x.date)} • ${esc(c ? (c.code || c.name) : "No class")} <span class="muted">${esc(x.kind)}</span></span><span><strong>${esc(S.fmtMin(x.minutes))}</strong> <button type="button" class="btn btn-ghost btn-sm" data-study-edit="${x.id}">✎</button></span></div>`; }).join("") || `<div class="muted" style="font-size:12.5px">No sessions yet.</div>`}</div>
+      <div class="card"><div class="card-header"><div class="card-title">🔬 Labs &amp; projects</div><button type="button" class="btn btn-ghost btn-sm" data-lab-add>+ Lab log</button></div>
+        ${sd.labs.map((l) => { const c = courses.find((k) => String(k.id) === String(l.course_id)); return `<div style="padding:8px 0;border-top:1px solid var(--border-subtle,rgba(128,128,128,.2))"><div style="display:flex;justify-content:space-between;gap:8px"><strong>${esc(l.title)}</strong><button type="button" class="btn btn-ghost btn-sm" data-lab-edit="${l.id}">✎</button></div><div class="muted" style="font-size:12px">${esc(l.date || "")}${c ? " • " + esc(c.code || c.name) : ""}${l.partners ? " • with " + esc(l.partners) : ""}</div>${l.results ? `<div style="font-size:13px;margin-top:3px">${esc(l.results)}</div>` : ""}</div>`; }).join("") || `<div class="muted" style="font-size:12.5px">Log what you did and found in each lab or project. Handy for reports later.</div>`}
+      </div>`;
+  }
   function renderSchoolDegree(state) {
     const D = window.LL_DEGREE;
     if (!D) return `<div class="card"><div class="muted">Degree tools are still loading. Reload the page.</div></div>`;
@@ -1766,6 +1798,7 @@ window.PulseViews = (function () {
           <button type="button" class="subtab-btn ${tab === "classes" ? "active" : ""}" data-school-tab="classes">📚 Classes (${allCourses.length})</button>
           <button type="button" class="subtab-btn ${tab === "grades" ? "active" : ""}" data-school-tab="grades">📈 Grades</button>
           <button type="button" class="subtab-btn ${tab === "degree" ? "active" : ""}" data-school-tab="degree">🎯 Degree</button>
+          <button type="button" class="subtab-btn ${tab === "study" ? "active" : ""}" data-school-tab="study">⏱ Study &amp; Labs</button>
           <button type="button" class="subtab-btn ${tab === "costs" ? "active" : ""}" data-school-tab="costs">💰 Costs &amp; Aid</button>
           ${schoolLayout(state) === "single" ? "" : `<button type="button" class="subtab-btn" data-nav="assignments">📝 Homework →</button>`}
         </div>
@@ -1787,6 +1820,9 @@ window.PulseViews = (function () {
     }
     if (tab === "degree") {
       return `${headerBar}${renderSchoolDegree(state)}`;
+    }
+    if (tab === "study") {
+      return `${headerBar}${renderSchoolStudy(allCourses, state)}`;
     }
     if (tab === "schedule") {
       return `${headerBar}
@@ -2589,7 +2625,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "10.0.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "11.0.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -7784,7 +7820,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "8.0.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "9.0.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -7896,7 +7932,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "8.0.0")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "9.0.0")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8536,7 +8572,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "8.0.0",
+                  appVersion: diag.app_version || "9.0.0",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -17017,7 +17053,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "8.0.0";
+    const appVer = meta.app_version || "9.0.0";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -19429,6 +19465,7 @@ window.PulseViews = (function () {
     renderSchoolStrip,
     renderSchoolGrades,
     renderSchoolDegree,
+    renderSchoolStudy,
     renderSchoolApps,
     schoolLayout,
     renderSpark,

@@ -13,8 +13,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "10.0.0"
-SCHEMA_VERSION = 33
+APP_VERSION = "11.0.0"
+SCHEMA_VERSION = 34
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1016,6 +1016,31 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
                 FOREIGN KEY (requirement_id) REFERENCES school_requirements(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS school_study_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                course_id INTEGER,
+                date TEXT NOT NULL,
+                minutes INTEGER NOT NULL DEFAULT 0,
+                kind TEXT NOT NULL DEFAULT 'study',
+                notes TEXT DEFAULT '',
+                is_demo INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (course_id) REFERENCES school_courses(id) ON DELETE SET NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS school_lab_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                course_id INTEGER,
+                title TEXT NOT NULL,
+                date TEXT DEFAULT '',
+                partners TEXT DEFAULT '',
+                results TEXT DEFAULT '',
+                notes TEXT DEFAULT '',
+                is_demo INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (course_id) REFERENCES school_courses(id) ON DELETE SET NULL
             );
 
             CREATE TABLE IF NOT EXISTS note_folders (
@@ -2709,7 +2734,7 @@ NON_ESSENTIAL_SECTION_TABLES: dict[str, tuple[str, ...]] = {
     "paystubs": ("paystubs", "jobs"),
     "work_schedule": ("work_shifts", "work_time_off"),
     "taxes": (),
-    "school": ("school_semesters", "school_courses", "school_items", "school_aid", "school_grade_categories", "school_grades", "school_requirements", "school_req_courses"),
+    "school": ("school_semesters", "school_courses", "school_items", "school_aid", "school_grade_categories", "school_grades", "school_requirements", "school_req_courses", "school_study_sessions", "school_lab_logs"),
     "assignments": ("assignments",),
     "vehicles": ("vehicles", "vehicle_maintenance", "vehicle_odometer_logs", "vehicle_records"),
     "schedule": ("upkeep_items", "appointments"),
@@ -3038,6 +3063,8 @@ BACKUP_TABLES = [
     "school_grades",
     "school_requirements",
     "school_req_courses",
+    "school_study_sessions",
+    "school_lab_logs",
     "note_folders",
     "notes",
     "email_accounts",

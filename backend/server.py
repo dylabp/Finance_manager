@@ -848,6 +848,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_goals(conn))
                     return
 
+                if path == "/api/school/study":
+                    self._send_json({
+                        "sessions": [dict(r) for r in conn.execute("SELECT * FROM school_study_sessions ORDER BY date DESC, id DESC LIMIT 2000").fetchall()],
+                        "labs": [dict(r) for r in conn.execute("SELECT * FROM school_lab_logs ORDER BY date DESC, id DESC LIMIT 500").fetchall()],
+                    })
+                    return
+
                 if path == "/api/school/degree":
                     self._send_json({
                         "requirements": [dict(r) for r in conn.execute("SELECT * FROM school_requirements ORDER BY sort_order, id").fetchall()],
@@ -7378,6 +7385,28 @@ class PulseHandler(BaseHTTPRequestHandler):
                     }, 201)
                     return
 
+                if path == "/api/school/study-sessions":
+                    mins = max(1, min(1440, _to_int(body.get("minutes")) or 0))
+                    kind = str(body.get("kind") or "study").lower()
+                    cur = conn.execute("INSERT INTO school_study_sessions (course_id, date, minutes, kind, notes, is_demo) VALUES (?, ?, ?, ?, ?, 0)",
+                                       (_to_int(body.get("course_id")) or None, str(body.get("date") or dt.date.today().isoformat())[:10], mins,
+                                        kind if kind in ("study", "lab", "project", "class") else "study", (body.get("notes") or "").strip()[:500]))
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid})
+                    return
+
+                if path == "/api/school/lab-logs":
+                    title = (body.get("title") or "").strip()
+                    if not title:
+                        self._send_error("Title is required")
+                        return
+                    cur = conn.execute("INSERT INTO school_lab_logs (course_id, title, date, partners, results, notes, is_demo) VALUES (?, ?, ?, ?, ?, ?, 0)",
+                                       (_to_int(body.get("course_id")) or None, title[:100], str(body.get("date") or dt.date.today().isoformat())[:10],
+                                        (body.get("partners") or "").strip()[:200], (body.get("results") or "").strip()[:2000], (body.get("notes") or "").strip()[:2000]))
+                    conn.commit()
+                    self._send_json({"ok": True, "id": cur.lastrowid})
+                    return
+
                 if path == "/api/school/requirements":
                     name = (body.get("name") or "").strip()
                     if not name:
@@ -9825,6 +9854,37 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                m = re.fullmatch(r"/api/school/study-sessions/(\d+)", path)
+                if m:
+                    sid = int(m.group(1))
+                    row = conn.execute("SELECT * FROM school_study_sessions WHERE id = ?", (sid,)).fetchone()
+                    if not row:
+                        self._send_error("Session not found", 404)
+                        return
+                    kind = str(body.get("kind", row["kind"]) or "study").lower()
+                    conn.execute("UPDATE school_study_sessions SET course_id=?, date=?, minutes=?, kind=?, notes=? WHERE id=?",
+                                 ((_to_int(body.get("course_id")) or None) if "course_id" in body else row["course_id"], str(body.get("date", row["date"]) or row["date"])[:10],
+                                  max(1, min(1440, _to_int(body.get("minutes")) or row["minutes"])), kind if kind in ("study", "lab", "project", "class") else "study",
+                                  (body.get("notes", row["notes"]) or "").strip()[:500], sid))
+                    conn.commit()
+                    self._send_json({"ok": True, "id": sid})
+                    return
+
+                m = re.fullmatch(r"/api/school/lab-logs/(\d+)", path)
+                if m:
+                    lid = int(m.group(1))
+                    row = conn.execute("SELECT * FROM school_lab_logs WHERE id = ?", (lid,)).fetchone()
+                    if not row:
+                        self._send_error("Lab log not found", 404)
+                        return
+                    conn.execute("UPDATE school_lab_logs SET course_id=?, title=?, date=?, partners=?, results=?, notes=? WHERE id=?",
+                                 ((_to_int(body.get("course_id")) or None) if "course_id" in body else row["course_id"], (body.get("title", row["title"]) or "").strip()[:100] or row["title"],
+                                  str(body.get("date", row["date"]) or "")[:10], (body.get("partners", row["partners"]) or "").strip()[:200],
+                                  (body.get("results", row["results"]) or "").strip()[:2000], (body.get("notes", row["notes"]) or "").strip()[:2000], lid))
+                    conn.commit()
+                    self._send_json({"ok": True, "id": lid})
+                    return
+
                 m = re.fullmatch(r"/api/school/requirements/(\d+)", path)
                 if m:
                     rid = int(m.group(1))
@@ -10363,6 +10423,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/school/grade-categories/(\d+)", "school_grade_categories"),
                     (r"/api/school/grades/(\d+)", "school_grades"),
                     (r"/api/school/requirements/(\d+)", "school_requirements"),
+                    (r"/api/school/study-sessions/(\d+)", "school_study_sessions"),
+                    (r"/api/school/lab-logs/(\d+)", "school_lab_logs"),
                     (r"/api/school/req-courses/(\d+)", "school_req_courses"),
                     (r"/api/assignments/(\d+)", "assignments"),
                     (r"/api/note-folders/(\d+)", "note_folders"),

@@ -1,4 +1,4 @@
-const APP_VER = "10.0.0";
+const APP_VER = "11.0.0";
 const CACHE_NAME = "lifeledger-shell-" + APP_VER;
 const APP_SHELL = [
   "/",
@@ -19,6 +19,7 @@ const APP_SHELL = [
   `/syllabus_parser.js?v=${APP_VER}`,
   `/school_grades.js?v=${APP_VER}`,
   `/school_degree.js?v=${APP_VER}`,
+  `/school_study.js?v=${APP_VER}`,
   `/school_wizard.js?v=${APP_VER}`,
   `/bug_reporter.js?v=${APP_VER}`,
   `/global_search.js?v=${APP_VER}`,

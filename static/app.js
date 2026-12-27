@@ -187,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "10.0.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "11.0.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2707,12 +2707,13 @@
         state.lastData.goals = data;
         content.innerHTML = V.renderModuleModeStrip("goals", data, state) + V.renderGoals(data);
       } else if (state.view === "school") {
-        const [data, accRes, gradeData, asgData, degData] = await Promise.all([api("/api/school"), api("/api/accounts"), api("/api/school/grades").catch(() => ({ categories: [], grades: [] })), api("/api/assignments").catch(() => ({ assignments: [] })), api("/api/school/degree").catch(() => ({ requirements: [], courses: [] }))]);
+        const [data, accRes, gradeData, asgData, degData, studyData] = await Promise.all([api("/api/school"), api("/api/accounts"), api("/api/school/grades").catch(() => ({ categories: [], grades: [] })), api("/api/assignments").catch(() => ({ assignments: [] })), api("/api/school/degree").catch(() => ({ requirements: [], courses: [] })), api("/api/school/study").catch(() => ({ sessions: [], labs: [] }))]);
         state.accounts = accRes.accounts;
         state.lastData.school = data;
         state.lastData.schoolGrades = gradeData;
         state.lastData.schoolAssignments = (asgData && asgData.assignments) || [];
         state.lastData.schoolDegree = degData || { requirements: [], courses: [] };
+        state.lastData.schoolStudy = studyData || { sessions: [], labs: [] };
         content.innerHTML = V.renderModuleModeStrip("school", data, state) + V.renderSchoolStrip(state, "school") + V.renderSchoolApps(state) + V.renderSchool(data, state);
         if ((state.schoolTab || "overview") === "overview") requestAnimationFrame(() => drawSchoolCharts(data));
       } else if (state.view === "spark") {
@@ -4903,6 +4904,42 @@
     };
     ["wi-cat", "wi-out", "wi-target"].forEach((id) => document.getElementById(id).addEventListener("input", upd));
     upd();
+  }
+  // ---- Study & labs (desktop) ----
+  const _studyData = () => (state.lastData.schoolStudy || { sessions: [], labs: [] });
+  const _schoolCourseOpts = (sel) => ((state.lastData.school && state.lastData.school.semesters) || []).flatMap((s) => s.courses || []).map((c) => `<option value="${c.id}" ${String(sel) === String(c.id) ? "selected" : ""}>${esc(c.code || c.name)}</option>`).join("");
+  function openStudySessionModal(ex = null, pre = null) {
+    const s = ex || pre || {};
+    const today = new Date().toISOString().slice(0, 10);
+    openModal(ex ? "Edit Study Session" : "Log Study Time", `<form id="study-form" class="form-grid">
+      <div class="form-field"><label>Class</label><select name="course_id"><option value="">No class</option>${_schoolCourseOpts(s.course_id ?? s.courseId)}</select></div>
+      <div class="form-field"><label>Type</label><select name="kind">${["study", "lab", "project", "class"].map((k) => `<option ${(s.kind || "study") === k ? "selected" : ""}>${k}</option>`).join("")}</select></div>
+      <div class="form-field"><label>Minutes</label><input type="number" min="1" max="1440" name="minutes" value="${esc(s.minutes ?? 60)}" required /></div>
+      <div class="form-field"><label>Date</label><input type="date" name="date" value="${esc(s.date || today)}" /></div>
+      <div class="form-field full"><label>Notes</label><input name="notes" value="${esc(s.notes || "")}" /></div>
+      <div class="form-actions full">${ex ? `<button type="button" class="btn btn-danger" id="study-del">Delete</button>` : ""}<button type="submit" class="btn btn-primary">Save</button></div></form>`, false, { skipAutoMode: true });
+    document.getElementById("study-form").onsubmit = async (e) => {
+      e.preventDefault(); const f = e.target;
+      await gradeSave(ex ? "PUT" : "POST", ex ? `/api/school/study-sessions/${ex.id}` : "/api/school/study-sessions", { course_id: f.course_id.value ? Number(f.course_id.value) : null, kind: f.kind.value, minutes: Number(f.minutes.value), date: f.date.value, notes: f.notes.value });
+    };
+    const d = document.getElementById("study-del");
+    if (d) d.onclick = async () => { if (confirm("Delete this session?")) await gradeSave("DELETE", `/api/school/study-sessions/${ex.id}`); };
+  }
+  function openLabLogModal(ex = null) {
+    const l = ex || {};
+    openModal(ex ? "Edit Lab Log" : "New Lab / Project Log", `<form id="lab-form" class="form-grid">
+      <div class="form-field full"><label>Title</label><input name="title" value="${esc(l.title || "")}" required placeholder="Lab 3: Op-amp circuits" /></div>
+      <div class="form-field"><label>Class</label><select name="course_id"><option value="">No class</option>${_schoolCourseOpts(l.course_id)}</select></div>
+      <div class="form-field"><label>Date</label><input type="date" name="date" value="${esc(l.date || new Date().toISOString().slice(0, 10))}" /></div>
+      <div class="form-field full"><label>Partners</label><input name="partners" value="${esc(l.partners || "")}" /></div>
+      <div class="form-field full"><label>Results / what you found</label><textarea name="results" rows="4">${esc(l.results || "")}</textarea></div>
+      <div class="form-actions full">${ex ? `<button type="button" class="btn btn-danger" id="lab-del">Delete</button>` : ""}<button type="submit" class="btn btn-primary">Save</button></div></form>`, false, { skipAutoMode: true });
+    document.getElementById("lab-form").onsubmit = async (e) => {
+      e.preventDefault(); const f = e.target;
+      await gradeSave(ex ? "PUT" : "POST", ex ? `/api/school/lab-logs/${ex.id}` : "/api/school/lab-logs", { title: f.title.value, course_id: f.course_id.value ? Number(f.course_id.value) : null, date: f.date.value, partners: f.partners.value, results: f.results.value });
+    };
+    const d = document.getElementById("lab-del");
+    if (d) d.onclick = async () => { if (confirm("Delete this lab log?")) await gradeSave("DELETE", `/api/school/lab-logs/${ex.id}`); };
   }
   // ---- Degree planner (desktop) ----
   const _degData = () => (state.lastData.schoolDegree || { requirements: [], courses: [] });
@@ -20316,6 +20353,17 @@ Script.complete();`;
       openSchoolAidModal(addSchoolAid.dataset.addSchoolAid);
       return;
     }
+    if (e.target.closest("[data-study-start]")) {
+      const cs = document.getElementById("study-course"), kd = document.getElementById("study-kind");
+      window.LL_STUDY.timer.start(cs && cs.value ? Number(cs.value) : null, kd ? kd.value : "study"); renderCurrentView(); return;
+    }
+    if (e.target.closest("[data-study-stop]")) { const r = window.LL_STUDY.timer.stop(); if (r) openStudySessionModal(null, r); renderCurrentView(); return; }
+    if (e.target.closest("[data-study-add]")) { openStudySessionModal(); return; }
+    const stEdit = e.target.closest("[data-study-edit]");
+    if (stEdit) { const x = _studyData().sessions.find((k) => String(k.id) === stEdit.dataset.studyEdit); if (x) openStudySessionModal(x); return; }
+    if (e.target.closest("[data-lab-add]")) { openLabLogModal(); return; }
+    const labEdit = e.target.closest("[data-lab-edit]");
+    if (labEdit) { const x = _studyData().labs.find((k) => String(k.id) === labEdit.dataset.labEdit); if (x) openLabLogModal(x); return; }
     if (e.target.closest("[data-degree-add-req]")) { openDegreeReqModal(); return; }
     if (e.target.closest("[data-degree-import]")) { openDegreeImportModal(); return; }
     if (e.target.closest("[data-degree-sample]")) { openDegreeImportModal(window.LL_DEGREE ? window.LL_DEGREE.SAMPLE_CSV : ""); return; }
@@ -23872,7 +23920,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=10.0.0";
+      s.src = "/ai_assistant.js?v=11.0.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

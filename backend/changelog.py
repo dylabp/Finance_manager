@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "11.0.0",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v11.0.0 — School Manager B5: study timer and lab logs (schema 34)",
+        "highlights": [
+            "New Study & Labs tab in School on desktop and mobile: a study timer (survives reloads) per class, last-7-days summary with a daily bar strip, and manual time logging",
+            "Lab and project logs with date, partners and results",
+            "Analyst mode adds study time vs. current grade per class",
+            "Schema 34 adds two tables (study sessions and lab logs); included in backups, sync and Lockdown, and a deleted class keeps its logs",
+        ],
+    },
+    {
         "version": "10.0.0",
         "date": "2026-12-27",
         "channel": "release",
