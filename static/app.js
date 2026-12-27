@@ -187,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.14.1"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.15.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2506,6 +2506,11 @@
     document.querySelectorAll("[data-section-key]").forEach((el) => {
       el.classList.toggle("hidden", disabled.has(el.dataset.sectionKey));
     });
+    // School layout: "single" folds Assignments (and later School apps) into the School page's tab strip.
+    const schoolSingle = V.schoolLayout(state) === "single";
+    document.querySelectorAll("[data-school-app]").forEach((el) => {
+      if (schoolSingle) el.classList.add("hidden");
+    });
     // Fitness Navigation Mode: combined | separate | workouts_only | running_only (v4.1.0)
     const fitMode = String(stAll.fitness_nav_mode || "combined");
     const wellOn = !disabled.has("wellness");
@@ -2705,7 +2710,7 @@
         const [data, accRes] = await Promise.all([api("/api/school"), api("/api/accounts")]);
         state.accounts = accRes.accounts;
         state.lastData.school = data;
-        content.innerHTML = V.renderModuleModeStrip("school", data, state) + V.renderSchool(data, state);
+        content.innerHTML = V.renderModuleModeStrip("school", data, state) + V.renderSchoolStrip(state, "school") + V.renderSchoolApps(state) + V.renderSchool(data, state);
         if ((state.schoolTab || "overview") === "overview") requestAnimationFrame(() => drawSchoolCharts(data));
       } else if (state.view === "spark") {
         const yr = state.meta.settings.tax_year || new Date().getFullYear();
@@ -2876,7 +2881,7 @@
         Object.entries(state.assignFilters).forEach(([k, v]) => { if (v) p.set(k, v); });
         const data = await api(`/api/assignments?${p.toString()}`);
         state.lastData.assignments = data;
-        content.innerHTML = V.renderModuleModeStrip("assignments", data, state) + V.renderAssignments(data, state);
+        content.innerHTML = V.renderModuleModeStrip("assignments", data, state) + V.renderSchoolStrip(state, "assignments") + V.renderSchoolApps(state) + V.renderAssignments(data, state);
         bindAssignmentEvents();
       } else if (state.view === "work_schedule") {
         const data = await api("/api/shifts");
@@ -20189,11 +20194,21 @@ Script.complete();`;
       openSchoolAidModal(addSchoolAid.dataset.addSchoolAid);
       return;
     }
+    const schLay = e.target.closest("[data-school-layout]");
+    if (schLay) {
+      const val = schLay.dataset.schoolLayout === "single" ? "single" : "apps";
+      state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ school_layout: val }) });
+      applyThemeAndLayout(state.meta.settings, getDisabledSections());
+      if (val === "single" && state.view !== "school" && state.view !== "assignments") state.view = "school";
+      toast(val === "single" ? "School is now one app with tabs." : "School screens are now separate apps in the sidebar.");
+      renderCurrentView();
+      return;
+    }
     const schTab = e.target.closest("[data-school-tab]");
     if (schTab) {
       state.schoolTab = schTab.dataset.schoolTab || "overview";
       if (state.lastData.school) {
-        content.innerHTML = V.renderModuleModeStrip("school", state.lastData.school, state) + V.renderSchool(state.lastData.school, state);
+        content.innerHTML = V.renderModuleModeStrip("school", state.lastData.school, state) + V.renderSchoolStrip(state, "school") + V.renderSchoolApps(state) + V.renderSchool(state.lastData.school, state);
         if (state.schoolTab === "overview") requestAnimationFrame(() => drawSchoolCharts(state.lastData.school));
       } else {
         renderCurrentView();
@@ -23707,7 +23722,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.14.1";
+      s.src = "/ai_assistant.js?v=8.15.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

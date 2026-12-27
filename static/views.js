@@ -1523,6 +1523,27 @@ window.PulseViews = (function () {
     planned: ["Planned", "badge-neutral"],
   };
 
+  // School layout: "single" bundles every School screen into one app (tab strip); "apps" gives each its own sidebar entry.
+  function schoolLayout(state) {
+    const v = String((state && state.meta && state.meta.settings && state.meta.settings.school_layout) || "auto");
+    if (v === "single" || v === "apps") return v;
+    const m = String((state && state.mode) || "basic");
+    return (m === "advanced" || m === "analyst") ? "apps" : "single";
+  }
+  function renderSchoolStrip(state, active) {
+    if (schoolLayout(state) !== "single") return "";
+    const off = new Set(String((state.meta && state.meta.settings && state.meta.settings.disabled_sections) || "").split(",").map((x) => x.trim()).filter(Boolean));
+    const items = [["school", "🎓 School"], ["assignments", "📝 Assignments"]].filter(([k]) => k === "school" || !off.has(k));
+    return `<div class="subtab-bar school-strip" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+      ${items.map(([k, l]) => `<button type="button" class="subtab-btn ${active === k ? "active" : ""}" data-nav="${k}">${l}</button>`).join("")}
+      <span style="flex:1"></span>
+      <button type="button" class="link-btn" data-school-layout="apps" title="Give each School screen its own sidebar entry">⇄ Split into separate apps</button>
+    </div>`;
+  }
+  function renderSchoolApps(state) {
+    if (schoolLayout(state) !== "apps") return "";
+    return `<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button type="button" class="link-btn" data-school-layout="single" title="Bundle all School screens into one app with a tab strip">⇄ Bundle School into one app</button></div>`;
+  }
   function renderSchool(data, state) {
     const s = data.summary;
     const semesters = data.semesters || [];
@@ -1676,7 +1697,7 @@ window.PulseViews = (function () {
           <button type="button" class="subtab-btn ${tab === "schedule" ? "active" : ""}" data-school-tab="schedule">🗓 Schedule${totalScheduled ? ` (${totalScheduled})` : ""}</button>
           <button type="button" class="subtab-btn ${tab === "classes" ? "active" : ""}" data-school-tab="classes">📚 Classes (${allCourses.length})</button>
           <button type="button" class="subtab-btn ${tab === "costs" ? "active" : ""}" data-school-tab="costs">💰 Costs &amp; Aid</button>
-          <button type="button" class="subtab-btn" data-nav="assignments">📝 Homework →</button>
+          ${schoolLayout(state) === "single" ? "" : `<button type="button" class="subtab-btn" data-nav="assignments">📝 Homework →</button>`}
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn btn-ghost btn-sm" data-action="semester-notify-settings">🔔 Term Alerts</button>
@@ -2485,7 +2506,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.14.1")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.15.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -19322,6 +19343,9 @@ window.PulseViews = (function () {
     renderAccounts,
     renderGoals,
     renderSchool,
+    renderSchoolStrip,
+    renderSchoolApps,
+    schoolLayout,
     renderSpark,
     renderPaystubs,
     renderTaxes,

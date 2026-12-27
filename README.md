@@ -1,9 +1,9 @@
-# LifeLedger (`v8.14.1`)
+# LifeLedger (`v8.15.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v8.14.1` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.12.1`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v8.15.0` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.13.0`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -148,7 +148,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v8.14.1` (Current)** — release.py promote ALPHA Beta and promote Beta main fast-forward both repos, run the checks, then push (never force-pushes) (`Life_Ledger_Server v6.12.1`).
+- **`v8.15.0` (Current)** — New School layout setting: bundle School and Assignments into one app with a tab strip (default in Basic and Simple), or keep them as separate sidebar apps (default in Advanced and Analyst); switch any time with the link at the top of the School pages; Nothing is deleted when you switch layouts; it only changes how the same screens are arranged (`Life_Ledger_Server v6.13.0`).
+- **`v8.14.1`** — release.py promote ALPHA Beta and promote Beta main fast-forward both repos, run the checks, then push (never force-pushes) (`Life_Ledger_Server v6.12.1`).
 - **`v8.14.0`** — The iPhone Home Screen Widget sheet is now four numbered steps: install Scriptable, pick a look, copy the script, paste it and add the widget; Title, size and slot controls moved into a Customize section (open by default in Advanced and Analyst modes) (`Life_Ledger_Server v6.12.0`).
 - **`v8.13.0`** — Tapping one of your own Disc Golf rounds on mobile now shows all round data, not just the scorecard: course info with weather, wind and format, players with aces, birdies, bogeys and OB, the full scorecard with Out/In and +/-, highlights, score breakdown, score-to-par line, GPS map with shots and pins, and shot analytics by disc; Your private round notes stay in the sheet (never shared); Edit and Delete are unchanged; every mode sees all the data; Rounds that only have a total score still open fine, and very old score-only rounds keep the previous simple view (`Life_Ledger_Server v6.11.0`).
 - **`v8.12.0`** — New Settings tab 📱 iPhone & Automations on desktop with the same guided goals, one-step-at-a-time wizard, private link and automatic test as mobile; the Sync tab card now links to it; Guide and wizard content now lives in one shared file used by both desktop and the mobile app, so they can't drift apart; Desktop pull now files Health Shortcut data into Wellness (it used to become a note) and dates undated items by the local day they were sent; Wellness daily saves no longer blank the day's notes when a later update arrives without notes (`Life_Ledger_Server v6.10.0`).

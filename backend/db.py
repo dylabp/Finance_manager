@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.14.1"
+APP_VERSION = "8.15.0"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -179,6 +179,7 @@ DEFAULT_SETTINGS = {
     "school_sem_notify_enabled": "true",
     "school_sem_notify_days_before": "14",
     "school_sem_notify_time": "09:00",
+    "school_layout": "auto",  # auto | single | apps (auto = one School app in basic/simple, separate School apps in advanced/analyst)
     "school_sem_notify_dates_json": "",
     "school_sem_notify_dismissed": "",
     "analyst_density": "compact",

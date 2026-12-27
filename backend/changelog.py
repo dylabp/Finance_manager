@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.15.0",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v8.15.0 — School Manager B1: one app or separate apps",
+        "highlights": [
+            "New School layout setting: bundle School and Assignments into one app with a tab strip (default in Basic and Simple), or keep them as separate sidebar apps (default in Advanced and Analyst); switch any time with the link at the top of the School pages",
+            "Nothing is deleted when you switch layouts; it only changes how the same screens are arranged",
+        ],
+    },
+    {
         "version": "8.14.1",
         "date": "2026-12-27",
         "channel": "release",
