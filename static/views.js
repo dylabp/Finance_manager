@@ -2349,7 +2349,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.101")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.102")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -10274,11 +10274,10 @@ window.PulseViews = (function () {
             <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-dg-tab="metrics">Overview</button>
             <button class="subtab-btn ${tab === "rounds" ? "active" : ""}" data-dg-tab="rounds">Rounds (${s.rounds_played})</button>
             <button class="subtab-btn ${tab === "courses" ? "active" : ""}" data-dg-tab="courses">📍 Courses (${(data.course_presets || []).length})</button>
-            <button class="subtab-btn ${tab === "people" ? "active" : ""}" data-dg-tab="people">👥 People (${(data.saved_people || []).length})${pendingTagCount ? ` <span class="badge badge-green" style="font-size:9px;margin-left:3px">${pendingTagCount}</span>` : ""}</button>
+            <button class="subtab-btn ${tab === "people" || tab === "social" ? "active" : ""}" data-dg-tab="people">👥 People &amp; Social${pendingTagCount ? ` <span class="badge badge-green" style="font-size:9px;margin-left:3px">${pendingTagCount}</span>` : ""}</button>
             <button class="subtab-btn ${tab === "analytics" ? "active" : ""}" data-dg-tab="analytics">📊 Analytics</button>
             <button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-dg-tab="pbs">PBs</button>
             <button class="subtab-btn ${tab === "bag" ? "active" : ""}" data-dg-tab="bag">My Bag (${bag.in_bag_count})</button>
-            <button class="subtab-btn ${tab === "social" ? "active" : ""}" data-dg-tab="social">🌐 Social</button>
             <button class="subtab-btn ${tab === "settings" ? "active" : ""}" data-dg-tab="settings">⚙ Settings</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -10807,7 +10806,7 @@ window.PulseViews = (function () {
                   }).join("")}
                 </div>`;
             })()
-          : tab === "people"
+          : (tab === "people" || tab === "social")
           ? (() => {
               const rawSavedPeople = Array.isArray(data.saved_people) ? data.saved_people : [];
               const allRounds = Array.isArray(data.rounds) ? data.rounds : [];
@@ -10889,24 +10888,100 @@ window.PulseViews = (function () {
                 if (coveredUids.has(Number(m.user_id))) return false;
                 return Boolean(m.share_disc_golf || m.share_running || m.is_dummy || (m.summary && m.summary.disc_golf));
               });
+              const allSocialMembers = ((commStateD && Array.isArray(commStateD.members)) ? commStateD.members : []).filter((m) => {
+                if (!m || !m.user_id) return false;
+                if (m.is_self || (myUidDir > 0 && Number(m.user_id) === myUidDir)) return false;
+                return Boolean(m.share_disc_golf || m.share_running || m.is_dummy || (m.summary && m.summary.disc_golf));
+              });
+              const socialRealMembers = allSocialMembers.filter((m) => !m.is_dummy && Number(m.user_id) > 0);
+              const myProfD = (commStateD && commStateD.my_profile) || {};
+              const socStatusBadge = !commStateD
+                ? `<span class="badge badge-neutral">Loading…</span>`
+                : commStateD.error
+                  ? `<span class="badge badge-amber">${commStateD.is_signed_in && !commStateD.needs_auth ? "Server Error" : "Sign In Needed"}</span>`
+                  : !commStateD.enabled
+                    ? `<span class="badge badge-amber">Disabled on Server</span>`
+                    : myProfD.is_public
+                      ? `<span class="badge badge-green">Public Profile</span>`
+                      : `<span class="badge badge-neutral">Private Profile</span>`;
+              const extraSavedPeople = savedPeople.filter((p) => {
+                const lk = Comm ? Comm.getLinkedMember(p.name) : null;
+                return !(Comm && Comm.isOtherRealSocial ? Comm.isOtherRealSocial(lk, myUidDir) : (lk && !lk.is_dummy && Number(lk.user_id) > 0 && (myUidDir <= 0 || Number(lk.user_id) !== myUidDir)));
+              });
+              const extraHistoryOnly = historyOnly.filter((h) => {
+                const lk = Comm ? Comm.getLinkedMember(h.name) : null;
+                return !(Comm && Comm.isOtherRealSocial ? Comm.isOtherRealSocial(lk, myUidDir) : (lk && !lk.is_dummy && Number(lk.user_id) > 0 && (myUidDir <= 0 || Number(lk.user_id) !== myUidDir)));
+              });
               return `
                 ${renderPendingRoundTags()}
                 <div class="card mb-16">
                   <div class="card-header" style="flex-wrap:wrap;gap:10px;margin-bottom:0">
                     <div>
-                      <div class="card-title">👥 Players &amp; Teammates (${savedPeople.length}${socialOnly.length ? ` • ${socialOnly.length} social` : ""})</div>
-                      <div class="card-subtitle">Fuzzy-matches case, spaces &amp; typos so imported players like <code>Tristan</code> / <code>tristan</code> / <code>Tristn</code> all link to one social account in one click.</div>
+                      <div class="card-title">👥 People &amp; Social ${socStatusBadge}</div>
+                      <div class="card-subtitle">Social accounts auto-link by name (with manual overrides). Add <strong>Extra Players</strong> only for guests without a sync account.</div>
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
-                      <button type="button" class="btn btn-primary btn-sm" data-dg-bulk-link="">🔗 Bulk Link Imported Players</button>
-                      <button type="button" class="btn btn-ghost btn-sm" data-open-community="">🌐 Members &amp; Compare</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-social-refresh="disc_golf">↻ Refresh</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="">🔗 Link / Override</button>
                       <button type="button" class="btn btn-ghost btn-sm" data-open-community="privacy">🔒 My Privacy</button>
-                      <button type="button" class="btn btn-ghost btn-sm" data-dg-person-new="1">+ New Person</button>
+                      <button type="button" class="btn btn-primary btn-sm" data-dg-person-new="1">+ Extra Player</button>
                     </div>
                   </div>
+                  ${!commStateD ? `<div class="muted" style="padding:10px 0 0;font-size:12.5px">Loading sync server members…</div>`
+                    : commStateD.error ? (commStateD.is_signed_in && !commStateD.needs_auth
+                      ? `<div class="vault-security-banner warn" style="margin-top:10px"><span>⚠️</span><div style="flex:1">Could not load member profiles from your sync server${commStateD.error_msg ? `: <strong>${esc(commStateD.error_msg)}</strong>` : ""}${commStateD.status ? ` (HTTP ${commStateD.status})` : ""}. You are signed in — tap <strong>Refresh</strong> to retry.</div></div>`
+                      : `<div class="vault-security-banner warn" style="margin-top:10px"><span>ℹ️</span><div style="flex:1">${commStateD.status === 401 ? "Your Sync Server session expired — sign in again in" : "Sign in to a <strong>LifeLedger Sync Server</strong> in"} <strong>Settings → Cloud Sync</strong> to auto-sync people &amp; compare stats.</div></div>`)
+                    : !commStateD.enabled ? `<div class="vault-security-banner warn" style="margin-top:10px"><span>🔒</span><div><strong>Member Profiles are disabled on this sync server.</strong> Ask your server admin to enable them.</div></div>`
+                    : ""}
                 </div>
+                ${socialRealMembers.length ? `<div class="muted" style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin:4px 0 8px">🌐 Social Accounts (${socialRealMembers.length})</div>
+                <div class="grid g-2 mb-16">
+                  ${socialRealMembers.map((m) => {
+                    const dg = (m.summary && m.summary.disc_golf) || {};
+                    const linkedNames = Comm && Comm.getLinkedPlayersForUser ? Comm.getLinkedPlayersForUser(m.user_id) : [];
+                    const localMatch = [...savedPeople, ...historyOnly].find((x) => {
+                      const lk = Comm ? Comm.getLinkedMember(x.name) : null;
+                      return lk && Number(lk.user_id) === Number(m.user_id);
+                    }) || null;
+                    const localSt = localMatch ? buildPersonStats(localMatch.name) : null;
+                    const h2hTot = localSt ? (localSt.wins + localSt.losses + localSt.ties) : 0;
+                    const rCnt = Math.max(Number(dg.rounds_count || 0), localSt ? localSt.count : 0);
+                    const bDiff = dg.best_diff != null ? parTxt(dg.best_diff) : (localSt && localSt.bestDiff != null ? parTxt(localSt.bestDiff) : "—");
+                    const aDiff = dg.avg_diff != null ? parTxt(dg.avg_diff) : (localSt && localSt.avgDiff != null ? parTxt(localSt.avgDiff) : "—");
+                    return `<div class="card" style="display:flex;flex-direction:column;gap:10px">
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+                        <div style="min-width:0">
+                          <div style="font-weight:800;font-size:16px;display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+                            <span>${esc(m.avatar_emoji || "👤")}</span>
+                            ${esc(m.display_name || m.username || "Member")}
+                            <span class="badge badge-blue" style="font-size:9.5px">@${esc(m.username || "")}</span>
+                          </div>
+                          ${linkedNames.length ? `<div class="muted" style="font-size:11px;margin-top:2px">Auto-linked: ${esc(linkedNames.join(", "))}</div>` : ""}
+                        </div>
+                      </div>
+                      ${h2hTot > 0 ? `<div style="background:var(--surface-2);border-radius:10px;padding:7px 10px">
+                        <div style="display:flex;justify-content:space-between;font-size:10.5px;margin-bottom:4px"><span class="muted">Head-to-Head (Them vs You)</span><strong class="num">${localSt.wins}W – ${localSt.losses}L – ${localSt.ties}T</strong></div>
+                        <div style="display:flex;height:7px;border-radius:99px;overflow:hidden;gap:1px">
+                          ${localSt.wins ? `<div style="flex:${localSt.wins};background:#ef4444" title="They won ${localSt.wins}"></div>` : ""}
+                          ${localSt.ties ? `<div style="flex:${localSt.ties};background:#64748b" title="Tied ${localSt.ties}"></div>` : ""}
+                          ${localSt.losses ? `<div style="flex:${localSt.losses};background:#00c805" title="You won ${localSt.losses}"></div>` : ""}
+                        </div>
+                      </div>` : ""}
+                      <div class="grid g-3" style="gap:8px">
+                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Rounds</div><div class="num" style="font-weight:800;font-size:15px">${rCnt}</div></div>
+                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">${h2hTot > 0 ? "Them vs You" : "Best vs Par"}</div><div class="num" style="font-weight:800;font-size:14px">${h2hTot > 0 ? `${localSt.wins}-${localSt.losses}-${localSt.ties}` : bDiff}</div></div>
+                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Avg vs Par</div><div class="num" style="font-weight:800;font-size:15px">${aDiff}</div></div>
+                      </div>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle);align-items:center">
+                        <span class="badge badge-neutral" style="font-size:10px" title="Identity links for other members' social accounts can only be changed in Server Admin">🔒 Linked Account</span>
+                        <button type="button" class="btn btn-primary btn-sm" data-open-community="${m.user_id}">Compare @${esc(m.username || "")}</button>
+                      </div>
+                    </div>`;
+                  }).join("")}
+                </div>` : ""}
+                <div class="muted" style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin:4px 0 8px">👥 Extra / Guest Players (${extraSavedPeople.length + extraHistoryOnly.length})</div>
                 <div class="grid g-2">
-                  ${savedPeople.length ? savedPeople.map((p) => {
+                  ${extraSavedPeople.length ? extraSavedPeople.map((p) => {
                     const st = buildPersonStats(p.name);
                     const lk = Comm ? Comm.getLinkedMember(p.name) : null;
                     const myUidD = Number(((state.lastData.community && state.lastData.community.my_profile) || {}).user_id || 0);
@@ -10976,36 +11051,8 @@ window.PulseViews = (function () {
                         `}
                       </div>
                     </div>`;
-                  }).join("") : (socialOnly.length ? `` : `<div class="card empty-state" style="grid-column:1/-1"><p>No saved players yet.</p><button type="button" class="btn btn-primary btn-sm" data-dg-person-new="1">+ Add Your First Teammate</button></div>`)}
-                  ${socialOnly.map((m) => {
-                    const dg = (m.summary && m.summary.disc_golf) || {};
-                    const rCnt = Number(dg.rounds_count || 0);
-                    const bDiff = dg.best_diff != null ? parTxt(dg.best_diff) : "—";
-                    const aDiff = dg.avg_diff != null ? parTxt(dg.avg_diff) : "—";
-                    const isDummy = Boolean(m.is_dummy || Number(m.user_id) < 0);
-                    return `<div class="card" style="display:flex;flex-direction:column;gap:10px">
-                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
-                        <div style="min-width:0">
-                          <div style="font-weight:800;font-size:16px;display:flex;align-items:center;gap:7px;flex-wrap:wrap">
-                            <span>${isDummy ? "👻" : esc(m.avatar_emoji || "👤")}</span>
-                            ${esc(m.display_name || m.username || "Member")}
-                            <span class="badge ${isDummy ? "badge-amber" : "badge-blue"}" style="font-size:9.5px">@${esc(m.username || "")}</span>
-                            <span class="badge badge-neutral" style="font-size:9px">From Social</span>
-                          </div>
-                        </div>
-                      </div>
-                      <div class="grid g-3" style="gap:8px">
-                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Rounds</div><div class="num" style="font-weight:800;font-size:15px">${rCnt}</div></div>
-                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Best vs Par</div><div class="num" style="font-weight:800;font-size:15px">${bDiff}</div></div>
-                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Avg vs Par</div><div class="num" style="font-weight:800;font-size:15px">${aDiff}</div></div>
-                      </div>
-                      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle);align-items:center">
-                        ${isDummy ? `<span class="badge badge-amber" style="font-size:9.5px">Unclaimed Placeholder</span>` : `<span class="badge badge-neutral" style="font-size:10px" title="Identity links for other members' social accounts can only be changed in Server Admin">🔒 Linked Account</span>`}
-                        <button type="button" class="btn btn-primary btn-sm" data-open-community="${m.user_id}">Compare @${esc(m.username || "")}</button>
-                      </div>
-                    </div>`;
-                  }).join("")}
-                  ${historyOnly.map((h) => {
+                  }).join("") : (extraHistoryOnly.length ? `` : `<div class="card empty-state" style="grid-column:1/-1"><p>No extra guest players — all active players are synced via social accounts!</p><button type="button" class="btn btn-ghost btn-sm" data-dg-person-new="1">+ Add Extra Guest Player</button></div>`)}
+                  ${extraHistoryOnly.map((h) => {
                     const st = buildPersonStats(h.name);
                     const hLk = Comm ? Comm.getLinkedMember(h.name) : null;
                     const myUidH = Number(((state.lastData.community && state.lastData.community.my_profile) || {}).user_id || 0);

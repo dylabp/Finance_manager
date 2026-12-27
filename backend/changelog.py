@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.102",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.102 — Unified People & Social Hub",
+        "highlights": [
+            "Merged Disc Golf People and Social Into One Tab: Both Desktop and Mobile now combine People and Social into a single People & Social view instead of duplicate menus (old Social links redirect straight into the unified hub).",
+            "Social Accounts First, Extra Players Separate: Real sync server members appear together under Social Accounts with auto-linked head-to-head and round stats, locked identity protection, and one-tap Compare. Local entries are now reserved strictly for Extra / Guest Players without an account.",
+            "Auto-Linking by Name With Manual Overrides: People automatically link to matching social accounts by name, with Link / Override buttons right in the header for any aliases or manual adjustments.",
+        ],
+    },
+    {
         "version": "8.2.101",
         "date": "2026-12-26",
         "channel": "release",
