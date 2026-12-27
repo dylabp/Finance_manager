@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.10.0",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v8.10.0 — Overhaul phase 1: Settings is its own app on mobile, easier Settings page",
+        "highlights": [
+            "Mobile Home: the Settings tile now opens Settings directly instead of the whole More screen",
+            "Mobile More: Settings is its own app tile at the top; the old System & Settings group is gone and Help, Updates and Admin sit in a footer; More search also finds individual settings",
+            "Mobile Settings page: a Most used group first, then iPhone & Automations (Shortcuts, widget, bank sync) with plain-language descriptions; Advanced & Developer settings stay tucked away unless Advanced detail is on (still found by search)",
+        ],
+    },
+    {
         "version": "8.9.0",
         "date": "2026-12-27",
         "channel": "release",
