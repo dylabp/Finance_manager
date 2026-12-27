@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.14.0",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v8.14.0 — Overhaul phase 4: step-by-step iPhone widget setup",
+        "highlights": [
+            "The iPhone Home Screen Widget sheet is now four numbered steps: install Scriptable, pick a look, copy the script, paste it and add the widget",
+            "Title, size and slot controls moved into a Customize section (open by default in Advanced and Analyst modes)",
+        ],
+    },
+    {
         "version": "8.13.0",
         "date": "2026-12-27",
         "channel": "release",
