@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "11.5.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "11.6.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -18603,6 +18603,7 @@ Script.complete();`;
     "[data-cal-kind]",
     "[data-cal-preset]",
     "[data-cal-hide-empty]",
+    "[data-cal-fine]",
     "[data-spark-odo-toggle]",
     "[data-checkin-override]",
     "[data-rem-smart]",
@@ -20223,6 +20224,12 @@ Script.complete();`;
       state.calPreset = pk;
       state.calFilterKinds = CAL_PRESET_KINDS[pk] ? [...CAL_PRESET_KINDS[pk]] : null;
       state.calSelectedEvent = "";
+      rerenderCalendarCached();
+      return;
+    }
+    const calFineBtn = e.target.closest("[data-cal-fine]");
+    if (calFineBtn) {
+      state.calFine = !state.calFine;
       rerenderCalendarCached();
       return;
     }
@@ -23949,7 +23956,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=11.5.0";
+      s.src = "/ai_assistant.js?v=11.6.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
