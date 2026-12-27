@@ -187,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.4.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.5.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -18211,6 +18211,9 @@ Script.complete();`;
     "[data-checkin-override]",
     "[data-rem-smart]",
     "[data-rem-src-toggle]",
+    "[data-int-toggle]",
+    "[data-int-preset]",
+    "[data-int-view]",
     "[data-rem-toggle]",
     "[data-rem-flag]",
     "[data-rem-snooze]",
@@ -19571,6 +19574,42 @@ Script.complete();`;
       await api("/api/settings", { method: "PUT", body: JSON.stringify({ [k]: v }) });
       state.meta.settings[k] = v;
       renderCurrentView();
+      return;
+    }
+    // ── Integrations Hub (Settings → Integrations): save toggles instantly, never touches data ──
+    const intSave = async (changes) => {
+      await api("/api/settings", { method: "PUT", body: JSON.stringify(changes) });
+      Object.assign(state.meta.settings, changes);
+      const bundle = state.lastData.settingsBundle;
+      if (bundle && bundle.settings) Object.assign(bundle.settings, changes);
+      if (state.view === "settings") rerenderSettingsCached(); else renderCurrentView();
+    };
+    const intTog = e.target.closest("[data-int-toggle]");
+    if (intTog) {
+      await intSave({ [intTog.dataset.intToggle]: intTog.dataset.intNext });
+      return;
+    }
+    const intView = e.target.closest("[data-int-view]");
+    if (intView) {
+      state.intView = intView.dataset.intView;
+      rerenderSettingsCached();
+      return;
+    }
+    const intPre = e.target.closest("[data-int-preset]");
+    if (intPre) {
+      const cat = window.LL_INTEGRATIONS || {};
+      const pr = (cat.presets || []).find((x) => x.id === intPre.dataset.intPreset);
+      if (!pr) return;
+      const keep = new Set(pr.sources || []);
+      const changes = {};
+      // Presets only shape what shows on Calendar / Reminders / My Day; Notifications stay as the user set them
+      (cat.sources || []).forEach((src) => {
+        ["calendar", "reminders", "my_day"].forEach((d) => {
+          if (src[d]) changes[src[d].key] = pr.mode === "all_on" || keep.has(src.id) ? "true" : "false";
+        });
+      });
+      await intSave(changes);
+      toast(`Applied “${pr.label}”. Your data is untouched.`);
       return;
     }
     const remTog = e.target.closest("[data-rem-toggle]");
@@ -23418,7 +23457,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.4.0";
+      s.src = "/ai_assistant.js?v=8.5.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

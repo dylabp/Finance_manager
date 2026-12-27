@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.4.0"
+APP_VERSION = "8.5.0"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -418,6 +418,13 @@ DEFAULT_SETTINGS = {
     "has_started_fresh": "false",
     "currency": "USD",
 }
+
+# Integration toggles (what shows on Calendar / Reminders / My Day / Notifications) come from
+# static/integrations_catalog.json. Keys already listed above keep their explicit default.
+from .integrations import default_settings as _integration_defaults  # noqa: E402
+
+for _k, _v in _integration_defaults().items():
+    DEFAULT_SETTINGS.setdefault(_k, _v)
 
 DEFAULT_CATEGORIES = [
     "Groceries",

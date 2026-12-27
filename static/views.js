@@ -2127,6 +2127,76 @@ window.PulseViews = (function () {
     ["shopping", "Shopping List", "Hub", "Multi-store grocery & shopping lists with smart add, aisle grouping & expense checkout"],
   ];
 
+  // ── Integrations Hub: which modules feed which destination (catalog: integrations_catalog.js) ──
+  function intSlotOn(settings, slot) {
+    const raw = settings[slot.key];
+    if (raw === undefined || raw === null || String(raw) === "") return slot.default !== false;
+    return ["true", "1", "yes", "on"].includes(String(raw).toLowerCase());
+  }
+
+  function renderIntegrationsHub(settings, state, disabledSet) {
+    const cat = typeof window !== "undefined" ? window.LL_INTEGRATIONS : null;
+    if (!cat || !Array.isArray(cat.sources)) return "";
+    const mode = (state && state.mode) || "basic";
+    const advanced = mode === "advanced" || mode === "analyst";
+    const grid = advanced && state && state.intView === "grid";
+    const dests = cat.destinations || [];
+    const modOff = (src) => disabledSet.has(src.module);
+
+    const sw = (slot, label, off) => {
+      const on = intSlotOn(settings, slot);
+      return `<button type="button" role="switch" aria-checked="${on}" aria-label="${esc(label)}" class="int-switch ${on ? "on" : ""} ${off ? "is-muted" : ""}" data-int-toggle="${esc(slot.key)}" data-int-next="${on ? "false" : "true"}"><span class="int-knob"></span></button>`;
+    };
+    const platBadge = (slot) => (slot.platforms || []).includes("mobile") ? "" : `<span class="int-badge" title="This toggle only affects the desktop app">Desktop only</span>`;
+
+    const destCards = dests.map((d) => {
+      const rows = cat.sources.filter((src) => src[d.id]).map((src) => {
+        const slot = src[d.id];
+        const off = modOff(src);
+        return `<div class="int-row ${off ? "is-off" : ""}">
+          <div class="int-ico">${esc(src.icon || "•")}</div>
+          <div class="int-txt">
+            <div class="int-name">${esc(src.label)} ${platBadge(slot)}</div>
+            <div class="int-desc">${off ? "This module is turned off in Settings → General & Hub, so nothing shows yet." : esc(src.desc || "")}</div>
+          </div>
+          ${sw(slot, `${src.label} in ${d.label}`, off)}
+        </div>`;
+      }).join("");
+      const onCount = cat.sources.filter((src) => src[d.id] && intSlotOn(settings, src[d.id])).length;
+      const total = cat.sources.filter((src) => src[d.id]).length;
+      return `<div class="card int-card">
+        <div class="card-header"><div class="card-title">${esc(d.icon)} ${esc(d.label)}</div><span class="badge badge-neutral">${onCount}/${total} on</span></div>
+        <div class="int-dest-desc">${esc(d.desc || "")}</div>
+        ${rows}
+      </div>`;
+    }).join("");
+
+    const gridView = `<div class="card int-card"><div class="card-header"><div class="card-title">🔀 Source × Destination grid</div></div>
+      <div class="int-grid-wrap"><table class="int-grid">
+        <thead><tr><th>Module</th>${dests.map((d) => `<th>${esc(d.icon)} ${esc(d.label)}</th>`).join("")}</tr></thead>
+        <tbody>${cat.sources.map((src) => `<tr class="${modOff(src) ? "is-off" : ""}">
+          <td><span class="int-ico-sm">${esc(src.icon || "•")}</span> ${esc(src.label)}${modOff(src) ? ' <span class="int-badge">module off</span>' : ""}</td>
+          ${dests.map((d) => `<td>${src[d.id] ? sw(src[d.id], `${src.label} in ${d.label}`, modOff(src)) : '<span class="muted">—</span>'}</td>`).join("")}
+        </tr>`).join("")}</tbody>
+      </table></div></div>`;
+
+    return `<div class="card int-hub-head">
+        <div class="card-header">
+          <div class="card-title">🔌 Integrations Hub</div>
+          ${advanced ? `<div class="int-viewtoggle">
+            <button type="button" class="btn btn-ghost btn-sm ${grid ? "" : "active"}" data-int-view="cards">Cards</button>
+            <button type="button" class="btn btn-ghost btn-sm ${grid ? "active" : ""}" data-int-view="grid">Grid</button>
+          </div>` : ""}
+        </div>
+        <div class="int-intro">Choose what each part of LifeLedger shows from your other modules, for example bills and paydays on the Calendar, or assignments in Reminders. Turning something off only hides it. <strong>Your data is never deleted.</strong> These settings sync to your phone.</div>
+        <div class="int-presets">
+          ${(cat.presets || []).map((pr) => `<button type="button" class="btn btn-ghost btn-sm" data-int-preset="${esc(pr.id)}" title="${esc(pr.desc || "")}">${esc(pr.label)}</button>`).join("")}
+        </div>
+      </div>
+      ${grid ? gridView : `<div class="grid g-2 int-cards">${destCards}</div>`}
+      <div class="int-section-title">Connected services</div>`;
+  }
+
   function renderSettings(settings, rules, budgets, categories, importLogs, diagnostics, state, categoryObjs = []) {
     const tab = (state && state.settingsTab) || "general";
     const diag = diagnostics || {};
@@ -2412,7 +2482,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.4.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.5.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -6817,6 +6887,7 @@ window.PulseViews = (function () {
           })()
           : tab === "integrations"
           ? `
+        ${renderIntegrationsHub(settings, state, disabledSet)}
         <div class="grid g-2">
           <div class="card">
             <div class="card-header"><div class="card-title">⌚ Garmin Connect Direct Sync</div><button class="btn btn-ghost btn-sm" data-nav="running" data-subtab="import">Configure →</button></div>
@@ -9248,12 +9319,13 @@ window.PulseViews = (function () {
     ["wellness", "Wellness", "#14b8a6"],
     ["running", "Running", "#ff5000"],
     ["credit", "Credit Scores", "#38bdf8"],
+    ["transaction", "Bank Transactions", "#94a3b8"],
     ["external", "iCloud / Google / .ics", "#60a5fa"],
   ];
 
   const CAL_PRESETS = [
     ["ALL", "All", null],
-    ["money", "Money", ["shift", "payday", "bill", "subscription", "credit"]],
+    ["money", "Money", ["shift", "payday", "bill", "subscription", "credit", "transaction"]],
     ["fitness", "Fitness & Hobbies", ["running", "wellness", "disc_golf"]],
     ["life", "School & Life", ["assignment", "school", "appointment", "reminder", "upkeep", "vehicle", "goal", "external"]],
   ];
@@ -14871,7 +14943,7 @@ window.PulseViews = (function () {
           </div>
 
           <div class="card rem-side-sources" style="padding:12px">
-            <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;color:var(--text-muted);margin-bottom:8px">Include Hub Sources</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><div style="font-size:11.5px;font-weight:700;text-transform:uppercase;color:var(--text-muted)">Include Hub Sources</div><button type="button" class="btn btn-ghost btn-sm" data-nav="settings" data-settings-tab="integrations" style="font-size:11px;padding:2px 8px" title="Control what shows in Reminders, Calendar, My Day and Notifications">All integrations →</button></div>
             <div style="display:flex;flex-wrap:wrap;gap:5px">
               ${REM_SOURCES.map(([sk, prefKey, lbl]) => {
                 const on = Boolean(toggles[sk]);

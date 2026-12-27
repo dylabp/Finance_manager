@@ -11,6 +11,7 @@ from collections import defaultdict
 from typing import Any
 
 from .db import ACCOUNT_TYPES, account_group, get_settings, is_liability_type
+from .integrations import integration_on, kind_on
 from .subscriptions import advance_due_date, frequency_label, monthly_equivalent
 
 # 2026 Federal Income Tax Brackets (upper bound, rate)
@@ -2550,6 +2551,7 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
     month_end_d = dt.date(yr, mo, last_day)
 
     events: list[dict[str, Any]] = []
+    cashflow_events: list[dict[str, Any]] = []
 
     settings = get_settings(conn)
 
@@ -2569,6 +2571,7 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
         amount: float | None = None,
         start_time: str = "",
         end_time: str = "",
+        src: str | None = None,
     ):
         if not date_s:
             return
@@ -2577,7 +2580,7 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
             return
         ds = str(date_s)[:10]
         if start_s <= ds <= end_s:
-            events.append({
+            ev = {
                 "date": ds,
                 "kind": kind,
                 "title": title,
@@ -2587,7 +2590,14 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
                 "amount": amount,
                 "start_time": (start_time or "").strip(),
                 "end_time": (end_time or "").strip(),
-            })
+            }
+            # Cash-flow math must not change when a layer is merely hidden from the Calendar
+            if kind in ("payday", "shift", "bill", "subscription"):
+                cashflow_events.append(ev)
+            # Integrations hub: per-source Calendar toggles (Settings -> Integrations)
+            visible = integration_on(settings, "calendar", src) if src else kind_on(settings, "calendar", kind)
+            if visible:
+                events.append(ev)
 
     # 1. Work shifts (respecting Approved Time Off overrides)
     _ws = compute_work_schedule(conn)
@@ -2646,7 +2656,7 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
         _add(r["date"], "appointment", r["title"], "#14b8a6", f"{ap_t} {r['location'] or ''}".strip(), "calendar", None, ap_t, "")
 
     # 5b. Native Reminders with a due date (toggle: Settings -> cal_show_reminders, default on)
-    if settings.get("cal_show_reminders", "true") == "true":
+    if kind_on(settings, "calendar", "reminder"):
         for r in conn.execute(
             """SELECT r.title, r.due_date, r.due_time, r.priority, r.is_flagged, r.is_completed,
                       COALESCE(l.name, 'Inbox') AS list_name, COALESCE(l.color_hex, '#0a84ff') AS color_hex
@@ -2657,6 +2667,22 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
             rt = (r["due_time"] or "").strip()
             flag = "⚑ " if r["is_flagged"] else ""
             _add(r["due_date"], "reminder", f"{flag}{r['title']}", r["color_hex"], str(r["list_name"]), "reminders", None, rt, "")
+
+    # 5c. Bank transactions on their date (toggle: Integrations -> Calendar -> Bank transactions)
+    if kind_on(settings, "calendar", "transaction") and "transactions" not in disabled:
+        for t in conn.execute(
+            """SELECT date, merchant, description, amount, type, category FROM transactions
+               WHERE date BETWEEN ? AND ? AND type != 'transfer' ORDER BY date ASC, id ASC LIMIT 600""",
+            (start_s, end_s),
+        ).fetchall():
+            amt = float(t["amount"] or 0.0)
+            signed = amt if t["type"] == "income" else -abs(amt)
+            _add(
+                t["date"], "transaction", (t["merchant"] or t["description"] or "Transaction"),
+                "#00c805" if signed > 0 else "#94a3b8",
+                f"{'+' if signed > 0 else '-'}${abs(amt):,.2f}" + (f" • {t['category']}" if t["category"] else ""),
+                "transactions", None,
+            )
 
     # 6. Recurring Upkeep (live inside Vehicles & Upkeep — never hide behind legacy 'schedule' key)
     for u in compute_schedule(conn)["upkeep"]:
@@ -2866,7 +2892,7 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
         if mo == 12:
             ds_dec31 = f"{yr:04d}-12-31"
             sub_txt = f"Recorded for {yr} ✓" if done_yr == str(yr) else "Annual tax mileage proof — snap odometer photo"
-            _add(ds_dec31, "upkeep", "📸 Spark: Odometer Photo", "#f5b942", sub_txt, "spark")
+            _add(ds_dec31, "upkeep", "📸 Spark: Odometer Photo", "#f5b942", sub_txt, "spark", None, "", "", "spark_odo")
 
     # Upcoming 30-day agenda (all enabled sources including synced calendars)
     agenda_end_s = (today + dt.timedelta(days=30)).isoformat()
@@ -2892,6 +2918,9 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
     for ev in events:
         by_day[ev["date"]].append(ev)
         counts_by_kind[ev["kind"]] += 1
+    cf_by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for ev in cashflow_events:
+        cf_by_day[ev["date"]].append(ev)
 
     # Read-only Daily Cash Flow & Projected Checking Balance overlay
     chk_row = conn.execute("SELECT COALESCE(SUM(balance), 0) FROM accounts WHERE is_active = 1 AND type = 'checking'").fetchone()
@@ -2914,7 +2943,7 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
         ds = f"{yr:04d}-{mo:02d}-{d_num:02d}"
         in_d = 0.0
         out_d = 0.0
-        for ev in by_day.get(ds, []):
+        for ev in cf_by_day.get(ds, []):
             amt = float(ev.get("amount") or 0.0)
             if amt <= 0:
                 continue
@@ -5182,16 +5211,17 @@ def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
     minus30_s = (today - dt.timedelta(days=30)).isoformat()
 
     toggles = {
-        "assignments": settings.get("rem_show_assignments", "true") == "true",
-        "bills": settings.get("rem_show_bills", "true") == "true",
-        "subscriptions": settings.get("rem_show_subscriptions", "true") == "true",
-        "upkeep": settings.get("rem_show_upkeep", "true") == "true",
-        "appointments": settings.get("rem_show_appointments", "true") == "true",
-        "vehicles": settings.get("rem_show_vehicles", "true") == "true",
-        "shifts": settings.get("rem_show_shifts", "false") == "true",
-        "goals": settings.get("rem_show_goals", "false") == "true",
-        "calendar": settings.get("rem_show_calendar", "true") == "true",
-        "spark_odo": settings.get("rem_show_spark_odo", "true") == "true",
+        # Integrations hub: catalog source id -> reminder-feed key used below
+        "assignments": integration_on(settings, "reminders", "school"),
+        "bills": integration_on(settings, "reminders", "bills"),
+        "subscriptions": integration_on(settings, "reminders", "subscriptions"),
+        "upkeep": integration_on(settings, "reminders", "upkeep"),
+        "appointments": integration_on(settings, "reminders", "appointments"),
+        "vehicles": integration_on(settings, "reminders", "vehicles"),
+        "shifts": integration_on(settings, "reminders", "shifts"),
+        "goals": integration_on(settings, "reminders", "goals"),
+        "calendar": integration_on(settings, "reminders", "feeds"),
+        "spark_odo": integration_on(settings, "reminders", "spark_odo"),
     }
 
     # Proactively reconcile transfers, Loan # match codes, auto-pays & reminders so Reminders is always accurate
@@ -5461,10 +5491,12 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
     plus3_s = (today + dt.timedelta(days=3)).isoformat()
     settings = get_settings(conn)
     disabled = {x.strip() for x in (settings.get("disabled_sections") or "").split(",") if x.strip()}
+    # Integrations hub: per-source My Day toggles (Settings -> Integrations -> My Day)
+    md_on = lambda src: integration_on(settings, "my_day", src)  # noqa: E731
 
     # Work shifts
     shifts_today, shifts_tomorrow = [], []
-    if "work_schedule" not in disabled:
+    if "work_schedule" not in disabled and md_on("shifts"):
         for s in compute_work_schedule(conn)["shifts"]:
             if s["status"] == "called_off":
                 continue
@@ -5483,7 +5515,7 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
     bills_due = []
     bills_due_paid = []
     seen_paid_names: set[str] = set()
-    if "subscriptions" not in disabled:
+    if "subscriptions" not in disabled and md_on("subscriptions"):
         for sb in compute_subscriptions(conn)["subscriptions"]:
             if sb["status"] not in ("active", "trial"):
                 continue
@@ -5518,7 +5550,7 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
                 })
     acc_cols_md = {r["name"] for r in conn.execute("PRAGMA table_info(accounts)").fetchall()}
     sel_pmc_md = "COALESCE(payment_match_code, '') AS payment_match_code" if "payment_match_code" in acc_cols_md else "'' AS payment_match_code"
-    for a in conn.execute(f"SELECT id, name, institution, type, balance, monthly_payment, due_day, next_due_date, mask, {sel_pmc_md} FROM accounts WHERE is_active = 1").fetchall():
+    for a in conn.execute(f"SELECT id, name, institution, type, balance, monthly_payment, due_day, next_due_date, mask, {sel_pmc_md} FROM accounts WHERE is_active = 1").fetchall() if md_on("bills") else []:
         bal = _safe_float(a["balance"])
         if bal <= 0:
             continue
@@ -5565,7 +5597,7 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
 
     # Assignments due today or overdue (and tomorrow preview)
     assign_due, assign_tomorrow = [], []
-    if "assignments" not in disabled:
+    if "assignments" not in disabled and md_on("school"):
         for a in compute_assignments(conn, sort_by="due_date", status_filter="active")["assignments"]:
             d = a.get("due_date") or ""
             if d and d <= today_s:
@@ -5575,7 +5607,7 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
 
     # Appointments today or next 3d + synced external calendar events (iCloud / Google / .ics)
     appts = []
-    if "calendar" not in disabled:
+    if "calendar" not in disabled and md_on("appointments"):
         for ap in compute_schedule(conn)["upcoming_appointments"]:
             if today_s <= ap["date"] <= plus3_s:
                 appts.append(ap)
@@ -5588,7 +5620,7 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
             ORDER BY e.is_all_day DESC, e.start_time ASC""",
             (today_s, today_s),
         ).fetchall()
-    ]
+    ] if md_on("feeds") else []
     for ex in ext_today:
         appts.append({
             "id": ex["id"],
@@ -5603,7 +5635,7 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
 
     # Upkeep due/overdue
     upkeep_due = []
-    if "vehicles" not in disabled:
+    if "vehicles" not in disabled and md_on("upkeep"):
         for u in compute_schedule(conn)["upkeep"]:
             if u["status"] == "overdue" or u["days_left"] <= 0:
                 upkeep_due.append(u)
@@ -5613,7 +5645,7 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
     if "spark" not in disabled:
         from .gig_platforms import is_platform_due_on_date, load_gig_platforms
         rem = _spark_odo_reminder(settings, today)
-        if rem["is_active_window"] and not rem["is_done"]:
+        if rem["is_active_window"] and not rem["is_done"] and md_on("spark_odo"):
             upkeep_due.append({
                 "id": "spark-odo-dec31",
                 "title": rem["title"],
@@ -6119,6 +6151,8 @@ def compute_planner(
     for yr, mo in sorted(months_needed):
         c_data = compute_calendar(conn, year=yr, month=mo)
         for ev in c_data.get("events", []):
+            if ev.get("kind") == "transaction":
+                continue  # individual transactions live on the Calendar; the Planner is for time-blocking (matches mobile)
             ds = ev.get("date") or ""
             if span_start.isoformat() <= ds <= span_end.isoformat():
                 cal_events_by_day[ds].append(ev)

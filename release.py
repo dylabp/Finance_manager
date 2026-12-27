@@ -5,9 +5,9 @@ Bumps versions in BOTH repos, adds changelog + README entries, rebundles the
 Mobile PWA, runs syntax checks, then commits and pushes both repos.
 
 Versioning policy (semver):
-  patch  bug fixes, copy/doc tweaks, no new behaviour          8.4.0 -> 8.3.1
-  minor  new features, new toggles, UI changes, backward-compatible  8.3.1 -> 8.4.0
-  major  schema / sync-format / updater changes needing care   8.4.0 -> 9.0.0
+  patch  bug fixes, copy/doc tweaks, no new behaviour          8.5.0 -> 8.3.1
+  minor  new features, new toggles, UI changes, backward-compatible  8.3.1 -> 8.5.0
+  major  schema / sync-format / updater changes needing care   8.5.0 -> 9.0.0
 The server bumps with the same kind (6.x.y) since it bundles the PWA.
 
 Usage:
@@ -112,10 +112,46 @@ def run(cmd: list[str], cwd: Path, check: bool = True) -> subprocess.CompletedPr
     return r
 
 
+_CATALOG_CHECK = r"""
+import json, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, ".")
+from backend import db
+cat = json.load(open("static/integrations_catalog.json", encoding="utf-8"))
+dests = {d["id"] for d in cat["destinations"]}
+errs, keys, kinds = [], {}, {}
+for src in cat["sources"]:
+    for d in dests:
+        sl = src.get(d)
+        if not sl:
+            continue
+        k = sl["key"]
+        if k in keys: errs.append(f"duplicate key {k} ({keys[k]} and {src['id']})")
+        keys[k] = src["id"]
+        want = "true" if sl.get("default", True) else "false"
+        if db.DEFAULT_SETTINGS.get(k) != want: errs.append(f"{k}: catalog default {want} != DEFAULT_SETTINGS {db.DEFAULT_SETTINGS.get(k)}")
+        for kd in sl.get("kinds") or []:
+            if (d, kd) in kinds: errs.append(f"kind {kd} mapped twice in {d}")
+            kinds[(d, kd)] = src["id"]
+    unknown = set(src) - dests - {"id", "label", "icon", "module", "desc"}
+    if unknown: errs.append(f"{src['id']}: unknown destination(s) {sorted(unknown)}")
+body = json.dumps(cat, ensure_ascii=False, separators=(",", ":"))
+if body not in open("static/integrations_catalog.js", encoding="utf-8").read(): errs.append("static/integrations_catalog.js is stale (run package_pwa.py)")
+print("\n".join(errs)); sys.exit(1 if errs else 0)
+"""
+
+
+def check_integrations_catalog() -> None:
+    r = subprocess.run([sys.executable, "-I", "-B", "-c", _CATALOG_CHECK], cwd=APP, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit("Integrations catalog check failed:\n" + (r.stdout + r.stderr).strip())
+
+
 def checks() -> None:
     run([sys.executable, "-m", "py_compile", *map(str, (APP / "backend").glob("*.py")), str(APP / "app.py"), str(APP / "package_pwa.py")], APP)
     run([sys.executable, "-m", "py_compile", *map(str, (SERVER / "sync_server").glob("*.py"))], SERVER)
-    for f in ("static/app.js", "static/views.js", "static/charts.js", "mobile/app.js", "mobile/analytics.js", "electron/main.js"):
+    check_integrations_catalog()
+    for f in ("static/app.js", "static/views.js", "static/charts.js", "static/integrations_catalog.js", "mobile/app.js", "mobile/analytics.js", "electron/main.js"):
         run(["node", "--check", f], APP)
     for repo in (APP, SERVER):  # leave no cache clutter behind
         for d in repo.rglob("__pycache__"):
