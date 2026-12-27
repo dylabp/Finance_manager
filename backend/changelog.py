@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.121",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.121 — Mobile UI Polish: Home Hub, Tap Targets & Headers",
+        "highlights": [
+            "Cleaner Mobile Home: The footer is now one row with Edit Home and Sections, plus a quiet Customize row (Overview, Themes, Layout, Presets) instead of six stacked pills. All the same options are still there.",
+            "Bigger Tap Targets: Small pill buttons, the Sync chip, chips, and ‹ › arrows now have comfortable touch sizes so taps no longer miss.",
+            "Headers That Read Properly: Long screen titles wrap to two balanced lines instead of being cut off, and Home summary tile labels like Clock & Date no longer truncate.",
+            "One Back Button, Not Two: Removed the duplicate in-page back bar where the header already has a back arrow, giving every sub-page more room. Search placeholder in More no longer clips.",
+        ],
+    },
+    {
         "version": "8.2.120",
         "date": "2026-12-26",
         "channel": "alpha",
