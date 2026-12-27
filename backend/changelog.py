@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.113",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.113 — Deduplicated Devices & Unified Online Account + Separate Social Menu",
+        "highlights": [
+            "Fixed Duplicate Device Counts: Desktop, Mobile, and Web Console now reuse stable device IDs and show grouped active device counts instead of inflating from repeated browser logins. Added a one-click Clean Up Duplicates button in Signed-In Devices whenever duplicate sessions exist.",
+            "Unified Online Account Menu (Default Single Password): Merged Sync & Cloud into a single clean Online Account menu in Desktop Settings where friends only need the Sync Server URL, username, and one password. All advanced controls (2-password mode, 2FA, Recovery Key, snapshots, backups, and full device management) stay tucked inside a collapsed Advanced section.",
+            "Separate Social & Sharing Settings Menu: Added a dedicated Social & Sharing tab right below Online Account on Desktop (and separated card on Mobile) so privacy and Disc Golf / Running sharing are completely separate from sync setup.",
+        ],
+    },
+    {
         "version": "8.2.112",
         "date": "2026-12-26",
         "channel": "release",

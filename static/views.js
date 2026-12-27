@@ -2191,7 +2191,7 @@ window.PulseViews = (function () {
           ["vault", "🔐", "Safe & Vault"],
           ["joint", "👥", "Household & Shared"],
           ["online_account", "👤", "Online Account"],
-          ["sync", "🔄", "Sync & Cloud (E2EE)"],
+          ["social", "🌐", "Social & Sharing"],
           ["storage", "💽", "My Data & Storage"],
           ["backups", "💾", "Backups"],
           ["rules", "📋", "Rules & Data"],
@@ -2226,6 +2226,7 @@ window.PulseViews = (function () {
     const MASTER_TAB_GATES = {
       online_account: settings.feature_sync_enabled !== "false",
       sync: settings.feature_sync_enabled !== "false",
+      social: settings.feature_sync_enabled !== "false",
       storage: settings.feature_sync_enabled !== "false",
       lockdown: settings.feature_lockdown_enabled !== "false",
       vault: settings.feature_vault_enabled !== "false",
@@ -2337,7 +2338,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.112")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.113")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -4308,6 +4309,8 @@ window.PulseViews = (function () {
             const isAdmin = signedIn && ((me && me.role === "admin") || cfg.user_role === "admin");
             const isSingle = Boolean(me && me.auth_mode === "single_password");
             const devices = sy.devices || [];
+            const devDupCnt = Number(sy.deviceDupCount || 0);
+            const actDevCnt = devices.filter((d) => d.is_active).length;
             const fmtBytes = (b) => {
               const n = Number(b || 0);
               if (n >= 1048576) return `${(n / 1048576).toFixed(2)} MB`;
@@ -4315,29 +4318,41 @@ window.PulseViews = (function () {
               return `${n} B`;
             };
             const showSimplify1pw = signedIn && !isSingle && settings.sync_simplify_1pw_dismissed !== "true";
+            const acctPrimaryBtn = !signedIn
+              ? `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-easy-wizard">✨ Easy Setup (1 Password)</button>`
+              : !unlocked
+                ? `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-simple-unlock">🔓 Unlock Vault</button>`
+                : `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-simple-now">↻ Sync Now</button>`;
             return `
-        ${!classicSettings ? `
         <div class="card mb-16 upd-hero ${!signedIn ? "is-behind" : ""}">
           <div class="upd-hero-top">
             <div class="upd-hero-left">
-              <div class="upd-hero-ico">👤</div>
+              <div class="upd-hero-ico">${signedIn && unlocked ? "☁️" : "👤"}</div>
               <div>
                 <div class="upd-hero-title">
-                  <span>Online Account</span>
-                  <span class="badge ${signedIn ? "badge-green" : "badge-neutral"}">${signedIn ? `Signed In (${esc(cfg.username || (me && me.username) || "user")})` : "Not Signed In"}</span>
+                  <span>Online Account &amp; Sync</span>
+                  <span class="badge ${signedIn && unlocked ? "badge-green" : signedIn ? "badge-amber" : "badge-neutral"}">${signedIn && unlocked ? `Signed In (${esc(cfg.username || (me && me.username) || "user")})` : signedIn ? "Vault Locked" : "Not Signed In"}</span>
                 </div>
                 <div class="upd-hero-meta">
-                  <span>${signedIn ? (isSingle ? "Single-Password (Auto-Unlock)" : "Two-Password Mode") : "Optional cloud login for sync &amp; mobile"}</span>
+                  <span>${signedIn ? (isSingle ? "1-Password (Auto-Unlock)" : "2-Password Mode") : "Sync URL + username + 1 password"}</span>
+                  ${signedIn ? `<span>•</span><span>Rev <strong>${esc(cfg.last_rev || 0)}</strong></span><span>•</span><span><strong>${actDevCnt}</strong> device${actDevCnt === 1 ? "" : "s"}${devDupCnt > 0 ? ` (${devDupCnt} dup hidden)` : ""}</span>` : ""}
                   ${me ? `<span>•</span><span>2FA: <strong>${me.totp_enabled || me.email_otp_enabled ? "On" : "Off"}</strong></span>` : ""}
                 </div>
               </div>
             </div>
             <div class="upd-hero-actions">
-              ${!signedIn
-                ? `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-easy-wizard">✨ Easy Setup (1 Password)</button>`
-                : `<button type="button" class="btn btn-primary btn-sm" data-settings-tab="sync">Open Sync &amp; Cloud →</button>`}
+              ${acctPrimaryBtn}
+              ${signedIn ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-refresh">↻ Refresh</button><button type="button" class="btn btn-ghost btn-sm" id="btn-sync-logout">Sign Out</button>` : ""}
+              <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="social">🌐 Social →</button>
             </div>
           </div>
+          ${sy.pendingMessage ? `<div class="vault-security-banner warn" style="margin:0"><span>⏳</span><div>${esc(sy.pendingMessage)}</div></div>` : ""}
+          ${sy.lastError ? `<div class="vault-security-banner danger" style="margin:0"><span>⚠️</span><div>${esc(sy.lastError)}</div></div>` : ""}
+          ${signedIn ? `<div class="upd-pref-strip">
+            <label class="checkbox-row"><input type="checkbox" id="chk-simple-auto-sync" ${cfg.auto_sync ? "checked" : ""} /> <strong>Auto-sync changes</strong></label>
+            <label class="checkbox-row"><input type="checkbox" id="chk-simple-sync-pings" ${settings.push_locked_broadcast_enabled !== "false" ? "checked" : ""} /> Auto-sync phone pings</label>
+            ${me ? `<span class="muted" style="font-size:11.5px;margin-left:auto">${fmtBytes(me.storage_bytes)} / ${fmtBytes(me.quota_bytes)} used</span>` : ""}
+          </div>` : ""}
         </div>
         ${showSimplify1pw ? `
         <div class="simple-1pw-callout">
@@ -4353,106 +4368,116 @@ window.PulseViews = (function () {
             <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-simplify-dismiss">Keep 2 Passwords</button>
           </div>
         </div>` : ""}
-        <details class="simple-settings-adv" ${!signedIn ? "open" : ""}>
-          <summary><span>⚙ Account Settings, 2FA, Recovery Key &amp; Devices</span><span class="simple-adv-chevron">▾</span></summary>
+        ${!signedIn ? `
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Quick Sign In (Single Password by Default)</div>
+              <div class="card-subtitle">Enter your sync server URL, username, and password — that&rsquo;s all you need.</div>
+            </div>
+          </div>
+          <form id="sync-server-form" class="form-grid mb-12">
+            <div class="form-field full">
+              <label>Sync Server URL</label>
+              <input name="server_url" id="sync-server-url" value="${esc(cfg.server_url || "")}" placeholder="https://sync.yourdomain.com" />
+            </div>
+            <div class="form-field">
+              <label>This Device Name</label>
+              <input name="device_name" value="${esc(cfg.device_name || "")}" placeholder="My Laptop" />
+            </div>
+            <div class="form-field" style="display:flex;flex-direction:row;gap:8px;align-items:flex-end">
+              <button type="submit" class="btn btn-ghost btn-sm">Save URL</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-test">↻ Test</button>
+              ${sy.health ? `<span class="badge badge-green" style="font-size:10px">Online</span>` : ""}
+            </div>
+          </form>
+          <div style="display:flex;gap:6px;margin-bottom:10px">
+            <button type="button" class="btn btn-sm ${(sy.authMode || "login") === "login" ? "btn-primary" : "btn-ghost"}" data-sync-auth-mode="login">Sign In</button>
+            <button type="button" class="btn btn-sm ${sy.authMode === "register" ? "btn-primary" : "btn-ghost"}" data-sync-auth-mode="register">Create Account (1 Password)</button>
+          </div>
+          <form id="sync-auth-form" class="form-grid">
+            <div class="form-field">
+              <label>Username</label>
+              <input name="username" required autocomplete="username" placeholder="yourname" />
+            </div>
+            <div class="form-field">
+              <label>Password</label>
+              <input type="password" name="password" required minlength="8" autocomplete="${sy.authMode === "register" ? "new-password" : "current-password"}" placeholder="Min 8 chars" />
+            </div>
+            ${sy.authMode === "register" ? `
+              <input type="hidden" name="auth_mode" value="${esc(sy.regVaultMode || "single_password")}" />
+              <div class="form-field full">
+                <label>Email (optional — for password reset)</label>
+                <input type="email" name="email" autocomplete="email" placeholder="you@example.com" />
+              </div>
+            ` : ""}
+            <div class="form-field full">
+              <button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">
+                ${sy.authMode === "register" ? "Create Online Account (1 Password)" : "Sign In"}
+              </button>
+            </div>
+          </form>
+        </div>` : ""}
+        <details class="simple-settings-adv" id="acct-adv-details" ${classicSettings && signedIn ? "open" : ""}>
+          <summary>
+            <span>⚙ Advanced Sync, 2-Password Mode, 2FA, Recovery Key &amp; Devices</span>
+            <span style="display:flex;align-items:center;gap:8px"><span class="badge badge-neutral">${signedIn ? `${actDevCnt} device${actDevCnt === 1 ? "" : "s"}` : "Optional"}</span><span class="simple-adv-chevron">▾</span></span>
+          </summary>
           <div class="simple-settings-adv-body">
-        ` : ""}
         <div class="vault-security-banner secure mb-16" style="margin-top:0">
           <span>👤</span>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;width:100%">
             <div>
-              <strong>Online Account (Cloud Identity)</strong> — Controls your server login, Password Mode (auto-login vs. separate master passphrase), 2FA, Recovery Key, and active devices. To add local household members OR link a second online account on this server, open <button type="button" class="link-btn" data-settings-tab="joint">Household &amp; Shared</button>.
+              <strong>Advanced Account &amp; E2EE Controls</strong> — Manage Password Mode (Mode A vs. Mode B), 2FA, Recovery Key, manual snapshot sync, and signed-in devices. For Disc Golf / Running sharing, open <button type="button" class="link-btn" data-settings-tab="social">Social &amp; Sharing</button>. For household linking, open <button type="button" class="link-btn" data-settings-tab="joint">Household &amp; Shared</button>.
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="sync">Open Sync &amp; Cloud →</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="sync">Full Sync Diagnostics →</button>
           </div>
         </div>
-
-        ${sy.pendingMessage ? `<div class="vault-security-banner warn mb-16" style="margin-top:0"><span>⏳</span><div>${esc(sy.pendingMessage)}</div></div>` : ""}
-        ${sy.lastError ? `<div class="vault-security-banner danger mb-16" style="margin-top:0"><span>⚠️</span><div>${esc(sy.lastError)}</div></div>` : ""}
 
         <div class="grid g-2 mb-16">
           <div class="card">
             <div class="card-header">
               <div>
-                <div class="card-title">1. Sync Server &amp; Account Login</div>
-                <div class="card-subtitle">Self-hosted home server (e.g. Cloudflare Tunnel / Caddy HTTPS)</div>
+                <div class="card-title">1. Server &amp; Password Mode Details</div>
+                <div class="card-subtitle">Self-hosted server endpoint and advanced auth mode</div>
               </div>
               ${signedIn
                 ? `<span class="badge badge-green">Signed In (${esc(cfg.username || (me && me.username) || "user")})</span>`
                 : `<span class="badge badge-neutral">Not Signed In</span>`}
             </div>
-            <form id="sync-server-form" class="form-grid">
-              <div class="form-field full">
-                <label>Sync Server URL</label>
-                <input name="server_url" id="sync-server-url" value="${esc(cfg.server_url || "")}" placeholder="https://sync.yourdomain.com or http://127.0.0.1:8750" />
-              </div>
-              <div class="form-field full">
-                <label>This Device Name</label>
-                <input name="device_name" value="${esc(cfg.device_name || "")}" placeholder="My Desktop" />
-              </div>
-              <div class="form-field full" style="display:flex;flex-direction:row;gap:8px;flex-wrap:wrap;align-items:center">
-                <button type="submit" class="btn btn-primary btn-sm">Save Server</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-test">↻ Test Connection</button>
-                ${sy.health ? `<span class="badge badge-green" style="font-size:10px">Online • ${esc(sy.health.version || "v1")}</span>` : ""}
-              </div>
-            </form>
-
-            ${!signedIn ? `
-              <hr style="border:none;border-top:1px solid var(--border-subtle);margin:14px 0" />
-              <div style="display:flex;gap:6px;margin-bottom:10px">
-                <button type="button" class="btn btn-sm ${(sy.authMode || "login") === "login" ? "btn-primary" : "btn-ghost"}" data-sync-auth-mode="login">Sign In</button>
-                <button type="button" class="btn btn-sm ${sy.authMode === "register" ? "btn-primary" : "btn-ghost"}" data-sync-auth-mode="register">Request Account</button>
-              </div>
-              <form id="sync-auth-form" class="form-grid">
-                <div class="form-field">
-                  <label>Username</label>
-                  <input name="username" required autocomplete="username" placeholder="dylan" />
-                </div>
-                <div class="form-field">
-                  <label>${sy.authMode === "register" && sy.regVaultMode === "single_password" ? "Password (Login + Auto-Unlock)" : "Account Password (server login)"}</label>
-                  <input type="password" name="password" required minlength="8" autocomplete="${sy.authMode === "register" ? "new-password" : "current-password"}" placeholder="Min 8 chars" />
-                </div>
-                ${sy.authMode === "register" ? `
-                  <div class="form-field full">
-                    <label>Email (optional — for 2FA &amp; password reset)</label>
-                    <input type="email" name="email" autocomplete="email" placeholder="you@example.com" />
-                  </div>
-                  <div class="form-field full">
-                    <label>Password Mode</label>
-                    <select name="auth_mode" id="sync-reg-vault-mode">
-                      <option value="single_password" ${(sy.regVaultMode || "single_password") === "single_password" ? "selected" : ""}>Single-Password Mode (Default — Recommended, One-Step Login &amp; Unlock)</option>
-                      <option value="two_password" ${sy.regVaultMode === "two_password" ? "selected" : ""}>Two-Password Mode (Separate Login &amp; Master Passphrase)</option>
-                    </select>
-                  </div>
-                  <div class="form-field full" id="sync-reg-mode-a-warn" style="${sy.regVaultMode === "single_password" ? "" : "display:none"}">
-                    <div class="vault-security-banner warn" style="margin:0;font-size:11.5px;line-height:1.45">
-                      <span>⚠️</span>
-                      <div>Convenient one-step login &amp; auto-unlock (also unlocks Lockdown Ledger if linked). Risk: if your login password is compromised, your vault is too (2FA strongly recommended). Email resets still cannot recover your vault without your Recovery Key.</div>
-                    </div>
-                  </div>
-                ` : ""}
+            ${signedIn ? `
+              <form id="sync-server-form" class="form-grid mb-12">
                 <div class="form-field full">
-                  <button type="submit" class="btn btn-primary btn-sm" style="width:100%;justify-content:center">
-                    ${sy.authMode === "register" ? "Request Account (Admin Approval Required)" : "Sign In to Online Account"}
-                  </button>
+                  <label>Sync Server URL</label>
+                  <input name="server_url" id="sync-server-url" value="${esc(cfg.server_url || "")}" placeholder="https://sync.yourdomain.com" />
+                </div>
+                <div class="form-field full">
+                  <label>This Device Name</label>
+                  <input name="device_name" value="${esc(cfg.device_name || "")}" placeholder="My Desktop" />
+                </div>
+                <div class="form-field full" style="display:flex;flex-direction:row;gap:8px;flex-wrap:wrap;align-items:center">
+                  <button type="submit" class="btn btn-primary btn-sm">Save Server</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-test">↻ Test Connection</button>
+                  ${sy.health ? `<span class="badge badge-green" style="font-size:10px">Online • ${esc(sy.health.version || "v1")}</span>` : ""}
                 </div>
               </form>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-open-email-reset">🔑 Forgot Password? (Email Reset)</button>
-              </div>
-              <div class="muted mt-8" style="font-size:11px;line-height:1.4">
-                ${sy.authMode === "register" && sy.regVaultMode === "single_password"
-                  ? "In <strong>Single-Password Mode</strong>, your device derives separate <code>auth_hash</code> and <code>vault_key</code> via PBKDF2 + HKDF. Your plaintext password is <strong>never sent to the server</strong>."
-                  : "Your <strong>account password</strong> authenticates with the server. First account on a fresh server becomes approved Admin; later sign-ups stay <strong>Pending</strong> until approved."}
-              </div>
-            ` : `
               <hr style="border:none;border-top:1px solid var(--border-subtle);margin:14px 0" />
               <div class="list-row"><span class="secondary">Account / Role</span><strong>${esc(cfg.username || "")} <span class="badge ${isAdmin ? "badge-blue" : "badge-neutral"}" style="font-size:9.5px">${esc((me && me.role) || cfg.user_role || "user")}</span></strong></div>
               <div class="list-row"><span class="secondary">Storage Used</span><strong class="num">${me ? `${fmtBytes(me.storage_bytes)} / ${fmtBytes(me.quota_bytes)}` : "—"}</strong></div>
               <div class="list-row"><span class="secondary">Server Latest Rev</span><strong class="num">rev ${me ? esc(me.latest_rev) : esc(cfg.last_rev || 0)}</strong></div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-refresh">↻ Refresh Account</button>
-                <button type="button" class="btn btn-danger btn-sm" id="btn-sync-logout">Sign Out This Device</button>
+            ` : `
+              <div class="muted" style="font-size:12px;line-height:1.5">
+                Use <strong>Sign In</strong> above for normal Single-Password setup. Only switch to <strong>Two-Password Mode</strong> if you specifically want a separate login password and vault encryption passphrase.
+              </div>
+              <div class="form-field mt-8">
+                <label>Registration Password Mode</label>
+                <select id="sync-reg-vault-mode">
+                  <option value="single_password" ${(sy.regVaultMode || "single_password") === "single_password" ? "selected" : ""}>Single-Password Mode (Default — 1 Password)</option>
+                  <option value="two_password" ${sy.regVaultMode === "two_password" ? "selected" : ""}>Two-Password Mode (Separate Master Passphrase)</option>
+                </select>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-open-email-reset">🔑 Forgot Password? (Email Reset)</button>
               </div>
             `}
           </div>
@@ -4536,17 +4561,18 @@ window.PulseViews = (function () {
           </div>
         </div>
         <div class="card mb-16">
-          <div class="card-header">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
             <div>
-              <div class="card-title">Signed-In Devices &amp; Sessions (${devices.filter((d) => d.is_active).length} active)</div>
-              <div class="card-subtitle">Revoke any lost laptop or phone instantly</div>
+              <div class="card-title">Signed-In Devices &amp; Sessions (${actDevCnt} active${devDupCnt > 0 ? ` • ${devDupCnt} dup` : ""})</div>
+              <div class="card-subtitle">Revoke any lost laptop or phone instantly. Repeated browser logins are grouped automatically.</div>
             </div>
+            ${devDupCnt > 0 ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-clean-devices">🧹 Clean Up Duplicates</button>` : ""}
           </div>
           ${devices.length ? `<div class="table-wrap" style="max-height:220px;overflow:auto"><table>
             <thead><tr><th>Device</th><th>Last Seen</th><th>Status</th><th class="right">Action</th></tr></thead>
             <tbody>
               ${devices.map((d) => `<tr>
-                <td><strong>${esc(d.device_name || "Device")}</strong>${d.is_current ? ` <span class="badge badge-blue" style="font-size:9px">This</span>` : ""}</td>
+                <td><strong>${esc(d.device_name || "Device")}</strong>${d.is_current ? ` <span class="badge badge-blue" style="font-size:9px">This</span>` : ""}${Number(d.duplicate_count || 0) > 0 ? ` <span class="badge badge-amber" style="font-size:9px">+${esc(d.duplicate_count)} dup</span>` : ""}</td>
                 <td class="muted num" style="font-size:11px">${esc((d.last_seen_at || "").slice(0, 16).replace("T", " "))}</td>
                 <td>${d.is_active ? `<span class="badge badge-green" style="font-size:9.5px">Active</span>` : `<span class="badge badge-neutral" style="font-size:9.5px">Revoked</span>`}</td>
                 <td class="right">${d.is_active ? `<button type="button" class="link-btn danger" data-sync-revoke-device="${esc(d.id)}" data-sync-current="${d.is_current ? "1" : "0"}">Revoke</button>` : "—"}</td>
@@ -4555,8 +4581,50 @@ window.PulseViews = (function () {
           </table></div>` : `<div class="muted" style="font-size:12px">No active devices reported yet.</div>`}
         </div>
         ` : ""}
-        ${!classicSettings ? `</div></details>` : ""}
+        </div></details>
         `;
+          })()
+          : tab === "social"
+          ? (() => {
+            const sy = (state && state.sync) || {};
+            const cfg = sy.config || {};
+            const signedIn = Boolean(cfg.has_token);
+            const comm = (state.lastData && state.lastData.community) || null;
+            const myProf = (comm && comm.my_profile) || {};
+            const isPub = myProf.is_public !== false;
+            return `
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🌐 Social &amp; Sharing</div>
+              <div class="card-subtitle">Separate from your Online Account &amp; sync settings — control what friends see on Disc Golf and Running.</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary btn-sm" data-open-community="privacy">Open Social Hub &amp; Privacy →</button>
+            </div>
+          </div>
+          ${!signedIn ? `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div>Sign in under <button type="button" class="link-btn" data-settings-tab="online_account">Online Account</button> first to enable Social profiles and compare with friends.</div></div>`
+            : `<div class="grid g-2" style="gap:10px">
+              <div class="subcard" style="padding:12px">
+                <div class="muted" style="font-size:11px;margin-bottom:4px">Profile Visibility</div>
+                <div style="font-weight:800;font-size:15px">${isPub ? "🌍 Public on Server" : "🔒 Private"}</div>
+                <div class="muted" style="font-size:11.5px;margin-top:4px">${myProf.display_name ? `Shown as <strong>${esc(myProf.display_name)}</strong>` : "Uses your account username"}</div>
+              </div>
+              <div class="subcard" style="padding:12px">
+                <div class="muted" style="font-size:11px;margin-bottom:4px">What&rsquo;s Shared</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
+                  <span class="badge ${myProf.share_disc_golf !== false ? "badge-green" : "badge-neutral"}">Disc Golf: ${myProf.share_disc_golf !== false ? "On" : "Off"}</span>
+                  <span class="badge ${myProf.share_running !== false ? "badge-green" : "badge-neutral"}">Running: ${myProf.share_running !== false ? "On" : "Off"}</span>
+                  <span class="badge ${myProf.share_auto_publish !== false ? "badge-green" : "badge-neutral"}">Auto-Publish: ${myProf.share_auto_publish !== false ? "On" : "Off"}</span>
+                </div>
+                <div class="muted" style="font-size:11px;margin-top:6px">Finances, notes, vault, mail, and health data are <strong>never</strong> shared.</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-set-social-sync">↻ Refresh Social Profile</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="online_account">← Back to Online Account</button>
+            </div>`}
+        </div>`;
           })()
           : tab === "sync"
           ? (() => {

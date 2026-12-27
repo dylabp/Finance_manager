@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.112"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.113"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -20705,6 +20705,7 @@ Script.complete();`;
           }
           if (devRes && devRes.ok) {
             state.sync.devices = devRes.data.devices || [];
+            state.sync.deviceDupCount = Number(devRes.data.duplicate_sessions_count || 0);
           }
           const meIsStaff = Boolean(meRes.data.role === "admin" || meRes.data.is_staff || (Array.isArray(meRes.data.permissions) && meRes.data.permissions.length > 0));
           if (meIsStaff) {
@@ -22932,6 +22933,29 @@ Script.complete();`;
       };
     }
 
+    const cleanDevBtn = document.getElementById("btn-sync-clean-devices");
+    if (cleanDevBtn) {
+      cleanDevBtn.onclick = async () => {
+        try {
+          const res = await syncRelay("POST", "/sync/v1/devices/cleanup", {});
+          if (!res.ok) throw new Error((res.data && res.data.error) || "Cleanup failed.");
+          toast(`Cleaned up ${(res.data && res.data.revoked_duplicates) || 0} duplicate session(s)!`);
+          await loadSyncState({ includeRemote: true, rerender: true });
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+    }
+
+    const setSocSyncBtn = document.getElementById("btn-set-social-sync");
+    if (setSocSyncBtn) {
+      setSocSyncBtn.onclick = async () => {
+        if (typeof refreshCommunityCache === "function") await refreshCommunityCache(true);
+        toast("Social profile refreshed!");
+        renderCurrentView();
+      };
+    }
+
     document.querySelectorAll("[data-sync-revoke-device]").forEach((btn) => {
       btn.onclick = async () => {
         const sid = btn.dataset.syncRevokeDevice;
@@ -23103,7 +23127,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.112";
+      s.src = "/ai_assistant.js?v=8.2.113";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
