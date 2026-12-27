@@ -10,6 +10,7 @@
   const money0 = (v) => "$" + Math.round(Number(v || 0)).toLocaleString("en-US");
 
   let selectedPlanId = null;
+  const todayISO10 = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
   let filterType = "all";
   let whatIfExtra = 0;
 
@@ -292,6 +293,8 @@
           </div>
         </div>
 
+        ${window.LL_ROADMAP && plans.length ? window.LL_ROADMAP.html(plans.map((p) => ({ plan: p, items: p.items || [], st: window.LL_ROADMAP.status(p, p.items || [], C.projectPlan(p, p.items || [], accounts), todayISO10()) })), todayISO10()) : ""}
+
         ${!plans.length ? `
           <div class="card">
             <div class="card-title">Start Your First Long-Term Plan</div>
@@ -346,6 +349,9 @@
         }, openModal, closeModal);
       });
 
+      container.querySelectorAll("[data-fp-road]").forEach((b) => {
+        b.onclick = () => { selectedPlanId = Number(b.dataset.fpRoad); whatIfExtra = 0; draw(); };
+      });
       container.querySelectorAll("[data-fp-flt]").forEach((b) => {
         b.onclick = () => { filterType = b.dataset.fpFlt; draw(); };
       });
