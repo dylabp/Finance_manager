@@ -2108,7 +2108,7 @@ window.PulseViews = (function () {
     ["school", "School & Semesters", "School", "Past/future semesters, costs, scholarships & linked loans"],
     ["assignments", "Assignments", "School", "Homework, exams, priority sorting & per-class checkboxes"],
     ["vehicles", "Vehicles & Maintenance", "Life & Assets", "Multi-car garage, odometer, repeating maintenance & records"],
-    ["schedule", "Schedule & Upkeep", "Life & Assets", "Long-term chores/renewals & one-time appointments"],
+    ["schedule", "Home Upkeep", "Life & Assets", "Long-interval home jobs & renewals (lives inside Routines when that is on)"],
     ["notes", "Notes", "Life & Assets", "Folders, tags, account-linked notes & reminders"],
     ["ai_assistant", "AI Assistant (Dev)", "System", "Experimental opt-in AI module (hardware calculator, Ollama/API setup, all non-sensitive data context, agent review before commits)"],
     ["file_cabinet", "File Cabinet", "Tools & Security", "Virtual filing cabinet for files, scans, PDFs & receipts (local-first, opt-in E2EE sync & double encryption)"],
@@ -2482,7 +2482,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.7.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.8.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -6147,7 +6147,7 @@ window.PulseViews = (function () {
                   ["school", "🎓 School & Semesters", "Semesters, costs, scholarships & aid."],
                   ["assignments", "📝 Assignments", "Homework, exams & priority sorting."],
                   ["vehicles", "🚗 Vehicles", "Multi-car garage, odometer & maintenance."],
-                  ["schedule", "◷ Upkeep & Appointments", "Home maintenance & renewals."],
+                  ["schedule", "🏠 Home Upkeep", "Long-interval home jobs & renewals (shows inside Routines)."],
                   ["passwords", "🔑 Passwords", "Zero-knowledge password manager (uses Vault lock)."],
                 ],
               },
@@ -8572,15 +8572,61 @@ window.PulseViews = (function () {
   /* =====================================================
    * 11. VEHICLES / CAR OVERVIEW (AutoZone-style Garage)
    * ===================================================== */
+  // Home upkeep cards (long-interval home jobs: filters, deep cleans, renewals). Used by Routines → Home upkeep and the standalone Home Upkeep page.
+  function renderUpkeepCards(upkeepItems) {
+    const upBadge = (st) => st === "overdue" ? `<span class="badge badge-red">Overdue</span>` : st === "due_soon" ? `<span class="badge badge-amber">Due Soon</span>` : `<span class="badge badge-green">On Track</span>`;
+    return `<div class="grid g-2">
+      ${upkeepItems.length
+        ? upkeepItems.map((u) => `<div class="card" style="padding:14px;background:var(--surface-2);border-color:${u.status === "overdue" ? "var(--red)" : u.status === "due_soon" ? "var(--amber)" : "var(--border)"}">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+                      <div style="min-width:0;flex:1 1 150px">
+                        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+                          <strong style="font-size:14px">${esc(u.title)}</strong>
+                          ${upBadge(u.status)}
+                        </div>
+                        <div class="list-sub">${esc(u.category)} • ${esc(u.interval_label)}${u.est_cost > 0 ? ` • ~${money(u.est_cost)}` : ""}</div>
+                      </div>
+                      <div style="display:flex;gap:8px;align-items:center;white-space:nowrap">
+                        <button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-complete-upkeep="${u.id}">✓ Done</button>
+                        <button class="link-btn danger" data-del-upkeep="${u.id}">×</button>
+                      </div>
+                    </div>
+                    <div class="progress-track mt-12">
+                      <div class="progress-fill ${u.status === "overdue" ? "danger" : u.status === "due_soon" ? "warn" : ""}" style="width:${u.progress_pct}%"></div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-top:6px;flex-wrap:wrap;gap:6px">
+                      <span class="${u.days_left < 0 ? "neg" : u.status === "due_soon" ? "" : "muted"}">
+                        ${u.days_left < 0 ? `${Math.abs(u.days_left)}d overdue` : u.days_left === 0 ? "Due today" : `Due in ${u.days_left}d (${esc(u.next_due_date)})`}
+                      </span>
+                      <span class="muted">Last done: ${esc(u.last_done_date || "—")}</span>
+                    </div>
+                    ${u.notes ? `<div class="list-sub mt-12" style="margin-top:6px">${esc(u.notes)}</div>` : ""}
+                  </div>`).join("")
+        : `<div class="empty-state" style="grid-column:1/-1"><p>No home upkeep yet. Add long-interval jobs like air-filter swaps, deep cleans, smoke-alarm batteries or renewals, and we'll remind you when they're due.</p><button class="btn btn-primary btn-sm" data-action="add-upkeep">+ Add Upkeep Item</button></div>`}
+    </div>`;
+  }
+
+  function renderHomeUpkeepBody(sched) {
+    const items = (sched && sched.upkeep) || [];
+    const sm = (sched && sched.summary) || {};
+    return `<div class="card mb-16">
+        <div class="card-header"><div><div class="card-title">🏠 Home Upkeep (${items.length})</div>
+          <div class="card-subtitle">Long-interval home jobs, like filter swaps, deep cleans, smoke-alarm batteries and renewals. Daily and weekly chores are Routines. Car maintenance lives in Vehicles.</div></div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${sm.overdue_upkeep ? `<span class="badge badge-red">${sm.overdue_upkeep} overdue</span>` : ""}${sm.due_soon_upkeep ? `<span class="badge badge-amber">${sm.due_soon_upkeep} due soon</span>` : ""}<button class="btn btn-primary btn-sm" data-action="add-upkeep">+ Add Upkeep Item</button></div></div>
+        ${renderUpkeepCards(items)}
+      </div>`;
+  }
+  // Standalone Home Upkeep page (used when the Routines section is switched off)
+  function renderHomeUpkeep(data) {
+    return renderHomeUpkeepBody(data);
+  }
+
   function renderVehicles(data, state) {
     const vehicles = data.vehicles || [];
     const s = data.summary;
     const selId = state.selectedVehicleId;
     const activeV = vehicles.find((v) => String(v.id) === String(selId)) || vehicles[0] || null;
     const vTab = state.vehicleTab || "maintenance";
-    const schedData = (state && state.lastData && state.lastData.schedule) || { upkeep: [] };
-    const upkeepItems = schedData.upkeep || [];
-    const upBadge = (st) => st === "overdue" ? `<span class="badge badge-red">Overdue</span>` : st === "due_soon" ? `<span class="badge badge-amber">Due Soon</span>` : `<span class="badge badge-green">On Track</span>`;
 
     const statusBadge = (st) => {
       if (st === "overdue") return `<span class="badge badge-red">Overdue</span>`;
@@ -8625,6 +8671,7 @@ window.PulseViews = (function () {
         </div>
       </div>
 
+      ${data.moved_upkeep_count ? `<div class="ci-planline"><span>🔧 ${data.moved_upkeep_count} car item${data.moved_upkeep_count === 1 ? "" : "s"} moved here from Home Upkeep (car wash, tires, etc.). Your originals are backed up.</span><button type="button" class="btn btn-ghost btn-sm" id="btn-restore-moved-upkeep">↺ Put them back</button></div>` : ""}
       <!-- Vehicle Selector Cards -->
       <div class="card mb-16">
         <div class="card-header">
@@ -8670,7 +8717,7 @@ window.PulseViews = (function () {
       </div>
 
       ${
-        activeV || vTab === "upkeep"
+        activeV
           ? `
         <!-- Specs & Sub-tabs -->
         <div class="card mb-16">
@@ -8678,52 +8725,18 @@ window.PulseViews = (function () {
             <div class="subtabs">
               ${activeV ? `<button class="subtab-btn ${vTab === "maintenance" ? "active" : ""}" data-veh-tab="maintenance">Overview &amp; Maintenance (${activeV.maintenance.length})</button>` : ""}
               ${activeV ? `<button class="subtab-btn ${vTab === "records" ? "active" : ""}" data-veh-tab="records">Service Records (${activeV.records.length})</button>` : ""}
-              <button class="subtab-btn ${vTab === "upkeep" ? "active" : ""}" data-veh-tab="upkeep">Upkeep &amp; Home (${upkeepItems.length})</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              ${vTab === "upkeep" ? `<button class="btn btn-primary btn-sm" data-action="add-upkeep">+ Add Upkeep Item</button>` : `
               <button class="btn btn-ghost btn-sm" data-veh-catalog="${activeV.id}" title="Load specs &amp; recommended maintenance schedule for this vehicle">📚 Vehicle Database &amp; Schedule</button>
               <button class="btn btn-ghost btn-sm" data-update-odo="${activeV.id}">↻ Update Odometer</button>
               <button class="btn btn-ghost btn-sm" data-add-maint="${activeV.id}">+ Maintenance Item</button>
-              <button class="btn btn-primary btn-sm" data-add-vrec="${activeV.id}">+ Add Record / Part</button>`}
+              <button class="btn btn-ghost btn-sm" data-past-service="${activeV.id}" title="Log work you did in the past, like 'changed CVT fluid 15,000 miles ago'. It updates that item's last-done.">⏪ Log Past Service</button>
+              <button class="btn btn-primary btn-sm" data-add-vrec="${activeV.id}">+ Add Record / Part</button>
             </div>
           </div>
 
           ${
-            vTab === "upkeep"
-              ? `
-            <div class="card-title mb-12">Recurring Car &amp; Home Upkeep (${upkeepItems.length})</div>
-            <div class="grid g-2">
-              ${upkeepItems.length
-                ? upkeepItems.map((u) => `<div class="card" style="padding:14px;background:var(--surface-2);border-color:${u.status === "overdue" ? "var(--red)" : u.status === "due_soon" ? "var(--amber)" : "var(--border)"}">
-                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
-                      <div style="min-width:0;flex:1 1 150px">
-                        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
-                          <strong style="font-size:14px">${esc(u.title)}</strong>
-                          ${upBadge(u.status)}
-                        </div>
-                        <div class="list-sub">${esc(u.category)} • ${esc(u.interval_label)}${u.est_cost > 0 ? ` • ~${money(u.est_cost)}` : ""}</div>
-                      </div>
-                      <div style="display:flex;gap:8px;align-items:center;white-space:nowrap">
-                        <button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-complete-upkeep="${u.id}">✓ Done</button>
-                        <button class="link-btn danger" data-del-upkeep="${u.id}">×</button>
-                      </div>
-                    </div>
-                    <div class="progress-track mt-12">
-                      <div class="progress-fill ${u.status === "overdue" ? "danger" : u.status === "due_soon" ? "warn" : ""}" style="width:${u.progress_pct}%"></div>
-                    </div>
-                    <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-top:6px;flex-wrap:wrap;gap:6px">
-                      <span class="${u.days_left < 0 ? "neg" : u.status === "due_soon" ? "" : "muted"}">
-                        ${u.days_left < 0 ? `${Math.abs(u.days_left)}d overdue` : u.days_left === 0 ? "Due today" : `Due in ${u.days_left}d (${esc(u.next_due_date)})`}
-                      </span>
-                      <span class="muted">Last done: ${esc(u.last_done_date || "—")}</span>
-                    </div>
-                    ${u.notes ? `<div class="list-sub mt-12" style="margin-top:6px">${esc(u.notes)}</div>` : ""}
-                  </div>`).join("")
-                : `<div class="empty-state" style="grid-column:1/-1"><p>No recurring upkeep items yet — add car washes, filter swaps, renewals, or home upkeep!</p><button class="btn btn-primary btn-sm" data-action="add-upkeep">+ Add Upkeep Item</button></div>`}
-            </div>
-            `
-              : vTab === "maintenance"
+            vTab === "maintenance"
               ? `
             <!-- Vehicle Spec Grid -->
             <div class="grid g-4 mb-16" style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px;font-size:12.5px">
@@ -13101,7 +13114,7 @@ window.PulseViews = (function () {
         ...(data.assignments_due || []).map((a) => ({ ico: "📝", t: a.title, sub: a.course_code, bad: a.is_overdue, nav: "assignments" })),
         ...(data.shifts_today || []).map((x) => ({ ico: "💼", t: x.job_name, sub: `${x.start_time}–${x.end_time}`, bad: false, nav: "work_schedule" })),
         ...(data.appointments || []).map((x) => ({ ico: "📅", t: x.title, sub: `${x.date} ${x.time || ""}`.trim(), bad: false, nav: "calendar" })),
-        ...(data.upkeep_due || []).map((x) => ({ ico: "🧹", t: x.title, sub: x.interval_label, bad: x.days_left < 0, nav: "vehicles" })),
+        ...(data.upkeep_due || []).map((x) => ({ ico: "🧹", t: x.title, sub: x.interval_label, bad: x.days_left < 0, nav: "schedule" })),
       ];
       const shown = items.slice(0, 10);
       return `${todaySeg("my_day")}${banner}${spark}${routines}
@@ -15645,7 +15658,7 @@ window.PulseViews = (function () {
     { label: "Finance & Wealth", views: ["overview", "transactions", "accounts", "subscriptions", "smart_detectors", "goals", "financial_plans", "credit", "investments", "k401"] },
     { label: "Work, Gig & School", views: ["spark", "paystubs", "tax_center", "school", "assignments"] },
     { label: "Health & Sports", views: ["wellness", "medications", "diet_tracker", "cycle_tracker", "running", "disc_golf"] },
-    { label: "Life, Cars & Security", views: ["vehicles", "notes", "file_cabinet", "passwords"] },
+    { label: "Life, Cars & Security", views: ["vehicles", "schedule", "notes", "file_cabinet", "passwords"] },
     { label: "System, Data & Help", views: ["household", "server_admin", "my_data", "settings", "ai_assistant", "dev_plans", "everything", "help"] },
   ];
 
@@ -16369,7 +16382,7 @@ window.PulseViews = (function () {
     { key: "school", icon: "🎓", defaultLabel: "School & Semesters", group: "School" },
     { key: "assignments", icon: "☑", defaultLabel: "Assignments", group: "School" },
     { key: "vehicles", icon: "🚗", defaultLabel: "Vehicles", group: "Life & Assets" },
-    { key: "schedule", icon: "◷", defaultLabel: "Schedule & Upkeep", group: "Life & Assets" },
+    { key: "schedule", icon: "🏠", defaultLabel: "Home Upkeep", group: "Life & Assets" },
     { key: "notes", icon: "✎", defaultLabel: "Notes", group: "Life & Assets" },
     { key: "file_cabinet", icon: "🗄", defaultLabel: "File Cabinet", group: "Tools & Security" },
     { key: "safe_vault", icon: "🔐", defaultLabel: "Legacy Vault", group: "System" },
@@ -18090,7 +18103,11 @@ window.PulseViews = (function () {
     const isSimple = mode === "simple";
     const isAdv = mode === "advanced" || mode === "analyst";
     const isAnalyst = mode === "analyst";
-    const rTab = (state && state.rtTab) || "today";
+    let rTab = (state && state.rtTab) || "today";
+    const _disSecs = new Set(String((state && state.meta && state.meta.settings && state.meta.settings.disabled_sections) || "").split(",").map((x) => x.trim()).filter(Boolean));
+    const homeSched = (state && state.lastData && state.lastData.schedule) || null;
+    const homeOn = !_disSecs.has("schedule") && !!homeSched && Array.isArray(homeSched.upkeep);
+    if (rTab === "home" && !homeOn) rTab = "today";
     const catFilter = (state && state.rtCat) || "all";
     const routines = d.routines || [];
     const templates = d.templates || [];
@@ -18132,8 +18149,9 @@ window.PulseViews = (function () {
           <button type="button" class="subtab-btn ${rTab === "today" ? "active" : ""}" data-rt-tab="today">Today (${sum.due_today || 0})</button>
           <button type="button" class="subtab-btn ${rTab === "all" ? "active" : ""}" data-rt-tab="all">All Routines (${routines.length})</button>
           ${isAdv ? `<button type="button" class="subtab-btn ${rTab === "history" ? "active" : ""}" data-rt-tab="history">History &amp; Trends</button>` : ""}
+          ${homeOn ? `<button type="button" class="subtab-btn ${rTab === "home" ? "active" : ""}" data-rt-tab="home">🏠 Home upkeep (${((homeSched.upkeep) || []).length})</button>` : ""}
         </div>
-        ${!isSimple ? `
+        ${!isSimple && rTab !== "home" ? `
           <div style="display:flex;gap:5px;flex-wrap:wrap">
             <button type="button" class="btn btn-sm ${catFilter === "all" ? "btn-primary" : "btn-ghost"}" style="padding:3px 9px;font-size:11px" data-rt-cat="all">All</button>
             ${Object.entries(RT_CAT_META).filter(([k]) => k === "chores" || k === "workout" || k === "morning" || k === "evening" || k === "study" || routines.some((r) => r.category === k)).map(([k, [lbl, ico]]) => `
@@ -18226,7 +18244,9 @@ window.PulseViews = (function () {
     };
 
     let bodyHtml = "";
-    if (!routines.length) {
+    if (rTab === "home" && homeOn) {
+      bodyHtml = renderHomeUpkeepBody(homeSched);
+    } else if (!routines.length) {
       bodyHtml = `
         <div class="card mb-16" style="text-align:center;padding:24px">
           <div style="font-size:38px;margin-bottom:6px">🔁</div>
@@ -19318,6 +19338,7 @@ window.PulseViews = (function () {
     renderCredit,
     renderMyDay,
     renderCheckinSectionToggles,
+    renderHomeUpkeep,
     renderDailyCheckin,
     renderAnalystPanel,
     renderChangelog,

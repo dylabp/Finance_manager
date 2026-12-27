@@ -168,7 +168,7 @@
     safe_vault: ["Legacy Vault (Dev)", () => "Legacy encrypted safe (disabled by default — data preserved; replaced by File Cabinet)"],
     passwords: ["Passwords", () => "Zero-knowledge local password manager & generator sharing your vault lock"],
     vehicles: ["Vehicles & Maintenance", () => "Multi-vehicle garage, repeating maintenance & AutoZone-style service records"],
-    schedule: ["Schedule & Upkeep", () => "Recurring deep-cleaning & renewals plus upcoming appointments"],
+    schedule: ["Home Upkeep", () => "Long-interval home jobs & renewals: filters, deep cleans, renewals"],
     calendar: ["Calendar", () => "Master schedule combining shifts, paydays, bills, school, hobbies & synced iCloud/Google/.ics calendars"],
     planner: ["Planner", () => "Day blocks, weekly board & agenda linked to your hub"],
     reminders: ["Reminders", () => "Apple Reminders & Todoist-style tasks with toggleable hub due feeds"],
@@ -187,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.7.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.8.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -678,7 +678,7 @@
 
       // Vehicles & Home
       { key: "vehicle", group: "Vehicles & Home", label: "🚗 Vehicle", kw: "car truck auto garage odometer", sec: "vehicles", open: () => openVehicleModal() },
-      { key: "upkeep", group: "Vehicles & Home", label: "🔧 Upkeep Item", kw: "maintenance recurring chore home filter oil wash", sec: "vehicles", open: () => openUpkeepModal() },
+      { key: "upkeep", group: "Vehicles & Home", label: "🔧 Upkeep Item", kw: "maintenance recurring chore home filter oil wash", sec: "schedule", open: () => openUpkeepModal() },
 
       // Health & Sports
       { key: "medication", group: "Health & Sports", label: "💊 Medication", kw: "med pill rx prescription refill dose", sec: "medications", open: () => openMedicationModal(null) },
@@ -2844,26 +2844,32 @@
         content.innerHTML = V.renderModuleModeStrip("notes", data, state) + V.renderNotes(data, state.accounts, state);
         bindNotesEvents();
       } else if (state.view === "vehicles") {
-        const [data, accRes, schedRes] = await Promise.all([
+        const [data, accRes] = await Promise.all([
           api("/api/vehicles"),
           api("/api/accounts"),
-          api("/api/schedule").catch(() => ({ upkeep: [] })),
         ]);
         state.accounts = accRes.accounts;
         state.lastData.vehicles = data;
-        state.lastData.schedule = schedRes;
+        if (state.vehicleTab === "upkeep") state.vehicleTab = "maintenance"; // Home upkeep no longer lives in Vehicles
         content.innerHTML = V.renderModuleModeStrip("vehicles", data, state) + V.renderVehicles(data, state);
         bindVehicleEvents();
       } else if (state.view === "schedule") {
-        // Appointments now live inside Calendar; Upkeep now lives inside Vehicles
-        if (state.scheduleTab === "upkeep") {
-          state.vehicleTab = "upkeep";
-          state.view = "vehicles";
-        } else {
+        // Appointments live inside Calendar. Home Upkeep lives inside Routines (or stands alone when Routines is off).
+        if (state.scheduleTab === "appointments") {
           state.calTab = "appointments";
           state.view = "calendar";
+          renderCurrentView();
+          return;
         }
-        renderCurrentView();
+        if (!getDisabledSections().has("routines")) {
+          state.rtTab = "home";
+          state.view = "routines";
+          renderCurrentView();
+          return;
+        }
+        const schedData = await api("/api/schedule");
+        state.lastData.schedule = schedData;
+        content.innerHTML = V.renderHomeUpkeep(schedData);
         return;
       } else if (state.view === "assignments") {
         const p = new URLSearchParams();
@@ -5408,6 +5414,14 @@
         <input type="number" name="last_done_miles" value="${currentOdo}" />
       </div>
       <div class="form-field">
+        <label>…or it was done this many months ago</label>
+        <input type="number" min="0" name="months_ago" placeholder="e.g. 4 (overrides the date above)" />
+      </div>
+      <div class="form-field">
+        <label>…or this many miles ago</label>
+        <input type="number" min="0" name="miles_ago" placeholder="e.g. 3000 (overrides the odometer above)" />
+      </div>
+      <div class="form-field">
         <label>Estimated Cost ($)</label>
         <input type="number" step="0.01" name="est_cost" value="0" />
       </div>
@@ -5424,7 +5438,10 @@
     document.getElementById("maint-form").onsubmit = async (e) => {
       e.preventDefault();
       try {
-        await api("/api/vehicles/maintenance", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        const mb = formToObj(e.target);
+        if (mb.months_ago) delete mb.last_done_date; else delete mb.months_ago;
+        if (mb.miles_ago) delete mb.last_done_miles; else delete mb.miles_ago;
+        await api("/api/vehicles/maintenance", { method: "POST", body: JSON.stringify(mb) });
         closeModal();
         toast("Maintenance item added!");
         await renderCurrentView();
@@ -5443,6 +5460,14 @@
       <div class="form-field">
         <label>Odometer at Service (mi)</label>
         <input type="number" name="odometer" value="${vehicle.odometer}" required />
+      </div>
+      <div class="form-field">
+        <label>Did it earlier? Days ago</label>
+        <input type="number" min="0" name="days_ago" placeholder="optional (overrides the date)" />
+      </div>
+      <div class="form-field">
+        <label>…or miles ago</label>
+        <input type="number" min="0" name="miles_ago" placeholder="optional (overrides the odometer)" />
       </div>
       <div class="form-field">
         <label>Actual Cost ($)</label>
@@ -5480,13 +5505,84 @@
     document.getElementById("complete-maint-form").onsubmit = async (e) => {
       e.preventDefault();
       try {
-        await api(`/api/vehicles/maintenance/${item.id}/complete`, { method: "PUT", body: JSON.stringify(formToObj(e.target)) });
+        const cb = formToObj(e.target);
+        if (cb.days_ago) delete cb.date; else delete cb.days_ago;
+        if (cb.miles_ago) delete cb.odometer; else delete cb.miles_ago;
+        const cres = await api(`/api/vehicles/maintenance/${item.id}/complete`, { method: "PUT", body: JSON.stringify(cb) });
         closeModal();
-        toast(`${item.name} checked off & saved!`);
+        toast(cres.skipped_older ? `${item.name}: saved to history (your newer entry was kept)` : `${item.name} checked off & saved!`);
         await renderCurrentView();
       } catch (err) {
         toast(err.message, true);
       }
+    };
+  }
+
+  // Log work done in the past ("changed CVT fluid 15,000 miles ago") and update that maintenance item's last-done.
+  function openPastServiceModal(v) {
+    const items = v.maintenance || [];
+    const cur = Number(v.odometer || 0);
+    const html = `<form id="past-svc-form" class="form-grid">
+      <input type="hidden" name="vehicle_id" value="${v.id}" />
+      <div class="form-field full muted" style="font-size:12.5px"><div>Remember something you did before you started tracking? Pick the item and say <strong>when</strong>. Its next-due date resets from that point. Your car's current odometer (${cur.toLocaleString()} mi) is never changed.</div></div>
+      <div class="form-field full">
+        <label>What was done?</label>
+        <select name="maintenance_id" id="ps-item">
+          ${items.map((m) => `<option value="${m.id}">${V.esc(m.name)}${m.last_done_date ? ` (last logged ${V.esc(m.last_done_date)})` : ""}</option>`).join("")}
+          <option value="">Something else (history only)…</option>
+        </select>
+      </div>
+      <div class="form-field full" id="ps-title-wrap" style="display:none">
+        <label>Title</label>
+        <input name="title" id="ps-title" placeholder="e.g. Changed CVT fluid" />
+      </div>
+      <div class="form-field"><label>Exact date (if you know it)</label><input type="date" name="date" id="ps-date" max="${todayISO()}" /></div>
+      <div class="form-field"><label>…or how many months ago?</label><input type="number" min="0" name="months_ago" id="ps-months" placeholder="e.g. 14" /></div>
+      <div class="form-field"><label>Odometer then (mi)</label><input type="number" min="0" name="odometer" id="ps-odo" /></div>
+      <div class="form-field"><label>…or how many miles ago?</label><input type="number" min="0" name="miles_ago" id="ps-miles" placeholder="e.g. 15000" /></div>
+      <div class="form-field full" id="ps-preview" style="font-size:12.5px"></div>
+      <div class="form-field"><label>Cost ($, optional)</label><input type="number" step="0.01" min="0" name="cost" value="0" /></div>
+      <div class="form-field"><label>Shop / DIY (optional)</label><input name="shop_or_store" /></div>
+      <div class="form-field full"><label>Notes (optional)</label><input name="notes" placeholder="Fluid type, part numbers…" /></div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Past Service</button>
+      </div>
+    </form>`;
+    openModal(`Log Past Service — ${v.name || "Vehicle"}`, html);
+    const f = document.getElementById("past-svc-form");
+    const sel = document.getElementById("ps-item");
+    const prev = document.getElementById("ps-preview");
+    const update = () => {
+      const other = !sel.value;
+      document.getElementById("ps-title-wrap").style.display = other ? "" : "none";
+      const months = Number(document.getElementById("ps-months").value);
+      const dateIn = document.getElementById("ps-date").value;
+      const ago = Number(document.getElementById("ps-miles").value);
+      const odoIn = document.getElementById("ps-odo").value;
+      let when = dateIn || "today";
+      if (!dateIn && months > 0) { const d = new Date(); d.setMonth(d.getMonth() - months); when = d.toISOString().slice(0, 10); }
+      const miles = odoIn !== "" ? Number(odoIn) : (ago > 0 && cur ? Math.max(0, cur - ago) : null);
+      prev.innerHTML = `<div>Will be logged as: <strong>${V.esc(when)}</strong>${miles != null ? ` at <strong>${miles.toLocaleString()} mi</strong>` : ""}${!other ? " and will reset that item's next-due." : "."}</div>`;
+    };
+    f.addEventListener("input", update);
+    f.addEventListener("change", update);
+    update();
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const b = formToObj(f);
+      if (!b.maintenance_id) { delete b.maintenance_id; if (!String(b.title || "").trim()) { toast("Give it a title.", true); return; } }
+      else { const it = items.find((m) => String(m.id) === String(b.maintenance_id)); b.title = it ? it.name : "Service"; b.category = it ? it.category : "other"; }
+      if (!b.date) delete b.date; else delete b.months_ago;
+      if (!b.months_ago) delete b.months_ago;
+      if (!b.odometer) delete b.odometer; else delete b.miles_ago;
+      if (!b.miles_ago) delete b.miles_ago;
+      try {
+        const r = await api("/api/vehicles/records", { method: "POST", body: JSON.stringify(b) });
+        closeModal();
+        toast(r.updated_item ? `Logged. "${r.updated_item}" now counts from that service ✓` : r.skipped_older ? `Saved to history. "${r.kept_item}" already had a newer service, so it was left alone.` : "Saved to service history ✓");
+        await renderCurrentView();
+      } catch (err) { toast(err.message, true); }
     };
   }
 
@@ -10352,6 +10448,7 @@
     planner: "calendar",
     notes: "notes",
     vehicles: "vehicles",
+    schedule: "routines",
     my_data: "analytics",
     wellness: "medications",
     metrics: "workouts",
@@ -18291,6 +18388,8 @@ Script.complete();`;
     "[data-complete-maint]",
     "[data-add-maint]",
     "[data-add-vrec]",
+    "[data-past-service]",
+    "#btn-restore-moved-upkeep",
     "[data-update-odo]",
     "[data-make-payment]",
     "[data-pay-installment]",
@@ -20046,6 +20145,20 @@ Script.complete();`;
       }
       return;
     }
+    const pastSvc = e.target.closest("[data-past-service]");
+    if (pastSvc) {
+      const v = (state.lastData.vehicles?.vehicles || []).find((x) => String(x.id) === pastSvc.dataset.pastService);
+      if (v) openPastServiceModal(v);
+      return;
+    }
+    if (e.target.closest("#btn-restore-moved-upkeep")) {
+      try {
+        const r = await api("/api/vehicles/restore-moved-upkeep", { method: "POST", body: "{}" });
+        toast(`Put back ${r.restored} item${r.restored === 1 ? "" : "s"} in Home Upkeep`);
+        await renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
     const addVRec = e.target.closest("[data-add-vrec]");
     if (addVRec) {
       const v = (state.lastData.vehicles?.vehicles || []).find((x) => String(x.id) === addVRec.dataset.addVrec);
@@ -20398,8 +20511,8 @@ Script.complete();`;
         const viewMap = {
           jobs: "paystubs",
           appointments: "calendar",
-          upkeep: "vehicles",
-          schedule: it.subtab === "upkeep" ? "vehicles" : "calendar",
+          upkeep: "schedule",
+          schedule: it.subtab === "appointments" ? "calendar" : "schedule",
           workouts: "wellness",
           analytics: "metrics",
         };
@@ -23561,7 +23674,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.7.0";
+      s.src = "/ai_assistant.js?v=8.8.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -25340,9 +25453,14 @@ Script.complete();`;
 
   async function loadAndRenderRoutines(dateOverride) {
     const dtStr = dateOverride !== undefined ? dateOverride : (state.rtDate || "");
-    const data = await api(`/api/routines${dtStr ? "?date=" + encodeURIComponent(dtStr) : ""}`);
+    const wantHome = !getDisabledSections().has("schedule");
+    const [data, sched] = await Promise.all([
+      api(`/api/routines${dtStr ? "?date=" + encodeURIComponent(dtStr) : ""}`),
+      wantHome ? api("/api/schedule").catch(() => null) : Promise.resolve(null),
+    ]);
     state.rtDate = data.focus_date;
     state.lastData.routines = data;
+    state.lastData.schedule = sched;
     repaintRoutines();
   }
 

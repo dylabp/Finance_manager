@@ -42,7 +42,7 @@
       "calendar": { "key": "cal_show_appointments", "default": true, "kinds": ["appointment"], "platforms": ["desktop", "mobile"] },
       "reminders": { "key": "rem_show_appointments", "default": true, "platforms": ["desktop"] },
       "my_day": { "key": "myday_show_appointments", "default": true, "platforms": ["desktop"] } },
-    { "id": "upkeep", "label": "Home upkeep", "icon": "🧹", "module": "vehicles", "desc": "Recurring maintenance and chores with due dates.",
+    { "id": "upkeep", "label": "Home upkeep", "icon": "🧹", "module": "schedule", "desc": "Recurring maintenance and chores with due dates.",
       "calendar": { "key": "cal_show_upkeep", "default": true, "kinds": ["upkeep"], "platforms": ["desktop", "mobile"] },
       "reminders": { "key": "rem_show_upkeep", "default": true, "platforms": ["desktop"] },
       "my_day": { "key": "myday_show_upkeep", "default": true, "platforms": ["desktop"] } },

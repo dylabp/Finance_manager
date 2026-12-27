@@ -2149,7 +2149,17 @@ def compute_vehicles(conn: sqlite3.Connection) -> dict[str, Any]:
             "overdue_count": total_overdue,
             "due_soon_count": total_due_soon,
         },
+        "moved_upkeep_count": _moved_upkeep_count(conn),
     }
+
+
+def _moved_upkeep_count(conn: sqlite3.Connection) -> int:
+    """Car items auto-moved from Home Upkeep into maintenance (restorable while the backup exists)."""
+    try:
+        r = conn.execute("SELECT value FROM settings WHERE key = 'car_upkeep_moved_v1_backup'").fetchone()
+        return len(json.loads(r["value"])) if r and r["value"] else 0
+    except Exception:
+        return 0
 
 
 def _advance_interval(d: dt.date, value: int, unit: str) -> dt.date:

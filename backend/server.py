@@ -139,6 +139,12 @@ def _backfill_rounds_tee_distances(conn, course_name: str, hole_pins_raw: str | 
 
 from .k401_import import parse_401k_import
 from .changelog import CHANGELOG
+from .vehicle_service import (
+    apply_service_to_item as _vs_apply,
+    match_maint_item as _vs_match,
+    resolve_service_when as _vs_when,
+    restore_moved_upkeep as _vs_restore,
+)
 from .ical import fetch_ics_url, normalize_feed_url, parse_ics_events
 from .udisc import parse_udisc_csv
 from .db import (
@@ -6891,6 +6897,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if not vid or not name:
                         self._send_error("Vehicle and maintenance item name are required")
                         return
+                    _vo = conn.execute("SELECT odometer FROM vehicles WHERE id = ?", (vid,)).fetchone()
+                    # "Last done" can be given as a date/odometer, or "N months / N miles ago" (e.g. oil changed 3,000 miles ago)
+                    _ld, _lm = _vs_when({"date": body.get("last_done_date"), "odometer": body.get("last_done_miles"),
+                                         "months_ago": body.get("months_ago"), "days_ago": body.get("days_ago"),
+                                         "miles_ago": body.get("miles_ago")}, int(_vo["odometer"] or 0) if _vo else 0)
                     cur = conn.execute(
                         """INSERT INTO vehicle_maintenance (
                             vehicle_id, name, category, interval_miles, interval_months,
@@ -6902,8 +6913,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                             body.get("category") or "oil",
                             _to_int(body.get("interval_miles")),
                             _to_int(body.get("interval_months")),
-                            body.get("last_done_date") or dt.date.today().isoformat(),
-                            _to_int(body.get("last_done_miles")),
+                            _ld,
+                            _lm,
                             round(max(0.0, _to_float(body.get("est_cost"))), 2),
                             (body.get("notes") or "").strip(),
                         ),
@@ -6918,8 +6929,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if not vid or not title:
                         self._send_error("Vehicle and record title are required")
                         return
-                    d = body.get("date") or dt.date.today().isoformat()
-                    odo = _to_int(body.get("odometer"))
+                    _vcur = conn.execute("SELECT odometer FROM vehicles WHERE id = ?", (vid,)).fetchone()
+                    if not _vcur:
+                        self._send_error("Vehicle not found", 404)
+                        return
+                    # Past service: "N months/days ago" and "N miles ago" are resolved here
+                    d, odo = _vs_when(body, int(_vcur["odometer"] or 0))
                     cost = round(max(0.0, _to_float(body.get("cost"))), 2)
                     cur = conn.execute(
                         """INSERT INTO vehicle_records (
@@ -6943,6 +6958,17 @@ class PulseHandler(BaseHTTPRequestHandler):
                         vrow = conn.execute("SELECT odometer FROM vehicles WHERE id = ?", (vid,)).fetchone()
                         if vrow and odo > int(vrow["odometer"] or 0):
                             conn.execute("UPDATE vehicles SET odometer=? WHERE id=?", (odo, vid))
+                    # Update the matching repeating item (only if this service is newer than what it already has)
+                    maint_result = {"updated_item": None, "skipped_older": False}
+                    if body.get("update_maintenance", True):
+                        mid = _vs_match(conn, vid, title, body.get("category") or "", _to_int(body.get("maintenance_id")))
+                        if mid:
+                            mname = conn.execute("SELECT name FROM vehicle_maintenance WHERE id = ?", (mid,)).fetchone()["name"]
+                            if _vs_apply(conn, mid, d, odo):
+                                maint_result["updated_item"] = mname
+                            else:
+                                maint_result["skipped_older"] = True
+                                maint_result["kept_item"] = mname
                     if body.get("also_log_expense") and cost > 0:
                         acc_id = _to_int(body.get("expense_account_id"))
                         conn.execute(
@@ -6961,7 +6987,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                         )
                         _adjust_account_balance(conn, acc_id, "expense", cost, +1)
                     conn.commit()
-                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    self._send_json({"id": cur.lastrowid, "ok": True, **maint_result}, 201)
+                    return
+
+                if path == "/api/vehicles/restore-moved-upkeep":
+                    res = _vs_restore(conn)
+                    conn.commit()
+                    self._send_json({"ok": True, **res})
                     return
 
                 if path == "/api/school/semesters":
@@ -9578,17 +9610,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if not mrow:
                         self._send_error("Maintenance item not found", 404)
                         return
-                    done_date = body.get("date") or dt.date.today().isoformat()
                     vrow = conn.execute("SELECT odometer FROM vehicles WHERE id = ?", (mrow["vehicle_id"],)).fetchone()
-                    done_miles = _to_int(body.get("odometer"), int(vrow["odometer"] or 0) if vrow else 0)
+                    _cur_odo = int(vrow["odometer"] or 0) if vrow else 0
+                    done_date, _dm = _vs_when(body, _cur_odo)
+                    done_miles = _dm if _dm is not None else _cur_odo
                     cost = round(max(0.0, _to_float(body.get("cost"), mrow["est_cost"])), 2)
                     shop = (body.get("shop_or_store") or "").strip()
                     notes = (body.get("notes") or mrow["notes"] or "").strip()
 
-                    conn.execute(
-                        "UPDATE vehicle_maintenance SET last_done_date=?, last_done_miles=? WHERE id=?",
-                        (done_date, done_miles, mid),
-                    )
+                    updated_item = _vs_apply(conn, mid, done_date, done_miles)  # newer-only: back-dating never makes it look more overdue
                     if vrow and done_miles is not None and done_miles > int(vrow["odometer"] or 0):
                         conn.execute("UPDATE vehicles SET odometer=? WHERE id=?", (done_miles, mrow["vehicle_id"]))
                         conn.execute(
@@ -9612,7 +9642,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                         )
                         _adjust_account_balance(conn, acc_id, "expense", cost, +1)
                     conn.commit()
-                    self._send_json({"ok": True, "last_done_date": done_date, "last_done_miles": done_miles})
+                    _after = conn.execute("SELECT last_done_date, last_done_miles FROM vehicle_maintenance WHERE id = ?", (mid,)).fetchone()
+                    self._send_json({"ok": True, "last_done_date": _after["last_done_date"], "last_done_miles": _after["last_done_miles"], "updated_item": updated_item, "skipped_older": not updated_item})
                     return
 
                 m = re.fullmatch(r"/api/school/semesters/(\d+)", path)

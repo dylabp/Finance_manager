@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.7.0"
+APP_VERSION = "8.8.0"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -2629,6 +2629,8 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         apply_bank_desc_cleaner_migration(conn)
         apply_classic_settings_off_migration(conn)
         apply_phone_pings_default_on_migration(conn)
+        from .vehicle_service import move_car_upkeep_to_vehicles
+        move_car_upkeep_to_vehicles(conn)  # one-time: car-looking Home Upkeep items -> vehicle maintenance (backed up, restorable)
     with get_conn() as conn:
         _dg_ai_row = conn.execute("SELECT value FROM settings WHERE key = 'dg_auto_import_courses'").fetchone()
         if _dg_ai_row is None or str(_dg_ai_row["value"]).strip().lower() not in ("0", "false", "no", "off"):
