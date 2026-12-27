@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.95"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.96"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -18038,11 +18038,22 @@ Script.complete();`;
       }
     };
     window._llApproveAllPendingTags = approveAllPendingTags;
+    const _isBlockedOtherSocial = (nm) => {
+      const C = window.LifeLedgerCommunity;
+      if (!C || !nm) return false;
+      const lk = C.getLinkedMember(nm);
+      const myUid = Number(((state.lastData.community && state.lastData.community.my_profile) || {}).user_id || 0);
+      return Boolean(C.isOtherRealSocial ? C.isOtherRealSocial(lk, myUid) : (lk && !lk.is_dummy && Number(lk.user_id) > 0 && (myUid <= 0 || Number(lk.user_id) !== myUid)));
+    };
     const mergeBtn = e.target.closest("[data-dg-person-merge-from]");
     if (mergeBtn) {
       const fromName = mergeBtn.dataset.dgPersonMergeFrom;
       const intoName = mergeBtn.dataset.dgPersonMergeInto;
       if (!fromName || !intoName) return;
+      if (_isBlockedOtherSocial(fromName) || _isBlockedOtherSocial(intoName)) {
+        toast("Cannot merge another member's linked social account outside Server Admin.", true);
+        return;
+      }
       if (!confirm(`Merge all rounds & scores from "${fromName}" into "${intoName}"?\n\nThis combines duplicate entries like "Tristan" and "Tristan Swezey" across all rounds (including scramble teams).`)) return;
       api("/api/people/merge", { method: "POST", body: JSON.stringify({ from_name: fromName, into_name: intoName }) })
         .then((res) => { toast(`Merged "${fromName}" → "${intoName}" (${res.updated_scores || 0} score row(s) updated)!`); renderCurrentView(); })
@@ -18053,6 +18064,10 @@ Script.complete();`;
     if (setMeAddBtn) {
       const targetName = setMeAddBtn.dataset.dgPersonAddMe;
       if (!targetName) return;
+      if (_isBlockedOtherSocial(targetName)) {
+        toast("Cannot mark another member's linked social account as You. Manage account links in Server Admin.", true);
+        return;
+      }
       api("/api/people/set-me", { method: "POST", body: JSON.stringify({ name: targetName, mode: "add" }) })
         .then((res) => { toast(`Added "${targetName}" as You! Active Me names: ${(res.me_names || [targetName]).join(", ")}`); renderCurrentView(); })
         .catch((err) => toast(err.message, true));
@@ -18062,6 +18077,10 @@ Script.complete();`;
     if (unMeBtn) {
       const targetName = unMeBtn.dataset.dgPersonUnme;
       if (!targetName) return;
+      if (_isBlockedOtherSocial(targetName)) {
+        toast("Cannot edit another member's linked social account outside Server Admin.", true);
+        return;
+      }
       api("/api/people/set-me", { method: "POST", body: JSON.stringify({ name: targetName, mode: "remove" }) })
         .then(() => { toast(`Removed "${targetName}" from your Me names.`); renderCurrentView(); })
         .catch((err) => toast(err.message, true));
@@ -18071,6 +18090,10 @@ Script.complete();`;
     if (setMeBtn) {
       const targetName = setMeBtn.dataset.dgPersonSetMe;
       if (!targetName) return;
+      if (_isBlockedOtherSocial(targetName)) {
+        toast("Cannot mark another member's linked social account as You. Manage account links in Server Admin.", true);
+        return;
+      }
       if (!confirm(`Make "${targetName}" the ONLY name marked as YOU across all solo Disc Golf rounds?\n\nTip: use "+ Also Me" instead if you want multiple names assigned to yourself!`)) return;
       api("/api/people/set-me", { method: "POST", body: JSON.stringify({ name: targetName, mode: "replace" }) })
         .then(() => { toast(`"${targetName}" is now marked as You!`); renderCurrentView(); })
@@ -22375,7 +22398,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.95";
+      s.src = "/ai_assistant.js?v=8.2.96";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -27120,6 +27143,15 @@ Script.complete();`;
       if (markMeBtn) markMeBtn.onclick = async () => {
         const namesArr = Array.from(selected);
         if (!namesArr.length) return;
+        const myUidBl = Number(((state.lastData.community && state.lastData.community.my_profile) || {}).user_id || 0);
+        const blocked = namesArr.filter((nm) => {
+          const lk = Comm.getLinkedMember(nm);
+          return Comm.isOtherRealSocial ? Comm.isOtherRealSocial(lk, myUidBl) : Boolean(lk && !lk.is_dummy && Number(lk.user_id) > 0 && (myUidBl <= 0 || Number(lk.user_id) !== myUidBl));
+        });
+        if (blocked.length) {
+          toast(`Cannot mark another member's linked social account as You (${blocked.join(", ")}). Manage account links in Server Admin.`, true);
+          return;
+        }
         for (const nm of namesArr) {
           await api("/api/people/set-me", { method: "POST", body: JSON.stringify({ name: nm, mode: "add", replace_with_you: true }) }).catch(() => null);
         }
@@ -27143,6 +27175,12 @@ Script.complete();`;
     const ep = editingPerson || null;
     const epId = ep && ep.id ? ep.id : null;
     const epSports = ep && Array.isArray(ep.sports) ? ep.sports : [defaultSport];
+    const myUidPm = Number(((state.lastData.community && state.lastData.community.my_profile) || {}).user_id || 0);
+    const isOtherPm = (nm) => {
+      const lk = Comm ? Comm.getLinkedMember(nm) : null;
+      return Boolean(Comm && Comm.isOtherRealSocial ? Comm.isOtherRealSocial(lk, myUidPm) : (lk && !lk.is_dummy && Number(lk.user_id) > 0 && (myUidPm <= 0 || Number(lk.user_id) !== myUidPm)));
+    };
+    const epLockedOther = Boolean(ep && isOtherPm(ep.name));
     const html = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
         <div class="muted" style="font-size:12.5px">Save teammates once — their rounds, H2H record &amp; social links live on the <strong>People</strong> tab.</div>
@@ -27154,35 +27192,37 @@ Script.complete();`;
       <div style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto;margin-bottom:14px">
         ${people.length ? people.map((p) => {
           const lk = Comm ? Comm.getLinkedMember(p.name) : null;
+          const otherSoc = isOtherPm(p.name);
           return `
           <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elevated);gap:8px">
             <div>
               <strong><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${V.esc(p.color_hex || "#3b82f6")};margin-right:6px"></span>${V.esc(p.name)}</strong>
               ${p.is_me ? `<span class="badge badge-green" style="margin-left:6px;font-size:9px">Me</span>` : ""}
-              ${lk ? `<span class="badge badge-blue" style="margin-left:6px;font-size:9.5px">${V.esc(lk.avatar_emoji || "👤")} @${V.esc(lk.username)}</span>` : ""}
+              ${lk ? `<span class="badge ${lk.is_dummy ? "badge-amber" : "badge-blue"}" style="margin-left:6px;font-size:9.5px">${lk.is_dummy ? "👻 " : V.esc(lk.avatar_emoji || "👤") + " "}@${V.esc(lk.username)}</span>` : ""}
               <div class="muted" style="font-size:11.5px">${p.nickname ? V.esc(p.nickname) + " • " : ""}${(p.sports || []).map((s) => s === "disc_golf" ? "🥏 Disc Golf" : s === "running" ? "🏃 Running" : s).join(" • ")}</div>
             </div>
             <div style="display:flex;gap:8px;align-items:center">
-              <button type="button" class="link-btn" data-edit-ppl-id="${p.id}">Edit</button>
+              ${otherSoc ? `<span class="badge badge-neutral" style="font-size:9.5px">🔒 Linked</span>` : `<button type="button" class="link-btn" data-edit-ppl-id="${p.id}">Edit</button>`}
               ${lk ? `<button type="button" class="btn btn-ghost btn-sm" data-ppl-compare="${lk.user_id}">Compare</button>` : ""}
-              <button type="button" class="link-btn danger" data-del-ppl-id="${p.id}">Delete</button>
+              ${otherSoc ? `` : `<button type="button" class="link-btn danger" data-del-ppl-id="${p.id}">Delete</button>`}
             </div>
           </div>`;
         }).join("") : `<div class="empty-state" style="padding:14px">No people saved yet — add one below!</div>`}
       </div>
+      ${epLockedOther ? `<div class="banner banner-warn" style="font-size:12px;margin-bottom:10px">🔒 <strong>${V.esc(ep.name)}</strong> is linked to another member's social account. Identity edits can only be made in Server Admin.</div>` : ""}
       <form id="desk-add-person-form" class="form-grid">
-        <div class="form-field"><label>Name</label><input name="name" required value="${V.esc((ep && ep.name) || "")}" placeholder="e.g. Alex" /></div>
-        <div class="form-field"><label>Nickname (optional)</label><input name="nickname" value="${V.esc((ep && ep.nickname) || "")}" placeholder="e.g. Lefty" /></div>
-        <div class="form-field"><label>Tag Color</label><input type="color" name="color_hex" value="${V.esc((ep && ep.color_hex) || "#3b82f6")}" /></div>
+        <div class="form-field"><label>Name</label><input name="name" required ${epLockedOther ? "disabled" : ""} value="${V.esc((ep && ep.name) || "")}" placeholder="e.g. Alex" /></div>
+        <div class="form-field"><label>Nickname (optional)</label><input name="nickname" ${epLockedOther ? "disabled" : ""} value="${V.esc((ep && ep.nickname) || "")}" placeholder="e.g. Lefty" /></div>
+        <div class="form-field"><label>Tag Color</label><input type="color" name="color_hex" ${epLockedOther ? "disabled" : ""} value="${V.esc((ep && ep.color_hex) || "#3b82f6")}" /></div>
         <div class="form-field" style="display:flex;align-items:center;gap:14px;padding-top:18px">
-          <label class="checkbox-row"><input type="checkbox" name="sp_dg" ${epSports.includes("disc_golf") ? "checked" : ""} /> 🥏 DG</label>
-          <label class="checkbox-row"><input type="checkbox" name="sp_run" ${epSports.includes("running") ? "checked" : ""} /> 🏃 Run</label>
-          <label class="checkbox-row"><input type="checkbox" name="is_me" ${ep && ep.is_me ? "checked" : ""} /> Me</label>
+          <label class="checkbox-row"><input type="checkbox" name="sp_dg" ${epSports.includes("disc_golf") ? "checked" : ""} ${epLockedOther ? "disabled" : ""} /> 🥏 DG</label>
+          <label class="checkbox-row"><input type="checkbox" name="sp_run" ${epSports.includes("running") ? "checked" : ""} ${epLockedOther ? "disabled" : ""} /> 🏃 Run</label>
+          <label class="checkbox-row"><input type="checkbox" name="is_me" ${ep && ep.is_me ? "checked" : ""} ${epLockedOther ? "disabled" : ""} /> Me</label>
         </div>
         <div class="modal-actions full">
           ${epId ? `<button type="button" class="btn btn-ghost" id="btn-ppl-cancel-edit">Cancel Edit</button>` : ""}
           <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button>
-          <button type="submit" class="btn btn-primary">${epId ? "Save Changes" : "+ Save Person"}</button>
+          ${epLockedOther ? `` : `<button type="submit" class="btn btn-primary">${epId ? "Save Changes" : "+ Save Person"}</button>`}
         </div>
       </form>
     `;
@@ -27213,11 +27253,16 @@ Script.complete();`;
     document.getElementById("desk-add-person-form").onsubmit = async (e) => {
       e.preventDefault();
       const f = e.target;
+      const newName = f.name.value.trim();
+      if (epLockedOther || (f.is_me.checked && isOtherPm(newName))) {
+        toast("Cannot mark or edit another member's linked social account outside Server Admin.", true);
+        return;
+      }
       const sports = [];
       if (f.sp_dg.checked) sports.push("disc_golf");
       if (f.sp_run.checked) sports.push("running");
       const payload = {
-        name: f.name.value.trim(),
+        name: newName,
         nickname: f.nickname.value.trim(),
         color_hex: f.color_hex.value || "#3b82f6",
         is_me: f.is_me.checked,

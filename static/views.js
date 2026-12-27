@@ -2349,7 +2349,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.95")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.96")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -10879,6 +10879,8 @@ window.PulseViews = (function () {
                   ${savedPeople.length ? savedPeople.map((p) => {
                     const st = buildPersonStats(p.name);
                     const lk = Comm ? Comm.getLinkedMember(p.name) : null;
+                    const myUidD = Number(((state.lastData.community && state.lastData.community.my_profile) || {}).user_id || 0);
+                    const isOtherSoc = Boolean(Comm && Comm.isOtherRealSocial ? Comm.isOtherRealSocial(lk, myUidD) : (lk && !lk.is_dummy && Number(lk.user_id) > 0 && (myUidD <= 0 || Number(lk.user_id) !== myUidD)));
                     const h2hTot = st.wins + st.losses + st.ties;
                     const pDiffs = [...st.rounds].reverse().map((r) => {
                       const sc = (r.scores || []).find((x) => scoreMatchesPerson(x, p.name));
@@ -10922,36 +10924,49 @@ window.PulseViews = (function () {
                           </button>`;
                         }).join("")}
                       </div>` : `<div class="muted" style="font-size:12px">No rounds logged yet.</div>`}
-                      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle)">
-                        <button type="button" class="btn btn-primary btn-sm" data-dg-person-edit="${p.id}">Edit</button>
-                        ${p.is_me
-                          ? `<button type="button" class="btn btn-ghost btn-sm" data-dg-person-unme="${esc(p.name)}" title="Remove You/Me flag from this name">✓ You (Remove)</button>`
-                          : `<button type="button" class="btn btn-ghost btn-sm" data-dg-person-add-me="${esc(p.name)}" title="Add this name as ALSO you (supports multiple names)">+ Also Me</button><button type="button" class="btn btn-ghost btn-sm" data-dg-person-set-me="${esc(p.name)}" title="Make ONLY this player You across all solo rounds">Only Me</button>`}
-                        ${!p.is_me ? (() => {
-                          const otherNames = savedPeople.filter((x) => x.id !== p.id).map((x) => x.name);
-                          const fm = Comm && Comm.findFuzzyMatches ? Comm.findFuzzyMatches(p.name, otherNames, 0.72) : [];
-                          const dup = fm[0];
-                          return dup ? `<button type="button" class="btn btn-ghost btn-sm" data-dg-person-merge-from="${esc(p.name)}" data-dg-person-merge-into="${esc(dup.name)}" title="Merge all rounds from ${esc(p.name)} into ${esc(dup.name)}">⇄ Merge → ${esc(dup.name)}</button>` : "";
-                        })() : ""}
-                        ${!p.is_me ? (lk
-                          ? `<button type="button" class="btn btn-ghost btn-sm" data-open-community="${lk.user_id}">Compare @${esc(lk.username)}</button><button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(p.name)}">🔗 Aliases (${(lk.aliases || [p.name]).length})</button>`
-                          : `<button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(p.name)}">🔗 Link Social</button>`) : ""}
-                        <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red);margin-left:auto" data-dg-person-del="${p.id}">Delete</button>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle);align-items:center">
+                        ${isOtherSoc ? `
+                          <span class="badge badge-neutral" style="font-size:10px" title="Identity links for other members' social accounts can only be changed in Server Admin">🔒 Linked Account</span>
+                          <button type="button" class="btn btn-ghost btn-sm" data-open-community="${lk.user_id}">Compare @${esc(lk.username)}</button>
+                        ` : `
+                          <button type="button" class="btn btn-primary btn-sm" data-dg-person-edit="${p.id}">Edit</button>
+                          ${p.is_me
+                            ? `<button type="button" class="btn btn-ghost btn-sm" data-dg-person-unme="${esc(p.name)}" title="Remove You/Me flag from this name">✓ You (Remove)</button>`
+                            : `<button type="button" class="btn btn-ghost btn-sm" data-dg-person-add-me="${esc(p.name)}" title="Add this name as ALSO you (supports multiple names)">+ Also Me</button><button type="button" class="btn btn-ghost btn-sm" data-dg-person-set-me="${esc(p.name)}" title="Make ONLY this player You across all solo rounds">Only Me</button>`}
+                          ${!p.is_me ? (() => {
+                            const otherNames = savedPeople.filter((x) => x.id !== p.id).map((x) => x.name);
+                            const fm = Comm && Comm.findFuzzyMatches ? Comm.findFuzzyMatches(p.name, otherNames, 0.72) : [];
+                            const dup = fm[0];
+                            return dup ? `<button type="button" class="btn btn-ghost btn-sm" data-dg-person-merge-from="${esc(p.name)}" data-dg-person-merge-into="${esc(dup.name)}" title="Merge all rounds from ${esc(p.name)} into ${esc(dup.name)}">⇄ Merge → ${esc(dup.name)}</button>` : "";
+                          })() : ""}
+                          ${!p.is_me ? (lk
+                            ? `<button type="button" class="btn btn-ghost btn-sm" data-open-community="${lk.user_id}">Compare @${esc(lk.username)}</button><button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(p.name)}">🔗 Aliases (${(lk.aliases || [p.name]).length})</button>`
+                            : `<button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(p.name)}">🔗 Link Social</button>`) : ""}
+                          <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red);margin-left:auto" data-dg-person-del="${p.id}">Delete</button>
+                        `}
                       </div>
                     </div>`;
                   }).join("") : `<div class="card empty-state" style="grid-column:1/-1"><p>No saved players yet.</p><button type="button" class="btn btn-primary btn-sm" data-dg-person-new="1">+ Add Your First Teammate</button></div>`}
                   ${historyOnly.map((h) => {
                     const st = buildPersonStats(h.name);
                     const hLk = Comm ? Comm.getLinkedMember(h.name) : null;
+                    const myUidH = Number(((state.lastData.community && state.lastData.community.my_profile) || {}).user_id || 0);
+                    const hOtherSoc = Boolean(Comm && Comm.isOtherRealSocial ? Comm.isOtherRealSocial(hLk, myUidH) : (hLk && !hLk.is_dummy && Number(hLk.user_id) > 0 && (myUidH <= 0 || Number(hLk.user_id) !== myUidH)));
                     const fm = Comm && Comm.findFuzzyMatches ? Comm.findFuzzyMatches(h.name, savedPeople.map((x) => x.name), 0.72) : [];
                     const dup = fm[0];
                     return `<div class="card" style="opacity:0.92;border-style:dashed;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                      <div><strong>${esc(h.name)}</strong> ${hLk ? `<span class="badge badge-blue" style="font-size:9.5px">@${esc(hLk.username)}</span>` : `<span class="badge badge-neutral" style="font-size:9.5px">From History</span>`}${dup ? ` <span class="badge badge-amber" style="font-size:9.5px">Match: ${esc(dup.name)}?</span>` : ""}<div class="muted" style="font-size:11.5px">${st.count} round${st.count === 1 ? "" : "s"} • Avg ${st.avgDiff !== null ? parTxt(st.avgDiff) : "—"}</div></div>
-                      <div style="display:flex;gap:6px;flex-wrap:wrap">
-                        ${dup ? `<button type="button" class="btn btn-primary btn-sm" data-dg-person-merge-from="${esc(h.name)}" data-dg-person-merge-into="${esc(dup.name)}">⇄ Merge → ${esc(dup.name)}</button>` : ""}
-                        <button type="button" class="btn btn-ghost btn-sm" data-dg-person-set-me="${esc(h.name)}">👤 Mark as Me</button>
-                        <button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(h.name)}">${hLk ? "Aliases" : "🔗 Link Social"}</button>
-                        <button type="button" class="btn btn-ghost btn-sm" data-dg-person-save-from="${esc(h.name)}">+ Save</button>
+                      <div><strong>${esc(h.name)}</strong> ${hLk ? `<span class="badge ${hLk.is_dummy ? "badge-amber" : "badge-blue"}" style="font-size:9.5px">${hLk.is_dummy ? "👻 " : ""}@${esc(hLk.username)}</span>` : `<span class="badge badge-neutral" style="font-size:9.5px">From History</span>`}${dup && !hOtherSoc ? ` <span class="badge badge-amber" style="font-size:9.5px">Match: ${esc(dup.name)}?</span>` : ""}<div class="muted" style="font-size:11.5px">${st.count} round${st.count === 1 ? "" : "s"} • Avg ${st.avgDiff !== null ? parTxt(st.avgDiff) : "—"}</div></div>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                        ${hOtherSoc ? `
+                          <span class="badge badge-neutral" style="font-size:9.5px">🔒 Linked Account</span>
+                          <button type="button" class="btn btn-ghost btn-sm" data-open-community="${hLk.user_id}">Compare @${esc(hLk.username)}</button>
+                          <button type="button" class="btn btn-ghost btn-sm" data-dg-person-save-from="${esc(h.name)}">+ Save</button>
+                        ` : `
+                          ${dup ? `<button type="button" class="btn btn-primary btn-sm" data-dg-person-merge-from="${esc(h.name)}" data-dg-person-merge-into="${esc(dup.name)}">⇄ Merge → ${esc(dup.name)}</button>` : ""}
+                          <button type="button" class="btn btn-ghost btn-sm" data-dg-person-set-me="${esc(h.name)}">👤 Mark as Me</button>
+                          <button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(h.name)}">${hLk ? "Aliases" : "🔗 Link Social"}</button>
+                          <button type="button" class="btn btn-ghost btn-sm" data-dg-person-save-from="${esc(h.name)}">+ Save</button>
+                        `}
                       </div>
                     </div>`;
                   }).join("")}

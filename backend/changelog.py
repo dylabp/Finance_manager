@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.96",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.96 — Lock Linked Social Accounts Outside Admin Panels",
+        "highlights": [
+            "Protected Other Members' Social Accounts: Players linked to another member's real social account can no longer be marked as You/Me, merged, renamed, edited, aliased, or deleted from Desktop or Mobile People screens, Edit Person modals, or Bulk Link tools.",
+            "Compare-Only Cards for Real Members: Linked social accounts for other members now show a read-only Linked Account badge and Compare button on both Desktop and Mobile (history-only cards still allow + Save as a read-only teammate). Unclaimed placeholder players and unlinked local names remain editable, and full account identity management stays in dedicated Server Admin panels.",
+        ],
+    },
+    {
         "version": "8.2.95",
         "date": "2026-12-26",
         "channel": "release",
