@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.109",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.109 — Auto-Publish Imported Rounds to Social Hub",
+        "highlights": [
+            "Automatic Round Publishing on Load (Mobile & Desktop): Opening Disc Golf or Running Social on Mobile now automatically publishes your imported rounds and runs when your server profile has 0 published rounds and sharing is enabled.",
+            "Immediate Directory Refresh: Desktop and Mobile now refresh the Social Hub right after an automatic publish uploads rounds for the first time, paired with Sync Server v6.0.111 fixing legacy default-off profile rows.",
+        ],
+    },
+    {
         "version": "8.2.108",
         "date": "2026-12-26",
         "channel": "release",
