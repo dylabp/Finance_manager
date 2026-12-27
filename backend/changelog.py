@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.97",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.97 — Clearer Mobile GPS Location Denied Guidance",
+        "highlights": [
+            "Clearer Location Permission Help: When Mobile GPS reports a denied permission error, the message now detects server Permissions-Policy blocks and gives exact Safari/Chrome steps (paired with Sync Server v6.0.99 allowing same-origin geolocation).",
+        ],
+    },
+    {
         "version": "8.2.96",
         "date": "2026-12-26",
         "channel": "release",
