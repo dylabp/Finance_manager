@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.94",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.94 — Fix Live Round Per-Hole Par Override",
+        "highlights": [
+            "Fixed Live Round Par Override Being Reverted on Save: The live round state now saves immediately before closing the Adjust Hole sheet, re-rendering, or syncing, so changing a hole's par sticks immediately.",
+            "Round-Only by Default: Unchecked the Link Par to Pin option by default in Adjust Hole so overriding a hole's par only affects the current round unless you explicitly choose to link it to the pin or update the base course.",
+            "Easier Access Across All Live Round Tabs: Moved Cancel and Apply directly beneath the Par buttons so you never have to scroll to save, made every Par cell on the Live Scorecard tab tappable to override that hole's par, and prevented GPS pin saves from overwriting a pin's par with a temporary round override.",
+        ],
+    },
+    {
         "version": "8.2.93",
         "date": "2026-12-26",
         "channel": "release",
