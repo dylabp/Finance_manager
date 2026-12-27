@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.102"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.103"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -18440,6 +18440,17 @@ Script.complete();`;
       openBulkLinkPlayersModal(dgBulkLink.dataset.dgBulkLink || "");
       return;
     }
+    const dgUnlinkName = e.target.closest("[data-dg-unlink-name]");
+    if (dgUnlinkName) {
+      const Comm = window.LifeLedgerCommunity;
+      const nm = dgUnlinkName.dataset.dgUnlinkName || "";
+      if (Comm && nm && typeof Comm.unlinkPlayer === "function") {
+        Comm.unlinkPlayer(nm);
+        toast(`Removed link for "${nm}".`);
+        renderCurrentView();
+      }
+      return;
+    }
     const dgPNew = e.target.closest("[data-dg-person-new]");
     if (dgPNew) { openPeopleManagerModal("disc_golf"); return; }
     const dgPEdit = e.target.closest("[data-dg-person-edit]");
@@ -22659,7 +22670,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.102";
+      s.src = "/ai_assistant.js?v=8.2.103";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -27231,139 +27242,199 @@ Script.complete();`;
     const allNames = Array.from(countMap.keys()).sort((a, b) => countMap.get(b).size - countMap.get(a).size || a.localeCompare(b));
     let query = String(preselectName || "").trim();
     if (query && Comm.splitTeamNames) query = Comm.splitTeamNames(query)[0] || query;
-    const selected = new Set();
-    const autoSelectQuery = (q) => {
-      selected.clear();
-      if (!q) return;
-      Comm.findFuzzyMatches(q, allNames, 0.72).forEach((m) => selected.add(m.name));
-    };
-    autoSelectQuery(query);
+    let selectedName = query && allNames.find((n) => Comm.canonicalName(n) === Comm.canonicalName(query)) || (query || "");
     let selUid = otherMembers.length ? Number(otherMembers[0].user_id) : 0;
-    if (query) {
-      const existingLk = Comm.getLinkedMember(query);
+    if (selectedName) {
+      const existingLk = Comm.getLinkedMember(selectedName, { fuzzy: false });
       if (existingLk && (!myUserId || Number(existingLk.user_id) !== myUserId)) selUid = Number(existingLk.user_id);
       else {
-        const hitM = otherMembers.find((m) => Comm.nameSimilarity(query, m.username) >= 0.72 || Comm.nameSimilarity(query, m.display_name || "") >= 0.72);
+        const hitM = otherMembers.find((m) => Comm.nameSimilarity(selectedName, m.username) >= 0.72 || Comm.nameSimilarity(selectedName, m.display_name || "") >= 0.72);
         if (hitM) selUid = Number(hitM.user_id);
       }
     }
+    let confirmClearAll = false;
     const renderModal = () => {
-      const shown = query ? Comm.findFuzzyMatches(query, allNames, 0.65).map((m) => m.name) : allNames;
-      const shownRest = query ? allNames.filter((n) => !shown.includes(n)) : [];
-      const matchingRoundsCount = (() => {
-        const rIds = new Set();
-        selected.forEach((nm) => { const s = countMap.get(nm); if (s) s.forEach((id) => rIds.add(id)); });
-        return rIds.size;
-      })();
+      const rawLinks = Comm.getLinks ? Comm.getLinks() : {};
+      const groupsByUid = new Map();
+      Object.values(rawLinks).forEach((e) => {
+        if (!e || !e.user_id) return;
+        const uid = Number(e.user_id);
+        if (!groupsByUid.has(uid)) {
+          groupsByUid.set(uid, {
+            user_id: uid,
+            username: e.username || "",
+            display_name: e.display_name || e.username || "Member",
+            avatar_emoji: e.avatar_emoji || (e.is_dummy ? "👻" : "👤"),
+            is_dummy: Boolean(e.is_dummy || uid < 0),
+            names: [],
+          });
+        }
+        const grp = groupsByUid.get(uid);
+        const set = new Set(grp.names);
+        if (e.player_name) set.add(String(e.player_name).trim());
+        if (Array.isArray(e.aliases)) e.aliases.forEach((a) => { const t = String(a || "").trim(); if (t) set.add(t); });
+        grp.names = Array.from(set);
+      });
+      const linkGroups = Array.from(groupsByUid.values()).sort((a, b) => b.names.length - a.names.length || a.display_name.localeCompare(b.display_name));
+      const totalLinkedNames = linkGroups.reduce((sum, g) => sum + g.names.length, 0);
+      const shown = query ? allNames.filter((n) => n.toLowerCase().includes(query.toLowerCase()) || Comm.nameSimilarity(query, n) >= 0.65) : allNames;
+      const selExactLk = selectedName ? Comm.getLinkedMember(selectedName, { fuzzy: false }) : null;
+      const matchingRoundsCount = selectedName && countMap.get(selectedName) ? countMap.get(selectedName).size : 0;
       const html = `
-        <div class="muted mb-12" style="font-size:12px">Matches <strong>case, spaces, accents, punctuation &amp; minor typos</strong> across <em>all</em> imported rounds, existing rounds, and scramble partners (<code>A + B</code>). Select every variant of a friend to link them to one social account in one click.</div>
-        <div class="form-grid mb-12">
-          <div class="form-field">
-            <label>Filter / Match Name (e.g. Tristan)</label>
-            <input id="bl-query" value="${V.esc(query)}" placeholder="Type a name to auto-select similar variants…" />
+        <div class="muted mb-12" style="font-size:12px">Names auto-match to social accounts automatically. Use this manager to <strong>remove wrong links</strong> or <strong>override one player name at a time</strong>. Bulk multi-linking has been removed to prevent accidentally assigning everyone to one account.</div>
+        <div class="card mb-12" style="padding:10px 12px;background:var(--surface-2);border:1px solid var(--border)">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <strong style="font-size:12.5px">Current Links &amp; Overrides (${totalLinkedNames})</strong>
+            ${totalLinkedNames ? `<button type="button" class="btn btn-ghost btn-sm" id="bl-clear-all" style="color:#f87171">${confirmClearAll ? "Confirm Clear All?" : "🧹 Clear All Overrides"}</button>` : ""}
           </div>
-          <div class="form-field">
-            <label>Assign to Social Account</label>
-            <select id="bl-member">
-              ${otherMembers.length
-                ? otherMembers.map((m) => `<option value="${m.user_id}" ${Number(m.user_id) === selUid ? "selected" : ""}>${V.esc(m.avatar_emoji || "👤")} @${V.esc(m.username)}${m.display_name ? ` — ${V.esc(m.display_name)}` : ""}</option>`).join("")
-                : `<option value="">(No other social members found yet)</option>`}
-            </select>
+          ${linkGroups.length ? `<div style="display:flex;flex-direction:column;gap:8px;max-height:190px;overflow-y:auto">
+            ${linkGroups.map((g) => `
+              <div style="background:var(--bg-elevated);border:1px solid ${g.names.length >= 3 ? "rgba(245,158,11,0.55)" : "var(--border)"};border-radius:9px;padding:8px 10px">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+                  <span style="font-size:12px;font-weight:700">${g.is_dummy ? "👻" : V.esc(g.avatar_emoji)} ${V.esc(g.display_name)} <span class="badge ${g.is_dummy ? "badge-amber" : "badge-blue"}" style="font-size:9px">@${V.esc(g.username || "")}</span>${g.names.length >= 3 ? ` <span class="badge badge-amber" style="font-size:9px">${g.names.length} names linked</span>` : ""}</span>
+                  <button type="button" class="btn btn-ghost btn-sm" style="color:#f87171;font-size:11px;padding:2px 7px" data-bl-reset-uid="${g.user_id}">Remove All</button>
+                </div>
+                <div style="display:flex;gap:5px;flex-wrap:wrap">
+                  ${g.names.map((nm) => `<span class="badge badge-neutral" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:3px 7px">${V.esc(nm)}<button type="button" style="background:none;border:none;color:#f87171;cursor:pointer;font-weight:800;padding:0 2px;font-size:12px;line-height:1" title="Remove link for ${V.esc(nm)}" data-bl-unlink="${V.esc(nm)}">×</button></span>`).join("")}
+                </div>
+              </div>
+            `).join("")}
+          </div>` : `<div class="muted" style="font-size:12px">No manual links saved. Names match social accounts automatically.</div>`}
+        </div>
+        <div style="border-top:1px solid var(--border-subtle);padding-top:10px">
+          <div style="font-weight:700;font-size:12.5px;margin-bottom:8px">Override One Player Name</div>
+          <div class="form-grid mb-10">
+            <div class="form-field">
+              <label>Find Player Name</label>
+              <input id="bl-query" value="${V.esc(query)}" placeholder="Search one player name…" />
+            </div>
+            <div class="form-field">
+              <label>Selected Name</label>
+              <select id="bl-single-name">
+                <option value="">— Pick one player —</option>
+                ${shown.map((nm) => {
+                  const cnt = countMap.get(nm) ? countMap.get(nm).size : 0;
+                  const lk = Comm.getLinkedMember(nm, { fuzzy: false });
+                  return `<option value="${V.esc(nm)}" ${selectedName === nm ? "selected" : ""}>${V.esc(nm)} (${cnt} rd)${lk ? ` → @${V.esc(lk.username)}` : ""}</option>`;
+                }).join("")}
+              </select>
+            </div>
+            <div class="form-field" style="grid-column:1/-1">
+              <label>Assign to Social Account</label>
+              <select id="bl-member">
+                ${otherMembers.length
+                  ? otherMembers.map((m) => `<option value="${m.user_id}" ${Number(m.user_id) === selUid ? "selected" : ""}>${V.esc(m.avatar_emoji || "👤")} @${V.esc(m.username)}${m.display_name ? ` — ${V.esc(m.display_name)}` : ""}</option>`).join("")
+                  : `<option value="">(No other social members found yet)</option>`}
+              </select>
+            </div>
           </div>
+          ${selectedName && selExactLk ? `<div class="muted mb-10" style="font-size:11.5px">Currently linked: <strong>${V.esc(selectedName)}</strong> → <strong>@${V.esc(selExactLk.username || "")}</strong></div>` : ""}
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px">
-          <strong style="font-size:12.5px">Selected: ${selected.size} name variant(s) • ${matchingRoundsCount} round(s)</strong>
-          <div style="display:flex;gap:6px">
-            <button type="button" class="btn btn-ghost btn-sm" id="bl-sel-match">Select All Matches</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="bl-sel-none">Clear</button>
-          </div>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:5px;max-height:240px;overflow-y:auto;padding:6px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);margin-bottom:10px">
-          ${shown.length ? shown.map((nm) => {
-            const cnt = countMap.get(nm) ? countMap.get(nm).size : 0;
-            const lk = Comm.getLinkedMember(nm);
-            return `<label class="checkbox-row" style="padding:6px 8px;border-radius:8px;background:var(--bg-elevated);justify-content:space-between;gap:8px">
-              <span style="display:flex;align-items:center;gap:8px">
-                <input type="checkbox" data-bl-chk="${V.esc(nm)}" ${selected.has(nm) ? "checked" : ""} />
-                <strong>${V.esc(nm)}</strong>
-                ${lk ? `<span class="badge badge-blue" style="font-size:9px">@${V.esc(lk.username)}</span>` : ""}
-              </span>
-              <span class="muted num" style="font-size:11.5px">${cnt} round${cnt === 1 ? "" : "s"}</span>
-            </label>`;
-          }).join("") : `<div class="muted" style="font-size:12px;padding:8px">No matching player names found.</div>`}
-          ${shownRest.length ? `<details style="margin-top:4px"><summary class="link-btn" style="font-size:11.5px;cursor:pointer">Show ${shownRest.length} other player name(s)</summary><div style="display:flex;flex-direction:column;gap:4px;margin-top:6px">${shownRest.map((nm) => `<label class="checkbox-row" style="padding:5px 8px;border-radius:8px;background:var(--bg-elevated);justify-content:space-between"><span style="display:flex;align-items:center;gap:8px"><input type="checkbox" data-bl-chk="${V.esc(nm)}" ${selected.has(nm) ? "checked" : ""} /><span>${V.esc(nm)}</span></span><span class="muted num" style="font-size:11px">${countMap.get(nm) ? countMap.get(nm).size : 0} rd</span></label>`).join("")}</div></details>` : ""}
-        </div>
-        <label class="checkbox-row mb-12" style="font-size:12px"><input type="checkbox" id="bl-save-person" checked /> Also save primary name in <strong>People</strong> (if not saved yet)</label>
         <div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-          <button type="button" class="btn btn-ghost" id="bl-close">Close</button>
+          <button type="button" class="btn btn-ghost" id="bl-close">Done</button>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-ghost" id="bl-mark-me" ${!selected.size ? "disabled" : ""}>👤 This is Me → &ldquo;You&rdquo;</button>
-            <button type="button" class="btn btn-ghost" id="bl-link-and-send" ${!otherMembers.length || !selected.size || !matchingRoundsCount ? "disabled" : ""}>📤 Link &amp; Send ${matchingRoundsCount} Round(s)</button>
-            <button type="button" class="btn btn-primary" id="bl-link-only" ${!otherMembers.length || !selected.size ? "disabled" : ""}>🔗 Link ${selected.size} Variant(s)</button>
+            ${selectedName && selExactLk ? `<button type="button" class="btn btn-ghost" id="bl-unlink-one" style="color:#f87171">Remove Link</button>` : ""}
+            <button type="button" class="btn btn-ghost" id="bl-mark-me" ${!selectedName ? "disabled" : ""}>👤 This is Me</button>
+            <button type="button" class="btn btn-ghost" id="bl-link-and-send" ${!otherMembers.length || !selectedName || !matchingRoundsCount ? "disabled" : ""}>📤 Override &amp; Send (${matchingRoundsCount})</button>
+            <button type="button" class="btn btn-primary" id="bl-link-only" ${!otherMembers.length || !selectedName ? "disabled" : ""}>Save Override</button>
           </div>
         </div>
       `;
-      openModal("🔗 Bulk Link Imported Players to Social Account", html, true, { skipAutoMode: true });
+      openModal("🔗 Link & Override Manager", html, true, { skipAutoMode: true });
       const qInp = document.getElementById("bl-query");
       if (qInp) {
         qInp.oninput = () => {
           query = qInp.value.trim();
-          autoSelectQuery(query);
+          confirmClearAll = false;
           renderModal();
           const f2 = document.getElementById("bl-query");
           if (f2) { f2.focus(); try { f2.setSelectionRange(f2.value.length, f2.value.length); } catch {} }
         };
       }
+      const nSel = document.getElementById("bl-single-name");
+      if (nSel) nSel.onchange = () => {
+        selectedName = nSel.value || "";
+        confirmClearAll = false;
+        if (selectedName) {
+          const ex = Comm.getLinkedMember(selectedName, { fuzzy: false });
+          if (ex && (!myUserId || Number(ex.user_id) !== myUserId)) selUid = Number(ex.user_id);
+        }
+        renderModal();
+      };
       const mSel = document.getElementById("bl-member");
       if (mSel) mSel.onchange = () => { selUid = Number(mSel.value || 0); };
-      document.querySelectorAll("[data-bl-chk]").forEach((cb) => {
-        cb.onchange = () => {
-          const nm = cb.dataset.blChk;
-          if (cb.checked) selected.add(nm); else selected.delete(nm);
+      document.querySelectorAll("[data-bl-unlink]").forEach((btn) => {
+        btn.onclick = () => {
+          const nm = btn.dataset.blUnlink || "";
+          if (!nm) return;
+          Comm.unlinkPlayer(nm);
+          toast(`Removed link for "${nm}".`);
+          confirmClearAll = false;
+          renderCurrentView();
           renderModal();
         };
       });
-      const selMatchB = document.getElementById("bl-sel-match");
-      if (selMatchB) selMatchB.onclick = () => { shown.forEach((n) => selected.add(n)); renderModal(); };
-      const selNoneB = document.getElementById("bl-sel-none");
-      if (selNoneB) selNoneB.onclick = () => { selected.clear(); renderModal(); };
+      document.querySelectorAll("[data-bl-reset-uid]").forEach((btn) => {
+        btn.onclick = () => {
+          const uid = Number(btn.dataset.blResetUid || 0);
+          if (!uid) return;
+          const cnt = Comm.unlinkAllForUser ? Comm.unlinkAllForUser(uid) : 0;
+          toast(`Removed ${cnt} link(s) from that account.`);
+          confirmClearAll = false;
+          renderCurrentView();
+          renderModal();
+        };
+      });
+      const clearAllB = document.getElementById("bl-clear-all");
+      if (clearAllB) clearAllB.onclick = () => {
+        if (!confirmClearAll) {
+          confirmClearAll = true;
+          renderModal();
+          return;
+        }
+        const cnt = Comm.clearAllLinks ? Comm.clearAllLinks() : 0;
+        confirmClearAll = false;
+        toast(`Cleared all ${cnt} override(s). Names will match automatically again.`);
+        renderCurrentView();
+        renderModal();
+      };
+      const unlkOneB = document.getElementById("bl-unlink-one");
+      if (unlkOneB) unlkOneB.onclick = () => {
+        if (!selectedName) return;
+        Comm.unlinkPlayer(selectedName);
+        toast(`Removed link for "${selectedName}".`);
+        renderCurrentView();
+        renderModal();
+      };
       const closeB = document.getElementById("bl-close");
       if (closeB) closeB.onclick = () => closeModal();
       const doLink = async (andSend) => {
         const member = otherMembers.find((m) => Number(m.user_id) === selUid);
-        const namesArr = Array.from(selected);
-        if (!member || !namesArr.length) return toast("Select a friend's social account and at least one player name.", true);
+        if (!member || !selectedName) return toast("Pick one player name and one social account.", true);
         const lsBtn = document.getElementById("bl-link-and-send");
         const loBtn = document.getElementById("bl-link-only");
         if (lsBtn) lsBtn.disabled = true;
         if (loBtn) loBtn.disabled = true;
-        const cnt = Comm.linkPlayersBulk(namesArr, member);
-        if (document.getElementById("bl-save-person")?.checked) {
-          const primary = namesArr[0];
-          const exists = savedPeople.some((p) => Comm.canonicalName(p.name) === Comm.canonicalName(primary));
-          if (!exists) {
-            await api("/api/people", { method: "POST", body: JSON.stringify({ name: primary, sports: ["disc_golf", "running"], color_hex: "#3b82f6", is_me: false }) }).catch(() => null);
-          }
-        }
+        Comm.linkPlayer(selectedName, member);
         let sentCnt = 0;
         let dupCnt = 0;
         let lastErr = "";
         if (andSend) {
-          const aliasCanon = new Set(namesArr.map((n) => Comm.canonicalName(n)));
+          const targetCanon = Comm.canonicalName(selectedName);
           const matchRds = dgRounds.filter((r) => (r.scores || []).some((sc) => {
             const parts = Comm.splitTeamNames ? Comm.splitTeamNames(sc.player_name) : [sc.player_name];
-            return parts.some((pt) => aliasCanon.has(Comm.canonicalName(pt)));
+            return parts.some((pt) => Comm.canonicalName(pt) === targetCanon);
           }));
           for (let i = 0; i < matchRds.length; i++) {
             const rd = matchRds[i];
             if (lsBtn) lsBtn.textContent = `Sending ${i + 1}/${matchRds.length}…`;
             const hitSc = (rd.scores || []).find((sc) => {
               const parts = Comm.splitTeamNames ? Comm.splitTeamNames(sc.player_name) : [sc.player_name];
-              return parts.some((pt) => aliasCanon.has(Comm.canonicalName(pt)));
+              return parts.some((pt) => Comm.canonicalName(pt) === targetCanon);
             });
             const payload = {
               to_user_id: Number(member.user_id),
-              recipient_player_name: hitSc ? hitSc.player_name : namesArr[0],
+              recipient_player_name: hitSc ? hitSc.player_name : selectedName,
               date: rd.date, course_name: rd.course_name, layout: rd.layout || "Main 18",
               holes_count: rd.holes_count || 18, course_par: rd.course_par || 54,
               hole_pars: rd.hole_pars || "", active_pins_json: rd.active_pins_json || "{}",
@@ -27393,34 +27464,29 @@ Script.complete();`;
           }
           if (typeof window._llRefreshCommunity === "function") window._llRefreshCommunity(true);
         }
-        closeModal();
         if (andSend) {
-          const parts = [`Linked ${cnt} variant(s) to @${member.username}`, `sent ${sentCnt} round(s)`];
+          const parts = [`Linked "${selectedName}" to @${member.username}`, `sent ${sentCnt} round(s)`];
           if (dupCnt) parts.push(`${dupCnt} already pending`);
           if (lastErr) parts.push(`error: ${lastErr}`);
           toast(parts.join(" • "), Boolean(lastErr && !sentCnt && !dupCnt));
         } else {
-          toast(`Linked ${cnt} name variant(s) to @${member.username}!`);
+          toast(`Linked "${selectedName}" to @${member.username}!`);
         }
         renderCurrentView();
+        renderModal();
       };
       const markMeBtn = document.getElementById("bl-mark-me");
       if (markMeBtn) markMeBtn.onclick = async () => {
-        const namesArr = Array.from(selected);
-        if (!namesArr.length) return;
+        if (!selectedName) return;
         const myUidBl = Number(((state.lastData.community && state.lastData.community.my_profile) || {}).user_id || 0);
-        const blocked = namesArr.filter((nm) => {
-          const lk = Comm.getLinkedMember(nm);
-          return Comm.isOtherRealSocial ? Comm.isOtherRealSocial(lk, myUidBl) : Boolean(lk && !lk.is_dummy && Number(lk.user_id) > 0 && (myUidBl <= 0 || Number(lk.user_id) !== myUidBl));
-        });
-        if (blocked.length) {
-          toast(`Cannot mark another member's linked social account as You (${blocked.join(", ")}). Manage account links in Server Admin.`, true);
+        const lk = Comm.getLinkedMember(selectedName, { fuzzy: false });
+        const isOther = Comm.isOtherRealSocial ? Comm.isOtherRealSocial(lk, myUidBl) : Boolean(lk && !lk.is_dummy && Number(lk.user_id) > 0 && (myUidBl <= 0 || Number(lk.user_id) !== myUidBl));
+        if (isOther) {
+          toast(`Cannot mark another member's linked social account as You (${selectedName}). Remove the wrong link first if needed.`, true);
           return;
         }
-        for (const nm of namesArr) {
-          await api("/api/people/set-me", { method: "POST", body: JSON.stringify({ name: nm, mode: "add", replace_with_you: true }) }).catch(() => null);
-        }
-        toast(`Renamed ${namesArr.length} name(s) to "You" & synced your stats ✓`);
+        await api("/api/people/set-me", { method: "POST", body: JSON.stringify({ name: selectedName, mode: "add", replace_with_you: true }) }).catch(() => null);
+        toast(`Renamed "${selectedName}" to "You" & synced your stats ✓`);
         closeModal();
         if (typeof window._llAutoPublishSocial === "function") window._llAutoPublishSocial(false);
         renderCurrentView();
@@ -27450,7 +27516,7 @@ Script.complete();`;
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
         <div class="muted" style="font-size:12.5px">Save teammates once — their rounds, H2H record &amp; social links live on the <strong>People</strong> tab.</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn btn-primary btn-sm" id="btn-ppl-bulk-link">🔗 Bulk Link Imported</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-ppl-bulk-link">🔗 Link / Override</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-ppl-open-comm">🌐 Browse Members</button>
         </div>
       </div>

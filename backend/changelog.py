@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.103",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.103 — Remove Bulk Player Linking & Add Easy Unlink Controls",
+        "highlights": [
+            "Removed Bulk Multi-Select Linking: Eliminated Select All Matches, All, and batch linking across Desktop and Mobile so nobody can accidentally assign every player to one social account.",
+            "New Link & Override Manager: Shows every currently linked player name grouped by account with one-tap remove buttons, Remove All per account, a Clear All Overrides button (with confirmation), and a safe single-name override picker.",
+            "Inline Remove Buttons on Social Cards: Social Accounts cards on Desktop and Mobile now display linked names as removable chips so you can fix any wrong link immediately without opening extra menus.",
+            "Safer Single-Name Unlink & Override Logic: Removing a primary linked name now promotes the remaining names instead of wiping them, and overriding one name automatically detaches it from any wrong account first.",
+        ],
+    },
+    {
         "version": "8.2.102",
         "date": "2026-12-26",
         "channel": "release",

@@ -2349,7 +2349,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.102")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.103")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -10956,7 +10956,7 @@ window.PulseViews = (function () {
                             ${esc(m.display_name || m.username || "Member")}
                             <span class="badge badge-blue" style="font-size:9.5px">@${esc(m.username || "")}</span>
                           </div>
-                          ${linkedNames.length ? `<div class="muted" style="font-size:11px;margin-top:2px">Auto-linked: ${esc(linkedNames.join(", "))}</div>` : ""}
+                          ${linkedNames.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px"><span class="muted" style="font-size:10.5px">Linked:</span>${linkedNames.map((ln) => `<span class="badge badge-neutral" style="display:inline-flex;align-items:center;gap:3px;font-size:10px;padding:2px 6px">${esc(ln)}<button type="button" style="background:none;border:none;color:#f87171;cursor:pointer;font-weight:800;padding:0 1px;font-size:11px;line-height:1" title="Remove link for ${esc(ln)}" data-dg-unlink-name="${esc(ln)}">×</button></span>`).join("")}${linkedNames.length >= 3 ? `<button type="button" class="btn btn-ghost btn-sm" style="font-size:10px;padding:2px 6px;color:#fbbf24" data-dg-bulk-link="">Manage / Fix</button>` : ""}</div>` : ""}
                         </div>
                       </div>
                       ${h2hTot > 0 ? `<div style="background:var(--surface-2);border-radius:10px;padding:7px 10px">
