@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "11.1.0",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v11.1.0 — School Manager B6: Overview at a glance",
+        "highlights": [
+            "The School Overview now opens with a quick row: current grade average, degree progress, study time this week and open assignments (desktop and mobile), each tappable through to its tab",
+        ],
+    },
+    {
         "version": "11.0.0",
         "date": "2026-12-27",
         "channel": "release",

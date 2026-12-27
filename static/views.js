@@ -1920,6 +1920,25 @@ window.PulseViews = (function () {
       </div>
 
       ${(() => {
+        const G = window.LL_GRADES, D = window.LL_DEGREE, S = window.LL_STUDY; if (!G || !D || !S) return "";
+        const ld = state.lastData || {};
+        const gd = ld.schoolGrades || { categories: [], grades: [] }, dd = ld.schoolDegree || { requirements: [], courses: [] }, sd = ld.schoolStudy || { sessions: [] };
+        const pcts = allCourses.map((c) => G.courseGrade(c, gd.categories, gd.grades).pct).filter((p) => p !== null);
+        const avg = pcts.length ? pcts.reduce((a, b) => a + b, 0) / pcts.length : null;
+        const dp = dd.requirements.length ? D.progress(dd.requirements, dd.courses) : null;
+        const nd = new Date(), iso = nd.getFullYear() + "-" + String(nd.getMonth() + 1).padStart(2, "0") + "-" + String(nd.getDate()).padStart(2, "0");
+        const wk = S.rangeSummary(sd.sessions, allCourses, iso, 7).total;
+        const open = ((ld.schoolAssignments) || []).filter((a) => !/^(done|completed|submitted|graded)$/i.test(String(a.status || ""))).length;
+        if (avg === null && !dp && !wk && !open) return "";
+        const kpi = (l, v, t, nav) => `<div class="kpi-card"${nav ? ` style="cursor:pointer" data-school-tab="${nav}"` : ""}><div class="kpi-label">${l}</div><div class="kpi-value num">${v}</div><div class="kpi-meta">${t}</div></div>`;
+        return `<div class="kpi-grid mt-16" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px">
+          ${avg !== null ? kpi("Current grades", avg.toFixed(1) + "%", `${esc(G.letterFor(avg))} average across ${pcts.length} class${pcts.length === 1 ? "" : "es"}`, "grades") : ""}
+          ${dp ? kpi("Degree", dp.pct.toFixed(0) + "%", `${dp.left} credits left`, "degree") : ""}
+          ${wk ? kpi("Study this week", esc(S.fmtMin(wk)), "last 7 days", "study") : ""}
+          ${open ? kpi("Open assignments", String(open), "tap Assignments to see them") : ""}
+        </div>`;
+      })()}
+      ${(() => {
         const G = window.LL_GRADES; if (!G) return "";
         const ex = G.upcomingExams((state.lastData && state.lastData.schoolAssignments) || [], null, 21).slice(0, 5);
         if (!ex.length) return "";
@@ -2625,7 +2644,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "11.0.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "11.1.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -7820,7 +7839,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "9.0.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "9.1.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -7932,7 +7951,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "9.0.0")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "9.1.0")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8572,7 +8591,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "9.0.0",
+                  appVersion: diag.app_version || "9.1.0",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -17053,7 +17072,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "9.0.0";
+    const appVer = meta.app_version || "9.1.0";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
