@@ -18,5 +18,4 @@ __pycache__/
 
 # Built release artifacts (published via GitHub Actions Releases)
 lifeledger-portable.zip
-__pycache__/
 *.pyc
