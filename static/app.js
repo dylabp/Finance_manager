@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.92"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.93"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -7795,6 +7795,14 @@
       while (arr.length < len) arr.push(fill);
       return arr.slice(0, len);
     };
+    const parseNullableScores = (str, len) => {
+      const toks = String(str || "").split(",");
+      return Array.from({ length: len }, (_, i) => {
+        const raw = (toks[i] || "").trim();
+        const v = parseInt(raw, 10);
+        return (!Number.isNaN(v) && v > 0) ? v : null;
+      });
+    };
 
     let holePars = existing && existing.hole_pars
       ? parseInts(existing.hole_pars, holesCount, 3)
@@ -7811,7 +7819,7 @@
           pars: Number(sc.pars || 0),
           bogeys: Number(sc.bogeys || 0),
           ob_strokes: Number(sc.ob_strokes || 0),
-          hole_scores: sc.hole_scores ? parseInts(sc.hole_scores, holesCount, 3) : [...holePars],
+          hole_scores: sc.hole_scores ? parseNullableScores(sc.hole_scores, holesCount) : [...holePars],
         }))
       : [{
           name: "You",
@@ -7920,7 +7928,9 @@
           p.ob_strokes = Number(row.querySelector(".p-ob")?.value || 0);
           row.querySelectorAll(".dg-hole-inp").forEach((hi) => {
             const hIdx = Number(hi.dataset.holeIdx);
-            p.hole_scores[hIdx] = Math.max(1, parseInt(hi.value, 10) || holePars[hIdx] || 3);
+            const raw = String(hi.value || "").trim();
+            const v = parseInt(raw, 10);
+            p.hole_scores[hIdx] = (!raw || Number.isNaN(v) || v <= 0) ? null : v;
           });
         });
       }
@@ -7991,8 +8001,9 @@
                        </div>
                      </td>
                      ${holeNums.map((_, hIdx) => {
-                       const v = p.hole_scores[hIdx] ?? effectivePars[hIdx] ?? 3;
-                       return `<td><input type="number" min="1" max="15" class="dg-sc-input dg-hole-inp ${holeColorCls(v, effectivePars[hIdx])}" data-p-idx="${pIdx}" data-hole-idx="${hIdx}" value="${v}" /></td>`;
+                       const v = p.hole_scores[hIdx];
+                       const isSkip = v === null || v === undefined || !(Number(v) > 0);
+                       return `<td><input type="number" min="1" max="15" class="dg-sc-input dg-hole-inp ${isSkip ? "" : holeColorCls(v, effectivePars[hIdx])}" data-p-idx="${pIdx}" data-hole-idx="${hIdx}" value="${isSkip ? "" : v}" placeholder="—" title="Leave blank for skipped hole" /></td>`;
                      }).join("")}
                      <td><input type="number" min="0" class="dg-sc-input p-ob" value="${p.ob_strokes || 0}" style="width:38px!important" /></td>
                      <td class="num"><strong class="p-live-tot">—</strong></td>
@@ -8191,23 +8202,29 @@
         const cParInp = document.getElementById("dg-course-par");
         if (cParInp) cParInp.value = String(tPar);
         form.querySelectorAll(".dg-sc-player-row").forEach((row) => {
-          let tot = 0, aces = 0, bird = 0, parC = 0, bog = 0;
+          let tot = 0, playedPar = 0, played = 0, aces = 0, bird = 0, parC = 0, bog = 0;
           row.querySelectorAll(".dg-hole-inp").forEach((hi) => {
             const hIdx = Number(hi.dataset.holeIdx);
             const hp = activePars[hIdx] || 3;
-            const v = Math.max(1, parseInt(hi.value, 10) || hp);
-            tot += v;
+            const raw = String(hi.value || "").trim();
+            const parsed = parseInt(raw, 10);
+            if (!raw || Number.isNaN(parsed) || parsed <= 0) {
+              hi.className = "dg-sc-input dg-hole-inp";
+              return;
+            }
+            const v = Math.max(1, parsed);
+            tot += v; playedPar += hp; played += 1;
             if (v === 1) aces++;
             else if (v < hp) bird++;
             else if (v === hp) parC++;
             else bog++;
             hi.className = `dg-sc-input dg-hole-inp ${holeColorCls(v, hp)}`;
           });
-          const diff = tot - tPar;
-          row.querySelector(".p-live-tot").textContent = String(tot);
+          const diff = tot - playedPar;
+          row.querySelector(".p-live-tot").textContent = played ? String(tot) : "—";
           const pEl = row.querySelector(".p-live-par");
-          pEl.textContent = diff === 0 ? "E" : diff > 0 ? `+${diff}` : String(diff);
-          pEl.className = `p-live-par ${diff <= 0 ? "pos" : "neg"}`;
+          pEl.textContent = played ? `${diff === 0 ? "E" : diff > 0 ? `+${diff}` : String(diff)}${played < holesCount ? ` (${played}/${holesCount})` : ""}` : "Skip";
+          pEl.className = `p-live-par ${played && diff <= 0 ? "pos" : (played ? "neg" : "muted")}`;
           row.querySelector(".p-live-stats").textContent = `${aces}/${bird}/${parC}/${bog}`;
         });
       };
@@ -8289,16 +8306,26 @@
             .map((p) => {
               if (scoreMode === "holes") {
                 const hs = p.hole_scores.slice(0, holesCount);
-                const tot = hs.reduce((a, b) => a + b, 0);
+                let tot = 0, aces = 0, birdies = 0, pars = 0, bogeys = 0;
+                hs.forEach((v, i) => {
+                  if (v === null || v === undefined || !(Number(v) > 0)) return;
+                  const n = Number(v);
+                  const hp = holePars[i] || 3;
+                  tot += n;
+                  if (n === 1) aces += 1;
+                  else if (n < hp) birdies += 1;
+                  else if (n === hp) pars += 1;
+                  else bogeys += 1;
+                });
                 return {
                   player_name: p.name.trim(),
                   is_me: p.is_me,
                   total_score: tot,
-                  hole_scores: hs.join(","),
-                  aces: hs.filter((x) => x === 1).length,
-                  birdies: hs.filter((x, i) => x > 1 && x < (holePars[i] || 3)).length,
-                  pars: hs.filter((x, i) => x === (holePars[i] || 3)).length,
-                  bogeys: hs.filter((x, i) => x > (holePars[i] || 3)).length,
+                  hole_scores: hs.map((v) => (v !== null && v !== undefined && Number(v) > 0 ? String(v) : "")).join(","),
+                  aces,
+                  birdies,
+                  pars,
+                  bogeys,
                   ob_strokes: p.ob_strokes || 0,
                 };
               }
@@ -22348,7 +22375,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.92";
+      s.src = "/ai_assistant.js?v=8.2.93";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -27410,10 +27437,31 @@ Script.complete();`;
       if (uTog) uTog.onclick = () => { syncFormMeta(); distUnit = distUnit === "ft" ? "m" : "ft"; renderModal(); };
       const pCsv = document.getElementById("dcrs-paste-csv");
       if (pCsv) pCsv.onclick = () => {
-        const raw = window.prompt("Paste comma-separated pars (e.g. 3,3,4,3,3,5,...):", pars.join(","));
-        if (!raw) return;
-        const arr = raw.split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => n >= 1 && n <= 10);
-        if (arr.length) { syncFormMeta(); resizeHoles(arr.length); pars = arr; renderModal(); }
+        const existingBar = document.getElementById("dcrs-csv-inline-bar");
+        if (existingBar) { existingBar.remove(); return; }
+        const wrap = document.createElement("div");
+        wrap.id = "dcrs-csv-inline-bar";
+        wrap.style.cssText = "display:flex;gap:6px;align-items:center;margin:6px 0;flex-wrap:wrap";
+        wrap.innerHTML = `<input type="text" id="dcrs-csv-inline-inp" value="${V.esc(pars.join(","))}" placeholder="3,3,4,3,3,5,..." style="flex:1;min-width:180px;padding:4px 8px;font-size:12px" />
+          <button type="button" class="btn btn-primary btn-sm" id="dcrs-csv-inline-ok">Apply Pars</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="dcrs-csv-inline-cancel">Cancel</button>`;
+        pCsv.closest("div").parentElement.insertAdjacentElement("afterend", wrap);
+        const inp = wrap.querySelector("#dcrs-csv-inline-inp");
+        const applyCsv = () => {
+          const raw = String((inp && inp.value) || "");
+          const arr = raw.split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => n >= 1 && n <= 10);
+          if (arr.length) { syncFormMeta(); resizeHoles(arr.length); pars = arr; renderModal(); }
+          else { toast("Enter comma-separated pars (e.g. 3,3,4,3,3,5).", true); }
+        };
+        if (inp) {
+          inp.focus(); inp.select();
+          inp.onkeydown = (e) => {
+            if (e.key === "Enter") { e.preventDefault(); applyCsv(); }
+            else if (e.key === "Escape") { e.preventDefault(); wrap.remove(); }
+          };
+        }
+        wrap.querySelector("#dcrs-csv-inline-ok").onclick = applyCsv;
+        wrap.querySelector("#dcrs-csv-inline-cancel").onclick = () => wrap.remove();
       };
 
       document.querySelectorAll("[data-dcrs-par]").forEach((btn) => {
@@ -27467,16 +27515,42 @@ Script.complete();`;
           const pe = ensureHolePinEntry(idx);
           const existingKeys = new Set(Object.keys(pe.positions));
           const letters = ["A", "B", "C", "D", "E", "F", "G", "H"];
-          let nextKey = letters.find((l) => !existingKeys.has(l)) || `P${existingKeys.size + 1}`;
-          const custom = window.prompt("New pin position name (e.g. B, C, D, E, Long):", nextKey);
-          if (!custom) return;
-          nextKey = custom.trim().toUpperCase().slice(0, 8);
-          if (!nextKey) return;
-          const cur = pe.positions[pe.active] || { par: pars[idx] || 3, dist: dists[idx] || 0, note: "" };
-          pe.positions[nextKey] = { par: Number(cur.par || 3), dist: Number(cur.dist || 0), note: "", lat: null, lng: null };
-          pe.active = nextKey;
-          syncHoleFromActivePin(idx);
-          renderModal();
+          const defKey = letters.find((l) => !existingKeys.has(l)) || `P${existingKeys.size + 1}`;
+          const rowBar = btn.parentElement;
+          const oldWrap = rowBar && rowBar.querySelector(".dcrs-addpin-inline");
+          if (oldWrap) { oldWrap.remove(); return; }
+          const wrap = document.createElement("span");
+          wrap.className = "dcrs-addpin-inline";
+          wrap.style.cssText = "display:inline-flex;align-items:center;gap:4px;margin-left:2px";
+          wrap.innerHTML = `<input type="text" maxlength="8" value="${V.esc(defKey)}" placeholder="B, C, D" style="width:62px;padding:1px 5px;font-size:10.5px;min-height:22px" />
+            <button type="button" class="btn btn-primary btn-sm" data-ok style="padding:1px 6px;font-size:10px;min-height:22px">Add</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-cancel style="padding:1px 5px;font-size:10px;min-height:22px">×</button>`;
+          btn.insertAdjacentElement("afterend", wrap);
+          const inp = wrap.querySelector("input");
+          const commitPin = () => {
+            const nextKey = String((inp && inp.value) || "").trim().toUpperCase().slice(0, 8);
+            if (!nextKey) { wrap.remove(); return; }
+            if (pe.positions[nextKey]) {
+              pe.active = nextKey;
+              syncHoleFromActivePin(idx);
+              renderModal();
+              return;
+            }
+            const cur = pe.positions[pe.active] || { par: pars[idx] || 3, dist: dists[idx] || 0, note: "" };
+            pe.positions[nextKey] = { par: 3, dist: Number(cur.dist || 0), note: "", lat: null, lng: null };
+            pe.active = nextKey;
+            syncHoleFromActivePin(idx);
+            renderModal();
+          };
+          if (inp) {
+            inp.focus(); inp.select();
+            inp.onkeydown = (e) => {
+              if (e.key === "Enter") { e.preventDefault(); commitPin(); }
+              else if (e.key === "Escape") { e.preventDefault(); wrap.remove(); }
+            };
+          }
+          wrap.querySelector("[data-ok]").onclick = commitPin;
+          wrap.querySelector("[data-cancel]").onclick = () => wrap.remove();
         };
       });
       document.querySelectorAll("[data-dcrs-delpin]").forEach((btn) => {

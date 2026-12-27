@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.93",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.93 — Skipped Holes Stay Skipped & Inline Pin/Tee Inputs",
+        "highlights": [
+            "Skipped Holes Never Auto-Fill With Par: Finishing a live round (or editing a scorecard) after starting mid-course or skipping holes now leaves unrecorded holes blank as skipped, asks for confirmation listing the skipped hole range, flags the round as partial so it stays excluded from bests and analytics, and scores only the holes you actually played.",
+            "Edit Rounds Without Shifting Skipped Holes: Opening a partial round on Mobile or Desktop now preserves exact hole positions, adds a Skip toggle on Mobile hole steppers, allows blank skipped inputs on Desktop, and renders skipped holes as dashed ticks in the hole-by-hole chart.",
+            "Fixed Electron prompt() Error in Disc Golf Editors: Replaced all browser prompt popups in Course Manager (Add Pin and Paste CSV), Satellite Map Picker (+ Tee), and Mobile Live Rounds (Add Pin and Challenge Tee) with clean in-app inline inputs and sheets.",
+            "New Pins Default to Par 3 on Desktop: Adding a new pin position in the Desktop Course Manager now starts at Par 3 instead of copying a linked Par 4 pin.",
+        ],
+    },
+    {
         "version": "8.2.92",
         "date": "2026-12-26",
         "channel": "release",

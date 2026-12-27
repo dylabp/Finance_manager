@@ -2349,7 +2349,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.92")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.93")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -10121,8 +10121,9 @@ window.PulseViews = (function () {
     };
     const svgHoleBars = (parStr, scoreStr) => {
       const pars = String(parStr || "").split(",").map((x) => parseInt(x.trim(), 10));
-      const scs = String(scoreStr || "").split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => n > 0);
-      if (!scs.length) return "";
+      const toks = String(scoreStr || "").split(",");
+      const scs = toks.map((x) => { const n = parseInt(x.trim(), 10); return n > 0 ? n : null; });
+      if (!scs.some((v) => v !== null)) return "";
       const colOf = (v, pr) => {
         if (v === 1) return "#a78bfa";
         const d = v - pr;
@@ -10136,6 +10137,9 @@ window.PulseViews = (function () {
       };
       return `<div style="display:flex;gap:2px;align-items:flex-end;height:22px;margin-top:8px" title="Hole-by-hole vs par">
         ${scs.map((v, i) => {
+          if (v === null) {
+            return `<span style="flex:1;min-width:3px;height:4px;border:1px dashed rgba(148,163,184,0.45);border-radius:2px" title="H${i + 1}: Skipped"></span>`;
+          }
           const pr = pars[i] > 0 ? pars[i] : 3;
           const d = v - pr;
           const h = d <= -2 ? 22 : d === -1 ? 18 : d === 0 ? 11 : d === 1 ? 14 : d === 2 ? 17 : d === 3 ? 20 : 22;
