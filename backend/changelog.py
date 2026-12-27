@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.122",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.122 — Mobile Calendar Toolbar & Smarter Planner",
+        "highlights": [
+            "Tidier Calendar Toolbar: Month / Week / Agenda / Appts are now four equal tabs (the 'Appts' tab is no longer cut off by the Add button), filters sit on their own row with a fade showing there are more, and + Add is always visible.",
+            "Planner Now Matches Your Calendar: Planner previously skipped appointments, synced calendar events, upkeep, and planner blocks. It now shows all of them with times, sorted through the day.",
+            "Overdue Section In Planner: Unfinished reminders and assignments dated before today appear in an Overdue card instead of silently disappearing.",
+            "Tap Any Planner Day To Open It In Calendar. The floating + button no longer covers the last buttons at the bottom of long pages.",
+        ],
+    },
+    {
         "version": "8.2.121",
         "date": "2026-12-26",
         "channel": "release",
