@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.128",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v8.2.128 — Mobile Disc Golf: Cleaner Rounds Tab & Easier Live Rounds",
+        "highlights": [
+            "One Filter Button: The Rounds tab no longer stacks three rows of filter bubbles. A single Filter button opens a sheet (round type, length, course); active filters show as small removable tags, and rounds are grouped by month. Scorecards are one tap under each round.",
+            "Live Round Navigation: A bottom bar with Prev, Next Hole and Finish is always in reach, a hole bar and a Hole / Par / Score / Thru summary appear in every mode (Score, Shots, GPS, Card), and swiping left or right changes hole.",
+            "Compact Scoring: Each player is one row with the score stepper beside their name, so a whole group fits on screen. Penalty and special buttons are grouped under More Actions.",
+            "Shots Tab Cleanup: Disc and lie pickers scroll in a single row and Log Shot / In Basket stay in reach at the bottom.",
+            "Safer Discard: Discard Round moved into the ⋯ menu so it cannot be tapped by accident. No features or data were removed, and an in-progress round carries over unchanged.",
+        ],
+    },
+    {
         "version": "8.2.127",
         "date": "2026-12-27",
         "channel": "release",
