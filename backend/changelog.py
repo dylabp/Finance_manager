@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.124",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.124 — Mobile Thumb-Friendly Buttons & Quick Add Grid",
+        "highlights": [
+            "Thumb-Sized Buttons Everywhere: Small buttons across Vehicles, Work, Meds, Health, Shopping and more (many were only ~26px tall) now have a comfortable touch size on phones, and task/reminder checkboxes are larger. Ultra-compact density still keeps its tight layout if you chose it.",
+            "Medication Names No Longer Cut Off: Long names like 'Magnesium Glycinate' now wrap instead of being truncated next to the Dose / Hist / Edit buttons.",
+            "Quick Add Is A Two-Column Grid: The + menu shows 16 options at a glance instead of 9, with no scrollbar overlapping the buttons. All 19 options work as before.",
+        ],
+    },
+    {
         "version": "8.2.123",
         "date": "2026-12-26",
         "channel": "release",
