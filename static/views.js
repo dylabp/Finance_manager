@@ -1530,12 +1530,90 @@ window.PulseViews = (function () {
     const selId = state.selectedSemesterId;
     const shownSems = selId ? semesters.filter((x) => String(x.id) === String(selId)) : semesters;
     const gapIsOwe = s.total_remaining_gap > 0.01;
+    const tab = state.schoolTab || "overview";
+    const dayOrder = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const todayDayKey = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date().getDay()];
+    const fmtT = (hhmm) => {
+      const m = String(hhmm || "").match(/^(\d{1,2}):(\d{2})$/);
+      if (!m) return hhmm || "";
+      const h = Number(m[1]);
+      return `${h % 12 || 12}:${m[2]} ${h >= 12 ? "PM" : "AM"}`;
+    };
+    const allCourses = [];
+    shownSems.forEach((sem) => {
+      (sem.courses || []).forEach((c) => {
+        allCourses.push({ ...c, semester_name: sem.name, semester_status: sem.status });
+      });
+    });
+    const parseCourseDays = (c) => {
+      if (Number(c.is_online || 0) === 1) return [];
+      const raw = String(c.meeting_days || "").trim();
+      if (raw) return raw.split(/[\s,/|]+/).map((x) => x.trim().slice(0, 3)).filter((d) => dayOrder.includes(d));
+      const ms = String(c.notes || "").match(/Schedule\s*:\s*([^\n]+)/i);
+      if (ms && !/online|async/i.test(ms[1])) {
+        const mTok = ms[1].trim().match(/^([MTWRFSUmtwrfsu]+)/);
+        if (mTok) {
+          const cm = { M: "Mon", T: "Tue", W: "Wed", R: "Thu", F: "Fri", S: "Sat", U: "Sun" };
+          return [...new Set(mTok[1].toUpperCase().split("").map((ch) => cm[ch]).filter(Boolean))];
+        }
+      }
+      return [];
+    };
+    const courseSchedLabel = (c) => {
+      if (Number(c.is_online || 0) === 1) return "Online / Async";
+      const ds = parseCourseDays(c);
+      if (!ds.length) return "";
+      const tTxt = c.start_time ? ` ${fmtT(c.start_time)}${c.end_time ? `–${fmtT(c.end_time)}` : ""}` : "";
+      return `${ds.join("/")}${tTxt}`;
+    };
+    const todayClasses = allCourses.filter((c) => parseCourseDays(c).includes(todayDayKey))
+      .sort((a, b) => String(a.start_time || "99:99").localeCompare(String(b.start_time || "99:99")));
+    const onlineCourses = allCourses.filter((c) => Number(c.is_online || 0) === 1);
+    const hasWeekend = allCourses.some((c) => parseCourseDays(c).some((d) => d === "Sat" || d === "Sun"));
+    const gridDays = hasWeekend ? dayOrder : ["Mon", "Tue", "Wed", "Thu", "Fri"];
+    const totalScheduled = allCourses.filter((c) => parseCourseDays(c).length > 0).length;
+    const totalBooksAll = allCourses.reduce((sum, c) => sum + Number(c.book_cost || 0), 0);
+
+    const semNotifyBanner = data.semester_notify && data.semester_notify.should_prompt && data.semester_notify.upcoming ? (() => {
+      const up = data.semester_notify.upcoming;
+      const whenTxt = up.days_until > 0 ? `starts in <strong>${up.days_until} day${up.days_until === 1 ? "" : "s"}</strong>` : up.days_until === 0 ? `<strong>starts today!</strong>` : `started ${Math.abs(up.days_until)}d ago`;
+      return `<div class="swz-notify-banner">
+        <div style="display:flex;align-items:center;gap:12px">
+          <span style="font-size:26px">🎓</span>
+          <div>
+            <div style="font-weight:800;font-size:14px">${esc(up.name)} ${whenTxt}</div>
+            <div class="muted" style="font-size:12px">Prep your classes, import syllabi &amp; set up deadlines in minutes${up.course_count ? ` (${up.course_count} class${up.course_count === 1 ? "" : "es"} added so far)` : ""}.</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-primary btn-sm" data-action="semester-wizard">🚀 Open Setup Wizard</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="semester-notify-settings">⚙ Alerts</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-dismiss-sem-notify="${esc(up.key)}">Dismiss</button>
+        </div>
+      </div>`;
+    })() : "";
+
+    const renderCourseChip = (c) => {
+      const schedTxt = courseSchedLabel(c);
+      return `<div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:8px 11px;font-size:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <strong style="color:var(--blue)">${esc(c.code || "COURSE")}</strong>
+        <span>${esc(c.name)}</span>
+        <span class="muted">${c.credits} cr</span>
+        ${schedTxt ? `<span class="badge badge-blue" style="font-size:10px">🗓 ${esc(schedTxt)}</span>` : ""}
+        ${c.room ? `<span class="muted" style="font-size:11px">📍 ${esc(c.room)}</span>` : ""}
+        ${c.instructor ? `<span class="muted" style="font-size:11px">👤 ${esc(c.instructor)}</span>` : ""}
+        ${c.grade ? `<span class="badge ${c.grade === "IP" ? "badge-neutral" : "badge-green"}">${esc(c.grade)}</span>` : ""}
+        ${c.book_cost > 0 ? `<span class="muted num">📚 ${money(c.book_cost)}</span>` : ""}
+        <button type="button" class="icon-pick-btn" data-pick-icon="school_courses:${c.id}" data-cur-icon="${esc(c.icon || "")}" title="Change class icon">${formatIcon(c.icon, "🎓")}</button>
+        <button type="button" class="link-btn" data-edit-course="${c.id}" style="font-size:11px" title="Edit class &amp; schedule">✎</button>
+        <button class="link-btn danger" data-del-course="${c.id}" style="margin-left:2px">×</button>
+      </div>`;
+    };
 
     const semCard = (sem) => {
       const [stLbl, stCls] = SEM_STATUS[sem.status] || [sem.status, "badge-neutral"];
       const semOwe = sem.remaining_gap > 0.01;
       const semRefund = sem.remaining_gap < -0.01;
-
       return `<div class="card mb-16" style="border-left:3px solid ${sem.status === "in_progress" ? "var(--blue)" : sem.status === "completed" ? "var(--green)" : sem.status === "enrolled" ? "var(--purple)" : "var(--border)"}">
         <div class="card-header">
           <div>
@@ -1555,155 +1633,136 @@ window.PulseViews = (function () {
             <button class="link-btn danger" data-del-sem="${sem.id}">Del</button>
           </div>
         </div>
-
-        <!-- Semester Summary Strip -->
         <div class="grid g-4 mb-16" style="gap:10px">
-          <div class="kpi-card" style="padding:11px 13px;background:var(--surface-2)">
-            <div class="kpi-label">Total Costs</div>
-            <div class="num" style="font-size:18px;font-weight:700">${money(sem.total_cost)}</div>
-            <div class="kpi-meta">${money(sem.paid_cost)} paid • ${money(sem.unpaid_cost)} unpaid</div>
-          </div>
-          <div class="kpi-card" style="padding:11px 13px;background:var(--surface-2)">
-            <div class="kpi-label">Scholarships &amp; Grants</div>
-            <div class="num pos" style="font-size:18px;font-weight:700">-${money(sem.free_aid)}</div>
-            <div class="kpi-meta">${sem.total_cost > 0 ? ((sem.free_aid / sem.total_cost) * 100).toFixed(0) : 0}% free coverage</div>
-          </div>
-          <div class="kpi-card" style="padding:11px 13px;background:var(--surface-2)">
-            <div class="kpi-label">Loans &amp; Cash</div>
-            <div class="num" style="font-size:18px;font-weight:700">${money(sem.loans_total + sem.out_of_pocket)}</div>
-            <div class="kpi-meta">Loans: ${money(sem.loans_total)} • Cash/529: ${money(sem.out_of_pocket)}</div>
-          </div>
-          <div class="kpi-card" style="padding:11px 13px;background:var(--surface-2);border-color:${semOwe ? "var(--red)" : semRefund ? "var(--green)" : "var(--border)"}">
-            <div class="kpi-label">${semRefund ? "Est. Refund Check" : "Remaining Gap"}</div>
-            <div class="num ${semOwe ? "neg" : semRefund ? "pos" : "pos"}" style="font-size:18px;font-weight:700">${semRefund ? "+" : ""}${money(Math.abs(sem.remaining_gap))}</div>
-            <div class="kpi-meta">${semOwe ? "Needs funding/payment" : semRefund ? "Surplus back to you" : "Fully covered"}</div>
-          </div>
+          <div class="kpi-card" style="padding:11px 13px;background:var(--surface-2)"><div class="kpi-label">Total Costs</div><div class="num" style="font-size:18px;font-weight:700">${money(sem.total_cost)}</div><div class="kpi-meta">${money(sem.paid_cost)} paid • ${money(sem.unpaid_cost)} unpaid</div></div>
+          <div class="kpi-card" style="padding:11px 13px;background:var(--surface-2)"><div class="kpi-label">Scholarships &amp; Grants</div><div class="num pos" style="font-size:18px;font-weight:700">-${money(sem.free_aid)}</div><div class="kpi-meta">${sem.total_cost > 0 ? ((sem.free_aid / sem.total_cost) * 100).toFixed(0) : 0}% free coverage</div></div>
+          <div class="kpi-card" style="padding:11px 13px;background:var(--surface-2)"><div class="kpi-label">Loans &amp; Cash</div><div class="num" style="font-size:18px;font-weight:700">${money(sem.loans_total + sem.out_of_pocket)}</div><div class="kpi-meta">Loans: ${money(sem.loans_total)} • Cash/529: ${money(sem.out_of_pocket)}</div></div>
+          <div class="kpi-card" style="padding:11px 13px;background:var(--surface-2);border-color:${semOwe ? "var(--red)" : semRefund ? "var(--green)" : "var(--border)"}"><div class="kpi-label">${semRefund ? "Est. Refund Check" : "Remaining Gap"}</div><div class="num ${semOwe ? "neg" : "pos"}" style="font-size:18px;font-weight:700">${semRefund ? "+" : ""}${money(Math.abs(sem.remaining_gap))}</div><div class="kpi-meta">${semOwe ? "Needs funding/payment" : semRefund ? "Surplus back to you" : "Fully covered"}</div></div>
         </div>
-
         <div class="grid g-2">
-          <!-- Itemized Costs -->
           <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-              <strong style="font-size:13px">Itemized Costs</strong>
-              <button class="link-btn" data-add-school-item="${sem.id}">+ Add Cost</button>
-            </div>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Item</th><th>Cat.</th><th>Status</th><th class="right">Amount</th><th></th></tr></thead>
-                <tbody>
-                  ${
-                    sem.items.length
-                      ? sem.items
-                          .map(
-                            (it) => `<tr>
-                              <td><strong>${esc(it.description)}</strong>${it.notes ? `<div class="list-sub">${esc(it.notes)}</div>` : ""}</td>
-                              <td><span class="badge badge-neutral">${esc(it.category)}</span></td>
-                              <td><button class="badge ${it.is_paid ? "badge-green" : "badge-amber"}" style="border:0;cursor:pointer" data-toggle-paid="${it.id}" title="Click to toggle Paid / Unpaid">${it.is_paid ? "✓ Paid" : "Unpaid"}</button></td>
-                              <td class="right num"><strong>${money(it.amount)}</strong></td>
-                              <td class="right"><button class="link-btn danger" data-del-school-item="${it.id}">×</button></td>
-                            </tr>`
-                          )
-                          .join("")
-                      : `<tr><td colspan="5" class="muted" style="padding:14px 8px">No itemized costs yet.</td></tr>`
-                  }
-                </tbody>
-              </table>
-            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong style="font-size:13px">Itemized Costs</strong><button class="link-btn" data-add-school-item="${sem.id}">+ Add Cost</button></div>
+            <div class="table-wrap"><table><thead><tr><th>Item</th><th>Cat.</th><th>Status</th><th class="right">Amount</th><th></th></tr></thead><tbody>
+              ${sem.items.length ? sem.items.map((it) => `<tr><td><strong>${esc(it.description)}</strong>${it.notes ? `<div class="list-sub">${esc(it.notes)}</div>` : ""}</td><td><span class="badge badge-neutral">${esc(it.category)}</span></td><td><button class="badge ${it.is_paid ? "badge-green" : "badge-amber"}" style="border:0;cursor:pointer" data-toggle-paid="${it.id}">${it.is_paid ? "✓ Paid" : "Unpaid"}</button></td><td class="right num"><strong>${money(it.amount)}</strong></td><td class="right"><button class="link-btn danger" data-del-school-item="${it.id}">×</button></td></tr>`).join("") : `<tr><td colspan="5" class="muted" style="padding:14px 8px">No itemized costs yet.</td></tr>`}
+            </tbody></table></div>
           </div>
-
-          <!-- Scholarships, Grants, Cash & Loans -->
           <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-              <strong style="font-size:13px">Scholarships, Aid &amp; Loans</strong>
-              <button class="link-btn" data-add-school-aid="${sem.id}">+ Add Aid / Loan</button>
-            </div>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Source</th><th>Type</th><th>Loan Link</th><th class="right">Amount</th><th></th></tr></thead>
-                <tbody>
-                  ${
-                    sem.aid.length
-                      ? sem.aid
-                          .map((a) => {
-                            const [lbl, cls] = AID_LABELS[a.aid_type] || [a.aid_type, "badge-neutral"];
-                            let loanCol = "—";
-                            if (a.is_loan) {
-                              if (a.synced_to_loan) {
-                                loanCol = `<span class="badge badge-green" title="Rolled into loan balance">✓ ${esc(a.linked_account_name || "Synced")}</span>`;
-                              } else if (a.linked_account_id) {
-                                loanCol = `<button class="link-btn" data-sync-loan="${a.id}" title="Add ${money(a.amount)} to ${esc(a.linked_account_name)} balance">Sync → ${esc(a.linked_account_name)}</button>`;
-                              } else {
-                                loanCol = `<span class="muted">Unlinked</span>`;
-                              }
-                            } else if (a.linked_account_name) {
-                              loanCol = `<span class="muted">${esc(a.linked_account_name)}</span>`;
-                            }
-                            return `<tr>
-                              <td>
-                                <strong>${esc(a.name)}</strong>
-                                <div class="list-sub">${esc(a.status)}${a.interest_rate ? ` • ${a.interest_rate}% APR` : ""}</div>
-                              </td>
-                              <td><span class="badge ${cls}">${esc(lbl)}</span></td>
-                              <td style="font-size:11.5px">${loanCol}</td>
-                              <td class="right num ${a.is_free_aid ? "pos" : ""}"><strong>${money(a.amount)}</strong></td>
-                              <td class="right"><button class="link-btn danger" data-del-school-aid="${a.id}">×</button></td>
-                            </tr>`;
-                          })
-                          .join("")
-                      : `<tr><td colspan="5" class="muted" style="padding:14px 8px">No scholarships, grants, or loans yet.</td></tr>`
-                  }
-                </tbody>
-              </table>
-            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong style="font-size:13px">Scholarships, Aid &amp; Loans</strong><button class="link-btn" data-add-school-aid="${sem.id}">+ Add Aid / Loan</button></div>
+            <div class="table-wrap"><table><thead><tr><th>Source</th><th>Type</th><th>Loan Link</th><th class="right">Amount</th><th></th></tr></thead><tbody>
+              ${sem.aid.length ? sem.aid.map((a) => {
+                const [lbl, cls] = AID_LABELS[a.aid_type] || [a.aid_type, "badge-neutral"];
+                let loanCol = "—";
+                if (a.is_loan) {
+                  if (a.synced_to_loan) loanCol = `<span class="badge badge-green">✓ ${esc(a.linked_account_name || "Synced")}</span>`;
+                  else if (a.linked_account_id) loanCol = `<button class="link-btn" data-sync-loan="${a.id}">Sync → ${esc(a.linked_account_name)}</button>`;
+                  else loanCol = `<span class="muted">Unlinked</span>`;
+                } else if (a.linked_account_name) loanCol = `<span class="muted">${esc(a.linked_account_name)}</span>`;
+                return `<tr><td><strong>${esc(a.name)}</strong><div class="list-sub">${esc(a.status)}${a.interest_rate ? ` • ${a.interest_rate}% APR` : ""}</div></td><td><span class="badge ${cls}">${esc(lbl)}</span></td><td style="font-size:11.5px">${loanCol}</td><td class="right num ${a.is_free_aid ? "pos" : ""}"><strong>${money(a.amount)}</strong></td><td class="right"><button class="link-btn danger" data-del-school-aid="${a.id}">×</button></td></tr>`;
+              }).join("") : `<tr><td colspan="5" class="muted" style="padding:14px 8px">No scholarships, grants, or loans yet.</td></tr>`}
+            </tbody></table></div>
           </div>
         </div>
-
-        <!-- Courses & Credits -->
         <div class="mt-16" style="padding-top:14px;border-top:1px solid var(--border-subtle)">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-            <strong style="font-size:13px">Courses &amp; Credits (${sem.courses.length})</strong>
-            <button class="link-btn" data-add-course="${sem.id}">+ Add Course</button>
-          </div>
-          ${
-            sem.courses.length
-              ? `<div style="display:flex;flex-wrap:wrap;gap:8px">
-                  ${sem.courses
-                    .map(
-                      (c) => {
-                        const fmtT = (hhmm) => {
-                          const m = String(hhmm || "").match(/^(\d{1,2}):(\d{2})$/);
-                          if (!m) return hhmm || "";
-                          const h = Number(m[1]);
-                          return `${h % 12 || 12}:${m[2]} ${h >= 12 ? "PM" : "AM"}`;
-                        };
-                        const schedTxt = Number(c.is_online || 0) === 1
-                          ? "Online"
-                          : c.meeting_days
-                            ? `${String(c.meeting_days).replace(/,/g, "/")}${c.start_time ? ` ${fmtT(c.start_time)}${c.end_time ? `–${fmtT(c.end_time)}` : ""}` : ""}`
-                            : "";
-                        return `<div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:7px 11px;font-size:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                          <strong style="color:var(--blue)">${esc(c.code || "COURSE")}</strong>
-                          <span>${esc(c.name)}</span>
-                          <span class="muted">${c.credits} cr</span>
-                          ${schedTxt ? `<span class="badge badge-blue" style="font-size:10px">🗓 ${esc(schedTxt)}</span>` : ""}
-                          ${c.room ? `<span class="muted" style="font-size:11px">📍 ${esc(c.room)}</span>` : ""}
-                          ${c.grade ? `<span class="badge ${c.grade === "IP" ? "badge-neutral" : "badge-green"}">${esc(c.grade)}</span>` : ""}
-                          ${c.book_cost > 0 ? `<span class="muted num">📚 ${money(c.book_cost)}</span>` : ""}
-                          <button type="button" class="icon-pick-btn" data-pick-icon="school_courses:${c.id}" data-cur-icon="${esc(c.icon || "")}" title="Change class icon">${formatIcon(c.icon, "🎓")}</button>
-                          <button type="button" class="link-btn" data-edit-course="${c.id}" style="font-size:11px" title="Edit class &amp; schedule">✎</button>
-                          <button class="link-btn danger" data-del-course="${c.id}" style="margin-left:2px">×</button>
-                        </div>`;
-                      }
-                    )
-                    .join("")}
-                </div>`
-              : `<div class="muted" style="font-size:12px">Optional: add your classes to track credit load, book costs &amp; GPA.</div>`
-          }
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong style="font-size:13px">Courses &amp; Credits (${sem.courses.length})</strong><button class="link-btn" data-add-course="${sem.id}">+ Add Course</button></div>
+          ${sem.courses.length ? `<div style="display:flex;flex-wrap:wrap;gap:8px">${sem.courses.map(renderCourseChip).join("")}</div>` : `<div class="muted" style="font-size:12px">Optional: add your classes to track credit load, schedule &amp; GPA.</div>`}
         </div>
       </div>`;
     };
 
-    return `
+    const headerBar = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+        <div class="subtab-bar" style="margin:0">
+          <button type="button" class="subtab-btn ${tab === "overview" ? "active" : ""}" data-school-tab="overview">📊 Overview</button>
+          <button type="button" class="subtab-btn ${tab === "schedule" ? "active" : ""}" data-school-tab="schedule">🗓 Schedule${totalScheduled ? ` (${totalScheduled})` : ""}</button>
+          <button type="button" class="subtab-btn ${tab === "classes" ? "active" : ""}" data-school-tab="classes">📚 Classes (${allCourses.length})</button>
+          <button type="button" class="subtab-btn ${tab === "costs" ? "active" : ""}" data-school-tab="costs">💰 Costs &amp; Aid</button>
+          <button type="button" class="subtab-btn" data-nav="assignments">📝 Homework →</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-ghost btn-sm" data-action="semester-notify-settings">🔔 Term Alerts</button>
+          <button class="btn btn-ghost btn-sm" data-action="import-syllabus">📄 Import Syllabus</button>
+          <button class="btn btn-primary btn-sm" data-action="semester-wizard">🎓 Setup Wizard</button>
+          <button class="btn btn-ghost btn-sm" data-action="add-semester">+ Semester</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px">
+        <button class="btn ${!selId ? "btn-primary" : "btn-ghost"} btn-sm" data-select-sem="">All Semesters (${semesters.length})</button>
+        ${semesters.map((sem) => `<button class="btn ${String(selId) === String(sem.id) ? "btn-primary" : "btn-ghost"} btn-sm" data-select-sem="${sem.id}">${esc(sem.name)}</button>`).join("")}
+      </div>
+      ${semNotifyBanner}`;
+
+    if (tab === "schedule") {
+      return `${headerBar}
+        <div class="card mb-16">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">🗓 Weekly Class Schedule</div>
+              <div class="card-subtitle">Synced automatically with your main Calendar • Click any class to edit days, times, or room</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              ${shownSems.length ? `<button type="button" class="btn btn-primary btn-sm" data-add-course="${shownSems[0].id}">+ Add Class</button>` : ""}
+              <button type="button" class="btn btn-ghost btn-sm" data-nav="calendar">📅 Open Full Calendar →</button>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(${gridDays.length},minmax(0,1fr));gap:10px;overflow-x:auto">
+            ${gridDays.map((day) => {
+              const items = allCourses.filter((c) => parseCourseDays(c).includes(day))
+                .sort((a, b) => String(a.start_time || "99:99").localeCompare(String(b.start_time || "99:99")));
+              const isToday = day === todayDayKey;
+              return `<div style="background:var(--surface-2);border:1px solid ${isToday ? "var(--blue)" : "var(--border)"};border-radius:12px;padding:10px;min-width:130px;display:flex;flex-direction:column;gap:7px">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                  <strong style="font-size:12.5px;color:${isToday ? "var(--blue)" : "var(--text)"}">${day}${isToday ? " (Today)" : ""}</strong>
+                  <span class="muted" style="font-size:10.5px">${items.length}</span>
+                </div>
+                ${items.length ? items.map((c) => `<button type="button" data-edit-course="${c.id}" style="text-align:left;background:var(--bg-elevated);border:1px solid var(--border);border-left:3px solid var(--blue);border-radius:9px;padding:8px;cursor:pointer;color:var(--text);display:flex;flex-direction:column;gap:2px">
+                  <strong style="font-size:12px;color:var(--blue)">${esc(c.code || c.name)}</strong>
+                  ${c.code ? `<span style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.name)}</span>` : ""}
+                  <span class="muted" style="font-size:10.5px">${c.start_time ? `${fmtT(c.start_time)}${c.end_time ? `–${fmtT(c.end_time)}` : ""}` : "Time not set"}</span>
+                  ${c.room ? `<span class="muted" style="font-size:10px">📍 ${esc(c.room)}</span>` : ""}
+                </button>`).join("") : `<div class="muted" style="font-size:11px;padding:6px 0">No classes</div>`}
+              </div>`;
+            }).join("")}
+          </div>
+          ${onlineCourses.length ? `<div class="mt-16" style="padding-top:12px;border-top:1px solid var(--border-subtle)">
+            <div style="font-weight:700;font-size:12.5px;margin-bottom:8px">🌐 Online / Async Classes (${onlineCourses.length})</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px">${onlineCourses.map(renderCourseChip).join("")}</div>
+          </div>` : ""}
+        </div>`;
+    }
+
+    if (tab === "classes") {
+      return `${headerBar}
+        <div class="grid g-4 mb-16">
+          <div class="kpi-card"><div class="kpi-label">Classes</div><div class="kpi-value num">${allCourses.length}</div><div class="kpi-meta">${totalScheduled} scheduled • ${onlineCourses.length} online</div></div>
+          <div class="kpi-card"><div class="kpi-label">Credits</div><div class="kpi-value num">${allCourses.reduce((a, c) => a + Number(c.credits || 0), 0)}</div><div class="kpi-meta">${s.total_credits} degree total</div></div>
+          <div class="kpi-card"><div class="kpi-label">Cumulative GPA</div><div class="kpi-value pos num">${s.cumulative_gpa !== null ? s.cumulative_gpa.toFixed(2) : "—"}</div><div class="kpi-meta">Across graded courses</div></div>
+          <div class="kpi-card"><div class="kpi-label">Est. Books</div><div class="kpi-value num">${money(totalBooksAll)}</div><div class="kpi-meta">Selected semesters</div></div>
+        </div>
+        ${shownSems.length ? shownSems.map((sem) => `
+          <div class="card mb-16">
+            <div class="card-header">
+              <div><div class="card-title">${esc(sem.name)}</div><div class="card-subtitle">${esc(sem.school_name || "School")} • ${(sem.courses || []).length} class(es)</div></div>
+              <button type="button" class="btn btn-primary btn-sm" data-add-course="${sem.id}">+ Add Course</button>
+            </div>
+            ${(sem.courses || []).length ? `<div style="display:flex;flex-wrap:wrap;gap:8px">${sem.courses.map(renderCourseChip).join("")}</div>` : `<div class="muted" style="font-size:12.5px">No classes yet — click <strong>+ Add Course</strong> or use the <strong>Setup Wizard</strong>.</div>`}
+          </div>`).join("") : `<div class="card empty-state"><p>No semesters yet — launch the <strong>Setup Wizard</strong> to add classes and schedules!</p><button class="btn btn-primary" data-action="semester-wizard">🎓 Launch Setup Wizard</button></div>`}`;
+    }
+
+    if (tab === "costs") {
+      return `${headerBar}
+        <div class="card mb-16">
+          <div class="card-header">
+            <div><div class="card-title">Linked Student &amp; Private Loans</div><div class="card-subtitle">Wraps directly into your Accounts &amp; Debts — sync future disbursements when they hit</div></div>
+            <button class="link-btn" data-nav="accounts">Manage Loans →</button>
+          </div>
+          ${loans.length ? `<div class="table-wrap"><table><thead><tr><th>Loan Account</th><th>Institution</th><th class="right">APR</th><th class="right">Current Balance</th><th class="right">Future Pending</th><th class="right">Projected Total</th><th class="right">Est. 10-Yr/Mo</th><th class="right">Action</th></tr></thead><tbody>
+            ${loans.map((l) => `<tr><td><strong>${esc(l.name)}</strong>${l.loan_subsidy_type === "subsidized" ? ` <span class="badge badge-green" style="font-size:9px;margin-left:4px">Sub</span>` : (l.loan_subsidy_type === "unsubsidized" ? ` <span class="badge badge-amber" style="font-size:9px;margin-left:4px">Unsub</span>` : "")}</td><td class="secondary">${esc(l.institution || "—")}${l.is_deferred ? `<div class="muted" style="font-size:10.5px">${l.payment_start_date ? `Starts ${esc(l.payment_start_date)}` : "Deferred"}</div>` : ""}</td><td class="right num">${l.apr}%</td><td class="right num neg"><strong>${money(l.current_balance)}</strong></td><td class="right num muted">${l.planned_future_disbursements > 0 ? `+${money(l.planned_future_disbursements)}` : "—"}</td><td class="right num"><strong>${money(l.projected_total)}</strong></td><td class="right num">${money(l.est_10yr_monthly)}/mo</td><td class="right"><button class="link-btn" style="margin-right:6px" data-acc-history="${l.id}">History</button><button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-make-payment="${l.id}">Pay</button></td></tr>`).join("")}
+          </tbody></table></div>` : `<div class="muted" style="font-size:13px">No student/private loan accounts yet. Add one under <button class="link-btn" data-nav="accounts">Accounts &amp; Debts</button>.</div>`}
+        </div>
+        ${shownSems.length ? shownSems.map(semCard).join("") : `<div class="card empty-state"><p>No semesters added yet.</p><button class="btn btn-primary" data-action="semester-wizard">🎓 Launch Setup Wizard</button></div>`}`;
+    }
+
+    return `${headerBar}
       <div class="grid g-4">
         <div class="kpi-card">
           <div class="kpi-label"><span>Total Degree Cost</span><span class="badge badge-neutral">${s.semesters_count} terms</span></div>
@@ -1727,6 +1786,11 @@ window.PulseViews = (function () {
         </div>
       </div>
 
+      ${todayClasses.length ? `<div class="card mt-16">
+        <div class="card-header"><div class="card-title">📅 Today's Classes (${todayDayKey})</div><button type="button" class="link-btn" data-school-tab="schedule">Full Weekly Schedule →</button></div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">${todayClasses.map(renderCourseChip).join("")}</div>
+      </div>` : ""}
+
       <div class="grid g-main-side mt-16">
         <div class="card">
           <div class="card-header">
@@ -1745,112 +1809,20 @@ window.PulseViews = (function () {
             <div class="chart-tooltip" id="school-bars-tip"></div>
           </div>
         </div>
-
         <div class="card">
           <div class="card-header"><div class="card-title">Cost Category Breakdown</div></div>
           <div class="donut-wrap">
             <div>${PulseCharts.renderDonutSVG(data.cost_breakdown, 150, "COSTS", PulseCharts.fmtMoney(s.total_degree_cost, true))}</div>
             <div class="donut-legend">
-              ${
-                data.cost_breakdown.length
-                  ? data.cost_breakdown
-                      .map(
-                        (c, i) => `<div class="legend-item">
-                          <span style="display:flex;align-items:center;gap:6px"><span class="legend-swatch" style="background:${PulseCharts.PALETTE[i % PulseCharts.PALETTE.length]}"></span>${esc(c.label)}</span>
-                          <strong class="num">${c.pct}%</strong>
-                        </div>`
-                      )
-                      .join("")
-                  : `<div class="muted">No costs added yet.</div>`
-              }
+              ${data.cost_breakdown.length ? data.cost_breakdown.map((c, i) => `<div class="legend-item"><span style="display:flex;align-items:center;gap:6px"><span class="legend-swatch" style="background:${PulseCharts.PALETTE[i % PulseCharts.PALETTE.length]}"></span>${esc(c.label)}</span><strong class="num">${c.pct}%</strong></div>`).join("") : `<div class="muted">No costs added yet.</div>`}
             </div>
           </div>
         </div>
       </div>
-
-      <!-- Linked Student & Private Loans -->
-      <div class="card mt-16">
-        <div class="card-header">
-          <div>
-            <div class="card-title">Linked Student &amp; Private Loans</div>
-            <div class="card-subtitle">Wraps directly into your Accounts &amp; Debts — sync future disbursements when they hit</div>
-          </div>
-          <button class="link-btn" data-nav="accounts">Manage Loans →</button>
-        </div>
-        ${
-          loans.length
-            ? `<div class="table-wrap">
-                <table>
-                  <thead><tr><th>Loan Account</th><th>Institution</th><th class="right">APR</th><th class="right">Current Balance</th><th class="right">Future Pending</th><th class="right">Projected Total</th><th class="right">Est. 10-Yr/Mo</th><th class="right">Action</th></tr></thead>
-                  <tbody>
-                    ${loans
-                      .map(
-                        (l) => `<tr>
-                          <td><strong>${esc(l.name)}</strong>${l.loan_subsidy_type === "subsidized" ? ` <span class="badge badge-green" style="font-size:9px;margin-left:4px">Sub</span>` : (l.loan_subsidy_type === "unsubsidized" ? ` <span class="badge badge-amber" style="font-size:9px;margin-left:4px">Unsub</span>` : "")}</td>
-                          <td class="secondary">${esc(l.institution || "—")}${l.is_deferred ? `<div class="muted" style="font-size:10.5px">${l.payment_start_date ? `Starts ${esc(l.payment_start_date)}` : "Deferred"}</div>` : ""}</td>
-                          <td class="right num">${l.apr}%</td>
-                          <td class="right num neg"><strong>${money(l.current_balance)}</strong></td>
-                          <td class="right num muted">${l.planned_future_disbursements > 0 ? `+${money(l.planned_future_disbursements)}` : "—"}</td>
-                          <td class="right num"><strong>${money(l.projected_total)}</strong></td>
-                          <td class="right num">${money(l.est_10yr_monthly)}/mo</td>
-                          <td class="right"><button class="link-btn" style="margin-right:6px" data-acc-history="${l.id}">History</button><button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-make-payment="${l.id}">Pay</button></td>
-                        </tr>`
-                      )
-                      .join("")}
-                  </tbody>
-                </table>
-              </div>`
-            : `<div class="muted" style="font-size:13px">No student/private loan accounts yet. Add one under <button class="link-btn" data-nav="accounts">Accounts &amp; Debts</button> to link semester disbursements!</div>`
-        }
-        <div class="muted mt-12" style="font-size:11.5px">💡 Tip: Save tuition &amp; textbook receipts — qualified education expenses may qualify for the <strong>American Opportunity Tax Credit (up to $2,500)</strong> or Lifetime Learning Credit when filing.</div>
-      </div>
-
-      <!-- Beginning-of-Semester Auto Notification Banner (customizable & disablable) -->
-      ${data.semester_notify && data.semester_notify.should_prompt && data.semester_notify.upcoming ? (() => {
-        const up = data.semester_notify.upcoming;
-        const whenTxt = up.days_until > 0 ? `starts in <strong>${up.days_until} day${up.days_until === 1 ? "" : "s"}</strong>` : up.days_until === 0 ? `<strong>starts today!</strong>` : `started ${Math.abs(up.days_until)}d ago`;
-        return `<div class="swz-notify-banner">
-          <div style="display:flex;align-items:center;gap:12px">
-            <span style="font-size:26px">🎓</span>
-            <div>
-              <div style="font-weight:800;font-size:14px">${esc(up.name)} ${whenTxt}</div>
-              <div class="muted" style="font-size:12px">Prep your classes, import syllabi &amp; set up deadlines in minutes${up.course_count ? ` (${up.course_count} class${up.course_count === 1 ? "" : "es"} added so far)` : ""}.</div>
-            </div>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-primary btn-sm" data-action="semester-wizard">🚀 Open Setup Wizard</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-action="semester-notify-settings">⚙ Alerts</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-dismiss-sem-notify="${esc(up.key)}">Dismiss</button>
-          </div>
-        </div>`;
-      })() : ""}
-
-      <!-- Semester Filter Pills + Add -->
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0 14px">
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn ${!selId ? "btn-primary" : "btn-ghost"} btn-sm" data-select-sem="">All Semesters (${semesters.length})</button>
-          ${semesters.map((sem) => `<button class="btn ${String(selId) === String(sem.id) ? "btn-primary" : "btn-ghost"} btn-sm" data-select-sem="${sem.id}">${esc(sem.name)}</button>`).join("")}
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn btn-ghost btn-sm" data-action="semester-notify-settings" title="Customize or disable beginning-of-semester prep notifications">🔔 Term Alerts</button>
-          <button class="btn btn-ghost btn-sm" data-action="import-syllabus">📄 Import Syllabus</button>
-          <button class="btn btn-primary btn-sm" data-action="semester-wizard">🎓 Setup Wizard</button>
-          <button class="btn btn-ghost btn-sm" data-action="add-semester">+ Add Semester</button>
-        </div>
-      </div>
-
-      ${
-        shownSems.length
-          ? shownSems.map(semCard).join("")
-          : `<div class="card empty-state">
-              <p>No semesters added yet. Launch the <strong>Setup Wizard</strong> to add all classes, import syllabi &amp; set reminders in minutes!</p>
-              <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
-                <button class="btn btn-primary" data-action="semester-wizard">🎓 Launch Semester Setup Wizard</button>
-                <button class="btn btn-ghost" data-action="import-syllabus">📄 Import Syllabus</button>
-                <button class="btn btn-ghost" data-action="add-semester">+ Add Manually</button>
-              </div>
-            </div>`
-      }
+      ${!semesters.length ? `<div class="card empty-state mt-16">
+        <p>No semesters added yet. Launch the <strong>Setup Wizard</strong> to add classes, schedules &amp; syllabi in minutes!</p>
+        <button class="btn btn-primary" data-action="semester-wizard">🎓 Launch Semester Setup Wizard</button>
+      </div>` : ""}
     `;
   }
 
@@ -2365,7 +2337,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.107")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.108")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 

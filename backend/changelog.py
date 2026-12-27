@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.108",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.108 — Expanded School Hub Tabs & Weekly Schedule Grid",
+        "highlights": [
+            "Dedicated Tabs on Desktop & Mobile School: Organized the School section into clean tabs — Overview, Weekly Schedule, Classes, Costs & Aid (Desktop) / Terms (Mobile), and Homework / Assignments — instead of one long scrolling page.",
+            "Visual Weekly Class Schedule: New Schedule tab shows every class grouped by weekday (highlighting today), times, room, instructor, and a separate Online / Async section. Tap any class block to edit its days, times, or room immediately.",
+            "Today's Classes on Overview: School Overview now highlights today's classes at a glance with a one-click jump to the full weekly schedule and Calendar.",
+            "Mobile Class Editor Sheet: Tap + Class or any class row on Mobile to add, edit, or delete classes with clickable day pills, M/W/F and Tu/Th presets, time pickers, and Online / Async toggle.",
+        ],
+    },
+    {
         "version": "8.2.107",
         "date": "2026-12-26",
         "channel": "release",
