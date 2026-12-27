@@ -8742,3 +8742,17 @@ details.dg-more > summary::-webkit-details-marker { display: none; }
 @media (max-width:640px){ .ci-dot-l{display:none;} .ci-dot{padding:5px 8px;} }
 .ci-shift-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
 @media (max-width:640px){ .ci-shift-grid{grid-template-columns:1fr;} }
+
+/* Shared round detail (Social feed popup): full round data */
+.ll-srd-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ll-srd-chip { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--surface-2, rgba(255,255,255,0.06)); border: 1px solid var(--border-subtle, rgba(255,255,255,0.1)); }
+.ll-srd-dist { display: flex; flex-direction: column; gap: 5px; }
+.ll-srd-drow { display: grid; grid-template-columns: 64px 1fr 28px; align-items: center; gap: 8px; font-size: 12px; }
+.ll-srd-dlbl { font-weight: 700; }
+.ll-srd-dbar { height: 8px; border-radius: 99px; background: var(--surface-2, rgba(255,255,255,0.06)); overflow: hidden; }
+.ll-srd-dbar i { display: block; height: 100%; border-radius: 99px; background: var(--accent, #00c805); }
+.ll-srd-dn { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+.ll-srd-traj { width: 100%; max-width: 480px; height: auto; aspect-ratio: 300 / 84; }
+.ll-srd-traj-zero { stroke: currentColor; opacity: 0.25; stroke-dasharray: 3 3; }
+.ll-srd-traj-line { fill: none; stroke: var(--accent, #00c805); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ll-srd-traj-dot { fill: var(--accent, #00c805); }

@@ -1,4 +1,4 @@
-const APP_VER = "8.8.0";
+const APP_VER = "8.9.0";
 const CACHE_NAME = "lifeledger-shell-" + APP_VER;
 const APP_SHELL = [
   "/",

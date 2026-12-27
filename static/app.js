@@ -187,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.8.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.9.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -20988,10 +20988,25 @@ Script.complete();`;
     const Comm = window.LifeLedgerCommunity;
     if (!Comm || !item) return;
     const kindLbl = item.kind === "run" ? "🏃 Run" : "🥏 Round";
-    openModal(`${kindLbl} • ${item.title || ""}`, `${backFn ? `<button type="button" class="btn btn-ghost btn-sm" id="ssi-back" style="margin-bottom:10px">‹ Back</button>` : ""}${Comm.sharedItemDetailHtml(item)}`, true, { skipAutoMode: true });
+    const isOwnRound = !!(item.author && item.author.is_self) && item.kind !== "run";
+    openModal(`${kindLbl} • ${item.title || ""}`, `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">${backFn ? `<button type="button" class="btn btn-ghost btn-sm" id="ssi-back">‹ Back</button>` : ""}${isOwnRound ? `<button type="button" class="btn btn-primary btn-sm" id="ssi-open-full" title="Open this round in Disc Golf with notes, analytics and editing">Open full round ›</button>` : ""}</div>${Comm.sharedItemDetailHtml(item)}`, true, { skipAutoMode: true });
     const root = document.querySelector(".ll-srd");
     const back = document.getElementById("ssi-back");
     if (back && backFn) back.onclick = () => backFn();
+    const full = document.getElementById("ssi-open-full");
+    if (full) full.onclick = async () => {
+      // Your own round: find it locally (same date, course and score) and open the full detail view.
+      try {
+        const norm = (x) => String(x || "").trim().toLowerCase();
+        let rounds = (state.lastData.disc_golf && state.lastData.disc_golf.rounds) || [];
+        if (!rounds.length) { const dg = await api("/api/disc-golf"); state.lastData.disc_golf = dg; rounds = dg.rounds || []; }
+        const cands = rounds.filter((r) => String(r.date) === String(item.date) && norm(r.course_name) === norm(item.title));
+        const sc = Number(item.stats && item.stats.score);
+        const rd = cands.find((r) => (r.scores || []).some((x) => x.is_me && Number(x.total_score) === sc)) || cands[0];
+        if (!rd) { toast("Couldn't find that round on this device. It may have been deleted or imported elsewhere.", true); return; }
+        openDiscRoundDetailModal(rd);
+      } catch (err) { toast(err.message || "Couldn't open the round.", true); }
+    };
     try { Comm.mountSharedItemDetail(root, item); } catch (e) { console.warn("shared detail map", e); }
   }
 
@@ -23674,7 +23689,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.8.0";
+      s.src = "/ai_assistant.js?v=8.9.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
